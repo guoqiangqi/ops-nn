@@ -267,9 +267,8 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         Sub(xMeanSub1, x1, meanDup, pregFull);
         Sub(xMeanSub2, x2, meanDup, pregTail);
         // a*aStride + VL_B32 常量段前移至 base 指针
-        AscendC::Reg::AddrReg subMeanOff = AscendC::Reg::CreateAddrReg<float>(a, aStride);
-        NormCommon::StoreRegForDtypeAddrRegCallee(xSubMeanUb, xMeanSub1, pregFull, subMeanOff);
-        NormCommon::StoreRegForDtypeAddrRegCallee(xSubMeanUb + VL_B32, xMeanSub2, pregTail, subMeanOff);
+        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub1, pregFull, (a * aStride));
+        NormCommon::StoreRegForDtypeCallee(xSubMeanUb + VL_B32, xMeanSub2, pregTail, (a * aStride));
         Mul(square1, xMeanSub1, xMeanSub1, pregFull);
         Mul(square2, xMeanSub2, xMeanSub2, pregTail);
         Muls(varSum1, square1, n, pregFull);
@@ -319,9 +318,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
         uint32_t strideA = NUM_TWO * aStride;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
-            AscendC::Reg::AddrReg xSubOff = AscendC::Reg::CreateAddrReg<float>(r, VL_B32, a, strideA);
-            NormCommon::LoadRegForDtypeAddrRegCallee(xSubMeanUb, x1, pregLoop, xSubOff);
-            NormCommon::LoadRegForDtypeAddrRegCallee(xSubMeanUb + aStride, x2, pregLoop, xSubOff);
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb, x1, pregLoop, (r * VL_B32 + a * strideA));
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride, x2, pregLoop, (r * VL_B32 + a * strideA));
             Mul(y1, x1, rsqrt1, pregLoop);
             Mul(y2, x2, rsqrt2, pregLoop);
             if constexpr (HAS_GAMMA_FLAG) {
@@ -343,9 +341,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
                     Add(y2, y2, beta, pregLoop);
                 }
             }
-            AscendC::Reg::AddrReg yOutOff = AscendC::Reg::CreateAddrReg<T>(r, VL_B32, a, strideA);
-            NormCommon::StoreRegForDtypeAddrRegCallee(yOutUb, y1, pregLoop, yOutOff);
-            NormCommon::StoreRegForDtypeAddrRegCallee(yOutUb + aStride, y2, pregLoop, yOutOff);
+            NormCommon::StoreRegForDtypeCallee(yOutUb, y1, pregLoop, (r * VL_B32 + a * strideA));
+            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride, y2, pregLoop, (r * VL_B32 + a * strideA));
         }
     }
     for (uint16_t a = 0; a < remainderLoop; a++) {
