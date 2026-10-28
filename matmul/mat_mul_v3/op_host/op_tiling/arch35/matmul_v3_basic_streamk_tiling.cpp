@@ -142,14 +142,35 @@ bool CheckStreamKSKFp32SplitKSupport(const MatmulV3CompileInfo& compileInfo, con
     return true;
 }
 
-// DAV_3510的SK准入：纯FP32走保精度保留路径(SK_SPLIT_K)，其余(fp16/bf16/hf32，NZ与ND同路径)走性能模型准入
-bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                 MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
+// 候选baseM/baseN合法性校验：SK执行路径要求候选baseM/baseN不超过256，超出时DoOpTiling尾部的
+// kValueMax(L0A容量/max(base)按baseK对齐)会退化为0使baseK=0，并在CalL1Tiling中触发除零，此类候选直接跳过；
+// 3510在非32核(如28核)配置下GetRebalanceBlock可能给出base>256的候选，9201/9202沿用原行为直通
+bool IsStreamKSKBaseValidDefault(const MatMulV3RunInfo& /* runInfoTmp */, const MatMulV3Args& /* args */)
 {
-    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
-    if (isFp32) {
-        return CheckStreamKSKFp32SplitKSupport(compileInfo, args, runInfo);
-    }
+    return true;
+}
+
+bool IsStreamKSKBaseValidDav3510(const MatMulV3RunInfo& runInfoTmp, const MatMulV3Args& args)
+{
+    uint64_t baseKAlignValue = !args.isATrans || args.isBTrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize :
+                                                                 BASIC_BLOCK_SIZE_16;
+    uint64_t kValueMax = ops::FloorAlign(
+        L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(runInfoTmp.baseM, runInfoTmp.baseN), baseKAlignValue);
+    return kValueMax != 0UL;
+}
+
+using IsStreamKSKBaseValidFunc = bool (*)(const MatMulV3RunInfo&, const MatMulV3Args&);
+
+const static std::map<NpuArch, IsStreamKSKBaseValidFunc> IsStreamKSKBaseValidFuncMap = {
+    {NpuArch::DAV_3510, IsStreamKSKBaseValidDav3510},
+    {NpuArch::DAV_9201, IsStreamKSKBaseValidDefault},
+    {NpuArch::DAV_9202, IsStreamKSKBaseValidDefault},
+};
+
+// 性能模型SK准入主体（3510非FP32与9201/9202共用）：按k切分候选逐一评估cube/mem边界收益并采纳最优配置
+bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                      MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
+{
     MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
     MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfo, context);
     if (runInfo.cubeBoundParam <= runInfo.cubeBoundEdge) {
@@ -181,13 +202,11 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
         if (singleCoreMaxRoundTmp > 1) {
             continue;
         }
-        // SK执行路径要求候选baseM/baseN不超过256：超出时DoOpTiling尾部的kValueMax(L0A容量/max(base)按baseK对齐)
-        // 会退化为0使baseK=0，并在CalL1Tiling中触发除零，此类候选直接跳过
-        uint64_t baseKAlignValue = !args.isATrans || args.isBTrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize :
-                                                                     BASIC_BLOCK_SIZE_16;
-        uint64_t kValueMax = ops::FloorAlign(
-            L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(runInfoTmp.baseM, runInfoTmp.baseN), baseKAlignValue);
-        if (kValueMax == 0UL) {
+        auto baseValidIter = (IsStreamKSKBaseValidFuncMap.find(compileInfo.npuArch) ==
+                              IsStreamKSKBaseValidFuncMap.end()) ?
+                                 IsStreamKSKBaseValidDefault :
+                                 IsStreamKSKBaseValidFuncMap.at(compileInfo.npuArch);
+        if (!baseValidIter(runInfoTmp, args)) {
             continue;
         }
         double curMte2Perf = GetMte2Perf(compileInfo, args, mCntTmp * nCntTmp * kCnt, runInfoTmp, platformInfo);
@@ -220,68 +239,21 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
     return runInfo.tailInfo.kCnt > 1;
 }
 
+// DAV_3510的SK准入：纯FP32走保精度保留路径(SK_SPLIT_K)，其余(fp16/bf16/hf32，NZ与ND同路径)走性能模型准入
+bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                 MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
+{
+    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
+    if (isFp32) {
+        return CheckStreamKSKFp32SplitKSupport(compileInfo, args, runInfo);
+    }
+    return CheckStreamKSKPerfModelAdmission(compileInfo, args, runInfo, context);
+}
+
 bool CheckStreamKSKTilingDav9201(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
-    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
-    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfo, context);
-    if (runInfo.cubeBoundParam <= runInfo.cubeBoundEdge) {
-        OP_LOGD(args.opName, "Already CubeBound, no need streamK.");
-        return false;
-    }
-    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
-    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
-    uint64_t singleCoreMaxRound = MathUtil::CeilDivision(mCnt * nCnt, compileInfo.aicNum);
-    if (singleCoreMaxRound > 1) {
-        OP_LOGD(args.opName, "SingleCore run multi round, no need streamK.");
-        return false;
-    }
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        OP_LOGE(args.opName, "platformInfo is null");
-        return false;
-    }
-    MatMulV3RunInfo runInfoTmp;
-    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfoTmp);
-    runInfo.usedCoreNum = mCnt * nCnt;
-    double bestPerf = GetMte2Perf(compileInfo, args, runInfo.usedCoreNum, runInfo, platformInfo);
-    for (uint64_t kCnt = 2; kCnt <= compileInfo.aicNum; kCnt++) {
-        runInfoTmp.usedCoreNum = compileInfo.aicNum / kCnt;
-        MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfoTmp, context);
-        uint64_t mCntTmp = MathUtil::CeilDivision(args.mValue, runInfoTmp.baseM);
-        uint64_t nCntTmp = MathUtil::CeilDivision(args.nValue, runInfoTmp.baseN);
-        uint64_t singleCoreMaxRoundTmp = MathUtil::CeilDivision(mCntTmp * nCntTmp, runInfoTmp.usedCoreNum);
-        if (singleCoreMaxRoundTmp > 1) {
-            continue;
-        }
-        double curMte2Perf = GetMte2Perf(compileInfo, args, mCntTmp * nCntTmp * kCnt, runInfoTmp, platformInfo);
-        double negPerf = GetNegPerf(compileInfo, args, kCnt, mCntTmp * nCntTmp * kCnt, platformInfo);
-        double curCubePerf = runInfoTmp.baseM * runInfoTmp.baseN *
-                             ops::CeilAlign(MathUtil::CeilDivision(args.kValue, kCnt), BASIC_BLOCK_SIZE_16) /
-                             (BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 * (BLOCK_BYTE_SIZE / args.aDtypeSize) *
-                              MatMulV3TilingHelper::GetCoreFreq(platformInfo) *
-                              TIME_CONVERT_UNIT); // 单核算力及单位换算
-        bool isCubeBoundBetter = runInfoTmp.cubeBoundParam <= runInfoTmp.cubeBoundEdge &&
-                                 (curCubePerf + negPerf) < bestPerf;
-        bool isMemBoundBetter = runInfoTmp.cubeBoundParam > runInfoTmp.cubeBoundEdge &&
-                                (curMte2Perf + negPerf) < bestPerf;
-        if (isCubeBoundBetter || isMemBoundBetter) {
-            runInfo.baseM = runInfoTmp.baseM;
-            runInfo.baseN = runInfoTmp.baseN;
-            runInfo.baseK = runInfoTmp.baseK;
-            runInfo.tailInfo.kCnt = kCnt;
-            runInfo.usedCoreNum = runInfoTmp.usedCoreNum * kCnt;
-            if (isCubeBoundBetter) {
-                bestPerf = curCubePerf + negPerf;
-                if (mCntTmp * nCntTmp * kCnt == compileInfo.aicNum) {
-                    break;
-                }
-            } else {
-                bestPerf = curMte2Perf + negPerf;
-            }
-        }
-    }
-    return runInfo.tailInfo.kCnt > 1;
+    return CheckStreamKSKPerfModelAdmission(compileInfo, args, runInfo, context);
 }
 
 using CheckStreamKSKTilingFunc = bool (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&,
