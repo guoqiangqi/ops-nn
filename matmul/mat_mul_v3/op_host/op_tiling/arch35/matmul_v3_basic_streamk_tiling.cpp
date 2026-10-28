@@ -77,7 +77,7 @@ double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& a
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
     double mte2Perf = static_cast<double>(hbmSize) / (MatMulV3TilingHelper::GetHbmBW(platformInfo) * timeConvert) +
                       static_cast<double>(l2Size) / (MatMulV3TilingHelper::GetL2BW(platformInfo) * timeConvert);
-    if (compileInfo.npuArch == NpuArch::DAV_9202) {
+    if (compileInfo.npuArch == NpuArch::DAV_9202 || compileInfo.npuArch == NpuArch::DAV_3510) {
         return mte2Perf;
     }
     return mte2Perf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
