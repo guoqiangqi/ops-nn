@@ -245,11 +245,7 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
     }
     LocalTensor<T> maxOutLocal = maxUBOutput_.Get<T>();
     __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
-    #if (__NPU_ARCH__ == 5162)
-    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
-    #else
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
-    #endif
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
 
@@ -284,11 +280,7 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::ComputeSingle(int32_t localCurIdx,
     T negInf = GetNegInf<T>();
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
-    #if (__NPU_ARCH__ == 5162)
-    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
-    #else
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
-    #endif
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = repeatTimes * repeatElm; // 需要vreg_len对齐
     uint32_t padNum = num - dataCount;
