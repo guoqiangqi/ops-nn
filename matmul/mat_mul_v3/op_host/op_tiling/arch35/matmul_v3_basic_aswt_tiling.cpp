@@ -339,6 +339,9 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     bool isTensorApi = isMatmul && !args_.isAvoidTensorApi && compileInfo_.npuArch != NpuArch::DAV_RESV;
     isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, isTensorApi);
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_, isSplitK_, context_->GetPlatformInfo());
+    if (isSlice_ && !isTensorApi) {
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+    }
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckApiLevelAndModel();
@@ -367,10 +370,8 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         }
         CheckApiLevelAndModel();
     } else {
-        // fixpipe优化场景
-        if (!isSlice_) {
-            CheckApiLevelAndModel();
-        }
+        // 非全载fixpipe优化场景支持非连续sliceM
+        CheckApiLevelAndModel();
     }
     return ge::GRAPH_SUCCESS;
 }
