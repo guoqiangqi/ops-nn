@@ -9,13 +9,13 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""真实TensorFlow PowerSign参考；替代已撤回的A2/Torch候选a247。
+"""TensorFlow PowerSign Golden 与独立 Torch provider，供 Kernel/GEIR 三方比对。
 
 主计算只调用tf.raw_ops.ResourceApplyPowerSign，不提供公式fallback。
 每次调用建立私有var/m资源，API更新后读取两状态；不污染TTK原始输入。
 实际float16/bfloat16计算提升float32，实际float32/float64计算保持。
 最终两份结果分别完整cast到原始var/m的实际dtype，不另做溢出或非有限值处理。
-测试采用用户已授权的两方契约；安装和上板由原tester串行执行。
+cross_check 自动提升 Golden 精度；Torch provider 使用原 dtype/device 独立计算。
 """
 
 import numpy as np
@@ -25,7 +25,7 @@ __spec__ = {"inplace_apply_power_sign": "InplaceApplyPowerSignTestSpec"}
 
 
 class InplaceApplyPowerSignTestSpec:
-    """Kernel/GEIR两方参考；七输入、use_locking属性、[new_var,new_m]。"""
+    """Kernel/GEIR三方参考；七输入、use_locking属性、[new_var,new_m]。"""
 
     def golden(
         var, m, lr, logbase, sign_decay, beta, grad, *, use_locking=False, **kwargs
@@ -90,10 +90,64 @@ class InplaceApplyPowerSignTestSpec:
                 new_m.numpy().astype(m.dtype, copy=True),
             ]
 
-    # User-selected two-party contract; no numeric thresholds are introduced.
+    class ThirdPartyImpl:
+        def __init__(self, use_locking=False, **kwargs):
+            # All results are private tensors; no shared state requires locking.
+            self.use_locking = use_locking
+
+        def __call__(self, var, m, lr, logbase, sign_decay, beta, grad, **kwargs):
+            import torch
+
+            inputs = (var, m, lr, logbase, sign_decay, beta, grad)
+            if any(not isinstance(value, torch.Tensor) for value in inputs):
+                raise TypeError("PowerSign provider inputs must be torch.Tensor")
+            if var.dtype not in (
+                torch.float16,
+                torch.bfloat16,
+                torch.float32,
+                torch.float64,
+            ):
+                raise TypeError(
+                    "PowerSign provider requires floating-point input tensors"
+                )
+            if any(
+                value.dtype != var.dtype or value.device != var.device
+                for value in inputs
+            ):
+                raise ValueError("all seven inputs must have the same dtype and device")
+            if var.shape != m.shape or var.shape != grad.shape:
+                raise ValueError("var, m and grad must have the same shape")
+            if any(value.ndim > 8 for value in inputs):
+                raise ValueError("input rank must not exceed 8")
+            for name, value in zip(
+                ("lr", "logbase", "sign_decay", "beta"), inputs[2:6]
+            ):
+                if tuple(value.shape) not in ((), (1,)):
+                    raise ValueError(f"{name} must have shape [] or [1]")
+
+            output_dtypes = (var.dtype, m.dtype)
+            # README specifies FP32 intermediates for FP16/BF16. Preserve wider inputs.
+            if var.dtype in (torch.float16, torch.bfloat16):
+                var, m, lr, logbase, sign_decay, beta, grad = (
+                    value.to(torch.float32) for value in inputs
+                )
+            lr, logbase, sign_decay, beta = (
+                value.reshape(()) for value in (lr, logbase, sign_decay, beta)
+            )
+            # Update m first, then use its sign for the var update (README formula).
+            new_m = beta * m + (m.new_tensor(1) - beta) * grad
+            # TensorFlow propagates NaN through sign; torch.sign alone maps NaN to zero.
+            sign_m = torch.where(torch.isnan(new_m), new_m, torch.sign(new_m))
+            sign_grad = torch.where(torch.isnan(grad), grad, torch.sign(grad))
+            exponent = logbase * sign_decay * sign_m * sign_grad
+            new_var = var - lr * torch.exp(exponent) * grad
+            return [new_var.to(output_dtypes[0]), new_m.to(output_dtypes[1])]
+
+    third_party = {"torch": ThirdPartyImpl}
     tolerance = {
-        "float16": {"standard": "stat_rel_err"},
-        "bfloat16": {"standard": "stat_rel_err"},
-        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "cross_check", "level": "L1"},
+        # FP64 is a diagnostic reference dtype; cross_check supports only the three above.
         "float64": {"standard": "stat_rel_err"},
     }
