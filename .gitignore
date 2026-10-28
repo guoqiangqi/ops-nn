@@ -1,6 +1,6 @@
 # binary files
 *.so
-
+build*/**
 cmake-build-debugindocker/
 .DS_Store
 # distribution and packaging

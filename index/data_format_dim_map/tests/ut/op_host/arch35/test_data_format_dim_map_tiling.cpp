@@ -28,13 +28,14 @@ struct DataFormatDimMapCompileInfo {
 // Helper: build TilingContextPara with string ATTR for src_format/dst_format
 static gert::TilingContextPara MakeTilingPara(std::initializer_list<int64_t> xShape, ge::DataType dtype,
                                               const char* srcFormat, const char* dstFormat, uint64_t coreNum = 20,
-                                              uint64_t ubSize = 253952, uint64_t tilingDataSize = 4096)
+                                              uint64_t ubSize = 253952, uint64_t tilingDataSize = 4096,
+                                              ge::Format tensorFormat = ge::FORMAT_ND)
 {
     gert::StorageShape xStorageShape = {xShape, xShape};
     gert::StorageShape yStorageShape = {xShape, xShape};
 
-    std::vector<gert::TilingContextPara::TensorDescription> inputTensorDesc({{xStorageShape, dtype, ge::FORMAT_ND}});
-    std::vector<gert::TilingContextPara::TensorDescription> outputTensorDesc({{yStorageShape, dtype, ge::FORMAT_ND}});
+    std::vector<gert::TilingContextPara::TensorDescription> inputTensorDesc({{xStorageShape, dtype, tensorFormat}});
+    std::vector<gert::TilingContextPara::TensorDescription> outputTensorDesc({{yStorageShape, dtype, tensorFormat}});
 
     std::vector<gert::TilingContextPara::OpAttr> attrs(
         {{"src_format", Ops::NN::AnyValue::CreateFrom<std::string>(std::string(srcFormat))},
@@ -42,6 +43,25 @@ static gert::TilingContextPara MakeTilingPara(std::initializer_list<int64_t> xSh
 
     return gert::TilingContextPara(OP_NAME, inputTensorDesc, outputTensorDesc, attrs, &compileInfo, coreNum, ubSize,
                                    tilingDataSize);
+}
+
+// Negative-case helper: 显式构造与输入 x 不一致的输出 y（dtype 或 shape 任一维度）
+static gert::TilingContextPara MakeTilingParaMismatchedY(std::initializer_list<int64_t> xShape,
+                                                         std::initializer_list<int64_t> yShape, ge::DataType xDtype,
+                                                         ge::DataType yDtype, const char* srcFormat,
+                                                         const char* dstFormat)
+{
+    gert::StorageShape xStorageShape = {xShape, xShape};
+    gert::StorageShape yStorageShape = {yShape, yShape};
+
+    std::vector<gert::TilingContextPara::TensorDescription> inputTensorDesc({{xStorageShape, xDtype, ge::FORMAT_ND}});
+    std::vector<gert::TilingContextPara::TensorDescription> outputTensorDesc({{yStorageShape, yDtype, ge::FORMAT_ND}});
+
+    std::vector<gert::TilingContextPara::OpAttr> attrs(
+        {{"src_format", Ops::NN::AnyValue::CreateFrom<std::string>(std::string(srcFormat))},
+         {"dst_format", Ops::NN::AnyValue::CreateFrom<std::string>(std::string(dstFormat))}});
+
+    return gert::TilingContextPara(OP_NAME, inputTensorDesc, outputTensorDesc, attrs, &compileInfo, 20, 253952, 4096);
 }
 
 // Helper: build expected expanded table for verification
@@ -577,6 +597,54 @@ TEST_F(DataFormatDimMapTilingTest, test_invalid_format_partial_mismatch)
     auto para = MakeTilingPara({64}, ge::DT_INT32, "NHWC", "NCHX");
     TilingInfo tilingInfo;
     EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "Should fail when dstFormat contains chars not in srcFormat";
+}
+
+// ============================================================================
+// P1: 5HD (NC1HWC0) 输入布局 —— 基线(canndev)兼容组合 (INT32, NC1HWC0)，
+// 按存储布局 (N, C1, H, W, C0) 逐元素映射，tiling 应放行且按存储元素数分块
+// ============================================================================
+TEST_F(DataFormatDimMapTilingTest, test_5hd_nc1hwc0_input_layout)
+{
+    // 逻辑 shape (1, 16, 2, 2) 的 5HD 存储布局 (N, C1, H, W, C0) = (1, 1, 2, 2, 16)，共 64 个存储元素
+    auto para = MakeTilingPara({1, 1, 2, 2, 16}, ge::DT_INT32, "NHWC", "NCHW", 20, 253952, 4096, ge::FORMAT_NC1HWC0);
+    TilingInfo tilingInfo;
+    ASSERT_TRUE(ExecuteTiling(para, tilingInfo)) << "5HD (NC1HWC0) INT32 input should pass the tiling gate";
+
+    auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
+    EXPECT_EQ(td->totalNum, 64) << "totalNum should be the padded storage element count";
+    EXPECT_GT(td->ubFactor, 0);
+    EXPECT_EQ(td->formatLen, 4);
+    int32_t expectedTable[8] = {0, 2, 3, 1, 0, 2, 3, 1};
+    for (int i = 0; i < 8; i++) {
+        EXPECT_EQ(td->expandedTable[i], expectedTable[i]) << "expandedTable[" << i << "] mismatch";
+    }
+}
+
+// ============================================================================
+// P1: tiling 关口输出 y 一致性校验 —— 拦截 kernel 直调路径上 y 与 x 不一致的输入
+// ============================================================================
+
+// constraint_016 场景：x INT32 / y INT64 —— 修复前该组合静默产出错误数据（精度 20.04%）
+TEST_F(DataFormatDimMapTilingTest, test_reject_y_dtype_mismatch)
+{
+    auto para = MakeTilingParaMismatchedY({64}, {64}, ge::DT_INT32, ge::DT_INT64, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "y dtype mismatch with x should be rejected at tiling gate";
+}
+
+TEST_F(DataFormatDimMapTilingTest, test_reject_y_shape_mismatch)
+{
+    auto para = MakeTilingParaMismatchedY({64}, {128}, ge::DT_INT32, ge::DT_INT32, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "y shape mismatch with x should be rejected at tiling gate";
+}
+
+TEST_F(DataFormatDimMapTilingTest, test_reject_y_nonempty_while_x_empty)
+{
+    // x 空 tensor 而 y 非空：修复前该组合被放行且不写 y 即返回成功
+    auto para = MakeTilingParaMismatchedY({0}, {4}, ge::DT_INT32, ge::DT_INT32, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "non-empty y with empty x should be rejected at tiling gate";
 }
 
 } // namespace DataFormatDimMapUT
