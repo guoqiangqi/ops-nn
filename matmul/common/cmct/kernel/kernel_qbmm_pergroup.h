@@ -39,8 +39,9 @@ public:
     };
 
     struct BatchParams {
-        uint64_t a[4], b[4], c[4];
-        uint32_t order[4];
+        static constexpr uint32_t DIM_COUNT = 4U;
+        uint64_t a[DIM_COUNT], b[DIM_COUNT], c[DIM_COUNT];
+        uint32_t order[DIM_COUNT];
     };
 
     struct Params {
@@ -184,14 +185,14 @@ private:
     __aicore__ inline TileParams MakeTile(uint64_t batch, uint64_t mIndex, uint64_t nIndex) const
     {
         const auto& p = params_->batchParams;
-        uint64_t coords[4]{};
-        for (int32_t i = 3; i >= 0; --i) {
+        uint64_t coords[BatchParams::DIM_COUNT]{};
+        for (int32_t i = static_cast<int32_t>(BatchParams::DIM_COUNT) - 1; i >= 0; --i) {
             const uint32_t axis = p.order[i];
             coords[axis] = batch % p.c[axis];
             batch /= p.c[axis];
         }
         TileParams tile{};
-        for (uint32_t i = 0U; i < 4U; ++i) {
+        for (uint32_t i = 0U; i < BatchParams::DIM_COUNT; ++i) {
             tile.batchA = tile.batchA * p.a[i] + (p.a[i] == 1UL ? 0UL : coords[i]);
             tile.batchB = tile.batchB * p.b[i] + (p.b[i] == 1UL ? 0UL : coords[i]);
             tile.batchC = tile.batchC * p.c[i] + coords[i];

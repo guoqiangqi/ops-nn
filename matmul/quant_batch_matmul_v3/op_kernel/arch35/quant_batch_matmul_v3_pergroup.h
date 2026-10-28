@@ -51,11 +51,11 @@ __aicore__ inline bool CanX2PerGroupBroadcastReuse(
     if (batchA >= p.batchC && batchB >= p.batchC) {
         return false;
     }
-    const uint64_t mCount = (static_cast<uint64_t>(mm.m) + mm.baseM - 1UL) / mm.baseM;
-    const uint64_t nCount = (static_cast<uint64_t>(mm.n) + mm.baseN - 1UL) / mm.baseN;
+    const uint64_t mCount = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.m), mm.baseM);
+    const uint64_t nCount = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.n), mm.baseN);
     const uint64_t tiles = mCount * nCount;
-    const uint64_t groups = Cmct::Gemm::Min<uint64_t>(p.batchC, (cores + tiles - 1UL) / tiles);
-    return (p.batchC + groups - 1UL) / groups > 1UL;
+    const uint64_t groups = Cmct::Gemm::Min<uint64_t>(p.batchC, Cmct::Gemm::CeilDiv(cores, tiles));
+    return Cmct::Gemm::CeilDiv(p.batchC, groups) > 1UL;
 }
 
 template <class BatchParams>
@@ -67,17 +67,17 @@ __aicore__ inline void SetPerGroupBatchOrder(BatchParams& batch, uint64_t batchC
     if (aPanelBytes > bytesLimit || bPanelBytes > bytesLimit - aPanelBytes) {
         return;
     }
-    uint32_t order[4]{};
+    uint32_t order[BatchParams::DIM_COUNT]{};
     uint32_t pos = 0U;
-    for (uint32_t i = 0U; i < 4U; ++i) {
+    for (uint32_t i = 0U; i < BatchParams::DIM_COUNT; ++i) {
         if (batch.b[i] > 1UL) { order[pos++] = i; }
     }
-    for (uint32_t i = 0U; i < 4U; ++i) {
+    for (uint32_t i = 0U; i < BatchParams::DIM_COUNT; ++i) {
         if (batch.b[i] == 1UL) { order[pos++] = i; }
     }
     uint64_t oldA = 1UL, oldB = 1UL, newA = 1UL, newB = 1UL;
     bool oa = true, ob = true, na = true, nb = true;
-    for (int32_t i = 3; i >= 0; --i) {
+    for (int32_t i = static_cast<int32_t>(BatchParams::DIM_COUNT) - 1; i >= 0; --i) {
         const uint32_t j = order[i];
         oa = oa && batch.a[i] == 1UL; ob = ob && batch.b[i] == 1UL;
         na = na && batch.a[j] == 1UL; nb = nb && batch.b[j] == 1UL;
@@ -86,7 +86,7 @@ __aicore__ inline void SetPerGroupBatchOrder(BatchParams& batch, uint64_t batchC
     }
     if (batchCount / newA * aPanelBytes + batchCount / newB * bPanelBytes <
         batchCount / oldA * aPanelBytes + batchCount / oldB * bPanelBytes) {
-        for (uint32_t i = 0U; i < 4U; ++i) { batch.order[i] = order[i]; }
+        for (uint32_t i = 0U; i < BatchParams::DIM_COUNT; ++i) { batch.order[i] = order[i]; }
     }
 }
 
@@ -99,6 +99,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
 {
     using BlockMmad = typename Kernel::BlockMmadOp;
     using WeightTraits = typename BlockMmad::WeightTraits;
+    using BatchParams = typename Kernel::BatchParams;
     using BType = typename BlockMmad::BType;
     typename Kernel::Params result{};
     const auto& mm = data.matmulTiling;
@@ -141,7 +142,10 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
                         1, 1, 1, 1, 0, 0, static_cast<int64_t>(Cmct::Gemm::Block::WINDOW_LEN)};
     result.batchParams = {{p.batchA1, p.batchA2, p.batchA3, p.batchA4},
                           {p.batchB1, p.batchB2, p.batchB3, p.batchB4},
-                          {p.batchC1, p.batchC2, p.batchC3, p.batchC4}, {0, 1, 2, 3}};
+                          {p.batchC1, p.batchC2, p.batchC3, p.batchC4}, {}};
+    for (uint32_t i = 0U; i < BatchParams::DIM_COUNT; ++i) {
+        result.batchParams.order[i] = i;
+    }
     if (compute.broadcastReuse && mm.m != 0U && mm.n != 0U && mm.baseM != 0U && mm.baseN != 0U &&
         p.batchC != 0UL) {
         const uint64_t spatial = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.m), mm.baseM) *

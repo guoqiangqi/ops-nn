@@ -162,7 +162,7 @@ public:
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         const bool residentScales = isAFullLoad_ || isBFullLoad_ || broadcastReuse_;
-        const uint8_t scaleBuffer = (isBFullLoad_ || broadcastReuse_) ? 0U :
+        const uint8_t scaleBuffer = (isBFullLoad_ || broadcastReuse_) ? RESIDENT_BUFFER_ID :
             (isAFullLoad_ ? aFullLoadBufferId_ : static_cast<uint8_t>(groupIndex & 1UL));
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
                         residentScales ? groupIndex : 0UL,
@@ -269,11 +269,11 @@ private:
             const bool hit = broadcastBCached_ && cachedBatchB_ == tile.batchB &&
                 cachedNOffset_ == tile.nOffset && cachedActualN_ == tile.actualN;
             if (hit) {
-                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[RESIDENT_BUFFER_ID]);
             } else {
                 // Final FIX releases both scale storage and the resident B readers.
-                CopyScales<true>(tile, 0UL, 0U);
-                CopyX2Nz(GetB1(0U), tile, 0UL, params_->k, 0UL, params_->k);
+                CopyScales<true>(tile, 0UL, RESIDENT_BUFFER_ID);
+                CopyX2Nz(GetB1(RESIDENT_BUFFER_ID), tile, 0UL, params_->k, 0UL, params_->k);
             }
         }
         // The first A-ready marker also orders the full B transfer before MMAD.
@@ -352,7 +352,7 @@ private:
         const auto& mm = *params_;
         if (groupIndex == 0UL) {
             if (broadcastReuse_) {
-                aFullLoadBufferId_ = 0U;
+                aFullLoadBufferId_ = RESIDENT_BUFFER_ID;
                 broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA &&
                     cachedMOffset_ == tile.mOffset && cachedActualM_ == tile.actualM;
                 broadcastBCacheHit_ = broadcastBCached_ && cachedBatchB_ == tile.batchB &&
@@ -439,14 +439,14 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<BType> GetB1(uint8_t bufferId)
     {
-        bufferId = isBFullLoad_ ? 0U : bufferId;
+        bufferId = isBFullLoad_ ? RESIDENT_BUFFER_ID : bufferId;
         return l1_.template ReinterpretCast<BType>()[
             (bufferId * l1BufferBytes_ + bL1ByteOffset_) * WeightPolicy::ELEMENTS_PER_BYTE];
     }
 
     __aicore__ inline AscendC::LocalTensor<uint64_t> GetScaleL1(uint8_t bufferId)
     {
-        bufferId = isBFullLoad_ ? 0U : bufferId;
+        bufferId = isBFullLoad_ ? RESIDENT_BUFFER_ID : bufferId;
         return l1_.template ReinterpretCast<uint64_t>()[(bufferId * l1BufferBytes_ + scaleL1ByteOffset_) /
                                                         sizeof(uint64_t)];
     }
@@ -756,6 +756,7 @@ private:
     }
 
 private:
+    static constexpr uint8_t RESIDENT_BUFFER_ID = 0U;
     static constexpr uint8_t DOUBLE_BUFFER = 2;
     static constexpr uint64_t BLOCK_CUBE = 16UL;
     static constexpr uint64_t DATA_BLOCK_BYTES = 32UL;
