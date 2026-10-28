@@ -173,7 +173,7 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateWithInitVF(__ubuf__
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputData<T>(x1, x1Local, pregLoop, i * VL_FP32);
+        LoadInputData<T>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         Duplicate(tmpMean, 0.0, pregLoop);
         Sub(delta1, x1, tmpMean, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -182,7 +182,7 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateWithInitVF(__ubuf__
         Muls(delta2, delta1, scale, pregLoop);
         Add(tmpMean, tmpMean, delta2, pregLoop);
 #endif
-        StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
         Duplicate(tmpVar, 0.0, pregLoop);
         Sub(delta3, x1, tmpMean, pregLoop);
@@ -192,7 +192,7 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateWithInitVF(__ubuf__
         Mul(delat4, delta1, delta3, pregLoop);
         Add(tmpVar, tmpVar, delat4, pregLoop);
 #endif
-        StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
 
@@ -214,8 +214,8 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateVF(__ubuf__ T* x1Lo
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputData<T>(x1, x1Local, pregLoop, i * VL_FP32);
-        LoadAlign(tmpMean, tmpMeanLocal + i * VL_FP32);
+        LoadInputData<T>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(delta1, x1, tmpMean, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         Axpy(tmpMean, delta1, scale, pregLoop);
@@ -223,9 +223,9 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateVF(__ubuf__ T* x1Lo
         Muls(delta2, delta1, scale, pregLoop);
         Add(tmpMean, tmpMean, delta2, pregLoop);
 #endif
-        StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
-        LoadAlign(tmpVar, tmpVarLocal + i * VL_FP32);
+        LoadAlign(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(delta3, x1, tmpMean, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         MulAddDst<float, MaskMergeMode::ZEROING>(tmpVar, delta1, delta3, pregLoop);
@@ -233,7 +233,7 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateVF(__ubuf__ T* x1Lo
         Mul(delat4, delta1, delta3, pregLoop);
         Add(tmpVar, tmpVar, delat4, pregLoop);
 #endif
-        StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
 
@@ -266,8 +266,8 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeAlignVF(
     // PART1: 整尾块合并
     for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
         Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
         Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -293,19 +293,19 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeAlignVF(
     // PART1: 整尾块合并
     for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, cnt, pregMain);
-        LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
 
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
         Mul(deltaR, deltaR, deltaR, pregLoop);
         Muls(deltaR, deltaR, cnt, pregLoop);
-        LoadAlign(dichotomyAddVarR, tmpVarLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
         Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
@@ -366,8 +366,8 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation1VF(
 
     // 整块使用tailCountScale,尾块使用tailCountScale
     for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
         Muls(dichotomyAddMeanR, dichotomyAddMeanR, tailCountScale, pregMain);
         Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -422,19 +422,19 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation1VF(
     Duplicate(one, float(1.0), pregMain);
     Duplicate(mean, mean, pregMain);
     for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, tailCnt, pregMain);
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Sub(deltaR, dichotomyAddMeanR, mean, pregMain);
         Mul(deltaR, deltaR, deltaR, pregMain);
         Muls(deltaR, deltaR, tailCnt, pregMain);
 
-        LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-        LoadAlign(dichotomyAddVarR, tmpVarLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregMain);
         Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregMain);
 
@@ -547,8 +547,8 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation2VF(
 
     // 整块使用tailCountScale,尾块使用countScale
     for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
         Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregMain);
         Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -603,19 +603,19 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation2VF(
     Duplicate(one, float(1.0), pregMain);
     Duplicate(mean, mean, pregMain);
     for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, tailCnt, pregMain);
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Sub(deltaR, dichotomyAddMeanR, mean, pregMain);
         Mul(deltaR, deltaR, deltaR, pregMain);
         Muls(deltaR, deltaR, cnt, pregMain);
 
-        LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-        LoadAlign(dichotomyAddVarR, tmpVarLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregMain);
         Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregMain);
 
@@ -727,8 +727,8 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation3VF(
     // 整块使用tailCountScale, 尾块使用CountScale
     for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
         Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
         Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -739,7 +739,7 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation3VF(
     // 剩余整块需要拆分成多部分
     // 整块剩余部分回刷UB，整块使用tailCountScale
     for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddReminderRoundUp);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddReminderRoundUp));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -759,7 +759,7 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation3VF(
     }
 
     for (uint16_t i = 0; i < dichotomyAddPowerRemainLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddPowerOffset);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPowerOffset));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -777,19 +777,19 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation3VF(
     sreg0 = dichotomyAddReminder;
     for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, tailCnt, pregMain);
-        LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32);
+        LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
 
-        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
         Mul(deltaR, deltaR, deltaR, pregLoop);
         Muls(deltaR, deltaR, cnt, pregLoop);
-        LoadAlign(dichotomyAddVarR, tmpVarLocal + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
         Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
@@ -800,11 +800,11 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation3VF(
 
     // 整块剩余部分回刷UB，整块使用tailCountScale
     for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddReminderRoundUp);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddReminderRoundUp));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, tailCnt, pregMain);
-        LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32 + dichotomyAddReminderRoundUp);
+        LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddReminderRoundUp));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
@@ -830,11 +830,11 @@ __simd_vf__ inline void GroupNormV2WelfordParallelFinalizeNonAlignSituation3VF(
     }
 
     for (uint16_t i = 0; i < dichotomyAddPowerRemainLoopCount; i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddPowerOffset);
+        LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPowerOffset));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, cnt, pregMain);
-        LoadAlign(dichotomyAddVarL, tmpVarLocal + i * VL_FP32 + dichotomyAddPowerOffset);
+        LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPowerOffset));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
@@ -874,8 +874,9 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         sreg0 = dichotomyAddReminder;
         for (uint16_t j = 0; j < dichotomyAddReminderLoopCount; j++) {
             pregLoop = plt_b32(sreg0, POST_UPDATE);
-            LoadInputData<T>(dichotomyAddL, xLocal, pregMain, i * elemNumAlign + j * VL_FP32);
-            LoadInputData<T>(dichotomyAddR, xLocal, pregLoop, i * elemNumAlign + j * VL_FP32 + dichotomyAddPower);
+            LoadInputData<T>(dichotomyAddL, xLocal, pregMain, static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32));
+            LoadInputData<T>(dichotomyAddR, xLocal, pregLoop,
+                             static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32 + dichotomyAddPower));
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
             Muls(dichotomyAddR, dichotomyAddR, scale, pregLoop);
             Add(sumMean, dichotomyAddL, dichotomyAddR, pregMain);
@@ -887,7 +888,7 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         for (uint16_t j = 0; j < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
              j++) {
             LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
-                             i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
+                             static_cast<uint32_t>(i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32));
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -902,8 +903,9 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         sreg0 = dichotomyAddReminder;
         for (uint16_t j = 0; j < dichotomyAddReminderLoopCount; j++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadInputData<T>(dichotomyAddL, xLocal, pregMain, i * elemNumAlign + j * VL_FP32);
-            LoadInputData<T>(dichotomyAddR, xLocal, pregLoop, i * elemNumAlign + j * VL_FP32 + dichotomyAddPower);
+            LoadInputData<T>(dichotomyAddL, xLocal, pregMain, static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32));
+            LoadInputData<T>(dichotomyAddR, xLocal, pregLoop,
+                             static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32 + dichotomyAddPower));
             Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
             Sub(dichotomyAddR, dichotomyAddR, mean, pregLoop);
             Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
@@ -919,7 +921,7 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         for (uint16_t j = 0; j < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
              j++) {
             LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
-                             i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
+                             static_cast<uint32_t>(i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32));
             Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
             Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
@@ -954,7 +956,7 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdSpecialVF(__ubuf__ T* xLocal, _
     for (uint16_t i = 0; i < numPerCoreProcess; i++) {
         uint32_t sreg0 = reduceCount;
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputData<T>(x, xLocal, pregLoop, i * elemNumAlign);
+        LoadInputData<T>(x, xLocal, pregLoop, static_cast<uint32_t>(i * elemNumAlign));
         Muls(xScale, x, scale, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, xScale, pregLoop);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + i, mean, pregMerge);
@@ -1079,9 +1081,9 @@ __simd_vf__ inline void GroupNormV2NormalizeAlignVF(__ubuf__ T1* xLocal, __ubuf_
         LoadGammaAndBetaData<T2>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
         for (uint16_t j = 0; j < loopCount; j++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadInputData<T1>(x, xLocal, pregLoop, i * reduceCountAlign + j * VL_FP32);
+            LoadInputData<T1>(x, xLocal, pregLoop, static_cast<uint32_t>(i * reduceCountAlign + j * VL_FP32));
             VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregLoop);
-            StoreOutputData<T1>(yLocal, y, pregLoop, i * reduceCountAlign + j * VL_FP32);
+            StoreOutputData<T1>(yLocal, y, pregLoop, static_cast<uint32_t>(i * reduceCountAlign + j * VL_FP32));
         }
     }
 }
@@ -1101,12 +1103,14 @@ __simd_vf__ inline void GroupNormV2ProcessMeanAndRstdVF(__ubuf__ T1* meanOutLoca
     RegTensor<T1> rstdOut;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(mean, meanLocal + i * VL_FP32);
-        LoadAlign(rstd, rstdLocal + i * VL_FP32);
+        LoadAlign(mean, meanLocal + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(rstd, rstdLocal + static_cast<uint32_t>(i * VL_FP32));
         Cast<T1, float, castTraitB322B16Even>(meanOut, mean, pregLoop);
         Cast<T1, float, castTraitB322B16Even>(rstdOut, rstd, pregLoop);
-        StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(meanOutLocal + i * VL_FP32, meanOut, pregLoop);
-        StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(rstdOutLocal + i * VL_FP32, rstdOut, pregLoop);
+        StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(meanOutLocal + static_cast<uint32_t>(i * VL_FP32),
+                                                               meanOut, pregLoop);
+        StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(rstdOutLocal + static_cast<uint32_t>(i * VL_FP32),
+                                                               rstdOut, pregLoop);
     }
 }
 

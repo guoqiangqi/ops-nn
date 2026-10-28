@@ -92,8 +92,10 @@ __simd_vf__ inline void LayerNormV4CastBatchMeanRstdToDtypeVF(__ubuf__ float* ba
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_rstd, batchRstdInAddr + vlF32 * i);
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr + i * vlMean, output_mean, pregLoop);
-        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr + i * vlMean, output_rstd, pregLoop);
+        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr + static_cast<uint32_t>(i * vlMean),
+                                                              output_mean, pregLoop);
+        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr + static_cast<uint32_t>(i * vlMean),
+                                                              output_rstd, pregLoop);
     }
 }
 
@@ -110,8 +112,8 @@ __simd_vf__ inline void LayerNormV4WelfordInitializeVF(__ubuf__ float* meamPtr, 
     Duplicate(xReg, 0.0f);
     for (uint16_t i = 0; i < loopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        StoreAlign((__ubuf__ float*)meamPtr + i * vlB32, xReg, pMask);
-        StoreAlign((__ubuf__ float*)variancePtr + i * vlB32, xReg, pMask);
+        StoreAlign((__ubuf__ float*)meamPtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
+        StoreAlign((__ubuf__ float*)variancePtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
     }
 }
 
@@ -138,7 +140,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
     uint32_t sreg0 = reduceNum;
     MaskReg pregLoop = UpdateMask<float>(sreg0);
     for (uint16_t a = 0; a < currentANum; a++) {
-        NormCommon::LoadRegForDtypeCallee(xInUb, x, pregLoop, (a * aStride));
+        NormCommon::LoadRegForDtypeCallee(xInUb, x, pregLoop, static_cast<uint32_t>(a * aStride));
         Muls(meanSum, x, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
         Muls(mean, mean, nCorrectionFactor, pregOne);
@@ -146,7 +148,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub, x, meanDup, pregLoop);
-        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub, pregLoop, (a * aStride));
+        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub, pregLoop, static_cast<uint32_t>(a * aStride));
         Mul(square, xMeanSub, xMeanSub, pregLoop);
         Muls(varSum, square, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
@@ -185,8 +187,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
     for (uint16_t a = 0; a < currentANum; a++) {
-        NormCommon::LoadRegForDtypeCallee(xInUb, x1, pregFull, (a * aStride));
-        NormCommon::LoadRegForDtypeCallee(xInUb + VL_B32, x2, pregTail, (a * aStride));
+        NormCommon::LoadRegForDtypeCallee(xInUb, x1, pregFull, static_cast<uint32_t>(a * aStride));
+        NormCommon::LoadRegForDtypeCallee(xInUb + VL_B32, x2, pregTail, static_cast<uint32_t>(a * aStride));
         Muls(meanSum1, x1, n, pregFull);
         Muls(meanSum2, x2, n, pregTail);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -202,8 +204,9 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub1, x1, meanDup, pregFull);
         Sub(xMeanSub2, x2, meanDup, pregTail);
-        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub1, pregFull, (a * aStride));
-        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub2, pregTail, (a * aStride + VL_B32));
+        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub1, pregFull, static_cast<uint32_t>(a * aStride));
+        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub2, pregTail,
+                                           static_cast<uint32_t>(a * aStride + VL_B32));
         Mul(square1, xMeanSub1, xMeanSub1, pregFull);
         Mul(square2, xMeanSub2, xMeanSub2, pregTail);
         Muls(varSum1, square1, n, pregFull);
@@ -245,8 +248,9 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
             uint32_t sregRemainder = binaryAddRemainder;
             for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
                 pregLoop = UpdateMask<float>(sregRemainder);
-                NormCommon::LoadRegForDtypeCallee(xInUb, x1, pregFull, (r * VL_B32 + a * aStride));
-                NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddQuotient, x2, pregFull, (r * VL_B32 + a * aStride));
+                NormCommon::LoadRegForDtypeCallee(xInUb, x1, pregFull, static_cast<uint32_t>(r * VL_B32 + a * aStride));
+                NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddQuotient, x2, pregFull,
+                                                  static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Muls(x1, x1, n, pregFull);
                 Muls(x2, x2, n, pregFull);
                 Add(meanSum, x1, x2, pregFull);
@@ -258,9 +262,9 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                  r++) {
                 pregLoop = UpdateMask<float>(sregRemainder);
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderFloorLoop * VL_B32, x1, pregFull,
-                                                  (r * VL_B32 + a * aStride));
+                                                  static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderFloorLoop * VL_B32 + binaryAddQuotient, x2,
-                                                  pregLoop, (r * VL_B32 + a * aStride));
+                                                  pregLoop, static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Muls(x1, x1, n, pregFull);
                 Muls(x2, x2, n, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -276,7 +280,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
             }
             for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop); r++) {
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
-                                                  (r * VL_B32 + a * aStride));
+                                                  static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Muls(x1, x1, n, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -331,13 +335,15 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
             uint32_t sregRemainder = binaryAddRemainder;
             for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
                 pregLoop = UpdateMask<float>(sregRemainder);
-                NormCommon::LoadRegForDtypeCallee(xInUb, x1, pregFull, (r * VL_B32 + a * aStride));
-                NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddQuotient, x2, pregFull, (r * VL_B32 + a * aStride));
+                NormCommon::LoadRegForDtypeCallee(xInUb, x1, pregFull, static_cast<uint32_t>(r * VL_B32 + a * aStride));
+                NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddQuotient, x2, pregFull,
+                                                  static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Sub(xMeanSub1, x1, mean, pregFull);
                 Sub(xMeanSub2, x2, mean, pregFull);
-                NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub1, pregFull, (r * VL_B32 + a * aStride));
+                NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub1, pregFull,
+                                                   static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 NormCommon::StoreRegForDtypeCallee(xSubMeanUb + binaryAddQuotient, xMeanSub2, pregFull,
-                                                   (r * VL_B32 + a * aStride));
+                                                   static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Mul(square1, xMeanSub1, xMeanSub1, pregFull);
                 Mul(square2, xMeanSub2, xMeanSub2, pregFull);
                 Muls(square1, square1, n, pregFull);
@@ -351,16 +357,16 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                  r++) {
                 pregLoop = UpdateMask<float>(sregRemainder);
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderFloorLoop * VL_B32, x1, pregFull,
-                                                  (r * VL_B32 + a * aStride));
+                                                  static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderFloorLoop * VL_B32 + binaryAddQuotient, x2,
-                                                  pregLoop, (r * VL_B32 + a * aStride));
+                                                  pregLoop, static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Sub(xMeanSub1, x1, mean, pregFull);
                 Sub(xMeanSub2, x2, mean, pregLoop);
                 NormCommon::StoreRegForDtypeCallee(xSubMeanUb + binaryAddRemainderFloorLoop * VL_B32, xMeanSub1,
-                                                   pregFull, (r * VL_B32 + a * aStride));
+                                                   pregFull, static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 NormCommon::StoreRegForDtypeCallee(
                     xSubMeanUb + binaryAddRemainderFloorLoop * VL_B32 + binaryAddQuotient, xMeanSub2, pregLoop,
-                    (r * VL_B32 + a * aStride));
+                    static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Mul(square1, xMeanSub1, xMeanSub1, pregFull);
                 Mul(square2, xMeanSub2, xMeanSub2, pregLoop);
                 Muls(square1, square1, n, pregFull);
@@ -378,10 +384,10 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
             }
             for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop); r++) {
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
-                                                  (r * VL_B32 + a * aStride));
+                                                  static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Sub(xMeanSub1, x1, mean, pregFull);
                 NormCommon::StoreRegForDtypeCallee(xSubMeanUb + binaryAddRemainderCeilLoop * VL_B32, xMeanSub1,
-                                                   pregFull, (r * VL_B32 + a * aStride));
+                                                   pregFull, static_cast<uint32_t>(r * VL_B32 + a * aStride));
                 Mul(square1, xMeanSub1, xMeanSub1, pregFull);
                 Muls(square1, square1, n, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, square1, pregFull);
@@ -449,20 +455,22 @@ __simd_vf__ inline void LayerNormV4CalculateNormalizeVF(__ubuf__ float* xSubMean
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + static_cast<uint32_t>(a * NUM_TWO));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + static_cast<uint32_t>(a * NUM_TWO));
         uint32_t sreg0 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
-            NormCommon::LoadRegForDtypeCallee(xSubMeanUb, x1, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
-            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride, x2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb, x1, pregLoop,
+                                              static_cast<uint32_t>(r * VL_B32 + a * NUM_TWO * aStride));
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride, x2, pregLoop,
+                                              static_cast<uint32_t>(r * VL_B32 + a * NUM_TWO * aStride));
             Mul(y1, x1, rsqrt1, pregLoop);
             Mul(y2, x2, rsqrt2, pregLoop);
             if constexpr (HAS_GAMMA_FLAG) {
-                NormCommon::LoadRegForDtypeCallee(gammaInUb, gamma, pregLoop, (r * VL_B32));
+                NormCommon::LoadRegForDtypeCallee(gammaInUb, gamma, pregLoop, static_cast<uint32_t>(r * VL_B32));
             }
             if constexpr (HAS_BETA_FLAG) {
-                NormCommon::LoadRegForDtypeCallee(betaInUb, beta, pregLoop, (r * VL_B32));
+                NormCommon::LoadRegForDtypeCallee(betaInUb, beta, pregLoop, static_cast<uint32_t>(r * VL_B32));
             }
             if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
                 MulDstAdd(y1, gamma, beta, pregLoop);
@@ -477,8 +485,10 @@ __simd_vf__ inline void LayerNormV4CalculateNormalizeVF(__ubuf__ float* xSubMean
                     Add(y2, y2, beta, pregLoop);
                 }
             }
-            NormCommon::StoreRegForDtypeCallee(yOutUb, y1, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
-            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride, y2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
+            NormCommon::StoreRegForDtypeCallee(yOutUb, y1, pregLoop,
+                                               static_cast<uint32_t>(r * VL_B32 + a * NUM_TWO * aStride));
+            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride, y2, pregLoop,
+                                               static_cast<uint32_t>(r * VL_B32 + a * NUM_TWO * aStride));
         }
     }
     for (uint16_t a = 0; a < remainderLoop; a++) {
@@ -486,13 +496,14 @@ __simd_vf__ inline void LayerNormV4CalculateNormalizeVF(__ubuf__ float* xSubMean
         uint32_t sreg1 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg1);
-            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride * remainderA, xRemainder, pregLoop, (r * VL_B32));
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride * remainderA, xRemainder, pregLoop,
+                                              static_cast<uint32_t>(r * VL_B32));
             Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
             if constexpr (HAS_GAMMA_FLAG) {
-                NormCommon::LoadRegForDtypeCallee(gammaInUb, gamma, pregLoop, (r * VL_B32));
+                NormCommon::LoadRegForDtypeCallee(gammaInUb, gamma, pregLoop, static_cast<uint32_t>(r * VL_B32));
             }
             if constexpr (HAS_BETA_FLAG) {
-                NormCommon::LoadRegForDtypeCallee(betaInUb, beta, pregLoop, (r * VL_B32));
+                NormCommon::LoadRegForDtypeCallee(betaInUb, beta, pregLoop, static_cast<uint32_t>(r * VL_B32));
             }
             if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
                 MulDstAdd(yRemainder, gamma, beta, pregLoop);
@@ -504,7 +515,8 @@ __simd_vf__ inline void LayerNormV4CalculateNormalizeVF(__ubuf__ float* xSubMean
                     Add(yRemainder, yRemainder, beta, pregLoop);
                 }
             }
-            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride * remainderA, yRemainder, pregLoop, (r * VL_B32));
+            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride * remainderA, yRemainder, pregLoop,
+                                               static_cast<uint32_t>(r * VL_B32));
         }
     }
 }

@@ -170,12 +170,13 @@ __simd_vf__ inline void InferChannelLastUpdateCacheVF(__ubuf__ float* dst, __ubu
     Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(sreg);
-        Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
+        Reg::LoadAlign(aReg, (__ubuf__ float*)src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+            Reg::LoadAlign(bReg,
+                           (__ubuf__ float*)dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
             Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
+        Reg::StoreAlign((__ubuf__ float*)cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 

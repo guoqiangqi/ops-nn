@@ -219,7 +219,7 @@ __simd_callee__ inline void LoadTwoTensorForDtypeTBrc(__ubuf__ T_SRC* src1, __ub
 // USE_ADDR_REG=false(默认): 原始仿射寻址,ra_welford / ra_full_reduce / LastFinalize 等调用点保持不变。
 // USE_ADDR_REG=true : 仅 BlockSplitR 启用。本函数被调用者的 aIndex 循环包住,内层再有 i/j 两层 ⇒ 嵌套深度 3,
 //                     故 CreateAddrReg 必须给三个 stride;每个 k 轮都从同一 base 重新起算,i 维 stride 取 0。
-//                     启用时需由调用方把 aIndex 与其步长传进来(地址寄存器只能用循环索引变量,不能用算好的 offset)。
+//                     启用时需由调用方把 aIndex 与其步长传进来(地址寄存器只能用循环索引变量, 不能用算好的 offset)。
 template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
                                         uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop,
@@ -248,19 +248,23 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
                 AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, x1, wrAddr, pregLoop);
                 continue;
             }
-            LoadAlign(x1,
-                      ((__ubuf__ float*)binaryAddTmpAddr + (j * BATCH_NORM_V3_ROW_FOUR_OFFSET) * rLoopStride + offset));
-            LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr + (j * BATCH_NORM_V3_ROW_FOUR_OFFSET + 1) * rLoopStride +
-                           offset));
+            LoadAlign(x1, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>((j * BATCH_NORM_V3_ROW_FOUR_OFFSET) * rLoopStride + offset));
+            LoadAlign(x2, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>((j * BATCH_NORM_V3_ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
             Add(x1, x1, x2, pregLoop);
-            LoadAlign(x3, ((__ubuf__ float*)binaryAddTmpAddr +
-                           (j * BATCH_NORM_V3_ROW_FOUR_OFFSET + BATCH_NORM_V3_ROW_TWO_OFFSET) * rLoopStride + offset));
-            LoadAlign(x4,
-                      ((__ubuf__ float*)binaryAddTmpAddr +
-                       (j * BATCH_NORM_V3_ROW_FOUR_OFFSET + BATCH_NORM_V3_ROW_THREE_OFFSET) * rLoopStride + offset));
+            LoadAlign(
+                x3, (__ubuf__ float*)binaryAddTmpAddr +
+                        static_cast<uint32_t>(
+                            (j * BATCH_NORM_V3_ROW_FOUR_OFFSET + BATCH_NORM_V3_ROW_TWO_OFFSET) * rLoopStride + offset));
+            LoadAlign(x4, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>(
+                                  (j * BATCH_NORM_V3_ROW_FOUR_OFFSET + BATCH_NORM_V3_ROW_THREE_OFFSET) * rLoopStride +
+                                  offset));
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + j * rLoopStride + offset), x1, pregLoop);
+            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset), x1,
+                       pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -281,7 +285,7 @@ __simd_callee__ inline void FillCountBlock(__ubuf__ float* dst, RegTensor<float>
     Duplicate(tmpCount, addCount, pregMain);
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg);
-        StoreAlign(dst + i * vl, tmpCount, pregLoop);
+        StoreAlign(dst + static_cast<uint32_t>(i * vl), tmpCount, pregLoop);
     }
 }
 
@@ -724,7 +728,8 @@ __simd_vf__ inline void LastFinalizeVFBody(__ubuf__ float* tmpMeanLocal, __ubuf_
             Muls(quot, quot, numScale, pregLoop);
             Muls(rem, rem, numScale, pregLoop);
             Add(quot, quot, rem, pregLoop);
-            StoreAlign(((__ubuf__ float*)tmpUbAddr + i * rLoopStride + aLoopOffset), quot, pregLoop);
+            StoreAlign((__ubuf__ float*)tmpUbAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset), quot,
+                       pregLoop);
         }
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
@@ -766,7 +771,8 @@ __simd_vf__ inline void LastFinalizeVFBody(__ubuf__ float* tmpMeanLocal, __ubuf_
             Muls(quot, quot, numScale, pregLoop);
             Muls(rem, rem, numScale, pregLoop);
             Add(quot, quot, rem, pregLoop);
-            StoreAlign(((__ubuf__ float*)tmpUbAddr + i * rLoopStride + aLoopOffset), quot, pregLoop);
+            StoreAlign((__ubuf__ float*)tmpUbAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset), quot,
+                       pregLoop);
         }
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
@@ -837,12 +843,12 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningVarTmp;
             LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)runningVarInUbAddr + k * vectorLen));
+                runningVarTmp, (__ubuf__ T_RUNNING_MEAN*)runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen));
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningVar, runningVarTmp, pregLoop);
         } else {
-            LoadAlign(runningVar, ((__ubuf__ float*)runningVarInUbAddr + k * vectorLen));
+            LoadAlign(runningVar, (__ubuf__ float*)runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen));
         }
-        LoadAlign(var, ((__ubuf__ float*)batchRstdInUb + k * vectorLen));
+        LoadAlign(var, (__ubuf__ float*)batchRstdInUb + static_cast<uint32_t>(k * vectorLen));
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, momentum, pregLoop);
         Muls(runningVar, runningVar, oneSubMomentum, pregLoop);
@@ -851,9 +857,10 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
             RegTensor<T_RUNNING_MEAN> saveVarTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
             StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                ((__ubuf__ T_RUNNING_MEAN*)runningVarOutUbAddr + k * vectorLen), saveVarTmp, pregLoop);
+                (__ubuf__ T_RUNNING_MEAN*)runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveVarTmp,
+                pregLoop);
         } else {
-            StoreAlign(((__ubuf__ float*)runningVarOutUbAddr + k * vectorLen), saveVar, pregLoop);
+            StoreAlign((__ubuf__ float*)runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveVar, pregLoop);
         }
 
         Adds(var, var, epsilon, pregLoop);
@@ -874,16 +881,16 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
         Select(rstd, scalarZero, rstd, cmpRegZero);
         Compares(cmpRegInf, var, float(0.0), pregLoop);
         Select(rstd, scalarInf, rstd, cmpRegInf);
-        StoreAlign(((__ubuf__ float*)batchRstdInUb + k * vectorLen), rstd, pregLoop);
+        StoreAlign((__ubuf__ float*)batchRstdInUb + static_cast<uint32_t>(k * vectorLen), rstd, pregLoop);
 
-        LoadAlign(mean, ((__ubuf__ float*)batchMeanInUb + k * vectorLen));
+        LoadAlign(mean, (__ubuf__ float*)batchMeanInUb + static_cast<uint32_t>(k * vectorLen));
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningMeanTmp;
             LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)runningMeanInUbAddr + k * vectorLen));
+                runningMeanTmp, (__ubuf__ T_RUNNING_MEAN*)runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen));
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningMean, runningMeanTmp, pregLoop);
         } else {
-            LoadAlign(runningMean, ((__ubuf__ float*)runningMeanInUbAddr + k * vectorLen));
+            LoadAlign(runningMean, (__ubuf__ float*)runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen));
         }
         Muls(saveMean, mean, momentum, pregLoop);
         Muls(runningMean, runningMean, oneSubMomentum, pregLoop);
@@ -892,9 +899,11 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
             RegTensor<T_RUNNING_MEAN> saveMeanTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
             StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                ((__ubuf__ T_RUNNING_MEAN*)runningMeanOutUbAddr + k * vectorLen), saveMeanTmp, pregLoop);
+                (__ubuf__ T_RUNNING_MEAN*)runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveMeanTmp,
+                pregLoop);
         } else {
-            StoreAlign(((__ubuf__ float*)runningMeanOutUbAddr + k * vectorLen), saveMean, pregLoop);
+            StoreAlign((__ubuf__ float*)runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveMean,
+                       pregLoop);
         }
     }
 }
@@ -922,12 +931,12 @@ __simd_vf__ inline void CalculateRunningMeanVarVFBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningVarTmp;
             LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)runningVarInUbAddr + k * vectorLen));
+                runningVarTmp, (__ubuf__ T_RUNNING_MEAN*)runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen));
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningVar, runningVarTmp, pregLoop);
         } else {
-            LoadAlign(runningVar, ((__ubuf__ float*)runningVarInUbAddr + k * vectorLen));
+            LoadAlign(runningVar, (__ubuf__ float*)runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen));
         }
-        LoadAlign(var, ((__ubuf__ float*)batchVarInUb + k * vectorLen));
+        LoadAlign(var, (__ubuf__ float*)batchVarInUb + static_cast<uint32_t>(k * vectorLen));
         Muls(saveVar, var, unbiasedEstimationCoeff, pregLoop);
         Muls(saveVar, saveVar, momentum, pregLoop);
         Muls(runningVar, runningVar, momentumReverse, pregLoop);
@@ -936,19 +945,20 @@ __simd_vf__ inline void CalculateRunningMeanVarVFBody(
             RegTensor<T_RUNNING_MEAN> saveVarTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
             StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                ((__ubuf__ T_RUNNING_MEAN*)runningVarOutUbAddr + k * vectorLen), saveVarTmp, pregLoop);
+                (__ubuf__ T_RUNNING_MEAN*)runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveVarTmp,
+                pregLoop);
         } else {
-            StoreAlign(((__ubuf__ float*)runningVarOutUbAddr + k * vectorLen), saveVar, pregLoop);
+            StoreAlign((__ubuf__ float*)runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveVar, pregLoop);
         }
 
-        LoadAlign(mean, ((__ubuf__ float*)batchMeanInUb + k * vectorLen));
+        LoadAlign(mean, (__ubuf__ float*)batchMeanInUb + static_cast<uint32_t>(k * vectorLen));
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningMeanTmp;
             LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)runningMeanInUbAddr + k * vectorLen));
+                runningMeanTmp, (__ubuf__ T_RUNNING_MEAN*)runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen));
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningMean, runningMeanTmp, pregLoop);
         } else {
-            LoadAlign(runningMean, ((__ubuf__ float*)runningMeanInUbAddr + k * vectorLen));
+            LoadAlign(runningMean, (__ubuf__ float*)runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen));
         }
         Muls(saveMean, mean, momentum, pregLoop);
         Muls(runningMean, runningMean, momentumReverse, pregLoop);
@@ -957,9 +967,11 @@ __simd_vf__ inline void CalculateRunningMeanVarVFBody(
             RegTensor<T_RUNNING_MEAN> saveMeanTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
             StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                ((__ubuf__ T_RUNNING_MEAN*)runningMeanOutUbAddr + k * vectorLen), saveMeanTmp, pregLoop);
+                (__ubuf__ T_RUNNING_MEAN*)runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveMeanTmp,
+                pregLoop);
         } else {
-            StoreAlign(((__ubuf__ float*)runningMeanOutUbAddr + k * vectorLen), saveMean, pregLoop);
+            StoreAlign((__ubuf__ float*)runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen), saveMean,
+                       pregLoop);
         }
     }
 }

@@ -270,28 +270,34 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 if constexpr (IS_BIAS_BROADCAST) {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregFull,
-                        i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), static_cast<uint32_t>(i * vlFp32));
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset, i * vlFp32 + binaryAddOffset);
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset),
+                        static_cast<uint32_t>(i * vlFp32 + binaryAddOffset));
                 } else {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregFull,
-                        i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign,
-                        i * vlFp32 + k * colsPerLoopAlign);
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset));
                 }
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddQ, pregFull, i * vlFp32 + k * colsPerLoopAlign);
+                StoreRegToOutput(localAddr.xOutAddr, binaryAddQ, pregFull,
+                                 static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
                 StoreRegToOutput(localAddr.xOutAddr, binaryAddR, pregLoop,
-                                 i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign, binaryAddQ,
-                           pregFull);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
+                                 static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset));
+                StoreAlign(
+                    (__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                    binaryAddQ, pregFull);
+                StoreAlign((__ubuf__ float*)localAddr.x32Addr +
+                               static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset),
                            binaryAddR, pregLoop);
 
                 Mul(binaryAddQ, binaryAddQ, colsNum, pregFull);
@@ -308,36 +314,41 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 if constexpr (IS_BIAS_BROADCAST) {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregFull,
-                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
+                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
                         (TWO * i + binaryAddRemainderLoop) * vlFp32);
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregFull,
-                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
+                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
                         (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32);
                 } else {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregFull,
-                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
+                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (TWO * i + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign));
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregFull,
-                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
+                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 +
+                            static_cast<uint32_t>(k * colsPerLoopAlign));
                 }
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddQ, pregFull,
-                                 (TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddR, pregFull,
-                                 (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + (TWO * i + binaryAddRemainderLoop) * vlFp32 +
-                               k * colsPerLoopAlign,
-                           binaryAddQ, pregFull);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 +
-                               k * colsPerLoopAlign,
-                           binaryAddR, pregFull);
+                StoreRegToOutput(
+                    localAddr.xOutAddr, binaryAddQ, pregFull,
+                    (TWO * i + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign));
+                StoreRegToOutput(
+                    localAddr.xOutAddr, binaryAddR, pregFull,
+                    (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + static_cast<uint32_t>(k * colsPerLoopAlign));
+                StoreAlign(
+                    (__ubuf__ float*)localAddr.x32Addr +
+                        static_cast<uint32_t>((TWO * i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign),
+                    binaryAddQ, pregFull);
+                StoreAlign(
+                    (__ubuf__ float*)localAddr.x32Addr +
+                        static_cast<uint32_t>((TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign),
+                    binaryAddR, pregFull);
 
                 Mul(binaryAddQ, binaryAddQ, colsNum, pregFull);
                 Mul(binaryAddR, binaryAddR, colsNum, pregFull);
@@ -357,23 +368,29 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 if constexpr (IS_BIAS_BROADCAST) {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregFull,
-                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
+                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                            static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                            static_cast<uint32_t>(k * colsPerLoopAlign),
                         (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32);
                 } else {
                     LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregFull,
-                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
+                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                            static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                            static_cast<uint32_t>(k * colsPerLoopAlign),
+                        (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                            static_cast<uint32_t>(k * colsPerLoopAlign));
                 }
-                StoreRegToOutput(
-                    localAddr.xOutAddr, x, pregFull,
-                    (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr +
-                               (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
-                               k * colsPerLoopAlign,
-                           x, pregFull);
+                StoreRegToOutput(localAddr.xOutAddr, x, pregFull,
+                                 (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                                     static_cast<uint32_t>(k * colsPerLoopAlign));
+                StoreAlign(
+                    (__ubuf__ float*)localAddr.x32Addr +
+                        static_cast<uint32_t>((remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
+                                              k * colsPerLoopAlign),
+                    x, pregFull);
                 Mul(x, x, colsNum, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean1, x, pregFull);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -505,9 +522,10 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
             uint32_t sreg0 = binaryAddRemainder;
             for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
                 pregLoop = UpdateMask<float>(sreg0);
-                LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign);
-                LoadAlign(binaryAddR,
-                          (__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
+                LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr +
+                                          static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
+                LoadAlign(binaryAddR, (__ubuf__ float*)localAddr.x32Addr +
+                                          static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset));
                 Sub(binaryAddQ, binaryAddQ, mean, pregFull);
                 Sub(binaryAddR, binaryAddR, mean, pregLoop);
                 Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregFull);
@@ -524,10 +542,12 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
             }
             // 剩余块
             for (uint16_t i = 0; i < halfBinaryWithOutAddQuotientLoop; i++) {
-                LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr + (TWO * i + binaryAddRemainderLoop) * vlFp32 +
-                                          k * colsPerLoopAlign);
+                LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr +
+                                          static_cast<uint32_t>((TWO * i + binaryAddRemainderLoop) * vlFp32 +
+                                                                k * colsPerLoopAlign));
                 LoadAlign(binaryAddR, (__ubuf__ float*)localAddr.x32Addr +
-                                          (TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
+                                          static_cast<uint32_t>((TWO * i + ONE + binaryAddRemainderLoop) * vlFp32 +
+                                                                k * colsPerLoopAlign));
                 Sub(binaryAddQ, binaryAddQ, mean, pregFull);
                 Sub(binaryAddR, binaryAddR, mean, pregFull);
                 Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregFull);
@@ -547,8 +567,9 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
             }
             for (uint16_t i = 0; i < tailBinaryWithOutAddQuotientLoop; i++) {
                 LoadAlign(x, (__ubuf__ float*)localAddr.x32Addr +
-                                 (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
-                                 k * colsPerLoopAlign);
+                                 static_cast<uint32_t>((remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) *
+                                                           vlFp32 +
+                                                       k * colsPerLoopAlign));
                 Sub(y1, x, mean, pregFull);
                 Mul(y1Pow, y1, y1, pregFull);
                 Mul(y1Pow, y1Pow, colsNum, pregFull);

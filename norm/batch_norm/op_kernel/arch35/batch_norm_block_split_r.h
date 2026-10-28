@@ -43,31 +43,31 @@ __simd_vf__ inline void BlockSplitRCaculateCountBufVF(__ubuf__ float* tmpCountLo
     Duplicate(tmpCount, baseAddCount, pregMain);
     for (uint16_t i = 0; i < baseLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg2 = tailNum;
     Duplicate(tmpCount, tailAddCount, pregMain);
     for (uint16_t i = 0; i < tailLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg3 = firstNum;
     Duplicate(tmpCount, lastCoreAddCount, pregMain);
     for (uint16_t i = 0; i < fisrstLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg4 = secondNum;
     Duplicate(tmpCount, tailCoreAddCount, pregMain);
     for (uint16_t i = 0; i < secondLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg5 = thirdNum;
     Duplicate(tmpCount, formerCoreAddCount, pregMain);
     for (uint16_t i = 0; i < thirdLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg5);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
 }
 
@@ -91,23 +91,23 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanT
     uint32_t sreg0 = len;
     for (uint16_t i = 0; i < loopCount; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32);
-        LoadAlign(tmpMean, meanTensorAddr + i * VL_FP32);
-        LoadAlign(tmpM2, m2TensorAddr + i * VL_FP32);
+        LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(tmpMean, meanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(tmpM2, m2TensorAddr + static_cast<uint32_t>(i * VL_FP32));
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, mask0);
         // delta2 = delta1 * scale
         Muls(delta2, delta1, scale, mask0);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, mask0);
-        StoreAlign(meanTensorAddr + i * VL_FP32, tmpMean, mask0);
+        StoreAlign(meanTensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpMean, mask0);
         // delta3 = x1 - mean
         Sub(delta3, x1, tmpMean, mask0);
         // delta4 = delta1 * delta3
         Mul(delat4, delta1, delta3, mask0);
         // M2 = M2 + delta4
         Add(tmpM2, tmpM2, delat4, mask0);
-        StoreAlign(m2TensorAddr + i * VL_FP32, tmpM2, mask0);
+        StoreAlign(m2TensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpM2, mask0);
     }
 }
 
@@ -160,7 +160,8 @@ __simd_vf__ inline void BlockSplitRWelfordFinalizeMeanVF(
                                      quotCountOffset + ROW_THREE_OFFSET, remCountOffset + ROW_THREE_OFFSET, rem,
                                      nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, numScale);
             Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
+            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset), x1,
+                       pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理4行，4行加成1行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -241,7 +242,8 @@ __simd_vf__ inline void BlockSplitRWelfordFinalizeVarVF(
                                     rem, nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2,
                                     nextRowM2, remM2, nextRemM2, numScale);
             Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
+            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset), x1,
+                       pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理4行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -286,12 +288,12 @@ __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, 
     uint32_t sreg0 = currentA;
     for (uint16_t i = 0; i < numLoop; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadAlign(mean, batchMeanTensorAddr + i * VL_FP32);
-        LoadAlign(rstd, batchRstdTensorAddr + i * VL_FP32);
-        LoadTensorForDtypeT<T2>(gamma, gammaTensorAddr, mask0, i * VL_FP32);
-        LoadTensorForDtypeT<T2>(beta, betaTensorAddr, mask0, i * VL_FP32);
+        LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(rstd, batchRstdTensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        LoadTensorForDtypeT<T2>(gamma, gammaTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
+        LoadTensorForDtypeT<T2>(beta, betaTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
         for (uint16_t j = 0; j < lineLoop; j++) {
-            LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32 + j * currentAAlign);
+            LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign));
             Sub(x1, x1, mean, mask0);
             Mul(x1, x1, rstd, mask0);
             Mul(x1, x1, gamma, mask0);
@@ -299,14 +301,15 @@ __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, 
             if constexpr (IsSameType<T1, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * currentAAlign, yFp16, mask0);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign), yFp16, mask0);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * currentAAlign, xBf16,
-                                                                 mask0);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign), xBf16, mask0);
             } else {
-                StoreAlign(yTensorAddr + i * VL_FP32 + j * currentAAlign, y, mask0);
+                StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign), y, mask0);
             }
         }
     }

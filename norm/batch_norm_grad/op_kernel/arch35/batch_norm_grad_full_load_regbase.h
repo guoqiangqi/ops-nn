@@ -47,8 +47,9 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
         uint32_t sreg0 = binaryAddRemainder;
         for (uint16_t i = 0; i < remainderGeneral; i++) {
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-            LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + i * VL_FP32);
-            LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, aOffset + i * VL_FP32 + binaryAddQuotientOffset);
+            LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + static_cast<uint32_t>(i * VL_FP32));
+            LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
+                                   aOffset + static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
             StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum, pregMerge);
@@ -75,10 +76,10 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoop = curBinaryAddLoop / 2;
             for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
+                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
                 LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
+                StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -125,9 +126,9 @@ __simd_vf__ inline void FullLoadCalcXhatVF(const __ubuf__ DY_TYPE* xSrcAddr, con
         sregMask = (uint32_t)r;
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregR = Reg::UpdateMask<float>(sregMask);
-            LoadOneTensor<DY_TYPE>(xSrcAddr, xValue, pregR, i * rAlign + VL * j);
+            LoadOneTensor<DY_TYPE>(xSrcAddr, xValue, pregR, static_cast<uint32_t>(i * rAlign + VL * j));
             Sub(xHat, xValue, meanValue, pregR);
-            StoreAlign(((__ubuf__ float*)xDstAddr) + i * rAlign + VL * j, xHat, pregR);
+            StoreAlign(((__ubuf__ float*)xDstAddr) + static_cast<uint32_t>(i * rAlign + VL * j), xHat, pregR);
         }
     }
 }
@@ -160,11 +161,13 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
         LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr) + k);
         for (uint16_t i = 0; i < remainderGeneral; i++) {
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-            LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, aOffset + i * VL_FP32);
-            LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop, aOffset + i * VL_FP32 + binaryAddQuotientOffset);
+            LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, aOffset + static_cast<uint32_t>(i * VL_FP32));
+            LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
+                                   aOffset + static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
 
-            LoadAlign(binaryAddQ2, (__ubuf__ float*)(xhatAddr) + aOffset + i * VL_FP32);
-            LoadAlign(binaryAddR2, (__ubuf__ float*)(xhatAddr) + aOffset + i * VL_FP32 + binaryAddQuotientOffset);
+            LoadAlign(binaryAddQ2, (__ubuf__ float*)(xhatAddr) + static_cast<uint32_t>(aOffset + i * VL_FP32));
+            LoadAlign(binaryAddR2, (__ubuf__ float*)(xhatAddr) +
+                                       static_cast<uint32_t>(aOffset + i * VL_FP32 + binaryAddQuotientOffset));
             Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
             Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
             Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
@@ -206,10 +209,10 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoop = curBinaryAddLoop / 2;
             for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
+                LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
                 LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
                 Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+                StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -277,8 +280,8 @@ __simd_vf__ inline void FullLoadCalcDxVF(__ubuf__ DY_TYPE* xhatAddr, __ubuf__ DY
         uint32_t sregMask = (uint32_t)r;
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregR = Reg::UpdateMask<float>(sregMask);
-            LoadAlign(xhat, (__ubuf__ float*)(xhatAddr) + i * rAlign + VL * j);
-            LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, i * rAlign + VL * j);
+            LoadAlign(xhat, (__ubuf__ float*)(xhatAddr) + static_cast<uint32_t>(i * rAlign + VL * j));
+            LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, static_cast<uint32_t>(i * rAlign + VL * j));
             Mul(mulDgamma, xhat, rstdValue, pregR);
             Mul(mulDgamma, mulDgamma, dgammaValue, pregR);
             Add(addDbeta, mulDgamma, dbetaValue, preg);
@@ -286,7 +289,7 @@ __simd_vf__ inline void FullLoadCalcDxVF(__ubuf__ DY_TYPE* xhatAddr, __ubuf__ DY
             Sub(subDy, dy, divH, pregR);
             Mul(rstdMulSubDy, rstdValue, subDy, pregR);
             Mul(dx, gammaValue, rstdMulSubDy, pregR);
-            StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);
+            StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, static_cast<uint32_t>(i * rAlign + VL * j));
         }
         if constexpr (IsSameType<WEIGHT_TYPE, half>::value || IsSameType<WEIGHT_TYPE, bfloat16_t>::value) {
             StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, i);

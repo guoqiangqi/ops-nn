@@ -202,7 +202,7 @@ __simd_vf__ inline void AddRmsNormCastY1Y2VF(__ubuf__ float* xFp32Tmp, __ubuf__ 
             NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
             Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
             Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, r * vlFp32);
+            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * vlFp32));
             Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
             NormCommon::StoreRegForDtypeCallee<float>(y1InUb, mul2Reg, regCurLoop, offset1);
@@ -219,7 +219,7 @@ __simd_vf__ inline void AddRmsNormCastY1Y2VF(__ubuf__ float* xFp32Tmp, __ubuf__ 
             MaskReg regCurLoop = UpdateMask<float>(sregCount);
             NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
             Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, r * vlFp32);
+            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * vlFp32));
             Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             NormCommon::StoreRegForDtypeCallee<float>(y1InUb, mul2Reg, regCurLoop, offset);
             NormCommon::StoreRegForDtypeCallee<T>(y2InUb, mul2Reg, regCurLoop, offset);

@@ -96,7 +96,10 @@ template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int
 // （VF 化整改：原 __VEC_SCOPE__ 块体逐字提取为 __simd_vf__ 函数，宿主保留同名薄包装
 //   经 asc_vf_call 启动；StoreRegToOutput 调用替换为 __simd_callee__ 变体）
 template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
-__simd_vf__ inline void VFWelfordParallelUpdateX1X2FirstVF(__ubuf__ X1_TYPE* x1Local, __ubuf__ X2_TYPE* x2Local, __ubuf__ BIAS_TYPE* biasLocal, __ubuf__ BIAS_TYPE* xOutLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal, uint64_t calLen, uint16_t loopCount, float scale)
+__simd_vf__ inline void VFWelfordParallelUpdateX1X2FirstVF(__ubuf__ X1_TYPE* x1Local, __ubuf__ X2_TYPE* x2Local,
+                                                           __ubuf__ BIAS_TYPE* biasLocal, __ubuf__ BIAS_TYPE* xOutLocal,
+                                                           __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
+                                                           uint64_t calLen, uint16_t loopCount, float scale)
 {
     RegTensor<float> x1;
     RegTensor<float> tmpMean;
@@ -109,28 +112,29 @@ __simd_vf__ inline void VFWelfordParallelUpdateX1X2FirstVF(__ubuf__ X1_TYPE* x1L
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputsToRegX1X2First<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, x1, pregLoop,
-                                                                          i * VL_FP32, i * VL_FP32, i * VL_FP32);
-        StoreRegToOutputCallee<BIAS_TYPE>(xOutLocal, x1, pregLoop, i * VL_FP32);
+        LoadInputsToRegX1X2First<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
+            x1Local, x2Local, biasLocal, x1, pregLoop, static_cast<uint32_t>(i * VL_FP32),
+            static_cast<uint32_t>(i * VL_FP32), static_cast<uint32_t>(i * VL_FP32));
+        StoreRegToOutputCallee<BIAS_TYPE>(xOutLocal, x1, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         if constexpr (INIT) {
             Duplicate(tmpMean, 0.0, pregLoop);
         } else {
-            LoadAlign(tmpMean, tmpMeanLocal + i * VL_FP32);
+            LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         }
         Sub(delta1, x1, tmpMean, pregLoop);
         Muls(delta2, delta1, scale, pregLoop);
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
         if constexpr (INIT) {
             Duplicate(tmpVar, 0.0, pregLoop);
         } else {
-            LoadAlign(tmpVar, tmpVarLocal + i * VL_FP32);
+            LoadAlign(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         }
         Sub(delta3, x1, tmpMean, pregLoop);
         Mul(delat4, delta1, delta3, pregLoop);
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
 

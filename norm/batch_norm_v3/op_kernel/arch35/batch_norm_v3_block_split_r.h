@@ -280,10 +280,10 @@ __simd_vf__ inline void BlockSplitRCalcYBody(__ubuf__ float* batchMeanTensorAddr
     uint32_t sreg0 = currentA;
     for (uint16_t i = 0; i < numLoop; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadAlign(mean, batchMeanTensorAddr + i * VL_F32);
-        LoadAlign(rstd, batchRstdTensorAddr + i * VL_F32);
-        LoadOneTensorForDtypeT(gammaTensorAddr, gamma, mask0, i * VL_F32);
-        LoadOneTensorForDtypeT(betaTensorAddr, beta, mask0, i * VL_F32);
+        LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(i * VL_F32));
+        LoadAlign(rstd, batchRstdTensorAddr + static_cast<uint32_t>(i * VL_F32));
+        LoadOneTensorForDtypeT(gammaTensorAddr, gamma, mask0, static_cast<uint32_t>(i * VL_F32));
+        LoadOneTensorForDtypeT(betaTensorAddr, beta, mask0, static_cast<uint32_t>(i * VL_F32));
         for (uint16_t j = 0; j < lineLoop; j++) {
             // x 读 / y 写共用同一个二维偏移 i*VL_F32 + j*currentAAlign,交给地址寄存器(VAG)按硬件循环
             // 计数器直接生成,循环内不再有标量地址计算。三点约束:

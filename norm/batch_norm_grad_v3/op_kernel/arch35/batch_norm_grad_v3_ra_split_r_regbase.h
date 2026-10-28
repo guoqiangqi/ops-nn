@@ -36,8 +36,8 @@ __simd_vf__ inline void RaSplitRProcessMainBlockVF(__ubuf__ DY_TYPE* xAddr, __ub
     Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<DY_TYPE>(xAddr, xMainReg, pMask, offset);
@@ -63,8 +63,8 @@ __simd_vf__ inline void RaSplitRProcessFoldBlockVF(__ubuf__ float* dyMainAddr, _
     Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
@@ -91,13 +91,14 @@ __simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ floa
     Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(sreg);
-        LoadAlign(srcReg, (__ubuf__ float*)src + i * outerLoopStride);
+        LoadAlign(srcReg, (__ubuf__ float*)src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadAlign(cacheReg, (__ubuf__ float*)dst + offset);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
         }
-        StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
+        StoreAlign((__ubuf__ float*)dst + static_cast<uint32_t>(i * outerLoopStride + cacheIdLoop * innerLoopStride),
+                   srcReg, pMask);
     }
 }
 
@@ -132,11 +133,11 @@ __simd_vf__ inline void RaSplitRCalDxVF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TY
     Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             uint32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -285,9 +286,9 @@ private:
     // 触发条件由host GetTilingKey()保证(含合计UB校验)，kernel不再自检：
     //  - 各核行数一致(blockFactor==tailBlockFactor)，避免尾核走不同路径导致混路径/SyncAll错配；
     //  - 单核binaryBlockCnt==2(恰好main+1个fold)、binaryFoldPoint==1，与fused stage0结构匹配；
-    //  - fused-single: aLoopTimes==1(单A块,C≤aFactor)，dtype无关(fp32/fp16/bf16)；
+    //  - fused-single: aLoopTimes==1(单A块, C≤aFactor)，dtype无关(fp32/fp16/bf16)；
     //  - fused-pair: aLoopTimes==2，仅fp32(fp16/bf16的aFactorAlign=128使pair UB超限)；
-    //    含部分尾块(C∈(aFactor,2*aFactor)非整除)，ProcessFusedPairFp32按每个tile取aLength(aFactorTail)。
+    //    含部分尾块(C∈(aFactor, 2*aFactor)非整除)，ProcessFusedPairFp32按每个tile取aLength(aFactorTail)。
     //  注：aLoopTimes>2时跨核同步翻倍开销超过GM重读收益(实测更慢)，故不放开，由generic承接。
 
     // fused-single 与 fused-pair 的 UB 布局完全一致，仅 dy/x 输入 que 的深度不同(inBufNum)：

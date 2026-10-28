@@ -44,8 +44,9 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
 
     for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
         pregMask = UpdateMask<float>(remainSreg);
-        LoadForHandleRemainV2(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA,
-                              tailB, pregMask, mainAddr2, tailAddr2);
+        LoadForHandleRemainV2(mainAddr, tailAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                              static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, tailA, tailB, pregMask,
+                              mainAddr2, tailAddr2);
         Add(mainA, mainA, tailA, pregMask);
         Add(mainB, mainB, tailB, pregMask);
         Add(mainA, mainA, mainB, pregMask);
@@ -54,8 +55,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
     }
     for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
         pregMask = UpdateMask<float>(masterSreg);
-        LoadForHandleMasterV2(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregMask,
-                              masterAddr2);
+        LoadForHandleMasterV2(masterAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                              static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, pregMask, masterAddr2);
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
@@ -63,8 +64,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
         pregMask = UpdateMask<float>(mergeSreg);
-        LoadAlign(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
-        LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
+        LoadAlign(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+        LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
@@ -110,8 +111,9 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
 
         for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
             pregMask = UpdateMask<float>(remainSreg);
-            LoadForHandleRemainV1(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB,
-                                  tailA, tailB, pregMask, xFp32MainAddr, xFp32TailAddr, mainAddr2, tailAddr2);
+            LoadForHandleRemainV1(mainAddr, tailAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                  static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, tailA, tailB, pregMask,
+                                  xFp32MainAddr, xFp32TailAddr, mainAddr2, tailAddr2);
             Add(mainA, mainA, tailA, pregMask);
             Add(mainB, mainB, tailB, pregMask);
             Add(mainA, mainA, mainB, pregMask);
@@ -120,7 +122,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             pregMask = UpdateMask<float>(masterSreg);
-            LoadForHandleMasterV1(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregMask,
+            LoadForHandleMasterV1(masterAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                  static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, pregMask,
                                   xFp32MasterAddr, masterAddr2);
             Add(mainA, mainA, mainB, pregMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
@@ -129,8 +132,9 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         // unroll part
         for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
             pregMask1 = UpdateMask<float>(remainSreg1);
-            LoadForHandleRemainV1(mainAddr3, tailAddr3, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA3, mainB3,
-                                  tailA3, tailB3, pregMask1, xFp32MainAddr3, xFp32TailAddr3, mainAddr4, tailAddr4);
+            LoadForHandleRemainV1(mainAddr3, tailAddr3, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                  static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA3, mainB3, tailA3, tailB3,
+                                  pregMask1, xFp32MainAddr3, xFp32TailAddr3, mainAddr4, tailAddr4);
             Add(mainA3, mainA3, tailA3, pregMask1);
             Add(mainB3, mainB3, tailB3, pregMask1);
             Add(mainA3, mainA3, mainB3, pregMask1);
@@ -139,8 +143,9 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             pregMask1 = UpdateMask<float>(masterSreg1);
-            LoadForHandleMasterV1(masterAddr3, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA3, mainB3,
-                                  pregMask1, xFp32MasterAddr3, masterAddr4);
+            LoadForHandleMasterV1(masterAddr3, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                  static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA3, mainB3, pregMask1,
+                                  xFp32MasterAddr3, masterAddr4);
             Add(mainA3, mainA3, mainB3, pregMask1);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean3, mainA3, pregMask1);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + remainRepeats + i, vMean3, pregMerge1);
@@ -148,8 +153,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
             pregMask = UpdateMask<float>(mergeSreg);
-            LoadAlign(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
-            LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
+            LoadAlign(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA, mainA, mainB, pregMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
@@ -157,8 +162,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         // unroll part
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
             pregMask1 = UpdateMask<float>(mergeSreg1);
-            LoadAlign(mainA3, workAddr1 + (i * 2 + 0) * V_LENGTH);
-            LoadAlign(mainB3, workAddr1 + (i * 2 + 1) * V_LENGTH);
+            LoadAlign(mainA3, workAddr1 + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainB3, workAddr1 + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA3, mainA3, mainB3, pregMask1);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean3, mainA3, pregMask1);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + i, vMean3, pregMerge1);
@@ -230,8 +235,9 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNTailVF(
 
     for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
         pregMask1 = UpdateMask<float>(remainSreg1);
-        LoadForHandleRemainV1(mainAddr5, tailAddr5, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1,
-                              tailA1, tailB1, pregMask1, xFp32MainAddr5, xFp32TailAddr5, mainAddr6, tailAddr6);
+        LoadForHandleRemainV1(mainAddr5, tailAddr5, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                              static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA1, mainB1, tailA1, tailB1, pregMask1,
+                              xFp32MainAddr5, xFp32TailAddr5, mainAddr6, tailAddr6);
         Add(mainA1, mainA1, tailA1, pregMask1);
         Add(mainB1, mainB1, tailB1, pregMask1);
         Add(mainA1, mainA1, mainB1, pregMask1);
@@ -240,7 +246,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNTailVF(
     }
     for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
         pregMask1 = UpdateMask<float>(masterSreg1);
-        LoadForHandleMasterV1(masterAddr5, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1, pregMask1,
+        LoadForHandleMasterV1(masterAddr5, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                              static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA1, mainB1, pregMask1,
                               xFp32MasterAddr5, masterAddr6);
         Add(mainA1, mainA1, mainB1, pregMask1);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean1, mainA1, pregMask1);
@@ -249,8 +256,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNTailVF(
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
         pregMask1 = UpdateMask<float>(mergeSreg1);
-        LoadAlign(mainA1, workAddr1 + (i * 2 + 0) * V_LENGTH);
-        LoadAlign(mainB1, workAddr1 + (i * 2 + 1) * V_LENGTH);
+        LoadAlign(mainA1, workAddr1 + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+        LoadAlign(mainB1, workAddr1 + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
         Add(mainA1, mainA1, mainB1, pregMask1);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean1, mainA1, pregMask1);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + i, vMean1, pregMerge1);
@@ -288,10 +295,10 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign(xB32Reg1, xAddr1 + i * V_LENGTH);
-            LoadAlign(xB32Reg2, xAddr2 + i * V_LENGTH);
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + i * V_LENGTH);
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + i * V_LENGTH);
+            LoadAlign(xB32Reg1, xAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(xB32Reg2, xAddr2 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + static_cast<uint32_t>(i * V_LENGTH));
             Cast<float, T, castTraitB162B32>(gammaFp32Reg1, gammaReg1, maskReg);
             Cast<float, T, castTraitB162B32>(gammaFp32Reg2, gammaReg2, maskReg);
             Mul(dst1Reg, xB32Reg1, rstdReg, maskReg);
@@ -300,13 +307,15 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
             Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
             Cast<T, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
             Cast<T, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr1 + i * V_LENGTH, yB16Reg1, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr2 + i * V_LENGTH, yB16Reg2, maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg1, maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg2, maskReg);
             // outX
             Cast<T, float, castTraitB322B16>(xout16Reg1, xB32Reg1, maskReg);
             Cast<T, float, castTraitB322B16>(xout16Reg2, xB32Reg2, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr1 + i * V_LENGTH, xout16Reg1, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr2 + i * V_LENGTH, xout16Reg2, maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr1 + static_cast<uint32_t>(i * V_LENGTH), xout16Reg1,
+                                                    maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr2 + static_cast<uint32_t>(i * V_LENGTH), xout16Reg2,
+                                                    maskReg);
         }
     } else if constexpr (IsSameType<T, float>::value) {
         RegTensor<float> rstdReg;
@@ -316,19 +325,19 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign(xReg1, xAddr1 + i * V_LENGTH);
-            LoadAlign(xReg2, xAddr2 + i * V_LENGTH);
-            LoadAlign(gammaReg1, gammaAddr1 + i * V_LENGTH);
-            LoadAlign(gammaReg2, gammaAddr2 + i * V_LENGTH);
+            LoadAlign(xReg1, xAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(xReg2, xAddr2 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(gammaReg1, gammaAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(gammaReg2, gammaAddr2 + static_cast<uint32_t>(i * V_LENGTH));
             Mul(vRegTmp1, xReg1, rstdReg, maskReg);
             Mul(vRegTmp2, xReg2, rstdReg, maskReg);
             Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
             Mul(yReg2, vRegTmp2, gammaReg2, maskReg);
-            StoreAlign(yAddr1 + i * V_LENGTH, yReg1, maskReg);
-            StoreAlign(yAddr2 + i * V_LENGTH, yReg2, maskReg);
+            StoreAlign(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yReg1, maskReg);
+            StoreAlign(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yReg2, maskReg);
             // outX
-            StoreAlign(xOutAddr1 + i * V_LENGTH, xReg1, maskReg);
-            StoreAlign(xOutAddr2 + i * V_LENGTH, xReg2, maskReg);
+            StoreAlign(xOutAddr1 + static_cast<uint32_t>(i * V_LENGTH), xReg1, maskReg);
+            StoreAlign(xOutAddr2 + static_cast<uint32_t>(i * V_LENGTH), xReg2, maskReg);
         }
     }
 }
@@ -342,7 +351,7 @@ __simd_vf__ inline void AddRmsNormSplitARUpdateCacheVF(__ubuf__ float* cachePtr,
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
     LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
     for (uint16_t j = 0; j < cacheId; ++j) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + j * recomputeSumLen);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + static_cast<uint32_t>(j * recomputeSumLen));
         AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
     }
     StoreAlign(cachePtr + cacheId * recomputeSumLen, aReg, pregOne);
@@ -365,7 +374,7 @@ __simd_vf__ inline void AddRmsNormSplitARClearPartialVectorVF(__ubuf__ float* ds
     for (uint16_t i = 0; i < loopCount; ++i) {
         pregLoop = UpdateMask<float>(maskCount);
         Duplicate(zeroReg, 0.0f, pregLoop);
-        StoreAlign(dstPtr + i * arVectorLen, zeroReg, pregLoop);
+        StoreAlign(dstPtr + static_cast<uint32_t>(i * arVectorLen), zeroReg, pregLoop);
     }
 }
 
@@ -573,7 +582,7 @@ __simd_vf__ inline void AddRmsNormYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T* gamm
             NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
             Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
             Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, r * vlFp32);
+            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * vlFp32));
             Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
             NormCommon::StoreRegForDtypeCallee<T>(yInUb, mul2Reg, regCurLoop, offset1);
@@ -588,7 +597,7 @@ __simd_vf__ inline void AddRmsNormYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T* gamm
             MaskReg regCurLoop = UpdateMask<float>(sregCount);
             NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
             Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, r * vlFp32);
+            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * vlFp32));
             Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             NormCommon::StoreRegForDtypeCallee<T>(yInUb, mul2Reg, regCurLoop, offset);
         }

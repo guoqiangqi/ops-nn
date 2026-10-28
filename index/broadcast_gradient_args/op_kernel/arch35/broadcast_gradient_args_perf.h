@@ -37,7 +37,7 @@ __simd_vf__ inline void BroadcastGradientArgsCalcReduceAxesVF(__ubuf__ T* x, __u
     if constexpr (IsSameType<T, int64_t>::value) {
         for (uint16_t i = 0; i < vLoopInt64; i++) {
             Reg::Adds(calc_index_reg, init_index_reg, i * vlInt64, maskAll);
-            Reg::LoadAlign(in_reg, x + i * vlInt64);
+            Reg::LoadAlign(in_reg, x + static_cast<uint32_t>(i * vlInt64));
             maskCalc = Reg::UpdateMask<int64_t>(srg0);
             // mask未选择位置会置0，对尾块无影响
             Reg::Cast<int32_t, int64_t, castTraitB642B32>(x_int32_reg, in_reg, maskCalc);
@@ -50,7 +50,7 @@ __simd_vf__ inline void BroadcastGradientArgsCalcReduceAxesVF(__ubuf__ T* x, __u
         for (uint16_t i = 0; i < vLoopT; i++) {
             maskCalc = Reg::UpdateMask<int32_t>(srg0);
             Reg::Adds(calc_index_reg, init_index_reg, i * vlInput, maskAll);
-            Reg::LoadAlign(in_reg, x + i * vlInput);
+            Reg::LoadAlign(in_reg, x + static_cast<uint32_t>(i * vlInput));
             Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, in_reg, 1, maskCalc);
             Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
             Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
@@ -75,8 +75,8 @@ __simd_vf__ inline void BroadcastGradientArgsCheckInputVF(__ubuf__ T* x1, __ubuf
     Reg::Duplicate(out_invalid_reg, 0, maskAll);
     for (uint16_t i = 0; i < vLoopT; i++) {
         maskCalc = Reg::UpdateMask<T>(calcLen);
-        Reg::LoadAlign(x1_reg, x1 + i * vlInput);
-        Reg::LoadAlign(x2_reg, x2 + i * vlInput);
+        Reg::LoadAlign(x1_reg, x1 + static_cast<uint32_t>(i * vlInput));
+        Reg::LoadAlign(x2_reg, x2 + static_cast<uint32_t>(i * vlInput));
         // x1 x2不等的维度标识为true
         Reg::Compare<T, CMPMODE::NE>(maskCompare0, x1_reg, x2_reg, maskCalc);
         // x1 维度值不等于1维度标识为true

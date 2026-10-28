@@ -69,25 +69,25 @@ __simd_vf__ inline void RarCaculateCountBufVF(__ubuf__ float* tmpCountLocal1, __
     Duplicate(tmpCount, baseAddCount, pregMain);
     for (uint16_t i = 0; i < baseLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg2 = tailNum;
     Duplicate(tmpCount, tailAddCount, pregMain);
     for (uint16_t i = 0; i < tailLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg3 = firstNum;
     Duplicate(tmpCount, tailCoreAddCount, pregMain);
     for (uint16_t i = 0; i < fisrstLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
     uint32_t sreg4 = secondNum;
     Duplicate(tmpCount, formerCoreAddCount, pregMain);
     for (uint16_t i = 0; i < secondLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32), tmpCount, pregLoop);
     }
 }
 
@@ -116,7 +116,7 @@ __simd_vf__ inline void RarWelfordParallelUpdateVF(__ubuf__ T1* xTensorAddr, __u
         for (uint16_t i = 0; i < loopCount; i++) {
             mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
             AscendC::Reg::AddrReg regAddr = AscendC::Reg::CreateAddrReg<float>(a_idx, formerRAlignNum, i, VL_FP32);
-            LoadTensorForDtypeT(x1, xTensorAddr, mask0, a_idx * processRAlignNum + i * VL_FP32);
+            LoadTensorForDtypeT(x1, xTensorAddr, mask0, a_idx * processRAlignNum + static_cast<uint32_t>(i * VL_FP32));
             LoadAlign(tmpMean, meanTensorAddr, regAddr);
             LoadAlign(tmpM2, m2TensorAddr, regAddr);
             // delata1 = x1 - mean
@@ -316,9 +316,10 @@ __simd_vf__ inline void RarWelfordFinalizeVarVF(__ubuf__ float* tmpMeanLocal, __
         // 剩余块
         for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
             LoadAlign<float, LoadDist::DIST_NORM>(
-                xReg3, tmpMeanLocal + (firstFlodAddLoops * VL_FP32) + (i * rNumAlign + j * VL_FP32));
-            LoadAlign<float, LoadDist::DIST_NORM>(count3,
-                                                  tmpCountLocal + (firstFlodAddLoops * VL_FP32) + (j * VL_FP32));
+                xReg3,
+                tmpMeanLocal + static_cast<uint32_t>((firstFlodAddLoops * VL_FP32) + (i * rNumAlign + j * VL_FP32)));
+            LoadAlign<float, LoadDist::DIST_NORM>(
+                count3, tmpCountLocal + static_cast<uint32_t>((firstFlodAddLoops * VL_FP32) + (j * VL_FP32)));
             Sub(xReg3, xReg3, saveMean, pregFull);
             Mul(xReg3, xReg3, xReg3, pregFull);
             Mul(xReg3, xReg3, count3, pregFull);
@@ -408,7 +409,7 @@ __simd_vf__ inline void RarCalcYARVF(__ubuf__ float* batchMeanTensorAddr, __ubuf
             LoadOneNumberTensorForDtypeT(gamma, gammaTensorAddr, mask0, aStartIdx + j);
             LoadOneNumberTensorForDtypeT(beta, betaTensorAddr, mask0, aStartIdx + j);
 
-            LoadTensorForDtypeT(x1, xTensorAddr, mask0, i * VL_FP32 + j * formerRAlignNum);
+            LoadTensorForDtypeT(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum));
             Sub(x1, x1, mean, mask0);
             Mul(x1, x1, rstd, mask0);
             Mul(x1, x1, gamma, mask0);
@@ -416,15 +417,15 @@ __simd_vf__ inline void RarCalcYARVF(__ubuf__ float* batchMeanTensorAddr, __ubuf
             if constexpr (IsSameType<T1, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * formerRAlignNum, yFp16,
-                                                           mask0);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum), yFp16, mask0);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * formerRAlignNum, xBf16,
-                                                                 mask0);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum), xBf16, mask0);
             } else {
-                StoreAlign(yTensorAddr + i * VL_FP32 + j * formerRAlignNum, y, mask0);
+                StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum), y, mask0);
             }
         }
     }

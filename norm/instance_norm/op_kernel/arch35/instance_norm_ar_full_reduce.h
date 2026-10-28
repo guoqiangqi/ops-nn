@@ -81,7 +81,7 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanVLVF(__ubuf__ T_X* xInU
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
     for (uint16_t i = 0; i < curRows; i++) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, static_cast<uint32_t>(i * numColAlign));
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregLoop);
         Muls(mean, mean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
@@ -104,7 +104,7 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanVLVF(
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
     for (uint16_t i = 0; i < curRows; i++) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, static_cast<uint32_t>(i * numColAlign));
         LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregLoop, i);
         Sub(x, x, mean, pregLoop);
         Mul(x, x, x, pregLoop);
@@ -131,8 +131,8 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanTwoVLVF(__ubuf__ T_X* x
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
     MaskReg pregTail = UpdateMask<float>(tailLen);
     for (uint16_t i = 0; i < curRows; ++i) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
-        LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, static_cast<uint32_t>(i * numColAlign));
+        LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, static_cast<uint32_t>(i * numColAlign));
         ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
         Add(x, x, xFold, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregFull);
@@ -158,8 +158,8 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanTwoVLVF(
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
     MaskReg pregTail = UpdateMask<float>(tailLen);
     for (uint16_t i = 0; i < curRows; ++i) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
-        LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, static_cast<uint32_t>(i * numColAlign));
+        LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, static_cast<uint32_t>(i * numColAlign));
         LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregFull, i);
         ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
         Sub(x, x, mean, pregFull);
@@ -378,7 +378,7 @@ __simd_vf__ inline void ArFullReduceCalculateRstdVF(__ubuf__ float* rstdInUb, __
         Duplicate(t1, SCALAR2, pregLoop);
         Duplicate(s, float(1.0), pregLoop);
         // rstd
-        LoadAlign(var, varUb + i * VL_FP32);
+        LoadAlign(var, varUb + static_cast<uint32_t>(i * VL_FP32));
         Adds(var, var, epsilon, pregLoop);
         Maxs(var, var, SCALAR0, pregLoop);
         Div(r, one, var, pregLoop);
@@ -398,7 +398,7 @@ __simd_vf__ inline void ArFullReduceCalculateRstdVF(__ubuf__ float* rstdInUb, __
         Select(rstd, scalarZero, rstd, cmpRegZero);
         Compares(cmpRegInf, var, float(0.0), pregLoop);
         Select(rstd, scalarInf, rstd, cmpRegInf);
-        StoreAlign(rstdInUb + i * VL_FP32, rstd, pregLoop);
+        StoreAlign(rstdInUb + static_cast<uint32_t>(i * VL_FP32), rstd, pregLoop);
     }
 }
 

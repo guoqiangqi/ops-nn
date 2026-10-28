@@ -144,12 +144,12 @@ __simd_vf__ inline void UpdateCacheComputeVF(__ubuf__ U* dst, __ubuf__ U* cache,
     MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = UpdateMask<U>(sreg);
-        LoadAlign(aReg, (__ubuf__ U*)src + i * outerLoopStride);
+        LoadAlign(aReg, (__ubuf__ U*)src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, (__ubuf__ U*)dst + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(bReg, (__ubuf__ U*)dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
             Add<U, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        StoreAlign((__ubuf__ U*)cache + i * outerLoopStride, aReg, pMask);
+        StoreAlign((__ubuf__ U*)cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 

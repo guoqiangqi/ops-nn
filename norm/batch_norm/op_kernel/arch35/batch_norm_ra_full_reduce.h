@@ -106,16 +106,19 @@ __simd_callee__ inline void RaFullReduceBinaryAdd(__ubuf__ float* binaryAddTmpAd
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
         for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-            LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET) * rLoopStride + offset));
-            LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
+            LoadAlign(x1, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET) * rLoopStride + offset));
+            LoadAlign(x2, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
             Add(x1, x1, x2, pregLoop);
-            LoadAlign(x3, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride +
-                           offset));
-            LoadAlign(x4, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride +
-                           offset));
+            LoadAlign(x3, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride + offset));
+            LoadAlign(x4, (__ubuf__ float*)binaryAddTmpAddr +
+                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset));
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + j * rLoopStride + offset), x1, pregLoop);
+            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset), x1,
+                       pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -140,8 +143,8 @@ __simd_vf__ inline void RaFullReduceCastToFp32VF(__ubuf__ T1* xInUb, __ubuf__ fl
     uint32_t sreg0 = calculateNum;
     for (uint16_t k = 0; k < loopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadTensorForDtypeT<T1>(tmp, xInUb, pregLoop, k * VL_FP32);
-        StoreAlign(((__ubuf__ float*)castInUb + k * VL_FP32), tmp, pregLoop);
+        LoadTensorForDtypeT<T1>(tmp, xInUb, pregLoop, static_cast<uint32_t>(k * VL_FP32));
+        StoreAlign((__ubuf__ float*)castInUb + static_cast<uint32_t>(k * VL_FP32), tmp, pregLoop);
     }
 }
 
@@ -162,11 +165,11 @@ __simd_vf__ inline void RaFullReduceMeanRLessThan2VF(__ubuf__ float* xInUb, __ub
         pregLoop = UpdateMask<float>(sreg0);
         Duplicate(sum, 0.0, pregLoop);
         for (uint16_t i = 0; i < rLoopCount; i++) {
-            LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
+            LoadAlign(xld, (__ubuf__ float*)xInUb + static_cast<uint32_t>(i * rStride + k * VL_FP32));
             Muls(xmuls, xld, n, pregLoop);
             Add(sum, sum, xmuls, pregLoop);
         }
-        StoreAlign(((__ubuf__ float*)batchMeanInUbAddr + k * VL_FP32), sum, pregLoop);
+        StoreAlign((__ubuf__ float*)batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32), sum, pregLoop);
     }
 }
 
@@ -294,7 +297,7 @@ __simd_vf__ inline void RaFullReduceMeanRMoreThan8VF(
                                                  remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)yInUb + i * aLength + aLoopOffset), x1, pregLoop);
+            StoreAlign((__ubuf__ float*)yInUb + static_cast<uint32_t>(i * aLength + aLoopOffset), x1, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -362,15 +365,15 @@ __simd_vf__ inline void RaFullReduceVarRLessThan2VF(__ubuf__ float* xInUb, __ubu
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
         Duplicate(sum, 0.0, pregLoop);
-        LoadAlign(mean, ((__ubuf__ float*)batchMeanInUbAddr + k * VL_FP32));
+        LoadAlign(mean, (__ubuf__ float*)batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32));
         for (uint16_t i = 0; i < rLoopCount; i++) {
-            LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
+            LoadAlign(xld, (__ubuf__ float*)xInUb + static_cast<uint32_t>(i * rStride + k * VL_FP32));
             Sub(xsub, xld, mean, pregLoop);
             Mul(xpow, xsub, xsub, pregLoop);
             Muls(xmuls, xpow, n, pregLoop);
             Add(sum, sum, xmuls, pregLoop);
         }
-        StoreAlign(((__ubuf__ float*)batchRstdOutUbAddr + k * VL_FP32), sum, pregLoop);
+        StoreAlign((__ubuf__ float*)batchRstdOutUbAddr + static_cast<uint32_t>(k * VL_FP32), sum, pregLoop);
     }
 }
 
@@ -495,7 +498,7 @@ __simd_vf__ inline void RaFullReduceVarRMoreThan8VF(
                 remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)yInUb + i * aLength + aLoopOffset), x1, pregLoop);
+            StoreAlign((__ubuf__ float*)yInUb + static_cast<uint32_t>(i * aLength + aLoopOffset), x1, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -567,9 +570,10 @@ __simd_vf__ inline void RaFullReduceNormalizeVF(__ubuf__ float* xInUb, __ubuf__ 
     uint32_t sreg2 = currentANum;
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg2);
-        LoadTwoTensorForDtypeT<T2>(beta, gamma, betaInUb, gammaInUb, pregLoop, pregLoop, k * VL_FP32, k * VL_FP32);
-        LoadAlign(mean, ((__ubuf__ float*)batchMeanInUb + k * VL_FP32));
-        LoadAlign(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k * VL_FP32));
+        LoadTwoTensorForDtypeT<T2>(beta, gamma, betaInUb, gammaInUb, pregLoop, pregLoop,
+                                   static_cast<uint32_t>(k * VL_FP32), static_cast<uint32_t>(k * VL_FP32));
+        LoadAlign(mean, (__ubuf__ float*)batchMeanInUb + static_cast<uint32_t>(k * VL_FP32));
+        LoadAlign(rsqrtVar, (__ubuf__ float*)batchRstdInUb + static_cast<uint32_t>(k * VL_FP32));
         for (uint16_t r = 0; r < rLoopCount; r++) {
             // x 为 fp32 缓存(CastToFp32 已转),y 为 T1;两寄存器同偏移不同元素宽,分别建址。
             // CreateAddrReg(aIndex=k, VL_FP32, rIndex=r, rLoopStride) 自带步进,消除逐次 SSHLI/SADD 地址计算。
@@ -588,7 +592,7 @@ __simd_vf__ inline void RaFullReduceNormalizeVF(__ubuf__ float* xInUb, __ubuf__ 
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
                 StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(((__ubuf__ bfloat16_t*)yInUb), xBf16, yRegAddr,
-                                                                pregLoop);
+                                                                 pregLoop);
             } else {
                 StoreAlign(((__ubuf__ float*)yInUb), y2, yRegAddr, pregLoop);
             }

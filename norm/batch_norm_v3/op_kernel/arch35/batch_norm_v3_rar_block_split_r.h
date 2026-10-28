@@ -98,7 +98,8 @@ __simd_vf__ inline void RarBlockSplitRWelfordParallelUpdateBody(__ubuf__ T* xTen
         for (uint16_t i = 0; i < loopCount; i++) {
             mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
             AscendC::Reg::AddrReg regAddr = AscendC::Reg::CreateAddrReg<float>(a_idx, formerRAlignNum, i, VL_F32);
-            LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, a_idx * processRAlignNum + i * VL_F32);
+            LoadOneTensorForDtypeT(xTensorAddr, x1, mask0,
+                                   a_idx * processRAlignNum + static_cast<uint32_t>(i * VL_F32));
             LoadAlign(tmpMean, meanTensorAddr, regAddr);
             LoadAlign(tmpM2, m2TensorAddr, regAddr);
             // delata1 = x1 - mean
@@ -298,8 +299,10 @@ __simd_vf__ inline void RarBlockSplitRWelfordRARFinalizeVarVFBody(
         // 剩余块
         for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
             LoadAlign<float, LoadDist::DIST_NORM>(
-                xReg3, tmpMeanLocal + (firstFlodAddLoops * VL_F32) + (i * rNumAlign + j * VL_F32));
-            LoadAlign<float, LoadDist::DIST_NORM>(count3, tmpCountLocal + (firstFlodAddLoops * VL_F32) + (j * VL_F32));
+                xReg3,
+                tmpMeanLocal + static_cast<uint32_t>((firstFlodAddLoops * VL_F32) + (i * rNumAlign + j * VL_F32)));
+            LoadAlign<float, LoadDist::DIST_NORM>(
+                count3, tmpCountLocal + static_cast<uint32_t>((firstFlodAddLoops * VL_F32) + (j * VL_F32)));
             Sub(xReg3, xReg3, saveMean, pregFull);
             Mul(xReg3, xReg3, xReg3, pregFull);
             Mul(xReg3, xReg3, count3, pregFull);
@@ -392,7 +395,7 @@ __simd_vf__ inline void RarBlockSplitRCalcYARBody(__ubuf__ float* batchMeanTenso
             LoadOneNumberTensorForDtypeTCallee(gamma, gammaTensorAddr, mask0, aStartIdx + j);
             LoadOneNumberTensorForDtypeTCallee(beta, betaTensorAddr, mask0, aStartIdx + j);
 
-            LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, i * VL_F32 + j * formerRAlignNum);
+            LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, static_cast<uint32_t>(i * VL_F32 + j * formerRAlignNum));
             Sub(x1, x1, mean, mask0);
             Mul(x1, x1, rstd, mask0);
             Mul(x1, x1, gamma, mask0);
@@ -400,15 +403,15 @@ __simd_vf__ inline void RarBlockSplitRCalcYARBody(__ubuf__ float* batchMeanTenso
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y, mask0);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32 + j * formerRAlignNum, yFp16,
-                                                           mask0);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_F32 + j * formerRAlignNum), yFp16, mask0);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y, mask0);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32 + j * formerRAlignNum, xBf16,
-                                                                 mask0);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_F32 + j * formerRAlignNum), xBf16, mask0);
             } else {
-                StoreAlign(yTensorAddr + i * VL_F32 + j * formerRAlignNum, y, mask0);
+                StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_F32 + j * formerRAlignNum), y, mask0);
             }
         }
     }

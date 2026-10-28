@@ -51,13 +51,13 @@ __simd_vf__ inline void RaWelfordCaculateCountBufBody(__ubuf__ float* tmpCountLo
     Duplicate(tmpCount, quotientAddCount, pregMain);
     for (uint16_t i = 0; i < quotientLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal + static_cast<uint32_t>(i * VL_F32), tmpCount, pregLoop);
     }
     uint32_t sreg2 = remainderNum;
     Duplicate(tmpCount, remaninderAddCount, pregMain);
     for (uint16_t i = 0; i < remainderLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ float*)tmpCountLocal + static_cast<uint32_t>(i * VL_F32), tmpCount, pregLoop);
     }
 }
 
@@ -112,7 +112,8 @@ __simd_vf__ inline void RaWelfordWelfordFinalizeMeanVFBody(
                 remCountOffset + ROW_TWO_OFFSET, quotCountOffset + ROW_THREE_OFFSET, remCountOffset + ROW_THREE_OFFSET,
                 raRem, raNextRow, raRemNextRow, raRowCount, raNextRowCount, raRemCount, raNextRemCount, numScale);
             Add(raMeanAcc0, raMeanAcc0, raMeanAcc1, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), raMeanAcc0, pregLoop);
+            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset),
+                       raMeanAcc0, pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理8行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -199,7 +200,8 @@ __simd_vf__ inline void RaWelfordWelfordFinalizeVarVFBody(
                 remCountOffset + ROW_THREE_OFFSET, saveMean, raVarRem, raVarNextRow, raVarRemNextRow, raVarRowCount,
                 raVarNextRowCount, raVarRemCount, raVarNextRemCount, rowM2, nextRowM2, remM2, nextRemM2, numScale);
             Add(raVarAcc0, raVarAcc0, raVarAcc1, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), raVarAcc0, pregLoop);
+            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset),
+                       raVarAcc0, pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理8行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {

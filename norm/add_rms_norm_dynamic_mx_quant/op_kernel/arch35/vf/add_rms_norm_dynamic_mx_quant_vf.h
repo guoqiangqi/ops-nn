@@ -90,7 +90,7 @@ __simd_vf__ inline void AddRmsNormDynMxQuantUpdateCacheVF(__ubuf__ float* dst, _
     // Each cache slot contains one scalar, not a complete vector register.
     LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, src);
     for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst + j * innerLoopStride);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst + static_cast<uint32_t>(j * innerLoopStride));
         AscendC::Reg::Add(aReg, aReg, bReg, pregOne);
     }
     StoreAlign((__ubuf__ float*)cache, aReg, pregOne);
@@ -327,14 +327,14 @@ __simd_vf__ inline void AddRmsNormDynMxQuantScaleCuBLASVF(__ubuf__ uint16_t* max
         AscendC::Reg::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
         AscendC::Reg::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
         AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(expOut, extractExp);
-        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr + i * mxScaleStride,
-                                                                                   expOut, maskHalf);
+        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(
+            mxScaleLocalAddr + static_cast<uint32_t>(i * mxScaleStride), expOut, maskHalf);
         AscendC::Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
         AscendC::Reg::Sub(halfScale, scaleBias, extractExp, preMaskScale);
         AscendC::Reg::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
         AscendC::Reg::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
         AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(recExpOut, halfScale);
-        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr + i * VL_F32, recExpOut, maskHalf);
+        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr + static_cast<uint32_t>(i * VL_F32), recExpOut, maskHalf);
     }
 }
 
@@ -588,10 +588,10 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
             AscendC::Reg::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
             AscendC::Reg::Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
+            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             if constexpr (hasBeta) {
-                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
                 AscendC::Reg::Move(mul2UnrollReg, betaReg);
                 AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaReg, mul1Reg, gammaReg,
                                                                                      regCurLoop);
@@ -605,7 +605,7 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
             AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             AscendC::Reg::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
             if constexpr (hasBeta) {
-                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
                 AscendC::Reg::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                 AscendC::Reg::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
             }
@@ -630,10 +630,10 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
             MaskReg regCurLoop = UpdateMask<float>(sregCount);
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
             AscendC::Reg::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
+            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             if constexpr (hasBeta) {
-                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
                 AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaReg, mul1Reg, gammaReg,
                                                                                      regCurLoop);
                 StoreTensorForDtypeTOut<T_X>(yInUb, betaReg, regCurLoop, offset);
@@ -644,7 +644,7 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
 #else
             AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             if constexpr (hasBeta) {
-                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
                 AscendC::Reg::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
             }
             StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);

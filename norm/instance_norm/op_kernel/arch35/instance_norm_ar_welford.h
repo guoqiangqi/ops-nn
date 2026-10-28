@@ -45,13 +45,13 @@ __simd_vf__ inline void ArWelfordCaculateCountBufVF(__ubuf__ int32_t* tmpCountLo
     Duplicate(tmpCount, tailCoreAddCount, pregMain);
     for (uint16_t i = 0; i < fisrstLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg3);
-        StoreAlign(((__ubuf__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ int32_t*)tmpCountLocal + static_cast<uint32_t>(i * VL_F32), tmpCount, pregLoop);
     }
     uint32_t sreg4 = secondNum;
     Duplicate(tmpCount, formerCoreAddCount, pregMain);
     for (uint16_t i = 0; i < secondLoopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg4);
-        StoreAlign(((__ubuf__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+        StoreAlign((__ubuf__ int32_t*)tmpCountLocal + static_cast<uint32_t>(i * VL_F32), tmpCount, pregLoop);
     }
 }
 
@@ -75,10 +75,10 @@ __simd_vf__ inline void ArWelfordCastBatchMeanVarianceVF(__ubuf__ float* batchMe
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
         Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchMeanOutAddr + i * VL_MEAN), output_mean,
-                                                     pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchVarianceOutAddr + i * VL_MEAN),
-                                                     output_variance, pregLoop);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(
+            (__ubuf__ T_MEAN*)batchMeanOutAddr + static_cast<uint32_t>(i * VL_MEAN), output_mean, pregLoop);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(
+            (__ubuf__ T_MEAN*)batchVarianceOutAddr + static_cast<uint32_t>(i * VL_MEAN), output_variance, pregLoop);
     }
 }
 
@@ -92,8 +92,8 @@ __simd_vf__ inline void ArWelfordWelfordInitializeVF(__ubuf__ float* meamPtr, __
     Duplicate(xReg, 0.0f);
     for (uint16_t i = 0; i < loopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
-        StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
+        StoreAlign((__ubuf__ float*)meamPtr + static_cast<uint32_t>(i * VL_B32), xReg, pMask);
+        StoreAlign((__ubuf__ float*)variancePtr + static_cast<uint32_t>(i * VL_B32), xReg, pMask);
     }
 }
 
@@ -172,7 +172,7 @@ __simd_vf__ inline void ArWelfordCalYVF(__ubuf__ float* batchMeanTensorAddr, __u
         LoadOneNumberTensorForDtypeTCallee<T_BETA>(gammaTensorAddr, gamma, mask0, gammaUbOffset);
         LoadOneNumberTensorForDtypeTCallee<T_BETA>(betaTensorAddr, beta, mask0, gammaUbOffset);
 
-        LoadTensorForDtypeTCallee<T>(xTensorAddr, x1, mask0, i * VL_F32);
+        LoadTensorForDtypeTCallee<T>(xTensorAddr, x1, mask0, static_cast<uint32_t>(i * VL_F32));
         Sub(x1, x1, mean, mask0);
         Mul(x1, x1, rstd, mask0);
         Mul(x1, x1, gamma, mask0);
@@ -180,13 +180,14 @@ __simd_vf__ inline void ArWelfordCalYVF(__ubuf__ float* batchMeanTensorAddr, __u
         if constexpr (IsSameType<T, half>::value) {
             RegTensor<half> yFp16;
             Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-            StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32, yFp16, mask0);
+            StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + static_cast<uint32_t>(i * VL_F32), yFp16, mask0);
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xBf16;
             Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32, xBf16, mask0);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + static_cast<uint32_t>(i * VL_F32), xBf16,
+                                                             mask0);
         } else {
-            StoreAlign(yTensorAddr + i * VL_F32, y, mask0);
+            StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_F32), y, mask0);
         }
     }
 }

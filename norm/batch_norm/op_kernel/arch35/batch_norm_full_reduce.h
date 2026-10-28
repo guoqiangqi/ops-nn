@@ -49,7 +49,7 @@ __simd_vf__ inline void FullReduceMeanVarRLessThanVL64VF(__ubuf__ T1* xInUb, __u
     uint32_t sreg0 = calcNum;
     MaskReg pregLoop = UpdateMask<float>(sreg0);
     for (uint16_t k = 0; k < currentANum; k++) {
-        LoadTensorForDtypeT<T1>(x, xInUb, pregLoop, (k * xyUbOffset));
+        LoadTensorForDtypeT<T1>(x, xInUb, pregLoop, static_cast<uint32_t>(k * xyUbOffset));
 
         Muls(mean_sum, x, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, mean_sum, pregLoop);
@@ -60,7 +60,7 @@ __simd_vf__ inline void FullReduceMeanVarRLessThanVL64VF(__ubuf__ T1* xInUb, __u
         Duplicate(mean, mean, pregMain);
         Muls(mean, mean, (float)-1.0, pregMain);
 
-        LoadTensorForDtypeT<T1>(x1, xInUb, pregLoop, (k * xyUbOffset));
+        LoadTensorForDtypeT<T1>(x1, xInUb, pregLoop, static_cast<uint32_t>(k * xyUbOffset));
         Add(y1, x1, mean, pregLoop);
         Mul(y1Pow, y1, y1, pregLoop);
         Muls(var_sum, y1Pow, n, pregLoop);
@@ -110,8 +110,8 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddRemainderLoop - 1); i++) {
             pregLoop = UpdateMask<float>(sreg0);
             LoadTwoTensorForDtypeT<T1>(binaryAddQ, binaryAddR, xInUb, xInUb, pregLoop, pregLoop,
-                                       (i * VL_FP32 + k * xyUbOffset),
-                                       (i * VL_FP32 + k * xyUbOffset + binaryAddQuotientOffset));
+                                       static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset),
+                                       static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset + binaryAddQuotientOffset));
             Muls(binaryAddQ, binaryAddQ, n, pregLoop);
             Muls(binaryAddR, binaryAddR, n, pregLoop);
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
@@ -121,10 +121,10 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
         }
         {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadTwoTensorForDtypeT<T1>(
-                binaryAddQ, binaryAddR, xInUb, xInUb, pregMain, pregLoop,
-                ((binaryAddRemainderLoop - 1) * VL_FP32 + k * xyUbOffset),
-                ((binaryAddRemainderLoop - 1) * VL_FP32 + k * xyUbOffset + binaryAddQuotientOffset));
+            LoadTwoTensorForDtypeT<T1>(binaryAddQ, binaryAddR, xInUb, xInUb, pregMain, pregLoop,
+                                       (binaryAddRemainderLoop - 1) * VL_FP32 + static_cast<uint32_t>(k * xyUbOffset),
+                                       (binaryAddRemainderLoop - 1) * VL_FP32 +
+                                           static_cast<uint32_t>(k * xyUbOffset + binaryAddQuotientOffset));
             Muls(binaryAddQ, binaryAddQ, n, pregMain);
             Muls(binaryAddR, binaryAddR, n, pregLoop);
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
@@ -133,7 +133,8 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
                 ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-            LoadTensorForDtypeT<T1>(x, xInUb, pregMain, ((i + binaryAddRemainderLoop) * VL_FP32 + k * xyUbOffset));
+            LoadTensorForDtypeT<T1>(x, xInUb, pregMain,
+                                    (i + binaryAddRemainderLoop) * VL_FP32 + static_cast<uint32_t>(k * xyUbOffset));
             Muls(x, x, n, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -144,10 +145,11 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoopMean = curBinaryAddLoopMean / FULL_REDUCE_DICHOTOMY_ADD_COEFF;
             for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
-                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32));
+                LoadAlign(binaryAddQ, (__ubuf__ float*)binaryAddTensorAddr + static_cast<uint32_t>(j * VL_FP32));
                 LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopMean) * VL_FP32));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32), binaryAddQ, pregMain);
+                StoreAlign((__ubuf__ float*)binaryAddTensorAddr + static_cast<uint32_t>(j * VL_FP32), binaryAddQ,
+                           pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
@@ -168,8 +170,8 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddRemainderLoop - 1); i++) {
             pregLoop = UpdateMask<float>(sreg1);
             LoadTwoTensorForDtypeT<T1>(binaryAddQ, binaryAddR, xInUb, xInUb, pregLoop, pregLoop,
-                                       (i * VL_FP32 + k * xyUbOffset),
-                                       (i * VL_FP32 + k * xyUbOffset + binaryAddQuotientOffset));
+                                       static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset),
+                                       static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset + binaryAddQuotientOffset));
             Sub(binaryAddQ, binaryAddQ, mean, pregLoop);
             Sub(binaryAddR, binaryAddR, mean, pregLoop);
             Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregLoop);
@@ -183,10 +185,10 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
         }
         {
             pregLoop = UpdateMask<float>(sreg1);
-            LoadTwoTensorForDtypeT<T1>(
-                binaryAddQ, binaryAddR, xInUb, xInUb, pregMain, pregLoop,
-                ((binaryAddRemainderLoop - 1) * VL_FP32 + k * xyUbOffset),
-                ((binaryAddRemainderLoop - 1) * VL_FP32 + k * xyUbOffset + binaryAddQuotientOffset));
+            LoadTwoTensorForDtypeT<T1>(binaryAddQ, binaryAddR, xInUb, xInUb, pregMain, pregLoop,
+                                       (binaryAddRemainderLoop - 1) * VL_FP32 + static_cast<uint32_t>(k * xyUbOffset),
+                                       (binaryAddRemainderLoop - 1) * VL_FP32 +
+                                           static_cast<uint32_t>(k * xyUbOffset + binaryAddQuotientOffset));
             Sub(binaryAddQ, binaryAddQ, mean, pregMain);
             Sub(binaryAddR, binaryAddR, mean, pregLoop);
             Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregMain);
@@ -199,7 +201,8 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
                 ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-            LoadTensorForDtypeT<T1>(x1, xInUb, pregMain, ((i + binaryAddRemainderLoop) * VL_FP32 + k * xyUbOffset));
+            LoadTensorForDtypeT<T1>(x1, xInUb, pregMain,
+                                    (i + binaryAddRemainderLoop) * VL_FP32 + static_cast<uint32_t>(k * xyUbOffset));
             Sub(y1, x1, mean, pregMain);
             Mul(y1Pow, y1, y1, pregMain);
             Muls(y1Pow, y1Pow, n, pregMain);
@@ -212,10 +215,11 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoopVar = curBinaryAddLoopVar / FULL_REDUCE_DICHOTOMY_ADD_COEFF;
             for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
-                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32));
+                LoadAlign(binaryAddQ, (__ubuf__ float*)binaryAddTensorAddr + static_cast<uint32_t>(j * VL_FP32));
                 LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopVar) * VL_FP32));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32), binaryAddQ, pregMain);
+                StoreAlign((__ubuf__ float*)binaryAddTensorAddr + static_cast<uint32_t>(j * VL_FP32), binaryAddQ,
+                           pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
@@ -258,7 +262,7 @@ __simd_vf__ inline void FullReduceNormalizeVF(__ubuf__ T1* xInUb, __ubuf__ T1* y
         uint32_t sreg3 = calcNum;
         for (uint16_t i = 0; i < loopCount; i++) {
             pregLoop = UpdateMask<float>(sreg3);
-            LoadTensorForDtypeT<T1>(x2, xInUb, pregLoop, (i * VL_FP32 + k * xyUbOffset));
+            LoadTensorForDtypeT<T1>(x2, xInUb, pregLoop, static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanInUb + k));
             Sub(x2, x2, mean, pregLoop);
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k));
@@ -268,15 +272,15 @@ __simd_vf__ inline void FullReduceNormalizeVF(__ubuf__ T1* xInUb, __ubuf__ T1* y
             if constexpr (IsSameType<T1, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yInUb + i * VL_FP32 + k * xyUbOffset),
-                                                           yFp16, pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                    (__ubuf__ half*)yInUb + static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset), yFp16, pregLoop);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
                 StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUb + i * VL_FP32 + k * xyUbOffset), xBf16, pregLoop);
+                    (__ubuf__ bfloat16_t*)yInUb + static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset), xBf16, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUb + i * VL_FP32 + k * xyUbOffset), y2, pregLoop);
+                StoreAlign((__ubuf__ float*)yInUb + static_cast<uint32_t>(i * VL_FP32 + k * xyUbOffset), y2, pregLoop);
             }
         }
     }
