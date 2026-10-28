@@ -47,9 +47,11 @@ out = 1 / (1 + exp(u))
 - clamp 作用于 -z/T_eff，先执行下限截断，再执行上限截断。下限 -2147483648.0、上限 2147483648.0 为 FP32 约定值，表示跳过对应截断；显式传入 0 时正常截断。
 - K1+K2=0 时仍执行后处理；B=0 或 N=0 时输出为空。
 
-## 调用方式
+## 调用说明
 
-| 调用方式 | 接口 |
-| --- | --- |
-| ACLNN | [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)（[调用示例](examples/arch35/test_aclnn_confidence_head_fused.cpp)） |
-| Torch 单算子 | [confidence_head_fused](docs/torchapi_confidence_head_fused.md) |
+- <term>Ascend 950PR&950DT系列产品</term>：
+
+  | 调用方式 | 样例代码 | 说明 |
+  | --- | --- | --- |
+  | aclnn接口 | [test_aclnn_confidence_head_fused](examples/arch35/test_aclnn_confidence_head_fused.cpp) | 通过<br>[aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)<br>接口调用ConfidenceHeadFused算子。 |
+  | torch接口 | [调用示例](docs/torchapi_confidence_head_fused.md#调用示例) | 通过<br>[confidence_head_fused](docs/torchapi_confidence_head_fused.md)<br>接口调用ConfidenceHeadFused算子。 |
