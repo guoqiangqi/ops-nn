@@ -5,13 +5,13 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Supported
+- <term>Ascend 950PR/Ascend 950DT</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Supported
+- <term>Atlas A3 training products/Atlas A3 inference products</term>: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 products</term>: Supported
+- <term>Atlas A2 training products/Atlas A2 inference products</term>: Supported
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 inference products</term>: Not supported
@@ -50,6 +50,14 @@ Define $y_{k}^{t}$ as the probability that the true character is $k$ at time $t$
   $$
   h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
   $$
+
+- Backward gradient formula: the only output out of this API represents the gradient of the loss with respect to logProbs. Let $g_{n}$ be the $n$-th element of gradOut (upstream gradient), $lp_{t,n,c}$ be the value of logProbs at $(t,n,c)$, and define the path posterior probability of taking class $c$ at time $t$ given the input and the target sequence $l_{n}$ as $\gamma_{t,n,c}=P(π_{t}=c \mid x, l_{n})$ (aggregated from the forward intermediate results logAlpha and negLogLikelihood). The output gradient is formula (4):
+
+  $$
+  out[t,n,c] = g_{n} \cdot \left( e^{lp_{t,n,c}} - \gamma_{t,n,c} \right).\tag{4}
+  $$
+
+  When zeroInfinity is true and the loss value of the corresponding batch in negLogLikelihood is ±inf, the output gradient of that batch is set to 0. The reduction method applies only to the upstream gradient; gradOut is scaled by the framework according to the reduction method before being passed in.
 
 ## Function Prototype
 
@@ -109,7 +117,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>gradOut(aclTensor*)</td>
       <td>Input</td>
       <td>Represents the gradient update coefficient.</td>
-      <td>The data type must be consistent with logProbs.</td>
+      <td>The data type must be consistent with logProbs. Ascend 950PR/Ascend 950DT, Atlas A3 training products/Atlas A3 inference products, Atlas A2 training products/Atlas A2 inference products, Atlas inference products, and Atlas training products support FLOAT, FLOAT16, BFLOAT16, and DOUBLE; other product forms support only FLOAT and DOUBLE.</td>
       <td>FLOAT16, BFLOAT16, FLOAT, DOUBLE</td>
       <td>ND</td>
       <td>(N)</td>
@@ -129,8 +137,8 @@ aclnnStatus aclnnCtcLossBackward(
       <td>targets (aclTensor*)</td>
       <td>Input</td>
       <td>Labels containing the target sequences.</td>
-      <td>When the shape is (N,S), S is not less than the maximum value in targetLengths; or the shape is (SUM(targetLengths)), assuming that targets is unpadded and concatenated in 1 dimension. The values must be less than C and greater than or equal to 0.</td>
-      <td>INT64, INT32</td>
+      <td>When the shape is (N,S), S is not less than the maximum value in targetLengths; or the shape is (SUM(targetLengths)), assuming that targets is unpadded and concatenated in 1 dimension. The values must be less than C and greater than or equal to 0. Types other than INT32 and INT64 are implicitly cast to INT64 before computation. Empty tensors (with 0 elements) support non-contiguous input.</td>
+      <td>INT64, INT32, BOOL, FLOAT, FLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -140,7 +148,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>Input</td>
       <td>Indicates the actual lengths of the input sequences.</td>
       <td>The array length is N. Each value in the array must be less than or equal to T.</td>
-      <td>INT64, INT32</td>
+      <td>INT64, INT32, INT16, INT8, UINT8</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -150,7 +158,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>Input</td>
       <td>Indicates the actual lengths of target sequences.</td>
       <td>The array length is N. When the shape of targets is (N,S), each value in the array must be less than or equal to S, and the maximum value is maxTargetLength.</td>
-      <td>INT64, INT32</td>
+      <td>INT64, INT32, INT16, INT8, UINT8</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -162,7 +170,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>The data type must be consistent with that of logProbs.</td>
       <td>Consistent with logProbs</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1D (N)</td>
       <td>√</td>
       </tr>
       <tr>
@@ -312,7 +320,10 @@ aclnnStatus aclnnCtcLossBackward(
 
 ## Constraints
 
-None.
+* Determinism: this API currently does not guarantee deterministic computation results. In actual testing, identities were observed where the output checksum was inconsistent across multiple repeated executions with the same input, and out-of-domain targets inputs stably trigger AI CPU errors (0x2a). Evaluate carefully if execution determinism is required.
+* T, N, and C of logProbs must all be greater than or equal to 1. Zero-extent scenarios such as T=0 or N=0 are not supported in the current version, and device-side execution will report an error. When the N dimension of logProbs is 0 (empty batch), this API does not perform computation and returns success directly (workspaceSize is 0, and no valid output is produced).
+* The value range of blank is [0, C); the upper limit of the target sequence length is 1000.
+* Dynamic shape and dynamic rank are supported; in dynamic scenarios, unknown dimensions are expressed as -1.
 
 ## Example
 
