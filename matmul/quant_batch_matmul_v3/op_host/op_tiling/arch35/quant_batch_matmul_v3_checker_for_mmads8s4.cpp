@@ -78,17 +78,25 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
     // Common dtype checks above apply to both routes; only X2 optional dtypes differ.
     if (inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&
         (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4)) {
-        return CheckX2PerGroupOptionalDtypes();
+        OP_TILING_CHECK(
+            (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
+             context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
+                inputParams_.biasDtype != ge::DT_FLOAT16,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
+                                                  "for X2 Per-Group, bias must be FLOAT16"),
+            return false);
+    } else {
+        // bias supports INT32 only.
+        OP_TILING_CHECK(
+            (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
+             context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
+                inputParams_.biasDtype != ge::DT_INT32,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
+                                                  "the dtype of bias must be INT32"),
+            return false);
     }
-    // bias supports INT32 only.
-    OP_TILING_CHECK(
-        (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
-         context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
-            inputParams_.biasDtype != ge::DT_INT32,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                                              "the dtype of bias must be INT32"),
-        return false);
     // pertokenScale is not supported in the mmad S8S4 path.
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),
@@ -185,6 +193,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape&
                 FormatString("the dimension value of %s must be within the range of [1,%d]", dimName, INT32_MAX)
                     .c_str()),
             return false);
+        // PG checks the bound before the shared signed multiplication; curDim is positive above.
+        if (inputParams_.isX2PerGroup) {
+            OP_TILING_CHECK(mul > INT64_MAX / curDim,
+                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                                inputParams_.opName, dimName, Shape2String(shape).c_str(),
+                                "the product of shape dimensions must be within the range of INT64_MAX"),
+                            return false);
+        }
         // The total element count must stay within INT64 range.
         mulBound = curDim * mul;
         OP_TILING_CHECK(mulBound / curDim != mul,
@@ -224,32 +240,18 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::ExtraInputCheck() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupOptionalDtypes() const
-{
-    OP_TILING_CHECK(
-        (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
-         context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
-            inputParams_.biasDtype != ge::DT_FLOAT16,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                                              "for X2 Per-Group, bias must be FLOAT16"),
-        return false);
-    // The X2 return in CheckDtypesInRange must not bypass the optional-input restriction.
-    OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
-                     context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "pertokenScale", "not null",
-                                                          "pertokenScale must be null"),
-                    return false);
-    return true;
-}
-
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scaleShape,
                                                          const gert::Shape& x2Shape) const
 {
     if (!inputParams_.isX2PerGroup) {
         return true;
     }
-    // 1) groupSize must be [1, 1, G], where G is a multiple of C0 within [64, 65472]
+    // Shared checks: AnalyzeInputs validates input rank [2, 6] and A/B batch broadcasting;
+    // CheckDimValue has checked K equality, bias length and offset shape before this call.
+    // CheckShapeInBoundary checks positive INT32 dimensions and element counts afterwards.
+    // Output rank, batch prefix and M/N come from the common InferShapeForBatchMatMul path.
+    // PG-specific group encoding: [groupM, groupN, groupK] = [1, 1, G], G % 64 == 0,
+    // with G in [64, 65472]. Validate G before using it as the scale-group divisor.
     OP_TILING_CHECK(
         inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -269,7 +271,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                          Cmct::Gemm::X2PerGroupConfig::GROUP_ALIGN, Cmct::Gemm::X2PerGroupConfig::MIN_GROUP_SIZE,
                          Cmct::Gemm::X2PerGroupConfig::MAX_GROUP_SIZE).c_str()),
         return false);
-    // 2) dtype combination
+    // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64, output=FLOAT16.
     OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "output",
@@ -282,26 +284,18 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                         "for X2 Per-Group, the dtype of scale must be UINT64"),
                     return false);
-    // A8W4 has its own per-group kernel; both weight types share this checker and host tiling.
+    // Unlike ordinary S8S4, this PG path requires INT8 activations for both weight types.
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 ||
                         (inputParams_.bDtype != ge::DT_INT8 && inputParams_.bDtype != ge::DT_INT4),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
                         "for X2 Per-Group, x1 must be INT8 and x2 must be INT8/INT4"),
                     return false);
-    // 3) Reject invalid layouts and transpose settings here with explicit errors.
-    // IsCapable() repeats the route guards but only controls strategy selection.
+    // PG supports only nontransposed A and NZ weights; either B transpose is accepted.
+    // ExtraInputCheck separately validates the common X1 ND-format requirement.
     OP_TILING_CHECK(inputParams_.transA,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "trans_a", "true",
                                                           "for X2 Per-Group, trans_a must be false"),
-                    return false);
-    auto x1PerGroupDesc = context_->GetInputDesc(GetX1Idx());
-    auto x1PerGroupFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x1PerGroupDesc->GetStorageFormat()));
-    OP_TILING_CHECK(x1PerGroupFormat != ge::Format::FORMAT_ND,
-                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                        inputParams_.opName, "x1",
-                        ge::TypeUtils::FormatToSerialString(x1PerGroupFormat).c_str(),
-                        "for X2 Per-Group, the format of x1 must be ND"),
                     return false);
     auto x2PerGroupDesc = context_->GetInputDesc(GetX2Idx());
     auto x2PerGroupFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2PerGroupDesc->GetStorageFormat()));
@@ -311,14 +305,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
                         "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
                     return false);
-    // 4) offset and pertokenScale must be null. Both weight types accept
-    // an optional FP16 bias vector [N], shared across batches and M rows.
+    // PG has no offset or pertoken scale. Optional bias is FP16 [N], shared across batches;
+    // its dtype, rank and N length are checked by the existing dtype/shape entry.
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset/pertokenScale", "not null",
                         "for X2 Per-Group, offset and pertokenScale must be null"),
                     return false);
-    // 5) INT4 packs two elements per byte along the innermost logical x2 axis:
+    // INT4 requires an even innermost logical X2 axis for two-elements-per-byte packing:
     // N for [K, N] (transB=false), K for [N, K] (transB=true).
     const uint64_t packedInner = inputParams_.transB ? inputParams_.kSize : inputParams_.nSize;
     OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT4 && (packedInner & 1UL) != 0UL,
@@ -327,8 +321,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         std::to_string(packedInner).c_str(),
                         "for INT4 x2, its innermost logical axis must be even (K if transB, otherwise N)"),
                     return false);
-    // 6) The shared CMCT kernel handles M/N tails for both weight types.
-    // Scale shape: same rank as x2, last two dims are [ceilDiv(K, G), N], batch prefix equal to x2.
+    // PG scale must have the same rank as B and trailing dimensions [ceilDiv(K, G), N].
+    // PerChannel's one-dimensional scale rule does not apply here; M/N tails remain supported.
     const auto scaleRank = scaleShape.GetDimNum();
     const auto x2Rank = x2Shape.GetDimNum();
     OP_TILING_CHECK(scaleRank < X2_PERGROUP_SCALE_MIN_RANK || scaleRank != x2Rank,
@@ -336,54 +330,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "scale", FormatString("%zuD", scaleRank).c_str(),
                         FormatString("for X2 Per-Group, the shape dim of scale must be at least 2 and the same "
                                      "as that of x2 (%zuD)", x2Rank).c_str()),
-                    return false);
-    // Keep the original A8W8 positive scale batch check.
-    if (inputParams_.bDtype == ge::DT_INT8) {
-        for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < scaleRank; ++i) {
-            const int64_t scaleBatch = scaleShape.GetDim(i);
-            const int64_t x2Batch = x2Shape.GetDim(i);
-            OP_TILING_CHECK(scaleBatch <= 0L || x2Batch <= 0L,
-                            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                                inputParams_.opName, "scale batch, x2 batch",
-                                FormatString("%ld, %ld", scaleBatch, x2Batch).c_str(),
-                                "for A8W8 X2 Per-Group, scale and x2 batch dims must be positive"),
-                            return false);
-        }
-    }
-    // AnalyzeBatchInfo reads output C1..C4. Validate every broadcast coordinate before use.
-    const auto& x1Shape = context_->GetInputShape(GetX1Idx())->GetOriginShape();
-    const auto& yShape = context_->GetOutputShape(0)->GetStorageShape();
-    const size_t x1Rank = x1Shape.GetDimNum();
-    const size_t yRank = yShape.GetDimNum();
-    const size_t expectedRank = x1Rank > x2Rank ? x1Rank : x2Rank;
-    constexpr size_t maxRank = 6UL;
-    OP_TILING_CHECK(x1Rank < X2_PERGROUP_SCALE_MIN_RANK || expectedRank > maxRank ||
-                        yRank != expectedRank,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "output", FormatString("%zuD", yRank).c_str(),
-                        FormatString("for X2 Per-Group, x1/x2 ranks must be 2..6 and output rank "
-                                     "must be %zuD", expectedRank).c_str()),
-                    return false);
-    for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < expectedRank; ++i) {
-        const int64_t aDim = i < expectedRank - x1Rank ? 1 : x1Shape.GetDim(i - (expectedRank - x1Rank));
-        const int64_t bDim = i < expectedRank - x2Rank ? 1 : x2Shape.GetDim(i - (expectedRank - x2Rank));
-        const int64_t yDim = yShape.GetDim(i);
-        const int64_t expectedDim = aDim > bDim ? aDim : bDim;
-        OP_TILING_CHECK(aDim <= 0 || bDim <= 0 || yDim != expectedDim,
-                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                            inputParams_.opName, "output batch, expected broadcast batch",
-                            FormatString("%ld, %ld", yDim, expectedDim).c_str(),
-                            FormatString("for X2 Per-Group, output batch dim %zu must equal max(x1, x2)", i).c_str()),
-                        return false);
-    }
-    OP_TILING_CHECK(yShape.GetDim(yRank - LAST_SECOND_DIM_INDEX) != static_cast<int64_t>(inputParams_.mSize) ||
-                        yShape.GetDim(yRank - LAST_FIRST_DIM_INDEX) != static_cast<int64_t>(inputParams_.nSize),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "output M, N",
-                        FormatString("%ld, %ld", yShape.GetDim(yRank - LAST_SECOND_DIM_INDEX),
-                                     yShape.GetDim(yRank - LAST_FIRST_DIM_INDEX)).c_str(),
-                        FormatString("for X2 Per-Group, output last two dims must be [%lu, %lu]",
-                                     inputParams_.mSize, inputParams_.nSize).c_str()),
                     return false);
     const uint64_t groupCnt = (inputParams_.kSize + inputParams_.groupSizeK - 1UL) / inputParams_.groupSizeK;
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleRank - LAST_SECOND_DIM_INDEX));
@@ -397,6 +343,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                                      groupCnt, inputParams_.nSize, inputParams_.kSize,
                                      inputParams_.groupSizeK).c_str()),
                     return false);
+    // Scale batch dimensions must equal B's exactly; scale does not broadcast independently.
+    // The shared B boundary check supplies positivity/range validation for equal scale batch axes.
     for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < scaleRank; ++i) {
         OP_TILING_CHECK(scaleShape.GetDim(i) != x2Shape.GetDim(i),
                         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -406,69 +354,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         return false);
     }
     return true;
-}
-
-bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const
-{
-    int64_t mul = 1;
-    const char* dimName = shapeIdx == GetX1Idx() ? "x1" : "x2";
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        int64_t curDim = shape.GetDim(i);
-
-        // Each x1/x2 dimension must stay within INT32 range.
-        OP_TILING_CHECK(
-            curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
-                std::to_string(curDim).c_str(),
-                FormatString("the dimension value of %s must be within the range of [1,%d]", dimName, INT32_MAX)
-                    .c_str()),
-            return false);
-        // The total element count must stay within INT64 range.
-        OP_TILING_CHECK(mul > INT64_MAX / curDim,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            inputParams_.opName, dimName, Shape2String(shape).c_str(),
-                            "the product of shape dimensions must be within the range of INT64_MAX"),
-                        return false);
-        mul *= curDim;
-    }
-    return true;
-}
-
-bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupShape(
-    const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
-    const std::vector<int64_t>& dimValueOfMKN) const
-{
-    if (!inputParams_.isX2PerGroup) {
-        return false;
-    }
-    const auto& x1Shape = *mandatoryShape[0];
-    const auto& x2Shape = *mandatoryShape[1];
-    const auto& scaleShape = *mandatoryShape[2];
-    const auto* offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
-    if (!CheckShapeInRangeForOptionalInputs(biasShape, offsetShape)) {
-        return false;
-    }
-    // Keep the X2 dimension checks local so the legacy CheckDimValue remains independent.
-    const auto x2Inner = dimValueOfMKN[2];
-    const auto x2Outer = dimValueOfMKN[3];
-    const auto kBSize = static_cast<uint64_t>(inputParams_.transB ? x2Inner : x2Outer);
-    OP_TILING_CHECK(inputParams_.kSize != kBSize,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "x1 K, x2 K", FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
-                        "the K dimension of x1 must be equal to the K dimension of x2"),
-                    return false);
-    // CheckShapeInRangeForOptionalInputs above validates the bias rank in this entry itself.
-    OP_TILING_CHECK(
-        biasShape != nullptr && static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams_.nSize,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "biasDim, n",
-            FormatString("%ld, %lu", biasShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
-            "dimension 0 of bias must be equal to n"),
-        return false);
-    return CheckX2PerGroup(scaleShape, x2Shape) &&
-           CheckX2PerGroupShapeInBoundary(x1Shape, GetX1Idx()) && CheckX2PerGroupShapeInBoundary(x2Shape, GetX2Idx()) &&
-           ExtraInputCheck();
 }
 
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape& scaleShape,
@@ -503,6 +388,10 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape& scaleS
                         FormatString("%lu, %ld", inputParams_.nSize, offsetShape->GetStorageShape().GetDim(0)).c_str(),
                         "dimension 0 of offset must be 1 or n"),
                     return false);
+    // PG shares K/bias/offset validation above; its scale and mode rules differ below.
+    if (inputParams_.isX2PerGroup) {
+        return CheckX2PerGroup(scaleShape, context_->GetInputShape(GetX2Idx())->GetOriginShape());
+    }
     // scale must be 1D.
     OP_TILING_CHECK(scaleShape.GetDimNum() != 1,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "scale",
@@ -541,10 +430,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShape(const std::vector<gert::Shap
                                                     const gert::StorageShape* /* pertokenShape */,
                                                     const std::vector<int64_t>& dimValueOfMKN) const
 {
-    // The X2 entry owns its complete shape checks; the legacy chain below remains unchanged.
-    if (inputParams_.isX2PerGroup) {
-        return CheckX2PerGroupShape(mandtoryShape, biasShape, dimValueOfMKN);
-    }
     auto& x1Shape = *mandtoryShape[0];
     auto& x2Shape = *mandtoryShape[1];
     auto& scaleShape = *mandtoryShape[2];

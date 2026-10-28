@@ -37,13 +37,7 @@ protected:
     virtual bool CheckDtypesInRange() const;
     virtual bool CheckABDtypes() const;
 
-    bool CheckX2PerGroupOptionalDtypes() const;
     bool CheckX2PerGroup(const gert::Shape& scaleShape, const gert::Shape& x2Shape) const;
-    bool CheckX2PerGroupShape(const std::vector<gert::Shape*>& mandatoryShape,
-                              const gert::StorageShape* biasShape,
-                              const std::vector<int64_t>& dimValueOfMKN) const;
-
-    bool CheckX2PerGroupShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const;
 
     bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape* biasShape,
                                             const gert::StorageShape* offsetShape) const;

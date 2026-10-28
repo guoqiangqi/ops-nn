@@ -604,9 +604,7 @@ void X2PerGroupTiling::SelectKernelType()
 
 ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
 {
-    // Direct L0C -> UB needs no user GM ring. Preserve the MC62 system
-    // workspace floor because the platform API may report the legacy 2 MiB size.
-    workspaceSize_ = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
