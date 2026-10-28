@@ -31,12 +31,14 @@ __spec__ = {
 
 
 def _golden_torch(predict, label, sigma=1.0):
-    """torch 实现"""
+    """torch 实现（数值稳定：二次项先除后乘，避免 |z| 较大时 z^2 中间量溢出）"""
     p = torch.from_numpy(predict)
     label_t = torch.from_numpy(label)
-    return torch.nn.functional.smooth_l1_loss(
-        p, label_t, reduction="none", beta=sigma
-    ).numpy()
+    z = p - label_t
+    az = z.abs()
+    quad = 0.5 * (z / sigma) * z
+    lin = az - 0.5 * sigma
+    return torch.where(az < sigma, quad, lin).numpy()
 
 
 class SmoothL1LossTestSpec:

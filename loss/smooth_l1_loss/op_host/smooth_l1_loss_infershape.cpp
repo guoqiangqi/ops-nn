@@ -43,6 +43,10 @@ static ge::graphStatus SmoothL1LossInferShapeFunc(gert::InferShapeContext* conte
             return GRAPH_FAILED;
         }
         for (size_t i = 0; i < predictDimNum; i++) {
+            if (predict->GetDim(i) < UNKNOWN_DIM_VALUE_ || label->GetDim(i) < UNKNOWN_DIM_VALUE_) {
+                OP_LOGE(context->GetNodeName(), "Input dim must be non-negative or -1 (unknown dim).");
+                return GRAPH_FAILED;
+            }
             if (predict->GetDim(i) != UNKNOWN_DIM_VALUE_ && label->GetDim(i) != UNKNOWN_DIM_VALUE_ &&
                 predict->GetDim(i) != label->GetDim(i)) {
                 OP_LOGE(context->GetNodeName(), "Input[predict]'s shape is not equal to Input[label]'s.");
