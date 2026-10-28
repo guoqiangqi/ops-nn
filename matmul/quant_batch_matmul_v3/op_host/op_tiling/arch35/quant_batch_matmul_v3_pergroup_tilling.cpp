@@ -59,7 +59,7 @@ bool X2PerGroupTiling::Reset()
             errno_t ret = memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                    0, context_->GetRawTilingData()->GetCapacity());
             if (ret != EOK) {
-                OP_LOGE("QuantBatchMatmulV3", "X2PerGroup reset raw tiling data failed, ret=%d.", ret);
+                CUBE_INNER_ERR_REPORT("QuantBatchMatmulV3", "X2PerGroup reset raw tiling data failed, ret=%d.", ret);
                 return false;
             }
         }
@@ -152,7 +152,7 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // A failed memset_s in the constructor leaves the raw tiling data partly initialized, and the
     // constructor cannot report it. Fail here before any value is written into that dirty buffer.
     if (resetFailed_) {
-        OP_LOGE(inputParams_.opName, "X2PerGroup failed to clear raw tiling data in the constructor.");
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "X2PerGroup failed to clear raw tiling data in the constructor.");
         return ge::GRAPH_FAILED;
     }
     // The core-number check lives here rather than in IsCapable(): its semantics are "wrong environment
@@ -161,13 +161,13 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     if (!CalcBaseBlock()) {
-        OP_LOGE(inputParams_.opName, "X2PerGroup CalcBaseBlock failed.");
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "X2PerGroup CalcBaseBlock failed.");
         return ge::GRAPH_FAILED;
     }
     CalcUsedCoreNum();
     SelectReuseMode();
     if (!CalcL1Tiling()) {
-        OP_LOGE(inputParams_.opName, "X2PerGroup CalcL1Tiling failed.");
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "X2PerGroup CalcL1Tiling failed.");
         return ge::GRAPH_FAILED;
     }
     SetQuantMode();
@@ -624,7 +624,7 @@ ge::graphStatus X2PerGroupTiling::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            static_cast<const void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "Failed to copy memory with memcpy_s, ret=%d.", ret);
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Failed to copy memory with memcpy_s, ret=%d.", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);

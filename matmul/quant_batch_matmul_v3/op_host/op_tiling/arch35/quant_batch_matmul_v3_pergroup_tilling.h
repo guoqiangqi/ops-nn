@@ -35,13 +35,13 @@ public:
 
     // DoTiling(): GetShapeAttrsInfo -> GetPlatformInfo -> IsCapable -> DoOpTiling -> DoLibApiTiling ->
     // GetWorkspaceSize -> PostTiling -> GetTilingKey. First two are swapped vs some headers' numbering.
-    ge::graphStatus GetShapeAttrsInfo() override;   // 1
-    ge::graphStatus GetPlatformInfo() override;     // 2
-    ge::graphStatus DoOpTiling() override;          // 4 (3 is IsCapable)
-    ge::graphStatus DoLibApiTiling() override;      // 5
-    ge::graphStatus GetWorkspaceSize() override;    // 6
-    ge::graphStatus PostTiling() override;          // 7
-    uint64_t GetTilingKey() const override;         // 8, invoked by SetTilingKey at the end of DoTiling
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
 protected:
     bool IsCapable() override;
