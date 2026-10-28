@@ -141,8 +141,7 @@ vector<float> SoftmaxRefAxes02(const vector<float>& input)
 }
 
 template <typename T>
-vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>& dims,
-                                  const vector<int64_t>& axes)
+vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>& dims, const vector<int64_t>& axes)
 {
     vector<bool> reduced(dims.size(), false);
     int64_t reduce_size = 1;
@@ -182,7 +181,8 @@ vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>
     vector<T> output(input.size());
     for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
         const int64_t group = group_for(index);
-        output[static_cast<size_t>(index)] = SoftmaxExp(input[static_cast<size_t>(index)] - maxima[group]) / sums[group];
+        output[static_cast<size_t>(index)] = SoftmaxExp(input[static_cast<size_t>(index)] - maxima[group]) /
+                                             sums[group];
     }
     return output;
 }
@@ -298,7 +298,8 @@ TEST_F(TEST_SOFTMAXV2_AICPU_UT, FLOAT16_NON_ADJACENT_AXES_4D_SUCC)
     vector<vector<int64_t>> shapes = {{2, 3, 4, 5}, {2, 3, 4, 5}};
     vector<int64_t> axes = {0, 2};
     vector<Eigen::half> x(120);
-    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i) x[i] = Eigen::half(static_cast<float>(i % 17) * 0.1f);
+    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i)
+        x[i] = Eigen::half(static_cast<float>(i % 17) * 0.1f);
     auto expect = SoftmaxRefCoordinateAxes(x, shapes[0], axes);
     RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
 }
@@ -309,7 +310,8 @@ TEST_F(TEST_SOFTMAXV2_AICPU_UT, DOUBLE_NORMALIZED_NEGATIVE_NON_ADJACENT_AXES_4D_
     vector<vector<int64_t>> shapes = {{2, 3, 4, 5}, {2, 3, 4, 5}};
     vector<int64_t> axes = {-4, -2};
     vector<double> x(120);
-    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i) x[i] = static_cast<double>(i % 19) * 0.07;
+    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i)
+        x[i] = static_cast<double>(i % 19) * 0.07;
     auto expect = SoftmaxRefCoordinateAxes(x, shapes[0], axes);
     RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
 }
