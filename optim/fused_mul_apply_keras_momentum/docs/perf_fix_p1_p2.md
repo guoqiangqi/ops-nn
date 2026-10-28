@@ -13,6 +13,13 @@
 > 仅 output0(var) 精度失败（错误元素离散）——V 段内部"末尾写入未完成即释放"
 > 窗口，见 §8：V 段末尾追加 `PipeBarrier<PIPE_V>` 强制排空后再释放 mutex。
 > 结构性方案（P3：asc_vf_call 融合计算）后续独立提交。
+> **修订记录（v2.2 / P2.6）**：P2.5 后 case00031 仍偶发失败（错误离散、
+> **首错靠后**、仅 output0）——缺口不在 V 段而在 **MTE2 段**：scalar 预发深度
+> 建立后，`Unlock<PIPE_MTE2>` 的完成可先于 copyin 数据写入 UB（尤其最后下发
+> 的 B_VAR/var 输入），下一轮 V 段读到 stale var → 仅 var' 被污染；首错靠后
+> 对应预发深度需数个 tile 才建立。修复：三段临界区尾部对称加
+> `PipeBarrier<PIPE_ALL>`（V 段的 PIPE_V 升级为 PIPE_ALL），数据落地后才
+> 释放 mutex，scalar 预发深度节流到单段内，见 §8.5。
 
 ---
 
@@ -301,15 +308,47 @@ retire 窗口的暴露源。
 V 段末尾、`Unlock<PIPE_V>` 之前插入 `AscendC::PipeBarrier<PIPE_V>()`：强制本核
 V 流水（含分裂子流水）**真正排空**后才释放 mutex，MTE3 段只能在计算数据全部
 落地后进入。机制先例：本算子 LoadScalars 的 `PipeBarrier<PIPE_ALL>`（标量读取前
-等 MTE2 完成，生产验证有效）。改动一行级；性能代价为每 tile 一次 V 排空（本就被
-mutex 串行化，预计损失很小，以复测为准）。
+等 MTE2 完成，生产验证有效）。结构性方案（P3：计算改 `asc_vf_call` 融合链，
+对齐 adam 参考实现的单指令 retire 语义，同时减少 UB 往返）作为后续独立提交。
 
-结构性方案（P3：计算改 `asc_vf_call` 融合链，对齐 adam 参考实现的单指令 retire
-语义，同时减少 UB 往返）作为后续独立提交。
+### 8.4 P2.5 后复测与根因修正（P2.6）
 
-### 8.4 验证
+P2.5 上板后 case00031 **仍有偶发失败**：仅 output0(var)、错误离散、**首处错误
+位于张量很靠后位置**。两点根因修正：
 
-- kernel 仿真 UT 8 用例保持全绿（仿真为串行执行，不改变语义正确性）；
-- ascend950 kernel 二进制编译通过；
+1. **P2.5 实际未生效**：3510 的 `PipeBarrierImpl`（kernel_reg.h）对 `PIPE_V` 有
+   `if constexpr (pipe != PIPE_V)` 守卫——**`PipeBarrier<PIPE_V>` 在 3510 上是
+   NO-OP**，不产生任何屏障指令；
+2. 缺口主体在 **MTE2 段**而非 V 段：scalar 指令流远快于流水线执行，会**预发**
+   后续段指令；预发深度需若干 tile 迭代建立——**首错靠后**正对应窗口随预发深度
+   建立而张开。分裂 MTE2 流水下 `Unlock<PIPE_MTE2>`（rls_buf）的完成可**先于
+   copyin 数据写入 UB**——三输入中 **B_VAR（var 输入）最后下发**，最可能仍在途，
+   下一轮 V 段随即读到 stale 的 var 输入 → **仅 var' 被污染**（B_X1/B_ACCUM 先行
+   下发、早已落地，grad_lr/accum' 正确）；DMA 落地为 32B burst 级、bank 交错 →
+   部分落地呈**离散** stale 元素。
+
+### 8.5 修复（P2.6）
+
+三段临界区**之间**（Unlock 之后、下一段下发之前）插入
+`AscendC::PipeBarrier<PIPE_ALL>()`：每段数据（MTE2 搬入 / V 计算 / MTE3 搬出）
+**全部落地后才下发下一段指令**——scalar 预发深度被节流到单段内，从机制上消除
+所有"解锁先于数据落地 / 预发越段"窗口，不依赖对单条 rls_buf 语义的假设。
+
+实现要点：
+
+- **必须用 `PIPE_ALL`**：`PIPE_V` 在 3510 上无屏障语义（见 §8.4）；`PIPE_ALL`
+  先例为本算子 LoadScalars 的生产验证用法；
+- 屏障置于临界区**外**（段间），保持 get_buf/rls_buf 指令对相邻；
+- **`#ifndef __CCE_KT_TEST__` 守卫**：TmSim 的 scalar 模型不支持在 tile 循环内
+  执行 `pipe_barrier(PIPE_ALL)`（实测 scalar_pv unknown-instr 级联报错）。
+  CPU 仿真为串行执行、本无时序竞争，屏障在仿真路径跳过不损失逻辑验证覆盖；
+  NPU 生产路径（ccec 编译，无 `__CCE_KT_TEST__`）完整保留屏障。
+
+### 8.6 验证
+
+- kernel 仿真 UT 8 用例全绿（dav_3510 指令级仿真，逐位一致 maxDiff=0；需在
+  **干净构建目录**运行——曾被 pre-push 门禁用不同 CANN 路径重配置污染，导致
+  TmSim 模型错配、与代码无关的全量报错，已定位并清理）；
+- ascend950 kernel 二进制编译通过（屏障按 NPU 路径编译）；
 - 待上板：case00031 × N 次复跑（原偶发场景）+ 572 回归 + 9 条性能用例
-  （确认 barrier 无性能回退）+ 全量回归。
+  （确认段间屏障无性能回退）+ 全量回归。

@@ -43,10 +43,15 @@
  *      572 偶发精度问题修复记录：初版 P2 用三对事件对，V→MTE2 WAR 仅靠
  *      V_MTE3→MTE3→MTE3_MTE2 传递链覆盖，3510 分裂矢量流水下偶发 staging 覆盖
  *      竞争；Mutex 串行化消除传递依赖（详见 docs/perf_fix_p1_p2.md 修复章节）。
- *      case00031 偶发精度问题修复记录（P2.5）：Mutex 后仍存在 V 段内部窗口——
- *      Unlock<PIPE_V> 的完成可先于末尾 VF 指令的 UB 写入落地，CopyOut 读到
- *      半写完的输出（仅 output0/var 失败——计算链最后写入的输出槽）。V 段末尾
- *      追加 PipeBarrier<PIPE_V> 强制排空后再释放 mutex。
+ *      case00031 偶发精度问题修复记录（P2.5→P2.6）：Mutex 后仍存在段间窗口——
+ *      各段 Unlock(rls_buf) 的完成可先于该段数据真正落地（3510 分裂流水），且
+ *      scalar 会预发后续段指令（预发深度随迭代建立）：MTE2 段缺口使 V 段读到
+ *      stale 的 var 输入（仅 output0 失败、错误离散、首错靠后）；V 段缺口使
+ *      CopyOut 读到半写输出。P2.5 无效的根因：PipeBarrier<PIPE_V> 在 3510 上
+ *      是 NO-OP（kernel_reg.h 的 pipe != PIPE_V 守卫）。P2.6 在三段临界区之间
+ *      加 PipeBarrier<PIPE_ALL>（NPU 路径；TmSim 不支持循环内执行，仿真路径
+ *      __CCE_KT_TEST__ 守卫跳过），数据落地后才下发下一段，scalar 预发深度
+ *      节流到单段内。
  */
 #pragma once
 #include "kernel_operator.h"
@@ -249,6 +254,19 @@ public:
         CopyInBrc(coord, SLOT_ACCUM, B_ACCUM, a_i_seg, count);
         CopyInBrc(coord, SLOT_VAR, B_VAR, a_i_seg, count);
         AscendC::Mutex::Unlock<PIPE_MTE2>(mutexId);
+        // P2.6：段间全流水排空。Unlock(rls_buf) 的完成在 3510 分裂流水下可能先于
+        // 该段数据真正落地；且 scalar 会预发后续段指令（预发深度随 tile 迭代建立，
+        // 对应 case00031 首错靠后），使下一轮 V 段读到 stale 的 var 输入（B_VAR 是
+        // 三条 copyin 中最后下发者，最可能在途——仅 output0 被污染的根因）。
+        // 段间 PipeBarrier<PIPE_ALL> 把 scalar 节流到"数据落地后才下发下一段"，
+        // 从机制上消除所有"解锁先于数据落地/预发越段"窗口（PIPE_V 在 3510 上
+        // 无屏障语义，必须用 PIPE_ALL；先例：LoadScalars）。
+        // 注：TmSim 的 scalar 模型不支持在 tile 循环内执行 pipe_barrier(PIPE_ALL)
+        // （实测 scalar_pv unknown-instr 级联）；CPU 仿真为串行执行、无时序竞争，
+        // 屏障仅在 NPU 生产路径生效，仿真路径跳过不影响逻辑验证。
+#ifndef __CCE_KT_TEST__
+        AscendC::PipeBarrier<PIPE_ALL>();
+#endif
 
         // ---- 2. V 临界区：计算（输出槽：fp16 两分支与 fp32 标准为 B_X1；fp32 Nesterov 为 B_T1） ----
         int varOutSlot = B_X1;
@@ -311,22 +329,26 @@ public:
                 varOutSlot = B_T1;                     // var' 驻 B4（B0 的 grad_lr 存活到末步 Sub）
             }
         }
-        // P2.5（上板加固）：V 段排空后再释放 mutex。Unlock<PIPE_V> 的完成在 3510 分裂
-        // 矢量流水（V0/V1 双发射）下可能先于末尾 VF 指令的 UB 写入落地，使 MTE3 段提前
-        // 获准、CopyOut 读到半写完的输出（case00031 偶发精度问题：仅 output0/var 失败
-        // ——var' 是计算链最后写入的输出槽；错误元素离散分布对应 VF 指令 lane 级半写
-        // 快照）。PipeBarrier<PIPE_V> 强制本核 V 流水真正排空后才继续，消除该窗口；
-        // 机制先例为 LoadScalars 的 PipeBarrier<PIPE_ALL>（标量读取前等 MTE2 完成）。
-        // 结构性方案（P3：asc_vf_call 融合计算，对齐 adam 参考实现的单指令 retire
-        // 语义）后续另行提交。
-        AscendC::PipeBarrier<PIPE_V>();
+        // P2.5/P2.6（上板加固）：V 段数据落地后才下发 CopyOut。注意 3510 上
+        // PipeBarrier<PIPE_V> 无屏障语义（见 kernel_reg.h PipeBarrierImpl 的
+        // pipe != PIPE_V 守卫——P2.5 因此实际未生效），必须用 PIPE_ALL。
+        // 结构性方案（P3：asc_vf_call 融合计算，对齐 adam 参考实现的单指令
+        // retire 语义）后续另行提交。
         AscendC::Mutex::Unlock<PIPE_V>(mutexId);
+#ifndef __CCE_KT_TEST__
+        AscendC::PipeBarrier<PIPE_ALL>();
+#endif
 
         // ---- 3. MTE3 临界区：CopyOut，in-place 写回 var/accum 原址（两输出同段） ----
         AscendC::Mutex::Lock<PIPE_MTE3>(mutexId);
         CopyOutOne(coord, OUT_VAR, varOutSlot, a_i_seg);
         CopyOutOne(coord, OUT_ACCUM, B_ACCUM, a_i_seg);
         AscendC::Mutex::Unlock<PIPE_MTE3>(mutexId);
+        // P2.6：本轮 CopyOut 完成后才下发下一轮 CopyIn——杜绝下一轮 MTE2 copyin
+        // 覆写 B_ACCUM 与本轮 accum' 读出的竞争（对称加固）。
+#ifndef __CCE_KT_TEST__
+        AscendC::PipeBarrier<PIPE_ALL>();
+#endif
     }
 
 private:
