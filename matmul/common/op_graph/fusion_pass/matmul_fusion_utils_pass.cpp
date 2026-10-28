@@ -450,8 +450,16 @@ bool ParseCustomizeEntry(const std::string& entry, std::string& opSelector, Cust
     return !opSelector.empty() && (!customDtype.inputDtypes.empty() || !customDtype.outputDtypes.empty());
 }
 
-// Query the customize_dtypes option for the given selector (exact match on the operator type
-// or on the operator instance name).
+} // namespace
+
+std::string GetPrecisionModeStr(const ge::CustomPassContext& passContext)
+{
+    const char* keys[] = {kPrecisionModeOptionKey, kPrecisionModeOptionKeyShort};
+    return GetOptionValueStr(passContext, keys, kOptionKeyNum);
+}
+
+// The customize_dtypes entries share one selector namespace (the atc grammar mixes the operator
+// type and the operator instance name entries), so the query is one exact selector match.
 bool GetCustomizeDtypeBySelector(const ge::CustomPassContext& passContext, const std::string& selector)
 {
     const char* keys[] = {kCustomizeDtypesOptionKey, kCustomizeDtypesOptionKeyShort};
@@ -476,28 +484,6 @@ bool GetCustomizeDtypeBySelector(const ge::CustomPassContext& passContext, const
         pos = semicolon + 1;
     }
     return false;
-}
-
-} // namespace
-
-std::string GetPrecisionModeStr(const ge::CustomPassContext& passContext)
-{
-    const char* keys[] = {kPrecisionModeOptionKey, kPrecisionModeOptionKeyShort};
-    return GetOptionValueStr(passContext, keys, kOptionKeyNum);
-}
-
-bool GetCustomizeDtypeByOpType(const ge::CustomPassContext& passContext, const std::string& opType,
-                               CustomizeDtype& customDtype)
-{
-    (void)customDtype;
-    return GetCustomizeDtypeBySelector(passContext, opType);
-}
-
-bool GetCustomizeDtypeByOpName(const ge::CustomPassContext& passContext, const std::string& opName,
-                               CustomizeDtype& customDtype)
-{
-    (void)customDtype;
-    return GetCustomizeDtypeBySelector(passContext, opName);
 }
 
 } // namespace ops

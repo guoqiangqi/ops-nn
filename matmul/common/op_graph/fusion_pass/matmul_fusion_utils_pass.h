@@ -85,12 +85,9 @@ struct CustomizeDtype {
 // caller skips the precision-reduction logic accordingly.
 std::string GetPrecisionModeStr(const ge::CustomPassContext& passContext);
 
-// Parse the compile option customize_dtypes and query the dtype override by the operator type
-// or by the operator instance name. Returns false when no override is specified.
-bool GetCustomizeDtypeByOpType(const ge::CustomPassContext& passContext, const std::string& opType,
-                               CustomizeDtype& customDtype);
-bool GetCustomizeDtypeByOpName(const ge::CustomPassContext& passContext, const std::string& opName,
-                               CustomizeDtype& customDtype);
+// Check whether the compile option customize_dtypes overrides the given selector (the operator
+// type or the operator instance name). Returns false when no override is specified.
+bool GetCustomizeDtypeBySelector(const ge::CustomPassContext& passContext, const std::string& selector);
 
 } // namespace ops
 

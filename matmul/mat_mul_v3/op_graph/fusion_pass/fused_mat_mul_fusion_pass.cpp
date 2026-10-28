@@ -682,7 +682,7 @@ public:
             !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
             return;
         }
-        if (GetCustomizeDtypeByOpType(passContext_, kOpTypeFusedMatMul, customDtype_) || !IsSingleConsumerChain() ||
+        if (GetCustomizeDtypeBySelector(passContext_, kOpTypeFusedMatMul) || !IsSingleConsumerChain() ||
             !CollectChainFloatDescs()) {
             return;
         }
@@ -739,10 +739,8 @@ private:
         }
         int64_t keepDtype = 0;
         (void)node->GetAttr("_keep_dtype", keepDtype);
-        CustomizeDtype customDtype;
-        CustomizeDtype nameDtype;
-        return keepDtype == 0 && !GetCustomizeDtypeByOpName(passContext_, NodeName(*node), nameDtype) &&
-               !GetCustomizeDtypeByOpType(passContext_, GetNodeType(*node), customDtype);
+        return keepDtype == 0 && !GetCustomizeDtypeBySelector(passContext_, NodeName(*node)) &&
+               !GetCustomizeDtypeBySelector(passContext_, GetNodeType(*node));
     }
 
     // The chain must be the exact single-consumer topology the fusion consumes. The input count
@@ -828,7 +826,6 @@ private:
     GNodePtr reluNode_;
     GNodePtr quantNode_;
     const CustomPassContext& passContext_;
-    CustomizeDtype customDtype_;
     std::vector<DescBackup> descBackups_;
     bool committed_ = false;
 };
