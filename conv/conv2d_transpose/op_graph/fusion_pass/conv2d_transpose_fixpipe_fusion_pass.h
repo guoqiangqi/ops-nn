@@ -88,6 +88,7 @@ constexpr int32_t SCALE1_INDEX = 5;
 constexpr size_t CONV2D_TRANSPOSE_INPUT_NUM = 3;
 // PostCube(FixPipe) input index: quant_scale_0 is at index 2
 constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
+constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_1_INDEX = 5;
 // AscendDequant/AscendRequant scale input (deq_scale/req_scale) is at index 1
 constexpr int32_t QUANT_OP_SCALE_INPUT_INDEX = 1;
 // SetM1Dequant input "x1" is at index 0
