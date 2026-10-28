@@ -437,7 +437,8 @@ aclnnStatus aclnnRotateQuant(
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。
-  - N的范围为[128, 16000]。
+  - 非空输入时，N的范围为[128, 16000]。支持N=0的空Tensor输入，此时yOut为空Tensor；若M>0，第二段接口执行完成后scaleOut的M个元素均为0。
+  - M=0时，yOut和scaleOut均为空Tensor，无需写入输出数据。空Tensor输入仍需满足上述数据类型、shape和属性约束。
   - K的范围为[16, 1024]。
   - scaleOut的shape仅支持1维。
 
