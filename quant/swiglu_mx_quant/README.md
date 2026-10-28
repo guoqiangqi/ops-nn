@@ -192,7 +192,7 @@
 
 - 输入x支持2-7维张量，在activate_dim指定维度上的尺寸必须能被2整除。
 - activate_dim和axis必须取输入x的最后两维，取值范围为[-1, -2, xDim-2, xDim-1]（xDim为输入x的维度）。
-- activate_dim为-2时，swiglu_mode必须为0。
+- activate_dim为-2时，swiglu_mode不能为1。
 - swiglu_mode为2或3时，axis必须为-1。
 - 当activate_dim = -2 或者axis = -2, group_index存在时，输入x必须为2维。
 - 当dst_type为FP4类型时，输出shape的最后一维必须能被2整除。
