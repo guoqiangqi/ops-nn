@@ -82,14 +82,16 @@ __simd_vf__ inline void RaFullLoadCalcR2VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
     AscendC::Reg::RegTensor<float> xReg2, dyReg2;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
     for (uint16_t i = 0; i < outerLoop; ++i) {
+        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
+        AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
-        LoadOneTensor<DY_TYPE>(xAddr, xReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg2, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg2, pMask, elemAddr);
         // dbetaReg = dyReg + dyReg2
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
         StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerStride));
@@ -116,8 +118,8 @@ __simd_vf__ inline void RaFullLoadCalcR2VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
         StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
 
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -126,7 +128,7 @@ __simd_vf__ inline void RaFullLoadCalcR2VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr + innerStride, dyReg, pMask, elemAddr);
     }
 }
 
@@ -146,16 +148,18 @@ __simd_vf__ inline void RaFullLoadCalcR3VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
     AscendC::Reg::RegTensor<float> xReg3, dyReg3;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
     for (uint16_t i = 0; i < outerLoop; ++i) {
+        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
+        AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
-        LoadOneTensor<DY_TYPE>(xAddr, xReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(xAddr, xReg3, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg3, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg2, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg2, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride * 2, xReg3, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 2, dyReg3, pMask, elemAddr);
         // dbetaReg = dyReg + dyReg2 + dyReg3
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dyReg3, pMask);
@@ -189,8 +193,8 @@ __simd_vf__ inline void RaFullLoadCalcR3VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
         StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
 
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -199,10 +203,10 @@ __simd_vf__ inline void RaFullLoadCalcR3VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr + innerStride, dyReg, pMask, elemAddr);
 
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride * 2, xReg, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 2, dyReg, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -211,7 +215,7 @@ __simd_vf__ inline void RaFullLoadCalcR3VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr + innerStride * 2, dyReg, pMask, elemAddr);
     }
 }
 
@@ -232,6 +236,8 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
     AscendC::Reg::RegTensor<float> xReg4, dyReg4;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
     for (uint16_t i = 0; i < outerLoop; ++i) {
+        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
+        AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerStride));
@@ -239,10 +245,10 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
 
         // calc dbeta
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg3, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 2, dyReg3, pMask, elemAddr);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, dyReg3, pMask);
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 3));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg2, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 3, dyReg4, pMask, elemAddr);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg2, dyReg2, dyReg4, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
         StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerStride));
@@ -253,19 +259,19 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-        LoadOneTensor<DY_TYPE>(xAddr, xReg3, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg3, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride * 2, xReg3, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 2, dyReg3, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, dyReg3, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, rstdReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, xReg3, pMask);
-        LoadOneTensor<DY_TYPE>(xAddr, xReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg2, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg2, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, dyReg2, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, pMask);
-        LoadOneTensor<DY_TYPE>(xAddr, xReg4, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 3));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 3));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride * 3, xReg4, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 3, dyReg4, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, dyReg4, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, rstdReg, pMask);
@@ -286,8 +292,8 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
         StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
 
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -296,10 +302,10 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride));
+        StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr + innerStride, dyReg, pMask, elemAddr);
 
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride * 2, xReg, pMask, elemAddr);
+        LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 2, dyReg, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -308,10 +314,10 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 2));
+        StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr + innerStride * 2, dyReg, pMask, elemAddr);
 
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 3));
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 3));
+            LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride * 3, xReg, pMask, elemAddr);
+            LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 3, dyReg, pMask, elemAddr);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -320,7 +326,7 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride + innerStride * 3));
+            StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr + innerStride * 3, dyReg, pMask, elemAddr);
     }
 }
 
@@ -377,7 +383,8 @@ __simd_vf__ inline void RaFullLoadCalcRNVF(
                 static_cast<uint32_t>(i * outerStride + (2 * j + 1 + vfFoldLoopOffset1) * innerStride));
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy2Reg, dy2Reg, dyFold2Reg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
-            StoreOneTensor<float>(dbetawsAddr, dy1Reg, pMask, static_cast<uint32_t>(i * outerStride + j * innerStride));
+            AscendC::Reg::AddrReg wsAddr = AscendC::Reg::CreateAddrReg<float>(i, outerStride, j, innerStride);
+            StoreOneTensorAddrRegCallee<float>(dbetawsAddr, dy1Reg, pMask, wsAddr);
             LoadOneTensor<DY_TYPE>(
                 xAddr, xFold2Reg, pMask,
                 static_cast<uint32_t>(i * outerStride + (2 * j + 1 + vfFoldLoopOffset1) * innerStride));
@@ -386,7 +393,7 @@ __simd_vf__ inline void RaFullLoadCalcRNVF(
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, rstdReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, xFold2Reg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
-            StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask, static_cast<uint32_t>(i * outerStride + j * innerStride));
+            StoreOneTensorAddrRegCallee<float>(dgammawsAddr, x1Reg, pMask, wsAddr);
         }
         for (uint16_t j = 0; j < vfFoldLoopStep2; ++j) {
             AscendC::Reg::RegTensor<float> dy1Reg, dy2Reg, x1Reg, x2Reg;
@@ -480,17 +487,18 @@ __simd_vf__ inline void RaFullLoadCalcRNVF(
         // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerStride));
         for (uint16_t j = 0; j < innerLoop; ++j) {
-            LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride + j * innerStride));
+            AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride, j, innerStride);
+            LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr, xReg, pMask, elemAddr);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
-            LoadOneTensor<DY_TYPE>(dyAddr, yReg, pMask, static_cast<uint32_t>(i * outerStride + j * innerStride));
+            LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr, yReg, pMask, elemAddr);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(yReg, yReg, xReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(yReg, yReg, rstdReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pMask);
-            StoreOneTensor<DY_TYPE>(dxAddr, yReg, pMask, static_cast<uint32_t>(i * outerStride + j * innerStride));
+            StoreOneTensorAddrRegCallee<DY_TYPE>(dxAddr, yReg, pMask, elemAddr);
         }
     }
 }

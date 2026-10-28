@@ -807,7 +807,8 @@ private:
                                          remCountOffset + ROW_THREE_OFFSET, rem, nextRow, remNextRow, rowCount,
                                          nextRowCount, remCount, nextRemCount, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), x1, pregLoop);
+                AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, VL_FP32, i, rLoopStride);
+                AscendC::Reg::StoreAlign(binaryAddTmpAddr, x1, binAddr, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理4行，4行加成1行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -825,8 +826,8 @@ private:
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             // 最后对2的幂次行 二分累加
-            BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                        aLoopOffset, x1, x2, x3, x4);
+            BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
+                              pregLoop, aLoopOffset, x1, x2, x3, x4, aIndex, VL_FP32);
             LoadAlign(x1, (binaryAddTmpAddr + aLoopOffset));
             Muls(x1, x1, scaleCorrection, pregLoop);
             StoreAlign((batchMeanInUbAddr + aLoopOffset), x1, pregLoop);
@@ -886,7 +887,8 @@ private:
                                         rem, nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2,
                                         nextRowM2, remM2, nextRemM2, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), x1, pregLoop);
+                AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, VL_FP32, i, rLoopStride);
+                AscendC::Reg::StoreAlign(binaryAddTmpAddr, x1, binAddr, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理4行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -905,8 +907,8 @@ private:
                     x1, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                        aLoopOffset, x1, x2, x3, x4);
+            BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
+                              pregLoop, aLoopOffset, x1, x2, x3, x4, aIndex, VL_FP32);
             LoadAlign(x1, (binaryAddTmpAddr + aLoopOffset));
             Muls(x1, x1, scaleCorrection, pregLoop);
             StoreAlign((batchRstdInUbAddr + aLoopOffset), x1, pregLoop);

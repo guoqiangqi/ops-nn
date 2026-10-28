@@ -21,6 +21,8 @@
 
 namespace LayerNormGrad {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
 
@@ -435,8 +437,9 @@ __simd_vf__ inline void LayerNormGradComputeDxRstdVF(__ubuf__ T* dstAddr, __ubuf
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(dyReg, dyAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(xReg, xAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg srcAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(dyReg, dyAddr, srcAddrReg);
+            LoadAlign(xReg, xAddr, srcAddrReg);
             LoadAlign(gammaReg, gammaAddr + static_cast<uint32_t>(j * innerLoopStride));
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
@@ -445,8 +448,8 @@ __simd_vf__ inline void LayerNormGradComputeDxRstdVF(__ubuf__ T* dstAddr, __ubuf
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
-            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask,
-                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg dstAddrReg = CreateAddrReg<T>(i, outerLoopStride, j, innerLoopStride);
+            StoreTensorForDtypeTAddrRegVf<T>(dst, dxReg, pMask, dstAddrReg);
         }
     }
 }
@@ -492,12 +495,13 @@ __simd_vf__ inline void LayerNormGradComputeGammaRstdVF(__ubuf__ float* dstAddr,
         AscendC::Reg::MaskReg pMask;
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(xReg, xAddr + static_cast<uint32_t>(i * outerStride + j * innerStride));
+            AddrReg srcAddrReg = CreateAddrReg<float>(i, outerStride, j, innerStride);
+            LoadAlign(xReg, xAddr, srcAddrReg);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-            LoadAlign(dyReg, dyAddr + static_cast<uint32_t>(i * outerStride + j * innerStride));
+            LoadAlign(dyReg, dyAddr, srcAddrReg);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-            StoreAlign(dstAddr + static_cast<uint32_t>(i * outerStride + j * innerStride), xReg, pMask);
+            StoreAlign(dstAddr, xReg, srcAddrReg, pMask);
         }
     }
 }

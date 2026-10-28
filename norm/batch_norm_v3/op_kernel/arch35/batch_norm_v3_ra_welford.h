@@ -78,7 +78,9 @@ __simd_vf__ inline void RaWelfordNormalizeVFBody(__ubuf__ T* xInUbAddr, __ubuf__
         LoadAlign(mean, batchMeanInUbAddr + aLoopOffset);
         LoadAlign(rstd, batchRstdInUbAddr + aLoopOffset);
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            LoadOneTensorForDtypeT(xInUbAddr, x2, pregLoop, static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset));
+            AscendC::Reg::AddrReg xAddr = AscendC::Reg::CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            AscendC::Reg::AddrReg yAddr = AscendC::Reg::CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            LoadOneTensorForDtypeTAddrRegCallee<T>(xInUbAddr, x2, pregLoop, xAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);
@@ -86,18 +88,15 @@ __simd_vf__ inline void RaWelfordNormalizeVFBody(__ubuf__ T* xInUbAddr, __ubuf__
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ half*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)), yFp16,
-                    pregLoop);
+                AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yInUbAddr, yFp16, yAddr,
+                                                                         pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)),
-                    xBf16, pregLoop);
+                AscendC::Reg::StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)yInUbAddr, xBf16,
+                                                                               yAddr, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)), y2,
-                           pregLoop);
+                AscendC::Reg::StoreAlign(((__ubuf__ float*)yInUbAddr), y2, yAddr, pregLoop);
             }
         }
     }
@@ -661,7 +660,7 @@ private:
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                        aLoopOffset, raMeanAcc0, raMeanAcc1, raBinaryTmp0, raBinaryTmp1);
+                        aLoopOffset, raMeanAcc0, raMeanAcc1, raBinaryTmp0, raBinaryTmp1, aIndex, VL_F32);
             LoadAlign(raMeanAcc0, (binaryAddTmpAddr + aLoopOffset));
             Muls(raMeanAcc0, raMeanAcc0, scaleCorrection, pregLoop);
             StoreAlign((batchMeanInUbAddr + aLoopOffset), raMeanAcc0, pregLoop);
@@ -749,7 +748,7 @@ private:
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                        aLoopOffset, raVarAcc0, raVarAcc1, raVarBinaryTmp0, raVarBinaryTmp1);
+                        aLoopOffset, raVarAcc0, raVarAcc1, raVarBinaryTmp0, raVarBinaryTmp1, aIndex, VL_F32);
             LoadAlign(raVarAcc0, (binaryAddTmpAddr + aLoopOffset));
             StoreAlign((batchRstdInUbAddr + aLoopOffset), raVarAcc0, pregLoop);
         }

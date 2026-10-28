@@ -128,22 +128,25 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
                                         RegTensor<float>& x2, RegTensor<float>& x3, RegTensor<float>& x4)
 {
     uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
+    // offset 为入参不变量，前移至 base 指针；j*ROW_FOUR_OFFSET 复合 stride 先算临时变量
+    __ubuf__ float* baseAddr = (__ubuf__ float*)binaryAddTmpAddr + offset;
+    uint32_t strideRowFour = ROW_FOUR_OFFSET * rLoopStride;
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
         for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-            LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET) * rLoopStride + offset)));
-            LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset)));
+            AddrReg x1Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x1, baseAddr, x1Off);
+            AddrReg x2Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x2, baseAddr + rLoopStride, x2Off);
             Add(x1, x1, x2, pregLoop);
-            LoadAlign(x3, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride + offset)));
-            LoadAlign(x4, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset)));
+            AddrReg x3Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x3, baseAddr + ROW_TWO_OFFSET * rLoopStride, x3Off);
+            AddrReg x4Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x4, baseAddr + ROW_THREE_OFFSET * rLoopStride, x4Off);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
-                       pregLoop);
+            AddrReg xStoreOff = CreateAddrReg<float>(j, rLoopStride);
+            StoreAlign(baseAddr, x1, xStoreOff, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -205,7 +208,8 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
         LoadAlign(mean, (meanOutUbAddr + static_cast<uint32_t>(k * VL_FP32)));
         LoadAlign(rsqrtVar, (rstdUbAddr + static_cast<uint32_t>(k * VL_FP32)));
         for (uint16_t r = 0; r < rLoopCount; r++) {
-            LoadAlign(x2, (xInUb + static_cast<uint32_t>(r * rStride + k * VL_FP32)));
+            AddrReg x2Off = CreateAddrReg<float>(r, rStride, k, VL_FP32);
+            LoadAlign(x2, xInUb, x2Off);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rsqrtVar, pregLoop);
             Mul(y2, y2, gamma, pregLoop);
@@ -213,15 +217,17 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
             if constexpr (IsSameType<T_X, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ half*)yOutUb + static_cast<uint32_t>(r * rStride + k * VL_FP32)), yFp16, pregLoop);
+                AddrReg yOff = CreateAddrReg<half>(r, rStride, k, VL_FP32);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yOutUb, yFp16, yOff, pregLoop);
             } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yOutUb + static_cast<uint32_t>(r * rStride + k * VL_FP32)), xBf16, pregLoop);
+                AddrReg yBf16Off = CreateAddrReg<bfloat16_t>(r, rStride, k, VL_FP32);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)yOutUb, xBf16, yBf16Off,
+                                                                 pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yOutUb + static_cast<uint32_t>(r * rStride + k * VL_FP32)), y2, pregLoop);
+                AddrReg yF32Off = CreateAddrReg<float>(r, rStride, k, VL_FP32);
+                StoreAlign(((__ubuf__ float*)yOutUb), y2, yF32Off, pregLoop);
             }
         }
     }
@@ -310,7 +316,8 @@ __simd_vf__ inline void AraFullReduceCalculateMeanRMoreThan8VF(
                                      remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)yOutUb + static_cast<uint32_t>(i * aLength + aLoopOffset)), x1, pregLoop);
+            AddrReg yOutOff = CreateAddrReg<float>(i, aLength, k, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yOutUb), x1, yOutOff, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -332,9 +339,10 @@ __simd_vf__ inline void AraFullReduceCalculateMeanRMoreThan8VF(
                                      remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(
-                ((__ubuf__ float*)yOutUb + static_cast<uint32_t>((remainderLoopCount - 1) * aLength + aLoopOffset)), x1,
-                pregLoop);
+            // (remainderLoopCount - 1) * aLength 项为循环外不变量，前移至 base 指针
+            AddrReg yOutTailOff = CreateAddrReg<float>(k, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yOutUb + static_cast<uint32_t>(remainderLoopCount - 1) * aLength), x1,
+                       yOutTailOff, pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理8行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -349,9 +357,9 @@ __simd_vf__ inline void AraFullReduceCalculateMeanRMoreThan8VF(
                              baseOffset + ROW_SEVEN_OFFSET * aLength, nextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(
-                ((__ubuf__ float*)yOutUb + static_cast<uint32_t>((remainderLoopCount + i) * aLength + aLoopOffset)), x1,
-                pregLoop);
+            // remainderLoopCount * aLength 项为循环外不变量，前移至 base 指针
+            AddrReg yOutQuotOff = CreateAddrReg<float>(i, aLength, k, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yOutUb + remainderLoopCount * aLength), x1, yOutQuotOff, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         BinaryAddVF((__ubuf__ float*)yOutUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
@@ -407,7 +415,8 @@ __simd_vf__ inline void AraFullReduceCalculateVarRMoreThan8VF(
                                     remOffset + ROW_SEVEN_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)yOutUb + static_cast<uint32_t>(i * aLength + aLoopOffset)), x1, pregLoop);
+            AddrReg yOutOff = CreateAddrReg<float>(i, aLength, k, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yOutUb), x1, yOutOff, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -429,9 +438,10 @@ __simd_vf__ inline void AraFullReduceCalculateVarRMoreThan8VF(
                                     remainderTailOffset7 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(
-                ((__ubuf__ float*)yOutUb + static_cast<uint32_t>((remainderLoopCount - 1) * aLength + aLoopOffset)), x1,
-                pregLoop);
+            // (remainderLoopCount - 1) * aLength 项为循环外不变量，前移至 base 指针
+            AddrReg yOutTailOff = CreateAddrReg<float>(k, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yOutUb + static_cast<uint32_t>(remainderLoopCount - 1) * aLength), x1,
+                       yOutTailOff, pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理8行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -446,9 +456,9 @@ __simd_vf__ inline void AraFullReduceCalculateVarRMoreThan8VF(
                             baseOffset + ROW_SEVEN_OFFSET * aLength, mean, nextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(
-                ((__ubuf__ float*)yOutUb + static_cast<uint32_t>((remainderLoopCount + i) * aLength + aLoopOffset)), x1,
-                pregLoop);
+            // remainderLoopCount * aLength 项为循环外不变量，前移至 base 指针
+            AddrReg yOutQuotOff = CreateAddrReg<float>(i, aLength, k, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yOutUb + remainderLoopCount * aLength), x1, yOutQuotOff, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         BinaryAddVF((__ubuf__ float*)yOutUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,

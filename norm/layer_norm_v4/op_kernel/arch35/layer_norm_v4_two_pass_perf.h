@@ -21,6 +21,8 @@
 
 namespace LayerNormV4 {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -66,8 +68,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 Muls(x2, x2, n, pregFull);
                 Add(meanSum, x1, x2, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), mean, pregOne);
+                AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb, mean, tmpOff, pregOne);
             }
             for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop);
                  r++) {
@@ -79,18 +81,18 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 Muls(x1, x1, n, pregFull);
                 Muls(x2, x2, n, pregLoop);
                 NormCommon::AddMergeReduceReg(mean, x1, meanSum, x2, pregLoop, pregFull);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), mean,
-                    pregOne);
+                AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderFloorLoop, mean, tmpOff,
+                                                                     pregOne);
             }
             for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop); r++) {
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
                                                   (r * VL_B32 + a * aStride));
                 Muls(x1, x1, n, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), mean,
-                    pregOne);
+                AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderCeilLoop, mean, tmpOff,
+                                                                     pregOne);
             }
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -109,7 +111,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 MaskReg pregLast = UpdateMask<float>(lastTailNum);
                 RegTensor<float> shlReg;
                 LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                LoadAlign(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
+                AddrReg tmpFoldOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                LoadAlign(x2, tmpUb + VL_B32, tmpFoldOff);
                 NormCommon::ShlMergeAddReg(x1, x1, x2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                 Muls(mean, mean, nCorrectionFactor, pregOne);
@@ -150,8 +153,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 Muls(square2, square2, n, pregFull);
                 Add(varSum, square1, square2, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), var, pregOne);
+                AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb, var, tmpOff, pregOne);
             }
             for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop);
                  r++) {
@@ -172,9 +175,9 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 Muls(square1, square1, n, pregFull);
                 Muls(square2, square2, n, pregLoop);
                 NormCommon::AddMergeReduceReg(var, square1, varSum, square2, pregLoop, pregFull);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), var,
-                    pregOne);
+                AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderFloorLoop, var, tmpOff,
+                                                                     pregOne);
             }
             for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop); r++) {
                 NormCommon::LoadRegForDtypeCallee(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
@@ -185,9 +188,9 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 Mul(square1, xMeanSub1, xMeanSub1, pregFull);
                 Muls(square1, square1, n, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, square1, pregFull);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), var,
-                    pregOne);
+                AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderCeilLoop, var, tmpOff,
+                                                                     pregOne);
             }
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -205,7 +208,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
             RegTensor<float> shlReg;
             for (uint16_t a = 0; a < currentANum; a++) {
                 LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                LoadAlign(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
+                AddrReg tmpFoldOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                LoadAlign(x2, tmpUb + VL_B32, tmpFoldOff);
                 NormCommon::ShlMergeAddReg(x1, x1, x2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
                 Muls(var, var, nCorrectionFactor, pregOne);

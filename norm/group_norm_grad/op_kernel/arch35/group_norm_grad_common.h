@@ -23,6 +23,8 @@
 
 namespace GroupNormGrad {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LoadUnAlignPre;
@@ -124,7 +126,8 @@ __simd_vf__ inline void GroupNormGradUpdateCacheStage2Mode2VF(__ubuf__ U* dst, _
         pMask = UpdateMask<U>(sreg);
         LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg bAddr = CreateAddrReg<U>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(bReg, dst, bAddr);
             Add<U, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
         StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);

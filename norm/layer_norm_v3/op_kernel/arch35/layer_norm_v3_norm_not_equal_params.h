@@ -21,6 +21,8 @@
 
 namespace LayerNormV3 {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -1033,8 +1035,8 @@ private:
                     Muls(x2, x2, n, pregFull);
                     Add(meanSum, x1, x2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), mean, pregOne);
+                    AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb, mean, tmpOff, pregOne);
                 }
                 for (uint16_t r = 0;
                      r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
@@ -1047,9 +1049,9 @@ private:
                     Muls(x2, x2, n, pregLoop);
                     Add(meanSum, x1, x2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), mean,
-                        pregOne);
+                    AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderFloorLoop, mean,
+                                                                         tmpOff, pregOne);
                 }
                 for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
                      r++) {
@@ -1057,9 +1059,9 @@ private:
                                     (r * VL_B32 + a * aStride));
                     Muls(x1, x1, n, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), mean,
-                        pregOne);
+                    AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderCeilLoop, mean,
+                                                                         tmpOff, pregOne);
                 }
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -1077,7 +1079,8 @@ private:
                 RegTensor<float> shlReg;
                 for (uint16_t a = 0; a < currentANum; a++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
+                    AddrReg tmpFoldOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x2, tmpUb + VL_B32, tmpFoldOff);
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
@@ -1119,8 +1122,8 @@ private:
                     Muls(square2, square2, n, pregFull);
                     Add(varSum, square1, square2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), var, pregOne);
+                    AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb, var, tmpOff, pregOne);
                 }
                 for (uint16_t r = 0;
                      r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
@@ -1141,9 +1144,9 @@ private:
                     Muls(square2, square2, n, pregLoop);
                     Add(varSum, square1, square2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), var,
-                        pregOne);
+                    AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderFloorLoop, var,
+                                                                         tmpOff, pregOne);
                 }
                 for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
                      r++) {
@@ -1155,9 +1158,9 @@ private:
                     Mul(square1, xMeanSub1, xMeanSub1, pregFull);
                     Muls(square1, square1, n, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, square1, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), var,
-                        pregOne);
+                    AddrReg tmpOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign, r, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderCeilLoop, var,
+                                                                         tmpOff, pregOne);
                 }
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -1175,7 +1178,8 @@ private:
                 RegTensor<float> shlReg;
                 for (uint16_t a = 0; a < currentANum; a++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
+                    AddrReg tmpFoldOff = CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x2, tmpUb + VL_B32, tmpFoldOff);
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);

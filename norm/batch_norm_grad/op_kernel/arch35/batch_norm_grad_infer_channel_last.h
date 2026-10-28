@@ -758,7 +758,9 @@ private:
             pMask = Reg::UpdateMask<float>(sreg);
             Reg::LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                Reg::LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+                AscendC::Reg::AddrReg bAddr =
+                    AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+                Reg::LoadAlign(bReg, dst, bAddr);
                 Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
             Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
