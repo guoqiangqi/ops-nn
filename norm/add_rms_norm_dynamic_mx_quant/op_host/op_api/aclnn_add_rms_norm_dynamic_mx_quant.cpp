@@ -124,6 +124,13 @@ static aclnnStatus GetWorkspaceSizeImpl(const aclTensor* x1, const aclTensor* x2
         }
     }
 
+    // With rstd disabled, an empty reduction also leaves every output empty.
+    if (!outputRstd && x1->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     auto x1Cont = l0op::Contiguous(x1, uniqueExecutor.get());
     auto x2Cont = l0op::Contiguous(x2, uniqueExecutor.get());
     auto gammaCont = l0op::Contiguous(gamma, uniqueExecutor.get());
