@@ -23,7 +23,8 @@ namespace ge {
 
 * @par Inputs:
 * Seven inputs, including:
-* @li x: A tensor. Shape is (X..., H), dim must > 2, and H must be even. Type is int32, float16, bfloat16.
+ * @li x: A tensor. Shape is (X..., H), rank must be no less than 2, and H must be even. Type is int32, float16,
+bfloat16.
 * @li weight_scale: Dequantization scale of weight. An optional tensor. Type is float32. Shape is (1..., H).
 * @li activation_scale: Dequantization scale of activation. An optional tensor. Type is float32. Shape is  (X..., 1).
 * @li bias: Bias for matmul. An optional tensor. Type is float16/bfloat16/int32/float32. Shape is (X..., H).
@@ -40,42 +41,42 @@ namespace ge {
 * The swi activate_left algorithm to use:
 *     'false'(activate right) or 'true'(activate left), defalut is 'false'(activate right).
 * @li quant_mode: Type is string. The quant mode to use: 'static' or 'dynamic', defalut is 'static'.
-* @li dst_type: Type is Int32. Declare the output y dtype. Support 2:int8, 35:fp8_e5m2, 36:fp8_e4m3fn, 40:fp4x2_e2m1,
-41:fp4x2_e1m2, Defaults to 2, only used for Ascend 950PR&950DT products.
+ * @li dst_type: Type is Int32. Declare the output y dtype. Support 2:int8, 34:hifloat8, 35:fp8_e5m2, 36:fp8_e4m3fn,
+ * 40:fp4x2_e2m1, 41:fp4x2_e1m2. Defaults to 2, only used for Ascend 950PR&950DT products.
 * @li round_mode: Type is String. The round mode to use: 'rint', 'round, 'floor', 'ceil', 'trunc', defalut is 'rint',
 only used for Ascend 950PR&950DT products.
 * @li activate_dim: Type is Int32. Describing the split dimension in Glu algorithm: value in [-xDim, xDim-1], defalut is
 -1, only used for Ascend 950PR&950DT products.
-* @li swiglu_mode: Type is int. Optional parameter, default is 0. The SWIGLU computation mode to use:
-*     '0' (default) for standard SWIGLU, '1' for a variant using odd-even blocking, '2' for the same variant as '1' but
-using contiguous front/back-half blocking (the same split as mode '0'). Modes '1' and '2' require clamp_limit,
-activation coefficient (glu_alpha), and bias (glu_bias). This attribute is not supported in Ascend 950PR&950DT products.
-* @li clamp_limit: Type is float. Optional parameter, default is 7.0. The threshold limit for SWIGLU input. This
-attribute is not supported in Ascend 950PR&950DT products.
-* @li glu_alpha: Type is float. Optional parameter, default is 1.702. The activation coefficient for the GLU activation
-function. This attribute is not supported in Ascend 950PR&950DT products.
-* @li glu_bias: Type is float. Optional parameter, default is 1.0. The bias applied during SWIGLU linear computation.
-This attribute is not supported in Ascend 950PR&950DT products.
+ * @li swiglu_mode: Type is int. Optional parameter, default is 0. The SWIGLU computation mode to use:
+ *     '0' (default) for standard SWIGLU, '1' for a variant using odd-even blocking, '2' for the same variant as '1' but
+ * using contiguous front/back-half blocking (the same split as mode '0'), '3' for a variant using contiguous
+ * front/back-half blocking with clamp applied after the silu activation. Modes '1' and '2' require clamp_limit,
+ * activation coefficient (glu_alpha), and bias (glu_bias). Mode '3' uses clamp_limit only.
+ * @li clamp_limit: Type is float. Optional parameter, default is 7.0. The threshold limit for SWIGLU input.
+ * @li glu_alpha: Type is float. Optional parameter, default is 1.702. The activation coefficient for the GLU activation
+ * function.
+ * @li glu_bias: Type is float. Optional parameter, default is 1.0. The bias applied during SWIGLU linear computation.
 
-* @attention Constraints:
-* @li When the type of x is int32, weight_scale must be input.
-* @li When the type of x is float16, bfloat16, weight_scale, activation_scale and bias must be None.
-* @li When dst_type is int8, fp8_e5m2, fp8_e4m3fn, round_mode only supports 'rint'.
-* @li When dst_type is fp4x2_e2m1 or fp4x2_e1m2, round_mode supports 'rint', 'round, 'floor', 'ceil' and 'trunc'.
-* @li When dst_type is hifloat8, round_mode supports 'round'.
-* @li The shape of activate_dim corresponding to x must be divisible by 2.
-* @li When activate_dim is not the last dimension of x, group_index must be None.
-* @li The input quant_offset is not supported in Ascend 950PR&950DT products only.
-* @li The type of output y is fp8_e5m2, fp8_e4m3fn, fp4x2_e2m1 and fp4x2_e1m2 only supported in Ascend 950PR&950DT
-products.
-* @li The attribute quant_mode is only supported 'dynamic' in Ascend 950PR&950DT products.
-* @li The attribute dst_type is only supported in Ascend 950PR&950DT products.
-* @li The attribute round_mode is only supported in Ascend 950PR&950DT products.
-* @li The attribute activate_dim is only supported in Ascend 950PR&950DT products.
-* @li The attribute swiglu_mode is not supported in Ascend 950PR&950DT products.
-* @li The attribute clamp_limit is not supported in Ascend 950PR&950DT products.
-* @li The attribute glu_alpha is not supported in Ascend 950PR&950DT products.
-* @li The attribute glu_bias is not supported in Ascend 950PR&950DT products.
+ * @attention Constraints:
+ * @li When the type of x is int32, weight_scale must be input.
+ * @li When the type of x is float16, bfloat16, weight_scale, activation_scale and bias must be None.
+ * @li When dst_type is int8, fp8_e5m2, fp8_e4m3fn, round_mode only supports 'rint'.
+ * @li When dst_type is fp4x2_e2m1 or fp4x2_e1m2, round_mode supports 'rint', 'round, 'floor', 'ceil' and 'trunc'.
+ * @li When dst_type is hifloat8, round_mode supports 'round'.
+ * @li The shape of activate_dim corresponding to x must be divisible by 2.
+ * @li When activate_dim is not the last dimension of x, group_index must be None.
+ * @li The input quant_offset is only supported when quant_mode is 'static'; it must be None when quant_mode is
+ * 'dynamic'.
+ * @li The type of output y is fp8_e5m2, fp8_e4m3fn, fp4x2_e2m1, fp4x2_e1m2 and hifloat8 only supported in Ascend
+ * 950PR&950DT products.
+ * @li The attribute quant_mode supports both 'static' and 'dynamic', defaults to 'static'.
+ * @li The attribute dst_type is only supported in Ascend 950PR&950DT products.
+ * @li The attribute round_mode is only supported in Ascend 950PR&950DT products.
+ * @li The attribute activate_dim is only supported in Ascend 950PR&950DT products.
+ * @li The input x does not support empty tensors (zero-element or zero-length dims) or rank-0 scalars; the rank of x
+ * must be no less than 2.
+ * @li Dynamic shapes are supported: unknown dims (-1) are propagated to the corresponding dims of y and scale; dynamic
+ * rank (-2) is passed through, y keeps the same unknown rank as x.
 
 * @par Restrictions:
 * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.

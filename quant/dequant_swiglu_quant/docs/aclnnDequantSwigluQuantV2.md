@@ -30,7 +30,7 @@
   <!-- end id9 -->
 
   <!-- npu="950,A3,910b" id8 -->
-  2）在<term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR&950DT系列产品</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
+  2）在<term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR&950DT系列产品</term>上，这四个参数同样支持，swigluMode取值范围为[0, 1, 2, 3]。请根据实际情况选择合适的接口。
   <!-- end id8 -->
 
 - swigluMode为0时的计算公式：
@@ -379,7 +379,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
+      <td><ul><li>scaleOut的shape为yOut去除尾轴（最后一维）后的shape，维度比yOut少一维。</li><li>当activateDim对应x的尾轴时，shape为[X1,X2,...,Xn]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
@@ -520,6 +520,8 @@ aclnnStatus aclnnDequantSwigluQuantV2(
   - aclnnDequantSwigluQuantV2默认确定性实现。
 
 - 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
+- 输入`x`不支持空Tensor（包含零元素或零长度维度的张量）和rank=0的标量输入。
+- 支持动态Shape：未知维度（-1）会传播到输出yOut和scaleOut的对应维度；动态Rank（-2）时，输出yOut与输入x保持一致的动态Rank。
 - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，activationScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，biasOptional不允许输入，传入空指针。
@@ -719,14 +721,22 @@ int main() {
   }
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
+  aclDestroyTensor(weightScale);
+  aclDestroyTensor(activationScale);
+  aclDestroyTensor(bias);
   aclDestroyTensor(scale);
   aclDestroyTensor(offset);
+  aclDestroyTensor(groupIndex);
   aclDestroyTensor(out);
   aclDestroyTensor(scaleOut);
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(xDeviceAddr);
+  aclrtFree(weightScaleDeviceAddr);
+  aclrtFree(activationScaleDeviceAddr);
+  aclrtFree(biasDeviceAddr);
   aclrtFree(scaleDeviceAddr);
   aclrtFree(offsetDeviceAddr);
+  aclrtFree(groupIndexDeviceAddr);
   aclrtFree(outDeviceAddr);
   aclrtFree(scaleOutDeviceAddr);
   if (workspaceSize > 0) {
