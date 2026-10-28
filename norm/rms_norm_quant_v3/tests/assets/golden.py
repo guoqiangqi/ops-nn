@@ -90,14 +90,12 @@ def rms_norm_quant_v3(
     if input_x.size == 0:
         norm_rank = max(1, input_gamma.ndim)
         rstd_shape = input_x.shape[:-norm_rank] + (1,) * norm_rank
-        if output_rstd and np.prod(rstd_shape) != 0:
-            raise ValueError("Empty x with nonempty rstd is not supported")
         return (
             _empty_quant_output(input_x.shape, y1_dtype),
             _empty_quant_output(input_x.shape, y2_dtype)
             if input_scales2 is not None
             else None,
-            np.empty(rstd_shape, np.float32) if output_rstd else None,
+            np.full(rstd_shape, np.nan, np.float32) if output_rstd else None,
         )
 
     # Flatten only the normalization axes. Quantization parameters describe
@@ -401,14 +399,14 @@ def aclnn_rms_norm_quant_v3_golden(
     pack_int4 = y is None or "int32" in str(y.dtype)
     if x.size == 0:
         rstd_shape = x.shape[:-1] + (1,)
-        if outputRstd and np.prod(rstd_shape) != 0:
-            raise ValueError("Empty x with nonempty rstd is not supported")
         y_result = _quant_to_dtype(np.empty(x.shape, np.float32), y_dtype_str)
         if y_dtype_str == "int4" and pack_int4:
             y_result = _pack_int4_to_int32(y_result)
         return [
             _np_to_torch(y_result),
-            _np_to_torch(np.empty(rstd_shape, np.float32)) if outputRstd else None,
+            _np_to_torch(np.full(rstd_shape, np.nan, np.float32))
+            if outputRstd
+            else None,
         ]
 
     x_fp32 = x.astype(np.float32)
@@ -457,6 +455,64 @@ def aclnn_rms_norm_quant_v3_golden(
         return [y_t, rstd_t]
 
     return [y_t, None]
+
+
+def _storage_array(tensor):
+    """Expose backing storage without copying the logical (possibly strided) view."""
+    import torch
+
+    if isinstance(tensor, torch.Tensor):
+        size = tensor.untyped_storage().nbytes() // tensor.element_size()
+        return torch.as_strided(tensor, (size,), (1,), 0).numpy()
+    storage = tensor
+    while getattr(storage, "base", None) is not None:
+        base = storage.base
+        if isinstance(base, np.ndarray):
+            storage = base
+        elif hasattr(base, "base"):
+            storage = base
+        else:
+            break
+    return np.asarray(storage).reshape(-1)
+
+
+def _check_empty_rstd_storage(*outputs, compare_context=None, **kwargs):
+    """Add a padding check; keep the normal NaN-aware numerical comparison."""
+    if compare_context is None:
+        return None
+    attrs = compare_context.attributes
+    if not attrs.get("output_rstd", attrs.get("outputRstd", False)):
+        return None
+    tensors = compare_context.input_tensors
+    if _to_numpy(tensors[0]).size != 0 or tensors[6] is None:
+        return None
+    original = tensors[6]
+    actual = outputs[1]
+    if _to_numpy(original).size == 0:
+        return None
+    import torch
+
+    before = _storage_array(original)
+    after = _storage_array(actual)
+    if isinstance(original, torch.Tensor):
+        strides, offset = original.stride(), original.storage_offset()
+    else:
+        strides = tuple(s // original.itemsize for s in original.strides)
+        offset = (original.ctypes.data - before.ctypes.data) // original.itemsize
+    indices = np.full(original.shape, offset, np.int64)
+    for axis, stride in enumerate(strides):
+        shape = [1] * len(strides)
+        shape[axis] = original.shape[axis]
+        indices += np.arange(original.shape[axis]).reshape(shape) * stride
+    assert before.shape == after.shape, "rstd backing storage size changed"
+    padding = np.ones(before.size, dtype=bool)
+    padding[indices.reshape(-1)] = False
+    np.testing.assert_array_equal(
+        after[padding].view(np.uint32),
+        before[padding].view(np.uint32),
+        err_msg="rstd kernel modified storage outside the output view",
+    )
+    return None
 
 
 class AclnnRmsNormQuantV3TestSpec:

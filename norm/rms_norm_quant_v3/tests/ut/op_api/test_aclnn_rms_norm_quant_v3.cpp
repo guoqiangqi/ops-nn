@@ -117,7 +117,7 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_empty_batch_returns_zero_workspace)
     }
 }
 
-TEST_F(l2_rms_norm_quant_v3_test, ascend950_empty_reduction_requires_disabled_rstd)
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_empty_reduction_with_optional_rstd)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     for (bool outputRstd : {false, true}) {
@@ -129,8 +129,7 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_empty_reduction_requires_disabled_rs
             testCase.shapes[5] = shape;
             testCase.shapes[6] = shape.size() == 1 ? vector<int64_t>{} : vector<int64_t>{3, 1};
             uint64_t workspace = 123;
-            EXPECT_EQ(RunTensorCase(testCase, outputRstd, &workspace),
-                      outputRstd ? ACLNN_ERR_PARAM_INVALID : ACLNN_SUCCESS);
+            EXPECT_EQ(RunTensorCase(testCase, outputRstd, &workspace), ACLNN_SUCCESS);
             if (!outputRstd) {
                 EXPECT_EQ(workspace, 0U);
             }

@@ -20,15 +20,20 @@
 
 #define COMPUTE_MODE_FULL_LOAD 0
 #define COMPUTE_MODE_RECOMPUTE 1
+#define COMPUTE_MODE_REDUCE_EMPTY 2
 
-ASCENDC_TPL_ARGS_DECL(RmsNormQuantV2, ASCENDC_TPL_UINT_DECL(COMPUTE_MODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST,
-                                                            COMPUTE_MODE_FULL_LOAD, COMPUTE_MODE_RECOMPUTE));
+ASCENDC_TPL_ARGS_DECL(RmsNormQuantV2,
+                      ASCENDC_TPL_UINT_DECL(COMPUTE_MODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, COMPUTE_MODE_FULL_LOAD,
+                                            COMPUTE_MODE_RECOMPUTE, COMPUTE_MODE_REDUCE_EMPTY));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(COMPUTE_MODE, ASCENDC_TPL_UI_LIST, COMPUTE_MODE_FULL_LOAD),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(RmsNormQuantV2RegbaseFullLoadTilingData)),
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(COMPUTE_MODE, ASCENDC_TPL_UI_LIST, COMPUTE_MODE_RECOMPUTE),
-                                     ASCENDC_TPL_TILING_STRUCT_SEL(RmsNormQuantV2RegbaseRecomputeTilingData)));
+                                     ASCENDC_TPL_TILING_STRUCT_SEL(RmsNormQuantV2RegbaseRecomputeTilingData)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                                     ASCENDC_TPL_UINT_SEL(COMPUTE_MODE, ASCENDC_TPL_UI_LIST, COMPUTE_MODE_REDUCE_EMPTY),
+                                     ASCENDC_TPL_TILING_STRUCT_SEL(RmsNormQuantV2RegbaseEmptyTilingData)));
 
 #endif

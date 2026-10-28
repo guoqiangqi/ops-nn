@@ -85,6 +85,8 @@ DT_FP8_E5M2,
 *     scales1/scales2 dtype must match x dtype, and zero_points1/zero_points2 dtype must match x dtype or be INT8.
 * @li When y dtype is INT4, the last dimension of x, gamma, and beta must be even.
 * @li zero_points2 can only be provided when scales2 is present.
+* @li If x is empty and output_rstd is true, every element of a nonempty rstd is NaN.
+*     Empty outputs require no kernel computation.
 */
 
 REG_OP(RmsNormQuantV3)

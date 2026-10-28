@@ -24,6 +24,7 @@
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/cast.h"
+#include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
 
@@ -53,5 +54,31 @@ const std::array<aclTensor*, RMS_NORM_QUANT_V3_OUT_NUM> RmsNormQuantV3(
         return std::array<aclTensor*, RMS_NORM_QUANT_V3_OUT_NUM>{nullptr, nullptr};
     }
     return {y1, rstdOut};
+}
+aclnnStatus RmsNormQuantV3Empty(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                                const aclTensor* offset, const aclTensor* beta, double epsilon, bool divMode,
+                                int32_t dstType, aclTensor* rstd, aclOpExecutor* executor)
+{
+    // The L2 interface has validated the original tensors. Only metadata is needed for the empty kernel;
+    // use empty contiguous placeholders instead of composing Reshape/Contiguous/ViewCopy operators.
+    auto emptyX = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), Format::FORMAT_ND);
+    auto emptyGamma = executor->AllocTensor(Shape({0}), gamma->GetDataType(), Format::FORMAT_ND);
+    auto emptyScale = executor->AllocTensor(Shape({0}), scale->GetDataType(), Format::FORMAT_ND);
+    auto emptyOffset = offset == nullptr ? nullptr :
+                                           executor->AllocTensor(Shape({0}), offset->GetDataType(), Format::FORMAT_ND);
+    auto emptyBeta = beta == nullptr ? nullptr :
+                                       executor->AllocTensor(Shape({0}), beta->GetDataType(), Format::FORMAT_ND);
+    CHECK_RET(emptyX != nullptr && emptyGamma != nullptr && emptyScale != nullptr &&
+                  (offset == nullptr || emptyOffset != nullptr) && (beta == nullptr || emptyBeta != nullptr),
+              ACLNN_ERR_INNER_NULLPTR);
+    // This is a metadata-only alias: preserve the backing allocation, strides and offset, while exposing
+    // the validated logical output shape to tiling. No copy/reshape operator is added to the executor.
+    auto rstdView = executor->CreateView(rstd, rstd->GetViewShape(), rstd->GetStorageShape(), rstd->GetViewStrides(),
+                                         rstd->GetViewOffset());
+    CHECK_RET(rstdView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const auto outputs = RmsNormQuantV3(emptyX, emptyGamma, emptyScale, nullptr, emptyOffset, nullptr, emptyBeta,
+                                        epsilon, divMode, dstType, true, rstdView, executor);
+    CHECK_RET(outputs[0] != nullptr && outputs[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
 }
 } // namespace l0op
