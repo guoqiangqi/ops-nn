@@ -282,12 +282,6 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetFullLoad(fullLoad_)
-            .SetModel(MatMulV3Model::BASIC)
-            .SetL0C2Out(l0C2Out_)
-            .SetApiLevel(apiLevel)
-            .GetTilingKey();
     }
 
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
