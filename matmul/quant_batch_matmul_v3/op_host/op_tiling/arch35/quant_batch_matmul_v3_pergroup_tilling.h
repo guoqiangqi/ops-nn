@@ -74,7 +74,7 @@ private:
     // B/scale stay resident while A uses two baseM-sized K windows.
     bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX, uint64_t kAL1 = UINT64_MAX) const;
     uint64_t CalcBFullLoadStepK() const;
-    // Priority: B -> A -> streaming. Broadcast caching is selected by the kernel.
+    // Priority: A -> B -> streaming. Broadcast caching is selected by the kernel.
     void SelectReuseMode(uint64_t kL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX,
                          uint64_t kAL1 = UINT64_MAX);
     // Select the TilingKey from the final emitted K windows.
