@@ -156,7 +156,7 @@ protected:
 };
 #define ComputeOutIds(dst0, dst1, srcReg, qmulReg, k0, shape0, subReg, offset, dstInt32Ptr, preg) \
     do {                                                                                          \
-        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                  \
+        NonZeroMull(dst0, dst1, srcReg, qmulReg, preg);                                           \
         Add(dst0, srcReg, dst1, preg);                                                            \
         ShiftRights(dst1, dst0, k0, preg);                                                        \
         AscendC::Reg::StoreAlign(dstInt32Ptr, dst1, offset, preg);                                \
@@ -180,7 +180,7 @@ protected:
 
 #define ComputeOutIdsTrans24(dst0, dst1, srcReg, q3mulReg, preg, shape2, k2, subReg) \
     do {                                                                             \
-        Mull(dst0, dst1, srcReg, q3mulReg, preg);                                    \
+        NonZeroMull(dst0, dst1, srcReg, q3mulReg, preg);                             \
         Add(dst0, srcReg, dst1, preg);                                               \
         ShiftRights(dst1, dst0, k2, preg);                                           \
         Muls(dst0, dst1, shape2, preg);                                              \
@@ -189,7 +189,7 @@ protected:
 
 #define ComputeOutIdsTrans(dst0, dst1, srcReg, qmulReg, subReg, transReg2, dstInt32Ptr, k1, shape1, preg) \
     do {                                                                                                  \
-        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                          \
+        NonZeroMull(dst0, dst1, srcReg, qmulReg, preg);                                                   \
         Add(dst0, srcReg, dst1, preg);                                                                    \
         ShiftRights(dst1, dst0, k1, preg);                                                                \
         Muls(dst0, dst1, shape1, preg);                                                                   \
@@ -199,7 +199,7 @@ protected:
 
 #define ComputeOutIdsTrans1(dst0, dst1, subReg, qmulReg, transReg2, transReg, dstInt32Ptr, k1, shape1, kk, preg) \
     do {                                                                                                         \
-        Mull(dst0, dst1, subReg, qmulReg, preg);                                                                 \
+        NonZeroMull(dst0, dst1, subReg, qmulReg, preg);                                                          \
         Add(dst0, subReg, dst1, preg);                                                                           \
         ShiftRights(dst1, dst0, k1, preg);                                                                       \
         Muls(dst0, dst1, shape1, preg);                                                                          \

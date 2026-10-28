@@ -650,7 +650,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::TransOutputDim2(__ubuf__ uint32_t
         int16_t kValue = multipDim.GetValue(IDX_NUM_8);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             AscendC::Reg::LoadAlign(srcReg, srcPtr + i * repeatElmB32_);
-            Mull(divReg0, divReg, srcReg, mReg, preg);
+            NonZeroMull(divReg0, divReg, srcReg, mReg, preg);
             Add(divReg0, srcReg, divReg, preg);
             ShiftRights(divReg, divReg0, kValue, preg);
             Mul(mulReg, divReg, shapeReg, preg);
@@ -664,7 +664,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::TransOutputDim2(__ubuf__ uint32_t
             preg1 = AscendC::Reg::UpdateMask<int32_t>(sreg);
             preg2 = AscendC::Reg::UpdateMask<int32_t>(sreg);
             AscendC::Reg::LoadAlign(srcReg, srcPtr + repeatTimes * repeatElmB32_);
-            Mull(divReg0, divReg, srcReg, mReg, preg);
+            NonZeroMull(divReg0, divReg, srcReg, mReg, preg);
             Add(divReg0, srcReg, divReg, preg);
             ShiftRights(divReg, divReg0, kValue, preg);
             Mul(mulReg, divReg, shapeReg, preg);
@@ -704,20 +704,20 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::TransOutputDim4(__ubuf__ uint32_t
         int16_t kValue2 = multipDim.GetValue(IDX_NUM_8 + 2);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             AscendC::Reg::LoadAlign(srcReg, srcPtr + i * repeatElm);
-            Mull(divReg0, divReg, srcReg, mReg0, preg);
+            NonZeroMull(divReg0, divReg, srcReg, mReg0, preg);
             Add(divReg0, srcReg, divReg, preg);
             ShiftRights(divReg, divReg0, kValue0, preg);
 
             Mul(mulReg, divReg, shapeReg0, preg);
             Sub(subReg, srcReg, mulReg, preg);
 
-            Mull(divReg0, divReg1, subReg, mReg1, preg);
+            NonZeroMull(divReg0, divReg1, subReg, mReg1, preg);
             Add(divReg0, subReg, divReg1, preg);
             ShiftRights(divReg1, divReg0, kValue1, preg);
             Mul(mulReg, divReg1, shapeReg1, preg);
             Sub(subReg, subReg, mulReg, preg);
 
-            Mull(divReg0, divReg2, subReg, mReg2, preg);
+            NonZeroMull(divReg0, divReg2, subReg, mReg2, preg);
             Add(divReg0, subReg, divReg2, preg);
             ShiftRights(divReg2, divReg0, kValue2, preg);
 
@@ -737,20 +737,20 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::TransOutputDim4(__ubuf__ uint32_t
         // process tail
         for (uint16_t i = 0; i < tailLoop; i++) {
             AscendC::Reg::LoadAlign(srcReg, srcPtr + repeatTimes * repeatElm);
-            Mull(divReg0, divReg, srcReg, mReg0, preg);
+            NonZeroMull(divReg0, divReg, srcReg, mReg0, preg);
             Add(divReg0, srcReg, divReg, preg);
             ShiftRights(divReg, divReg0, kValue0, preg);
 
             Mul(mulReg, divReg, shapeReg0, preg);
             Sub(subReg, srcReg, mulReg, preg);
 
-            Mull(divReg0, divReg1, subReg, mReg1, preg);
+            NonZeroMull(divReg0, divReg1, subReg, mReg1, preg);
             Add(divReg0, subReg, divReg1, preg);
             ShiftRights(divReg1, divReg0, kValue1, preg);
             Mul(mulReg, divReg1, shapeReg1, preg);
             Sub(subReg, subReg, mulReg, preg);
 
-            Mull(divReg0, divReg2, subReg, mReg2, preg);
+            NonZeroMull(divReg0, divReg2, subReg, mReg2, preg);
             Add(divReg0, subReg, divReg2, preg);
             ShiftRights(divReg2, divReg0, kValue2, preg);
 
@@ -795,7 +795,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::TransOutput(__ubuf__ uint32_t* sr
             preg = AscendC::Reg::UpdateMask<int32_t>(sreg);
             AscendC::Reg::LoadAlign(srcReg, srcPtr + i * repeatElmB32);
             // first output
-            Mull(divReg0, divReg, srcReg, mReg, preg);
+            NonZeroMull(divReg0, divReg, srcReg, mReg, preg);
             Add(divReg0, srcReg, divReg, preg);
             ShiftRights(divReg, divReg0, kValue, preg);
 
@@ -808,7 +808,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::TransOutput(__ubuf__ uint32_t* sr
             for (uint16_t j = 0; j < loopShape; j++) {
                 Duplicate(shape2Reg, multipDim.GetValue(j + 1));
                 Duplicate(mReg1, multipDim.GetValue(j + IDX_NUM_16 + 1));
-                Mull(divReg0, divReg1, subReg, mReg1, preg);
+                NonZeroMull(divReg0, divReg1, subReg, mReg1, preg);
                 Add(divReg0, subReg, divReg1, preg);
                 ShiftRights(divReg1, divReg0, (int16_t)(multipDim.GetValue(j + IDX_NUM_8 + 1)), preg);
                 Mul(mul2Reg, divReg1, shape2Reg, preg);
@@ -851,7 +851,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutputBaseFunc(
     AscendC::Reg::LoadAlign(srcReg, srcPtr, vagReg);
     Duplicate(shapeReg, sValue);
     Duplicate(mReg, mValue);
-    Mull(divReg0, divReg1, srcReg, mReg, preg);
+    NonZeroMull(divReg0, divReg1, srcReg, mReg, preg);
     Add(divReg0, srcReg, divReg1, preg);
     ShiftRights(divReg1, divReg0, kValue, preg);
     AscendC::Reg::StoreAlign(dstPtr, divReg1, vagReg, preg);
@@ -888,7 +888,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutput(LocalTensor<int32_t
             preg = AscendC::Reg::UpdateMask<int32_t>(sreg);
             AscendC::Reg::LoadAlign(srcReg, srcPtr + i * repeatElmB32_);
             // first output
-            Mull(divReg0, divReg, srcReg, mReg0, preg);
+            NonZeroMull(divReg0, divReg, srcReg, mReg0, preg);
             Add(divReg0, srcReg, divReg, preg);
             ShiftRights(divReg, divReg0, kValue, preg);
             AscendC::Reg::StoreAlign(dstPtr + i * repeatElmB32_, divReg, preg);
@@ -898,7 +898,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ComputeOutput(LocalTensor<int32_t
             for (uint16_t j = 0; j < loopShape; j++) {
                 Duplicate(shape2Reg, multipDim.GetValue(j + 1));
                 Duplicate(mReg1, multipDim.GetValue(j + IDX_NUM_16 + 1));
-                Mull(divReg0, divReg1, subReg, mReg1, preg);
+                NonZeroMull(divReg0, divReg1, subReg, mReg1, preg);
                 Add(divReg0, subReg, divReg1, preg);
                 ShiftRights(divReg1, divReg0, (int16_t)(multipDim.GetValue(j + IDX_NUM_8 + 1)), preg);
                 AscendC::Reg::StoreAlign(dstPtr + processSize_ * (j + 1) + i * repeatElmB32_, divReg1, preg);
