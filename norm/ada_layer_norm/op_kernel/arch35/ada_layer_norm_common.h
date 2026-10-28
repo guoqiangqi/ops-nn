@@ -90,14 +90,14 @@ __simd_callee__ inline void SingleComputeAdaption(RegTensor<float>& tmpMax, __ub
     MaskReg pregLoop;
     for (uint16_t j = 0; j < colLoopTimes; j++) {
         pregLoop = UpdateMask<float>(dataCount);
-        LoadAlign(x, normAddr + static_cast<uint32_t>(j * V_LENGTH));
-        LoadTensor(scale, scaleAddr + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
-        LoadTensor(shift, shiftAddr + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
+        LoadAlign(x, normAddr + j * V_LENGTH);
+        LoadTensor(scale, scaleAddr + j * V_LENGTH, pregLoop);
+        LoadTensor(shift, shiftAddr + j * V_LENGTH, pregLoop);
         Adds(scale, scale, 1.0f, pregLoop);
         MulDstAdd(x, scale, shift, pregLoop);
         if constexpr (hasSmooth) {
             RegTensor<float> smooth;
-            LoadTensor(smooth, smoothAddr + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
+            LoadTensor(smooth, smoothAddr + j * V_LENGTH, pregLoop);
             Mul(x, x, smooth, pregLoop);
         }
         CopyToTensor(outAddr + j * V_LENGTH, x, pregLoop);
@@ -125,19 +125,19 @@ __simd_callee__ inline void DoubleComputeAdaption(RegTensor<float>& tmpMax1, Reg
     MaskReg pregLoop;
     for (uint16_t j = 0; j < colLoopTimes; j++) {
         pregLoop = UpdateMask<float>(dataCount);
-        LoadAlign(x1, normAddr + static_cast<uint32_t>(j * V_LENGTH));
-        LoadAlign(x2, normAddr + static_cast<uint32_t>(halfLength + j * V_LENGTH));
-        LoadTensor(scale1, scaleAddr + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
-        LoadTensor(scale2, scaleAddr + halfLength + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
-        LoadTensor(shift1, shiftAddr + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
-        LoadTensor(shift2, shiftAddr + halfLength + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
+        LoadAlign(x1, normAddr + j * V_LENGTH);
+        LoadAlign(x2, normAddr + halfLength + j * V_LENGTH);
+        LoadTensor(scale1, scaleAddr + j * V_LENGTH, pregLoop);
+        LoadTensor(scale2, scaleAddr + halfLength + j * V_LENGTH, pregLoop);
+        LoadTensor(shift1, shiftAddr + j * V_LENGTH, pregLoop);
+        LoadTensor(shift2, shiftAddr + halfLength + j * V_LENGTH, pregLoop);
         Adds(scale1, scale1, 1.0f, pregLoop);
         Adds(scale2, scale2, 1.0f, pregLoop);
         MulDstAdd(x1, scale1, shift1, pregLoop);
         MulDstAdd(x2, scale2, shift2, pregLoop);
         if constexpr (hasSmooth) {
             RegTensor<float> smooth;
-            LoadTensor(smooth, smoothAddr + static_cast<uint32_t>(j * V_LENGTH), pregLoop);
+            LoadTensor(smooth, smoothAddr + j * V_LENGTH, pregLoop);
             Mul(x1, x1, smooth, pregLoop);
             Mul(x2, x2, smooth, pregLoop);
         }
