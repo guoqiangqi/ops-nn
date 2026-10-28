@@ -64,3 +64,26 @@ TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape, test_infershape
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+// 仓库核对补充项-4（issue-169）：labels 前导维与 features 不一致的既有拦截行为见证
+TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape, test_infershape_labels_dim_mismatch_fail)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSoftmaxCrossEntropyWithLogits"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance()
+                              .GetOpImpl("SparseSoftmaxCrossEntropyWithLogits")
+                              ->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape featuresShape = {{96, 256}, {96, 256}};
+    gert::StorageShape labelsShape = {{48}, {48}};
+    gert::StorageShape lossShape = {{48}, {48}};
+    gert::StorageShape backpropShape = {{96, 256}, {96, 256}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&featuresShape, &labelsShape})
+                      .OutputShapes({&lossShape, &backpropShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
