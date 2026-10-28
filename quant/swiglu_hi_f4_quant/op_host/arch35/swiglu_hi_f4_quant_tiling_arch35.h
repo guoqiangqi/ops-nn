@@ -41,8 +41,8 @@ struct SwigluHiF4QuantInputInfo {
     int64_t inputDimNeg3{1};
     int64_t inputDimNeg2{1};
     int64_t inputDimNeg1{1};
-    int64_t groupIndexType{0};      // 0=不存在, 1=int32, 2=int64
-    int64_t groupIndexNum{0};       // group_index 的第0维 shape，不存在时为 0
+    int64_t groupIndexType{0}; // 0=不存在, 1=int32, 2=int64
+    int64_t groupIndexNum{0};  // group_index 的第0维 shape，不存在时为 0
 };
 
 struct SwigluHiF4QuantOutputInfo {
@@ -60,7 +60,7 @@ struct SwigluHiF4QuantAttrParam {
     float gluBias{1.0f};
     int64_t axis{-1};
     int64_t blockSize{64};
-    int64_t scaleAlg{0};         // 0=mse_first(有偏,阈值4/2), 1=unbiased(无偏,阈值3.75/1.875)
+    int64_t scaleAlg{0}; // 0=mse_first(有偏,阈值4/2), 1=unbiased(无偏,阈值3.75/1.875)
 };
 
 struct SwigluHiF4QuantTilingResult {

@@ -19,14 +19,8 @@
 namespace {
 class SwigluHiF4QuantTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SwigluHiF4QuantTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "SwigluHiF4QuantTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SwigluHiF4QuantTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SwigluHiF4QuantTest TearDown" << std::endl; }
 };
 
 TEST_F(SwigluHiF4QuantTest, infershape_case_fp16)
@@ -39,7 +33,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_case_fp16)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 
     auto outputY = op.GetOutputDesc(0);
@@ -60,7 +55,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_case_bf16)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 
     auto outputY = op.GetOutputDesc(0);
@@ -81,7 +77,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_case_2d_shape)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 
     auto outputY = op.GetOutputDesc(0);
@@ -102,7 +99,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_case_4d_shape)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 
     auto outputY = op.GetOutputDesc(0);
@@ -123,7 +121,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_case_dynamic_shape)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
 
     auto outputY = op.GetOutputDesc(0);
@@ -144,7 +143,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_error_invalid_dim_not_divisible_by_2)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
@@ -158,7 +158,8 @@ TEST_F(SwigluHiF4QuantTest, infershape_error_rank_1)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
@@ -172,8 +173,9 @@ TEST_F(SwigluHiF4QuantTest, infershape_error_rank_exceed_max)
     xDesc.SetOriginShape(xShape);
     op.UpdateInputDesc("x", xDesc);
 
-    Runtime2TestParam param{{"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
+    Runtime2TestParam param{
+        {"activate_dim", "activate_left", "swiglu_mode", "clamp_limit", "glu_alpha", "glu_bias", "axis", "scale_alg"}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
-}  // namespace
+} // namespace

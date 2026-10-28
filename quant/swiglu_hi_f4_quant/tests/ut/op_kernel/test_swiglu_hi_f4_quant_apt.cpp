@@ -19,21 +19,13 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void swiglu_hi_f4_quant(GM_ADDR x, GM_ADDR group_index,
-                                                        GM_ADDR y, GM_ADDR scale,
-                                                        GM_ADDR workspace, GM_ADDR tiling);
-
+extern "C" __global__ __aicore__ void swiglu_hi_f4_quant(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
+                                                         GM_ADDR workspace, GM_ADDR tiling);
 
 class SwigluHiF4QuantKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SwigluHiF4QuantKernelTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "SwigluHiF4QuantKernelTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SwigluHiF4QuantKernelTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SwigluHiF4QuantKernelTest TearDown" << std::endl; }
 };
 
 static void RunKernelTest(size_t batchSize, size_t seqLen, size_t hiddenDim, uint64_t tilingKey)

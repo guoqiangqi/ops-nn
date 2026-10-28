@@ -19,6 +19,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "util/math_util.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 using namespace ge;
 
@@ -37,11 +38,10 @@ constexpr int64_t SPLIT_NUM = 2;
 constexpr int64_t HIF4_BLOCK_SIZE = 64;
 constexpr size_t MAX_DIM_NUM = 7;
 
-static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
-    ge::DT_HIFLOAT4};
+static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {Ops::NN::DT_HIFLOAT4};
 
 graphStatus ComputeShapeForSwigluHiF4Quant(gert::InferShapeContext* context, const gert::Shape* xShape,
-                              gert::Shape* yShape, gert::Shape* scaleShape)
+                                           gert::Shape* yShape, gert::Shape* scaleShape)
 {
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
@@ -52,22 +52,18 @@ graphStatus ComputeShapeForSwigluHiF4Quant(gert::InferShapeContext* context, con
     OP_CHECK_NULL_WITH_CONTEXT(context, axis);
 
     int64_t xRank = xShape->GetDimNum();
-    OP_CHECK_IF(xRank <= 1,
-        OP_LOGE(context->GetNodeName(),
-        "the rank of x must be greater than 1, but is %ld", xRank),
-        return ge::GRAPH_FAILED);
-    int64_t activateDimNorm = (*activateDim >= 0) ? static_cast<int64_t>(*activateDim)
-                                                  : static_cast<int64_t>(*activateDim + xRank);
-    int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis)
-                                   : static_cast<int64_t>(*axis + xRank);
+    OP_CHECK_IF(xRank <= 1, OP_LOGE(context->GetNodeName(), "the rank of x must be greater than 1, but is %ld", xRank),
+                return ge::GRAPH_FAILED);
+    int64_t activateDimNorm = (*activateDim >= 0) ? static_cast<int64_t>(*activateDim) :
+                                                    static_cast<int64_t>(*activateDim + xRank);
+    int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis) : static_cast<int64_t>(*axis + xRank);
     OP_CHECK_IF(activateDimNorm >= xRank || axisNorm >= xRank,
-        OP_LOGE(context->GetNodeName(),
-        "activateDim and axis must < xRank, but xRank is %ld, activateDim is %ld, axis is %ld", xRank,
-        activateDimNorm, axisNorm),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(),
+                        "activateDim and axis must < xRank, but xRank is %ld, activateDim is %ld, axis is %ld", xRank,
+                        activateDimNorm, axisNorm),
+                return ge::GRAPH_FAILED);
 
-    if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE &&
-        xShape->GetDim(activateDimNorm) % SPLIT_NUM != 0) {
+    if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE && xShape->GetDim(activateDimNorm) % SPLIT_NUM != 0) {
         OP_LOGE(context->GetNodeName(), "The dimension [%zu] at activate_dim must be divisible by 2, but got [%ld].",
                 activateDimNorm, xShape->GetDim(activateDimNorm));
         return ge::GRAPH_FAILED;
@@ -112,10 +108,9 @@ graphStatus InferShapeForSwigluHiF4Quant(gert::InferShapeContext* context)
     gert::Shape* scaleShape = context->GetOutputShape(INDEX_OUTPUT_SCALE);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
 
-    OP_CHECK_IF(
-        xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-        OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context->GetNodeName(), "Input x rank[%lu] should be in [1, 7].", xShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");
@@ -129,8 +124,8 @@ graphStatus InferShapeForSwigluHiF4Quant(gert::InferShapeContext* context)
 ge::graphStatus InferDataTypeForSwigluHiF4Quant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForSwigluHiF4Quant");
-    context->SetOutputDataType(INDEX_OUTPUT_Y, ge::DT_HIFLOAT4);
-    context->SetOutputDataType(INDEX_OUTPUT_SCALE, ge::DT_HIFLOAT4_SCALE);
+    context->SetOutputDataType(INDEX_OUTPUT_Y, Ops::NN::DT_HIFLOAT4);
+    context->SetOutputDataType(INDEX_OUTPUT_SCALE, Ops::NN::DT_HIFLOAT4_SCALE);
     OP_LOGI(context->GetNodeName(), "End to do InferDataTypeForSwigluHiF4Quant");
     return ge::GRAPH_SUCCESS;
 }

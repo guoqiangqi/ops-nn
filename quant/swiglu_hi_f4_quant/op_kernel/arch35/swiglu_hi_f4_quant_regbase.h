@@ -24,13 +24,13 @@
 namespace SwigluHiF4Quant {
 using namespace AscendC;
 using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::RegLayout;
-using AscendC::MicroAPI::SatMode;
+using AscendC::MicroAPI::MaskDist;
 using AscendC::MicroAPI::MaskMergeMode;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::PostLiteral;
-using AscendC::MicroAPI::MaskDist;
+using AscendC::MicroAPI::RegLayout;
+using AscendC::MicroAPI::SatMode;
+using AscendC::MicroAPI::StoreDist;
 
 constexpr int64_t DQ_HIFP4_GROUP_ELE_NUM = 64;
 constexpr int64_t DQ_HIFP4_GROUP_BYTE_NUM = 32;
@@ -54,7 +54,7 @@ constexpr int64_t SCALE_ONCE_NUM = 8; // 512个数对应的scale是8
 constexpr int64_t HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM = 8;
 constexpr int64_t HIFP4_MAXPER8_REG_ONELOOP = 16;
 constexpr int64_t HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM = 256; // scale 输出的计算，一次reg循环计算256个group的scale
-constexpr int64_t HIFP4_OUTPUT_REG_ONELOOP = 2; 
+constexpr int64_t HIFP4_OUTPUT_REG_ONELOOP = 2;
 
 template <typename Tp, Tp v>
 struct IntegralConstant {
@@ -68,11 +68,11 @@ template <typename Tp>
 struct IsSame<Tp, Tp> : public TrueType {};
 
 static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
 static constexpr AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 // SCALE_ALG: 0=mse_first(有偏): Eb/Ec阈值为4/2; 1=unbiased(无偏): Eb/Ec阈值为3.75/1.875(RNE中点)
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG = 0>
@@ -81,32 +81,36 @@ public:
     __aicore__ inline SwigluHiF4QuantNeg1Neg1(TPipe* pipe) : pipe_(pipe) {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
-      const SwigluHiF4QuantTilingData* __restrict tilingData);
+                                const SwigluHiF4QuantTilingData* __restrict tilingData);
     __aicore__ inline void Process();
 
 protected:
     __aicore__ inline void InitGroupIndex();
     __aicore__ inline void CopyIn(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize);
     __aicore__ inline void ComputeAll(int64_t currentBlockNum);
-    __aicore__ inline void ComputeSwigluV1(uint16_t regLoopForSwiglu, __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr, __ubuf__ bfloat16_t* yUb);
-    __aicore__ inline void ComputeSwigluV2(uint16_t regLoopForSwiglu, __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr, __ubuf__ bfloat16_t* yUb);
-    __aicore__ inline void ComputeMaxPer4(uint16_t regLoopForMaxPer4, __ubuf__ float* swigluAddr2, __ubuf__ uint16_t* maxPer4BufAddr);
+    __aicore__ inline void ComputeSwigluV1(uint16_t regLoopForSwiglu, __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr,
+                                           __ubuf__ bfloat16_t* yUb);
+    __aicore__ inline void ComputeSwigluV2(uint16_t regLoopForSwiglu, __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr,
+                                           __ubuf__ bfloat16_t* yUb);
+    __aicore__ inline void ComputeMaxPer4(uint16_t regLoopForMaxPer4, __ubuf__ float* swigluAddr2,
+                                          __ubuf__ uint16_t* maxPer4BufAddr);
     __aicore__ inline void ComputeMaxPer8(uint16_t regLoopForMaxPer8, __ubuf__ uint16_t* maxPer4BufReadAddr,
-                                        __ubuf__ uint16_t* e8BufAddr, __ubuf__ uint16_t* maxPer8BufAddr );
+                                          __ubuf__ uint16_t* e8BufAddr, __ubuf__ uint16_t* maxPer8BufAddr);
     __aicore__ inline void ComputeTmpScale(uint16_t regLoopForMaxPer4, __ubuf__ uint16_t* maxPer4BufRead2Addr,
-                                        __ubuf__ uint16_t* maxPer8BufReadAddr, __ubuf__ uint16_t* e8BufRead1Addr,
-                                        __ubuf__ uint32_t* e1p8BufAddr, __ubuf__ uint8_t* e1p16BufAddr,
-                                        __ubuf__ uint16_t* tmpScaleAddr);
+                                           __ubuf__ uint16_t* maxPer8BufReadAddr, __ubuf__ uint16_t* e8BufRead1Addr,
+                                           __ubuf__ uint32_t* e1p8BufAddr, __ubuf__ uint8_t* e1p16BufAddr,
+                                           __ubuf__ uint16_t* tmpScaleAddr);
     __aicore__ inline void ComputeScale(uint16_t regLoopForScale, __ubuf__ uint8_t* e8BufRead2Addr,
                                         __ubuf__ uint8_t* e1p8BufReadAddr, __ubuf__ uint8_t* e1p16BufReadAddr,
                                         __ubuf__ uint16_t* scaleAddr);
     __aicore__ inline void ComputeOut(uint16_t regLoopForOut, __ubuf__ bfloat16_t* swigluAddr,
-                                        __ubuf__ uint16_t* tmpScaleReadAddr, __ubuf__ int32_t* yAddr);
-    __aicore__ inline void CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize);
+                                      __ubuf__ uint16_t* tmpScaleReadAddr, __ubuf__ int32_t* yAddr);
+    __aicore__ inline void CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t dim0OnceSize,
+                                   int64_t dim1OnceSize);
 
 private:
     const SwigluHiF4QuantTilingData* __restrict tilingData_{nullptr};
-    TPipe *pipe_{nullptr};
+    TPipe* pipe_{nullptr};
     int64_t blockIdx_{0};
 
     TQue<QuePosition::VECIN, DB_BUFFER> inQueueX_;
@@ -155,7 +159,7 @@ private:
     float gluBias_ = 0.0f;     // 变体glu的bias
     float gluAlpha_ = 0.0f;    // 变体glu的alpha
 
-    int64_t realCoreNum_ = 0;  // 运行的总核数
+    int64_t realCoreNum_ = 0;    // 运行的总核数
     int64_t dim0Size_ = 0;       // 合轴为2维, 和轴后0维度大小  和轴后的shape是 M,2N,  dim0Size_ = M
     int64_t dim1Size_ = 0;       // 和轴后1维度大小 dim1Size_ = 2N
     int64_t factorDim0Size_ = 0; // 和轴后0维基本块大小 基本块大小是按照1* 256个数来的
@@ -180,21 +184,21 @@ private:
     int64_t outputScaleRowBytes_ = 0;
 
     uint32_t oneBlockUb_ = Ops::Base::GetUbBlockSize();
-    constexpr static MicroAPI::CastTrait castTrait_ = {
-        RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    constexpr static MicroAPI::CastTrait castTrait_ = {RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING,
+                                                       RoundMode::CAST_RINT};
 };
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::Init(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
-      const SwigluHiF4QuantTilingData* __restrict tilingData)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::Init(
+    GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, const SwigluHiF4QuantTilingData* __restrict tilingData)
 {
     tilingData_ = tilingData;
     blockIdx_ = GetBlockIdx();
-    xGm_.SetGlobalBuffer((__gm__ ST *)x);
-    yGm_.SetGlobalBuffer((__gm__ uint8_t *)y);
-    scaleGm_.SetGlobalBuffer((__gm__ float *)scale);
+    xGm_.SetGlobalBuffer((__gm__ ST*)x);
+    yGm_.SetGlobalBuffer((__gm__ uint8_t*)y);
+    scaleGm_.SetGlobalBuffer((__gm__ float*)scale);
     if constexpr (hasGroupIndex) {
-        groupIndexGm_.SetGlobalBuffer((__gm__ GT *)group_index);
+        groupIndexGm_.SetGlobalBuffer((__gm__ GT*)group_index);
     }
     // 开始get tilingData
     dim0Size_ = tilingData_->inputDimNeg2;
@@ -211,28 +215,28 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
     pipe_->InitBuffer(inQueueX_, DB_BUFFER, quantBlockNumPerUB_ * DQ_HIFP4_GROUP_ELE_NUM * 2 * sizeof(ST));
     pipe_->InitBuffer(outQueue_, DB_BUFFER, quantBlockNumPerUB_ * DQ_HIFP4_GROUP_BYTE_NUM);
     int64_t alignTo256Ub = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_SCALE_ALIGN));
+                                                static_cast<int64_t>(DQ_HIFP4_SCALE_ALIGN));
     pipe_->InitBuffer(outScaleQueue_, DB_BUFFER, alignTo256Ub * sizeof(float));
 
     bufE8Buffer_ = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_BLOCK_BYTE));
+                                        static_cast<int64_t>(DQ_HIFP4_BLOCK_BYTE));
     buf1E8Buffer_ = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_BLOCK_BYTE));
+                                         static_cast<int64_t>(DQ_HIFP4_BLOCK_BYTE));
     buf1E16Buffer_ = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_BLOCK_BYTE));
+                                          static_cast<int64_t>(DQ_HIFP4_BLOCK_BYTE));
     maxPer4Buffer_ = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_MAXPER4_ALIGN));
+                                          static_cast<int64_t>(DQ_HIFP4_MAXPER4_ALIGN));
     maxPer8Buffer_ = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_MAXPER8_ALIGN));
+                                          static_cast<int64_t>(DQ_HIFP4_MAXPER8_ALIGN));
     tmpScaleBuffer_ = Ops::Base::CeilAlign(static_cast<int64_t>(quantBlockNumPerUB_),
-        static_cast<int64_t>(DQ_HIFP4_SCALETMP_ALIGN));
+                                           static_cast<int64_t>(DQ_HIFP4_SCALETMP_ALIGN));
 
-    pipe_->InitBuffer(bufE8_, bufE8Buffer_  * sizeof(int16_t));
+    pipe_->InitBuffer(bufE8_, bufE8Buffer_ * sizeof(int16_t));
     pipe_->InitBuffer(buf1E8_, buf1E8Buffer_ * sizeof(int32_t));
-    pipe_->InitBuffer(buf1E16_, buf1E16Buffer_* sizeof(int16_t));
-    pipe_->InitBuffer(bufMaxPer4_, maxPer4Buffer_*16 *  sizeof(int16_t));
-    pipe_->InitBuffer(bufMaxPer8_, maxPer8Buffer_*8 * sizeof(int16_t));
-    pipe_->InitBuffer(bufTmpScale_, tmpScaleBuffer_*32 * sizeof(int16_t));
+    pipe_->InitBuffer(buf1E16_, buf1E16Buffer_ * sizeof(int16_t));
+    pipe_->InitBuffer(bufMaxPer4_, maxPer4Buffer_ * 16 * sizeof(int16_t));
+    pipe_->InitBuffer(bufMaxPer8_, maxPer8Buffer_ * 8 * sizeof(int16_t));
+    pipe_->InitBuffer(bufTmpScale_, tmpScaleBuffer_ * 32 * sizeof(int16_t));
     // SwiGLU buffer: quantBlockNumPerUB_ groups of 64 bfloat16 elements
     pipe_->InitBuffer(bufSwiglu_, quantBlockNumPerUB_ * DQ_HIFP4_GROUP_ELE_NUM * sizeof(bfloat16_t));
 
@@ -255,16 +259,15 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename GT>
-__aicore__ inline void ReduceAllVf(LocalTensor<GT> &reduceSumUb, LocalTensor<GT> &groupIndexUb,
-    int64_t groupIndexNum_)
+__aicore__ inline void ReduceAllVf(LocalTensor<GT>& reduceSumUb, LocalTensor<GT>& groupIndexUb, int64_t groupIndexNum_)
 {
     uint32_t vfTidx = Ops::Base::GetVRegSize() / sizeof(GT);
     uint16_t times = groupIndexNum_ / vfTidx;
     uint32_t tailNum = groupIndexNum_ % vfTidx;
     uint16_t tailTimes = tailNum != 0 ? 1 : 0;
-    auto dstAddr = (__ubuf__ GT *)reduceSumUb.GetPhyAddr();
-    auto srcAddr = (__ubuf__ GT *)groupIndexUb.GetPhyAddr();
-    auto srcAddr1 = (__ubuf__ GT *)groupIndexUb[times * vfTidx].GetPhyAddr();
+    auto dstAddr = (__ubuf__ GT*)reduceSumUb.GetPhyAddr();
+    auto srcAddr = (__ubuf__ GT*)groupIndexUb.GetPhyAddr();
+    auto srcAddr1 = (__ubuf__ GT*)groupIndexUb[times * vfTidx].GetPhyAddr();
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<GT> addReg;
@@ -297,8 +300,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
     // groupindex存在，核内计算tiling, 先allreduce来计算总行数
     LocalTensor<GT> reduceSumUb = reduceSumBuffer_.Get<GT>();
     LocalTensor<GT> groupIndexUb = inQueueX_.AllocTensor<GT>();
-    DataCopyExtParams copyInParam = { 1, 0, 0, 0, 0 };
-    DataCopyPadExtParams<GT> copyPadParams = { false, 0, 0, 0 };
+    DataCopyExtParams copyInParam = {1, 0, 0, 0, 0};
+    DataCopyPadExtParams<GT> copyPadParams = {false, 0, 0, 0};
     copyInParam.blockLen = groupIndexNum_ * sizeof(GT);
     DataCopyPad(groupIndexUb, groupIndexGm_[0], copyInParam, copyPadParams);
     inQueueX_.EnQue(groupIndexUb);
@@ -323,33 +326,37 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         bBlockNum = blockFactor_;
         tBlockNum = blockFactor_;
     }
-    loopTimesBDim0_ =
-        (bBlockNum + factorDim0Size_ - 1) / factorDim0Size_; // 前面的核0维循环次数，也就是tailBlock_个核循环次数
+    loopTimesBDim0_ = (bBlockNum + factorDim0Size_ - 1) /
+                      factorDim0Size_; // 前面的核0维循环次数，也就是tailBlock_个核循环次数
     tailBDim0_ = bBlockNum - (loopTimesBDim0_ - 1) *
-        factorDim0Size_; // 前面的核0维循环尾块大小，也就是tailBlock_个核循环最后一次处理多少行
+                                 factorDim0Size_; // 前面的核0维循环尾块大小，也就是tailBlock_个核循环最后一次处理多少行
     loopTimesTDim0_ = (tBlockNum + factorDim0Size_ - 1) /
-        factorDim0Size_; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
+                      factorDim0Size_; // 后面的核0维循环次数，也就是大于tailBlock_的核循环次数
     tailTDim0_ = tBlockNum - (loopTimesTDim0_ - 1) *
-        factorDim0Size_; // 后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
+                                 factorDim0Size_; // 后面的核0维循环尾块，也就是大于tailBlock_的核循环最后一次处理多少数
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
 __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::CopyIn(int64_t dim0LoopIdx,
-    int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize)
+                                                                                             int64_t dim1LoopIdx,
+                                                                                             int64_t dim0OnceSize,
+                                                                                             int64_t dim1OnceSize)
 {
     LocalTensor<ST> xLocal = inQueueX_.AllocTensor<ST>();
-    DataCopyExtParams copyInParam = { 0, 0, 0, 0, 0 };
-    DataCopyPadExtParams<ST> copyPadParams = { false, 0, 0, 0 };
+    DataCopyExtParams copyInParam = {0, 0, 0, 0, 0};
+    DataCopyPadExtParams<ST> copyPadParams = {false, 0, 0, 0};
     copyInParam.blockCount = dim0OnceSize;
     copyInParam.blockLen = dim1OnceSize * sizeof(ST);
     if (swigluMode_ == 0) {
-        int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ + dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM;
+        int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ +
+                         dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM;
         copyInParam.srcStride = (dim1Size_ - dim1OnceSize) * sizeof(ST);
         DataCopyPad(xLocal, xGm_[offset], copyInParam, copyPadParams);
         DataCopyPad(xLocal[factorDim0Size_ * factorDim1Size_ * QUANT_ONCE_NUM], xGm_[offset + halfInput_], copyInParam,
-            copyPadParams);
+                    copyPadParams);
     } else {
-        int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ + dim1LoopIdx * factorDim1Size_ * X_ONCE_NUM;
+        int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ +
+                         dim1LoopIdx * factorDim1Size_ * X_ONCE_NUM;
         copyInParam.blockCount = dim0OnceSize;
         copyInParam.blockLen = dim1OnceSize * DIGIT_TWO * sizeof(ST);
         copyInParam.srcStride = (dim1Size_ - dim1OnceSize * DIGIT_TWO) * sizeof(ST);
@@ -359,7 +366,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeAll(int64_t currentBlockNum)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeAll(
+    int64_t currentBlockNum)
 {
     LocalTensor<ST> x = inQueueX_.template DeQue<ST>();
     LocalTensor<uint8_t> y = outQueue_.template AllocTensor<uint8_t>();
@@ -383,7 +391,7 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         x1Addr = (__ubuf__ ST*)x.GetPhyAddr();
         x2Addr = (__ubuf__ ST*)x[DQ_HIFP4_GROUP_ELE_NUM].GetPhyAddr();
     }
-    
+
     auto yAddr = (__ubuf__ int32_t*)y.GetPhyAddr();
     auto scaleAddr = (__ubuf__ uint16_t*)scale.GetPhyAddr();
 
@@ -421,10 +429,9 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
     // HiF4 quantization
     ComputeMaxPer4(static_cast<uint16_t>(regLoopForMaxPer4), swigluAddr2, maxPer4BufAddr);
     ComputeMaxPer8(static_cast<uint16_t>(regLoopForMaxPer8), maxPer4BufReadAddr, e8BufAddr, maxPer8BufAddr);
-    ComputeTmpScale(static_cast<uint16_t>(regLoopForMaxPer4), maxPer4BufRead2Addr, maxPer8BufReadAddr,
-        e8BufRead1Addr, e1p8BufAddr, e1p16BufAddr, tmpScaleAddr);
-    ComputeScale(static_cast<uint16_t>(regLoopForScale), e8BufRead2Addr, e1p8BufReadAddr,
-        e1p16BufReadAddr, scaleAddr);
+    ComputeTmpScale(static_cast<uint16_t>(regLoopForMaxPer4), maxPer4BufRead2Addr, maxPer8BufReadAddr, e8BufRead1Addr,
+                    e1p8BufAddr, e1p16BufAddr, tmpScaleAddr);
+    ComputeScale(static_cast<uint16_t>(regLoopForScale), e8BufRead2Addr, e1p8BufReadAddr, e1p16BufReadAddr, scaleAddr);
     ComputeOut(static_cast<uint16_t>(regLoopForOut), swigluAddr, tmpScaleReadAddr, yAddr);
 
     outQueue_.EnQue(y);
@@ -433,8 +440,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeSwigluV1(uint16_t regLoopForSwiglu,
-    __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr, __ubuf__ bfloat16_t* yUb)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeSwigluV1(
+    uint16_t regLoopForSwiglu, __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr, __ubuf__ bfloat16_t* yUb)
 {
     __VEC_SCOPE__
     {
@@ -468,8 +475,7 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
             MicroAPI::Div(sigmoidReg, vregX1F, addsReg, maskAll);
             MicroAPI::Mul(outFReg, sigmoidReg, vregX2F, maskAll);
             MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, maskAll);
-            AscendC::MicroAPI::AddrReg outOffset =
-                    AscendC::MicroAPI::CreateAddrReg<bfloat16_t>(loopIdx, 64);
+            AscendC::MicroAPI::AddrReg outOffset = AscendC::MicroAPI::CreateAddrReg<bfloat16_t>(loopIdx, 64);
             MicroAPI::DataCopy<bfloat16_t, MicroAPI::StoreDist::DIST_PACK_B32>(yUb, outTReg, outOffset, maskAll);
         }
     }
@@ -477,8 +483,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeSwigluV2(uint16_t regLoopForSwiglu,
-    __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr, __ubuf__ bfloat16_t* yUb)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeSwigluV2(
+    uint16_t regLoopForSwiglu, __ubuf__ ST* x1Addr, __ubuf__ ST* x2Addr, __ubuf__ bfloat16_t* yUb)
 {
     __VEC_SCOPE__
     {
@@ -503,12 +509,9 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         float negAplha = -gluAlpha_;
         float gluBias = gluBias_;
         for (uint16_t loopIdx = 0; loopIdx < regLoopForSwiglu; loopIdx++) {
-            AscendC::MicroAPI::AddrReg srcIdxOffset =
-                AscendC::MicroAPI::CreateAddrReg<ST>(loopIdx, 128);
-            AscendC::MicroAPI::DataCopy<ST, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                vregX1, x1Addr, srcIdxOffset);
-            AscendC::MicroAPI::DataCopy<ST, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                vregX2, x2Addr, srcIdxOffset);
+            AscendC::MicroAPI::AddrReg srcIdxOffset = AscendC::MicroAPI::CreateAddrReg<ST>(loopIdx, 128);
+            AscendC::MicroAPI::DataCopy<ST, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1, x1Addr, srcIdxOffset);
+            AscendC::MicroAPI::DataCopy<ST, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2Addr, srcIdxOffset);
             AscendC::MicroAPI::Cast<float, ST, CAST_BF16_FP16_TO_FP32>(vregX1F, vregX1, mask); // 64
             AscendC::MicroAPI::Cast<float, ST, CAST_BF16_FP16_TO_FP32>(vregX2F, vregX2, mask); // // 64
 
@@ -525,10 +528,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 
             AscendC::MicroAPI::Mul(outFReg, sigmoidReg, vregX2DeF, mask);
 
-
             AscendC::MicroAPI::Cast<bfloat16_t, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
-            AscendC::MicroAPI::AddrReg outOffset =
-                AscendC::MicroAPI::CreateAddrReg<bfloat16_t>(loopIdx, 64);
+            AscendC::MicroAPI::AddrReg outOffset = AscendC::MicroAPI::CreateAddrReg<bfloat16_t>(loopIdx, 64);
             DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(yUb, outTReg, outOffset, mask);
         }
     }
@@ -536,8 +537,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeMaxPer4(uint16_t regLoopForMaxPer4,
-    __ubuf__ float* swigluAddr2, __ubuf__ uint16_t* maxPer4BufAddr)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeMaxPer4(
+    uint16_t regLoopForMaxPer4, __ubuf__ float* swigluAddr2, __ubuf__ uint16_t* maxPer4BufAddr)
 {
     __VEC_SCOPE__
     {
@@ -555,33 +556,35 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
             AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-        for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer4; loopIdx++){
+        for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer4; loopIdx++) {
             MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B32>(
-                (MicroAPI::RegTensor<float> &)vregIn1, (MicroAPI::RegTensor<float> &)vregIn2, swigluAddr2, gmCopyInRegStep_);
+                (MicroAPI::RegTensor<float>&)vregIn1, (MicroAPI::RegTensor<float>&)vregIn2, swigluAddr2,
+                gmCopyInRegStep_);
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn1,
-                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn1, expMaskBF16, maskAll);
+                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn1, expMaskBF16, maskAll);
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn2,
-                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn2, expMaskBF16, maskAll);
+                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn2, expMaskBF16, maskAll);
             MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B32>(
-                (MicroAPI::RegTensor<float> &)vregIn3, (MicroAPI::RegTensor<float> &)vregIn4, swigluAddr2, gmCopyInRegStep_);
+                (MicroAPI::RegTensor<float>&)vregIn3, (MicroAPI::RegTensor<float>&)vregIn4, swigluAddr2,
+                gmCopyInRegStep_);
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn3,
-                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn3, expMaskBF16, maskAll);
+                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn3, expMaskBF16, maskAll);
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn4,
-                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn4, expMaskBF16, maskAll);
+                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn4, expMaskBF16, maskAll);
             MicroAPI::Max(vregMax1, vregIn1, vregIn2, maskAll);
             MicroAPI::Max(vregMax2, vregIn3, vregIn4, maskAll);
             MicroAPI::DeInterleave(vregMax1, vregMax2, vregMax1, vregMax2);
             MicroAPI::Max(vregOut, vregMax1, vregMax2, maskAll);
             AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                        maxPer4BufAddr, (MicroAPI::RegTensor<uint16_t>&)vregOut, gmCopyInRegStep2_, maskAll);
+                maxPer4BufAddr, (MicroAPI::RegTensor<uint16_t>&)vregOut, gmCopyInRegStep2_, maskAll);
         }
     }
     return;
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeMaxPer8(uint16_t regLoopForMaxPer8,
-    __ubuf__ uint16_t* maxPer4BufReadAddr, __ubuf__ uint16_t* e8BufAddr,
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeMaxPer8(
+    uint16_t regLoopForMaxPer8, __ubuf__ uint16_t* maxPer4BufReadAddr, __ubuf__ uint16_t* e8BufAddr,
     __ubuf__ uint16_t* maxPer8BufAddr)
 {
     __VEC_SCOPE__
@@ -598,23 +601,30 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         MicroAPI::UnalignReg ureg1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
         static constexpr AscendC::MicroAPI::CastTrait castTraitE6M2 = {
-                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-        for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer8; loopIdx++){
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer8; loopIdx++) {
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(
-                    (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper4, (MicroAPI::RegTensor<uint16_t> &)vreg1Maxper4, maxPer4BufReadAddr, gmCopyInRegStep2_ * DIGIT_TWO);
+                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, (MicroAPI::RegTensor<uint16_t>&)vreg1Maxper4,
+                maxPer4BufReadAddr, gmCopyInRegStep2_ * DIGIT_TWO);
             MicroAPI::Max(vreg0Maxper8, vreg0Maxper4, vreg1Maxper4, maskAll);
             MicroAPI::Interleave(vreg0Maxper4, vreg1Maxper4, vreg0Maxper4, vreg1Maxper4);
-            MicroAPI::ReduceMaxWithDataBlock<uint16_t>((MicroAPI::RegTensor<uint16_t> &)vreg0Maxper64, (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper4, maskAll);
-            MicroAPI::ReduceMaxWithDataBlock<uint16_t>((MicroAPI::RegTensor<uint16_t> &)vreg1Maxper64, (MicroAPI::RegTensor<uint16_t> &)vreg1Maxper4, maskAll);
-            MicroAPI::Mul(vreg0Maxper64, vreg0Maxper64, (MicroAPI::RegTensor<bfloat16_t> &)vregNumscale, maskAll);
-            MicroAPI::Mul(vreg1Maxper64, vreg1Maxper64, (MicroAPI::RegTensor<bfloat16_t> &)vregNumscale, maskAll);
-            MicroAPI::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((MicroAPI::RegTensor<fp8_e6m2_t> &)vreg0E6m2, vreg0Maxper64, maskAll);
-            MicroAPI::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((MicroAPI::RegTensor<fp8_e6m2_t> &)vreg1E6m2, vreg1Maxper64, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock<uint16_t>((MicroAPI::RegTensor<uint16_t>&)vreg0Maxper64,
+                                                       (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock<uint16_t>((MicroAPI::RegTensor<uint16_t>&)vreg1Maxper64,
+                                                       (MicroAPI::RegTensor<uint16_t>&)vreg1Maxper4, maskAll);
+            MicroAPI::Mul(vreg0Maxper64, vreg0Maxper64, (MicroAPI::RegTensor<bfloat16_t>&)vregNumscale, maskAll);
+            MicroAPI::Mul(vreg1Maxper64, vreg1Maxper64, (MicroAPI::RegTensor<bfloat16_t>&)vregNumscale, maskAll);
+            MicroAPI::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0E6m2,
+                                                                  vreg0Maxper64, maskAll);
+            MicroAPI::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((MicroAPI::RegTensor<fp8_e6m2_t>&)vreg1E6m2,
+                                                                  vreg1Maxper64, maskAll);
             AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    maxPer8BufAddr, (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper8, gmCopyInRegStep2_, maskAll);
-            AscendC::MicroAPI::DataCopyUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(e8BufAddr, vreg0E6m2, ureg1, 8);
-            AscendC::MicroAPI::DataCopyUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(e8BufAddr, vreg1E6m2, ureg1, 8);
+                maxPer8BufAddr, (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper8, gmCopyInRegStep2_, maskAll);
+            AscendC::MicroAPI::DataCopyUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                e8BufAddr, vreg0E6m2, ureg1, 8);
+            AscendC::MicroAPI::DataCopyUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                e8BufAddr, vreg1E6m2, ureg1, 8);
         }
         AscendC::MicroAPI::DataCopyUnAlignPost(e8BufAddr, ureg1, 0);
     }
@@ -622,10 +632,10 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeTmpScale(uint16_t regLoopForMaxPer4,
-    __ubuf__ uint16_t* maxPer4BufRead2Addr, __ubuf__ uint16_t* maxPer8BufReadAddr,
-    __ubuf__ uint16_t* e8BufRead1Addr, __ubuf__ uint32_t* e1p8BufAddr,
-    __ubuf__ uint8_t* e1p16BufAddr, __ubuf__ uint16_t* tmpScaleAddr)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeTmpScale(
+    uint16_t regLoopForMaxPer4, __ubuf__ uint16_t* maxPer4BufRead2Addr, __ubuf__ uint16_t* maxPer8BufReadAddr,
+    __ubuf__ uint16_t* e8BufRead1Addr, __ubuf__ uint32_t* e1p8BufAddr, __ubuf__ uint8_t* e1p16BufAddr,
+    __ubuf__ uint16_t* tmpScaleAddr)
 {
     __VEC_SCOPE__
     {
@@ -648,24 +658,24 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         MicroAPI::UnalignReg ureg1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
         static constexpr AscendC::MicroAPI::CastTrait castTraitReciprocalCast = {
-                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-        for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer4; loopIdx++){
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer4; loopIdx++) {
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(
-                (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper64, e8BufRead1Addr, 8);
+                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper64, e8BufRead1Addr, 8);
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_US_B16>(
-                (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper8, maxPer8BufReadAddr, 64);
+                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper8, maxPer8BufReadAddr, 64);
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(
-                (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper4, maxPer4BufRead2Addr, 128);
+                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, maxPer4BufRead2Addr, 128);
             MicroAPI::ReciprocalCast<bfloat16_t, fp8_e6m2_t, castTraitReciprocalCast>(
-                (MicroAPI::RegTensor<bfloat16_t> &)vb16_Ea_rec_bf16, (MicroAPI::RegTensor<fp8_e6m2_t> &)vreg0Maxper64,
+                (MicroAPI::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16, (MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0Maxper64,
                 maskAll);
             MicroAPI::Mul(vreg0Maxper8, vreg0Maxper8, vb16_Ea_rec_bf16, maskAll);
             if constexpr (SCALE_ALG == 1) {
                 // unbiased: RNE中点3.75, [3.5,3.75)->3.5
                 MicroAPI::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vreg0Maxper8, 3.75, maskAll);
             } else {
-                // mse_first: 阈值4, [3.5,4)截断到3.5  
+                // mse_first: 阈值4, [3.5,4)截断到3.5
                 MicroAPI::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vreg0Maxper8, 4, maskAll);
             }
             MicroAPI::Select(vreg0Maxper8, vregNumhalf, vregNum1, vb1E8Comp);
@@ -681,10 +691,12 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
             MicroAPI::Select(vreg0Maxper4, vregNumhalf, vregNum1, vb1E16Comp);
             MicroAPI::Mul(vreg0Maxper4, vreg0Maxper4, vreg0Maxper8, maskAll);
             MicroAPI::Mul(vregTmpScale, vreg0Maxper4, vb16_Ea_rec_bf16, maskAll);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(tmpScaleAddr + loopIdx * gmCopyTmpBufOtherStep_,
-                            (MicroAPI::RegTensor<uint16_t> &)vregTmpScale, (MicroAPI::RegTensor<uint16_t> &)vregTmpScale, maskAll);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+                tmpScaleAddr + loopIdx * gmCopyTmpBufOtherStep_, (MicroAPI::RegTensor<uint16_t>&)vregTmpScale,
+                (MicroAPI::RegTensor<uint16_t>&)vregTmpScale, maskAll);
             MicroAPI::DataCopyUnAlign<uint32_t>(e1p8BufAddr, vb1E8Comp, ureg1);
-            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, MaskDist::DIST_PACK>(e1p16BufAddr, vb1E16Comp, 16);
+            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, MaskDist::DIST_PACK>(e1p16BufAddr, vb1E16Comp,
+                                                                                            16);
         }
         MicroAPI::DataCopyUnAlignPost<uint32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(e1p8BufAddr, ureg1, 0);
     }
@@ -692,8 +704,8 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeScale(uint16_t regLoopForScale,
-    __ubuf__ uint8_t* e8BufRead2Addr, __ubuf__ uint8_t* e1p8BufReadAddr,
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeScale(
+    uint16_t regLoopForScale, __ubuf__ uint8_t* e8BufRead2Addr, __ubuf__ uint8_t* e1p8BufReadAddr,
     __ubuf__ uint8_t* e1p16BufReadAddr, __ubuf__ uint16_t* scaleAddr)
 {
     __VEC_SCOPE__
@@ -703,24 +715,31 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         MicroAPI::RegTensor<uint8_t> vreg1E16First;
         MicroAPI::RegTensor<uint8_t> vreg1E16Second;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
-        for (uint16_t loopIdx = 0; loopIdx < regLoopForScale; loopIdx++){
-            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DS_B8>(vregE8, e8BufRead2Addr, gmCopyTmpBufE8Step_);
-            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vreg1E8, e1p8BufReadAddr, gmCopyTmpBufOtherStep_);
-            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vreg1E16First, e1p16BufReadAddr, gmCopyTmpBufOtherStep_);
-            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vreg1E16Second, e1p16BufReadAddr, gmCopyTmpBufOtherStep_);
+        for (uint16_t loopIdx = 0; loopIdx < regLoopForScale; loopIdx++) {
+            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DS_B8>(vregE8, e8BufRead2Addr,
+                                                                                             gmCopyTmpBufE8Step_);
+            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vreg1E8, e1p8BufReadAddr,
+                                                                                            gmCopyTmpBufOtherStep_);
+            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(
+                vreg1E16First, e1p16BufReadAddr, gmCopyTmpBufOtherStep_);
+            MicroAPI::DataCopy<uint8_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(
+                vreg1E16Second, e1p16BufReadAddr, gmCopyTmpBufOtherStep_);
             MicroAPI::Interleave<uint8_t>(vregE8, vreg1E8, vregE8, vreg1E8);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(scaleAddr + loopIdx*gmCopyTmpBufE8Step_,
-                            (MicroAPI::RegTensor<uint16_t> &)vregE8, (MicroAPI::RegTensor<uint16_t> &)vreg1E16First, maskAll);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(scaleAddr + loopIdx*gmCopyTmpBufE8Step_+gmCopyTmpBufOtherStep_,
-                            (MicroAPI::RegTensor<uint16_t> &)vreg1E8, (MicroAPI::RegTensor<uint16_t> &)vreg1E16Second, maskAll);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+                scaleAddr + loopIdx * gmCopyTmpBufE8Step_, (MicroAPI::RegTensor<uint16_t>&)vregE8,
+                (MicroAPI::RegTensor<uint16_t>&)vreg1E16First, maskAll);
+            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+                scaleAddr + loopIdx * gmCopyTmpBufE8Step_ + gmCopyTmpBufOtherStep_,
+                (MicroAPI::RegTensor<uint16_t>&)vreg1E8, (MicroAPI::RegTensor<uint16_t>&)vreg1E16Second, maskAll);
         }
     }
     return;
 }
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
-__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeOut(uint16_t regLoopForOut,
-    __ubuf__ bfloat16_t* swigluAddr, __ubuf__ uint16_t* tmpScaleReadAddr, __ubuf__ int32_t* yAddr)
+__aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::ComputeOut(
+    uint16_t regLoopForOut, __ubuf__ bfloat16_t* swigluAddr, __ubuf__ uint16_t* tmpScaleReadAddr,
+    __ubuf__ int32_t* yAddr)
 {
     __VEC_SCOPE__
     {
@@ -732,15 +751,17 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
             AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-        for (uint16_t loopIdx = 0; loopIdx < regLoopForOut; loopIdx++){
-            MicroAPI::DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vregOutbf16, swigluAddr, gmCopyInRegStep2_);
+        for (uint16_t loopIdx = 0; loopIdx < regLoopForOut; loopIdx++) {
+            MicroAPI::DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(vregOutbf16, swigluAddr,
+                                                                                               gmCopyInRegStep2_);
 
-            MicroAPI::DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_US_B16>(vregScaleTmp, tmpScaleReadAddr, gmCopyOutScaleRegStep_);
-            MicroAPI::Mul((MicroAPI::RegTensor<bfloat16_t> &)vregOutbf16, (MicroAPI::RegTensor<bfloat16_t> &)vregOutbf16,
-                            (MicroAPI::RegTensor<bfloat16_t> &)vregScaleTmp, maskAll);
+            MicroAPI::DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_US_B16>(
+                vregScaleTmp, tmpScaleReadAddr, gmCopyOutScaleRegStep_);
+            MicroAPI::Mul((MicroAPI::RegTensor<bfloat16_t>&)vregOutbf16, (MicroAPI::RegTensor<bfloat16_t>&)vregOutbf16,
+                          (MicroAPI::RegTensor<bfloat16_t>&)vregScaleTmp, maskAll);
             MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, castTrait_>(vbOut, vregOutbf16, maskAll);
-            MicroAPI::DataCopy<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(yAddr,
-                (MicroAPI::RegTensor<int32_t> &)vbOut, gmCopyOutRegStep_, maskAll);
+            MicroAPI::DataCopy<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
+                yAddr, (MicroAPI::RegTensor<int32_t>&)vbOut, gmCopyOutRegStep_, maskAll);
         }
     }
     return;
@@ -748,28 +769,30 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
 
 template <typename ST, typename DT, typename GT, bool hasGroupIndex, int64_t SCALE_ALG>
 __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_ALG>::CopyOut(int64_t dim0LoopIdx,
-    int64_t dim1LoopIdx, int64_t dim0OnceSize, int64_t dim1OnceSize)
+                                                                                              int64_t dim1LoopIdx,
+                                                                                              int64_t dim0OnceSize,
+                                                                                              int64_t dim1OnceSize)
 {
     LocalTensor<float> scaleLocal = outScaleQueue_.DeQue<float>();
     LocalTensor<uint8_t> yLocal = outQueue_.DeQue<uint8_t>();
-    DataCopyExtParams copyOutParamData = { 0, 0, 0, 0, 0 };
+    DataCopyExtParams copyOutParamData = {0, 0, 0, 0, 0};
     copyOutParamData.blockCount = dim0OnceSize;
     copyOutParamData.blockLen = dim1OnceSize / DIGIT_TWO;
     copyOutParamData.srcStride = 0; // ub需要block对齐，stride单位是block
     copyOutParamData.dstStride = dim1Size_ / DIGIT_FOUR - copyOutParamData.blockLen;
-    int64_t offset =
-        (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ / DIGIT_FOUR + dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM / DIGIT_TWO;
+    int64_t offset = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * dim1Size_ / DIGIT_FOUR +
+                     dim1LoopIdx * factorDim1Size_ * QUANT_ONCE_NUM / DIGIT_TWO;
 
     DataCopyPad(yGm_[offset], yLocal, copyOutParamData);
 
-    DataCopyExtParams copyOutParamScale = { 0, 0, 0, 0, 0 };
+    DataCopyExtParams copyOutParamScale = {0, 0, 0, 0, 0};
     uint32_t realScaleNum = dim1OnceSize / DQ_HIFP4_GROUP_ELE_NUM; // dim1OnceSize个y对应的scale个数
     copyOutParamScale.blockCount = dim0OnceSize;
     copyOutParamScale.blockLen = realScaleNum * 4;
     copyOutParamScale.srcStride = 0;
     copyOutParamScale.dstStride = outputScaleRowBytes_ - copyOutParamScale.blockLen;
-    int64_t offsetScale =
-        (blockOffset_ + dim0LoopIdx * factorDim0Size_) * outputScaleRowBytes_ / 4 + dim1LoopIdx * factorDim1Size_ * SCALE_ONCE_NUM;
+    int64_t offsetScale = (blockOffset_ + dim0LoopIdx * factorDim0Size_) * outputScaleRowBytes_ / 4 +
+                          dim1LoopIdx * factorDim1Size_ * SCALE_ONCE_NUM;
     DataCopyPad<float, PaddingMode::Compact>(scaleGm_[offsetScale], scaleLocal, copyOutParamScale);
     outQueue_.FreeTensor(yLocal);
     outScaleQueue_.FreeTensor(scaleLocal);

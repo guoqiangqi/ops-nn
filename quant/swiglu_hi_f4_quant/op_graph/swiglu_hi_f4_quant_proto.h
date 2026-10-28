@@ -8,19 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #ifndef SWIGLU_HI_F4_QUANT_PROTO_H_
 #define SWIGLU_HI_F4_QUANT_PROTO_H_
 
 #include "graph/operator_reg.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace ge {
 
 REG_OP(SwigluHiF4Quant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(y, TensorType({DT_HIFLOAT4}))
-    .OUTPUT(scale, TensorType({DT_HIFLOAT4_SCALE}))
+    .OUTPUT(y, TensorType({Ops::NN::DT_HIFLOAT4}))
+    .OUTPUT(scale, TensorType({Ops::NN::DT_HIFLOAT4_SCALE}))
     .ATTR(activate_dim, Int, -1)
     .ATTR(activate_left, Bool, false)
     .ATTR(swiglu_mode, Int, 0)
