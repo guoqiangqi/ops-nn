@@ -252,6 +252,15 @@ aclnnStatus aclnnCrossEntropyLoss(
     </tbody>
     </table>
 
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - target支持INT64
+  <!-- end id7 -->
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - target支持INT64、INT32
+  <!-- end id8 -->
+
 - **返回值**
 
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
