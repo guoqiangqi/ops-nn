@@ -105,7 +105,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     const auto& mm = data.matmulTiling;
     const auto& p = data.params;
     const uint64_t groupCount = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.k), p.groupSizeK);
-    const bool pairReduction = Kernel::UsePairReduction(mm.k, p.groupSizeK, mm.dbL0C);
+    const bool pairReduction = Kernel::CanUsePairAccumulation(mm.k, p.groupSizeK, mm.dbL0C);
     constexpr auto loadMode = BlockMmad::LOAD_MODE;
 
     result.problemShape = {static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),

@@ -76,14 +76,14 @@ public:
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup == 0UL) {
             if (hasSecond) {
-                ReducePair<true, true>(firstSlot, count);
+                AccumulateGroups<true, true>(firstSlot, count);
             } else {
-                ReducePair<true, false>(firstSlot, count);
+                AccumulateGroups<true, false>(firstSlot, count);
             }
         } else if (hasSecond) {
-            ReducePair<false, true>(firstSlot, count);
+            AccumulateGroups<false, true>(firstSlot, count);
         } else {
-            ReducePair<false, false>(firstSlot, count);
+            AccumulateGroups<false, false>(firstSlot, count);
         }
         ReleaseGroupResult(firstGroup);
         accumulationPending_ = true;
@@ -148,7 +148,7 @@ private:
     }
 
     template <bool isFirstPair, bool hasSecond>
-    static __simd_vf__ inline void ReducePairVf(__ubuf__ float* dst, __ubuf__ half* first,
+    static __simd_vf__ inline void AccumulateGroupsVf(__ubuf__ float* dst, __ubuf__ half* first,
                                                __ubuf__ half* second, uint32_t count,
                                                uint16_t repeats, uint32_t lanes)
     {
@@ -181,7 +181,7 @@ private:
     }
 
     template <bool isFirstPair, bool hasSecond>
-    __aicore__ inline void ReducePair(uint8_t firstSlot, uint32_t count)
+    __aicore__ inline void AccumulateGroups(uint8_t firstSlot, uint32_t count)
     {
         const uint32_t lanes = AscendC::GetVecLen() / sizeof(float);
         const uint16_t repeats = static_cast<uint16_t>(
@@ -191,7 +191,7 @@ private:
         auto second = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot + 1U].GetPhyAddr());
         // The final full-register read stays inside baseM*baseN capacity;
         // only actualM*aligned(actualN) elements are written under the mask.
-        AscendC::VF_CALL<ReducePairVf<isFirstPair, hasSecond>>(dst, first, second, count, repeats, lanes);
+        AscendC::VF_CALL<AccumulateGroupsVf<isFirstPair, hasSecond>>(dst, first, second, count, repeats, lanes);
     }
 
     __aicore__ inline void InitEvents()

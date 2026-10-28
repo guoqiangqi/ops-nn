@@ -53,7 +53,7 @@ public:
         BatchParams batchParams;
     };
 
-    __aicore__ inline static bool UsePairReduction(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
+    __aicore__ inline static bool CanUsePairAccumulation(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
     {
         return l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
     }
