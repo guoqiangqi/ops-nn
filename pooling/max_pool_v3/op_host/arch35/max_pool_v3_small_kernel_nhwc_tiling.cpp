@@ -28,6 +28,7 @@ static constexpr int64_t GATHER_MULTI_ROW = 1;
 static constexpr int64_t GATHER_MULTI_BATCH = 2;
 static constexpr int64_t NOT_GATHER = 1001;
 static constexpr int64_t NOT_GATHER_THRESHOLD = 64;
+static constexpr int64_t NOT_GATHER_THRESHOLD_V516 = 31;
 
 static constexpr int64_t SCATTER_SINGLE_ROW = 0;
 static constexpr int64_t SCATTER_MULTI_ROW = 1;
@@ -102,7 +103,7 @@ int64_t MaxPoolV3NHWCSmallKernelTiling::CalcBufferSize(int64_t inRows, int64_t i
 {
     int64_t tmpInDataBufferSize = inRows * Ops::Base::CeilAlign(inCols * inputData.channels, oneBlockNum_);
     int64_t tmpOutDataBufferSize = Ops::Base::CeilAlign(outRows * outCols * inputData.channels, oneBlockNum_);
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         tmpInDataBufferSize = inRows * inCols * Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
         tmpOutDataBufferSize = outRows * outCols * Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
     }
@@ -298,7 +299,7 @@ void MaxPoolV3NHWCSmallKernelTiling::DoBlockTiling()
     }
     inUbSize_ = ubFactorN_ * inRows * Ops::Base::CeilAlign(inCols * inputData.channels, oneBlockNum_);
     outUbSize_ = ubFactorN_ * Ops::Base::CeilAlign(outUbFactorW_ * outUbFactorH_ * inputData.channels, oneBlockNum_);
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         inUbSize_ = ubFactorN_ * inRows * inCols * Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
         outUbSize_ = ubFactorN_ * outUbFactorW_ * outUbFactorH_ *
                      Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
@@ -312,7 +313,7 @@ void MaxPoolV3NHWCSmallKernelTiling::DoBlockTiling()
 void MaxPoolV3NHWCSmallKernelTiling::CalcGatherMode()
 {
     // c轴较大时，ub内c轴对齐存储计算
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         gatherMode_ = NOT_GATHER;
         return;
     }
@@ -328,7 +329,7 @@ void MaxPoolV3NHWCSmallKernelTiling::CalcGatherMode()
 
 void MaxPoolV3NHWCSmallKernelTiling::CalcCopyMode()
 {
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         copyMode_ = COPY_SINGLE_ROW;
         return;
     }
@@ -339,6 +340,18 @@ void MaxPoolV3NHWCSmallKernelTiling::CalcCopyMode()
     } else {
         copyMode_ = COPY_SINGLE_ROW;
     }
+}
+
+void MaxPoolV3NHWCSmallKernelTiling::SetNoGatherThr()
+{
+    constexpr NpuArch npuArchDav5162 = static_cast<NpuArch>(5162U); // DAV_5162
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    if (ascendcPlatform.GetCurNpuArch() == npuArchDav5162) {
+        noGatherThr_ = NOT_GATHER_THRESHOLD_V516;
+        return;
+    }
+    noGatherThr_ = NOT_GATHER_THRESHOLD;
 }
 
 void MaxPoolV3NHWCSmallKernelTiling::SetTilingData()
@@ -373,6 +386,7 @@ void MaxPoolV3NHWCSmallKernelTiling::SetTilingData()
 
 ge::graphStatus MaxPoolV3NHWCSmallKernelTiling::DoOpTiling()
 {
+    SetNoGatherThr();
     CalcCopyMode();
     DoUBTiling();
     DoBlockTiling();
