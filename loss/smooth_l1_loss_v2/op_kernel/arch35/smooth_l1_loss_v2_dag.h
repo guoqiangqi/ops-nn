@@ -44,10 +44,9 @@ constexpr static MicroAPI::CastTrait castTrait1 = {MicroAPI::RegLayout::ZERO, Mi
 // |xi - yi| < sigma ? (xi - yi) ** 2 * 0.5 / sigma : |xi - yi| - 0.5 * sigma
 // multiplyValue = 1 / sigma, addsValue = -0.5 * sigma
 template <typename T, typename U = float, typename OutT = T>
-__simd_vf__ inline void CalcSmoothL1LossV2VF(
-    __ubuf__ T* predictAddr, __ubuf__ T* labelAddr, __ubuf__ OutT* resultAddr,
-    U sigmaUp, U multiplyValueUp, U addsValueUp,
-    uint16_t repeatTimes, uint32_t oneRepeat, uint32_t totalLen)
+__simd_vf__ inline void CalcSmoothL1LossV2VF(__ubuf__ T* predictAddr, __ubuf__ T* labelAddr, __ubuf__ OutT* resultAddr,
+                                             U sigmaUp, U multiplyValueUp, U addsValueUp, uint16_t repeatTimes,
+                                             uint32_t oneRepeat, uint32_t totalLen)
 {
     MicroAPI::MaskReg pregUp;
     MicroAPI::MaskReg regMask;
@@ -73,7 +72,8 @@ __simd_vf__ inline void CalcSmoothL1LossV2VF(
             MicroAPI::UnPack((MicroAPI::RegTensor<int32_t>&)regTmp, (MicroAPI::RegTensor<int16_t>&)regCopyIn);
             MicroAPI::Cast<U, T, castTrait0>(regLabel, regTmp, pregUp);
         } else {
-            MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPredict, predictAddr, (int32_t)oneRepeat);
+            MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPredict, predictAddr,
+                                                                            (int32_t)oneRepeat);
             MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regLabel, labelAddr, (int32_t)oneRepeat);
         }
 
@@ -95,10 +95,10 @@ __simd_vf__ inline void CalcSmoothL1LossV2VF(
             MicroAPI::Pack((MicroAPI::RegTensor<uint16_t>&)regCopyOut, (MicroAPI::RegTensor<uint32_t>&)regTmp);
             MicroAPI::MaskPack(pregT, pregUp);
             MicroAPI::StoreAlign<OutT, MicroAPI::PostLiteral::POST_MODE_UPDATE>(resultAddr, regCopyOut,
-                                                                                 (int32_t)oneRepeat, pregT);
+                                                                                (int32_t)oneRepeat, pregT);
         } else {
             MicroAPI::StoreAlign<OutT, MicroAPI::PostLiteral::POST_MODE_UPDATE>(resultAddr, regResult,
-                                                                                 (int32_t)oneRepeat, pregUp);
+                                                                                (int32_t)oneRepeat, pregUp);
         }
     }
 }
@@ -134,9 +134,8 @@ struct SmoothL1LossV2OpDag {
     // |xi - yi| < sigma ? (xi - yi) ** 2  * 0.5 / sigma  :  |xi - yi| - 0.5 * sigma
     using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using CalcOp = Bind<CalcSmoothL1LossV2Op<T, PromteT, T>, OpCopyIn0, OpCopyIn1,
-                        Placeholder::Var<PromteT, 0>, Placeholder::Var<PromteT, 1>,
-                        Placeholder::Var<PromteT, SCALAR_INDEX_2>>;
+    using CalcOp = Bind<CalcSmoothL1LossV2Op<T, PromteT, T>, OpCopyIn0, OpCopyIn1, Placeholder::Var<PromteT, 0>,
+                        Placeholder::Var<PromteT, 1>, Placeholder::Var<PromteT, SCALAR_INDEX_2>>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, CalcOp>;
     // 指定输出节点
     using Outputs = Elems<OpCopyOut>; // 设置输出
@@ -150,9 +149,8 @@ struct SmoothL1LossV2SumDag {
     // |xi - yi| < sigma ? (xi - yi) ** 2  * 0.5 / sigma  :  |xi - yi| - 0.5 * sigma
     using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using CalcOp = Bind<CalcSmoothL1LossV2Op<T, PromteT, PromteT>, OpCopyIn0, OpCopyIn1,
-                        Placeholder::Var<PromteT, 0>, Placeholder::Var<PromteT, 1>,
-                        Placeholder::Var<PromteT, SCALAR_INDEX_2>>;
+    using CalcOp = Bind<CalcSmoothL1LossV2Op<T, PromteT, PromteT>, OpCopyIn0, OpCopyIn1, Placeholder::Var<PromteT, 0>,
+                        Placeholder::Var<PromteT, 1>, Placeholder::Var<PromteT, SCALAR_INDEX_2>>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromteT>, CalcOp>;
     using Cast1 = Bind<Vec::Cast<T, PromteT, 1>, ReduceOp0>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
@@ -167,9 +165,8 @@ struct SmoothL1LossV2MeanDag {
     // |xi - yi| < sigma ? (xi - yi) ** 2  * 0.5 / sigma  :  |xi - yi| - 0.5 * sigma
     using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using CalcOp = Bind<CalcSmoothL1LossV2Op<T, PromteT, PromteT>, OpCopyIn0, OpCopyIn1,
-                        Placeholder::Var<PromteT, 0>, Placeholder::Var<PromteT, 1>,
-                        Placeholder::Var<PromteT, SCALAR_INDEX_2>>;
+    using CalcOp = Bind<CalcSmoothL1LossV2Op<T, PromteT, PromteT>, OpCopyIn0, OpCopyIn1, Placeholder::Var<PromteT, 0>,
+                        Placeholder::Var<PromteT, 1>, Placeholder::Var<PromteT, SCALAR_INDEX_2>>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromteT>, CalcOp>;
     using Mul0 = Bind<Vec::Muls<PromteT>, ReduceOp0, Placeholder::Var<PromteT, SCALAR_INDEX_3>>;
     using Cast1 = Bind<Vec::Cast<T, PromteT, 1>, Mul0>;
