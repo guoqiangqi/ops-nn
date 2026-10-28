@@ -9,6 +9,8 @@
  */
 #include <iostream>
 #include <fstream>
+#include <map>
+#include <sstream>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -17,6 +19,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "../../../op_host/flat_quant_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
@@ -1673,6 +1676,35 @@ __attribute__((weak)) bool HasCode(const std::string& c)
     }
     return false;
 }
+// Mirror into ErrorManager so GetErrMgrErrorMessage()-based suites (e.g. Conv3D)
+// still observe codes when this weak override wins the link in the shared ophost UT.
+static void MirrorToErrorManager(const char* error_code, const std::vector<const char*>& key,
+                                 const std::vector<const char*>& value)
+{
+    std::map<std::string, std::string> args;
+    const size_t n = key.size() < value.size() ? key.size() : value.size();
+    for (size_t i = 0; i < n; ++i) {
+        args[key[i] != nullptr ? key[i] : ""] = value[i] != nullptr ? value[i] : "";
+    }
+    const char* code = error_code != nullptr ? error_code : "";
+    if (ErrorManager::GetInstance().ReportErrMessage(code, args) == 0) {
+        return;
+    }
+    // Fallback when the code has no registered template in this UT process.
+    std::ostringstream oss;
+    oss << code;
+    for (size_t i = 0; i < n; ++i) {
+        oss << ' ' << (key[i] != nullptr ? key[i] : "") << '=' << (value[i] != nullptr ? value[i] : "");
+    }
+    for (size_t i = n; i < key.size(); ++i) {
+        oss << ' ' << (key[i] != nullptr ? key[i] : "");
+    }
+    for (size_t i = n; i < value.size(); ++i) {
+        oss << ' ' << (value[i] != nullptr ? value[i] : "");
+    }
+    (void)ErrorManager::GetInstance().ReportErrMsgWithoutTpl(code, oss.str());
+}
+
 __attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
                                                      const std::vector<const char*>& value)
 {
@@ -1687,6 +1719,7 @@ __attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, con
     for (const auto& v : value)
         g_last_error.values.push_back(v ? v : "");
     g_report_count++;
+    MirrorToErrorManager(error_code, key, value);
     return 0;
 }
 __attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
@@ -1696,16 +1729,24 @@ __attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
         g_all_codes.push_back(error_code);
     }
     g_report_count++;
+    const std::vector<const char*> empty;
+    MirrorToErrorManager(error_code, empty, empty);
     return 0;
 }
 __attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
                                                 const char* fmt, ...)
 {
+    (void)f;
+    (void)fn;
+    (void)l;
+    (void)fmt;
     g_last_error.code = ec ? ec : "";
     if (ec != nullptr) {
         g_all_codes.push_back(ec);
     }
     g_report_count++;
+    const std::vector<const char*> empty;
+    MirrorToErrorManager(ec, empty, empty);
     return 0;
 }
 } // namespace error_message
