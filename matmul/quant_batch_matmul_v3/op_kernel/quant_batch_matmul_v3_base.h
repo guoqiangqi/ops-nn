@@ -390,7 +390,7 @@ __aicore__ inline constexpr bool IsMxType()
 #endif
 
 #if defined(__NPU_ARCH__) && (((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(__NPU_ARCH__ == 3113)) || \
-                              __FIXED_POINT_ONLY_CUBE_TO_L0C__ || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+                              (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 template <typename x1Dtype, typename scaleDytpe>
 __aicore__ inline constexpr bool IsMxOrHif4Type()
 {
