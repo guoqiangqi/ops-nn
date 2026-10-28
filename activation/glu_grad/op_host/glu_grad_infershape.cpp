@@ -106,11 +106,10 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
                 return GRAPH_FAILED);
 
     int64_t split_dim_size = self_shape->GetDim(static_cast<size_t>(split_dim));
-    OP_CHECK_IF(
-        split_dim_size >= 0 && split_dim_size % 2 != 0,
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            "GLUGrad", "self", std::to_string(split_dim_size), "The split-axis dimension must be even."),
-        return GRAPH_FAILED);
+    OP_CHECK_IF(split_dim_size >= 0 && split_dim_size % 2 != 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("GLUGrad", "self", std::to_string(split_dim_size),
+                                                          "The split-axis dimension must be even."),
+                return GRAPH_FAILED);
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*grad_shape),
                 OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), return GRAPH_SUCCESS);
 
