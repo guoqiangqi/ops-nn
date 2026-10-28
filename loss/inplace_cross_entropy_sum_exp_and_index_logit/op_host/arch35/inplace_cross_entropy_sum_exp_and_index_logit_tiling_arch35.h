@@ -15,6 +15,6 @@
 #ifndef INPLACE_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_TILING_ARCH35_H_
 #define INPLACE_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_TILING_ARCH35_H_
 
-#include "../../cross_entropy_sum_exp_and_index_logit/op_host/arch35/cross_entropy_sum_exp_and_index_logit_tiling_arch35.h"
+#include "../../../cross_entropy_sum_exp_and_index_logit/op_host/arch35/cross_entropy_sum_exp_and_index_logit_tiling_arch35.h"
 
 #endif // INPLACE_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_TILING_ARCH35_H_

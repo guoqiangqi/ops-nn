@@ -203,6 +203,11 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "vocab_parallel_logits stride",
                                                          "row stride not aligned for dtype"),
                 return false);
+            OP_CHECK_IF(
+                logitsRowStride_ < vLocal,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "vocab_parallel_logits stride",
+                                                         "row stride less than vLocal, overlapping rows not allowed for inplace write-back"),
+                return false);
         }
     }
     if (n < N_SIZE_DOWN_LIMIT || n > N_SIZE_UP_LIMIT) {

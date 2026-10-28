@@ -193,7 +193,7 @@ cann_ops_nn.inplace_cross_entropy_sum_exp_and_index_logit(
 - V_local对齐约束：`bfloat16`输入时V_local需为16的倍数，`float32`输入时V_local需为8的倍数。
 - N（`prod(target.shape)`）范围：[1, 32K]；V_local范围：[16, 200K]。
 - 算子不支持空Tensor输入。
-- vocabParallelLogits支持非连续输入后，exp_logits非连续输出。
+- vocabParallelLogits支持非连续输入，exp_logits非连续输出。非连续`vocab_parallel_logits`的行stride（stride[0] for 2D, stride[1] for 3D）必须 >= V_local，禁止行间重叠的as_strided视图。
 
 ## 确定性/Batch一致性
 
@@ -207,7 +207,7 @@ cann_ops_nn.inplace_cross_entropy_sum_exp_and_index_logit(
     ```python
     import torch
     import torch_npu
-    import cann_ops_nn_custom
+    import cann_ops_nn
 
     # 参数设置（二维 [N, V_local]）
     N = 4096
@@ -225,7 +225,7 @@ cann_ops_nn.inplace_cross_entropy_sum_exp_and_index_logit(
     # 返回 4 个输出（predicted, sum_exp, offset, mask）
     # exp_logits = 调用后的 vocab_parallel_logits（原地载体）
     predicted_logits, sum_exp_logits, target_offset, target_mask = \
-        cann_ops_nn_custom.inplace_cross_entropy_sum_exp_and_index_logit(
+        cann_ops_nn.inplace_cross_entropy_sum_exp_and_index_logit(
             vocab_parallel_logits,
             target,
             global_logits_max,

@@ -75,11 +75,11 @@ def aclnn_inplace_cross_entropy_sum_exp_and_index_logit_inputs(
 ):
     """aclnn 输入插件：就地修正 global_logits_max。
 
-    TTK 会消费返回值并按"输入张量槽"（纯输出槽除外）回写，因此这里返回 None
-    表示原地修改（与 dump/golden 共享同一 storage）。
+    TTK 会消费返回值并按"输入张量槽"（纯输出槽除外）回写，因此返回修正后的
+    输入元组（与 dump/golden 共享同一 storage）。
     """
     _fix_global_logits_max_torch(vocabParallelLogits, globalLogitsMax)
-    return None
+    return (vocabParallelLogits, target, globalLogitsMax)
 
 
 def e2e_inplace_cross_entropy_sum_exp_and_index_logit_inputs(

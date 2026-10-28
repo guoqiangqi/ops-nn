@@ -31,6 +31,16 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
     int64_t vocabEndIndex, const aclTensor* predictedLogits, const aclTensor* sumExpLogits,
     const aclTensor* targetOffset, const aclTensor* targetMask, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    CHECK_COND(vocabParallelLogits != nullptr, ACLNN_ERR_PARAM_NULLPTR, "vocabParallelLogits is nullptr.");
+    CHECK_COND(target != nullptr, ACLNN_ERR_PARAM_NULLPTR, "target is nullptr.");
+    CHECK_COND(globalLogitsMax != nullptr, ACLNN_ERR_PARAM_NULLPTR, "globalLogitsMax is nullptr.");
+    CHECK_COND(predictedLogits != nullptr, ACLNN_ERR_PARAM_NULLPTR, "predictedLogits is nullptr.");
+    CHECK_COND(sumExpLogits != nullptr, ACLNN_ERR_PARAM_NULLPTR, "sumExpLogits is nullptr.");
+    CHECK_COND(targetOffset != nullptr, ACLNN_ERR_PARAM_NULLPTR, "targetOffset is nullptr.");
+    CHECK_COND(targetMask != nullptr, ACLNN_ERR_PARAM_NULLPTR, "targetMask is nullptr.");
+    CHECK_COND(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR, "workspaceSize is nullptr.");
+    CHECK_COND(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR, "executor is nullptr.");
+
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 

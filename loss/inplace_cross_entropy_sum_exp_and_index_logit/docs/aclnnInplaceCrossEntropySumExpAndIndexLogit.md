@@ -346,7 +346,8 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
     - V_local范围：[16, 200K]。
 
 - **非连续输入输出**：
-    - vocabParallelLogits支持非连续输入后，exp_logits非连续输出。
+    - vocabParallelLogits支持非连续输入，exp_logits非连续输出。
+    - 非连续vocabParallelLogits的行stride（stride[0] for 2D, stride[1] for 3D）必须 >= V_local，禁止行间重叠的as_strided视图。
 
 ## 调用示例
 
