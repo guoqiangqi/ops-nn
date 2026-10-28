@@ -63,6 +63,12 @@
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
+// The preprocessor form of kTargetGeCompilerVersion (a #if guard cannot use a constexpr): the
+// minimum ge-compiler version providing the CustomPassStage API and the 3-param Replace.
+#if !defined(GE_COMPILER_TARGET_VERSION_NUM)
+#define GE_COMPILER_TARGET_VERSION_NUM 90100000U
+#endif
+
 using namespace ge;
 using namespace ge::es;
 using namespace ge::fusion;
@@ -149,7 +155,7 @@ bool IsSameNode(const GNodePtr& lhs, const GNodePtr& rhs)
 Status ReplaceSubgraphWithReport(const SubgraphBoundary& boundary, const Graph& replacement,
                                  CustomPassContext& passContext)
 {
-#if GE_COMPILER_VERSION_NUM >= 90100000U
+#if GE_COMPILER_VERSION_NUM >= GE_COMPILER_TARGET_VERSION_NUM
     using ReplaceWithCtxFn = Status (*)(const SubgraphBoundary&, const Graph&, CustomPassContext&);
     auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&SubgraphRewriter::Replace);
     if (replaceWithCtx != nullptr) {
@@ -386,6 +392,27 @@ bool CheckMatmulBiasShape(const GNode& matmulNode, bool isDav3510)
     return CheckBiasLastDimMatch(matmulNode, biasShape);
 }
 
+// The shared gate of both fusion loops: bias shape / dtype / format. The skippable prologue is
+// the already-shared IsMatmulSkippable called by both loops; hasBias is only consumed here, the
+// replace functions re-resolve it from the graph.
+bool CheckMatmulCommon(const GNode& matmulNode, bool isDav3510)
+{
+    const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
+    if (hasBias && !CheckMatmulBiasShape(matmulNode, isDav3510)) {
+        OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
+        return false;
+    }
+    if (!CheckMatmulDtype(matmulNode, hasBias, isDav3510)) {
+        OPS_LOG_D(kPassName, "Matmul dtype not supported, no fusion.");
+        return false;
+    }
+    if (!CheckMatmulFormat(matmulNode)) {
+        OPS_LOG_D(kPassName, "Matmul format not supported, no fusion.");
+        return false;
+    }
+    return true;
+}
+
 // ==================== platform checks (aligned with canndev CheckSocSupport) ====================
 
 // s8s4 platform check: Intrinsic_mmad supports s8s4 (aligned with canndev CheckSocSupport).
@@ -601,17 +628,7 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
-        const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
-        if (hasBias && !CheckMatmulBiasShape(matmulNode, true)) {
-            OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
-            continue;
-        }
-        if (!CheckMatmulDtype(matmulNode, hasBias, true)) {
-            OPS_LOG_D(kPassName, "Matmul dtype not supported, no fusion.");
-            continue;
-        }
-        if (!CheckMatmulFormat(matmulNode)) {
-            OPS_LOG_D(kPassName, "Matmul format not supported, no fusion.");
+        if (!CheckMatmulCommon(matmulNode, true)) {
             continue;
         }
 
@@ -827,6 +844,8 @@ GNodePtr GetMatmulNodePtr(const GNode& matmulNode)
 {
     auto outDataNodes = matmulNode.GetOutDataNodesAndPortIndexs(0);
     FUSION_PASS_CHECK(outDataNodes.empty(), OPS_LOG_D(kPassName, "Matmul out nodes is empty."), return nullptr);
+    FUSION_PASS_CHECK(outDataNodes[0].first == nullptr, OPS_LOG_D(kPassName, "Matmul out node is null."),
+                      return nullptr);
     GNodePtr nodePtr = outDataNodes[0].first->GetInDataNodesAndPortIndexs(outDataNodes[0].second).first;
     FUSION_PASS_CHECK(nodePtr == nullptr, OPS_LOG_D(kPassName, "Failed to resolve matmul node ptr."), return nullptr);
     AscendString name;
@@ -1188,17 +1207,7 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             prepareQuantNode, passContext);
         fp16Preparation.Prepare();
 
-        const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
-        if (hasBias && !CheckMatmulBiasShape(matmulNode, false)) {
-            OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
-            continue;
-        }
-        if (!CheckMatmulDtype(matmulNode, hasBias, false)) {
-            OPS_LOG_D(kPassName, "Matmul dtype not supported, no fusion.");
-            continue;
-        }
-        if (!CheckMatmulFormat(matmulNode)) {
-            OPS_LOG_D(kPassName, "Matmul format not supported, no fusion.");
+        if (!CheckMatmulCommon(matmulNode, false)) {
             continue;
         }
 
@@ -1262,7 +1271,7 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     return GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000U
+#if GE_COMPILER_VERSION_NUM >= GE_COMPILER_TARGET_VERSION_NUM
 REG_FUSION_PASS(FusedMatMulFusionPass)
     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 #endif
