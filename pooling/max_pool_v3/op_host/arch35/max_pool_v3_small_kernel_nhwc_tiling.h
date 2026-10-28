@@ -77,6 +77,7 @@ protected:
     void DumpTilingInfo() override;
     void CalcGatherMode();
     void CalcCopyMode();
+    void SetNoGatherThr();
     MaxPoolV3NHWCSmallKernelTilingData tilingData;
     int64_t blockFactor_{0};
     int64_t blockTail_{0};
@@ -98,6 +99,7 @@ protected:
     int64_t maxGatherScatterElm_{0};
     int64_t onceCopyRow_{1};
     int64_t splitMode_{0};
+    int64_t noGatherThr_{64};
     bool isZero_{false};
 };
 

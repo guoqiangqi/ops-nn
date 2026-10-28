@@ -102,7 +102,7 @@ int64_t MaxPoolV3NHWCSmallKernelTiling::CalcBufferSize(int64_t inRows, int64_t i
 {
     int64_t tmpInDataBufferSize = inRows * Ops::Base::CeilAlign(inCols * inputData.channels, oneBlockNum_);
     int64_t tmpOutDataBufferSize = Ops::Base::CeilAlign(outRows * outCols * inputData.channels, oneBlockNum_);
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         tmpInDataBufferSize = inRows * inCols * Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
         tmpOutDataBufferSize = outRows * outCols * Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
     }
@@ -298,7 +298,7 @@ void MaxPoolV3NHWCSmallKernelTiling::DoBlockTiling()
     }
     inUbSize_ = ubFactorN_ * inRows * Ops::Base::CeilAlign(inCols * inputData.channels, oneBlockNum_);
     outUbSize_ = ubFactorN_ * Ops::Base::CeilAlign(outUbFactorW_ * outUbFactorH_ * inputData.channels, oneBlockNum_);
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         inUbSize_ = ubFactorN_ * inRows * inCols * Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
         outUbSize_ = ubFactorN_ * outUbFactorW_ * outUbFactorH_ *
                      Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
@@ -312,7 +312,7 @@ void MaxPoolV3NHWCSmallKernelTiling::DoBlockTiling()
 void MaxPoolV3NHWCSmallKernelTiling::CalcGatherMode()
 {
     // c轴较大时，ub内c轴对齐存储计算
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         gatherMode_ = NOT_GATHER;
         return;
     }
@@ -328,7 +328,7 @@ void MaxPoolV3NHWCSmallKernelTiling::CalcGatherMode()
 
 void MaxPoolV3NHWCSmallKernelTiling::CalcCopyMode()
 {
-    if (inputData.channels * dtypeSize > NOT_GATHER_THRESHOLD) {
+    if (inputData.channels * dtypeSize > noGatherThr_) {
         copyMode_ = COPY_SINGLE_ROW;
         return;
     }
@@ -339,6 +339,14 @@ void MaxPoolV3NHWCSmallKernelTiling::CalcCopyMode()
     } else {
         copyMode_ = COPY_SINGLE_ROW;
     }
+}
+
+void MaxPoolV3NHWCSmallKernelTiling::SetNoGatherThr()
+{
+    // gather 交织因子要求 c 轴 < 一个 VL 宽度（能力上界，VL 由 GetVRegSize 运行时获取）；
+    // NOT_GATHER_THRESHOLD(64) 为 950 实测收益拐点，取二者较小值，950 行为不变
+    noGatherThr_ = std::min(NOT_GATHER_THRESHOLD,
+                            static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) - 1);
 }
 
 void MaxPoolV3NHWCSmallKernelTiling::SetTilingData()
@@ -373,6 +381,7 @@ void MaxPoolV3NHWCSmallKernelTiling::SetTilingData()
 
 ge::graphStatus MaxPoolV3NHWCSmallKernelTiling::DoOpTiling()
 {
+    SetNoGatherThr();
     CalcCopyMode();
     DoUBTiling();
     DoBlockTiling();
