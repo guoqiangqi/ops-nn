@@ -22,8 +22,10 @@ extern "C" {
  * 功能描述：对输入张量列表中的每个张量取相反数。
  * 计算公式：out_{i}=-x_{i}
  * @domain aclnnop_math
- * @param [in]   x               输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16。数据格式支持ND。
- * @param [in]   out             输出Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16。数据格式支持ND。
+ * @param [in]   x
+ * 输入TensorList，数据类型支持FLOAT32，FLOAT16，INT32，BFLOAT16，INT16，INT8，UINT8；
+ * Ascend 950PR&950DT系列产品不支持INT16，INT8，UINT8。数据格式支持ND。
+ * @param [in]   out             输出TensorList，数据类型和格式与入参`x`一致。数据格式支持ND。
  * @param [out]  workspaceSize   返回用户需要在npu device侧申请的workspace大小。
  * @param [out]  executor        返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus     返回状态码
