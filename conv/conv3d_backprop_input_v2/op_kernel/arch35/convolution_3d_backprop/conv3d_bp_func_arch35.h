@@ -1098,8 +1098,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
         // 常量, 此处早退判定与原 arm 内部判定等价; xblkPreloadValid_ 保持 0,
         // CrossBlockPreloadA1 空转, a1HeadPreloaded_/b1HeadPreloaded_ 不触发)
         if ASCEND_IS_AIC_SCALAR {
-            if (self->ctx.tiling_->bl1Pbuffer > 1 && nextSameWeightB != 0 &&
-                self->ctx.kIter_ <= 2 * self->ctx.curStepKb_ && self->ctx.tiling_->dkHkWk == 1) {
+            // [fix] 限定单组驻留(kIter_ <= curStepKb_): 双组形态(kIter_>stepKb_)存在
+            // 确定性精度缺陷(m1_co128: kIter=8,stepKb=4, 约3%元素超差), 根因未定位;
+            // 单组(din8_1x1: kIter==stepKb)验证正确
+            if (self->ctx.tiling_->bl1Pbuffer > 1 && nextSameWeightB != 0 && self->ctx.kIter_ <= self->ctx.curStepKb_ &&
+                self->ctx.tiling_->dkHkWk == 1) {
                 self->ctx.b1KeepNext_ = 1;
             }
         }
@@ -1165,7 +1168,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                             // 单一kernel位置(dkHkWk==1)时内容不变才正确; 多位置块(如kd=3且
                             // strideD=2的双kd贡献平面)会消费到错误权重切片(kD=3,kH=4,fp32,
                             // Cout=1实测48元素超差), 此类场景回退为跨块B头预取
-                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_ &&
+                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= self->ctx.curStepKb_ &&
                                 self->ctx.tiling_->dkHkWk == 1) {
                                 // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
                                 // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,

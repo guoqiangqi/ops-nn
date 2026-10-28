@@ -88,13 +88,17 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
         if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
             loadFlag = false;
             self->ctx.a1HeadPreloaded_ = 0;
-            // mStartPt保留本块UpdateL1ComputeInfo刚算的值: 块首Iterate对M起点做了
-            // 正确重算(mStartPt=curWiIdx), 而武装点换入重算的快照值在部分块序下与
-            // 实际不符, 覆盖会破坏LoadData3D的M行起点; 其余fmatrix/kExtension字段
-            // 用快照(kExtension已按kIdx==0语义修正)
+            // mStartPt/mExtension 保留本块 ComputeStart/UpdateL1ComputeInfo 刚算的值:
+            // 块首 Iterate 对 M 起点与 M 维长度做了正确重算, 而武装点快照的这两个字段是
+            // 武装块(可能是全块)的残留值, 整体拷贝会覆盖; M 尾块消费头预取时 mExtension
+            // 被覆写为武装块的全块长度, LoadData3D 的 M 维几何错误(ci0024: 武装块256 覆盖
+            // 尾块160, 约0.26%元素首窗贡献错误); 其余 fmatrix/kExtension 字段用快照
+            // (kExtension 已按 kIdx==0 语义修正)
             auto savedMStartPt = self->ctx.load3d_.mStartPt;
+            auto savedMExtension = self->ctx.load3d_.mExtension;
             self->ctx.load3d_ = self->ctx.xblkLoad3d_;
             self->ctx.load3d_.mStartPt = savedMStartPt;
+            self->ctx.load3d_.mExtension = savedMExtension;
             self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
         }
     } else {
@@ -234,9 +238,14 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
         // free条件用b1KeepNext_而非b1KeepActive_: 记录块(b1KeepNext_!=0)窗口尾不free,
         // 保活b1KeepHead_/b1KeepG2_供下一块复用(use-after-free); keep链终结块
         // (b1KeepActive_!=0但b1KeepNext_==0)窗口尾free驻留tensor归还ping-pong槽, 槽计数平衡。
+        // 终结块的驻留tensor跨iterate复用(不重新DeQue), 仅在块内最后一个iterate的窗口尾
+        // free一次; 若每个iterate都free, 同一tensor被重复FreeTensor, 槽计数错乱导致后续
+        // Alloc重叠覆写B1数据(mIter>1的大shape场景实测约3%元素超差)。
         if (likely(self->ctx.b1KeepNext_ == 0)) {
-            self->ctx.isLoadB1_ = true;
-            self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+            if (likely(self->ctx.b1KeepActive_ == 0) || self->ctx.isLastIter_ != 0) {
+                self->ctx.isLoadB1_ = true;
+                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+            }
         }
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
