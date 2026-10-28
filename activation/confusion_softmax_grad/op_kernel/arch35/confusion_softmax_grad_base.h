@@ -23,6 +23,8 @@
 
 namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::LoadAlign;
 
 constexpr static AscendC::Reg::CastTrait castTraitFp16ToFp32 = {
@@ -227,7 +229,8 @@ __simd_vf__ inline void UpdateCacheVF(__ubuf__ float* dstAddr, __ubuf__ float* c
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
         LoadAlign(aReg, srcAddr + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, dstAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg dstAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(bReg, dstAddr, dstAddrReg);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
         StoreAlign(cahAddr + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
@@ -266,10 +269,12 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* dstAddr, __ubuf__ float* src
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(aReg, srcAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg srcAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(aReg, srcAddr, srcAddrReg);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
-            StoreAlign(dstAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), cReg, pMask);
+            AddrReg dstAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            StoreAlign(dstAddr, cReg, dstAddrReg, pMask);
         }
     }
 }

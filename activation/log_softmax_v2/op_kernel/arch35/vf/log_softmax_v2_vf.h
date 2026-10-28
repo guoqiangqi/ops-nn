@@ -92,6 +92,20 @@ __simd_callee__ inline void LoadTensorForDtypeT1(__ubuf__ T* src, AscendC::Reg::
     }
 }
 
+// LoadTensorForDtypeT1 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成）
+template <typename T>
+__simd_callee__ inline void LoadTensorForDtypeT1AddrRegCallee(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
+                                                              AscendC::Reg::MaskReg& preg, AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src, addr);
+    } else { // fp16、bf16
+        RegTensor<T> xFp16;
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, src, addr);
+        Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
+    }
+}
+
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                     AscendC::Reg::MaskReg& preg, uint32_t offset)
@@ -154,8 +168,8 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
                            static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset)));
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
-                       pregLoop);
+            AddrReg dstAddrReg = CreateAddrReg<float>(j, rLoopStride);
+            StoreAlign(binaryAddTmpAddr + offset, x1, dstAddrReg, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -371,8 +385,10 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
         dst = reduceSumTempBase + i * outerLoopDstStride;
         for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
-            LoadAlign(aReg, foldSrcA + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(bReg, foldSrcB + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg foldSrcAAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            AddrReg foldSrcBAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(aReg, foldSrcA, foldSrcAAddrReg);
+            LoadAlign(bReg, foldSrcB, foldSrcBAddrReg);
             Exp(aReg, aReg, pFull);
             Exp(bReg, bReg, pFull);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pFull);
@@ -383,8 +399,10 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
             uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(aReg, tailSrcA + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(bReg, tailSrcB + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg tailSrcAAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            AddrReg tailSrcBAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(aReg, tailSrcA, tailSrcAAddrReg);
+            LoadAlign(bReg, tailSrcB, tailSrcBAddrReg);
             Exp(aReg, aReg, pFull);
             Exp(bReg, bReg, pFull);
             NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
@@ -393,7 +411,8 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
         }
         for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> aReg, bReg;
-            LoadAlign(aReg, unFoldSrc + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg unFoldSrcAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(aReg, unFoldSrc, unFoldSrcAddrReg);
             Exp(aReg, aReg, pFull);
             Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
@@ -417,7 +436,7 @@ __simd_vf__ inline void ArRecomputeCalculateMaxVF(__ubuf__ float* xMaxPtr, __ubu
 
     uint32_t constOne = 1;
     maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    maskOne = AscendC::Reg::UpdateMask<float>(constOne); // 用于读写1个元素
+    maskOne = AscendC::Reg::UpdateMask<float>(constOne);       // 用于读写1个元素
 
     uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
     uint16_t repeatTimesTmp = repeatTimes - 1;
@@ -580,7 +599,8 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
         AscendC::Reg::LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            AscendC::Reg::LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg dstAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            AscendC::Reg::LoadAlign(bReg, dst, dstAddrReg);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
         AscendC::Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
@@ -635,7 +655,8 @@ __simd_vf__ inline void AraSumRLessThan2VF(__ubuf__ float* xTmpLocal, __ubuf__ f
         pregLoop = UpdateMask<float>(sreg0);
         Duplicate(sum, 0.0, pregLoop);
         for (uint16_t i = 0; i < rLoopCount; i++) {
-            LoadAlign(xld, (xTmpLocal + static_cast<uint32_t>(i * rStride + k * VL_FP32)));
+            AddrReg srcAddrReg = CreateAddrReg<float>(i, rStride, k, VL_FP32);
+            LoadAlign(xld, xTmpLocal, srcAddrReg);
             Exp(xld, xld, pregLoop);
             Add(sum, sum, xld, pregLoop);
         }
@@ -752,7 +773,8 @@ __simd_vf__ inline void AraSumRMoreThan8VF(
                                  remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign((yInUb + static_cast<uint32_t>(i * aLength + aLoopOffset)), x1, pregLoop);
+            AddrReg yInUbAddrReg = CreateAddrReg<float>(i, aLength, k, VL_FP32);
+            StoreAlign(yInUb, x1, yInUbAddrReg, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -921,7 +943,8 @@ __simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T1
         LoadAlign<float, LoadDist::DIST_NORM>(maxReg, xMaxLocal + static_cast<uint32_t>(j * VL_FP32));
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-            LoadTensorForDtypeT1(src, srcReg, pregMask, static_cast<uint32_t>(i * outerLoopSrcStride + j * VL_FP32));
+            AddrReg srcAddrReg = CreateAddrReg<T1>(i, outerLoopSrcStride, j, VL_FP32);
+            LoadTensorForDtypeT1AddrRegCallee(src, srcReg, pregMask, srcAddrReg);
             Sub(dstReg, srcReg, maxReg, pregMask);
             Exp(dstReg, dstReg, pregMask);
             LoadAlign(srcReg, dst + xOffset);

@@ -52,22 +52,25 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
     constexpr uint32_t ROW_TWO_OFFSET = 2;
     constexpr uint32_t ROW_THREE_OFFSET = 3;
     uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
+    // offset 为入参不变量，前移至 base 指针；j*ROW_FOUR_OFFSET 复合 stride 先算临时变量
+    __ubuf__ float* baseAddr = (__ubuf__ float*)binaryAddTmpAddr + offset;
+    uint32_t strideRowFour = ROW_FOUR_OFFSET * rLoopStride;
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
         for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-            LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET) * rLoopStride + offset)));
-            LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset)));
+            AddrReg x1Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x1, baseAddr, x1Off);
+            AddrReg x2Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x2, baseAddr + rLoopStride, x2Off);
             Add(x1, x1, x2, pregLoop);
-            LoadAlign(x3, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride + offset)));
-            LoadAlign(x4, ((__ubuf__ float*)binaryAddTmpAddr +
-                           static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset)));
+            AddrReg x3Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x3, baseAddr + ROW_TWO_OFFSET * rLoopStride, x3Off);
+            AddrReg x4Off = CreateAddrReg<float>(j, strideRowFour);
+            LoadAlign(x4, baseAddr + ROW_THREE_OFFSET * rLoopStride, x4Off);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
-                       pregLoop);
+            AddrReg xStoreOff = CreateAddrReg<float>(j, rLoopStride);
+            StoreAlign(baseAddr, x1, xStoreOff, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -272,9 +275,6 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
         }
     }
 }
-}
-}
-}
 
 /* ! \brief 原 InstanceNormARAWelford::CastMeanVar 的向量计算块（SIMD VF 体）。 */
 
@@ -282,6 +282,8 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
 
 namespace InstanceNormOps {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -982,7 +984,8 @@ private:
                                          remCountOffset + ROW_THREE_OFFSET, rem, nextRow, remNextRow, rowCount,
                                          nextRowCount, remCount, nextRemCount, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), x1, pregLoop);
+                AddrReg yOutOff = CreateAddrReg<float>(i, rLoopStride, aIndex, VL_F32);
+                StoreAlign(binaryAddTmpAddr, x1, yOutOff, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -994,9 +997,9 @@ private:
                                  baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
                                  baseCountOffset + ROW_THREE_OFFSET, rem, rowCount, nextRowCount, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign(
-                    (binaryAddTmpAddr + static_cast<uint32_t>((remainderLoopCount + i) * rLoopStride + aLoopOffset)),
-                    x1, pregLoop);
+                // remainderLoopCount * rLoopStride 项为循环外不变量，前移至 base 指针
+                AddrReg yOutQuotOff = CreateAddrReg<float>(i, rLoopStride, aIndex, VL_F32);
+                StoreAlign(binaryAddTmpAddr + remainderLoopCount * rLoopStride, x1, yOutQuotOff, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
@@ -1065,7 +1068,8 @@ private:
                                         rem, nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2,
                                         nextRowM2, remM2, nextRemM2, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), x1, pregLoop);
+                AddrReg yOutOff = CreateAddrReg<float>(i, rLoopStride, aIndex, VL_F32);
+                StoreAlign(binaryAddTmpAddr, x1, yOutOff, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -1079,9 +1083,9 @@ private:
                                 baseCountOffset + ROW_THREE_OFFSET, saveMean, rem, rowCount, nextRowCount, rowM2, remM2,
                                 numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign(
-                    (binaryAddTmpAddr + static_cast<uint32_t>((remainderLoopCount + i) * rLoopStride + aLoopOffset)),
-                    x1, pregLoop);
+                // remainderLoopCount * rLoopStride 项为循环外不变量，前移至 base 指针
+                AddrReg yOutQuotOff = CreateAddrReg<float>(i, rLoopStride, aIndex, VL_F32);
+                StoreAlign(binaryAddTmpAddr + remainderLoopCount * rLoopStride, x1, yOutQuotOff, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,

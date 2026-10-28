@@ -49,6 +49,20 @@ __simd_callee__ inline void LoadTensorForDtypeT(__ubuf__ T* src, RegTensor<float
     }
 }
 
+// LoadTensorForDtypeT 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成）
+template <typename T>
+__simd_callee__ inline void LoadTensorForDtypeTAddrRegCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
+                                                             AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src, addr);
+    } else { // fp16、bf16
+        RegTensor<T> xFp16;
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, src, addr);
+        Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
+    }
+}
+
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                   uint32_t offset)
@@ -72,6 +86,20 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, RegTensor<f
         RegTensor<T> xFp16;
         Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
         StoreAlign<T, StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
+    }
+}
+
+// StoreTensorForDtypeTOut 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成，常量段由调用方前移基指针）
+template <typename T>
+__simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
+                                                                 AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        StoreAlign<T, StoreDist::DIST_NORM>(dst, src, addr, preg);
+    } else {
+        RegTensor<T> xFp16;
+        Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
+        StoreAlign<T, StoreDist::DIST_PACK_B32>(dst, xFp16, addr, preg);
     }
 }
 
@@ -135,7 +163,8 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
         pMask = Reg::UpdateMask<float>(sreg);
         Reg::LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            Reg::LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg dstAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            Reg::LoadAlign(bReg, dst, dstAddrReg);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
         Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
@@ -252,7 +281,8 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
         Exp(regExp, reg1_1, pMask);
         Mul(reg1_1, regExp, reg2, pMask);
         Sub(reg1_1, reg0_1, reg1_1, pMask);
-        StoreTensorForDtypeTOut(dst, reg1_1, pMask, static_cast<uint32_t>(i * rAligned + VL_FP32));
+        AddrReg dstAddrReg = CreateAddrReg<T>(i, rAligned);
+        StoreTensorForDtypeTOutAddrRegCallee(dst + VL_FP32, reg1_1, pMask, dstAddrReg);
     }
 }
 
@@ -403,7 +433,8 @@ __simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T*
         pregMask = UpdateMask<float>(sreg);
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-            LoadTensorForDtypeT(grad, grad0Reg, pregMask, static_cast<uint32_t>(i * outerLoopSrcStride + j * VL_FP32));
+            AddrReg gradAddrReg = CreateAddrReg<T>(i, outerLoopSrcStride, j, VL_FP32);
+            LoadTensorForDtypeTAddrRegCallee(grad, grad0Reg, pregMask, gradAddrReg);
             LoadAlign(grad1Reg, dst + xOffset);
             Add(grad0Reg, grad1Reg, grad0Reg, pregMask);
             StoreAlign(dst + xOffset, grad0Reg, pregMask);

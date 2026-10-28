@@ -115,6 +115,20 @@ __simd_callee__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* sr
     }
 }
 
+// LoadAndCast 的 AddrReg 寻址版（offset 由 CreateAddrReg<T> 生成，dtype 分支与上方 offset 版逐字一致）
+template <typename T>
+__simd_callee__ inline void LoadAndCastAddrReg(RegTensor<float>& dstReg, __ubuf__ T* srcAddr, MaskReg& maskReg,
+                                               AddrReg& srcOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign(dstReg, srcAddr, srcOffset);
+    } else {
+        RegTensor<T> dstRegB16;
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr, srcOffset);
+        Cast<float, T, castTraitB162B32>(dstReg, dstRegB16, maskReg);
+    }
+}
+
 // 二分累加档位常量（自 rms_norm_grad_dgamma_regbase_helper.h 迁入，VF 体内与宿主包装共用）
 constexpr int32_t REDUCEBY8ELENUM = 16;
 constexpr int32_t REDUCEBY4ELENUM = 8;

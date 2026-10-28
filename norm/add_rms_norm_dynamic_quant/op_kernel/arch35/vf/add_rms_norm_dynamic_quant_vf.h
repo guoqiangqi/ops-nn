@@ -128,10 +128,15 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA * NUM_TWO));
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg1, rstdAddr + static_cast<uint32_t>(NUM_ONE + curA * NUM_TWO));
         uint32_t sregElewiseNum = calCount;
+        // curA * NUM_TWO 复合 stride，先算临时 stride 变量再传
+        uint32_t strideXM = NUM_TWO * mStride;
+        uint32_t strideXM32 = NUM_TWO * m32Stride;
         for (uint16_t idx = 0; idx < repeatTimes; idx++) {
             maskReg = UpdateMask<float>(sregElewiseNum);
-            NormCommon::LoadCastRegVFCallee(xRegFp32, xAddr + curA * NUM_TWO * mStride, idx, maskReg);
-            NormCommon::LoadCastRegVFCallee(xRegFp32One, xAddr + (curA * NUM_TWO + NUM_ONE) * mStride, idx, maskReg);
+            AddrReg xOff = CreateAddrReg<T_XPF32>(curA, strideXM, idx, V_LENGTH);
+            AddrReg xOffOne = CreateAddrReg<T_XPF32>(curA, strideXM, idx, V_LENGTH);
+            NormCommon::LoadCastRegVFAddrRegCallee(xRegFp32, xAddr, xOff, maskReg);
+            NormCommon::LoadCastRegVFAddrRegCallee(xRegFp32One, xAddr + mStride, xOffOne, maskReg);
             NormCommon::LoadCastRegVFCallee(gammaRegFp32, gammaAddr, idx, maskReg);
             if constexpr (HAS_BETA) {
                 NormCommon::LoadCastRegVFCallee(betaRegFp32, betaAddr, idx, maskReg);
@@ -148,16 +153,17 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 Mul(xRegFp32One, xRegFp32One, gammaRegFp32, maskReg);
                 if constexpr (Y3_MODE) {
-                    NormCommon::StoreRegForDtypeCallee<float>(y3Addr + curA * NUM_TWO * m32Stride, xRegFp32, maskReg,
-                                                              idx * V_LENGTH);
-                    NormCommon::StoreRegForDtypeCallee<float>(y3Addr + (curA * NUM_TWO + NUM_ONE) * m32Stride,
-                                                              xRegFp32One, maskReg, idx * V_LENGTH);
+                    AddrReg y3Off = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
+                    AddrReg y3OffOne = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
+                    NormCommon::StoreRegForDtypeAddrRegCallee<float>(y3Addr, xRegFp32, maskReg, y3Off);
+                    NormCommon::StoreRegForDtypeAddrRegCallee<float>(y3Addr + m32Stride, xRegFp32One, maskReg,
+                                                                      y3OffOne);
                 }
                 if constexpr (Y4_MODE) {
-                    NormCommon::StoreRegForDtypeCallee<T_X>(y4Addr + curA * NUM_TWO * mStride, xRegFp32, maskReg,
-                                                            idx * V_LENGTH);
-                    NormCommon::StoreRegForDtypeCallee<T_X>(y4Addr + (curA * NUM_TWO + NUM_ONE) * mStride, xRegFp32One,
-                                                            maskReg, idx * V_LENGTH);
+                    AddrReg y4Off = CreateAddrReg<T_X>(curA, strideXM, idx, V_LENGTH);
+                    AddrReg y4OffOne = CreateAddrReg<T_X>(curA, strideXM, idx, V_LENGTH);
+                    NormCommon::StoreRegForDtypeAddrRegCallee<T_X>(y4Addr, xRegFp32, maskReg, y4Off);
+                    NormCommon::StoreRegForDtypeAddrRegCallee<T_X>(y4Addr + mStride, xRegFp32One, maskReg, y4OffOne);
                 }
                 if constexpr (HAS_BETA) {
                     Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
@@ -167,21 +173,19 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                 Mul(yRegFp32One, xRegFp32One, smoothScaleRegFp32, maskReg);
-                StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(curA * NUM_TWO * m32Stride + idx * V_LENGTH),
-                                  yRegFp32, maskReg);
-                StoreAlign<float>(
-                    yTmpAddr + static_cast<uint32_t>((curA * NUM_TWO + NUM_ONE) * m32Stride + idx * V_LENGTH),
-                    yRegFp32One, maskReg);
+                AddrReg yTmpOff = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
+                AddrReg yTmpOffOne = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
+                StoreAlign<float>(yTmpAddr, yRegFp32, yTmpOff, maskReg);
+                StoreAlign<float>(yTmpAddr + m32Stride, yRegFp32One, yTmpOffOne, maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);                    // VF abs is zeroing mode
                 Abs(yRegFp32One, yRegFp32One, maskReg);              // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull);      // Using full mask
                 Max(scaleReg1, scaleReg1, yRegFp32One, maskRegFull); // Using full mask
             } else {
-                StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(curA * NUM_TWO * m32Stride + idx * V_LENGTH),
-                                  xRegFp32, maskReg);
-                StoreAlign<float>(
-                    yTmpAddr + static_cast<uint32_t>((curA * NUM_TWO + NUM_ONE) * m32Stride + idx * V_LENGTH),
-                    xRegFp32One, maskReg);
+                AddrReg yTmpOff = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
+                AddrReg yTmpOffOne = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
+                StoreAlign<float>(yTmpAddr, xRegFp32, yTmpOff, maskReg);
+                StoreAlign<float>(yTmpAddr + m32Stride, xRegFp32One, yTmpOffOne, maskReg);
                 Abs(yRegFp32, xRegFp32, maskReg);                    // VF abs is zeroing mode
                 Abs(yRegFp32One, xRegFp32One, maskReg);              // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull);      // Using full mask
