@@ -272,3 +272,96 @@ TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logit
     std::string expectStr = "";
     DoSigmoidCrossEntropyWithLogitsTilingCase(inputShape, inputDtype, inputFormat, expectKey, expectStr);
 }
+
+// 失败路径用例辅助：允许分别指定 predict/target/loss 的 shape 与 dtype，断言 Tiling 拒绝。
+// 对应 tiling 实现中的校验分支：CalcInputDtype / CalcOutputDtype / CheckShape。
+static void DoSigmoidCrossEntropyWithLogitsTilingRejectCase(const std::initializer_list<int64_t>& predictShape,
+                                                            const std::initializer_list<int64_t>& targetShape,
+                                                            const std::initializer_list<int64_t>& lossShape,
+                                                            ge::DataType predictDtype, ge::DataType targetDtype,
+                                                            ge::DataType lossDtype)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+
+    std::string opType("SigmoidCrossEntropyWithLogits");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    gert::StorageShape predictTensorShape = {predictShape, predictShape};
+    gert::StorageShape targetTensorShape = {targetShape, targetShape};
+    gert::StorageShape lossTensorShape = {lossShape, lossShape};
+
+    SigmoidCrossEntropyWithLogitsUtCompileInfo compileInfo;
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&predictTensorShape, &targetTensorShape})
+                      .OutputShapes({&lossTensorShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
+                      .NodeInputTd(0, predictDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, targetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, lossDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// predict dtype 不在 FLOAT16/FLOAT/BFLOAT16 支持范围内，Tiling 阶段拒绝
+TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logits_testcase_reject_unsupported_dtype)
+{
+    DoSigmoidCrossEntropyWithLogitsTilingRejectCase({4, 2}, {4, 2}, {4, 2}, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32);
+}
+
+// target 与 predict 数据类型不一致，Tiling 阶段拒绝
+TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logits_testcase_reject_target_dtype_mismatch)
+{
+    DoSigmoidCrossEntropyWithLogitsTilingRejectCase({4, 2}, {4, 2}, {4, 2}, ge::DT_FLOAT16, ge::DT_FLOAT,
+                                                    ge::DT_FLOAT16);
+}
+
+// 输出 loss 数据类型与 predict 不一致，Tiling 阶段拒绝
+TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logits_testcase_reject_output_dtype_mismatch)
+{
+    DoSigmoidCrossEntropyWithLogitsTilingRejectCase({4, 2}, {4, 2}, {4, 2}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16);
+}
+
+// target 形状与 predict 不一致，Tiling 阶段拒绝
+TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logits_testcase_reject_target_shape_mismatch)
+{
+    DoSigmoidCrossEntropyWithLogitsTilingRejectCase({4, 2}, {2, 3}, {4, 2}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT);
+}
+
+// 输出 loss 形状与 predict 不一致，Tiling 阶段拒绝
+TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logits_testcase_reject_output_shape_mismatch)
+{
+    DoSigmoidCrossEntropyWithLogitsTilingRejectCase({4, 2}, {4, 2}, {2, 3}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT);
+}
+
+// 空 Tensor（存在为 0 的维度、元素数为 0），Tiling 阶段拒绝
+TEST_F(TestSigmoidCrossEntropyWithLogitsTiling, sigmoid_cross_entropy_with_logits_testcase_reject_empty_tensor)
+{
+    DoSigmoidCrossEntropyWithLogitsTilingRejectCase({4, 0}, {4, 0}, {4, 0}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT);
+}
