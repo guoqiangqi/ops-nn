@@ -177,6 +177,27 @@ TEST_F(AdaptiveAvgPool2dGradInferShapeTest, adaptive_avg_pool2d_grad_infershape_
     ASSERT_EQ(Shape2String(*output), "[128, 16, 512]");
 }
 
+TEST_F(AdaptiveAvgPool2dGradInferShapeTest, adaptive_avg_pool2d_grad_infershape_unknown_rank)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaptiveAvgPool2dGrad")->infer_shape;
+    gert::StorageShape yGradShape = {{-2}, {}};
+    gert::StorageShape xShape = {{2, 2, 8, 8}, {}};
+    gert::StorageShape xGradShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
+                      .InputShapes({&yGradShape, &xShape})
+                      .OutputShapes({&xGradShape})
+                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 8, 8})}})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
 // ==================== OP_LOGE_FOR Error Branch UT Cases ====================
 
 static void ExecuteInferShapeErrorTestCase(const std::vector<int64_t>& yGradShapeVec,
