@@ -156,7 +156,8 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     int64_t maxOutputElements = elementsNum;
     if (elementsNum != 0) {
         if (indicesMaxNum < 0) {
-            maxOutputElements = gert::Shape::kInvalidDimValue;
+            // Preserve the range's unknown dimension marker (normally -1).
+            maxOutputElements = indicesMaxNum;
         } else {
             const int64_t denseRows = denseShape.GetDim(0);
             if (indicesMaxNum > std::numeric_limits<int64_t>::max() - denseRows) {
