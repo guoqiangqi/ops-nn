@@ -20,6 +20,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/foreach_tanh_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_tanh_tiling_key.h"
 
@@ -45,6 +46,59 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool IsSupportedInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16;
+}
+
+static ge::graphStatus ValidateForeachTanh(gert::TilingContext* context, int32_t tensorNum)
+{
+    OP_CHECK_IF(context->GetComputeNodeOutputNum() != static_cast<uint64_t>(tensorNum),
+                OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%d, y=%zu",
+                        tensorNum, context->GetComputeNodeOutputNum()),
+                return ge::GRAPH_FAILED);
+
+    ge::DataType listDtype = ge::DT_UNDEFINED;
+    for (int32_t i = 0; i < tensorNum; i++) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX, i);
+        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        auto inputShape = context->GetDynamicInputShape(INPUT_IDX, i);
+        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
+        ge::DataType inputDtype = inputDesc->GetDataType();
+        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
+                    OP_LOGE(context, "x[%d] has an unsupported dtype: %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+                    return ge::GRAPH_FAILED);
+        if (listDtype == ge::DT_UNDEFINED) {
+            listDtype = inputDtype;
+        } else {
+            OP_CHECK_IF(inputDtype != listDtype,
+                        OP_LOGE(context,
+                                "all tensors in the x tensor list must have the same dtype, but x[%d] is %s while "
+                                "x[0] is %s",
+                                i, ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                ge::TypeUtils::DataTypeToSerialString(listDtype).c_str()),
+                        return ge::GRAPH_FAILED);
+        }
+
+        const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        int64_t elemCount = inputStorageShape.GetShapeSize();
+        OP_CHECK_IF(elemCount < 0, OP_LOGE(context, "invalid element count in the x tensor list at x[%d]", i),
+                    return ge::GRAPH_FAILED);
+    }
+
+    for (int32_t i = 0; i < tensorNum; i++) {
+        auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc->GetDataType() != listDtype,
+                    OP_LOGE(context, "y[%d] dtype must be %s, same as x, but got %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(listDtype).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -64,11 +118,22 @@ static ge::graphStatus ForeachTanhTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfo);
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xInstanceInfo);
-    int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
+    uint64_t instanceNum = xInstanceInfo->GetInstanceNum();
+    OP_CHECK_IF(instanceNum > static_cast<uint64_t>(FOREACH_TANH_MAX_TENSOR_NUM),
+                OP_LOGE(context, "tensorNum %lu must not exceed %d", instanceNum, FOREACH_TANH_MAX_TENSOR_NUM),
+                return ge::GRAPH_FAILED);
+    int32_t tensorNum = static_cast<int32_t>(instanceNum);
 
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
+    OP_CHECK_IF(ValidateForeachTanh(context, tensorNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ValidateForeachTanh failed"), return ge::GRAPH_FAILED);
+
+    // 空列表（tensorNum==0）与 arch22/aclnn 同口径：跳过逐实例读取，走 maxTensorElements==0 分支按 no-op 成功
+    ge::DataType dataType = ge::DT_FLOAT;
+    if (tensorNum > 0) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX, 0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        dataType = inputDesc->GetDataType();
+    }
 
     int64_t maxTensorElements = 0;
     for (int32_t i = 0; i < tensorNum; i++) {
