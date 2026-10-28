@@ -133,6 +133,17 @@ std::string NodeName(const GNode& node)
     return std::string(name.GetString());
 }
 
+// GetOutDataNodesAndPortIndexs returns a fresh GNode instance per call, so the node identity
+// must be compared by name (unique inside the graph), not by pointer.
+bool IsSameNode(const GNodePtr& lhs, const GNodePtr& rhs)
+{
+    if (lhs == nullptr || rhs == nullptr) {
+        return false;
+    }
+    const std::string lhsName = NodeName(*lhs);
+    return !lhsName.empty() && lhsName == NodeName(*rhs);
+}
+
 // Prefer the GE 9.1.0+ 3-param Replace (auto fuseability check + fusion result report, e.g.
 // fusion_result.json for the test frameworks); fall back to the 2-param version on old runtimes.
 Status ReplaceSubgraphWithReport(const SubgraphBoundary& boundary, const Graph& replacement,
@@ -717,18 +728,20 @@ private:
                !GetCustomizeDtypeByOpType(passContext_, GetNodeType(*node), customDtype);
     }
 
-    // The chain must be the exact single-consumer topology the fusion consumes.
+    // The chain must be the exact single-consumer topology the fusion consumes. The input count
+    // accepts the x1/x2-only and x1/x2/bias forms (canndev: MATMUL_INPUT_MAX - 1 <= n <= MATMUL_INPUT_MAX).
     bool IsSingleConsumerChain() const
     {
         const size_t inputNum = matmulNode_->GetInputsSize();
         const GNodePtr nextNode = (reluNode_ != nullptr) ? reluNode_ : quantNode_;
         auto consumers = matmulNode_->GetOutDataNodesAndPortIndexs(0);
-        if (inputNum != kBaseNodeNum + 1 || consumers.size() != 1 || consumers[0].first != nextNode) {
+        if (inputNum < kBaseNodeNum || inputNum > kBaseNodeNum + 1 || consumers.size() != 1 ||
+            !IsSameNode(consumers[0].first, nextNode)) {
             return false;
         }
         if (reluNode_ != nullptr && quantNode_ != nullptr) {
             auto reluConsumers = reluNode_->GetOutDataNodesAndPortIndexs(0);
-            if (reluConsumers.size() != 1 || reluConsumers[0].first != quantNode_) {
+            if (reluConsumers.size() != 1 || !IsSameNode(reluConsumers[0].first, quantNode_)) {
                 return false;
             }
         }
@@ -1162,6 +1175,19 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
+        GNodePtr prepareReluNode = nullptr;
+        GNodePtr prepareQuantNode = nullptr;
+        ResolvePostOpNodes(matmulNode, prepareReluNode, prepareQuantNode);
+
+        // Prepare the FP32 chain for the force_fp16 fusion BEFORE the checks (canndev order:
+        // Prepare -> ScenarioCheck): the dtype check below must see the temporarily lowered
+        // FP16 descs, restored by the RAII destructor on rejection.
+        const GNodePtr matmulNodePtr = GetMatmulNodePtr(matmulNode);
+        Fp16FusionPreparation fp16Preparation(
+            (matmulNodePtr != nullptr) ? matmulNodePtr : std::make_shared<GNode>(matmulNode), prepareReluNode,
+            prepareQuantNode, passContext);
+        fp16Preparation.Prepare();
+
         const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
         if (hasBias && !CheckMatmulBiasShape(matmulNode, false)) {
             OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
@@ -1175,17 +1201,6 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             OPS_LOG_D(kPassName, "Matmul format not supported, no fusion.");
             continue;
         }
-
-        GNodePtr prepareReluNode = nullptr;
-        GNodePtr prepareQuantNode = nullptr;
-        ResolvePostOpNodes(matmulNode, prepareReluNode, prepareQuantNode);
-
-        // Prepare the FP32 chain for the force_fp16 fusion (restored on rejection, see the class above).
-        const GNodePtr matmulNodePtr = GetMatmulNodePtr(matmulNode);
-        Fp16FusionPreparation fp16Preparation(
-            (matmulNodePtr != nullptr) ? matmulNodePtr : std::make_shared<GNode>(matmulNode), prepareReluNode,
-            prepareQuantNode, passContext);
-        fp16Preparation.Prepare();
 
         // The Relu->AscendQuant chain is expected to have been swapped into quant-first (see
         // the note above); when the swap pass is absent, the Relu-only partial fusion applies -

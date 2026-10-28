@@ -9,6 +9,7 @@
  */
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -26,6 +27,32 @@ using namespace ge::es;
 using namespace ge::fusion;
 using namespace fe;
 using namespace ops;
+
+namespace ge {
+namespace ut_detail {
+// The option overrides installed by the current test (see ScopedGeOptions below).
+std::map<std::string, std::string>& GetOptionsMap()
+{
+    static std::map<std::string, std::string> options;
+    return options;
+}
+} // namespace ut_detail
+
+// UT interposition of the option lookup: the real implementation reads the global GEContext
+// options which have no UT injection path (the internal setters use the old C++ ABI). The UT
+// binary links the option consumers (the common option bridges) statically from
+// libnn_op_graph_ut_static_lib.a with --whole-archive, so this definition binds first.
+graphStatus CustomPassContext::GetOptionValue(const AscendString& optionKey, AscendString& optionValue) const
+{
+    const auto& options = ut_detail::GetOptionsMap();
+    const auto it = options.find(std::string(optionKey.GetString()));
+    if (it == options.end()) {
+        return GRAPH_FAILED; // an absent option fails, same as the real lookup
+    }
+    optionValue = AscendString(it->second.c_str());
+    return GRAPH_SUCCESS;
+}
+} // namespace ge
 
 namespace {
 
@@ -869,6 +896,17 @@ Status RunPostCubePass(std::shared_ptr<Graph>& graph)
     return pass.Run(graph, passContext);
 }
 
+// Install the ge option overrides (precision_mode / customize_dtypes ...) for one test: the
+// map is process state shared by every test, cleared on scope exit.
+class ScopedGeOptions {
+public:
+    explicit ScopedGeOptions(const std::map<std::string, std::string>& options)
+    {
+        ge::ut_detail::GetOptionsMap() = options;
+    }
+    ~ScopedGeOptions() { ge::ut_detail::GetOptionsMap().clear(); }
+};
+
 // Prepare the s8s4 mmad platform for the postcube pass: use the real Ascend910B1 platform
 // (the target s8s4 platform). Its config (installed under data/platform_config) natively
 // contains the Intrinsic_mmad s8s4 support and the fixpipe unit/func list, and its soc name
@@ -1164,6 +1202,103 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeChainNotMatchedNotFused)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeLeakyRelu), 1);
+}
+
+// force_fp16 + whole-FP32 chain: the Fp16FusionPreparation lowers the descs to FP16 before the
+// checks (canndev order: Prepare -> ScenarioCheck), the chain fuses into FusedMatMul and the
+// fused node keeps the lowered FP16 target dtypes (UpdateFusedNodeDtype).
+TEST_F(FusedMatMulPostCubePathTest, postcubeForceFp16Fp32ChainFusesFp16)
+{
+    MatmulPostCubeParam param;
+    param.dtype = DT_FLOAT;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    const std::map<std::string, std::string> options = {{"ge.exec.precision_mode", "force_fp16"},
+                                                        {"precision_mode", "force_fp16"}};
+    ScopedGeOptions optionsGuard(options);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
+    // The original chain was FP32: the FP16 dtypes prove the preparation and the target-dtype
+    // writeback both ran.
+    TensorDesc inputDesc;
+    ASSERT_EQ(fusedMatMul->GetInputDesc(0, inputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inputDesc.GetDataType(), DT_FLOAT16);
+    TensorDesc outputDesc;
+    ASSERT_EQ(fusedMatMul->GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outputDesc.GetDataType(), DT_FLOAT16);
+}
+
+// A customize_dtypes entry on the FusedMatMul op type forbids the precision reduction: the FP32
+// chain is not lowered, the s8s4 dtype check rejects it, no fusion, descs untouched.
+TEST_F(FusedMatMulPostCubePathTest, postcubeForceFp16CustomizeDtypeNotFused)
+{
+    MatmulPostCubeParam param;
+    param.dtype = DT_FLOAT;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    const std::map<std::string, std::string> options = {{"ge.exec.precision_mode", "force_fp16"},
+                                                        {"precision_mode", "force_fp16"},
+                                                        {"ge.exec.customize_dtypes", "FusedMatMul:0:fp16"},
+                                                        {"customize_dtypes", "FusedMatMul:0:fp16"}};
+    ScopedGeOptions optionsGuard(options);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+
+    GNodePtr matmul = FindNodeByType(graph, kOpTypeMatMulV3);
+    ASSERT_NE(matmul, nullptr);
+    TensorDesc inputDesc;
+    ASSERT_EQ(matmul->GetInputDesc(0, inputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inputDesc.GetDataType(), DT_FLOAT);
+}
+
+// force_fp16 + whole-FP32 chain rejected by the postcube ability gate (dynamic shape flag): the
+// temporarily lowered descs must be restored by the Fp16FusionPreparation destructor (RAII),
+// the matmul keeps the original FP32 descs.
+TEST_F(FusedMatMulPostCubePathTest, postcubeForceFp16RejectedChainRestoresDescs)
+{
+    MatmulPostCubeParam param;
+    param.dtype = DT_FLOAT;
+    param.x1Dims = {-1, 128};
+    param.yDims = {-1, 256};
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    GNodePtr matmulNode = FindNodeByType(graph, kOpTypeMatMulV3);
+    ASSERT_NE(matmulNode, nullptr);
+    // The int64 SetAttr overload takes a non-const lvalue reference.
+    int64_t abilityFlag = 0x08; // the NodeCantAccess bit
+    matmulNode->SetAttr("support_fixpipe_ability", abilityFlag);
+
+    const std::map<std::string, std::string> options = {{"ge.exec.precision_mode", "force_fp16"},
+                                                        {"precision_mode", "force_fp16"}};
+    ScopedGeOptions optionsGuard(options);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 1);
+
+    // Restored by the RAII destructor, not left as the temporarily lowered FP16.
+    TensorDesc inputDesc;
+    ASSERT_EQ(matmulNode->GetInputDesc(0, inputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inputDesc.GetDataType(), DT_FLOAT);
+    TensorDesc outputDesc;
+    ASSERT_EQ(matmulNode->GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outputDesc.GetDataType(), DT_FLOAT);
 }
 
 // DAV_3510 platform: the single pass dispatches to the direct fusion path, the matmul + relu is
