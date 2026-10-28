@@ -957,3 +957,35 @@ TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_other_error)
     // workspaces nullptr return failed
     EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(ScatterElementsV2Tiling, reject_indices_larger_than_var_outside_axis)
+{
+    // The third row would otherwise use input offset 2 * 4 == 8 for an 8-element var.
+    gert::StorageShape inputShape = {{2, 4}, {2, 4}};
+    gert::StorageShape indicesShape = {{3, 2}, {3, 2}};
+    gert::StorageShape updatesShape = {{3, 2}, {3, 2}};
+    auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, reject_updates_shape_larger_than_indices)
+{
+    gert::StorageShape inputShape = {{2, 4}, {2, 4}};
+    gert::StorageShape indicesShape = {{2, 2}, {2, 2}};
+    gert::StorageShape updatesShape = {{2, 3}, {2, 3}};
+    auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterElementsV2Tiling, allow_indices_longer_than_var_on_axis)
+{
+    // Shape validation is per non-axis dimension; valid axis indices may exceed var's axis length.
+    gert::StorageShape inputShape = {{2, 4}, {2, 4}};
+    gert::StorageShape indicesShape = {{2, 5}, {2, 5}};
+    gert::StorageShape updatesShape = {{2, 5}, {2, 5}};
+    auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+}
