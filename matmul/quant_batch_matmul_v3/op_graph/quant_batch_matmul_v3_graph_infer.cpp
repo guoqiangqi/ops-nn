@@ -17,6 +17,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
+#include "graph/utils/type_utils.h"
 #include "op_common/log/log.h"
 #include "error_util.h"
 
@@ -54,10 +55,12 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* c
     }
     const ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
     if (context->SetOutputDataType(kOutputIdx, outDtype) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(kOpName, "[InferDataType] set output dtype failed.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output dtype", "setter returned failure",
+                                              "output dtype must be writable");
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulV3 set y dtype %d", static_cast<int32_t>(outDtype));
+    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulV3 set y dtype %s",
+            ge::TypeUtils::DataTypeToSerialString(outDtype).c_str());
     return ge::GRAPH_SUCCESS;
 }
 

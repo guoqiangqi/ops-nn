@@ -15,6 +15,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
+#include "graph/utils/type_utils.h"
 #include "op_common/log/log.h"
 
 namespace ops {
@@ -32,7 +33,8 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulInplaceAdd(gert::InferDataTypeCo
         OP_LOGE(kOpName, "[InferDataType] set output dtype failed.");
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulInplaceAdd set y dtype %d", static_cast<int32_t>(ge::DT_FLOAT));
+    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulInplaceAdd set y dtype %s",
+            ge::TypeUtils::DataTypeToSerialString(ge::DT_FLOAT).c_str());
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
