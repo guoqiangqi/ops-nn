@@ -215,6 +215,39 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
                                                                      colsPerLoop, colsPerLoopAlign);
 }
 
+template <typename X1_TYPE>
+struct MeanVarLocalAddr {
+    __ubuf__ X1_TYPE* x1Addr;
+    __ubuf__ X1_TYPE* x2Addr;
+    __ubuf__ X1_TYPE* biasAddr;
+    __ubuf__ X1_TYPE* xOutAddr;
+    __ubuf__ float* x32Addr;
+    __ubuf__ float* meanAddr;
+    __ubuf__ float* varAddr;
+};
+
+template <typename X1_TYPE, int32_t TILING_KEY>
+__aicore__ inline MeanVarLocalAddr<X1_TYPE> GetMeanVarLocalAddr(LocalTensor<X1_TYPE>& x1Local,
+                                                                LocalTensor<X1_TYPE>& x2Local,
+                                                                LocalTensor<X1_TYPE>& biasLocal,
+                                                                LocalTensor<X1_TYPE>& xOutLocal,
+                                                                LocalTensor<float>& x32Local,
+                                                                LocalTensor<float>& meanLocal,
+                                                                LocalTensor<float>& varLocal)
+{
+    MeanVarLocalAddr<X1_TYPE> localAddr;
+    localAddr.x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
+    localAddr.x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
+    if constexpr ((IS_BIAS_ELEWISE || IS_BIAS_BROADCAST)) {
+        localAddr.biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
+    }
+    localAddr.xOutAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
+    localAddr.x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+    localAddr.meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+    localAddr.varAddr = (__ubuf__ float*)varLocal[0].GetPhyAddr();
+    return localAddr;
+}
+
 template <typename X1_TYPE, int32_t TILING_KEY, int32_t LAST_LOOP_NUMS>
 __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ float* binaryAddAddr,
                                   uint16_t rowsCount, uint32_t colsPerLoop, uint32_t colsPerLoopAlign, uint32_t vlFp32,
@@ -669,6 +702,8 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
     __ubuf__ float* binaryAddAddr = (__ubuf__ float*)binaryAddLocal.GetPhyAddr();
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    MeanVarLocalAddr<X1_TYPE> localAddr = GetMeanVarLocalAddr<X1_TYPE, TILING_KEY>(
+        x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal, varLocal);
     if (colsPerLoopAlign <= vlFp32 * vlFp32 * TWO) {
         VFCalcMean<X1_TYPE, TILING_KEY, ONE>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign, vlFp32,
                                              binaryAddOffset);
@@ -701,6 +736,7 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
         colsPerLoopAlign, vlFp32, binaryAddRemainder, binaryAddRemainderLoop, binaryAddQuotientLoop, binaryAddLoopMean,
         binaryAddLoopVar, binaryAddLastNum, binaryAddOffset, binaryAddKLoop);
 }
+#endif
 
 template <bool INIT, typename X1_TYPE, int32_t TILING_KEY>
 __aicore__ inline void VFWelfordParallelUpdateCommon(LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local,

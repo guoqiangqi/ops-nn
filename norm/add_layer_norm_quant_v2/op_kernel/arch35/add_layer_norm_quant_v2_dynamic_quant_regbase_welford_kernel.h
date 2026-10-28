@@ -20,6 +20,8 @@
 #include "kernel_operator.h"
 #include "add_layer_norm_quant_v2_regbase_helper.h"
 
+namespace AddLayerNormQuantRegbase {
+
 template <typename X1_TYPE, typename SCALE_TYPE, int32_t TILING_KEY, int32_t OPT_CODE>
 __simd_vf__ inline void DynamicQuantWelfordCalcNormMaxVF(
     __ubuf__ X1_TYPE* x1Addr, __ubuf__ X1_TYPE* x2Addr, __ubuf__ X1_TYPE* biasAddr, __ubuf__ X1_TYPE* gammaAddr,
@@ -114,6 +116,8 @@ __simd_vf__ inline void DynamicQuantWelfordComputeScaleVF(__ubuf__ float* localM
     RegTensor<float> outScale2;
 
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+    // int8 量化常数（master 原版 host 体内 constexpr，VF 提取时补入）
+    constexpr float quantConst = static_cast<float>(1.0 / 127.0);
 
     // Locad mean/rstd/localMax12
     LoadAlign<float, LoadDist::DIST_BRC_B32>(localMax1, ((__ubuf__ float*)localMax1Addr));
@@ -176,7 +180,6 @@ __simd_vf__ inline void DynamicQuantWelfordCalcYQuantVF(__ubuf__ float* smoothed
                                    (__ubuf__ int8_t*)y2Addr + static_cast<uint32_t>(i * vlFp32), y2, pregLoop)));
     }
 }
-namespace AddLayerNormQuantRegbase {
 #define COLS_ (tilingData_->cols)
 #define COLS_TAIL_ (tilingData_->colsTail)
 #define COLS_PER_LOOP_ (tilingData_->colsPerLoop)

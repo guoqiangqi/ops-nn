@@ -20,6 +20,8 @@
 #include "kernel_operator.h"
 #include "add_layer_norm_quant_v2_regbase_helper.h"
 
+namespace AddLayerNormQuantRegbase {
+
 template <typename X1_TYPE, typename SMOOTH_TYPE, int32_t TILING_KEY, int32_t OPT_CODE>
 __simd_vf__ inline void DynamicQuantFullLoadCalcNormMaxVF(
     __ubuf__ float* x32Addr, __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr, __ubuf__ X1_TYPE* betaAddr,
@@ -48,6 +50,8 @@ __simd_vf__ inline void DynamicQuantFullLoadCalcNormMaxVF(
     MaskReg pregLoop;
     MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+    // int8 量化常数（master 原版 host 体内 constexpr，VF 提取时补入）
+    constexpr float quantConst = static_cast<float>(1.0 / 127.0);
 
     for (uint16_t k = 0; k < (uint16_t)rowsCount; k++) {
         uint32_t sreg0 = colsCount;
@@ -137,10 +141,10 @@ __simd_vf__ inline void DynamicQuantFullLoadCalcYQuantVF(__ubuf__ float* x32Addr
                 // Dual Quant need to re-compute smooth
                 LoadQuantParamsCallee(smooth1Addr, smooth1, pregLoop, static_cast<uint32_t>(i * vlFp32));
                 LoadQuantParamsCallee(smooth2Addr, smooth2, pregLoop, static_cast<uint32_t>(i * vlFp32));
-                ComputeDynamicQuantWithSmooth(q1, x, smooth1, outScale1, pregLoop);
-                ComputeDynamicQuantWithSmooth(q2, x, smooth2, outScale2, pregLoop);
+                ComputeDynamicQuantWithSmoothCallee(q1, x, smooth1, outScale1, pregLoop);
+                ComputeDynamicQuantWithSmoothCallee(q2, x, smooth2, outScale2, pregLoop);
             } else {
-                ComputeDynamicQuantWithOutSmooth(q1, x, outScale1, pregLoop);
+                ComputeDynamicQuantWithOutSmoothCallee(q1, x, outScale1, pregLoop);
             }
             StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
                 (__ubuf__ int8_t*)y1Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), q1, pregLoop);
@@ -151,7 +155,6 @@ __simd_vf__ inline void DynamicQuantFullLoadCalcYQuantVF(__ubuf__ float* x32Addr
         }
     }
 }
-namespace AddLayerNormQuantRegbase {
 template <typename X1_TYPE, typename SMOOTH_TYPE, int32_t TILING_KEY, int32_t OPT_CODE, int32_t BUFFER_NUM = 1>
 class KernelAddLayerNormV2DynamicQuantRegbaseFullLoad {
 #define COLS_PER_LOOP_ (tilingData_->colsPerLoop)

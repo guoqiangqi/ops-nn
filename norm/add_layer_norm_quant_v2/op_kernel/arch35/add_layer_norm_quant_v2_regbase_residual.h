@@ -92,7 +92,6 @@ __simd_callee__ inline void LoadInputsToRegX1X2First(__ubuf__ X1_TYPE* x1Addr, _
 // local copy of AddLayerNorm::VFWelfordParallelUpdateCommon with the x order fixed;
 // the register instruction sequence is a verbatim copy of the shared original except
 // for the loader call and the address extraction done by the caller-side wrapper.
-template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
 // （VF 化整改：原 __VEC_SCOPE__ 块体逐字提取为 __simd_vf__ 函数，宿主保留同名薄包装
 //   经 asc_vf_call 启动；StoreRegToOutput 调用替换为 __simd_callee__ 变体）
 template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
@@ -146,6 +145,50 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
 {
     asc_vf_call<VFWelfordParallelUpdateX1X2FirstVF<INIT, X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>>(
         x1Local, x2Local, biasLocal, xOutLocal, tmpMeanLocal, tmpVarLocal, calLen, loopCount, scale);
+}
+
+// LoadGammaBeta 的 __simd_callee__ 本地副本（原版在 v1 的 add_layer_norm_quant vf 头，为避免
+// helper<->vf 循环 include 与 v1 helper 全套宏/常量的重定义冲突，此处独立成文；指令序列一致）
+template <typename T>
+__simd_callee__ inline void LoadGammaBetaCallee(__ubuf__ T* gammaAddr, __ubuf__ T* betaAddr, RegTensor<float>& gamma,
+                                                RegTensor<float>& beta, MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> gammaFp16;
+        RegTensor<half> betaFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(gammaFp16, (__ubuf__ half*)gammaAddr + offset);
+        Cast<float, half, castTraitB162B32>(gamma, gammaFp16, preg);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(betaFp16, (__ubuf__ half*)betaAddr + offset);
+        Cast<float, half, castTraitB162B32>(beta, betaFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> gammaBf16;
+        RegTensor<bfloat16_t> betaBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(gammaBf16, (__ubuf__ bfloat16_t*)gammaAddr + offset);
+        Cast<float, bfloat16_t, castTraitB162B32>(gamma, gammaBf16, preg);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(betaBf16, (__ubuf__ bfloat16_t*)betaAddr + offset);
+        Cast<float, bfloat16_t, castTraitB162B32>(beta, betaBf16, preg);
+    } else {
+        LoadAlign(gamma, (__ubuf__ float*)gammaAddr + offset);
+        LoadAlign(beta, (__ubuf__ float*)betaAddr + offset);
+    }
+}
+
+// StoreRegToOutput 的 __simd_callee__ 本地副本（同上）
+template <typename T>
+__simd_callee__ inline void StoreRegToOutputCallee(__ubuf__ T* dstAddr, RegTensor<float>& src, MaskReg& preg,
+                                                   uint32_t offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> dst;
+        Cast<half, float, castTraitB322B16>(dst, src, preg);
+        StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)dstAddr + offset, dst, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> dst;
+        Cast<bfloat16_t, float, castTraitB322B16>(dst, src, preg);
+        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)dstAddr + offset, dst, preg);
+    } else {
+        StoreAlign((__ubuf__ float*)dstAddr + offset, src, preg);
+    }
 }
 
 } // namespace AddLayerNormQuantRegbase
