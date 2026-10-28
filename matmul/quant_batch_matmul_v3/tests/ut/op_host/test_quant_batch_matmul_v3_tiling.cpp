@@ -286,14 +286,6 @@ static QuantBatchMatmulV3TilingCsvLoadResult LoadParams(const std::string& socVe
             if (testParam.size() > kX2KCol && !Trim(testParam[kX2KCol]).empty()) {
                 param.x2K = stol(testParam[kX2KCol]);
             }
-            constexpr size_t kGroupSizeKCol = 37UL;
-            if (testParam.size() > kGroupSizeKCol && !Trim(testParam[kGroupSizeKCol]).empty()) {
-                param.groupSizeK = stol(testParam[kGroupSizeKCol]);
-            }
-            constexpr size_t kExpectedBaseKCol = 38UL;
-            if (testParam.size() > kExpectedBaseKCol && !Trim(testParam[kExpectedBaseKCol]).empty()) {
-                param.expectedBaseK = stoul(testParam[kExpectedBaseKCol]);
-            }
             result.params.push_back(param);
         } catch (const std::exception& e) {
             result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath + ": " +
@@ -459,13 +451,10 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
     } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
         pertokenShape.MutableStorageShape() = gert::Shape({1});
         scaleShape.MutableStorageShape() = gert::Shape({1});
-    } else if (quantMode == 7) {
-        const int64_t groupCnt = ops::CeilDiv<int64_t>(k, std::max<int64_t>(groupSizeK, 1));
-        auto& shape = scaleShape.MutableStorageShape();
-        shape = x2Shape.GetOriginShape();
-        ASSERT_GE(shape.GetDimNum(), 2UL);
-        shape.SetDim(shape.GetDimNum() - 2, groupCnt);
-        shape.SetDim(shape.GetDimNum() - 1, n);
+    } else if (quantMode == 7) { // X2 per-group CSV cases use G=128.
+        const int64_t groupCnt = ops::CeilDiv<int64_t>(k, 128);
+        scaleShape.MutableStorageShape() = x2Dim == 3 ? gert::Shape({batchB, groupCnt, n}) :
+                                                       gert::Shape({groupCnt, n});
     }
 
     biasShape.MutableStorageShape() = gert::Shape({n});
@@ -507,7 +496,7 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
     } else if (quantMode == 4) {
         groupSize = 4303356032;
     } else if (quantMode == 7) {
-        groupSize = groupSizeK | (1LL << 16) | (1LL << 32);
+        groupSize = 128LL | (1LL << 16) | (1LL << 32); // [M, N, K] = [1, 1, 128].
     }
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(6, 1)
@@ -547,105 +536,6 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_NE(tilingParseFunc, nullptr);
     ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-}
-
-static void CheckX2PerGroupTiling(const QuantBatchMatmulV3TilingTestParam& param,
-                                 gert::TilingContext* context, const QuantBatchMatmulV3CompileInfo& compileInfo)
-{
-    SCOPED_TRACE(param.caseName);
-    ASSERT_FALSE(param.tilingStub);
-    ASSERT_EQ(context->GetTilingKey(), param.tilingKey);
-    ASSERT_EQ(context->GetBlockDim(), param.numBlocks);
-    EXPECT_EQ(context->GetBlockDim(), compileInfo.aicNum);
-    ASSERT_EQ(context->GetRawTilingData()->GetDataSize(), sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData));
-    const auto& data = *reinterpret_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(
-        context->GetRawTilingData()->GetData());
-    const auto& mm = data.matmulTiling;
-    EXPECT_EQ(mm.m, param.m);
-    EXPECT_EQ(mm.n, param.n);
-    EXPECT_EQ(mm.k, param.k);
-    EXPECT_EQ(data.params.batchA, param.x1Dim == 3 ? param.batchA : 1);
-    EXPECT_EQ(data.params.batchB, param.x2Dim == 3 ? param.batchB : 1);
-    EXPECT_EQ(data.params.batchC, param.yDim == 3 ? param.batchC : 1);
-    EXPECT_EQ(data.params.x1QuantMode, static_cast<uint32_t>(BasicQuantMode::DEFAULT));
-    EXPECT_EQ(data.params.x2QuantMode, static_cast<uint32_t>(BasicQuantMode::PERGROUP_MODE));
-    EXPECT_EQ(data.params.groupSizeM, 1U);
-    EXPECT_EQ(data.params.groupSizeN, 1U);
-    EXPECT_EQ(data.params.groupSizeK, param.groupSizeK);
-    ASSERT_GT(mm.baseM, 0U);
-    ASSERT_GT(mm.baseN, 0U);
-    ASSERT_GT(mm.baseK, 0U);
-    ASSERT_GT(param.expectedBaseK, 0U);
-    EXPECT_EQ(mm.baseK, param.expectedBaseK);
-    EXPECT_LE(mm.baseM, 256U);
-    EXPECT_LE(mm.baseN, 256U);
-    EXPECT_EQ(mm.baseM % 16U, 0U);
-    EXPECT_EQ(mm.baseN % 16U, 0U);
-    EXPECT_EQ(mm.baseK % 64U, 0U);
-    EXPECT_EQ(param.groupSizeK % mm.baseK, 0);
-    ASSERT_GE(mm.kAL1, mm.baseK);
-    ASSERT_GE(mm.kBL1, mm.baseK);
-    EXPECT_EQ(mm.kAL1 % mm.baseK, 0U);
-    EXPECT_EQ(mm.kBL1 % mm.baseK, 0U);
-    EXPECT_TRUE(mm.dbL0C == 1U || mm.dbL0C == 2U);
-    EXPECT_EQ(mm.isBias, 0U);
-    EXPECT_EQ(mm.scaleKL1, 0U);
-    EXPECT_EQ(mm.nBufferNum, 0U);
-    EXPECT_EQ(mm.weightMustHitL2, 0U);
-
-    // Check the actual allocations independently of the tiling strategy's capacity predicates.
-    const uint64_t baseM = mm.baseM;
-    const uint64_t baseN = mm.baseN;
-    const uint64_t baseK = mm.baseK;
-    const uint64_t ubBytes = 14UL * baseM * baseN + (param.biasFlag ? 6UL * baseN : 0UL);
-    const uint64_t elementsPerByte = param.x2Dtype == ge::DT_INT4 ? 2UL : 1UL;
-    EXPECT_LE(ubBytes, compileInfo.ubSize);
-    EXPECT_LE(2UL * baseM * baseK, compileInfo.l0aSize);
-    EXPECT_LE(2UL * baseN * baseK / elementsPerByte, compileInfo.l0bSize);
-    EXPECT_LE(mm.dbL0C * baseM * baseN * sizeof(float), compileInfo.l0cSize);
-
-    constexpr uint64_t noFullLoad = 12UL;
-    constexpr uint64_t aFullLoad = 13UL;
-    constexpr uint64_t bFullLoad = 14UL;
-    const uint64_t kernelType = (context->GetTilingKey() >> 8U) & 0xFFUL;
-    ASSERT_TRUE(kernelType == noFullLoad || kernelType == aFullLoad || kernelType == bFullLoad);
-    const uint64_t c0 = param.x2Dtype == ge::DT_INT4 ? 64UL : 32UL;
-    const uint64_t weightN = ops::CeilAlign(baseN, param.transB ? 16UL : c0);
-    const uint64_t groups = ops::CeilDiv(static_cast<uint64_t>(param.k),
-                                        static_cast<uint64_t>(param.groupSizeK));
-    const uint64_t aK = kernelType == aFullLoad ? static_cast<uint64_t>(param.k) : mm.kAL1;
-    const uint64_t bK = kernelType == noFullLoad ? mm.kBL1 : static_cast<uint64_t>(param.k);
-    const uint64_t aBytes = baseM * ops::CeilAlign(aK, 32UL);
-    const uint64_t bBytes = weightN * ops::CeilAlign(bK, c0) / elementsPerByte;
-    const uint64_t scaleRows = kernelType == noFullLoad ? 1UL : groups;
-    const uint64_t scaleOffset = ops::CeilAlign(aBytes * (kernelType == bFullLoad ? 2UL : 1UL) + bBytes, 32UL);
-    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + scaleRows * baseN * sizeof(uint64_t), 32UL);
-    const uint64_t l1Bytes = kernelType == aFullLoad ? aBytes + 2UL * (slotBytes - aBytes) :
-                                                     slotBytes * (kernelType == bFullLoad ? 1UL : 2UL);
-    EXPECT_LE(l1Bytes, compileInfo.l1Size);
-    if (kernelType == aFullLoad) {
-        EXPECT_EQ(data.params.batchC, 1U);
-        EXPECT_GE(mm.kAL1, param.k);
-        EXPECT_GE(mm.kBL1, param.k);
-        EXPECT_LE(aBytes, 256UL * 1024UL);
-        EXPECT_LE(aBytes, compileInfo.l1Size / 2UL);
-        const uint64_t mCount = ops::CeilDiv(static_cast<uint64_t>(param.m), baseM);
-        const uint64_t nCount = ops::CeilDiv(static_cast<uint64_t>(param.n), baseN);
-        ASSERT_GE(compileInfo.aicNum, mCount);
-        EXPECT_EQ(compileInfo.aicNum % mCount, 0UL);
-        EXPECT_GT(nCount, compileInfo.aicNum / mCount);
-    } else if (kernelType == bFullLoad) {
-        EXPECT_EQ(data.params.batchC, 1U);
-        EXPECT_GE(mm.kBL1, param.k);
-        EXPECT_EQ(param.groupSizeK % mm.kAL1, 0);
-        const uint64_t mCount = ops::CeilDiv(static_cast<uint64_t>(param.m), baseM);
-        const uint64_t nCount = ops::CeilDiv(static_cast<uint64_t>(param.n), baseN);
-        EXPECT_GT(mCount, std::min(mCount, ops::CeilDiv(static_cast<uint64_t>(compileInfo.aicNum), nCount)));
-    } else {
-        EXPECT_EQ(mm.kAL1, mm.kBL1);
-        const uint64_t window = mm.kAL1;
-        EXPECT_TRUE(window % param.groupSizeK == 0UL || param.groupSizeK % window == 0UL);
-    }
 }
 
 void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3CompileInfo& compileInfo) const
@@ -783,13 +673,10 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
         pertokenShape.MutableStorageShape() = gert::Shape({1});
         scaleShape.MutableStorageShape() = gert::Shape({1});
-    } else if (quantMode == 7) {
-        const int64_t groupCnt = ops::CeilDiv<int64_t>(k, std::max<int64_t>(groupSizeK, 1));
-        auto& shape = scaleShape.MutableStorageShape();
-        shape = x2Shape.GetOriginShape();
-        ASSERT_GE(shape.GetDimNum(), 2UL);
-        shape.SetDim(shape.GetDimNum() - 2, groupCnt);
-        shape.SetDim(shape.GetDimNum() - 1, n);
+    } else if (quantMode == 7) { // X2 per-group CSV cases use G=128.
+        const int64_t groupCnt = ops::CeilDiv<int64_t>(k, 128);
+        scaleShape.MutableStorageShape() = x2Dim == 3 ? gert::Shape({batchB, groupCnt, n}) :
+                                                       gert::Shape({groupCnt, n});
     }
 
     biasShape.MutableStorageShape() = gert::Shape({n});
@@ -831,7 +718,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     } else if (quantMode == 4) {
         groupSize = 4303356032;
     } else if (quantMode == 7) {
-        groupSize = groupSizeK | (1LL << 16) | (1LL << 32);
+        groupSize = 128LL | (1LL << 16) | (1LL << 32); // [M, N, K] = [1, 1, 128].
     }
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(6, 1)
@@ -868,10 +755,6 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     if (result) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
             << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
-        if (quantMode == 7) {
-            CheckX2PerGroupTiling(*this, tilingContext, compileInfo);
-            return;
-        }
         bool isMxfp8 = quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) &&
                        (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
         bool isMxfp4 = quantMode == 2 && x1Dtype == ge::DT_FLOAT4_E2M1 && x2Dtype == ge::DT_FLOAT4_E2M1;

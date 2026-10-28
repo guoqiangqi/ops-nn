@@ -151,7 +151,7 @@ __aicore__ inline void QbmmIterBatchKernel<LOCAL_TEMPLATE_FUNC_PARAMS_V2>::CalcM
 LOCAL_TEMPLATE_CLASS_PARAMS_V2
 __aicore__ inline void QbmmIterBatchKernel<LOCAL_TEMPLATE_FUNC_PARAMS_V2>::SetL2CacheHint()
 {
-#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if (block_.tilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::ALL_L2_CACHE_DISABLE ||
         block_.tilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::A_L2_CACHE_DISABLE) {
         aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
