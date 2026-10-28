@@ -126,6 +126,46 @@ def _seed_from_name(name):
     return int(hashlib.md5(str(name).encode()).hexdigest(), 16) % (2**32)
 
 
+def _label_pool(num_classes, blank, dtype):
+    """按【目标 dtype 实际可表示】的类别构造合法标签池。
+
+    aclnnCtcLossBackward 的 targets 支持 INT64/INT32/BOOL/FLOAT/FLOAT16
+    （见 ``aclnn_ctc_loss_backward.h``），算子内部把非 INT32/INT64 的 targets
+    Cast 成 INT64 后参与计算。因此"合法标签"必须以**经目标 dtype 往返后的值**
+    为准，而不是采样时的 int64 原值：
+
+      - BOOL：任何非零标签落地都变 True，转 INT64 即类别 1。故 ``blank=0``
+        时唯一合法标签是 1；``blank=1`` 时唯一合法标签是 0（需 C 允许）。
+      - FLOAT/FLOAT16：小整数可精确表示，但超出尾数范围的类别会被舍入到
+        别的类别，同样要剔除。
+
+    做法：对候选类别做一次 ``int64 -> dtype -> int64`` 往返，只保留**往返后
+    仍等于自身**的类别，从而保证落地标签仍在 ``[0, C)`` 且不等于 blank。
+
+    Returns:
+        list[int]: 合法类别列表（已排除 blank 与会被 dtype 改写的类别）。
+
+    Raises:
+        ValueError: 该 (C, blank, dtype) 组合下不存在任何合法非 blank 标签。
+    """
+    blank_i = int(blank)
+    classes = int(num_classes)
+    candidates = [c for c in range(classes) if c != blank_i]
+    if candidates:
+        probe = torch.tensor(candidates, dtype=torch.int64)
+        landed = probe.to(dtype).to(torch.int64).tolist()
+        pool = [c for c, got in zip(candidates, landed) if got == c]
+    else:
+        pool = []
+    if not pool:
+        raise ValueError(
+            f"targets dtype={dtype} 在 C={classes}、blank={blank_i} 下不存在合法"
+            f"非 blank 标签（候选 {candidates} 经该 dtype 往返后均被改写或为空）；"
+            f"请调整用例的类别数或 blank，不做静默回退"
+        )
+    return pool
+
+
 # --------------------------------------------------------------------------- #
 # 唯一计算核心：复用 aten._ctc_loss_backward，不重写 CTC 公式
 # --------------------------------------------------------------------------- #
@@ -321,10 +361,16 @@ def _fill_targets(targets, num_classes, blank, generator, mode="random"):
         ``s`` 与 ``s+2`` 同类的转移受限分支。
       - ``all_same``：全部同一标签，重复路径的极端情形。
 
+    采样池按 ``targets.dtype`` 实际可表示的类别取（见 ``_label_pool``），
+    因此 BOOL / FLOAT16 等窄 dtype 下落地标签仍落在 ``[0, C)`` 且不等于 blank。
+
     Returns:
-        torch.Tensor: 落地后的 targets（int64，形状同入参），供前向复用。
+        torch.Tensor: **从 targets 读回**的落地标签（int64，形状同入参）。
+        必须用它而不是采样时的 int64 原值去算前向中间量——窄 dtype 下两者不等
+        （BOOL 会把所有非零标签坍缩为 True），否则 nll / log_alpha 与设备实际
+        消费的标签不自洽。
     """
-    pool = [c for c in range(num_classes) if c != int(blank)] or [0]
+    pool = _label_pool(num_classes, blank, targets.dtype)
     pool_t = torch.tensor(pool, dtype=torch.int64)
     count = targets.numel()
     if mode == "all_same":
@@ -337,9 +383,29 @@ def _fill_targets(targets, num_classes, blank, generator, mode="random"):
         picks = base.repeat_interleave(2)[:count]
     else:
         picks = pool_t[torch.randint(len(pool), (count,), generator=generator)]
-    targets_c = picks.reshape(targets.shape)
-    targets.copy_(targets_c.to(targets.dtype))
-    return targets_c
+    targets.copy_(picks.reshape(targets.shape).to(targets.dtype))
+    # 读回落地值作为唯一事实来源：窄 dtype 往返后若与采样值不符即为用例构造错误
+    landed = targets.detach().to(torch.int64)
+    _assert_landed_labels(landed, num_classes, blank)
+    return landed
+
+
+def _assert_landed_labels(landed, num_classes, blank):
+    """校验**实际落地**的标签仍在 ``[0, C)`` 且不等于 blank。
+
+    放在输入生成侧而非比较侧：落地标签一旦越界或撞上 blank，nll / log_alpha
+    与设备消费的标签就不再自洽，此时"用例通过"没有意义。宁可显式失败。
+    """
+    blank_i = int(blank)
+    flat = landed.reshape(-1).tolist()
+    bad_range = [v for v in flat if v < 0 or v >= int(num_classes)]
+    hit_blank = [v for v in flat if v == blank_i]
+    if bad_range or hit_blank:
+        raise ValueError(
+            f"落地标签非法：越界项 {sorted(set(bad_range))}、"
+            f"撞 blank({blank_i}) 项 {sorted(set(hit_blank))}；"
+            f"C={int(num_classes)}，实际标签={flat}"
+        )
 
 
 def _align_log_alpha(log_alpha_c, target_shape, compute):
@@ -460,20 +526,19 @@ class AclnnCtcLossBackwardTestSpec:
         log_probs_c = torch.log_softmax(raw, dim=2).to(compute)
         logProbs.copy_(log_probs_c.to(logProbs.dtype))
 
-        # targets：在 [0, C) \ {blank} 采样，二维 (N,S) 与一维拼接两种形式都支持
+        # targets：在【目标 dtype 可表示】的 [0, C) \ {blank} 内采样，
+        # 二维 (N,S) 与一维拼接两种形式都支持。本接口 targets 合法 dtype 含
+        # BOOL/FLOAT/FLOAT16，窄 dtype 下采样值与落地值不等（BOOL 会把所有
+        # 非零标签坍缩为 True），故统一走 _fill_targets 并取其【读回的落地值】。
         blank_i = int(blank)
-        pool = [c for c in range(num_classes) if c != blank_i] or [0]
-        pool_t = torch.tensor(pool, dtype=torch.int64)
-        picks = pool_t[
-            torch.randint(len(pool), (targets.numel(),), generator=generator)
-        ]
-        targets_c = picks.reshape(targets.shape)
-        targets.copy_(targets_c.to(targets.dtype))
+        targets_landed = _fill_targets(targets, num_classes, blank_i, generator)
 
-        # 前向：产生与输入自洽的 nll / logAlpha（用落地后的 logProbs/targets）
+        # 前向：用落地后的 logProbs/targets 产生自洽的 nll / logAlpha。
+        # 必须传 targets_landed（实际 targets 转 int64），不能传采样时的原值，
+        # 否则 BOOL 等 dtype 下中间量对应的是另一组类别编号，输入不自洽。
         nll_c, log_alpha_c = _forward_for_consistency(
             logProbs.to(compute),
-            targets_c,
+            targets_landed,
             input_lengths_l,
             target_lengths_l,
             blank_i,
@@ -854,8 +919,9 @@ class CtcLossBackwardE2eSpec:
         )
         log_probs.copy_(torch.log_softmax(raw, dim=2).to(log_probs.dtype))
 
-        # targets：合法标签（∈ [0,C) 且 != blank），形态由 targets_mode 控制
-        targets_c = _fill_targets(
+        # targets：合法标签（∈ [0,C) 且 != blank），形态由 targets_mode 控制。
+        # 返回值是【读回的落地标签】（窄 dtype 下与采样原值可能不等）。
+        targets_landed = _fill_targets(
             targets,
             num_classes,
             blank_i,
@@ -866,7 +932,7 @@ class CtcLossBackwardE2eSpec:
         # 前向：用【落地后的】log_probs/targets 产出自洽的 nll / log_alpha
         nll_c, log_alpha_c = _forward_for_consistency(
             log_probs.to(compute),
-            targets_c,
+            targets_landed,
             input_lengths_l,
             target_lengths_l,
             blank_i,
