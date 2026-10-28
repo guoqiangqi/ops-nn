@@ -1081,7 +1081,7 @@ public:
             .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false);       
+            .PrecisionReduceFlag(false);
         config_kirin.Input("x1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8})

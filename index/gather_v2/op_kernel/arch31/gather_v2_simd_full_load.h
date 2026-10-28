@@ -26,24 +26,23 @@ using namespace AscendC;
 template <typename T, typename INDICES_T, typename U>
 class Gatherv2SimdFullLoad {
 public:
-    __aicore__ inline Gatherv2SimdFullLoad(TPipe* pipe) : pipe_(pipe) {};
+    __aicore__ inline Gatherv2SimdFullLoad(TPipe* pipe) : pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR axis, GM_ADDR y,
                                 const GatherV2TilingData* tilingData);
-    __aicore__ inline void CopyIn(LocalTensor<T> xLocal, GlobalTensor<T> xGm, int64_t offset,
-                                 uint32_t nBurst, uint64_t copyLen);
+    __aicore__ inline void CopyIn(LocalTensor<T> xLocal, GlobalTensor<T> xGm, int64_t offset, uint32_t nBurst,
+                                  uint64_t copyLen);
     __aicore__ inline void Process();
     __aicore__ inline void LoopColProcess();
     __aicore__ inline void NoLoopProcess();
 
 private:
     template <const bool NIS>
-    __aicore__ inline void GatherCore3D(const U yIndexBase, U currentCoreElements, int64_t pOffset,
-            U gatherSize, U innerSize, U gatherDimSize, __ubuf__ T* srcTensor,
-            __gm__ INDICES_T* indices, __gm__ volatile T* y);
+    __aicore__ inline void GatherCore3D(const U yIndexBase, U currentCoreElements, int64_t pOffset, U gatherSize,
+                                        U innerSize, U gatherDimSize, __ubuf__ T* srcTensor, __gm__ INDICES_T* indices,
+                                        __gm__ volatile T* y);
     template <const bool NIS>
-    __aicore__ inline void GatherCore2D(const U yIndexBase, U currentCoreElements,
-            U innerSize, U gatherDimSize, __ubuf__ T* srcTensor,
-            __gm__ INDICES_T* indices, __gm__ volatile T* y);
+    __aicore__ inline void GatherCore2D(const U yIndexBase, U currentCoreElements, U innerSize, U gatherDimSize,
+                                        __ubuf__ T* srcTensor, __gm__ INDICES_T* indices, __gm__ volatile T* y);
 
 private:
     GlobalTensor<T> xGm_;
@@ -72,43 +71,51 @@ private:
 // GatherCore3D：替代 GatherSimt3D（去 simt，普通除法，核内串行）
 template <typename T, typename INDICES_T, typename U>
 template <const bool NIS>
-__aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::GatherCore3D(
-    const U yIndexBase, U currentCoreElements, int64_t pOffset, U gatherSize,
-    U innerSize, U gatherDimSize, __ubuf__ T* srcTensor, __gm__ INDICES_T* indices, __gm__ volatile T* y)
+__aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::GatherCore3D(const U yIndexBase, U currentCoreElements,
+                                                                           int64_t pOffset, U gatherSize, U innerSize,
+                                                                           U gatherDimSize, __ubuf__ T* srcTensor,
+                                                                           __gm__ INDICES_T* indices,
+                                                                           __gm__ volatile T* y)
 {
     for (U index = 0; index < currentCoreElements; index++) {
         U yIndex = yIndexBase + index;
-        U tmp  = yIndex / innerSize;              // 原 UintDiv(yIndex, m0, shift0)
-        U tmp1 = tmp / gatherSize;                // 原 UintDiv(tmp, m1, shift1)
+        U tmp = yIndex / innerSize; // 原 UintDiv(yIndex, m0, shift0)
+        U tmp1 = tmp / gatherSize;  // 原 UintDiv(tmp, m1, shift1)
         U gatherI = tmp - tmp1 * gatherSize;
-        U innerI  = yIndex - tmp * innerSize;
+        U innerI = yIndex - tmp * innerSize;
 
         INDICES_T indicesValue = indices[gatherI];
         if constexpr (NIS) {
-            if (unlikely(indicesValue < 0)) { indicesValue += static_cast<INDICES_T>(gatherDimSize); }
+            if (unlikely(indicesValue < 0)) {
+                indicesValue += static_cast<INDICES_T>(gatherDimSize);
+            }
         }
         U indicesValueI = static_cast<U>(indicesValue);
         U xIndex = ((tmp1 - pOffset) * gatherDimSize + indicesValueI) * innerSize + innerI;
         bool oob = indicesValue < 0 || indicesValueI >= gatherDimSize;
-        y[yIndex] = oob ? static_cast<T>(0) : srcTensor[xIndex];   // 从 UB(srcTensor) 读，写 GM(y)
+        y[yIndex] = oob ? static_cast<T>(0) : srcTensor[xIndex]; // 从 UB(srcTensor) 读，写 GM(y)
     }
 }
 
 // GatherCore2D：替代 GatherSimt2D
 template <typename T, typename INDICES_T, typename U>
 template <const bool NIS>
-__aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::GatherCore2D(
-    const U yIndexBase, U currentCoreElements, U innerSize, U gatherDimSize,
-    __ubuf__ T* srcTensor, __gm__ INDICES_T* indices, __gm__ volatile T* y)
+__aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::GatherCore2D(const U yIndexBase, U currentCoreElements,
+                                                                           U innerSize, U gatherDimSize,
+                                                                           __ubuf__ T* srcTensor,
+                                                                           __gm__ INDICES_T* indices,
+                                                                           __gm__ volatile T* y)
 {
     for (U index = 0; index < currentCoreElements; index++) {
         U yIndex = yIndexBase + index;
         U gatherI = yIndex / innerSize;
-        U innerI  = yIndex - gatherI * innerSize;
+        U innerI = yIndex - gatherI * innerSize;
 
         INDICES_T indicesValue = indices[gatherI];
         if constexpr (NIS) {
-            if (unlikely(indicesValue < 0)) { indicesValue += static_cast<INDICES_T>(gatherDimSize); }
+            if (unlikely(indicesValue < 0)) {
+                indicesValue += static_cast<INDICES_T>(gatherDimSize);
+            }
         }
         U indicesValueI = static_cast<U>(indicesValue);
         U xIndex = indicesValueI * innerSize + innerI;
@@ -120,7 +127,7 @@ __aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::GatherCore2D(
 // CopyIn 保留原样（DataCopyPad 搬 x: GM→UB，非 simt）
 template <typename T, typename INDICES_T, typename U>
 __aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::CopyIn(LocalTensor<T> xLocal, GlobalTensor<T> xGm,
-                                                                      int64_t offset, uint32_t nBurst, uint64_t copyLen)
+                                                                     int64_t offset, uint32_t nBurst, uint64_t copyLen)
 {
     DataCopyPadExtParams<T> dataCopyPadExtParams;
     dataCopyPadExtParams.isPad = false;
@@ -187,13 +194,13 @@ __aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::LoopColProcess()
         inQueue_.DeQue<T>();
         // gather 计算：GatherSimt3D→GatherCore3D（去 asc_vf_call/dim3，去 m0/shift0/m1/shift1）
         if (unlikely(negativeIndexSupport_)) {
-            GatherCore3D<true>(yIndexBase, currentCoreElements_, pOffset, gatherSize_,
-                               innerSize_, gatherDimSize_, (__ubuf__ T*)(gaBuffer.GetPhyAddr()),
-                               (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()), (__gm__ volatile T*)(yGm_.GetPhyAddr()));
+            GatherCore3D<true>(yIndexBase, currentCoreElements_, pOffset, gatherSize_, innerSize_, gatherDimSize_,
+                               (__ubuf__ T*)(gaBuffer.GetPhyAddr()), (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()),
+                               (__gm__ volatile T*)(yGm_.GetPhyAddr()));
         } else {
-            GatherCore3D<false>(yIndexBase, currentCoreElements_, pOffset, gatherSize_,
-                                innerSize_, gatherDimSize_, (__ubuf__ T*)(gaBuffer.GetPhyAddr()),
-                                (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()), (__gm__ volatile T*)(yGm_.GetPhyAddr()));
+            GatherCore3D<false>(yIndexBase, currentCoreElements_, pOffset, gatherSize_, innerSize_, gatherDimSize_,
+                                (__ubuf__ T*)(gaBuffer.GetPhyAddr()), (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()),
+                                (__gm__ volatile T*)(yGm_.GetPhyAddr()));
         }
         // 计算每次循环 yIndexBase（保留）
         if (loopNum_ > 1) {
@@ -217,19 +224,19 @@ __aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::NoLoopProcess()
     U yIndexBase = blockIdx_ * tilingData_->perCoreElements * innerSize_;
     if (unlikely(negativeIndexSupport_)) {
         GatherCore2D<true>(yIndexBase, currentCoreElements_, innerSize_, gatherDimSize_,
-                           (__ubuf__ T*)(gaBuffer.GetPhyAddr()),
-                           (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()), (__gm__ volatile T*)(yGm_.GetPhyAddr()));
+                           (__ubuf__ T*)(gaBuffer.GetPhyAddr()), (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()),
+                           (__gm__ volatile T*)(yGm_.GetPhyAddr()));
     } else {
         GatherCore2D<false>(yIndexBase, currentCoreElements_, innerSize_, gatherDimSize_,
-                            (__ubuf__ T*)(gaBuffer.GetPhyAddr()),
-                            (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()), (__gm__ volatile T*)(yGm_.GetPhyAddr()));
+                            (__ubuf__ T*)(gaBuffer.GetPhyAddr()), (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()),
+                            (__gm__ volatile T*)(yGm_.GetPhyAddr()));
     }
     inQueue_.FreeTensor(gaBuffer);
 }
 
 template <typename T, typename INDICES_T, typename U>
 __aicore__ inline void Gatherv2SimdFullLoad<T, INDICES_T, U>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR axis, GM_ADDR y,
-                                                                    const GatherV2TilingData* tilingData)
+                                                                   const GatherV2TilingData* tilingData)
 {
     tilingData_ = tilingData;
     xGm_.SetGlobalBuffer((__gm__ T*)x);

@@ -25,6 +25,6 @@ constexpr int64_t kAl1BaseN = 128;
 constexpr int64_t kAl1BaseK = 64;
 constexpr int64_t kMinReuseNTiles = 4;
 constexpr int64_t kSplitKUbBytes = 64 * 1024;
-}  // namespace matmul_v3_arch31
+} // namespace matmul_v3_arch31
 
 #endif

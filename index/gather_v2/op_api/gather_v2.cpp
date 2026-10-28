@@ -46,8 +46,8 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_AXIS 
 // kirinx90 / kirin9030 支持的 self(x) 类型（保守精简，去掉 bf16/float8/complex 等）
 // 与 gather_v2_def.cpp 中 GetKirinCoreConfig 的 kirinXDataType 对齐
 static const std::initializer_list<op::DataType> KIRIN_AICORE_DTYPE_SUPPORT_LIST_SELF = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT8,
-    op::DataType::DT_INT32,   op::DataType::DT_INT64};
+    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_INT8, op::DataType::DT_INT32,
+    op::DataType::DT_INT64};
 
 static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* indices, const aclTensor* axis)
 {

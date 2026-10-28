@@ -28,9 +28,9 @@
 namespace gatherv2 {
 using namespace AscendC;
 
-#if 0 // KirinX90 支持 MicroAPI（DataCopyGather/Gather/Adds/Copy/UpdateMask/CompareScalar 等），不过这里可以用兜底路径实现，可以先封上
-      // 参照 cast 算子 arch31 适配经验，本文件大量使用 MicroAPI，整体注释避免编译错误
-      // 如后续 KirinX90 支持相关指令或需用 SIMD 重写，解开本 #if 0 即可恢复参考实现
+#if 0 // KirinX90 支持 MicroAPI（DataCopyGather/Gather/Adds/Copy/UpdateMask/CompareScalar
+      // 等），不过这里可以用兜底路径实现，可以先封上 参照 cast 算子 arch31 适配经验，本文件大量使用
+      // MicroAPI，整体注释避免编译错误 如后续 KirinX90 支持相关指令或需用 SIMD 重写，解开本 #if 0 即可恢复参考实现
 constexpr int32_t DOUBLE_BUFFER = 2;
 constexpr int32_t HELP_BUFFER_SIZE = 256;
 constexpr int32_t GATHER_ENABLE_SIZE = 512;

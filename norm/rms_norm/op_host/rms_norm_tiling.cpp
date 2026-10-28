@@ -393,7 +393,8 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     numColAlign = CeilDiv(numCol, static_cast<uint64_t>(dataPerBlock)) * dataPerBlock;
     // KIRINX90 (DAV_L300) and KIRIN9030 (DAV_L311) are SIMD RegBase architectures
     // that may not be in the IsRegbaseSocVersion list
-    if (curSocVersion == platform_ascendc::SocVersion::KIRINX90 || curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
+    if (curSocVersion == platform_ascendc::SocVersion::KIRINX90 ||
+        curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
         isRegbase = true;
     }
     if (isRegbase) {
@@ -725,7 +726,8 @@ static ge::graphStatus Tiling4GemmaRmsNorm(gert::TilingContext* context)
     bool isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     // KIRINX90 (DAV_L300) and KIRIN9030 (DAV_L311) are SIMD RegBase architectures
     // that may not be in the IsRegbaseSocVersion list
-    if (curSocVersion == platform_ascendc::SocVersion::KIRINX90 || curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
+    if (curSocVersion == platform_ascendc::SocVersion::KIRINX90 ||
+        curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
         isRegbase = true;
     }
     if (isRegbase) {

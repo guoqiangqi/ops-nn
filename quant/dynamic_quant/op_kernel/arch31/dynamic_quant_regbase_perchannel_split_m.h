@@ -22,7 +22,6 @@
 namespace DynamicQuantPerChannel {
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical = true>
 class DynamicQuantRegbasePerChannnelSplitM : public DynamicQuantNDOpt::DynamicQuantBase {
-
 public:
     __aicore__ inline DynamicQuantRegbasePerChannnelSplitM(TPipe* pipe) { pPipe = pipe; }
 
@@ -155,7 +154,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
         offsetGm.SetGlobalBuffer((__gm__ float*)offset);
         pPipe->InitBuffer(colMinQueue_, USE_BUFFER_NUM, nBlockSize_ * sizeof(float));
     }
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         pPipe->InitBuffer(halfOutBuf_, outBufferSize_ * sizeof(half));
     }
 }
@@ -179,7 +178,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
         pPipe->InitBuffer(offsetQueue_, USE_BUFFER_NUM, nBlockSize_ * sizeof(float));
         pPipe->InitBuffer(colMinQueueIn_, USE_BUFFER_NUM, nBlockSize_ * sizeof(float));
     }
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         pPipe->InitBuffer(halfOutBuf_, outBufferSize_ * sizeof(half));
     }
 }
@@ -384,7 +383,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                     MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                     if constexpr (hasSmooth) {
                         MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(vregSmooth,
-                                                                                      (__ubuf__ xDtype*)smoothAddr + j);
+                                                                                     (__ubuf__ xDtype*)smoothAddr + j);
                         MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
@@ -462,8 +461,8 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
     uint16_t nLoopNum = ops::CeilDiv(nSize, vl);
     uint16_t mLoopNum = mIdx + 1 == mBlockNum_ ? mTailBlockSize_ : mBlockSize_;
 
-    __ubuf__ half* halfAddr=nullptr;
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    __ubuf__ half* halfAddr = nullptr;
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         auto halfLocal = halfOutBuf_.Get<half>();
         halfAddr = (__ubuf__ half*)halfLocal.GetPhyAddr();
     }
@@ -520,11 +519,12 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                     // cast implement
                     CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                     if constexpr (IsSameType<yDtype, int8_t>::value) {
-                        MicroAPI::Cast<int16_t, float,castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
+                        MicroAPI::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
                         MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
-                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut, vregCastF16, preg0);
+                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
+                                                                                     vregCastF16, preg0);
                     } else {
-                        CastToDstType<yDtype,yDtype>(vregOutFp32,vregOut, preg0);
+                        CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                         MicroAPI::DataCopy<yDtype, MicroAPI::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
                     }
                 }
@@ -557,11 +557,12 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                     // cast implement
                     CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                     if constexpr (IsSameType<yDtype, int8_t>::value) {
-                        MicroAPI::Cast<int16_t, float,castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
+                        MicroAPI::Cast<int16_t, float, castTraitF32toI16>(vregCastI16, vregOutFp32, preg0);
                         MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vregCastF16, vregCastI16, preg0);
-                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut, vregCastF16, preg0);
+                        MicroAPI::DataCopy<half, MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * vl + j * nSizeOut,
+                                                                                     vregCastF16, preg0);
                     } else {
-                        CastToDstType<yDtype,yDtype>(vregOutFp32,vregOut, preg0);
+                        CastToDstType<yDtype, yDtype>(vregOutFp32, vregOut, preg0);
                         MicroAPI::DataCopy<yDtype, MicroAPI::StoreDist::DIST_PACK_B16>(outAddr, vregOut, preg0);
                     }
                 }
@@ -617,7 +618,6 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
     DataCopyExtParams copyParams{static_cast<uint16_t>(mCopyEle),
                                  static_cast<uint32_t>(nCopyInElePerRow * sizeof(yDtype)), 0,
                                  static_cast<uint32_t>((nLen_ - nCopyInElePerRow) * sizeof(yDtype)), 0};
-    
     DataCopyPad(outGm[yOffset], yLocal, copyParams);
 
     outQueue_.template FreeTensor(yLocal);

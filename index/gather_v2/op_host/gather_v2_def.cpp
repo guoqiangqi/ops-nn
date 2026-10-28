@@ -28,39 +28,26 @@ static const std::vector<ge::DataType> kirinXDataType = {
     // int32 × 4
     ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
     // int64 × 4
-    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64
-};
+    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
 static const std::vector<ge::DataType> kirinIndicesDataType = {
     // 每种 x 重复 4 组：(int32,int32,int64,int64)
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64
-};
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64,
+    ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT64, ge::DT_INT64, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64};
 static const std::vector<ge::DataType> kirinAxisDataType = {
     // 每组 axis 在 (int32, int64) 间交替
-    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,
-    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64
-};
+    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,
+    ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,
+    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64};
 static const std::vector<ge::DataType> kirinYDataType = {
     // y 类型 = x 类型
-    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-    ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-    ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
-    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64
-};
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT8,  ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT64,   ge::DT_INT64,   ge::DT_INT64, ge::DT_INT64};
 static const std::vector<ge::Format> gatherV2FormatKirin = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-};
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class GatherV2 : public OpDef {
 public:
@@ -262,6 +249,7 @@ public:
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
     }
+
 private:
     OpAICoreConfig GetKirinCoreConfig() const
     {
@@ -272,7 +260,7 @@ private:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "gather_v2");  // ★ 关键：arch31 用 op_kernel/gather_v2.cpp 入口
+            .ExtendCfgInfo("opFile.value", "gather_v2"); // ★ 关键：arch31 用 op_kernel/gather_v2.cpp 入口
         config_kirin.Input("x")
             .ParamType(REQUIRED)
             .DataType(kirinXDataType)

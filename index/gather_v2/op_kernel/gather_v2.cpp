@@ -9,13 +9,14 @@
  */
 
 // KirinX90 适配：去除所有 simt 依赖模板，改用纯 SIMD 新模板
-// 新增: gather_v2_simd_1d.h(Gatherv2Simd1D) / gather_v2_simd_2d.h(Gatherv2Simd2D) / gather_v2_simd_full_load.h(Gatherv2SimdFullLoad)
-// 删除原 simt 头: gather_v2.h / gather_v2_simt_two_dim.h / gather_v2_after_gather_full_load.h
-#include "arch31/gather_v2_simd_1d.h"          // 替代 gather_v2.h (Gatherv2)
+// 新增: gather_v2_simd_1d.h(Gatherv2Simd1D) / gather_v2_simd_2d.h(Gatherv2Simd2D) /
+// gather_v2_simd_full_load.h(Gatherv2SimdFullLoad) 删除原 simt 头: gather_v2.h / gather_v2_simt_two_dim.h /
+// gather_v2_after_gather_full_load.h
+#include "arch31/gather_v2_simd_1d.h" // 替代 gather_v2.h (Gatherv2)
 #include "arch31/gather_v2_simd.h"
 #include "arch31/gather_v2_simd_two_dim.h"
-#include "arch31/gather_v2_simd_full_load.h"     // 替代 gather_v2_after_gather_full_load.h (Gatherv2FullLoad)
-#include "arch31/gather_v2_simd_2d.h"           // 替代 gather_v2_simt_two_dim.h (Gatherv2SimtTwoDim)
+#include "arch31/gather_v2_simd_full_load.h" // 替代 gather_v2_after_gather_full_load.h (Gatherv2FullLoad)
+#include "arch31/gather_v2_simd_2d.h"        // 替代 gather_v2_simt_two_dim.h (Gatherv2SimtTwoDim)
 #include "arch31/gather_v2_empty.h"
 
 using namespace AscendC;

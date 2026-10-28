@@ -51,10 +51,8 @@ public:
         const uint64_t baseK = tilingData_->matmulTiling.baseK;
         const uint64_t mAligned = CeilAlign(m, static_cast<uint64_t>(BLOCK_SIZE));
         const uint64_t stripK = FloorAlign(
-            static_cast<uint64_t>(matmul_v3_arch31::kAl1StripBudgetBytes) /
-                (mAligned * sizeof(half)), baseK);
-        const uint64_t stripKAligned =
-            CeilAlign(stripK, static_cast<uint64_t>(BLOCK_BYTE_SIZE / sizeof(half)));
+            static_cast<uint64_t>(matmul_v3_arch31::kAl1StripBudgetBytes) / (mAligned * sizeof(half)), baseK);
+        const uint64_t stripKAligned = CeilAlign(stripK, static_cast<uint64_t>(BLOCK_BYTE_SIZE / sizeof(half)));
 
         pipe_->InitBuffer(a1Queue_, 1, mAligned * stripKAligned * sizeof(half));
         pipe_->InitBuffer(addBuffer_, matmul_v3_arch31::kSplitKUbBytes);
@@ -101,8 +99,7 @@ public:
 
 private:
     using A_TYPE_A1 = MatmulType<TPosition::TSCM, CubeFormat::ND, half, false>;
-    static constexpr uint64_t kChunkElements =
-        matmul_v3_arch31::kSplitKUbBytes / sizeof(half) / 2;
+    static constexpr uint64_t kChunkElements = matmul_v3_arch31::kSplitKUbBytes / sizeof(half) / 2;
     static constexpr uint64_t kRepairChunkElements = 1024;
 
     __aicore__ inline uint64_t CeilAlign(uint64_t value, uint64_t alignment) const
@@ -113,13 +110,10 @@ private:
     {
         return value / alignment * alignment;
     }
-    __aicore__ inline uint64_t Min(uint64_t lhs, uint64_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint64_t Min(uint64_t lhs, uint64_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
-    __aicore__ inline void CopyA(LocalTensor<half> dst, const GlobalTensor<half>& src,
-                                 uint64_t m, uint64_t useK, uint64_t fullK, uint64_t mAligned)
+    __aicore__ inline void CopyA(LocalTensor<half> dst, const GlobalTensor<half>& src, uint64_t m, uint64_t useK,
+                                 uint64_t fullK, uint64_t mAligned)
     {
         Nd2NzParams copy;
         copy.ndNum = 1;

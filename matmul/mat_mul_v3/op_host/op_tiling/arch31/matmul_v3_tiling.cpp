@@ -36,16 +36,12 @@ int32_t BaseMNSize(int64_t extent, int64_t otherExtent)
     return extent >= 64 ? 64 : 32;
 }
 
-int32_t BaseKSize(int64_t extent)
-{
-    return extent >= 64 ? 64 : 32;
-}
+int32_t BaseKSize(int64_t extent) { return extent >= 64 ? 64 : 32; }
 
 int32_t Al1StripRows(int64_t m, int64_t n, int64_t k, bool transB, bool hasBias)
 {
     using namespace matmul_v3_arch31;
-    if (hasBias || !transB || m % kCubeAlign != 0 ||
-        (n + kAl1BaseN - 1) / kAl1BaseN < kMinReuseNTiles) {
+    if (hasBias || !transB || m % kCubeAlign != 0 || (n + kAl1BaseN - 1) / kAl1BaseN < kMinReuseNTiles) {
         return 0;
     }
     const int64_t kAligned = (k + kCubeAlign - 1) / kCubeAlign * kCubeAlign;
@@ -58,13 +54,12 @@ int32_t Al1StripRows(int64_t m, int64_t n, int64_t k, bool transB, bool hasBias)
     return mAligned <= rows ? static_cast<int32_t>(mAligned) : 0;
 }
 
-bool UseSplitKAl1(int64_t m, int64_t n, int64_t k, bool transB, bool hasBias,
-                  int32_t baseM, int32_t baseN, int32_t baseK)
+bool UseSplitKAl1(int64_t m, int64_t n, int64_t k, bool transB, bool hasBias, int32_t baseM, int32_t baseN,
+                  int32_t baseK)
 {
     using namespace matmul_v3_arch31;
-    if (hasBias || !transB || m != baseM || baseM != kMaxStripRows ||
-        baseN != kAl1BaseN || baseK != kAl1BaseK || m % kCubeAlign != 0 ||
-        n % kCubeAlign != 0 || k % baseK != 0 ||
+    if (hasBias || !transB || m != baseM || baseM != kMaxStripRows || baseN != kAl1BaseN || baseK != kAl1BaseK ||
+        m % kCubeAlign != 0 || n % kCubeAlign != 0 || k % baseK != 0 ||
         (n + kAl1BaseN - 1) / kAl1BaseN < kMinReuseNTiles) {
         return false;
     }
@@ -76,10 +71,9 @@ bool UseSplitKAl1(int64_t m, int64_t n, int64_t k, bool transB, bool hasBias,
 template <typename T>
 bool IsNd(const T* desc)
 {
-    return desc != nullptr &&
-        ge::GetPrimaryFormat(desc->GetStorageFormat()) == ge::FORMAT_ND;
+    return desc != nullptr && ge::GetPrimaryFormat(desc->GetStorageFormat()) == ge::FORMAT_ND;
 }
-}  // namespace
+} // namespace
 
 template <typename Context>
 bool IsMatmulV3Arch31Context(Context* context)
@@ -94,15 +88,9 @@ bool IsMatmulV3Arch31Context(Context* context)
            socVersion == platform_ascendc::SocVersion::KIRINX90;
 }
 
-bool IsMatmulV3Arch31(gert::TilingContext* context)
-{
-    return IsMatmulV3Arch31Context(context);
-}
+bool IsMatmulV3Arch31(gert::TilingContext* context) { return IsMatmulV3Arch31Context(context); }
 
-bool IsMatmulV3Arch31(gert::TilingParseContext* context)
-{
-    return IsMatmulV3Arch31Context(context);
-}
+bool IsMatmulV3Arch31(gert::TilingParseContext* context) { return IsMatmulV3Arch31Context(context); }
 
 ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
 {
@@ -115,13 +103,10 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     const auto* x2Desc = context->GetInputDesc(1);
     const auto* yDesc = context->GetOutputDesc(0);
     const auto* attrs = context->GetAttrs();
-    if (x1Shape == nullptr || x2Shape == nullptr || x1Desc == nullptr ||
-        x2Desc == nullptr || yDesc == nullptr || attrs == nullptr ||
-        x1Shape->GetStorageShape().GetDimNum() != 2U ||
-        x2Shape->GetStorageShape().GetDimNum() != 2U ||
-        x1Desc->GetDataType() != ge::DT_FLOAT16 ||
-        x2Desc->GetDataType() != ge::DT_FLOAT16 ||
-        yDesc->GetDataType() != ge::DT_FLOAT16 || !IsNd(x1Desc) ||
+    if (x1Shape == nullptr || x2Shape == nullptr || x1Desc == nullptr || x2Desc == nullptr || yDesc == nullptr ||
+        attrs == nullptr || x1Shape->GetStorageShape().GetDimNum() != 2U ||
+        x2Shape->GetStorageShape().GetDimNum() != 2U || x1Desc->GetDataType() != ge::DT_FLOAT16 ||
+        x2Desc->GetDataType() != ge::DT_FLOAT16 || yDesc->GetDataType() != ge::DT_FLOAT16 || !IsNd(x1Desc) ||
         !IsNd(x2Desc) || !IsNd(yDesc)) {
         return ge::GRAPH_FAILED;
     }
@@ -144,20 +129,16 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     const int64_t k = x1.GetDim(1);
     const int64_t kb = x2.GetDim(transB ? 1U : 0U);
     const int64_t n = x2.GetDim(transB ? 0U : 1U);
-    if (m <= 0 || n <= 0 || k <= 0 || k != kb ||
-        m > std::numeric_limits<int32_t>::max() ||
-        n > std::numeric_limits<int32_t>::max() ||
-        k > std::numeric_limits<int32_t>::max()) {
+    if (m <= 0 || n <= 0 || k <= 0 || k != kb || m > std::numeric_limits<int32_t>::max() ||
+        n > std::numeric_limits<int32_t>::max() || k > std::numeric_limits<int32_t>::max()) {
         return ge::GRAPH_FAILED;
     }
 
     const auto* biasShape = context->GetOptionalInputShape(2);
     const auto* biasDesc = context->GetOptionalInputDesc(2);
     const bool hasBias = biasShape != nullptr && biasDesc != nullptr;
-    if (hasBias && (biasDesc->GetDataType() != ge::DT_FLOAT16 ||
-                    !IsNd(biasDesc) ||
-                    biasShape->GetStorageShape().GetDimNum() != 1U ||
-                    biasShape->GetStorageShape().GetDim(0) != n)) {
+    if (hasBias && (biasDesc->GetDataType() != ge::DT_FLOAT16 || !IsNd(biasDesc) ||
+                    biasShape->GetStorageShape().GetDimNum() != 1U || biasShape->GetStorageShape().GetDim(0) != n)) {
         return ge::GRAPH_FAILED;
     }
 
@@ -168,8 +149,7 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     plan.matmulTiling.Ka = static_cast<int32_t>(k);
     plan.matmulTiling.Kb = static_cast<int32_t>(k);
     plan.matmulTiling.singleCoreM = static_cast<int32_t>(m);
-    const int64_t singleCoreN = hasBias ? std::min(n, kBiasTileColumns)
-                                        : std::min(n, kMaxSingleCoreN);
+    const int64_t singleCoreN = hasBias ? std::min(n, kBiasTileColumns) : std::min(n, kMaxSingleCoreN);
     plan.matmulTiling.singleCoreN = static_cast<int32_t>(singleCoreN);
     plan.matmulTiling.singleCoreK = static_cast<int32_t>(k);
     plan.matmulTiling.baseM = BaseMNSize(m, n);
@@ -188,8 +168,7 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     plan.matmulTiling.isBias = hasBias ? 1 : 0;
     plan.matmulTiling.stepKa = 1;
     plan.matmulTiling.stepKb = 1;
-    if (!hasBias && plan.matmulTiling.baseM == 128 &&
-        plan.matmulTiling.baseN == 128 && (k == 256 || k == 512)) {
+    if (!hasBias && plan.matmulTiling.baseM == 128 && plan.matmulTiling.baseN == 128 && (k == 256 || k == 512)) {
         const int32_t fullKSteps = static_cast<int32_t>(k / plan.matmulTiling.baseK);
         plan.matmulTiling.stepKa = fullKSteps;
         plan.matmulTiling.stepKb = fullKSteps;
@@ -208,13 +187,11 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
         plan.matmulTiling.baseK = static_cast<int32_t>(matmul_v3_arch31::kAl1BaseK);
         plan.matmulTiling.mxTypePara = matmul_v3_arch31::kAl1StripMarker;
     }
-    const bool useSplitKAl1 = al1StripRows == 0 &&
-        UseSplitKAl1(m, n, k, transB, hasBias, plan.matmulTiling.baseM,
-                     plan.matmulTiling.baseN, plan.matmulTiling.baseK);
+    const bool useSplitKAl1 = al1StripRows == 0 && UseSplitKAl1(m, n, k, transB, hasBias, plan.matmulTiling.baseM,
+                                                                plan.matmulTiling.baseN, plan.matmulTiling.baseK);
     if (useSplitKAl1) {
-        const int64_t stripK = matmul_v3_arch31::kAl1StripBudgetBytes /
-            (m * matmul_v3_arch31::kFp16Bytes) / plan.matmulTiling.baseK *
-            plan.matmulTiling.baseK;
+        const int64_t stripK = matmul_v3_arch31::kAl1StripBudgetBytes / (m * matmul_v3_arch31::kFp16Bytes) /
+                               plan.matmulTiling.baseK * plan.matmulTiling.baseK;
         plan.matmulTiling.stepKa = static_cast<int32_t>(stripK / plan.matmulTiling.baseK);
         plan.matmulTiling.mxTypePara = matmul_v3_arch31::kSplitKAl1Marker;
     }
@@ -227,8 +204,7 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
 
     static_assert(sizeof(plan) == 280U, "MatMulV3 Arch31 tiling ABI drift");
     auto* raw = context->GetRawTilingData();
-    if (raw == nullptr || raw->GetData() == nullptr ||
-        raw->GetCapacity() < sizeof(plan)) {
+    if (raw == nullptr || raw->GetData() == nullptr || raw->GetCapacity() < sizeof(plan)) {
         return ge::GRAPH_FAILED;
     }
     std::memcpy(raw->GetData(), &plan, sizeof(plan));
@@ -241,10 +217,9 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     if (useSplitKAl1 && outputElements > std::numeric_limits<size_t>::max() / sizeof(uint16_t)) {
         return ge::GRAPH_FAILED;
     }
-    workspace[0] = useSplitKAl1 ? static_cast<size_t>(outputElements * sizeof(uint16_t))
-                                : kDefaultWorkspaceBytes;
+    workspace[0] = useSplitKAl1 ? static_cast<size_t>(outputElements * sizeof(uint16_t)) : kDefaultWorkspaceBytes;
     context->SetBlockDim(kBlockDim);
     context->SetTilingKey(0U);
     return ge::GRAPH_SUCCESS;
 }
-}  // namespace optiling
+} // namespace optiling

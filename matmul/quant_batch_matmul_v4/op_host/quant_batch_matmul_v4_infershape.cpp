@@ -26,8 +26,7 @@ constexpr int64_t B4_NUMS_IN_B32 = 8;
 constexpr size_t FRACTAL_Z_DIM_NUM = 4U;
 static constexpr uint32_t QBMV4_VERSION_SIZE = 64;
 
-
-static bool IsKirinPlatform(const std::string &nodeName)
+static bool IsKirinPlatform(const std::string& nodeName)
 {
     char versionVal[QBMV4_VERSION_SIZE] = {0};
     if (rtGetSocSpec("version", "Short_Soc_version", versionVal, QBMV4_VERSION_SIZE) != RT_ERROR_NONE) {
@@ -37,8 +36,8 @@ static bool IsKirinPlatform(const std::string &nodeName)
     std::string socVersion(versionVal);
     return (socVersion == "KirinX90" || socVersion == "Kirin9030");
 }
-static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context,
-                                       const gert::Shape* shape_x1, const gert::Shape* shape_x2)
+static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context, const gert::Shape* shape_x1,
+                                       const gert::Shape* shape_x2)
 {
     const char* opName = context->GetNodeName();
     const auto& x1Dims = *shape_x1;
@@ -53,8 +52,7 @@ static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context,
         m = x1Dims.GetDim(0);
         kFromX1 = x1Dims.GetDim(1);
     } else {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x1",
-                                                  std::to_string(x1DimNum).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x1", std::to_string(x1DimNum).c_str(),
                                                   "FRACTAL_Z infershape requires x1 shape (1,M,K) or (M,K)");
         return ge::GRAPH_FAILED;
     }
@@ -70,15 +68,14 @@ static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context,
     const int64_t kFromX2 = x2Dims.GetDim(0) * B_FRAC_K;
     const int64_t n = x2Dims.GetDim(1) * B_FRAC_N;
     OP_CHECK_IF(kFromX1 != kFromX2,
-                OP_LOGE(opName, "FRACTAL_Z infershape K mismatch: x1 K=%ld, x2 K=%ld (dim0=%ld * 64)",
-                        kFromX1, kFromX2, x2Dims.GetDim(0)),
+                OP_LOGE(opName, "FRACTAL_Z infershape K mismatch: x1 K=%ld, x2 K=%ld (dim0=%ld * 64)", kFromX1, kFromX2,
+                        x2Dims.GetDim(0)),
                 return ge::GRAPH_FAILED);
 
     auto* shape_out = context->GetOutputShape(0);
-    OP_CHECK_IF(shape_out == nullptr,
-                OP_LOGE(opName, "FRACTAL_Z infershape output shape is null"),
+    OP_CHECK_IF(shape_out == nullptr, OP_LOGE(opName, "FRACTAL_Z infershape output shape is null"),
                 return ge::GRAPH_FAILED);
-    if(x1DimNum == 3U) {
+    if (x1DimNum == 3U) {
         shape_out->SetDimNum(3U);
         shape_out->SetDim(0, 1);
         shape_out->SetDim(1, m);
@@ -88,10 +85,10 @@ static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context,
         shape_out->SetDim(0, m);
         shape_out->SetDim(1, n);
     }
-    OP_LOGD(opName, "FRACTAL_Z infershape: x1(%ld,%ld) x2[%ld,%ld,16,8] -> y(%ld,%ld)",
-            m, kFromX1, x2Dims.GetDim(0), x2Dims.GetDim(1), m, n);
+    OP_LOGD(opName, "FRACTAL_Z infershape: x1(%ld,%ld) x2[%ld,%ld,16,8] -> y(%ld,%ld)", m, kFromX1, x2Dims.GetDim(0),
+            x2Dims.GetDim(1), m, n);
     return ge::GRAPH_SUCCESS;
-} 
+}
 
 static ge::graphStatus InferShapeForQuantBatchMatmulV4(gert::InferShapeContext* context)
 {
@@ -124,7 +121,7 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV4(gert::InferShapeContext* 
     }
     const auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat()));
     const bool isFractalZ = (x2Format == ge::FORMAT_FRACTAL_Z);
-    if(isFractalZ && dim_b == FRACTAL_Z_DIM_NUM) {
+    if (isFractalZ && dim_b == FRACTAL_Z_DIM_NUM) {
         return InferShapeFracZ(context, shape_x1, shape_x2);
     }
     // first transpose attr is transpose_x1, its index is 2 and bias input tensor index is 2, is_x2_packed is true
@@ -147,9 +144,8 @@ static ge::graphStatus InferFormatForQuantBatchMatmulV4(gert::InferFormatContext
         x1Fmt->SetStorageFormat(ge::FORMAT_ND);
     }
     const auto* x2Desc = context->GetInputDesc(1);
-    const bool isFractalZ = (x2Desc != nullptr) &&
-        (x2Desc->GetOriginFormat() == ge::FORMAT_FRACTAL_Z ||
-         x2Desc->GetStorageFormat() == ge::FORMAT_FRACTAL_Z);
+    const bool isFractalZ = (x2Desc != nullptr) && (x2Desc->GetOriginFormat() == ge::FORMAT_FRACTAL_Z ||
+                                                    x2Desc->GetStorageFormat() == ge::FORMAT_FRACTAL_Z);
     auto* x2Fmt = context->GetRequiredInputFormat(1);
     if (isFractalZ && IsKirinPlatform(context->GetNodeName())) {
         if (x2Fmt != nullptr) {
@@ -168,8 +164,7 @@ static ge::graphStatus InferFormatForQuantBatchMatmulV4(gert::InferFormatContext
         yFmt->SetStorageFormat(ge::FORMAT_ND);
     }
 
-    OP_LOGD(opName, "QuantBatchMatmulV4 InferFormat: x1=ND, x2=%s, y=ND",
-            isFractalZ ? "FRACTAL_Z" : "ND");
+    OP_LOGD(opName, "QuantBatchMatmulV4 InferFormat: x1=ND, x2=%s, y=ND", isFractalZ ? "FRACTAL_Z" : "ND");
     return ge::GRAPH_SUCCESS;
 }
 

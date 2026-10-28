@@ -19,17 +19,16 @@ using namespace matmul;
 template <class B_TYPE, class C_TYPE, class BIAS_TYPE, const MatmulConfig& MM_CFG = MM_CFG_MDL>
 class MatmulAl1StripKernelArch31 {
 public:
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM,
-                                const MatmulTilingData* tilingData, TPipe* pipe)
+    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, const MatmulTilingData* tilingData, TPipe* pipe)
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(aGM),
-            static_cast<uint64_t>(tilingData_->matmulTiling.M) * tilingData_->matmulTiling.Ka);
+                                 static_cast<uint64_t>(tilingData_->matmulTiling.M) * tilingData_->matmulTiling.Ka);
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(bGM),
-            static_cast<uint64_t>(tilingData_->matmulTiling.Kb) * tilingData_->matmulTiling.N);
+                                 static_cast<uint64_t>(tilingData_->matmulTiling.Kb) * tilingData_->matmulTiling.N);
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(cGM),
-            static_cast<uint64_t>(tilingData_->matmulTiling.M) * tilingData_->matmulTiling.N);
+                                 static_cast<uint64_t>(tilingData_->matmulTiling.M) * tilingData_->matmulTiling.N);
         mm_.SetSubBlockIdx(0);
     }
 
@@ -76,12 +75,8 @@ private:
     {
         return (value + alignment - 1) / alignment * alignment;
     }
-    __aicore__ inline uint64_t Min(uint64_t lhs, uint64_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
-    __aicore__ inline void CopyA(LocalTensor<half> dst, const GlobalTensor<half>& src,
-                                 uint64_t useM, uint64_t k)
+    __aicore__ inline uint64_t Min(uint64_t lhs, uint64_t rhs) const { return lhs < rhs ? lhs : rhs; }
+    __aicore__ inline void CopyA(LocalTensor<half> dst, const GlobalTensor<half>& src, uint64_t useM, uint64_t k)
     {
         Nd2NzParams copy;
         copy.ndNum = 1;

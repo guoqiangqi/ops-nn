@@ -112,9 +112,9 @@
       $$
 
   - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：
-  
+
     - x1为INT8，x2为INT4(实际需要将INT4沿K方向打包为INT32，FRACTAL_Z格式)，x1Scale为FLOAT32，x2Scale为UINT64，可选参数bias的dtype为FLOAT16，out为FLOAT16:
-    
+
       $$
       out = ((x1 @ x2) * x2Scale) * x1Scale
       $$
@@ -261,7 +261,6 @@
     | INT8                      | INT32                     | FLOAT32     | UINT64          | nullptr        | nullptr     | nullptr/FLOAT16         | nullptr    | FLOAT16                       |
 
     额外约束：
-    
     - x2 需要将 8 个 INT4 沿 K 方向打包为 INT32 的 FRACTAL_Z 格式，shape 必须为 [K/64, N/16, 16, 8]。
     - transpose_x1、transpose_x2仅支持 false。
     - group_size 仅支持 128 或 256。
