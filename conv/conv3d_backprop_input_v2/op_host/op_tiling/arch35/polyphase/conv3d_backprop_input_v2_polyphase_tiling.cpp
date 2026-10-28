@@ -381,7 +381,8 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
 
 bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
 {
-    if (!IsPolyphaseInput(context_, runInfo_) || !BuildPlan()) {
+    // 仅转置卷积准入，DX 沿用原模板。
+    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2 || !IsPolyphaseInput(context_, runInfo_) || !BuildPlan()) {
         return false;
     }
     auto& data = tilingData_;
