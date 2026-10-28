@@ -29,10 +29,18 @@ extern "C" {
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
-static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
+static bool CheckDtypeValid(const aclTensor* self, const aclScalar* lambd, const aclScalar* bias,
+                            const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
+    // lambd/bias 参数表声明为 FLOAT 标量，非 FLOAT dtype（如 int32）按文档须返回 161002，
+    // 不可隐式转换参与计算（CanCast 会放行整型，不适用于此处的强类型约束）。
+    if (lambd->GetDataType() != DataType::DT_FLOAT || bias->GetDataType() != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd and bias dtype must be float32, but lambd is [%s], bias is [%s].",
+                ToString(lambd->GetDataType()).GetString(), ToString(bias->GetDataType()).GetString());
+        return false;
+    }
     return true;
 }
 
@@ -79,7 +87,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
                                const aclTensor* out)
 {
     CHECK_RET(CheckNotNull(self, lambd, bias, out), ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid(self, lambd, bias, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);

@@ -84,6 +84,14 @@ private:
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void Shrink<T, BUFFER_MODE>::Init(GM_ADDR self, GM_ADDR out, const ShrinkTilingData* tilingData)
 {
+    // 空 Tensor 分支：tiling 置零（totalNum/blockFactor/ubFactor==0，SetBlockDim(1) 单核空跑），
+    // 跳过 buffer 初始化，Process 由 blockLength_<=0 直接返回。
+    if (tilingData->totalNum == 0 || tilingData->blockFactor == 0 || tilingData->ubFactor == 0) {
+        blockLength_ = 0;
+        ubLength_ = 0;
+        return;
+    }
+
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
     blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
     ubLength_ = tilingData->ubFactor;
