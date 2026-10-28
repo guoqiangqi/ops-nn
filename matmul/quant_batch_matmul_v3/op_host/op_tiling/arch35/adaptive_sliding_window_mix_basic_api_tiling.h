@@ -53,6 +53,7 @@ private:
     void TryUpdateBaseBlockCandidate(uint64_t candMCore, uint64_t candNCore, const BaseBlockOptimizeInfo& info,
                                      uint64_t& bestBaseM, uint64_t& bestBaseN, uint64_t& bestBaseK,
                                      uint64_t& bestScore);
+    void RecalcBaseMByUb();
 
 protected:
     void ResetTilingData() override;

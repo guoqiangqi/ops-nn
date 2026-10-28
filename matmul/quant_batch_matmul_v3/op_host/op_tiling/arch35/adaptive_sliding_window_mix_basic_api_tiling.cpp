@@ -37,6 +37,9 @@ constexpr uint32_t NUM_HALF = 2;
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
+constexpr uint64_t FP32_OUTPUT_TIMES = 4;
+constexpr uint64_t PING_PONG_TIMES = 2;
+constexpr uint64_t UB_ALIGN_SIZE = 32;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
                                                static_cast<int32_t>(NpuArch::DAV_9201)};
@@ -281,9 +284,54 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseK = baseBlockRes.baseK;
     if (compileInfo_.npuArch == NpuArch::DAV_3510) {
         OptimizeBaseBlock();
+    } else if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+        RecalcBaseMByUb();
     }
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
+}
+
+void AdaptiveSlidingWindowMixBasicAPITiling::RecalcBaseMByUb()
+{
+    const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
+    uint64_t mForSingleVec = ops::CeilDiv(adaptiveWin_.baseM, static_cast<uint64_t>(aivNumPerAic));
+    uint64_t usedUBSize = GetSizeWithDataType(mForSingleVec * adaptiveWin_.baseN, inputParams_.cDtype);
+    if (inputParams_.isPerChannel) {
+        usedUBSize += GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.scaleDtype);
+    }
+    if (inputParams_.isPertoken) {
+        usedUBSize += ops::CeilAlign(GetSizeWithDataType(mForSingleVec, inputParams_.perTokenScaleDtype),
+                                     UB_ALIGN_SIZE);
+    }
+    if (inputParams_.hasBias && inputParams_.biasDtype != ge::DT_INT32) {
+        usedUBSize += GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.biasDtype);
+    }
+    usedUBSize += GetSizeWithDataType(ops::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * adaptiveWin_.baseN,
+                                      inputParams_.cDtype) *
+                  PING_PONG_TIMES;
+    if (usedUBSize > aicoreParams_.ubSize) {
+        uint64_t leftUBSize = aicoreParams_.ubSize;
+        if (inputParams_.isPerChannel) {
+            leftUBSize -= GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.scaleDtype);
+        }
+        if (inputParams_.hasBias && inputParams_.biasDtype != ge::DT_INT32) {
+            leftUBSize -= GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.biasDtype);
+        }
+        // The remaining space is baseM * baseN + baseM * baseN / 4 * 2 + (baseM), depending on whether it is pertoken.
+        double ubCalcNFactor = 1.5;
+        if (inputParams_.isPertoken) {
+            adaptiveWin_.baseM = leftUBSize /
+                                 GetSizeWithDataType((static_cast<uint64_t>(ubCalcNFactor * adaptiveWin_.baseN) + 1),
+                                                     inputParams_.cDtype);
+        } else {
+            adaptiveWin_.baseM = leftUBSize /
+                                 GetSizeWithDataType(static_cast<uint64_t>(ubCalcNFactor * adaptiveWin_.baseN),
+                                                     inputParams_.cDtype);
+        }
+        uint64_t baseMAlignNum = inputParams_.transA ? GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype) :
+                                                       CUBE_BLOCK;
+        adaptiveWin_.baseM = ops::FloorAlign(adaptiveWin_.baseM, baseMAlignNum);
+    }
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CalL1Tiling()

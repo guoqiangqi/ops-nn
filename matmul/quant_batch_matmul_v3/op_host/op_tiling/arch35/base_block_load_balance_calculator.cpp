@@ -303,10 +303,6 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     }
 
     BaseBlockRes baseBlockInit = ComputeBaseBlockPlain();
-    if (inputParams_.isPertoken && baseBlockInit.baseM * baseBlockInit.baseN > LB_BASIC_BLOCK_LIMIT_ONE_VECTOR) {
-        // 9201/9202上pertoken结果由单AIV一次产出，限制baseM*baseN面积（128*256）。
-        baseBlockInit.baseM = LB_MAX_BASEM_ONE_VECTOR;
-    }
     if (!RearrangeBasicBlock(baseBlockInit)) {
         return false;
     }
