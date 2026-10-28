@@ -27,7 +27,7 @@ REG_OP(ConfidenceHeadFused)
     .ATTR(clamp_low, Float, -static_cast<float>(std::numeric_limits<int32_t>::max()))
     .ATTR(clamp_high, Float, static_cast<float>(std::numeric_limits<int32_t>::max()))
     .OP_END_FACTORY_REG(ConfidenceHeadFused)
-
+// test
 } // namespace ge
 
 #endif // OPS_MATMUL_CONFIDENCE_HEAD_FUSED_PROTO_H_
