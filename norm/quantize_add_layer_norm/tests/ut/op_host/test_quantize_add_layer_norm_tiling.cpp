@@ -234,7 +234,6 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_002)
     // dlog_setlevel(0, 3, 0);
 }
 
-
 TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_fp16_per_channel_ub_limit)
 {
     // dlog_setlevel(0, 0, 0);
