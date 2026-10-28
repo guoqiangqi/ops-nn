@@ -1058,9 +1058,15 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 跨块预取特性门控(供块类在调用PrefetchNextRoundA1Head之前前置判断):
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
 // 与ArmCrossBlockPreload内部的完整门控保持一致(在相同时间点读相同ctx字段)。
+//
+// [nopreload 实验] 本分支整体关闭跨块预取(含 b1Keep 驻留): 入口恒 false,
+// arm 不执行/触发点空转, 仅保留 scalar 优化(不变量外提/热字段聚簇/参数局部化),
+// 用于单独测量 scalar 优化的性能贡献。基线对照: origin/master 与
+// perf/conv3d-dx-v2-loop-struct-opt(预取+scalar 全开)。
 template <class Intf>
 static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
+    return false;
     if constexpr (!(Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                     Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                     Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE)) {
