@@ -101,7 +101,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>待进行计算的张量。</td>
-        <td>输入公式中的x，shape为4维例如[N,C,H,W]，第2维是C，C表示类别数。</td>
+        <td>输入公式中的x，shape为4维，第2维是C，C表示类别数。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>4</td>
@@ -121,8 +121,8 @@ aclnnStatus aclnnNLLLoss2d(
         <td>weight（aclTensor*）</td>
         <td>输入</td>
       <td>表示每个类别的缩放权重。</td>
-      <td><ul><li>公式中的w，shape为(C,)。</li><li>通过aclnn接口直调时weight指针不可为空，传空指针返回161001。</li></ul></td>
-      <td>FLOAT、FLOAT16、BFLOAT16（与self一致）</td>
+      <td><ul><li>公式中的w，shape为(C,)。</li><li>图模式下该输入可缺省，缺省时按权重为1计算；通过aclnn接口直调时weight指针不可为空，传空指针返回161001。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>(C,)</td>
       <td>√</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnNLLLoss2d(
       <td>输入</td>
        <td>指定一个被忽略且不影响损失计算的目标值。
       </td>
-      <td><ul><li>取值为[0, C - 1]之外且与target数据类型可比较的整数；若落在[0, C - 1]内，对应类别的损失将被跳过。</li></ul></td>
+      <td><ul><li>默认值为-100。</li><li>取值为[0, C - 1]之外且与target数据类型可比较的整数；若落在[0, C - 1]内，对应类别的损失将被跳过。</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnNLLLoss2d(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -215,8 +215,8 @@ aclnnStatus aclnnNLLLoss2d(
       <td>传入的self、target、weight、out、totalWeightOut为空指针。</td>
       </tr>
       <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>self、target、weight的数据类型或数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -224,6 +224,9 @@ aclnnStatus aclnnNLLLoss2d(
       </tr>
        <tr>
       <td>self、target、weight、out、totalWeightOut的shape和format不正确。</td>
+      </tr>
+      <tr>
+      <td>target元素取值不在[0, C - 1]范围内且不等于ignoreIndex。</td>
       </tr>
       <tr>
       <td>self的类别维C为0且target非空。</td>
@@ -281,8 +284,9 @@ aclnnStatus aclnnNLLLoss2d(
 
 - 空输入场景：输入self元素个数为0时，reduction为mean输出NaN、为sum输出0，totalWeightOut为0；reduction为none时输出不写入。
 - self的类别维C为0且target非空时属非法输入，接口报161002错误。
-- target元素取值范围为[0, C - 1]；取值为ignoreIndex的元素不参与损失计算。当前实现未对越界取值做显式校验，越界取值的行为不在公开契约内。
-- ignoreIndex应取[0, C - 1]之外且与target数据类型可比较的整数值。
+- target元素取值范围为[0, C - 1]，取值为ignoreIndex的元素不参与损失计算，取值越界（且不等于ignoreIndex）时报161002错误。
+- ignoreIndex默认值为-100，应取[0, C - 1]之外且与target数据类型可比较的整数值。
+- GE图模式调用（REG_OP注册的NLLLoss算子）支持动态shape：-1表示未知维度、-2表示未知rank，输出shape由InferShape推导；shape具体化后需满足参数说明中的维度约束。
 - 精度说明：输出精度比较参考容差为rtol=1e-4、atol=1e-4（与仓内kernel ST用例声明一致）；FLOAT16、BFLOAT16输入在极值输入下输出可能存在1 ULP（最低位）量级的舍入偏差。
 
 - 确定性计算
@@ -382,7 +386,7 @@ int main() {
   aclTensor* out = nullptr;
   aclTensor* totalWeightOut = nullptr;
   std::vector<float> selfHostData = {0.1, 1.1, 2.1, 3.1, 4.1, 5.1, 6.1, 7.1, 8.1, 9.1, 10.1, 11.1};
-  std::vector<int32_t> targetHostData = {1, 0, 1, 1, 1, 1};
+  std::vector<int32_t> targetHostData = {1, 0, 1, 1, 2, 1};
   std::vector<float> weightHostData = {1.1, 1.2};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0};
   std::vector<float> totalWeightOutHostData = {0};

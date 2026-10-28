@@ -44,7 +44,7 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
-  <table style="undefined;table-layout: fixed; width: 910px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
     <col style="width: 170px">
     <col style="width: 170px">
     <col style="width: 200px">
@@ -77,8 +77,8 @@ English | [简体中文](./README.md)
       <tr>
         <td>weight</td>
         <td>Optional input</td>
-        <td><ul><li>The input parameter for the nll_loss computation, weight in the formula, indicating the scaling weight of each class.</li><li>The shape is (C,).</li></ul></td>
-        <td>FLOAT, FLOAT16, BFLOAT16 (same as self)</td>
+        <td><ul><li>The input parameter for the nll_loss computation, weight in the formula, indicating the scaling weight of each class.</li><li>The shape is (C,). In GE graph mode this input can be omitted and the weight is treated as 1; when calling the aclnn API directly, a non-null tensor pointer must be passed in (see Constraints).</li></ul></td>
+        <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
@@ -113,14 +113,18 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-  - Each element of target should be in the range [0, C-1]; elements equal to ignore_index do not participate in the loss computation. The current implementation does not explicitly validate out-of-range values, so the behavior for out-of-range values is outside the public contract.
+  - Each element of target must be in the range [0, C-1]; elements equal to ignore_index do not participate in the loss computation; out-of-range values (and not equal to ignore_index) are invalid inputs.
+  - weight is an optional input (registered as OPTIONAL_INPUT in GE graph mode, treated as weight 1 when omitted); when calling the aclnn API directly, weight is a required parameter and a null pointer returns error 161001.
   - ignore_index is an integer with the default -100; it should take a value outside [0, C-1] that is comparable with the target data type, otherwise the loss of the corresponding class is skipped.
   - The input x supports only 1D (C,), 2D (N, C) or 4D (N, C, H, W); target is correspondingly 0D, 1D (N,) or 3D (N, H, W), and the dimensions must match those of x.
-  - reduction takes the value none, mean or sum, with the default mean.
+  - reduction takes the value none, mean or sum (the aclnn API takes 0, 1, 2 correspondingly), with the default mean.
   - The output total_weight is valid only when reduction is mean or sum; its value is undefined when reduction is none.
   - Only the ND data format is supported.
   - Empty input scenario: when the number of elements of the input x is 0, reduction mean outputs NaN, sum outputs 0, and total_weight is 0; when reduction is none, the output is not written.
-  - When the class dimension C of x is 0 and target is non-empty, the input is invalid.
+  - When the class dimension C of x is 0 and target is non-empty, the input is invalid and the aclnn API returns error 161002.
+  - The Ascend C implementation (op_kernel, op_host) of this operator is currently registered for the ascend950, ascend350 and ascend960dt SoCs; support for other products is provided through the adaptation path of the aclnn interface layer.
+  - GE graph mode invocation supports dynamic shapes: -1 indicates an unknown dimension and -2 indicates an unknown rank; the output shape is derived by InferShape and must satisfy the above constraints after the shape is materialized.
+  - Deterministic computing: non-950 series products use a non-deterministic implementation by default, which can be switched to deterministic through aclrtSetSysParamOpt; Ascend 950PR&950DT products use a deterministic implementation by default.
 
 ## Invocation Description
 
@@ -138,4 +142,4 @@ English | [简体中文](./README.md)
     ./build.sh -u --ophost --noexec --soc=ascend950 -O0 -j8
     ```
 
-    `--soc` specifies the target SoC for operator compilation (ascend950, etc. are supported); if `--soc` is not specified, the arch35 Tiling cases (tests/ut/op_host/arch35/test_nll_loss_tiling.cpp) are not compiled or executed, and only host cases such as InferShape are run. Removing `--noexec` executes the cases directly after compilation.
+    `--soc` specifies the target SoC for operator compilation (ascend950, ascend350, ascend960dt, etc. are supported); if `--soc` is not specified, the arch35 Tiling cases (tests/ut/op_host/arch35/test_nll_loss_tiling.cpp) are not compiled or executed, and only host cases such as InferShape are run. Removing `--noexec` executes the cases directly after compilation.

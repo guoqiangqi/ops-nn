@@ -42,7 +42,7 @@
 
 ## 参数说明
 
-  <table style="undefined;table-layout: fixed; width: 910px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
     <col style="width: 170px">
     <col style="width: 170px">
     <col style="width: 200px">
@@ -75,8 +75,8 @@
       <tr>
         <td>weight</td>
         <td>可选输入</td>
-        <td><ul><li>待进行nll_loss计算的入参，公式中的weight，表示每个类别的缩放权重。</li><li>shape为(C,)。</li></ul></td>
-        <td>FLOAT、FLOAT16、BFLOAT16（与self一致）</td>
+        <td><ul><li>待进行nll_loss计算的入参，公式中的weight，表示每个类别的缩放权重。</li><li>shape为(C,)。GE图模式下可缺省，缺省时按权重为1计算；aclnn直调时须传入非空tensor指针（见约束说明）。</li></ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
       </tr>
       <tr>
@@ -111,14 +111,18 @@
 
 ## 约束说明
 
-  - target元素取值范围为[0, C-1]；取值为ignore_index的元素不参与损失计算。当前实现未对越界取值做显式校验，越界取值的行为不在公开契约内。
+  - target元素取值范围为[0, C-1]，取值为ignore_index的元素不参与损失计算；取值越界（且不等于ignore_index）属非法输入。
+  - weight为可选输入（GE图模式注册为OPTIONAL_INPUT，缺省时按权重1计算）；通过aclnn接口直调时weight为必传参数，传入空指针将返回161001错误。
   - ignore_index取值为整数，默认-100；应取[0, C-1]之外且与target数据类型可比较的值，否则会跳过对应类别的损失计算。
   - 输入x仅支持1D (C,)、2D (N, C)或4D (N, C, H, W)；target相应为0D、1D (N,)或3D (N, H, W)，且各维度与x对应一致。
-  - reduction取值为none、mean或sum，默认值为mean。
+  - reduction取值为none、mean或sum（aclnn接口对应入参0、1、2），默认值为mean。
   - 输出total_weight仅在reduction为mean或sum时有效，reduction为none时取值无效。
   - 数据格式仅支持ND。
   - 空输入场景：输入x元素个数为0时，reduction为mean输出NaN、为sum输出0，total_weight为0；reduction为none时输出不写入。
-  - x类别维C为0且target非空时属非法输入。
+  - x类别维C为0且target非空时属非法输入，aclnn接口报161002错误。
+  - 算子的Ascend C实现（op_kernel、op_host）当前注册ascend950、ascend350、ascend960dt三种Soc形态；其他产品形态的支持通过aclnn接口层的适配路径提供。
+  - GE图模式调用支持动态shape：-1表示未知维度、-2表示未知rank，输出shape由InferShape推导；shape具体化后需满足上述约束。
+  - 确定性计算：非950系列产品默认非确定性实现，可通过aclrtSetSysParamOpt开启确定性；Ascend 950PR&950DT系列产品默认确定性实现。
 
 ## 调用说明
 
@@ -136,4 +140,4 @@
     ./build.sh -u --ophost --noexec --soc=ascend950 -O0 -j8
     ```
 
-    其中`--soc`用于指定算子编译目标Soc（支持ascend950等）；若不指定`--soc`，arch35 Tiling用例（tests/ut/op_host/arch35/test_nll_loss_tiling.cpp）不会被编译执行，仅运行InferShape等Host用例。去掉`--noexec`可在编译后直接执行用例。
+    其中`--soc`用于指定算子编译目标Soc（支持ascend950、ascend350、ascend960dt等）；若不指定`--soc`，arch35 Tiling用例（tests/ut/op_host/arch35/test_nll_loss_tiling.cpp）不会被编译执行，仅运行InferShape等Host用例。去掉`--noexec`可在编译后直接执行用例。
