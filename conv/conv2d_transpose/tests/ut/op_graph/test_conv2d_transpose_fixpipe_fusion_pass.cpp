@@ -970,6 +970,37 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualOutputAsymmetricQuantUsesCorrec
     EXPECT_FLOAT_EQ(offset, 25.0f);
 }
 
+// Quant processing can turn dequant + quant into a second AscendDequant branch
+// with an INT8 output and the original quant offset on that branch.
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualOutputRequantDequantPreservesOffset)
+{
+    TestGraph builder("dualOutputRequantDequantPreservesOffset");
+    SetCubeVectorCombine("fuse");
+    auto requantConfig = AscendDequantConfig::Basic("AscendDequantRequant", DT_INT8);
+    requantConfig.SetAttr("offset", 25.0f);
+    auto graph = builder.SetSocMC62()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendDequant(requantConfig)
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendDequantRequant", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendDequantRequant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+
+    GNode extendNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTransposeV2", extendNode));
+    TensorDesc y0Desc;
+    ASSERT_EQ(extendNode.GetOutputDesc(0, y0Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(y0Desc.GetDataType(), DT_INT8);
+    auto scale0 = extendNode.GetInDataNodesAndPortIndexs(EXTEND_CONV_TRANSPOSE_SCALE_INDEX).first;
+    ASSERT_NE(scale0, nullptr);
+    float offset = 0.0f;
+    ASSERT_EQ(scale0->GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(offset, 25.0f);
+}
+
 // Test 33: dualFixpipeEquivalentKeepDualSuccess - the equivalent dual outputs (same dtype and
 // same relu behaviour) keep the dual output form in this migration: the two V2 output paths
 // carry the same value, which is functionally equivalent to the single output downgrade of the
