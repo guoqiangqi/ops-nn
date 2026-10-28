@@ -24,6 +24,23 @@
 
 using namespace std;
 
+static bool IsDav3510CompileInfo(const string& compileInfo)
+{
+    return compileInfo.find(R"("npuArch": "dav3510")") != string::npos ||
+           compileInfo.find(R"("npuArch":"dav3510")") != string::npos;
+}
+
+static void GetPlatFormInfosDavAware(const string& compileInfo, map<string, string>& socInfos,
+                                     map<string, string>& aicoreSpec, map<string, string>& intrinsics,
+                                     map<string, string>& socVersion)
+{
+    GetPlatFormInfos(compileInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+    if (IsDav3510CompileInfo(compileInfo)) {
+        socVersion.clear();
+        socVersion["NpuArch"] = "3510";
+    }
+}
+
 struct RotateQuantArch35Data {
     string case_name;
     string compile_info;
@@ -60,7 +77,7 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfosDavAware(test_params.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -131,35 +148,34 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     EXPECT_EQ(actual_status, test_params.expect_status) << test_params.case_name;
 }
 
-// Ascend950 platform: 32 AIC + 64 AIV (aicNum:aivNum = 1:2)
-static const string COMPILE_INFO_950 = R"({
+static const string COMPILE_INFO_DAV_3510 = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "socVersion": "Ascend950",
+    "CORE_NUM": 32, "npuArch": "dav3510",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 64}
 })";
 
-// Ascend950 with non-1:2 aic:aiv ratio (cube=32, vector=48)
-static const string COMPILE_INFO_950_BAD_RATIO = R"({
+// DAV_3510 with non-1:2 aic:aiv ratio (cube=32, vector=48)
+static const string COMPILE_INFO_DAV_3510_BAD_RATIO = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "socVersion": "Ascend950",
+    "CORE_NUM": 32, "npuArch": "dav3510",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
 static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
-    // 0: BF16 + FLOAT8_E4M3FN, 950 with 1:2 core ratio -> 控核通过, tiling成功
+    // 0: BF16 + FLOAT8_E4M3FN, dav_3510 with 1:2 core ratio -> 控核通过, tiling成功
     // scale shape按契约推导: x=[128,128] -> [128, CeilDiv(128,64)=2, 2]
-    {"bf16_fp8e4m3_950_ratio_1to2",
-     COMPILE_INFO_950,
+    {"bf16_fp8e4m3_dav3510_ratio_1to2",
+     COMPILE_INFO_DAV_3510,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},
@@ -175,8 +191,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      ge::GRAPH_SUCCESS},
     // 1: same shape/dtype but aic:aiv not 1:2 (cube=32, vector=48) -> 控核校验失败 (IsCapable false,
     // arch注册表最终返回GRAPH_FAILED)
-    {"bf16_fp8e4m3_950_ratio_not_1to2_fail",
-     COMPILE_INFO_950_BAD_RATIO,
+    {"bf16_fp8e4m3_dav3510_ratio_not_1to2_fail",
+     COMPILE_INFO_DAV_3510_BAD_RATIO,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},
@@ -191,8 +207,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_FAILED},
     // 2: 扁平一维scale（总元素数128*2*2=512与推导一致）-> 放行, tiling成功
-    {"bf16_fp8e4m3_950_flat_scale_ok",
-     COMPILE_INFO_950,
+    {"bf16_fp8e4m3_dav3510_flat_scale_ok",
+     COMPILE_INFO_DAV_3510,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},
@@ -207,8 +223,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_SUCCESS},
     // 3: 扁平一维scale但总元素数(500)与推导(512)不符 -> 校验失败
-    {"bf16_fp8e4m3_950_flat_scale_wrong_num_fail",
-     COMPILE_INFO_950,
+    {"bf16_fp8e4m3_dav3510_flat_scale_wrong_num_fail",
+     COMPILE_INFO_DAV_3510,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},

@@ -28,6 +28,7 @@
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
 #include "common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 

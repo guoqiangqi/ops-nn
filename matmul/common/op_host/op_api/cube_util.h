@@ -13,6 +13,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 namespace NN {

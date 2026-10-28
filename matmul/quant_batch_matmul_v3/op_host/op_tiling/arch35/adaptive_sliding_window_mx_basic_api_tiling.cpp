@@ -365,9 +365,9 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     // triple-buffer only when the current double buffer cannot cover K and MTE2 is expected to dominate.
     const bool canUseCurrentThreeBuffer = currentParams.isAFullLoad ||
                                           (isCurrentTwoBufferNotOverK &&
-                                           IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS *
+                                           IsMte2Bound(qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS *
                                                            qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                                       qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
+                                                       qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS *
                                                            qmmv3_tiling_const::MTE2_BW_UTILIZATION));
     if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER);

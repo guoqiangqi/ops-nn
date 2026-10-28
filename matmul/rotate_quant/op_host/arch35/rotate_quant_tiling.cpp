@@ -23,6 +23,7 @@
 #include "register/op_def_registry.h"
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 constexpr uint32_t X_INDEX = 0;
@@ -320,7 +321,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
     auto scaleDtype = context_->GetOutputDesc(SCALE_INDEX)->GetDataType();
 
     OP_TILING_CHECK(inputParams_.dataType != ge::DT_FLOAT16 && inputParams_.dataType != ge::DT_BF16,
-                    OP_LOGE(inputParams_.opName, "x dtype should be fp16 or bf16 for ascend950."),
+                    OP_LOGE(inputParams_.opName, "x dtype should be fp16 or bf16 for dav3510."),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(inputParams_.dataType != rotDtype,

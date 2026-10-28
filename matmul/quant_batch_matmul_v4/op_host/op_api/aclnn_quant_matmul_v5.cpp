@@ -29,6 +29,7 @@
 #include "quant_matmul_common_check.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 #include "log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using Ops::Base::CeilDiv;
@@ -837,7 +838,7 @@ static inline bool CheckX1X2Shape(const TupleInput& inputTensors, const TupleQua
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_3510 && isX2Nz) {
+    if (npuArch == Ops::Base::DAV_3510 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "n", std::to_string(x2NDim).c_str(),
@@ -1120,7 +1121,7 @@ static aclTensor* ProcessScaleTensor(const aclTensor* scale)
 
 static void A8W4ProcessYScaleTensor(const aclTensor* x1Scale, const aclTensor* yScale)
 {
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         // A8W4场景输入的INT64转为UINT64
         if (x1Scale == nullptr && yScale != nullptr && yScale->GetDataType() == op::DataType::DT_INT64) {
             auto castedYScale = const_cast<aclTensor*>(yScale);
@@ -1304,7 +1305,7 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor* x1, const aclTen
                           groupSize),
                    DFX_OUT(out));
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         OP_CHECK_NULL(x2, return ACLNN_ERR_PARAM_NULLPTR);
         OP_CHECK(!IsFormatNZ(x2), OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x2", "FORMAT_FRACTAL_NZ", "FORMAT_ND"),
                  return ACLNN_ERR_PARAM_INVALID);

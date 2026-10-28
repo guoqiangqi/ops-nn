@@ -23,6 +23,7 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 constexpr uint64_t MIN_REDUCED_STEP_K = 2UL;
@@ -244,7 +245,7 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_3510) {
+    if (compileInfo_.npuArch != Ops::Base::DAV_3510) {
         CalculateLegacyNBufferNum();
         return;
     }
@@ -324,10 +325,10 @@ AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBas
     }
 
     // Candidates 2-4 only pay off when the roofline is MTE2-bound; A-full-load is always treated as bound.
-    const bool isMte2Bound = ctx.isAFullLoad || IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS *
-                                                                qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                                            qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
-                                                                qmmv3_tiling_const::MTE2_BW_UTILIZATION);
+    const bool isMte2Bound = ctx.isAFullLoad ||
+                             IsMte2Bound(
+                                 qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+                                 qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION);
     if (!isMte2Bound) {
         return plan;
     }
@@ -534,7 +535,7 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
                                       aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                                       adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
     bool selectAFullLoad = isAFullLoadCandidate;
-    if (selectAFullLoad && compileInfo_.npuArch == NpuArch::DAV_3510) {
+    if (selectAFullLoad && compileInfo_.npuArch == Ops::Base::DAV_3510) {
         const bool aFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(true, realBaseMSize, adaptiveWin_.baseN);
         if (!aFullSelectsMultiBuffer) {
             const bool nonFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(false, adaptiveWin_.baseM,
