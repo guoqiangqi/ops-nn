@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_batch_matmul_v3_pergroup_tilling.cpp
- * \brief A8W8/A8W4 X2 Per-Group tiling strategy for 1952 (DAV_RESV).
+ * \brief A8W8/A8W4 X2 Per-Group tiling strategy for DAV_RESV.
  */
 
 #include "quant_batch_matmul_v3_pergroup_tilling.h"
@@ -48,7 +48,6 @@ X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
 bool X2PerGroupTiling::Reset()
 {
     bFullLoad_ = false;
-    broadcastReuse_ = false;
     loadMode_ = X2LoadMode::NO_FULL_LOAD;
     mCnt_ = 1UL;
     nCnt_ = 1UL;
@@ -96,7 +95,7 @@ ge::graphStatus X2PerGroupTiling::GetShapeAttrsInfo()
     return status;
 }
 
-// dtype / shape checks go through the arch dispatch in the util; on 1952 they land in
+// dtype / shape checks use the util's MMAD S8S4 arch dispatch and land in
 // QuantBatchMatmulV3Checker4MmadS8S4. Do not instantiate a checker by hand here.
 bool X2PerGroupTiling::CheckDtype() const
 {
@@ -175,19 +174,19 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
 
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu aFullLoad=%u broadcastReuse=%u broadcastOrder=%u bFullLoad=%u",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu kernelType=%lu aFullLoad=%u bFullLoad=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size, static_cast<uint32_t>(loadMode_ == X2LoadMode::A_FULL_LOAD),
-            static_cast<uint32_t>(broadcastReuse_), static_cast<uint32_t>(HasBroadcastOrder()),
+            aicoreParams_.l1Size, GetKernelType(),
+            static_cast<uint32_t>(loadMode_ == X2LoadMode::A_FULL_LOAD),
             static_cast<uint32_t>(bFullLoad_));
     return ge::GRAPH_SUCCESS;
 }
 
 bool X2PerGroupTiling::CheckCoreNum() const
 {
-    // NOTE: 1952 uses AIC:AIV = 1:1, unlike the 1:2 of the perblock template.
+    // This strategy uses AIC:AIV = 1:1, unlike the perblock template's 1:2.
     //       The core counts come from compileInfo, never hard-code 16.
     OP_TILING_CHECK(compileInfo_.aivNum != compileInfo_.aicNum,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -386,7 +385,7 @@ void X2PerGroupTiling::CalcUsedCoreNum()
 {
     // Keep blockDim equal to aicNum, matching the coupled MIX launch convention.
     // Blocks beyond the actual tile count remain inactive and drain paired credits.
-    // min(totalBlockCnt, aicNum) could yield an odd blockDim, which breaks AIC/AIV pairing on 1952
+    // min(totalBlockCnt, aicNum) could yield an odd blockDim, breaking the required AIC/AIV pairing
     // (C:V = 1:1, one shared Scalar) and risks a cross-core flag deadlock.
     basicTiling_.usedCoreNum = static_cast<uint32_t>(aicoreParams_.aicNum);
 }
@@ -452,36 +451,6 @@ bool X2PerGroupTiling::CanAFullLoad(uint64_t kL1) const
         GetResidentLayout().slotBytes * X2Config::BUFFER_COUNT <= aicoreParams_.l1Size;
 }
 
-bool X2PerGroupTiling::HasBroadcastOrder() const
-{
-    if (!broadcastReuse_ || mCnt_ * nCnt_ < aicoreParams_.aicNum) { return false; }
-    const auto& p = tilingData_.params;
-    const uint64_t a[4] = {p.batchA1,p.batchA2,p.batchA3,p.batchA4};
-    const uint64_t b[4] = {p.batchB1,p.batchB2,p.batchB3,p.batchB4};
-    const uint64_t c[4] = {p.batchC1,p.batchC2,p.batchC3,p.batchC4};
-    uint32_t order[4],pos=0;
-    for (uint32_t i=0;i<4;++i) { if (b[i]>1UL) { order[pos++]=i; } }
-    for (uint32_t i=0;i<4;++i) { if (b[i]==1UL) { order[pos++]=i; } }
-    uint64_t oldA=1UL,oldB=1UL,newA=1UL,newB=1UL;
-    bool oa=true,ob=true,na=true,nb=true;
-    for (int32_t i=3;i>=0;--i) {
-        const uint32_t j=order[i];
-        oa=oa&&a[i]==1UL;ob=ob&&b[i]==1UL;na=na&&a[j]==1UL;nb=nb&&b[j]==1UL;
-        if (oa) { oldA*=c[i]; } if (ob) { oldB*=c[i]; }
-        if (na) { newA*=c[j]; } if (nb) { newB*=c[j]; }
-    }
-    const uint64_t c0=inputParams_.bDtype==ge::DT_INT4?64UL:32UL;
-    const uint64_t aBytes=ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM),16UL)*ops::CeilAlign(inputParams_.kSize,32UL);
-    const uint64_t wn=ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),inputParams_.transB?16UL:c0);
-    const uint64_t bBytes=GetSizeWithDataType(wn*ops::CeilAlign(inputParams_.kSize,c0),inputParams_.bDtype)+
-        ops::CeilDiv(inputParams_.kSize,inputParams_.groupSizeK)*ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),16UL)*sizeof(uint64_t);
-    // Decline reordering if the weighted request estimate cannot fit uint64_t.
-    const uint64_t bytesLimit = UINT64_MAX / inputParams_.batchC;
-    if (aBytes > bytesLimit || bBytes > bytesLimit - aBytes) { return false; }
-    return inputParams_.batchC/newA*aBytes+inputParams_.batchC/newB*bBytes <
-           inputParams_.batchC/oldA*aBytes+inputParams_.batchC/oldB*bBytes;
-}
-
 uint64_t X2PerGroupTiling::CalcBFullLoadStepK() const
 {
     // CalcBaseK() guarantees this divisor before mode selection. Reject an invalid
@@ -521,29 +490,10 @@ bool X2PerGroupTiling::CanBFullLoad(uint64_t kBL1, uint64_t kAL1) const
         kAL1 % basicTiling_.baseK == 0UL && inputParams_.groupSizeK % kAL1 == 0UL);
 }
 
-bool X2PerGroupTiling::CanBroadcastReuse(uint64_t kL1) const
-{
-    if (!CanUseResidentLayout() || aicoreParams_.aicNum == 0UL || mCnt_ == 0UL || nCnt_ == 0UL ||
-        inputParams_.batchC <= 1UL ||
-        kL1 < inputParams_.kSize ||
-        (inputParams_.batchA >= inputParams_.batchC && inputParams_.batchB >= inputParams_.batchC)) {
-        return false;
-    }
-    const uint64_t spatial = mCnt_ * nCnt_;
-    const uint64_t groups = std::min(inputParams_.batchC,
-        ops::CeilDiv(static_cast<uint64_t>(aicoreParams_.aicNum), spatial));
-    return ops::CeilDiv(inputParams_.batchC, groups) > 1UL &&
-        GetResidentLayout().slotBytes <= aicoreParams_.l1Size;
-}
-
 void X2PerGroupTiling::SelectReuseMode(uint64_t kL1, uint64_t kBL1, uint64_t kAL1)
 {
-    broadcastReuse_ = false;
     if (CanBFullLoad(kBL1, kAL1)) {
         loadMode_ = X2LoadMode::B_FULL_LOAD;
-    } else if (CanBroadcastReuse(kL1)) {
-        loadMode_ = X2LoadMode::A_FULL_LOAD;
-        broadcastReuse_ = true;
     } else if (CanAFullLoad(kL1)) {
         loadMode_ = X2LoadMode::A_FULL_LOAD;
     } else {
@@ -649,8 +599,8 @@ void X2PerGroupTiling::SelectKernelType()
     const uint64_t kL1 = std::max(static_cast<uint64_t>(mm.baseK),
         std::min(static_cast<uint64_t>(mm.kAL1), static_cast<uint64_t>(mm.kBL1)));
     SelectReuseMode(kL1, static_cast<uint64_t>(mm.kBL1), static_cast<uint64_t>(mm.kAL1));
-    // Broadcast caching shares A-full loading; its flag does not select the loading mode.
-    tilingData_.adaptiveSlidingWin.reserved = static_cast<uint32_t>(broadcastReuse_);
+    // The kernel selects broadcast caching; no private flag is serialized.
+    tilingData_.adaptiveSlidingWin.reserved = 0U;
 }
 
 // ===================== 6. Workspace =====================

@@ -9,7 +9,7 @@
  */
 /*!
  * \file qbmm_pergroup_l1_layout.h
- * \brief Pure L1 storage calculation for the Host-selected loading mode.
+ * \brief Pure L1 storage calculation for the per-group loading mode.
  */
 #pragma once
 #include "../utils/qbmm_pergroup_load_mode.h"

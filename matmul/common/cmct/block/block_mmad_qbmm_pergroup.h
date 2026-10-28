@@ -101,8 +101,8 @@ public:
                                           const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        const bool residentScales = isAFullLoad_ || isBFullLoad_;
-        const uint8_t scaleBuffer = isBFullLoad_ ? 0U :
+        const bool residentScales = isAFullLoad_ || isBFullLoad_ || broadcastReuse_;
+        const uint8_t scaleBuffer = (isBFullLoad_ || broadcastReuse_) ? 0U :
             (isAFullLoad_ ? aFullLoadBufferId_ : static_cast<uint8_t>(groupIndex & 1UL));
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
                         residentScales ? groupIndex : 0UL,
@@ -132,7 +132,7 @@ public:
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
         }
-        if (isAFullLoad_) {
+        if (isAFullLoad_ || broadcastReuse_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
                 pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
@@ -193,7 +193,7 @@ private:
 
     __aicore__ inline void InitSegmentEvents()
     {
-        if (isAFullLoad_) {
+        if (isAFullLoad_ || broadcastReuse_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 segmentEvent_[i] = pipe_->AllocEventID<AscendC::HardEvent::MTE1_MTE2>();
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
@@ -223,6 +223,11 @@ private:
     __aicore__ inline void IterateGroupL1(const QbmmX2PerGroupTile& tile,
                                           uint64_t groupIndex, uint32_t groupK)
     {
+        // Broadcast cache reuse belongs to OTHER and does not change the A-full loading mode.
+        if (broadcastReuse_) {
+            IterateAFullLoad(tile, groupIndex, groupK);
+            return;
+        }
         const uint64_t groupKOffset = groupIndex * params_->l1Params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);

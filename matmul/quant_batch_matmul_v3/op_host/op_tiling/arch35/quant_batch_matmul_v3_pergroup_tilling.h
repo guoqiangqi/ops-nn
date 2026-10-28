@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_batch_matmul_v3_pergroup_tilling.h
- * \brief A8W8/A8W4 X2 Per-Group tiling strategy for 1952 (DAV_RESV).
+ * \brief A8W8/A8W4 X2 Per-Group tiling strategy for DAV_RESV.
  */
 #pragma once
 
@@ -27,7 +27,7 @@
 namespace optiling {
 
 // Per-group quantization along K: one integer matmul per group, dequantized on the fly by FixPipe,
-// then accumulated in FP32 in the AIV UB. Only 1952 (supportMmadS8S4) takes this strategy.
+// then accumulated in FP32 in the AIV UB. Only targets with supportMmadS8S4 use this strategy.
 class X2PerGroupTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit X2PerGroupTiling(gert::TilingContext* context);
@@ -53,7 +53,7 @@ private:
     // False when clearing the raw tiling data fails. The constructor cannot report that, so the
     // result is kept in resetFailed_ and DoOpTiling() fails before it writes into a dirty buffer.
     bool Reset();
-    // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because 1952 requires
+    // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because this strategy requires
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
     bool CalcBaseBlock();
@@ -74,15 +74,12 @@ private:
     // B/scale stay resident while A uses two baseM-sized K windows.
     bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX, uint64_t kAL1 = UINT64_MAX) const;
     uint64_t CalcBFullLoadStepK() const;
-    bool CanBroadcastReuse(uint64_t kL1 = UINT64_MAX) const;
-    // Priority: B -> broadcast -> A -> streaming.
+    // Priority: B -> A -> streaming. Broadcast caching is selected by the kernel.
     void SelectReuseMode(uint64_t kL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX,
                          uint64_t kAL1 = UINT64_MAX);
     // Select the TilingKey from the final emitted K windows.
     void SelectKernelType();
 
-    // Must match the scheduler's byte-cost decision for an unsharded batch span.
-    bool HasBroadcastOrder() const;
     // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
     // a single group does not fit.
     uint64_t CalcL1StepK() const;
@@ -98,7 +95,6 @@ private:
     uint64_t nCnt_ = 1UL;   // number of base blocks along N
     bool resetFailed_ = false;
     bool bFullLoad_ = false;
-    bool broadcastReuse_ = false;
     Cmct::Gemm::X2PerGroupLoadMode loadMode_ = Cmct::Gemm::X2PerGroupLoadMode::NO_FULL_LOAD;
 };
 } // namespace optiling
