@@ -763,6 +763,14 @@ bool QuantMatmulChecker::InferGroupSizeK(const aclTensor* x1, const aclTensor* x
         // when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
         size_t batchDimNum = x1Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
         scaleSizeK = x1Scale->GetViewShape().GetDim(batchDimNum + (transX1 ? 0 : 1)) * MICRO_SCALING_ALIGN_NUM;
+        auto scaleSizeDim0 = x1Scale->GetViewShape().GetDim(batchDimNum);
+        auto scaleSizeDim1 = x1Scale->GetViewShape().GetDim(batchDimNum + 1);
+        auto expectedScaleK = x1Scale->GetViewShape().GetDim(batchDimNum + (transX1 ? 0 : 1));
+        if ((scaleSizeDim0 == 1 && scaleSizeDim1 == expectedScaleK) ||
+            (scaleSizeDim0 == expectedScaleK && scaleSizeDim1 == 1) ||
+            (expectedScaleK == 1 && (scaleSizeDim0 == 1 || scaleSizeDim1 == 1))) {
+            scaleSizeK = expectedScaleK * MICRO_SCALING_ALIGN_NUM;
+        }
     } else {
         scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM) :
                                x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1);
