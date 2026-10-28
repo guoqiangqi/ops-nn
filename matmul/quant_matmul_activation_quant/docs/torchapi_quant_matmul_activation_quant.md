@@ -23,335 +23,239 @@
 
 ## 功能说明
 
-- 接口功能：
+融合MX量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组scale `y_scale`。支持GELU（tanh/erf）、SiLU和SwiGLU，x2可使用ND或FRACTAL_NZ格式。
 
-  融合量化的矩阵乘、激活以及动态量化，按x2格式封装ND或WeightNZ接口。当前支持激活为GELU、SwiGLU和SiLU、MX量化模式。输入`x1`、`x2`为FP8或FP4量化矩阵，必选输入`x2_scale`、`x1_scale`为MX量化缩放因子，`bias`为偏置项；矩阵乘结果经激活函数后做动态量化，输出量化结果`y`和量化尺度`y_scale`。Torch的逻辑视图固定按`(..., M, K)`和`(..., K, N)`传入；FP4在PyTorch侧以uint8双元素打包，连续非转置布局的被打包轴物理长度减半，转置布局则由stride决定被打包轴，由C++桥接层恢复逻辑维度。M/N/K不通过相等维度猜测转置，ACLNN根据最后两维stride处理转置视图。
+以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。
 
-各激活的FP8/FP4、ND/WeightNZ、转置及输出宽度限制见[激活能力对照表](../README.md#激活能力对照表)。表中的`transposeX1/X2`在本接口中通过Tensor及对应scale的转置视图表达。
+### MX量化矩阵乘
 
-- 计算公式：
+沿K轴按`group_sizes`指定的大小分组，每组矩阵乘结果乘以对应的输入scale，再累加并加上bias，得到$C$：
 
-  - QuantMatmul MX量化模式：
+$$
+C_{m,n}=\sum_{j=0}^{L-1}\left[
+\left(\sum_{t=0}^{g_j-1}X_{1,m,jg_K+t}\,X_{2,jg_K+t,n}\right)
+S_{1,m,j}\,S_{2,j,n}\right]+b_n
+$$
 
-    $$
-    matmulOut[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
-    $$
+其中，$g_M$、$g_N$、$g_K$分别为M、N、K方向的分组大小，当前固定为$(1,1,32)$；$L=\lceil K/g_K\rceil$，$g_j=\min(g_K,K-jg_K)$。$S_1$、$S_2$分别表示`x1_scale`、`x2_scale`中第$j$组的scale，实际存储形状见参数和约束说明。矩阵乘采用FP32累加，bias在激活前相加；未传入bias时，$b_n=0$。
 
-    其中，gsM、gsN和gsK分别代表groupSizeM、groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为 [0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。
+### 激活
 
-  - 激活计算公式：
+对矩阵乘结果$C$应用指定的激活函数，得到$A$：
 
-    - GELU（tanh，高性能近似）：
-    $$
-    activationOut=GELU(matmulOut)=matmulOut × Φ(matmulOut)=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
-    $$
+- `activation_type="gelu_tanh"`：GELU的tanh近似。
 
-    - GELU（erf）：
-    $$
-    activationOut=GELU(matmulOut)=0.5 * matmulOut * (1 + erf(matmulOut / \sqrt{2}))
-    $$
+  $$
+  A=\frac{C}{2}\left[1+\tanh\left(\sqrt{\frac{2}{\pi}}\left(C+0.044715C^3\right)\right)\right]
+  $$
 
-    - SwiGLU：原始N必须为正数且是64的倍数。先在完整FP32矩阵乘结果上加bias，再沿尾轴按`matmulOut=[gate | linear]`连续等分：
+- `activation_type="gelu_erf"`：GELU的erf形式。
 
-    $$
-    activationOut=SiLU(gate) * linear
-    $$
+  $$
+  A=\frac{C}{2}\left[1+\operatorname{erf}\left(\frac{C}{\sqrt{2}}\right)\right]
+  $$
 
-    SwiGLU结果以RNE舍入为BF16后执行MX量化，输出宽度为原始N的二分之一。
+- `activation_type="silu"`：逐元素计算SiLU。
 
-    - SiLU：逐元素计算`SiLU(matmulOut)`（`SiLU(x) = x * sigmoid(x)`），结果以RNE舍入为BF16后执行MX量化，输出保留原始N列。
+  $$
+  A=\operatorname{SiLU}(C)=\frac{C}{1+e^{-C}}
+  $$
 
-  - 动态量化计算公式：
+- `activation_type="swiglu"`：将$C$沿最后一维等分为左半部分$G$和右半部分$U$，对$G$计算SiLU后与$U$逐元素相乘。
 
-    - **场景1，当scale_alg为0时**：
-      - 将输入activationOut在尾轴上按 $k = 32$ 个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}，k = 32$
+  $$
+  C=[G\mid U],\qquad A=\operatorname{SiLU}(G)\odot U=\frac{G}{1+e^{-G}}\odot U
+  $$
 
-      $$
-      shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
-      mxscale = 2^{shared\_exp}\\
-      P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space k\\
-      $$
+上述激活均在FP32中计算。记激活后的输出宽度为$H$：GELU和SiLU的$H=N$，SwiGLU的$H=N/2$。
 
-      - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，mxscale按尾轴上的分组组成输出`y_scale`。
+### 动态MX量化
 
-      - emax：对应数据类型的最大正则数的指数位。
+将激活结果按就近取偶数（RNE）舍入为BF16，再沿最后一维每32个元素划为一组。最后一组不足32个元素时补0参与scale计算，补齐元素不写入输出。
 
-          |   DataType    | emax |
-          | :-----------: | :--: |
-          |  FLOAT4_E2M1  |  2   |
-          | FLOAT8_E4M3FN |  8   |
-          |  FLOAT8_E5M2  |  15  |
+$$
+V_i=\operatorname{BF16}_{RNE}(A_i),\qquad a=\max_i|V_i|,\qquad s=2^e
+$$
 
-    - **场景2，当scale_alg为1时，只涉及FP8类型**：
-      - 将输入activationOut在尾轴上按$k = 32$个数分块，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
-      - 找到该块中数值的最大绝对值：
+每组共用一个scale $s$，按`round_mode`转换为输出数据类型$D$：
 
-        $$
-        Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
-        $$
+$$
+Q_i=\begin{cases}
+\operatorname{FP32}(V_i/s), & D\text{为FP8}\\
+\operatorname{BF16}_{RNE}(V_i/s), & D\text{为FP4}
+\end{cases},\qquad y_i=\operatorname{Cast}_{D,\,\mathrm{round\_mode}}(Q_i)
+$$
 
-      - 将FP32映射到目标数据类型FP8可表示的范围内，其中 $Amax(DType)$ 是目标精度能表示的最大值：
+`y_scale`使用FLOAT8_E8M0存储scale。第$j$组写入`y_scale[..., m, j // 2, j % 2]`，输出形状为`(..., M, ceil(H/64), 2)`。
 
-        $$
-        S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
-        $$
-
-      - 将块缩放因子 $S_{fp32}^b$ 转换为FP8格式下可表示的缩放值 $S_{ue8m0}^b$
-      - 从块的浮点缩放因子 $S_{fp32}^b$ 中提取无偏指数 $E_{int}^b$ 和尾数 $M_{fixp}^b$
-      - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
-
-        $$
-        E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
-        $$
-
-      - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
-      - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-      - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是 $\left(S^b, [d^i]_{i=1}^k\right)$，其中 $S^b$ 代表块的缩放因子，这里指 $S_{ue8m0}^b$，$[d^i]_{i=1}^k$ 代表块内量化后的数据。
-
-    - **场景3，当scale_alg为2时，只涉及FP4_E2M1类型**：
-      - 当dstTypeMax = 0.0/6.0/7.0时：
-        - 将输入x在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
-        $$
-        shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
-        $$
-        $$
-        P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
-        $$
-        - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按对应的axis维度上的分组组成输出`y_scale`。
-      - 当dstTypeMax != 0.0/6.0/7.0时：
-        - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
-        - 找到该块中数值的最大绝对值:
-        $$
-        Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
-        $$
-        - 将FP32映射到目标数据类型可表示的范围内，其中当dst_max_value=0时，$Amax(DType)$是目标精度能表示的最大值；当dst_max_value!=0时，$Amax(DType)$是dst_max_value传入值。
-        $$
-        S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
-        $$
-        - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$。
-        - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
-        - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
-          $$
-          E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
-          $$
-        - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
-        - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-        - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-        - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按对应的axis维度上的分组组成输出`y_scale`。
-
-  - FP8缩放算法选择：
-    - `scale_alg=0`使用OCP共享指数算法，与[DynamicMxQuant](../../../quant/dynamic_mx_quant/README.md)、[SwigluMxQuant](../../../quant/swiglu_mx_quant/README.md)的OCP语义一致，不会根据目标FP8最大有限值额外上调scale；归一化结果位于FP8表示边界外时，输出由底层FP8类型转换语义决定。
-    - `scale_alg=1`使用BLAS算法，按目标FP8最大有限值计算scale并将E8M0指数向上取整，可降低边界值量化溢出的风险。输入可能触及FP8表示边界且业务要求有限输出时，建议使用该算法。
-    - 在相同输出dtype、32元素分组和`scale_alg`下，融合算子只是在量化前增加矩阵乘和激活，scale生成方式以及FP8转换规则与拆分调用小算子保持一致。
+各`scale_alg`的计算公式及特殊值处理见[动态MX量化](../README.md#动态mx量化)。
 
 ## 函数原型
 
+通过`cann_ops_nn.quant_matmul_activation_quant`调用：
+
 ```python
-cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bias=None,
-    output_dtype=None, x1_dtype=None, x2_dtype=None, x1scale_dtype=None, x2scale_dtype=None,
-    group_sizes=None, activation_type="gelu_tanh", quant_mode="mx", round_mode="rint",
-    scale_alg=0, dst_type_max=0.0) -> (Tensor y, Tensor y_scale)
+def quant_matmul_activation_quant(
+    x1, x2, x2_scale, *, x1_scale=None, bias=None,
+    output_dtype=None, x1_dtype=None, x2_dtype=None,
+    x1scale_dtype=None, x2scale_dtype=None, group_sizes=None,
+    activation_type="gelu_tanh", quant_mode="mx", round_mode="rint",
+    scale_alg=0, dst_type_max=0.0,
+):
+    ...
 ```
 
 ## 参数说明
 
-| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
-| --- | --- | --- | --- | --- | --- |
-| `x1` | Tensor | 必选 | 矩阵乘运算中的左矩阵。数据格式为ND。逻辑形状为`(..., M, K)`；FP4以uint8双元素打包，非转置连续布局通常为末轴`K/2`，转置布局的打包轴由stride决定，显式dtype=296时恢复逻辑维度。可传入最后两轴转置后的Tensor视图。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | 2-6维，逻辑形状`(..., M, K)` |
-| `x2` | Tensor | 必选 | 矩阵乘运算中的右矩阵。数据格式为ND或FRACTAL_NZ。逻辑形状为`(..., K, N)`；ND FP4以uint8双元素打包，非转置连续布局通常为末轴`N/2`，转置布局的打包轴由stride决定，显式dtype=296时恢复逻辑维度。WeightNZ的物理存储形状由torch_npu管理。可传入最后两轴转置后的Tensor视图。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | 2-6维，逻辑形状`(..., K, N)` |
-| `x2_scale` | Tensor | 必选 | 矩阵乘计算时x2的MX量化缩放因子。数据格式为ND。batch维须与`x2`一致。 | torch.float8_e8m0fnu | `(..., ceil(K/64), N, 2)` |
-| `x1_scale` | Tensor | 必选 | 矩阵乘计算时x1的MX量化缩放因子。数据格式为ND。batch维须与`x1`一致。 | torch.float8_e8m0fnu | `(..., M, ceil(K/64), 2)` |
-| `bias` | Tensor | 可选 | 矩阵乘运算后累加的偏置。数据格式为ND。 | float32 | `(N,)`，三维输出时也支持`(B,1,N)` |
-| `output_dtype` | int | 可选 | 输出`y`的数据类型枚举值，必须与`x1`的逻辑数据类型一致。支持torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296）等。默认值None（表示与`x1`同类型）。 | int | - |
-| `x1_dtype` | int | 可选 | `x1`的数据类型枚举值。不传入时根据`x1`的scalar_type自动推导。 | int | - |
-| `x2_dtype` | int | 可选 | `x2`的数据类型枚举值。不传入时根据`x2`的scalar_type自动推导。 | int | - |
-| `x1scale_dtype` | int | 可选 | `x1_scale`的数据类型枚举值。不传入时根据`x1_scale`的scalar_type自动推导。 | int | - |
-| `x2scale_dtype` | int | 可选 | `x2_scale`的数据类型枚举值。不传入时根据`x2_scale`的scalar_type自动推导。 | int | - |
-| `group_sizes` | List[int] | 可选 | 分组量化大小`[groupSizeM, groupSizeN, groupSizeK]`，每个元素取值范围为[0, 65535]。 | list | `(3,)` |
-| `activation_type` | str | 可选 | 激活函数类型，支持`"gelu_tanh"`、`"gelu_erf"`、`"swiglu"`、`"silu"`，默认值`"gelu_tanh"`。 | string | - |
-| `quant_mode` | str | 可选 | 量化模式，当前支持`"mx"`，默认值`"mx"`。 | string | - |
-| `round_mode` | str | 可选 | 舍入模式。当`output_dtype`为FLOAT4_E2M1时，支持`"rint"`、`"floor"`、`"round"`；当`output_dtype`为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持`"rint"`。默认值`"rint"`。 | string | - |
-| `scale_alg` | int | 可选 | 缩放算法。当`output_dtype`为FLOAT4_E2M1时，支持取值0和2，0表示场景1，2表示场景3（开启`dst_type_max`）；当`output_dtype`为FLOAT8_E4M3FN/FLOAT8_E5M2时，支持取值0和1，0表示场景1，1表示场景2。默认值0。 | int | - |
-| `dst_type_max` | float | 可选 | 目标数据类型最大值，用于量化范围控制。当`scale_alg`为0或1时不生效，传入0.0即可；当`scale_alg`为2时，支持取值0.0和6.0-12.0，0.0表示使用目标类型的默认最大值。默认值0.0。 | float32 | - |
+所有Tensor须位于同一NPU设备。下表中的shape均为逻辑形状，FP4的打包形状见[布局与存储](#布局与存储)。
+
+| 参数 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| x1 | Tensor | 必选 | 左矩阵，ND格式，shape为`(batch1,M,K)`。 |
+| x2 | Tensor | 必选 | 右矩阵，ND或FRACTAL_NZ格式，shape为`(batch2,K,N)`。 |
+| x2_scale | Tensor | 必选 | x2的分组scale，shape为`(batch2,ceil(K/64),N,2)`。 |
+| x1_scale | Tensor | None | x1的分组scale，shape为`(batch1,M,ceil(K/64),2)`。当前MX模式必须传入。 |
+| bias | Tensor | None | FLOAT32偏置，shape为`(N,)`；三维输出还支持`(B,1,N)`，B等于广播后的batch大小。 |
+| output_dtype | int | None | y的类型枚举，须与x1的逻辑类型一致；默认使用x1的逻辑类型。 |
+| x1_dtype | int | None | x1的逻辑类型枚举；默认由Tensor的dtype推导。 |
+| x2_dtype | int | None | x2的逻辑类型枚举；默认由Tensor的dtype推导。 |
+| x1scale_dtype | int | None | x1_scale的逻辑类型枚举；默认由Tensor的dtype推导。 |
+| x2scale_dtype | int | None | x2_scale的逻辑类型枚举；默认由Tensor的dtype推导。 |
+| group_sizes | List[int] | None | 输入量化的分组大小。支持None、空列表、`[0,0,0]`或`[1,1,32]`，均使用`[1,1,32]`。 |
+| activation_type | str | "gelu_tanh" | 支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。 |
+| quant_mode | str | "mx" | 仅支持"mx"。 |
+| round_mode | str | "rint" | FP8仅支持"rint"；FP4还支持"floor"、"round"。 |
+| scale_alg | int | 0 | 输出scale的计算方法：FP8支持0、1，FP4支持0、2；None等价于0。 |
+| dst_type_max | float | 0.0 | 仅scale_alg=2时生效，支持0.0（等价于6.0）或[6.0,12.0]内的有限值；其他算法忽略该参数。 |
+
+类型枚举对应关系如下。FP8、E8M0使用原生dtype时可省略对应的类型参数；显式指定输入类型只会重新解释已有数据，不执行数值转换。
+
+| 逻辑数据类型 | 枚举值 | Tensor的存储类型 |
+| --- | --- | --- |
+| FLOAT8_E5M2 | 291 | torch.float8_e5m2 |
+| FLOAT8_E4M3FN | 292 | torch.float8_e4m3fn |
+| FLOAT8_E8M0 | 293 | torch.float8_e8m0fnu |
+| FLOAT4_E2M1 | 296 | torch.uint8，每字节打包两个FP4元素 |
 
 ## 返回值说明
 
-| 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
-| --- | --- | --- | --- | --- | --- |
-| `y` | Tensor | 必选 | 动态量化后的矩阵乘及激活计算结果。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | GELU和SiLU：`(..., M, N)`；SwiGLU：`(..., M, N/2)` |
-| `y_scale` | Tensor | 必选 | 动态量化后每个分组对应的量化尺度，最后一维固定为2。 | torch.float8_e8m0fnu | `(..., M, CeilDiv(H, 64), 2)`，GELU和SiLU时H=N，SwiGLU时H=N/2 |
+返回`(y, y_scale)`，两者均位于x1所在的NPU设备。H为激活后的逻辑输出宽度：GELU、SiLU取N，SwiGLU取N/2。
+
+| 返回值 | 数据类型 | 实际Tensor形状 |
+| --- | --- | --- |
+| y | FP8与x1的逻辑类型一致；FP4用torch.uint8打包 | FP8为`(batch,M,H)`；FP4为`(batch,M,H/2)` |
+| y_scale | torch.float8_e8m0fnu | `(batch,M,ceil(H/64),2)` |
 
 ## 约束说明
 
-- 该接口支持训练、推理场景下使用。
-- 该接口支持单算子模式调用。
-- 不支持空Tensor。
-- 支持连续Tensor，非连续Tensor仅支持最后两根轴转置场景。
-- 本接口不暴露转置参数，内部调用aclnn时transposeX1、transposeX2固定为false，转置只能通过Tensor的stride表达：
-  - `x1`的逻辑shape始终为`(..., M, K)`，`x2`的逻辑shape始终为`(..., K, N)`。
-  - 需要转置时，以最后两维的转置视图传入：`x1`的stride为`(..., 1, M)`，`x2`的stride为`(..., 1, K)`；不转置时stride为正常的连续步长，`x1`为`(..., K, 1)`，`x2`为`(..., N, 1)`。
-  - 接口依据stride自动识别转置并推导M/N/K；仅支持沿最后两维的转置，其他轴的视图/非连续Tensor不支持。
-- 令`B = CeilDiv(K, 64)`。`x1_scale`的输入view shape始终为`(..., M, B, 2)`，`x2_scale`始终为`(..., B, N, 2)`；最后一维的2个scale值不参与转置。转置时view shape不变，`x1_scale`尾三维stride为`(2, 2M, 1)`，`x2_scale`为`(2, 2B, 1)`；非转置时分别为`(2B, 2, 1)`和`(2N, 2, 1)`。`x1`与`x1_scale`、`x2`与`x2_scale`的转置布局必须分别一致。
-- `x1`、`x2`的逻辑Tensor均支持2-6维；NZ的内部存储形状由torch_npu管理。
-- `x2`为NZ时支持E4M3FN或显式声明为E2M1的FP4打包数据；不支持E5M2。
-- WeightNZ路径不支持`K`或`N`为1；ND路径另按具体激活的约束校验。
-- `x1`、`x2`的batch维度（除最后两维外的维度）支持广播（右对齐），如`x1=(1,M,K)`、`x2=(8,K,N)`输出`(8,M,N)`。
-- `x1_scale`、`x2_scale`必须传入，其batch维度（除最后三维外的维度）的数量和每一维的值必须与对应的`x1`、`x2`完全一致；对应输入为2D时，该输入的scale须为3D。
-- `x1_scale`、`x2_scale`最后一维必须为2。
-- `group_sizes`若传入，必须包含三个元素`[groupSizeM, groupSizeN, groupSizeK]`，每个元素取值范围为[0, 65535]，当前MX场景仅支持[0, 0, 0]、[1, 1, 32]。
-- GELU、SwiGLU和SiLU的输出类型都必须与`x1_dtype`或`x1`的逻辑数据类型一致。
-- 下表列出支持的数据类型组合；SwiGLU和SiLU仅支持其中的FP8组合：
+### 数据类型与形状
 
-  | x1            | x2            | x1_scale   |  x2_scale    | bias             | y                         | y_scale      |
-  |---------------|---------------|-------------|-------------|------------------|---------------------------|-------------|
-  | torch.float8_e4m3fn | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e4m3fn | torch.float8_e8m0fnu |
-  | torch.float8_e5m2   | torch.float8_e4m3fn | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e5m2 | torch.float8_e8m0fnu |
-  | torch.float8_e5m2   | torch.float8_e5m2 | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e5m2 | torch.float8_e8m0fnu |
-  | torch.float8_e4m3fn | torch.float8_e5m2 | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.float8_e4m3fn | torch.float8_e8m0fnu |
-  | torch.uint8（FP4双元素打包，显式dtype=296） | torch.uint8（FP4双元素打包，显式dtype=296） | torch.float8_e8m0fnu | torch.float8_e8m0fnu | None/torch.float32  | torch.uint8（FP4双元素打包，显式dtype=296） | torch.float8_e8m0fnu |
+- x1、x2的逻辑维数为2～6，不支持空Tensor；K必须相等，batch维按右对齐方式广播。两个输入scale的batch维须分别与对应矩阵逐维一致。
+- 各逻辑维度及广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
+- 两个输入scale和输出scale均为FLOAT8_E8M0。矩阵及输出支持以下逻辑类型组合：
 
-- MXFP4场景约束（`x1`、`x2`、`y`实际数据类型均为`torch.uint8`，逻辑类型由dtype参数296指定）：
-  - 当前`x1`、`x2`、`y`都已打包为uint8，打包前的shape尾轴需要为偶数。
-  - 当`x2`为NZ格式时，`x1`不支持转置。
-  - `scale_alg`仅支持取值0和2。
-  - 当`scale_alg`为2时，`dst_type_max`支持取值0.0和6.0-12.0。
-  - `round_mode`支持`"rint"`、`"floor"`、`"round"`。
+| x1 | x2 | y | x2格式 |
+| --- | --- | --- | --- |
+| FLOAT8_E4M3FN | FLOAT8_E4M3FN | FLOAT8_E4M3FN | ND、FRACTAL_NZ |
+| FLOAT8_E5M2 | FLOAT8_E4M3FN | FLOAT8_E5M2 | ND、FRACTAL_NZ |
+| FLOAT8_E4M3FN | FLOAT8_E5M2 | FLOAT8_E4M3FN | ND |
+| FLOAT8_E5M2 | FLOAT8_E5M2 | FLOAT8_E5M2 | ND |
+| FLOAT4_E2M1 | FLOAT4_E2M1 | FLOAT4_E2M1 | ND、FRACTAL_NZ |
+
+| activation_type | 数据类型 | N的要求 | x2为ND时的x1布局 | x2为NZ时的x1布局 |
+| --- | --- | --- | --- | --- |
+| "gelu_tanh"、"gelu_erf" | FP8 | N > 0 | 支持转置视图 | 支持转置视图 |
+| "gelu_tanh"、"gelu_erf" | FP4 | 正偶数 | 支持转置视图 | 不支持转置视图 |
+| "silu" | FP8 | N > 0 | 支持转置视图 | 不支持转置视图 |
+| "swiglu" | FP8 | 64的正整数倍 | 支持转置视图 | 不支持转置视图 |
+
+x2均支持转置视图。x2为NZ时，K、N均须大于1。FP4仅支持GELU，K > 2，连续存储布局的最内轴必须为偶数；NZ场景还要求K、N均为偶数。
+
+### 布局与存储
+
+本接口通过Tensor视图表达转置。FP8输入的shape始终按`x1=(batch1,M,K)`、`x2=(batch2,K,N)`传入，scale的shape保持参数表所示的顺序。
+
+例如，使用按`(K,M)`存储的x1和对应scale时，分别交换矩阵的最后两轴、scale的倒数第3和第2轴：
+
+```python
+# x1_base.shape=(K,M)，x1_scale_base.shape=(ceil(K/64),M,2)
+x1 = x1_base.transpose(-1, -2)
+x1_scale = x1_scale_base.transpose(-3, -2)
+```
+
+FP4使用`torch.uint8`存储，每字节的低4位对应前一个元素，高4位对应后一个元素。调用时设置`x1_dtype=x2_dtype=296`；`output_dtype`可省略或指定296。矩阵的Tensor形状如下，batch维省略：
+
+| 输入 | 连续布局 | 转置视图 |
+| --- | --- | --- |
+| x1 | `(M,K/2)` | 由`(K,M/2)`转置得到`(M/2,K)` |
+| x2 | `(K,N/2)` | 由`(N,K/2)`转置得到`(K/2,N)` |
+
+scale按逻辑M、N、K构造，两个相邻的scale存放在末维2中；scale不按FP4方式打包。
+
+ND输入支持非连续Tensor，但所有访问位置须处于底层存储范围内。NZ权重仅支持完整存储及其末两轴转置视图，`storage_offset()`须为0；物理NZ布局由`torch_npu`管理。
 
 ## 确定性计算
 
-默认支持确定性计算。
+在Ascend 950PR&950DT系列产品上默认采用确定性实现。
 
 ## 调用示例
 
-- 单算子模式调用
+需安装配套的`torch`、`torch_npu`及本仓库的PyTorch扩展，安装方法见[PyTorch扩展说明](../../../torch_extension/README.md)。
 
-  - GELU FP8场景示例：
+### FP8
 
-    ```python
-    import math
-    import torch
-    import torch_npu
-    import cann_ops_nn
+以下示例使用SwiGLU和NZ权重。将`activation_type`改为`"gelu_tanh"`、`"gelu_erf"`或`"silu"`可使用其他激活；使用ND权重时，省略`npu_format_cast`这一行。
 
-    m, k, n = 5, 64, 128
-    group_size = 32
-    # x1 物理形状 (M, K)；x2 物理形状 (K, N)
-    x1 = torch.randn(m, k, dtype=torch.float32).to(torch.float8_e4m3fn).npu()
-    x2 = torch.randn(k, n, dtype=torch.float32).to(torch.float8_e4m3fn).npu()
-    x2_nz = torch_npu.npu_format_cast(x2, 29) # 29为NZ格式
-    x1_scale = torch.ones(m, math.ceil(k / group_size / 2), 2, dtype=torch.float8_e8m0fnu).npu()
-    x2_scale = torch.ones(math.ceil(k / group_size / 2), n, 2, dtype=torch.float8_e8m0fnu).npu()
+```python
+import torch
+import torch_npu
+import cann_ops_nn
 
-    y, y_scale = torch.ops.cann_ops_nn.quant_matmul_activation_quant(
-        x1, x2_nz, x2_scale, x1_scale=x1_scale, bias=None,
-        activation_type="gelu_tanh", quant_mode="mx", round_mode="rint",
-        scale_alg=0, dst_type_max=0.0)
-    print("y: ", y.cpu())
-    print("y_scale: ", y_scale.cpu())
-    ```
+m, k, n = 5, 64, 128
+activation_type = "swiglu"
+x1 = torch.randn(m, k).to(torch.float8_e4m3fn).npu()
+x2 = torch.randn(k, n).to(torch.float8_e4m3fn).npu()
+x2 = torch_npu.npu_format_cast(x2, 29)  # FRACTAL_NZ
 
-  - SwiGLU FP8场景示例：
+scale_k = (k + 63) // 64
+# E8M0的字节编码127表示scale=1。
+x1_scale = torch.full((m, scale_k, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+x2_scale = torch.full((scale_k, n, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+bias = torch.zeros(n, dtype=torch.float32).npu()
 
-    ```python
-    import math
-    import torch
-    import torch_npu
-    import cann_ops_nn
+y, y_scale = cann_ops_nn.quant_matmul_activation_quant(
+    x1, x2, x2_scale, x1_scale=x1_scale, bias=bias,
+    activation_type=activation_type, scale_alg=1,
+)
+h = n // 2 if activation_type == "swiglu" else n
+assert tuple(y.shape) == (m, h)
+assert tuple(y_scale.shape) == (m, (h + 63) // 64, 2)
+print(y.cpu(), y_scale.cpu())
+```
 
-    m, k, n = 5, 64, 128  # SwiGLU中的n是矩阵乘原始输出宽度，必须是64的倍数
-    group_size = 32
-    x1 = torch.randn(m, k, dtype=torch.float32).to(torch.float8_e4m3fn).npu()
-    x2 = torch.randn(k, n, dtype=torch.float32).to(torch.float8_e4m3fn).npu()
-    x2_nz = torch_npu.npu_format_cast(x2, 29)  # 29为NZ格式
-    x1_scale = torch.ones(m, math.ceil(k / group_size / 2), 2, dtype=torch.float8_e8m0fnu).npu()
-    x2_scale = torch.ones(math.ceil(k / group_size / 2), n, 2, dtype=torch.float8_e8m0fnu).npu()
-    bias = torch.zeros(n, dtype=torch.float32).npu()  # bias按原始n传入，在SwiGLU split前相加
+### FP4
 
-    y, y_scale = torch.ops.cann_ops_nn.quant_matmul_activation_quant(
-        x1, x2_nz, x2_scale, x1_scale=x1_scale, bias=bias,
-        activation_type="swiglu", quant_mode="mx", round_mode="rint",
-        scale_alg=1, dst_type_max=0.0)
-    # y shape: (M, N/2)；y_scale shape: (M, CeilDiv(N/2, 64), 2)
-    print("y: ", y.cpu())
-    print("y_scale: ", y_scale.cpu())
-    ```
+以下示例使用ND权重和GELU。输出y以uint8打包，scale的shape按逻辑输出宽度N计算。
 
-  - SiLU FP8场景示例（ND，N=65）：
+```python
+import torch
+import torch_npu
+import cann_ops_nn
 
-    SiLU输出为`y=[..., M, N]`、`y_scale=[..., M, ceil(N/64), 2]`。本例取N=65，展示输出保留全部65列，无需满足SwiGLU的64倍数限制。
+m, k, n = 5, 64, 128
+# 0x22表示两个值为1的FLOAT4_E2M1元素。
+x1 = torch.full((m, k // 2), 0x22, dtype=torch.uint8).npu()
+x2 = torch.full((k, n // 2), 0x22, dtype=torch.uint8).npu()
+scale_k = (k + 63) // 64
+x1_scale = torch.full((m, scale_k, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+x2_scale = torch.full((scale_k, n, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
 
-    ```python
-    import torch
-    import torch_npu
-    import cann_ops_nn
-
-    m, k, n = 5, 64, 65
-    x1 = torch.randn(m, k, dtype=torch.float32).to(torch.float8_e4m3fn).npu()
-    x2 = torch.randn(k, n, dtype=torch.float32).to(torch.float8_e4m3fn).npu()  # 保持ND格式
-
-    scale_k = (k + 63) // 64
-    # E8M0的字节编码127表示1.0；分别构造x1、x2的单位scale。
-    x1_scale = torch.full((m, scale_k, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
-    x2_scale = torch.full((scale_k, n, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
-
-    y, y_scale = torch.ops.cann_ops_nn.quant_matmul_activation_quant(
-        x1, x2, x2_scale, x1_scale=x1_scale, bias=None,
-        activation_type="silu", quant_mode="mx", round_mode="rint",
-        scale_alg=1, dst_type_max=0.0)
-
-    # SiLU不做N/2 split：y为(5, 65)，y_scale为(5, 2, 2)。
-    assert tuple(y.shape) == (m, n)
-    assert tuple(y_scale.shape) == (m, (n + 63) // 64, 2)
-    print("y shape:", tuple(y.shape))
-    print("y_scale shape:", tuple(y_scale.shape))
-    ```
-
-  - FP4场景示例：
-
-    ```python
-    import math
-    import torch
-    import torch_npu
-    import cann_ops_nn
-
-    m, k, n = 5, 64, 128
-    group_size = 32
-    # x1 物理形状 (M, K//2)；x2 物理形状 (K, N//2)，FP4双nibble打包为uint8末维减半
-    x1 = torch.randint(0, 256, (m, k // 2), dtype=torch.uint8).npu()
-    x2 = torch.randint(0, 256, (k, n // 2), dtype=torch.uint8).npu()
-    x2_nz = torch_npu.npu_format_cast(x2, 29) # 29为NZ格式
-    x1_scale = torch.ones(m, math.ceil(k / group_size / 2), 2, dtype=torch.float8_e8m0fnu).npu()
-    x2_scale = torch.ones(math.ceil(k / group_size / 2), n, 2, dtype=torch.float8_e8m0fnu).npu()
-
-    y, y_scale = torch.ops.cann_ops_nn.quant_matmul_activation_quant(
-        x1, x2_nz, x2_scale, x1_scale=x1_scale, bias=None,
-        output_dtype=296,
-        x1_dtype=296,
-        x2_dtype=296,
-        activation_type="gelu_tanh", quant_mode="mx", round_mode="rint",
-        scale_alg=0, dst_type_max=0.0)
-    # y 物理形状 (M, N//2)，FP4双nibble打包为uint8末维减半，y_scale 物理形状(M, CeilDiv(N, 64), 2)
-    print("y: ", y.cpu())
-    print("y_scale: ", y_scale.cpu())
-    ```
-
-## SwiGLU支持范围
-
-`activation_type="swiglu"`在完整FP32矩阵乘结果加bias后，沿最后一维按`C=[gate | linear]`连续等分，计算`SiLU(gate) * linear`，将SwiGLU结果以RNE舍入为BF16后执行MX量化。
-
-- 原始`N`必须为正数且是64的倍数；输出宽度`N/2`可有32列尾块。
-- `x1`、`x2`为E4M3FN或E5M2，`y`的数据类型必须与`x1`一致；输入和输出scale为E8M0。
-- `x2`支持ND或WeightNZ，具体数据类型和转置组合见[激活能力对照表](../README.md#激活能力对照表)。
-- `bias`可为空；非空时为FP32`[N]`，三维输出场景还支持`[B,1,N]`。bias在split之前作用于完整原始N宽度，不接受`[N/2]`。
-- 输入rank为2～6，batch轴右对齐广播；scale的batch维必须与对应输入一致。
-- `quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`；group size为默认值或`[1,1,32]`。
-
-SwiGLU输出形状为`y=[...,M,N/2]`、`y_scale=[...,M,ceil((N/2)/64),2]`。GELU和SiLU输出宽度仍为N。两个32元素量化组构成一个64元素scale存储组，末尾不足的元素不写入y。
-
-ND与WeightNZ接口约束分别见[aclnnQuantMatmulActivationQuant](aclnnQuantMatmulActivationQuant.md)和[aclnnQuantMatmulActivationQuantWeightNz](aclnnQuantMatmulActivationQuantWeightNz.md)。
-
-### PyTorch扩展约定
-
-`x1_scale`在当前MX路径必须提供实际输入scale，不会自动假定单位scale；缺失或形状/类型不匹配由ACLNN和tiling层校验。输出在x1所在NPU设备分配，输入、scale和bias必须处于同一设备。
-
-`output_dtype=None`使用x1的逻辑数据类型（提供`x1_dtype`时使用该覆盖值）。运行时直接把dtype编码交给C++桥接层，由根目录`torch_extension/cann_ops_nn/common/aclnn_common.h`统一转换；Python不再做dtype编码归一化。合法FP8组合的Meta输出直接继承`x1.dtype`，FP4仅保留uint8双元素打包所需的特殊形状处理。
+y, y_scale = cann_ops_nn.quant_matmul_activation_quant(
+    x1, x2, x2_scale, x1_scale=x1_scale,
+    x1_dtype=296, x2_dtype=296, output_dtype=296,
+    activation_type="gelu_tanh", scale_alg=2, dst_type_max=6.0,
+)
+assert tuple(y.shape) == (m, n // 2)
+assert tuple(y_scale.shape) == (m, (n + 63) // 64, 2)
+print(y.cpu(), y_scale.cpu())
+```
