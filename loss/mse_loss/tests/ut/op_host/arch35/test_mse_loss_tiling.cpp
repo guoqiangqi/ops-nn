@@ -129,7 +129,7 @@ static void DoMseLossTilingCase(std::initializer_list<int64_t>& predictShape,
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     // reduce模板有sum/mean校验tilingdata
-    // EXPECT_EQ(tiling_data_result, expectStr);
+    EXPECT_EQ(tiling_data_result, expectStr);
 }
 
 TEST_F(MseLossDavidTiling, mse_loss_david_tiling1)
