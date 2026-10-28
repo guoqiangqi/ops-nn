@@ -87,8 +87,7 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X2_QUANT_MODE_MAP = {
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
     {Ops::NN::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERBLOCK_MODE}},
-    {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERGROUP_MODE}},
-    {ge::DT_INT4, {BasicQuantMode::PERGROUP_MODE}},
+    {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE}},
 
 };
 
@@ -141,7 +140,7 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
-    OP_LOGD(inputParams_.opName, "Input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s].",
+    OP_LOGD(inputParams_.opName, "Input params: MKN[%ld, %ld, %ld], transA[%s], transB[%s], bias[%s].",
             inputParams_.mSize, inputParams_.kSize, inputParams_.nSize, transA_str, transB_str, hasBias_str);
 
     inputParams_.initFlag = true;
@@ -258,14 +257,7 @@ uint64_t QuantBatchMatmulV3TilingBase::GetBatchSize(const gert::Shape& shape) co
     uint64_t batch = 1;
     auto shapeLen = shape.GetDimNum();
     for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.GetDimNum(); i++) {
-        const int64_t dim = shape.GetDim(shapeLen - i);
-        // Zero is the failure sentinel consumed by AnalyzeInputs. Check before
-        // multiplication, which happens before architecture-specific shape checks.
-        if (dim <= 0 || batch > UINT64_MAX / static_cast<uint64_t>(dim)) {
-            OP_LOGE(inputParams_.opName, "Invalid or overflowing batch dimension at index %zu.", shapeLen - i);
-            return 0UL;
-        }
-        batch *= static_cast<uint64_t>(dim);
+        batch = batch * shape.GetDim(shapeLen - i);
     }
     return batch;
 }
@@ -282,14 +274,10 @@ bool QuantBatchMatmulV3TilingBase::InferOutBatchDim(const gert::Shape& x1Shape, 
     for (size_t i = 0; i < outDimNum - LAST_SECOND_DIM_INDEX; i++) {
         auto shortDim = i < validOffset ? 1 : shapeShort.GetDim(i - validOffset);
         auto longDim = shapeLong.GetDim(i);
-        if (shortDim <= 0 || longDim <= 0 || (shortDim > 1 && longDim > 1 && shortDim != longDim)) {
+        if (shortDim > 1 && longDim > 1 && shortDim != longDim) {
             return false;
         }
-        const uint64_t dim = static_cast<uint64_t>(std::max(shortDim, longDim));
-        if (inputParams_.batchC > UINT64_MAX / dim) {
-            return false;
-        }
-        inputParams_.batchC *= dim;
+        inputParams_.batchC = inputParams_.batchC * static_cast<uint64_t>(std::max(shortDim, longDim));
     }
     return true;
 }
@@ -308,7 +296,7 @@ int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape& x1Shap
         // The bias can only be a 1-D or 3-D tensor. The batch dim can be fused only in the 3-D case.
         return 0;
     }
-    if (fusedDimValue > static_cast<uint64_t>(INT32_MAX)) { // exceed axis limit, cannot fuse
+    if (static_cast<int64_t>(fusedDimValue) > static_cast<int64_t>(INT32_MAX)) { // exceed axis limit, cannot fuse
         if (inputParams_.aDtype == ge::DT_INT4) {
             return OUTPUT_INFER_FAIL;
         }
@@ -479,8 +467,7 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quant
     return mode;
 }
 
-// Detects the X2 Per-Group mode only; whether the parameters are legal is reported by the checker,
-// so an illegal case must still be recognised here rather than silently falling into PerChannel.
+// Recognize the X2 scale layout; the dedicated checker validates the full PG contract.
 bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleShape) const
 {
     // SetQuantMode is shared by all platforms, so without this gate a
@@ -488,7 +475,7 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     if (!compileInfo_.supportMmadS8S4) {
         return false;
     }
-    // (d17) reads scale[-2:], so its implied rank comes first.
+    // Check the rank before reading the trailing group and N dimensions.
     const auto scaleShapeLen = scaleShape.GetDimNum();
     if (scaleShapeLen < SCALE_PERGROUP_MIN_DIM_NUM) {
         return false;
@@ -511,6 +498,12 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
 bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input,
                                                   const gert::Shape& scaleShape)
 {
+    // PG scales also end in N, so select this mode before the original channel inference.
+    if (IsX2PerGroupScale(scaleShape)) {
+        x2QuantMode = BasicQuantMode::PERGROUP_MODE;
+        return true;
+    }
+
     auto scaleShapeLen = scaleShape.GetDimNum();
     if (IsMicroScaling()) {
         x2QuantMode = BasicQuantMode::MX_PERGROUP_MODE;
@@ -520,10 +513,6 @@ bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, b
                (scaleShapeLen > SCALE_PERGROUP_MIN_DIM_NUM || scaleShape.GetDim(0) != 1 ||
                 inputParams_.groupSizeN > 1)) {
         x2QuantMode = BasicQuantMode::PERBLOCK_MODE;
-    } else if (IsX2PerGroupScale(scaleShape)) {
-        // Must precede PERCHANNEL: this scale is [..., ceilDiv(K, G), N], whose last dim also equals N,
-        // so a later position would silently classify such a case as PerChannel instead.
-        x2QuantMode = BasicQuantMode::PERGROUP_MODE;
     } else if (scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX) == 1) {
         x2QuantMode = BasicQuantMode::PERTENSOR_MODE;
     } else if (static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX)) == inputParams_.nSize) {
@@ -610,15 +599,66 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
     inputParams_.isHif4PerGroup = x1QuantMode == BasicQuantMode::HIF4_PERGROUP_MODE && x1QuantMode == x2QuantMode;
     inputParams_.isX2PerGroup = x2QuantMode == BasicQuantMode::PERGROUP_MODE &&
                                 x1QuantMode == BasicQuantMode::DEFAULT;
+    if (inputParams_.isX2PerGroup) {
+        return true;
+    }
     OP_TILING_CHECK(
         !(inputParams_.isPerChannel || inputParams_.isDoubleScale || inputParams_.isPerTensor ||
           inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock ||
-          inputParams_.isX2PerGroup || inputParams_.isHif4PerGroup),
+          inputParams_.isHif4PerGroup),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "Unexpected quantification, quantification of x1: %s, quantification of x2: %s",
                               QuantModeToString(x1QuantMode).c_str(), QuantModeToString(x2QuantMode).c_str()),
         return false);
     return true;
+}
+
+// Validate PG arithmetic before entering the unchanged shared batch/output helpers.
+bool QuantBatchMatmulV3TilingBase::CheckX2PerGroupInputBounds(
+    const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::StorageShape* biasShape) const
+{
+    if (x1Shape.GetDimNum() < MIN_DIM_NUM_ND || x2Shape.GetDimNum() < MIN_DIM_NUM_ND ||
+        x1Shape.GetDimNum() > MAX_DIM_NUM_ND || x2Shape.GetDimNum() > MAX_DIM_NUM_ND) {
+        return false;
+    }
+    auto getBatch = [](const gert::Shape& shape, uint64_t& batch) {
+        batch = 1UL;
+        for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+            const int64_t dim = shape.GetDim(i);
+            if (dim <= 0) {
+                return false;
+            }
+            if (i + LAST_SECOND_DIM_INDEX < shape.GetDimNum()) {
+                if (batch > UINT64_MAX / static_cast<uint64_t>(dim)) {
+                    return false;
+                }
+                batch *= static_cast<uint64_t>(dim);
+            }
+        }
+        return true;
+    };
+    uint64_t batchA = 1UL;
+    uint64_t batchB = 1UL;
+    uint64_t batchBias = 1UL;
+    if (!getBatch(x1Shape, batchA) || !getBatch(x2Shape, batchB) ||
+        (biasShape != nullptr && !getBatch(biasShape->GetStorageShape(), batchBias))) {
+        return false;
+    }
+    const size_t aRank = x1Shape.GetDimNum();
+    const size_t bRank = x2Shape.GetDimNum();
+    uint64_t batchC = 1UL;
+    for (size_t i = LAST_BATCH_DIM_INDEX; i <= std::max(aRank, bRank); ++i) {
+        const uint64_t a = i <= aRank ? static_cast<uint64_t>(x1Shape.GetDim(aRank - i)) : 1UL;
+        const uint64_t b = i <= bRank ? static_cast<uint64_t>(x2Shape.GetDim(bRank - i)) : 1UL;
+        if ((a != 1UL && b != 1UL && a != b) || batchC > UINT64_MAX / std::max(a, b)) {
+            return false;
+        }
+        batchC *= std::max(a, b);
+    }
+    const uint64_t m = static_cast<uint64_t>(x1Shape.GetDim(aRank - (inputParams_.transA ? 1UL : 2UL)));
+    const uint64_t n = static_cast<uint64_t>(x2Shape.GetDim(bRank - (inputParams_.transB ? 2UL : 1UL)));
+    const uint64_t maxElements = static_cast<uint64_t>(INT64_MAX);
+    return m <= maxElements / n && m * n <= maxElements / batchC && m <= UINT64_MAX / batchA;
 }
 
 // Notice: 修改此函数可能会影响mc2功能，使用isTilingOut_变量判断是否为mc2场景
@@ -631,6 +671,14 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     inputParams_.isPertoken = pertokenShape != nullptr;
     auto biasShape = GetBiasShape(GetBiasIdx());
     inputParams_.hasBias = biasShape != nullptr;
+    // Use raw group attributes here: quantization mode is inferred later in this function.
+    if (compileInfo_.supportMmadS8S4 && inputParams_.aDtype == ge::DT_INT8 &&
+        (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
+        inputParams_.groupSizeK > 0UL) {
+        OP_TILING_CHECK(!CheckX2PerGroupInputBounds(x1Shape, x2Shape, biasShape),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid or overflowing X2 per-group dimensions."),
+                        return false);
+    }
     inputParams_.batchBias = inputParams_.hasBias ? GetBatchSize(biasShape->GetStorageShape()) : 1;
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
@@ -652,9 +700,6 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     }
     inputParams_.batchA = GetBatchSize(x1Shape);
     inputParams_.batchB = GetBatchSize(x2Shape);
-    OP_TILING_CHECK(inputParams_.batchA == 0UL || inputParams_.batchB == 0UL || inputParams_.batchBias == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid or overflowing input batch dimensions."),
-                    return false);
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."),
@@ -672,9 +717,6 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
         !CheckOutputShapeAvailable(),
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Multiple of output shape dims should be in boundary of INT64_MAX"),
         return false);
-    OP_TILING_CHECK(inputParams_.mSize > UINT64_MAX / inputParams_.batchA,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The fused M product exceeds UINT64_MAX."),
-                    return false);
     uint64_t fusedDimValue = inputParams_.mSize * inputParams_.batchA;
     int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape, fusedDimValue);
     OP_TILING_CHECK(resultCheckFusionBatchA == OUTPUT_INFER_FAIL,
@@ -693,12 +735,15 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 
 bool QuantBatchMatmulV3TilingBase::CheckOutputShapeAvailable() const
 {
-    const uint64_t m = inputParams_.mSize;
-    const uint64_t n = inputParams_.nSize;
-    const uint64_t b = inputParams_.batchC;
-    const uint64_t maxElements = static_cast<uint64_t>(INT64_MAX);
-    // Short circuit before either multiplication or division can overflow.
-    return m != 0UL && n != 0UL && b != 0UL && m <= maxElements / n && m * n <= maxElements / b;
+    int64_t m = static_cast<int64_t>(inputParams_.mSize);
+    int64_t n = static_cast<int64_t>(inputParams_.nSize);
+    int64_t b = static_cast<int64_t>(inputParams_.batchC);
+    int64_t mul = m * n;
+    if (mul / m != n) {
+        return false;
+    }
+    mul *= b;
+    return mul / b == m * n;
 }
 
 void QuantBatchMatmulV3TilingBase::AnalyzeBatchInfo(const gert::Shape& oriShapeA, const gert::Shape& oriShapeB)
