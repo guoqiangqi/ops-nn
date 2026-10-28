@@ -1449,6 +1449,102 @@ TEST(QuantBatchMatmulV3PerGroupWindows, PreservesResidentBAndAReuseGates)
     EXPECT_TRUE(tiling.bFullLoad_);
 }
 
+static void InitX2PerGroupBFullLoadTiling(X2PerGroupTiling& tiling)
+{
+    InitX2PerGroupWindowTiling(tiling);
+    tiling.inputParams_.mSize = 512UL;
+    tiling.inputParams_.nSize = 64UL;
+    tiling.inputParams_.kSize = 1024UL;
+    tiling.basicTiling_.baseN = 64U;
+    tiling.mCnt_ = 32UL;
+    tiling.nCnt_ = 1UL;
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, BFullLoadMirrorsAReuseConditions)
+{
+    struct ReuseCase {
+        uint64_t cores, mCount, nCount;
+        bool expected;
+    };
+    const ReuseCase cases[] = {{0, 32, 1, false},  {8, 32, 0, false}, {8, 32, 3, false}, {8, 32, 16, false},
+                               {8, 8, 1, false},   {8, 9, 1, true},   {8, 4, 2, false},  {8, 5, 2, true},
+                               {8, 2, 4, false},   {8, 3, 4, true},   {8, 1, 8, false},  {8, 2, 8, true},
+                               {16, 16, 1, false}, {16, 17, 1, true}, {16, 8, 2, false}, {16, 9, 2, true},
+                               {16, 4, 4, false},  {16, 5, 4, true},  {16, 2, 8, false}, {16, 3, 8, true},
+                               {16, 1, 16, false}, {16, 2, 16, true}};
+    for (const auto& test : cases) {
+        X2PerGroupTiling tiling(nullptr);
+        InitX2PerGroupBFullLoadTiling(tiling);
+        tiling.aicoreParams_.aicNum = test.cores;
+        tiling.mCnt_ = test.mCount;
+        tiling.nCnt_ = test.nCount;
+        tiling.inputParams_.mSize = test.mCount * tiling.basicTiling_.baseM;
+        tiling.inputParams_.nSize = std::max<uint64_t>(1UL, test.nCount) * tiling.basicTiling_.baseN;
+        EXPECT_EQ(tiling.CanBFullLoad(), test.expected);
+    }
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, BFullLoadEnforcesResidentSizeLimits)
+{
+    X2PerGroupTiling tiling(nullptr);
+    InitX2PerGroupBFullLoadTiling(tiling);
+    tiling.aicoreParams_.l1Size = 128UL * 1024UL;
+    EXPECT_TRUE(tiling.CanBFullLoad()); // 64 KiB B occupies exactly half of L1.
+    tiling.aicoreParams_.l1Size -= 32UL;
+    EXPECT_FALSE(tiling.CanBFullLoad());
+
+    tiling.inputParams_.kSize = 4096UL;
+    tiling.aicoreParams_.l1Size = 512UL * 1024UL;
+    EXPECT_TRUE(tiling.CanBFullLoad()); // The aligned B panel is exactly 256 KiB.
+    tiling.inputParams_.kSize += 2UL;
+    tiling.aicoreParams_.l1Size = 1024UL * 1024UL;
+    EXPECT_FALSE(tiling.CanBFullLoad());
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, BFullLoadEnforcesFourWindowCapacity)
+{
+    X2PerGroupTiling tiling(nullptr);
+    InitX2PerGroupBFullLoadTiling(tiling);
+    tiling.inputParams_.mSize = 8192UL;
+    tiling.inputParams_.kSize = 2048UL;
+    tiling.inputParams_.groupSizeK = 256UL;
+    tiling.basicTiling_.baseM = 256U;
+    tiling.basicTiling_.baseK = 256U;
+    // 128 KiB B + four 64 KiB A windows + two 512-byte scale rows.
+    tiling.aicoreParams_.l1Size = 385UL * 1024UL;
+    tiling.SelectReuseMode();
+    ASSERT_FALSE(tiling.aFullLoad_);
+    ASSERT_TRUE(tiling.bFullLoad_);
+    ASSERT_TRUE(tiling.CalcL1Tiling());
+    ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 256U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 2048U);
+    EXPECT_TRUE(tiling.bFullLoad_);
+    tiling.aicoreParams_.l1Size -= 32UL;
+    EXPECT_FALSE(tiling.CanBFullLoad());
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, BFullLoadValidatesIndependentKSpans)
+{
+    for (ge::DataType bDtype : {ge::DT_INT8, ge::DT_INT4}) {
+        for (bool transB : {false, true}) {
+            X2PerGroupTiling tiling(nullptr);
+            InitX2PerGroupBFullLoadTiling(tiling);
+            tiling.inputParams_.bDtype = bDtype;
+            tiling.inputParams_.transB = transB;
+            tiling.inputParams_.groupSizeK = 384UL;
+            EXPECT_TRUE(tiling.CanBFullLoad(1024UL, 384UL));
+            EXPECT_FALSE(tiling.CanBFullLoad(128UL, 384UL));
+            EXPECT_FALSE(tiling.CanBFullLoad(1024UL, 0UL));
+            EXPECT_FALSE(tiling.CanBFullLoad(1024UL, 64UL));
+            EXPECT_FALSE(tiling.CanBFullLoad(1024UL, 256UL));
+            EXPECT_FALSE(tiling.CanBFullLoad(1024UL, 512UL));
+            tiling.inputParams_.batchC = 2UL;
+            EXPECT_FALSE(tiling.CanBFullLoad());
+        }
+    }
+}
+
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsMC62CM12AA = GetParams("MC62CM12AA");

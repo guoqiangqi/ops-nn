@@ -434,15 +434,11 @@ X2PerGroupTiling::ResidentLayout X2PerGroupTiling::GetResidentLayout() const
 {
     const uint64_t c0 = inputParams_.bDtype == ge::DT_INT4 ? X2Config::GROUP_ALIGN : X2Config::DATA_BLOCK;
     const uint64_t m = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), X2Config::CUBE_BLOCK);
-    const uint64_t n = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), X2Config::CUBE_BLOCK);
     const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
         inputParams_.transB ? X2Config::CUBE_BLOCK : c0);
     ResidentLayout result;
     result.aPanelBytes = m * ops::CeilAlign(inputParams_.kSize, X2Config::DATA_BLOCK);
     result.bPanelBytes = GetSizeWithDataType(weightN * ops::CeilAlign(inputParams_.kSize, c0), inputParams_.bDtype);
-    result.scaleBytes = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) * n * sizeof(uint64_t);
-    const uint64_t scaleOffset = ops::CeilAlign(result.aPanelBytes + result.bPanelBytes, X2Config::DATA_BLOCK);
-    result.slotBytes = ops::CeilAlign(scaleOffset + result.scaleBytes, X2Config::DATA_BLOCK);
     return result;
 }
 
@@ -453,7 +449,7 @@ bool X2PerGroupTiling::CanAFullLoad(uint64_t kAL1, uint64_t kBL1) const
         return false;
     }
     const auto layout = GetResidentLayout();
-    if (layout.aPanelBytes > X2Config::A_FULL_LOAD_MAX_BYTES ||
+    if (layout.aPanelBytes > X2Config::FULL_LOAD_MAX_BYTES ||
         layout.aPanelBytes > aicoreParams_.l1Size / X2Config::BUFFER_COUNT) {
         return false;
     }
@@ -468,25 +464,32 @@ uint64_t X2PerGroupTiling::CalcAFullLoadStepK() const
     if (!CanUseResidentLayout() || inputParams_.groupSizeK % basicTiling_.baseK != 0UL) {
         return 0UL;
     }
-    const uint64_t scaleRowBytes = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), X2Config::CUBE_BLOCK) *
-                                   sizeof(uint64_t);
-    const uint64_t fixedBytes = GetResidentLayout().aPanelBytes + scaleRowBytes * X2Config::BUFFER_COUNT;
-    if (fixedBytes >= aicoreParams_.l1Size) {
-        return 0UL;
-    }
     const uint64_t c0 = inputParams_.bDtype == ge::DT_INT4 ? X2Config::GROUP_ALIGN : X2Config::DATA_BLOCK;
     const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
                                             inputParams_.transB ? X2Config::CUBE_BLOCK : c0);
     const uint64_t baseBBytes = GetSizeWithDataType(weightN * basicTiling_.baseK, inputParams_.bDtype);
-    const uint64_t maxSteps = (aicoreParams_.l1Size - fixedBytes) / (baseBBytes * X2Config::A_FULL_LOAD_B_BUFFER_COUNT);
+    return CalcFullLoadStepK(GetResidentLayout().aPanelBytes, baseBBytes);
+}
+
+uint64_t X2PerGroupTiling::CalcFullLoadStepK(uint64_t residentBytes, uint64_t baseWindowBytes) const
+{
+    const uint64_t scaleRowBytes = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), X2Config::CUBE_BLOCK) *
+                                   sizeof(uint64_t);
+    // Reserve one row per scale buffer; the full-load layout batches more rows in the remaining L1.
+    const uint64_t fixedBytes = residentBytes + scaleRowBytes * X2Config::BUFFER_COUNT;
+    if (fixedBytes >= aicoreParams_.l1Size) {
+        return 0UL;
+    }
+    const uint64_t maxSteps = (aicoreParams_.l1Size - fixedBytes) /
+                              (baseWindowBytes * X2Config::FULL_LOAD_BUFFER_COUNT);
     const uint64_t groupSteps = inputParams_.groupSizeK / basicTiling_.baseK;
     // Match the per-channel 32 KiB copy target, retaining four windows within the L1 budget.
-    uint64_t copySteps = ops::CeilDiv(X2Config::A_FULL_LOAD_MIN_COPY_BYTES, baseBBytes);
+    uint64_t copySteps = ops::CeilDiv(X2Config::FULL_LOAD_MIN_COPY_BYTES, baseWindowBytes);
     if (copySteps == 1UL && groupSteps > 1UL && maxSteps > 1UL) {
         copySteps = 2UL;
     }
     uint64_t step = std::min({groupSteps, maxSteps, copySteps});
-    // Each B window belongs to one quantization group; only the final K tail may be shorter.
+    // Each input window belongs to one quantization group; only the final K tail may be shorter.
     while (step > 1UL && groupSteps % step != 0UL) {
         --step;
     }
@@ -495,41 +498,28 @@ uint64_t X2PerGroupTiling::CalcAFullLoadStepK() const
 
 uint64_t X2PerGroupTiling::CalcBFullLoadStepK() const
 {
-    // CalcBaseK() guarantees this divisor before mode selection. Reject an invalid
-    // candidate; any future relaxation must update this window/group contract too.
     if (!CanUseResidentLayout() || inputParams_.groupSizeK % basicTiling_.baseK != 0UL) {
         return 0UL;
     }
-    const auto layout = GetResidentLayout();
-    const uint64_t residentBytes = ops::CeilAlign(layout.bPanelBytes + layout.scaleBytes, X2Config::DATA_BLOCK);
-    if (residentBytes >= aicoreParams_.l1Size) {
-        return 0UL;
-    }
-    const uint64_t groupSteps = inputParams_.groupSizeK / basicTiling_.baseK;
     const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), X2Config::CUBE_BLOCK);
-    const uint64_t twoASteps = alignedM * basicTiling_.baseK * X2Config::BUFFER_COUNT;
-    uint64_t step = std::min(groupSteps, (aicoreParams_.l1Size - residentBytes) / twoASteps);
-    // Each A window divides a group; B and all scale rows remain resident.
-    while (step > 1UL && groupSteps % step != 0UL) {
-        --step;
-    }
-    return step;
+    return CalcFullLoadStepK(GetResidentLayout().bPanelBytes, alignedM * basicTiling_.baseK);
 }
 
 bool X2PerGroupTiling::CanBFullLoad(uint64_t kBL1, uint64_t kAL1) const
 {
-    if (!CanUseResidentLayout() || inputParams_.batchC != 1UL || mCnt_ <= 1UL || nCnt_ == 0UL ||
-        aicoreParams_.aicNum == 0UL || kBL1 < inputParams_.kSize) {
+    if (!CanUseResidentLayout() || inputParams_.batchC != 1UL || kBL1 < inputParams_.kSize || nCnt_ == 0UL ||
+        aicoreParams_.aicNum < nCnt_ || aicoreParams_.aicNum % nCnt_ != 0UL || mCnt_ <= aicoreParams_.aicNum / nCnt_) {
         return false;
     }
-    const uint64_t groups = std::min(mCnt_, ops::CeilDiv(static_cast<uint64_t>(aicoreParams_.aicNum), nCnt_));
+    const auto layout = GetResidentLayout();
+    if (layout.bPanelBytes > X2Config::FULL_LOAD_MAX_BYTES ||
+        layout.bPanelBytes > aicoreParams_.l1Size / X2Config::BUFFER_COUNT) {
+        return false;
+    }
     const uint64_t maxKa = CalcBFullLoadStepK() * basicTiling_.baseK;
-    if (mCnt_ <= groups || maxKa == 0UL) {
-        return false;
-    }
-    // Planning has no emitted A span; final dispatch validates it separately from B.
-    return kAL1 == UINT64_MAX || (kAL1 != 0UL && kAL1 >= basicTiling_.baseK && kAL1 <= maxKa &&
-        kAL1 % basicTiling_.baseK == 0UL && inputParams_.groupSizeK % kAL1 == 0UL);
+    return maxKa != 0UL &&
+           (kAL1 == UINT64_MAX || (kAL1 >= basicTiling_.baseK && kAL1 <= maxKa && kAL1 % basicTiling_.baseK == 0UL &&
+                                   inputParams_.groupSizeK % kAL1 == 0UL));
 }
 
 void X2PerGroupTiling::SelectReuseMode(uint64_t kAL1, uint64_t kBL1)

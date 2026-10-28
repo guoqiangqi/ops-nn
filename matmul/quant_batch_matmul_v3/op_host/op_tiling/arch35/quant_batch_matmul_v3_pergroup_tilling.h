@@ -64,16 +64,17 @@ private:
     void CalcUsedCoreNum();
     bool CalcL1Tiling();
     struct ResidentLayout {
-        uint64_t aPanelBytes, bPanelBytes, scaleBytes, slotBytes;
+        uint64_t aPanelBytes, bPanelBytes;
     };
     bool CanUseResidentLayout() const;
     ResidentLayout GetResidentLayout() const;
-    // Retain one A panel across N tiles, with four B windows and two group-scale rows.
+    // Retain one A panel across N tiles, with four B windows and two scale buffers.
     bool CanAFullLoad(uint64_t kAL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX) const;
     uint64_t CalcAFullLoadStepK() const;
-    // B/scale stay resident while A uses two baseM-sized K windows.
+    // Retain one B panel across M tiles, with four A windows and two scale buffers.
     bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX, uint64_t kAL1 = UINT64_MAX) const;
     uint64_t CalcBFullLoadStepK() const;
+    uint64_t CalcFullLoadStepK(uint64_t residentBytes, uint64_t baseWindowBytes) const;
     // Priority: A -> B -> streaming. Broadcast caching is selected by the kernel.
     void SelectReuseMode(uint64_t kAL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX);
     // Select the TilingKey from the final emitted K windows.
