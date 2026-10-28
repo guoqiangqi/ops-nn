@@ -506,6 +506,33 @@ def compute_int32(matmul_out, bias, bias_dtype):
     return out.astype(np.int32)
 
 
+def compute_x2_pergroup(x1, x2, scale, bias, group_k, transpose_x2):
+    """FixPipe rounds each group's dequantized result to FP16 before FP32 reduction."""
+    if group_k < 64 or group_k > 65472 or group_k % 64:
+        raise ValueError("X2 per-group requires G multiple of 64 in [64, 65472]")
+    a = x1.astype(np.int32)
+    b = np.swapaxes(x2, -1, -2) if transpose_x2 else x2
+    b = b.astype(np.int32)
+    k, n = b.shape[-2:]
+    if a.shape[-1] != k or k == 0:
+        raise ValueError("X2 per-group requires matching positive K")
+    groups = ceil_div(k, group_k)
+    if scale.shape != b.shape[:-2] + (groups, n):
+        raise ValueError("X2 per-group scale must have shape [..., ceil(K/G), N]")
+    deq_scale = u64_to_deq_scale(scale) if scale.dtype in (np.uint64, np.int64) else scale
+    deq_scale = deq_scale.astype(np.float32)
+    acc = None
+    for group in range(groups):
+        start, end = group * group_k, min((group + 1) * group_k, k)
+        integers = np.matmul(a[..., start:end], b[..., start:end, :])
+        partial = (integers.astype(np.float32) * deq_scale[..., group, None, :]).astype(np.float16)
+        widened = partial.astype(np.float32)
+        acc = widened if acc is None else np.add(acc, widened, dtype=np.float32)
+    if bias is not None:
+        acc = np.add(acc, bias.astype(np.float16).astype(np.float32), dtype=np.float32)
+    return acc.astype(np.float16)
+
+
 def qbmmv3_kernel_compute(
     x1,
     x2,
@@ -548,6 +575,15 @@ def qbmmv3_kernel_compute(
 
     # 解包 group_size
     group_size_m, group_size_n, group_size_k = unpack_groupsize(group_size)
+    if (
+        (group_size >> 16) == ((1 << 16) | 1)
+        and group_size_k > 0
+        and x1_dtype == "int8"
+        and x2_dtype in INT_QUANT_INPUT_DTYPE
+    ):
+        if transpose_x1 or offset is not None or pertoken_scale is not None or y_dtype != "float16":
+            raise ValueError("X2 per-group requires A non-transposed, no offset/pertoken, and FP16 output")
+        return [compute_x2_pergroup(x1, x2, scale, bias, group_size_k, transpose_x2)]
 
     # 判定量化模式
     output_shapes = kwargs.get("output_ori_shapes", kwargs.get("output_shapes", ()))
@@ -795,9 +831,19 @@ class QuantBatchMatmulV3TestSpec:
             deq_scale_shape = scale.shape
             scale_orig_dtype = scale.dtype
             # 生成随机 scale
-            fp32_deq_scale = np.random.uniform(
-                low=-5, high=5, size=deq_scale_shape
-            ).astype(np.float32)
+            is_x2_pergroup = (
+                (group_size >> 16) == ((1 << 16) | 1)
+                and dtype_to_str(x1.dtype) == "int8"
+                and dtype_to_str(x2.dtype) in INT_QUANT_INPUT_DTYPE
+            )
+            if is_x2_pergroup:
+                fp32_deq_scale = np.random.default_rng(20261028).uniform(
+                    low=0.0005, high=0.02, size=deq_scale_shape
+                ).astype(np.float32)
+            else:
+                fp32_deq_scale = np.random.uniform(
+                    low=-5, high=5, size=deq_scale_shape
+                ).astype(np.float32)
             uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(
                 deq_scale_shape
             )
