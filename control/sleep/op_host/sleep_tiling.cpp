@@ -29,7 +29,6 @@ namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 
-
 struct SleepCompileInfo {};
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
