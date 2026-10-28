@@ -129,8 +129,12 @@ __simd_vf__ inline void LayerNormGradVectorAddVF(__ubuf__ float* dstAddr, __ubuf
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
         LoadAlign(aReg, src0Addr + static_cast<uint32_t>(i * vlFp32));
         LoadAlign(bReg, src1Addr + static_cast<uint32_t>(i * vlFp32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
         StoreAlign(dstAddr + static_cast<uint32_t>(i * vlFp32), aReg, pMask);
     }
 }

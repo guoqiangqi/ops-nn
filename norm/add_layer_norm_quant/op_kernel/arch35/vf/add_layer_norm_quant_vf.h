@@ -147,9 +147,9 @@ __simd_callee__ inline void LoadInputsToRegWithBiasAddrRegCallee(__ubuf__ X1_TYP
 
 // LoadInputsToRegWithBiasNone 的 AddrReg 寻址版
 template <typename X1_TYPE, typename X2_TYPE>
-__simd_callee__ inline void LoadInputsToRegWithBiasNoneAddrRegCallee(__ubuf__ X1_TYPE* x1Addr,
-                                                                     __ubuf__ X2_TYPE* x2Addr, RegTensor<float>& dst,
-                                                                     MaskReg& preg, AddrReg& offset0, AddrReg& offset1)
+__simd_callee__ inline void LoadInputsToRegWithBiasNoneAddrRegCallee(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
+                                                                     RegTensor<float>& dst, MaskReg& preg,
+                                                                     AddrReg& offset0, AddrReg& offset1)
 {
     RegTensor<float> x1Fp32, x2Fp32;
 
@@ -311,7 +311,11 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         StoreRegToOutputCallee(localAddr.xOutAddr, x, pregLoop, static_cast<uint32_t>(i * colsPerLoopAlign));
         // save x32
         StoreAlign((__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * colsPerLoopAlign), x, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Mul(xFactor, x, colsNum, pregLoop);
+#else
         Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
 
         // save mean
@@ -319,11 +323,19 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
             (__ubuf__ float*)localAddr.meanAddr + static_cast<uint32_t>(i), mean, pregMerge);
 
         Duplicate(mean, mean, pregMain);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Axpy(x, mean, (float)-1.0, pregLoop);
+#else
         Muls(mean, mean, (float)-1.0, pregMain);
         // xDelta = x - mean
         Add(x, x, mean, pregLoop);
+#endif
         Mul(y, x, x, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Mul(yFactor, y, colsNum, pregLoop);
+#else
         Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
             (__ubuf__ float*)localAddr.varAddr + static_cast<uint32_t>(i), var, pregMerge);
@@ -374,17 +386,17 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             AddrReg x2Off = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlign);
             if constexpr (IS_BIAS_BROADCAST) {
                 AddrReg biasOff = CreateAddrReg<X1_TYPE>(i, vlFp32);
-                LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop, x1Off, x2Off,
-                    biasOff);
+                LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
+                                                                                    localAddr.biasAddr, binaryAddQ,
+                                                                                    pregLoop, x1Off, x2Off, biasOff);
                 LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr + binaryAddOffset, localAddr.x2Addr + binaryAddOffset,
                     localAddr.biasAddr + binaryAddOffset, binaryAddR, pregLoop, x1Off, x2Off, biasOff);
             } else {
                 AddrReg biasOff = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlign);
-                LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop, x1Off, x2Off,
-                    biasOff);
+                LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
+                                                                                    localAddr.biasAddr, binaryAddQ,
+                                                                                    pregLoop, x1Off, x2Off, biasOff);
                 LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr + binaryAddOffset, localAddr.x2Addr + binaryAddOffset,
                     localAddr.biasAddr + binaryAddOffset, binaryAddR, pregLoop, x1Off, x2Off, biasOff);
@@ -414,22 +426,21 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             if constexpr (IS_BIAS_BROADCAST) {
                 AddrReg biasOff = CreateAddrReg<X1_TYPE>(0, 0);
                 LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr + firstOff, localAddr.x2Addr + firstOff, localAddr.biasAddr + firstOff,
-                    binaryAddQ, pregMain, kOff, kOff, biasOff);
+                    localAddr.x1Addr + firstOff, localAddr.x2Addr + firstOff, localAddr.biasAddr + firstOff, binaryAddQ,
+                    pregMain, kOff, kOff, biasOff);
                 LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr + firstOff + binaryAddOffset, localAddr.x2Addr + firstOff + binaryAddOffset,
                     localAddr.biasAddr + firstOff + binaryAddOffset, binaryAddR, pregLoop, kOff, kOff, biasOff);
             } else {
                 LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr + firstOff, localAddr.x2Addr + firstOff, localAddr.biasAddr + firstOff,
-                    binaryAddQ, pregMain, kOff, kOff, kOff);
+                    localAddr.x1Addr + firstOff, localAddr.x2Addr + firstOff, localAddr.biasAddr + firstOff, binaryAddQ,
+                    pregMain, kOff, kOff, kOff);
                 LoadInputsToRegAddrRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr + firstOff + binaryAddOffset, localAddr.x2Addr + firstOff + binaryAddOffset,
                     localAddr.biasAddr + firstOff + binaryAddOffset, binaryAddR, pregLoop, kOff, kOff, kOff);
             }
             StoreRegToOutputAddrRegCallee(localAddr.xOutAddr + firstOff, binaryAddQ, pregMain, kOff);
-            StoreRegToOutputAddrRegCallee(localAddr.xOutAddr + firstOff + binaryAddOffset, binaryAddR, pregLoop,
-                                          kOff);
+            StoreRegToOutputAddrRegCallee(localAddr.xOutAddr + firstOff + binaryAddOffset, binaryAddR, pregLoop, kOff);
             StoreAlign(localAddr.x32Addr + firstOff, binaryAddQ, kOff, pregMain);
             StoreAlign(localAddr.x32Addr + firstOff + binaryAddOffset, binaryAddR, kOff, pregLoop);
 
@@ -610,8 +621,12 @@ __simd_vf__ inline void AddLayerNormQuantStaticQuantYVF(
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
             Sub(x, x, mean, pregLoop);
             Mul(y, x, rstd, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            MulDstAdd(y, gamma, beta, pregLoop);
+#else
             Mul(y, y, gamma, pregLoop);
             Add(y, y, beta, pregLoop); // LayerNorm result
+#endif
 
             // Do Quant1
             if constexpr (IS_DIV_SCALE) {
@@ -629,9 +644,8 @@ __simd_vf__ inline void AddLayerNormQuantStaticQuantYVF(
             AddrReg quant1Off = CreateAddrReg<int8_t>(i, vlFp32, k, colsPerLoopAlign);
             StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant1OutAddr, quantOut1, quant1Off, pregLoop);
             AddrReg quant2Off = CreateAddrReg<int8_t>(i, vlFp32, k, colsPerLoopAlign);
-            CONST_CONDITIONAL_EXPR(
-                IS_SCALE2_EXIST,
-                (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant2OutAddr, quantOut2, quant2Off, pregLoop)));
+            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                                                        quant2OutAddr, quantOut2, quant2Off, pregLoop)));
         }
     }
 }
@@ -689,8 +703,12 @@ __simd_vf__ inline void AddLayerNormQuantNormScaleVF(__ubuf__ float* x32Addr, __
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
             Sub(x, x, mean, pregLoop);
             Mul(y, x, rstd, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            MulDstAdd(y, gamma, beta, pregLoop);
+#else
             Mul(y, y, gamma, pregLoop);
             Add(y, y, beta, pregLoop); // LayerNorm result
+#endif
 
             // Do LocalMax1:
             if constexpr (IS_SCALE2_EXIST) {
@@ -807,8 +825,12 @@ __simd_vf__ inline void AddLayerNormQuantWelfordStaticYVF(
 
         Adds(x, x, mean, pregLoop);
         Muls(y, x, rstd, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        MulDstAdd(y, gamma, beta, pregLoop);
+#else
         Mul(y, y, gamma, pregLoop);
-        Add(y, y, beta, pregLoop); // LayerNorm result
+        Add(y, y, beta, pregLoop);     // LayerNorm result
+#endif
 
         // Do Quant1
         if constexpr (IS_DIV_SCALE) {
@@ -886,8 +908,12 @@ __simd_vf__ inline void AddLayerNormQuantWelfordNormVF(__ubuf__ X1_TYPE* x1Addr,
 
         Sub(x, x, mean, pregLoop);
         Mul(y, x, rstd, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        MulDstAdd(y, gamma, beta, pregLoop);
+#else
         Mul(y, y, gamma, pregLoop);
-        Add(y, y, beta, pregLoop); // LayerNorm result
+        Add(y, y, beta, pregLoop);     // LayerNorm result
+#endif
 
         // Do LocalMax1:
         if constexpr (IS_SCALE2_EXIST) {
