@@ -520,6 +520,30 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingDefaultSym
     EXPECT_FLOAT_EQ(offset, 384.0f);
 }
 
+// The original AscendQuant is removed while PostCube creates FixPipe. Its asymmetric
+// zero point must still reach the rebuilt M1 scale instead of the -128 fallback.
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, asymmetricQuantOffsetPreserved)
+{
+    TestGraph builder("asymmetricQuantOffsetPreserved");
+    auto quantConfig = AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16);
+    quantConfig.SetAttr("offset", 25.0f);
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendQuant(quantConfig)
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .Connect("AscendDequant", 0, "AscendQuant", 0)
+                     .SetOutput("AscendQuant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    GNode rebuiltSetM1;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
+    float offset = -1.0f;
+    ASSERT_EQ(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(offset, 25.0f);
+}
+
 // Test 21: the old DT_FLOAT M1 attr is normalized to DT_FLOAT16 for the fused FP16 output.
 // The offset attr must not be set on the rebuilt SetM1Dequant.
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSuccess)
@@ -910,6 +934,40 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualFixpipeFusionSuccess)
     // swap of the mixed dtype dual FixPipe branches is covered by the requant scenario
     EXPECT_EQ(outDesc0.GetDataType(), DT_FLOAT16);
     EXPECT_EQ(outDesc1.GetDataType(), DT_FLOAT16);
+}
+
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualOutputAsymmetricQuantUsesCorrectScale)
+{
+    TestGraph builder("dualOutputAsymmetricQuantUsesCorrectScale");
+    SetCubeVectorCombine("fuse");
+    auto quantConfig = AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16);
+    quantConfig.SetAttr("offset", 25.0f);
+    auto graph = builder.SetSocMC62()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant0"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant1"))
+                     .AddAscendQuant(quantConfig)
+                     .Connect("Conv2DTranspose", 0, "AscendDequant0", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendDequant1", 0)
+                     .Connect("AscendDequant1", 0, "AscendQuant", 0)
+                     .SetOutput("AscendDequant0")
+                     .SetOutput("AscendQuant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+
+    GNode extendNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTransposeV2", extendNode));
+    TensorDesc y0Desc;
+    ASSERT_EQ(extendNode.GetOutputDesc(0, y0Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(y0Desc.GetDataType(), DT_INT8);
+    auto scale0 = extendNode.GetInDataNodesAndPortIndexs(EXTEND_CONV_TRANSPOSE_SCALE_INDEX).first;
+    ASSERT_NE(scale0, nullptr);
+    AscendString scaleType;
+    ASSERT_EQ(scale0->GetType(scaleType), GRAPH_SUCCESS);
+    EXPECT_EQ(scaleType, AscendString("SetM1Dequant"));
+    float offset = -1.0f;
+    ASSERT_EQ(scale0->GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(offset, 25.0f);
 }
 
 // Test 33: dualFixpipeEquivalentKeepDualSuccess - the equivalent dual outputs (same dtype and

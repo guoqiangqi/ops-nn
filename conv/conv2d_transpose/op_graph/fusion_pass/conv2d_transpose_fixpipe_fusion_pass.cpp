@@ -97,6 +97,8 @@ void Conv2DTransposeFixpipeFusionPass::InitMember()
     offsetX = 0;
     fusionMode = DEFAULT_FUSION_MODE;
     requantOffset = 0.0f;
+    requantOffset1 = 0.0f;
+    quantOffsetsByPostCubeName.clear();
     transposeNode = nullptr;
     transposeOutputDesc = TensorDesc();
     hasFusedTranspose = false;
@@ -278,6 +280,27 @@ ge::GNodePtr Conv2DTransposeFixpipeFusionPass::GetScaleSetM1Node(const GNode& po
     return setM1Pair.first;
 }
 
+void Conv2DTransposeFixpipeFusionPass::CaptureRequantOffsets(const std::string& nodeName,
+                                                             const std::vector<ops::PostCubePassInfo>& matchLists)
+{
+    for (const auto& pass : matchLists) {
+        for (size_t index = 1; index < pass.m_opnodes.size(); ++index) {
+            const auto& quantNode = pass.m_opnodes[index].GetNode();
+            if (quantNode == nullptr) {
+                continue;
+            }
+            AscendString nodeType;
+            if (quantNode->GetType(nodeType) != GRAPH_SUCCESS || nodeType != kAscendQuantOp) {
+                continue;
+            }
+            int32_t zeroPoint = 0;
+            if (GetZeroPointAttr(*quantNode, zeroPoint)) {
+                quantOffsetsByPostCubeName[nodeName + "_pass." + std::to_string(pass.pass_index)] = zeroPoint;
+            }
+        }
+    }
+}
+
 void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
 {
     requantOffset = 0.0f;
@@ -299,16 +322,20 @@ void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
 
 float Conv2DTransposeFixpipeFusionPass::ResolveRequantZeroPoint(const GNode& setM1Node, const GNode& postCubeNode) const
 {
-    // the requant zero point resolution order: the original SetM1Dequant offset attr, the
-    // fused postcube node offset attr, then the symmetric int8 requant default (-128); the
-    // requant fusion pass consumes the AscendQuant offset for its own bookkeeping and does
-    // not always carry it over to either node
+    AscendString postCubeName;
+    if (postCubeNode.GetName(postCubeName) == GRAPH_SUCCESS) {
+        const auto quantOffset = quantOffsetsByPostCubeName.find(postCubeName.GetString());
+        if (quantOffset != quantOffsetsByPostCubeName.end()) {
+            return static_cast<float>(quantOffset->second & kRequantZeroPointMask);
+        }
+    }
+    // Existing graphs can provide a FixPipe without a selected AscendQuant match.
     int32_t requantZeroPoint = 0;
     if (!GetZeroPointAttr(setM1Node, requantZeroPoint) && !GetZeroPointAttr(postCubeNode, requantZeroPoint)) {
         requantZeroPoint = kSymmetricInt8RequantZeroPoint;
         std::string postCubeName;
         (void)ConvBackpropFusionUtilsPass::GetNodeName(postCubeNode, postCubeName);
-        OP_LOGD(GetNodeType().GetString(),
+        OP_LOGW(GetNodeType().GetString(),
                 "No requant zero point attr on node[%s] or the postcube node[%s], use the "
                 "symmetric int8 requant zero point %d.",
                 SET_M1_DEQUANT_OP.GetString(), postCubeName.c_str(), kSymmetricInt8RequantZeroPoint);
@@ -617,6 +644,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
         OP_LOGW(GetNodeType().GetString(), "PostCube case not supported before creation, skip this node.");
         return PostCubeFusionResult::kSkipNode;
     }
+    CaptureRequantOffsets(nodeName, postCubeUtils.m_matchpasses_);
 
     // [Step 4] Create the PostCube operator node and modify the graph, the graph may have been changed
     // even when it fails, so the created nodes are checked in both cases by GetPostCubeNodes
