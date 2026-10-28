@@ -1,0 +1,5 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,is_enabled,remark
+SS_kernel_l1_fp16_r3_lambd01,soft_shrink,"((2, 3, 5),)","('float16',)","('ND',)","((2, 3, 5),)","('float16',)","('ND',)",{'lambd': 0.1},"((None, None),)",True,source=threeparty-gap-20261022;gap=ST.SCENARIO.LEVEL.L1;scenario=fp16_rank3_lambd01
+SS_kernel_l1_bf16_r4_lambd1,soft_shrink,"((2, 3, 2, 4),)","('bfloat16',)","('ND',)","((2, 3, 2, 4),)","('bfloat16',)","('ND',)",{'lambd': 1.0},"((None, None),)",True,source=threeparty-gap-20261022;gap=ST.SCENARIO.LEVEL.L1;scenario=bf16_rank4_lambd1
+SS_kernel_l1_fp32_r2_lambd0,soft_shrink,"((17, 19),)","('float32',)","('ND',)","((17, 19),)","('float32',)","('ND',)",{'lambd': 0.0},"((None, None),)",True,source=threeparty-gap-20261022;gap=ST.SCENARIO.LEVEL.L1;scenario=fp32_rank2_lambd0
+SS_kernel_l1_fp32_r6_lambd05,soft_shrink,"((1, 1, 1, 1, 2, 3),)","('float32',)","('ND',)","((1, 1, 1, 1, 2, 3),)","('float32',)","('ND',)",{'lambd': 0.5},"((None, None),)",True,source=threeparty-gap-20261022;gap=ST.SCENARIO.LEVEL.L1;scenario=fp32_rank6_lambd05
