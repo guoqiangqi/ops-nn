@@ -16,16 +16,44 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
+# Native PyTorch ScalarType IDs accepted by the int? dst_dtype schema.
 _INT8 = 1
 _INT4 = 16
+_FP8_E5M2 = 23
+_FP8_E4M3FN = 24
+# torch_npu extended DType IDs use the ACL dtype ID plus 256.
+_NPU_FP8_E5M2 = 291
+_NPU_FP8_E4M3FN = 292
 _FP4 = 296
+
+_MIN_INPUT_RANK = 1
+_MAX_INPUT_RANK = 7
+_MATRIX_RANK = 2
+_BATCHED_MATRIX_RANK = 3
+_GROUPED_BATCHED_MATRIX_RANK = 4
+_MIN_GROUP_NUM = 1
+_MAX_GROUP_NUM = 1024
+_GROUP_LIST_TYPE_CUMSUM = 0
+_GROUP_LIST_TYPE_COUNT = 1
+_SUPPORTED_MX_ROT_K_SIZES = (32, 64, 128, 256)
+_SCALE_ALG_OCP = 0
+_SCALE_ALG_CUBLAS = 1
+_SCALE_ALG_DYNAMIC = 2
+_MIN_DST_TYPE_MAX = 6.0
+_MAX_DST_TYPE_MAX = 12.0
+_INT4_VALUES_PER_INT32 = 8
+_FP4_VALUES_PER_BYTE = 2
+# Two E8M0 scale codes describe a pair of 32-element MX blocks.
+_MX_SCALE_PAIR_SIZE = 64
+_MX_SCALES_PER_PAIR = 2
+
 _OUTPUT_DTYPES = {
     _INT8: torch.int8,
     _INT4: torch.int32,
-    23: torch.float8_e5m2,
-    24: torch.float8_e4m3fn,
-    291: torch.float8_e5m2,
-    292: torch.float8_e4m3fn,
+    _FP8_E5M2: torch.float8_e5m2,
+    _FP8_E4M3FN: torch.float8_e4m3fn,
+    _NPU_FP8_E5M2: torch.float8_e5m2,
+    _NPU_FP8_E4M3FN: torch.float8_e4m3fn,
     _FP4: torch.uint8,
 }
 
@@ -44,7 +72,10 @@ def _check_params(
     group_list_type,
 ):
     """Check metadata only; device group sizes and platform limits are checked by ACLNN/kernel."""
-    torch._check(1 <= x.dim() <= 7, lambda: "x must have between 1 and 7 dimensions")
+    torch._check(
+        _MIN_INPUT_RANK <= x.dim() <= _MAX_INPUT_RANK,
+        lambda: "x must have between 1 and 7 dimensions",
+    )
     torch._check(
         x.dtype in (torch.float16, torch.bfloat16),
         lambda: "x dtype must be float16 or bfloat16",
@@ -59,23 +90,26 @@ def _check_params(
     torch._check(not transpose_y, lambda: "transpose_y only supports False")
     torch._check(round_mode in ("rint", "round", "floor"), lambda: "invalid round_mode")
     torch._check(
-        group_list_type in (0, 1),
+        group_list_type in (_GROUP_LIST_TYPE_CUMSUM, _GROUP_LIST_TYPE_COUNT),
         lambda: "group_list_type must be 0 (cumsum) or 1 (count)",
     )
 
     is_mx = dst_dtype not in (_INT8, _INT4)
     if group_list is None:
         torch._check(
-            rotation.dim() in (2, 3) if is_mx else rotation.dim() == 2,
+            rotation.dim() in (_MATRIX_RANK, _BATCHED_MATRIX_RANK)
+            if is_mx else rotation.dim() == _MATRIX_RANK,
             lambda: "ordinary rotation must be [K,K] or, for MX output, [N/K,K,K]",
         )
     else:
         torch._check(
             is_mx, lambda: "grouped rotate_quant only supports MXFP4/MXFP8 output"
         )
-        torch._check(x.dim() == 2, lambda: "grouped x must be 2-dimensional [M,N]")
         torch._check(
-            rotation.dim() in (3, 4),
+            x.dim() == _MATRIX_RANK, lambda: "grouped x must be 2-dimensional [M,N]"
+        )
+        torch._check(
+            rotation.dim() in (_BATCHED_MATRIX_RANK, _GROUPED_BATCHED_MATRIX_RANK),
             lambda: "grouped rotation must be [E,K,K] or [E,N/K,K,K]",
         )
         torch._check(
@@ -83,7 +117,8 @@ def _check_params(
             lambda: "group_list must be a 1D int64 tensor",
         )
         torch._check(
-            1 <= group_list.shape[0] <= 1024, lambda: "group count must be in [1,1024]"
+            _MIN_GROUP_NUM <= group_list.shape[0] <= _MAX_GROUP_NUM,
+            lambda: "group count must be in [1,1024]",
         )
         torch._check(
             rotation.shape[0] == group_list.shape[0],
@@ -99,14 +134,21 @@ def _check_params(
     torch._check(n % k == 0, lambda: "x last dimension must be divisible by K")
     if is_mx:
         torch._check(
-            k in (32, 64, 128, 256), lambda: "MX rotation K must be 32, 64, 128 or 256"
+            k in _SUPPORTED_MX_ROT_K_SIZES,
+            lambda: "MX rotation K must be 32, 64, 128 or 256",
         )
-        if (group_list is None and rotation.dim() == 3) or rotation.dim() == 4:
+        if (
+            (group_list is None and rotation.dim() == _BATCHED_MATRIX_RANK)
+            or rotation.dim() == _GROUPED_BATCHED_MATRIX_RANK
+        ):
             torch._check(
                 rotation.shape[-3] == n // k,
                 lambda: "rotation N-segment dimension must equal N/K",
             )
-        allowed_algs = (0, 2) if dst_dtype == _FP4 else (0, 1)
+        allowed_algs = (
+            (_SCALE_ALG_OCP, _SCALE_ALG_DYNAMIC)
+            if dst_dtype == _FP4 else (_SCALE_ALG_OCP, _SCALE_ALG_CUBLAS)
+        )
         torch._check(
             scale_alg in allowed_algs,
             lambda: "scale_alg is not supported for dst_dtype",
@@ -116,9 +158,15 @@ def _check_params(
                 round_mode == "rint", lambda: "MXFP8 output only supports rint"
             )
     else:
-        torch._check(x.dim() == 2, lambda: "INT8/INT4 x must be 2-dimensional [M,N]")
-        torch._check(n % 8 == 0, lambda: "INT8/INT4 N must be divisible by 8")
-        torch._check(scale_alg == 0, lambda: "INT8/INT4 only supports scale_alg=0")
+        torch._check(
+            x.dim() == _MATRIX_RANK, lambda: "INT8/INT4 x must be 2-dimensional [M,N]"
+        )
+        torch._check(
+            n % _INT4_VALUES_PER_INT32 == 0, lambda: "INT8/INT4 N must be divisible by 8"
+        )
+        torch._check(
+            scale_alg == _SCALE_ALG_OCP, lambda: "INT8/INT4 only supports scale_alg=0"
+        )
         torch._check(alpha is None, lambda: "alpha must be None for INT8/INT4 output")
 
     if alpha is not None:
@@ -127,7 +175,8 @@ def _check_params(
             lambda: "alpha must be a bfloat16 tensor of shape [1]",
         )
     torch._check(
-        6.0 <= dst_type_max <= 12.0 if scale_alg == 2 else dst_type_max == 0.0,
+        _MIN_DST_TYPE_MAX <= dst_type_max <= _MAX_DST_TYPE_MAX
+        if scale_alg == _SCALE_ALG_DYNAMIC else dst_type_max == 0.0,
         lambda: "dst_type_max must be in [6,12] for scale_alg=2, otherwise 0",
     )
 
@@ -181,13 +230,16 @@ class RotateQuantOpBuilder(OpBuilder):
             )
             out_shape = list(x.shape)
             if dst_dtype == _INT4:
-                out_shape[-1] //= 8
+                out_shape[-1] //= _INT4_VALUES_PER_INT32
             elif dst_dtype == _FP4:
-                out_shape[-1] //= 2
+                out_shape[-1] //= _FP4_VALUES_PER_BYTE
             if dst_dtype in (_INT8, _INT4):
                 scale_shape, scale_dtype = [x.shape[0]], torch.float32
             else:
-                scale_shape = list(x.shape[:-1]) + [(x.shape[-1] + 63) // 64, 2]
+                scale_shape = list(x.shape[:-1]) + [
+                    (x.shape[-1] + _MX_SCALE_PAIR_SIZE - 1) // _MX_SCALE_PAIR_SIZE,
+                    _MX_SCALES_PER_PAIR,
+                ]
                 scale_dtype = torch.uint8
             return (
                 x.new_empty(out_shape, dtype=_OUTPUT_DTYPES[dst_dtype]),
