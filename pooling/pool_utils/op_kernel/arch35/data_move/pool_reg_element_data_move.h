@@ -27,11 +27,7 @@ namespace DataMove {
 template <uint16_t REG_NUM, uint16_t IDX, typename U>
 __aicore__ inline void LoadIndex(__ubuf__ U* indexAddr, AscendC::Reg::RegTensor<U>& index)
 {
-    #if (__NPU_ARCH__ == 5162)
-    constexpr uint32_t repeatNum = AscendC::VECTOR_REG_WIDTH / sizeof(U);
-    #else
     constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
-    #endif
     if constexpr (REG_NUM > IDX) {
         AscendC::Reg::LoadAlign(index, indexAddr + IDX * repeatNum);
     }

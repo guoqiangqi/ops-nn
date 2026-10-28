@@ -38,11 +38,7 @@ __aicore__ inline void AccumulateSumFp32(const AscendC::LocalTensor<T>& xLocal,
 {
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __ubuf__ float* sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
-    #if (__NPU_ARCH__ == 5162)
-    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-    #else
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
-    #endif
     uint16_t repeatTimes = static_cast<uint16_t>(Ops::Base::CeilDiv(dataCount, static_cast<int64_t>(repeatElm)));
     uint32_t len = dataCount;
     __VEC_SCOPE__
