@@ -480,7 +480,8 @@ macro(add_category_subdirectory)
   endforeach()
 
   if("${ASCEND_OP_NAME}" STREQUAL "add_example" OR "${ASCEND_OP_NAME}" STREQUAL "add_example_aicpu"
-     OR "${ASCEND_OP_NAME}" STREQUAL "add_example_pypto")
+     OR "${ASCEND_OP_NAME}" STREQUAL "add_example_pypto" OR "${ASCEND_OP_NAME}" STREQUAL "addn_example_pypto"
+     OR "${ASCEND_OP_NAME}" STREQUAL "addn_fixed_example_pypto")
     add_subdirectory(examples)
   endif()
 endmacro()

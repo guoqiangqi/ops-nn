@@ -18,7 +18,8 @@ foreach(SUBDIR ${SUBDIRECTORIES})
   # PyPTO 示例算子依赖 configure 阶段 codegen 生成的 tiling/tilingkey 头文件（enable_pypto_kernel
   # 按 ASCEND_OP_NAME 精确匹配执行）；未被 --ops 指定编译时不得加载，否则其 tiling 源会被加入
   # 共享 ophost_nn_tiling_obj 目标但生成头文件缺失，导致 --ops=add_example 等既有构建失败
-  if("${SUBDIR}" STREQUAL "add_example_pypto")
+  if("${SUBDIR}" STREQUAL "add_example_pypto" OR "${SUBDIR}" STREQUAL "addn_example_pypto"
+     OR "${SUBDIR}" STREQUAL "addn_fixed_example_pypto")
     list(FIND ASCEND_COMPILE_OPS ${SUBDIR} _pypto_index)
     if(_pypto_index EQUAL -1)
       continue()
