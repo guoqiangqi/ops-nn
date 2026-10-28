@@ -173,8 +173,7 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
         tiling->bias = bias;
         tiling->ubFactor = 0;
         context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, 0);
+        ASCENDC_TPL_SEL_PARAM(context, 0);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -190,8 +189,9 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    // def 驱动 dtype：dtype 由 _def.cpp 的 DataType 列表经构建系统注入
+    // DTYPE_INPUT_X 编译宏，TilingKey 只编码 BUFFER_MODE 调度维度。
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(useDoubleBuffer));
 
     return ge::GRAPH_SUCCESS;
 }
