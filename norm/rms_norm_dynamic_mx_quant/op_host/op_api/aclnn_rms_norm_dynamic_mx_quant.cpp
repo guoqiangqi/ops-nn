@@ -112,10 +112,12 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x, const
     // 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x, gamma, yOut, mxscaleOut, roundMode, outputRstd, rstdOut), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 校验x除尾轴外的维度不能为0
-    auto xShape = x->GetViewShape();
-    auto gammaDimNum = gamma->GetViewShape().GetDimNum();
-    for (int64_t i = 0; i < static_cast<int64_t>(xShape.GetDimNum() - gammaDimNum); ++i) {
+    // regbase关闭rstd时，x任意维度为0都会使全部输出为空；其他场景保留原有判断。
+    const auto xShape = x->GetViewShape();
+    const auto gammaDimNum = gamma->GetViewShape().GetDimNum();
+    const int64_t emptyCheckDimNum = static_cast<int64_t>(
+        !outputRstd && Ops::NN::AclnnUtil::IsRegbase() ? xShape.GetDimNum() : xShape.GetDimNum() - gammaDimNum);
+    for (int64_t i = 0; i < emptyCheckDimNum; ++i) {
         if (xShape.GetDim(i) == 0) {
             OP_LOGW("Got empty tensor in aclnnRmsNormDynamicMxQuant!");
             *workspaceSize = 0;

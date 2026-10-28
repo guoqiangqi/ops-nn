@@ -227,9 +227,13 @@ def rms_norm_dynamic_mx_quant_golden(
     output_rstd=False,
     **kwargs,
 ):
-    return _reference(
+    outputs = _reference(
         x, gamma, beta, epsilon, scale_alg, round_mode, dst_type, output_rstd
     )
+    if not output_rstd and np.size(x) == 0:
+        # GE must infer an empty placeholder as well as empty y and mxscale.
+        return outputs[:2] + (np.empty((0,), dtype=np.float32),)
+    return outputs
 
 
 def aclnn_rms_norm_dynamic_mx_quant_golden(
