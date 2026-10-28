@@ -20,6 +20,7 @@
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "platform/soc_spec.h"
+#include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
 
@@ -45,6 +46,9 @@ constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
 constexpr uint64_t LB_KB_SIZE = 1024UL;
 // 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
 constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
+constexpr uint64_t FP32_OUTPUT_TIMES = 4;
+constexpr uint64_t PING_PONG_TIMES = 2;
+constexpr uint64_t UB_ALIGN_SIZE = 32;
 
 // 平台规格字符串转数值，非法/负值/未完全解析时回退默认值
 int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
@@ -286,6 +290,62 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     return true;
 }
 
+bool BaseBlockCalculator::IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN)
+{
+    const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
+    uint64_t mForSingleVec = ops::CeilDiv(baseM, static_cast<uint64_t>(aivNumPerAic));
+    uint64_t usedUBSize = GetSizeWithDataType(mForSingleVec * baseN, ge::DT_FLOAT);
+    if (!inputParams_.isPerTensor) {
+        usedUBSize += GetSizeWithDataType(baseN, inputParams_.scaleDtype);
+    }
+    if (inputParams_.isPertoken) {
+        usedUBSize += ops::CeilAlign(GetSizeWithDataType(mForSingleVec, inputParams_.perTokenScaleDtype),
+                                     UB_ALIGN_SIZE);
+    }
+    bool isBiasEpilogue = inputParams_.hasBias &&
+                          (IsFp8OrHif8TTFloatBiasMix(inputParams_) ||
+                           (inputParams_.aDtype == ge::DT_INT8 &&
+                            (inputParams_.biasDtype == ge::DT_FLOAT || inputParams_.biasDtype == ge::DT_BF16 ||
+                             inputParams_.biasDtype == ge::DT_FLOAT16)));
+    if (isBiasEpilogue) {
+        usedUBSize += GetSizeWithDataType(baseN, inputParams_.biasDtype);
+    }
+    usedUBSize += GetSizeWithDataType(ops::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * baseN, inputParams_.cDtype) *
+                  PING_PONG_TIMES;
+    return usedUBSize > compileInfo_.ubSize;
+}
+
+void BaseBlockCalculator::RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN)
+{
+    uint64_t leftUBSize = compileInfo_.ubSize;
+    if (!inputParams_.isPerTensor) {
+        leftUBSize -= GetSizeWithDataType(baseN, inputParams_.scaleDtype);
+    }
+    bool isBiasEpilogue = inputParams_.hasBias &&
+                          (IsFp8OrHif8TTFloatBiasMix(inputParams_) ||
+                           (inputParams_.aDtype == ge::DT_INT8 &&
+                            (inputParams_.biasDtype == ge::DT_FLOAT || inputParams_.biasDtype == ge::DT_BF16 ||
+                             inputParams_.biasDtype == ge::DT_FLOAT16)));
+    if (isBiasEpilogue) {
+        leftUBSize -= GetSizeWithDataType(baseN, inputParams_.biasDtype);
+    }
+    // The remaining space is baseM * baseN + baseM * baseN / 4 * 2 + (baseM), depending on whether it is pertoken.
+    if (inputParams_.isPertoken) {
+        baseM = leftUBSize /
+                (GetSizeWithDataType(baseN, ge::DT_FLOAT) +
+                 GetSizeWithDataType(ops::CeilDiv(baseN, FP32_OUTPUT_TIMES), inputParams_.cDtype) * PING_PONG_TIMES +
+                 GetSizeWithDataType(1, inputParams_.perTokenScaleDtype));
+    } else {
+        baseM = leftUBSize /
+                (GetSizeWithDataType(baseN, ge::DT_FLOAT) +
+                 GetSizeWithDataType(ops::CeilDiv(baseN, FP32_OUTPUT_TIMES), inputParams_.cDtype) * PING_PONG_TIMES);
+    }
+    uint64_t baseMAlignNum = inputParams_.transA ?
+                                 GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype) :
+                                 qmmv3_tiling_const::CUBE_BLOCK;
+    baseM = ops::FloorAlign(baseM, baseMAlignNum);
+}
+
 bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 {
     if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
@@ -294,14 +354,20 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     }
 
     BaseBlockRes baseBlockInit = ComputeBaseBlockPlain();
-    if (inputParams_.isPertoken && baseBlockInit.baseM * baseBlockInit.baseN > LB_BASIC_BLOCK_LIMIT_ONE_VECTOR) {
-        // 9201/9202上pertoken结果由单AIV一次产出，限制baseM*baseN面积（128*256）。
-        baseBlockInit.baseM = LB_MAX_BASEM_ONE_VECTOR;
-    }
     if (!RearrangeBasicBlock(baseBlockInit)) {
         return false;
     }
     baseBlockInit = baseBlockRes_;
+    bool isUbOverflow = false;
+    bool isScaleVecPostProcess = inputParams_.isPerChannel &&
+                                 !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+    if ((isScaleVecPostProcess || inputParams_.isPertoken || IsFp8OrHif8TTFloatBiasMix(inputParams_)) &&
+        inputParams_.cDtype != ge::DT_INT32) {
+        isUbOverflow = IsBasicBlockUbOverflow(baseBlockInit.baseM, baseBlockInit.baseN);
+    }
+    if (isUbOverflow) {
+        RecalcBaseMByUb(baseBlockInit.baseM, baseBlockInit.baseN);
+    }
 
     bool curIsAFullLoad = IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN);
     uint64_t curM = baseBlockInit.baseM;
@@ -309,7 +375,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     uint64_t curTotalBlockCnt = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, curM) *
                                 ops::CeilDiv(inputParams_.nSize, curN);
     // 计算达10轮及以上，避免局部最优，用默认基本块。
-    if (ops::CeilDiv(curTotalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum)) >= 10UL) {
+    if (!isUbOverflow && ops::CeilDiv(curTotalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum)) >= 10UL) {
         baseBlockRes_ = baseBlockInit;
         return true;
     }
@@ -331,7 +397,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     SocSpecifyParams socSpecAdjustBalanceInfo;
     if (!GetSocSpecAdjustBalanceInfo(socSpecAdjustBalanceInfo)) {
         // 平台规格不可得时退回初始基块，保持功能可用。
-        OP_LOGE(inputParams_.opName, "SocSpecAdjustBalanceInfo is not found on this platform.");
+        OP_LOGW(inputParams_.opName, "SocSpecAdjustBalanceInfo is not found on this platform.");
         baseBlockRes_ = baseBlockInit;
         return true;
     }
@@ -349,6 +415,9 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         uint64_t curMaxBaseN = std::min(
             maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlign));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
+            if (IsBasicBlockUbOverflow(curBaseM, curBaseN)) {
+                continue;
+            }
             double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
                                        (static_cast<double>(curBaseM) * curBaseN);
             double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
