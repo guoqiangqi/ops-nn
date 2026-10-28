@@ -105,18 +105,36 @@ class EmptyGoldenTest(unittest.TestCase):
                 self.assertEqual(rstd.shape, (0, 1, 1))
                 self.assertEqual(rstd.dtype, np.float32)
 
-    def test_empty_reduction_with_enabled_rstd_is_unsupported(self):
-        for shape in ((3, 0), (0,)):
+    def test_empty_reduction_with_enabled_rstd_is_nan(self):
+        for shape in ((3, 0), (0,), (33, 0), (2, 3, 0)):
             x = np.empty(shape, np.float16)
             gamma = np.empty((0,), np.float16)
             scale = np.ones((1,), np.float32)
+            expected_shape = shape[:-1] + (1,)
             with self.subTest(shape=shape):
-                with self.assertRaisesRegex(ValueError, "nonempty rstd"):
-                    self.v3.rms_norm_quant_v3(x, gamma, scale, output_rstd=True)
-                with self.assertRaisesRegex(ValueError, "nonempty rstd"):
-                    self.v3.aclnn_rms_norm_quant_v3_golden(
-                        x, gamma, scale, None, None, output_rstd=True
-                    )
+                native = self.v3.rms_norm_quant_v3(x, gamma, scale, output_rstd=True)
+                api = self.v3.aclnn_rms_norm_quant_v3_golden(
+                    x, gamma, scale, None, None, output_rstd=True
+                )
+                for outputs in (native, api):
+                    rstd = np.asarray(outputs[-1])
+                    self.assertEqual(rstd.shape, expected_shape)
+                    self.assertEqual(rstd.dtype, np.float32)
+                    self.assertGreater(rstd.size, 0)
+                    self.assertTrue(np.isnan(rstd).all())
+                    self.assertEqual(np.asarray(outputs[0]).size, 0)
+
+    def test_native_empty_multi_axis_reduction_is_nan(self):
+        for shape, gamma_shape in (((2, 0, 8), (0, 8)), ((3, 8, 0), (8, 0))):
+            with self.subTest(shape=shape):
+                outputs = self.v3.rms_norm_quant_v3(
+                    np.empty(shape, np.float16),
+                    np.empty(gamma_shape, np.float16),
+                    np.ones((1,), np.float32),
+                    output_rstd=True,
+                )
+                self.assertEqual(outputs[-1].shape, (shape[0], 1, 1))
+                self.assertTrue(np.isnan(outputs[-1]).all())
 
     def test_aclnn_empty_batch_with_enabled_rstd(self):
         x = np.empty((0, 64), np.float16)
@@ -138,6 +156,46 @@ class EmptyGoldenTest(unittest.TestCase):
         scale = np.ones((1,), np.float32)
         self.assertIsNone(self.v2.rms_norm_quant_v2(x, gamma, scale)[1])
         self.assertEqual(self.v3.rms_norm_quant_v3(x, gamma, scale)[1:], (None, None))
+
+    def test_empty_rstd_view_padding_is_checked(self):
+        import torch
+        from types import SimpleNamespace
+
+        for use_torch in (False, True):
+            with self.subTest(use_torch=use_torch):
+                before = np.full(53, 42, np.float32)
+                after = before.copy()
+                if use_torch:
+                    original = torch.as_strided(
+                        torch.from_numpy(before), (17, 1), (3, 1), 2
+                    )
+                    actual = torch.as_strided(
+                        torch.from_numpy(after), (17, 1), (3, 1), 2
+                    )
+                else:
+                    original = np.ndarray(
+                        (17, 1), np.float32, buffer=before, offset=8, strides=(12, 4)
+                    )
+                    actual = np.ndarray(
+                        (17, 1), np.float32, buffer=after, offset=8, strides=(12, 4)
+                    )
+                after[2:51:3] = np.nan
+                ctx = SimpleNamespace(
+                    attributes={"outputRstd": True},
+                    input_tensors=[
+                        np.empty((17, 0)),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        original,
+                    ],
+                )
+                self.v3._check_empty_rstd_storage(None, actual, compare_context=ctx)
+                after[1] = np.nan
+                with self.assertRaises(AssertionError):
+                    self.v3._check_empty_rstd_storage(None, actual, compare_context=ctx)
 
     def test_nonempty_computation_unchanged(self):
         x = np.ones((2, 8), np.float16)

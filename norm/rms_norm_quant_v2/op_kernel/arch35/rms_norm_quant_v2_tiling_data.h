@@ -51,4 +51,14 @@ struct RmsNormQuantV2RegbaseRecomputeTilingData {
     uint32_t rstdFlag; // 0=no rstd output, 1=output rstd
 };
 
+// Used only by V3's empty reduction; V2's all-empty outputs are handled by the framework.
+struct RmsNormQuantV2RegbaseEmptyTilingData {
+    uint64_t rstdElements;
+    uint64_t perCoreElements;
+    uint64_t rstdRank;
+    uint64_t nonContiguous;
+    uint64_t rstdShape[8];
+    uint64_t rstdStrides[8];
+};
+
 #endif

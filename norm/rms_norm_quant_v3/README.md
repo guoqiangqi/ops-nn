@@ -161,7 +161,7 @@
 
 ## 约束说明
 
-- 满足输入shape、数据类型约束时，支持`x`为空Tensor且所有有效输出均为空Tensor，GE框架不执行Kernel；未启用的`y2`、`rstd`也推导为空Tensor。`output_rstd`为True且规约后`rstd`非空的场景不支持。
+- 满足输入shape、数据类型约束时，支持`x`为空Tensor且所有有效输出均为空Tensor，GE框架不执行Kernel；未启用的`y2`、`rstd`也推导为空Tensor。`output_rstd`为True且归约后`rstd`非空时，`rstd`的所有元素为NaN，量化输出仍为空Tensor。
 
 - <term>Ascend 950PR&950DT系列产品</term>：
   - 当`x`的数据类型为FLOAT32时，`scales1`、`scales2`和`zero_points1`、`zero_points2`的数据类型只能为FLOAT32；当`x`的数据类型为FLOAT16或者BFLOAT16，并且`scales1`、`scales2`的数据类型为FLOAT32时，`zero_points1`、`zero_points2`的数据类型只能是FLOAT32或者INT32，否则`scales1`、`scales2`的数据类型需要与`x`的数据类型保持一致同为FLOAT16或者BFLOAT16，`zero_points1`、`zero_points2`的数据类型也需要与`x`的数据类型保持一致或者为INT8。

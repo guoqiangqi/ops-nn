@@ -246,10 +246,6 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const
     CHECK_RET(CheckShapeValid(x, gamma, scale, y), ACLNN_ERR_PARAM_INVALID);
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_RET(CheckRegbaseShape(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK(!(x->IsEmpty() && outputRstd && !rstd->IsEmpty()),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Empty x requires all requested outputs to be empty; "
-                                                  "a nonempty rstd is not supported for empty x."),
-                 return ACLNN_ERR_PARAM_INVALID);
     }
     return ACLNN_SUCCESS;
 }
@@ -345,8 +341,16 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
     CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
 
     if (Ops::NN::AclnnUtil::IsRegbase() && x->IsEmpty()) {
-        // CheckParams guarantees that every requested output is empty.
-        *workspaceSize = 0;
+        if (outputRstd && !rstd->IsEmpty()) {
+            const int32_t dstType = y->GetDataType() == op::DataType::DT_INT32 ? op::DataType::DT_INT4 :
+                                                                                 y->GetDataType();
+            const auto ret = l0op::RmsNormQuantV3Empty(x, gamma, scale, offset, beta, epsilon, divMode, dstType, rstd,
+                                                       uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        } else {
+            *workspaceSize = 0;
+        }
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
