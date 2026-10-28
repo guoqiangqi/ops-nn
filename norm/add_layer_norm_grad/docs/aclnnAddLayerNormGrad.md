@@ -315,6 +315,11 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td rowspan="1">161002</td>
       <td>必选输入或必选输出的数据类型不在支持的范围之内。</td>
     </tr>
+    <tr>
+      <td rowspan="1">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="1">561002</td>
+      <td>tiling计算失败，包括输入或输出的shape不满足上述约束。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnAddLayerNormGrad
@@ -381,7 +386,7 @@ aclnnStatus aclnnAddLayerNormGrad(
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 - 确定性计算：
-  - aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 
