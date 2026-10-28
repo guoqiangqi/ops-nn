@@ -160,11 +160,7 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
     uint32_t sreg = calNum;
     Reg::RegTensor<T> v0;
     Reg::Duplicate(v0, (T)0);
-    #if (__NPU_ARCH__ == 5162)
-    constexpr uint16_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
-    #else
     constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
-    #endif
     for (uint16_t i = 0; i < loop; i++) {
         Reg::MaskReg preg = Reg::UpdateMask<T>(sreg);
         Reg::AddrReg offset = Reg::CreateAddrReg<T>(i, repeatElm);
@@ -564,11 +560,7 @@ __aicore__ inline void ComputeDivisorImplB32(__ubuf__ float* divAddr, const Calc
                                              int32_t total)
 {
     __ubuf__ float* dstAddr = divAddr;
-    #if (__NPU_ARCH__ == 5162)
-    int32_t oneRegLength = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t);
-    #else
     int32_t oneRegLength = Ops::Base::GetVRegSize() / sizeof(float32_t);
-    #endif
     int32_t oneBatchOut = param.outH * param.outW;
     int32_t totalNum = total;
     uint16_t loopNum = Ops::Base::CeilDiv(totalNum, oneRegLength);
@@ -644,11 +636,7 @@ __aicore__ inline void ComputeDivisorImplB64(__ubuf__ float* divAddr, const Calc
                                              int32_t total)
 {
     __ubuf__ float* dstAddr = divAddr;
-    #if (__NPU_ARCH__ == 5162)
-    int64_t oneRegLength = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t);
-    #else
     int64_t oneRegLength = Ops::Base::GetVRegSize() / sizeof(float32_t);
-    #endif
     int32_t oneBatchOut = param.outH * param.outW;
     int32_t outPlane = param.outW;
     int64_t totalNum = total;
@@ -767,11 +755,7 @@ template <typename T>
 __aicore__ inline void AvgPoolDivNormChannel(__ubuf__ T* dstAddr, __ubuf__ float32_t* srcAddr,
                                              __ubuf__ float32_t* divAddr, uint32_t num, uint32_t channel = 1)
 {
-    #if (__NPU_ARCH__ == 5162)
-    uint32_t oneRegChannel = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t) / channel;
-    #else
     uint32_t oneRegChannel = Ops::Base::GetVRegSize() / sizeof(float32_t) / channel;
-    #endif
     uint16_t oneRegNum = oneRegChannel * channel;
 
     uint16_t loopNum = num / oneRegChannel;
@@ -836,11 +820,7 @@ __aicore__ inline void AvgPoolDivNorm(__ubuf__ T* dstAddr, __ubuf__ float32_t* s
     if constexpr (CHANNEL_BROADACAST) {
         return AvgPoolDivNormChannel(dstAddr, srcAddr, divAddr, num, channel);
     }
-    #if (__NPU_ARCH__ == 5162)
-    uint16_t oneRegNum = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t);
-    #else
     uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
-    #endif
     uint16_t loopNum = (num + oneRegNum - 1) / oneRegNum;
     __VEC_SCOPE__
     {
@@ -879,11 +859,7 @@ template <typename T, bool CHANNEL_BROADACAST = false>
 __aicore__ inline void AvgPoolDivBatchV1(__ubuf__ T* dstAddr, __ubuf__ float32_t* srcAddr, __ubuf__ float32_t* divAddr,
                                          uint32_t batchNum, uint32_t batchElement, uint32_t channel = 1)
 {
-    #if (__NPU_ARCH__ == 5162)
-    uint32_t oneRegChannel = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t) / channel;
-    #else
     uint32_t oneRegChannel = Ops::Base::GetVRegSize() / sizeof(float32_t) / channel;
-    #endif
     uint16_t oneRegNum = oneRegChannel * channel;
     uint16_t loopNum = batchElement / oneRegChannel;
     uint16_t tailNum = (batchElement - loopNum * oneRegChannel) * channel;
@@ -956,11 +932,7 @@ template <typename T, bool CHANNEL_BROADACAST = false>
 __aicore__ inline void AvgPoolDivBatchV2(__ubuf__ T* dstAddr, __ubuf__ float32_t* srcAddr, __ubuf__ float32_t* divAddr,
                                          uint32_t batchNum, uint32_t batchElement, uint32_t channel = 1)
 {
-    #if (__NPU_ARCH__ == 5162)
-    constexpr uint16_t oneRegNum = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t);
-    #else
     constexpr uint16_t oneRegNum = Ops::Base::GetVRegSize() / sizeof(float32_t);
-    #endif
     uint16_t onceRepeatBatch = oneRegNum / (batchElement * channel);
     uint16_t loopNum = batchNum / onceRepeatBatch;
     uint16_t onceRepeatNum = onceRepeatBatch * batchElement * channel;
@@ -1025,11 +997,7 @@ __aicore__ inline void AvgPoolDivMultiBatch(__ubuf__ T* dstAddr, __ubuf__ float3
                                             __ubuf__ float32_t* divAddr, uint32_t batchNum, uint32_t batchElement,
                                             uint32_t channel = 1)
 {
-    #if (__NPU_ARCH__ == 5162)
-    uint32_t oneVL = AscendC::VECTOR_REG_WIDTH / sizeof(float32_t);
-    #else
     uint32_t oneVL = Ops::Base::GetVRegSize() / sizeof(float32_t);
-    #endif
     if (batchElement * channel > oneVL) {
         AvgPoolDivBatchV1<T, CHANNEL_BROADACAST>(dstAddr, srcAddr, divAddr, batchNum, batchElement, channel);
     } else {
@@ -1360,11 +1328,7 @@ __aicore__ inline void AvgPoolSingleKernelDefault(__ubuf__ T* dstLocalAddr, __ub
 
                     uint32_t tailNum = kernelSize;
                     for (uint16_t m = 0; m < regNum; m++) {
-                        #if (__NPU_ARCH__ == 5162)
-                        constexpr uint32_t repeatNum = AscendC::VECTOR_REG_WIDTH / sizeof(U);
-                        #else
                         constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
-                        #endif
                         Reg::MaskReg pTail = Reg::UpdateMask<U>(tailNum);
                         Reg::LoadAlign(index, indexAddr + m * repeatNum);
                         ReduceSumWithGather<T, U, Z>(sum, srcAddrW, index, pTail);
