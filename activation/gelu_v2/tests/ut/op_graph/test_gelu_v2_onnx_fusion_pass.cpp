@@ -44,9 +44,9 @@ __attribute__((weak)) rtError_t rtGetSocSpec(const char* label, const char* key,
 }
 
 namespace {
-// Keep the exporter layouts covered by positive compatibility tests without enumerating the full
-// Cartesian product of commutative input orders: 4 erf patterns and 8 tanh patterns.
-constexpr size_t kExpectedPatternCount = 12;
+// Keep all 24 erf patterns for compatibility and avoid enumerating the full Cartesian product of
+// tanh commutative input orders by retaining the 8 layouts covered by positive compatibility tests.
+constexpr size_t kExpectedPatternCount = 32;
 constexpr int32_t kArch950 = 3510;
 constexpr int32_t kArch910_93 = 2201; // real NpuArch of the Ascend910_93 family (platform_config ini)
 

@@ -95,6 +95,7 @@ constexpr int32_t kNodeOutputIdx = 0;
 constexpr int32_t kAddConstFirstBit = 0x1;
 constexpr int32_t kMul0FirstBit = 0x2;
 constexpr int32_t kMul1FirstBit = 0x4;
+constexpr int32_t kOrderVariantCount = 0x8;
 
 // tanh variant bits: the kappa/beta/one const positions, the 0.5 const family and the mul orders.
 // cubeMul keeps the left-assoc order Mul(squareMul, inputX) and innerAdd keeps the reading order
@@ -593,17 +594,18 @@ bool CheckFormulaConsts(const MatchedNodes& nodes)
 
 // The ES pattern matcher compares input ports strictly and provides no commutative-operand
 // matching. Register only the exporter layouts required by compatibility tests instead of the
-// Cartesian product of all commutative input orders. This keeps matching cost bounded at 12
-// patterns (4 erf + 8 tanh). Const values are validated with tolerance in MeetRequirements.
+// Cartesian product of all tanh commutative input orders. The original 24 erf patterns are kept
+// unchanged for compatibility, while tanh is bounded at 8 patterns. Const values are validated
+// with tolerance in MeetRequirements.
 std::vector<ge::fusion::PatternUniqPtr> GeluV2ONNXFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for GeluV2ONNXFusionPass");
     std::vector<ge::fusion::PatternUniqPtr> patterns;
-    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul0Const, 0));
-    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul1Const, 0));
-    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const, 0));
-    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const,
-                                                   kAddConstFirstBit | kMul0FirstBit));
+    for (int32_t orderVariant = 0; orderVariant < kOrderVariantCount; ++orderVariant) {
+        AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul0Const, orderVariant));
+        AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul1Const, orderVariant));
+        AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const, orderVariant));
+    }
     for (const int32_t tanhVariant : kSupportedTanhVariants) {
         AppendGeluPattern(patterns, MakeGeluTanhPattern(tanhVariant));
     }
