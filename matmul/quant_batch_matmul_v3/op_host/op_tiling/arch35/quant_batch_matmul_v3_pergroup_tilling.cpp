@@ -205,8 +205,7 @@ bool X2PerGroupTiling::CalcBaseBlock()
         return false;
     }
     const optiling::BaseBlockRes& res = calculator.GetOutput();
-    const uint64_t mSplit = 1UL;
-    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK * mSplit;
+    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK;
     uint64_t baseM = ops::CeilAlign(
         std::min(res.baseM, X2Config::MAX_BASE_M), mAlign);
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
@@ -220,13 +219,12 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // Both types: 14 * baseM * baseN + optional 4 * baseN.
     // L0C must hold at least one complete compute tile before considering DB.
     while (baseM > mAlign &&
-           (ubFactor * (baseM / mSplit) * baseN + biasUbSize > aicoreParams_.ubSize ||
-            (baseM / mSplit) * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
+           (ubFactor * baseM * baseN + biasUbSize > aicoreParams_.ubSize ||
+            baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
         baseM = std::max(ops::FloorAlign(baseM >> 1UL, mAlign), mAlign);
     }
-    const uint64_t computeM = baseM / mSplit;
-    const uint64_t usedUbSize = ubFactor * computeM * baseN + biasUbSize;
-    const uint64_t l0cBlockSize = computeM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
+    const uint64_t usedUbSize = ubFactor * baseM * baseN + biasUbSize;
+    const uint64_t l0cBlockSize = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
     OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "X2PerGroup tile exceeds UB/L0C: UB %lu/%lu, L0C %lu/%lu, M %lu N %lu.",
@@ -356,11 +354,10 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
     // This keeps MMAD boundaries aligned with quant-group boundaries; for
     // example G=384 selects baseK=192 instead of an uneven 256 + 128 split.
     // A8W4 loads the full baseM into each L0A ping/pong slot.
-    const uint64_t mSplit = 1UL;
     const uint64_t baseKAlign = X2Config::GROUP_ALIGN;
-    const auto canFitBaseK = [this, mSplit](uint64_t baseK) {
+    const auto canFitBaseK = [this](uint64_t baseK) {
         const uint64_t l0aBytes = optiling::GetSizeWithDataType(
-            static_cast<uint64_t>(basicTiling_.baseM) / mSplit * baseK,
+            static_cast<uint64_t>(basicTiling_.baseM) * baseK,
             inputParams_.aDtype);
         const uint64_t l0bBytes = optiling::GetSizeWithDataType(
             static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
@@ -492,10 +489,10 @@ bool X2PerGroupTiling::CanBFullLoad(uint64_t kBL1, uint64_t kAL1) const
 
 void X2PerGroupTiling::SelectReuseMode(uint64_t kL1, uint64_t kBL1, uint64_t kAL1)
 {
-    if (CanBFullLoad(kBL1, kAL1)) {
-        loadMode_ = X2LoadMode::B_FULL_LOAD;
-    } else if (CanAFullLoad(kL1)) {
+    if (CanAFullLoad(kL1)) {
         loadMode_ = X2LoadMode::A_FULL_LOAD;
+    } else if (CanBFullLoad(kBL1, kAL1)) {
+        loadMode_ = X2LoadMode::B_FULL_LOAD;
     } else {
         loadMode_ = X2LoadMode::NO_FULL_LOAD;
     }
