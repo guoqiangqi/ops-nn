@@ -90,3 +90,81 @@ TEST_F(SoftmaxCrossEntropyWithLogitsTest, softmax_cross_entropy_with_logits_test
     gert::Shape expected_backprop_shape = {2, 3, 4, 5};
     ASSERT_EQ(Ops::Base::ToString(*backprop_desc), Ops::Base::ToString(expected_backprop_shape));
 }
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, softmax_cross_entropy_with_logits_test_3)
+{
+    // 秩越界拦截：features/labels 为 8 维时，InferShape 拒绝（GRAPH_FAILED）
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxCrossEntropyWithLogits"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxCrossEntropyWithLogits")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::StorageShape features_shape = {{1, 2, 3, 4, 1, 2, 3, 4}, {1, 2, 3, 4, 1, 2, 3, 4}};
+    gert::StorageShape labels_shape = {{1, 2, 3, 4, 1, 2, 3, 4}, {1, 2, 3, 4, 1, 2, 3, 4}};
+
+    std::vector<gert::StorageShape> output_shapes(2);
+    std::vector<void*> output_shapes_ref(2);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&features_shape, &labels_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, softmax_cross_entropy_with_logits_test_4)
+{
+    // 维度组合拦截：3 维输入不在 (2,2)/(2,1)/(1,2)/(4,4) 白名单内，InferShape 拒绝（GRAPH_FAILED）
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxCrossEntropyWithLogits"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxCrossEntropyWithLogits")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::StorageShape features_shape = {{2, 2, 2}, {2, 2, 2}};
+    gert::StorageShape labels_shape = {{2, 2, 2}, {2, 2, 2}};
+
+    std::vector<gert::StorageShape> output_shapes(2);
+    std::vector<void*> output_shapes_ref(2);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&features_shape, &labels_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsTest, softmax_cross_entropy_with_logits_test_5)
+{
+    // 广播规则拦截：dim=1 不相等且均不为 1（2 vs 3），InferShape 拒绝（GRAPH_FAILED）
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxCrossEntropyWithLogits"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxCrossEntropyWithLogits")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::StorageShape features_shape = {{2, 3}, {2, 3}};
+    gert::StorageShape labels_shape = {{2, 2}, {2, 2}};
+
+    std::vector<gert::StorageShape> output_shapes(2);
+    std::vector<void*> output_shapes_ref(2);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&features_shape, &labels_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
