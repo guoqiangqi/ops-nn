@@ -231,17 +231,17 @@ public:
         // 13 addr
         __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
         __ubuf__ X1_TYPE* x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
-        __ubuf__ X1_TYPE* biasAddr;
+        __ubuf__ X1_TYPE* biasAddr = nullptr;
         __ubuf__ X1_TYPE* betaAddr = (__ubuf__ X1_TYPE*)betaLocal[0].GetPhyAddr();
         __ubuf__ X1_TYPE* gammaAddr = (__ubuf__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
-        __ubuf__ SCALE_TYPE* smooth1Addr;
-        __ubuf__ SCALE_TYPE* smooth2Addr;
+        __ubuf__ SCALE_TYPE* smooth1Addr = nullptr;
+        __ubuf__ SCALE_TYPE* smooth2Addr = nullptr;
         __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
         __ubuf__ float* smoothedNorm1Addr = (__ubuf__ float*)smoothedNorm1Local[0].GetPhyAddr();
-        __ubuf__ float* smoothedNorm2Addr;
+        __ubuf__ float* smoothedNorm2Addr = nullptr;
         __ubuf__ float* localMax1Addr = (__ubuf__ float*)tmpMaxLocal1[0].GetPhyAddr();
-        __ubuf__ float* localMax2Addr;
+        __ubuf__ float* localMax2Addr = nullptr;
 
         if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
             biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
@@ -256,80 +256,9 @@ public:
         // uint32_t vlFp32 = vlFp32_;
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> y;
-            RegTensor<float> beta;
-            RegTensor<float> gamma;
-            RegTensor<float> mean;
-            RegTensor<float> rstd;
-            RegTensor<float> smooth1;
-            RegTensor<float> smooth2;
-
-            RegTensor<float> tmp1;
-            RegTensor<float> tmp2;
-
-            RegTensor<float> tmpMax1;
-            RegTensor<float> tmpMax2;
-
-            RegTensor<float> outNorm1;
-            RegTensor<float> outNorm2;
-
-            MaskReg pregLoop;
-            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-            uint32_t sreg0 = colsCount;
-
-            // Locad mean/rstd/localMax12
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)meanAddr));
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, ((__ubuf__ float*)rstdAddr));
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(tmpMax1, ((__ubuf__ float*)localMax1Addr));
-            if constexpr (IS_SCALE2_EXIST) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(tmpMax2, ((__ubuf__ float*)localMax2Addr));
-            }
-            for (uint16_t i = 0; i < colsLoopCount; i++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop,
-                                                                       i * vlFp32, i * vlFp32, i * vlFp32);
-                LoadGammaBeta(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-                CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32));
-                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32));
-
-                Sub(x, x, mean, pregLoop);
-                Mul(y, x, rstd, pregLoop);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                MulDstAdd(y, gamma, beta, pregLoop);
-#else
-                Mul(y, y, gamma, pregLoop);
-                Add(y, y, beta, pregLoop); // LayerNorm result
-#endif
-
-                // Do LocalMax1:
-                if constexpr (IS_SCALE2_EXIST) {
-                    Mul(outNorm1, y, smooth1, pregLoop);
-                    Mul(outNorm2, y, smooth2, pregLoop);
-                    Abs(tmp1, outNorm1, pregLoop);
-                    Abs(tmp2, outNorm2, pregLoop);
-                    Max(tmpMax1, tmp1, tmpMax1, pregAll);
-                    Max(tmpMax2, tmp2, tmpMax2, pregAll);
-                    StoreAlign(((__ubuf__ float*)smoothedNorm1Addr + i * vlFp32), outNorm1, pregLoop);
-                    StoreAlign(((__ubuf__ float*)smoothedNorm2Addr + i * vlFp32), outNorm2, pregLoop);
-                } else {
-                    CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, Mul(y, y, smooth1, pregLoop));
-                    Abs(outNorm1, y, pregLoop);
-                    Max(tmpMax1, tmpMax1, outNorm1, pregAll);
-                    StoreAlign(((__ubuf__ float*)smoothedNorm1Addr + i * vlFp32), y, pregLoop);
-                }
-            }
-            Reduce<AscendC::Reg::ReduceType::MAX>(tmpMax1, tmpMax1, pregAll);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Reduce<AscendC::Reg::ReduceType::MAX>(tmpMax2, tmpMax2, pregAll));
-
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localMax1Addr, tmpMax1, pregOne);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                                                        (__ubuf__ float*)localMax2Addr, tmpMax2, pregOne)));
-        }
+        asc_vf_call<AddLayerNormQuantWelfordNormVF<X1_TYPE, SCALE_TYPE, TILING_KEY, OPT_CODE>>(
+            x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, smooth1Addr, smooth2Addr, meanAddr, rstdAddr,
+            smoothedNorm1Addr, smoothedNorm2Addr, localMax1Addr, localMax2Addr, colsLoopCount, colsCount, vlFp32);
     }
 
     /**
@@ -339,43 +268,17 @@ public:
                                                  LocalTensor<float>& outScale1Local, LocalTensor<float>& outScale2Local)
     {
         __ubuf__ float* localMax1Addr = (__ubuf__ float*)tmpMaxLocal1[0].GetPhyAddr();
-        __ubuf__ float* localMax2Addr;
+        __ubuf__ float* localMax2Addr = nullptr;
         __ubuf__ float* outScale1Addr = (__ubuf__ float*)outScale1Local[0].GetPhyAddr();
-        __ubuf__ float* outScale2Addr;
+        __ubuf__ float* outScale2Addr = nullptr;
 
         if constexpr (IS_SCALE2_EXIST) {
             localMax2Addr = (__ubuf__ float*)tmpMaxLocal2[0].GetPhyAddr();
             outScale2Addr = (__ubuf__ float*)outScale2Local[0].GetPhyAddr();
         }
 
-        constexpr float quantConst = static_cast<float>(1.0 / 127.0);
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> localMax1;
-            RegTensor<float> localMax2;
-
-            RegTensor<float> outScale1;
-            RegTensor<float> outScale2;
-
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-            // Locad mean/rstd/localMax12
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(localMax1, ((__ubuf__ float*)localMax1Addr));
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (LoadAlign<float, LoadDist::DIST_BRC_B32>(
-                                                        localMax2, ((__ubuf__ float*)localMax2Addr))));
-
-            Muls(outScale1, localMax1, quantConst, pregOne);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (Muls(outScale2, localMax2, quantConst, pregOne)));
-
-            // outScale for copyOut, LocalMax for nex compute
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)outScale1Addr, outScale1, pregOne);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                                                        (__ubuf__ float*)outScale2Addr, outScale2, pregOne)));
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localMax1Addr, outScale1, pregOne);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                                                        (__ubuf__ float*)localMax2Addr, outScale2, pregOne)));
-        }
+        asc_vf_call<AddLayerNormQuantWelfordScaleVF<OPT_CODE>>(localMax1Addr, localMax2Addr, outScale1Addr,
+                                                               outScale2Addr);
     }
 
     // y1Local, y2Local <-- smoothedNorm1Local, smoothedNorm2Local, tmpMaxLocal1, tmpMaxLocal2
@@ -385,11 +288,11 @@ public:
                                                LocalTensor<int8_t>& y2Local, uint32_t colsCount, uint32_t vlFp32)
     {
         __ubuf__ float* smoothedNorm1Addr = (__ubuf__ float*)smoothedNorm1Local[0].GetPhyAddr();
-        __ubuf__ float* smoothedNorm2Addr;
+        __ubuf__ float* smoothedNorm2Addr = nullptr;
         __ubuf__ float* scale1Addr = (__ubuf__ float*)tmpMaxLocal1[0].GetPhyAddr();
-        __ubuf__ float* scale2Addr;
+        __ubuf__ float* scale2Addr = nullptr;
         __ubuf__ int8_t* y1Addr = (__ubuf__ int8_t*)y1Local[0].GetPhyAddr();
-        __ubuf__ int8_t* y2Addr;
+        __ubuf__ int8_t* y2Addr = nullptr;
 
         if constexpr (IS_SCALE2_EXIST) {
             smoothedNorm2Addr = (__ubuf__ float*)smoothedNorm2Local[0].GetPhyAddr();
@@ -399,43 +302,9 @@ public:
 
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> smoothedNorm1;
-            RegTensor<float> smoothedNorm2;
-            RegTensor<float> scale1;
-            RegTensor<float> scale2;
-
-            RegTensor<int8_t> y1;
-            RegTensor<int8_t> y2;
-
-            MaskReg pregLoop;
-
-            uint32_t sreg0 = colsCount;
-
-            // Locad outScales
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(scale1, ((__ubuf__ float*)scale1Addr));
-            if constexpr (IS_SCALE2_EXIST) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(scale2, ((__ubuf__ float*)scale2Addr));
-            }
-            for (uint16_t i = 0; i < colsLoopCount; i++) {
-                pregLoop = UpdateMask<float>(sreg0);
-
-                LoadAlign(smoothedNorm1, ((__ubuf__ float*)smoothedNorm1Addr + i * vlFp32));
-                if constexpr (IS_SCALE2_EXIST) {
-                    LoadAlign(smoothedNorm2, ((__ubuf__ float*)smoothedNorm2Addr + i * vlFp32));
-                }
-
-                ComputeDynamicQuantWithOutSmooth(y1, smoothedNorm1, scale1, pregLoop);
-                if constexpr (IS_SCALE2_EXIST) {
-                    ComputeDynamicQuantWithOutSmooth(y2, smoothedNorm2, scale2, pregLoop);
-                }
-
-                StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>((__ubuf__ int8_t*)y1Addr + i * vlFp32, y1, pregLoop);
-                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
-                                                            (__ubuf__ int8_t*)y2Addr + i * vlFp32, y2, pregLoop)));
-            }
-        }
+        asc_vf_call<AddLayerNormQuantWelfordQuantYVF<OPT_CODE>>(smoothedNorm1Addr, smoothedNorm2Addr, scale1Addr,
+                                                                scale2Addr, y1Addr, y2Addr, colsLoopCount, colsCount,
+                                                                vlFp32);
     }
 
     __aicore__ inline void Process()
