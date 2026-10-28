@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file apply_adagrad_d_dag.h
+ * \file apply_ftrl_dag.h
  * \brief
  */
 
@@ -19,13 +19,62 @@
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
-#include "apply_ftrl_tf_power.h"
 
 namespace ApplyFtrlOp {
 using namespace Ops::Base;
 const int COMPARE_MODE_LT = 0;
 const int COMPARE_MODE_GT = 1;
 const int SELECT_MODE_T_S = 1;
+
+#ifdef __CCE_AICORE__
+namespace PowerDetail {
+namespace R = AscendC::Reg;
+using F = R::RegTensor<float>;
+using M = R::MaskReg;
+constexpr R::DivSpecificMode DIV = {
+    R::MaskMergeMode::ZEROING, true, AscendC::DivAlgo::DIFF_COMPENSATION};
+// These algebraic identities use SDK arithmetic instead of a general power
+// approximation. Keeping x^1 exact also preserves finite values near FLT_MAX.
+__simd_vf__ inline void CanonicalPower(__ubuf__ float* dst, __ubuf__ float* base,
+    __ubuf__ float* exponent, __ubuf__ float* sdkPower, uint32_t count)
+{
+    constexpr uint32_t LANES = AscendC::GetVecLen() / sizeof(float);
+    const uint16_t repeats = static_cast<uint16_t>((count + LANES - 1) / LANES);
+    for (uint16_t repeat = 0; repeat < repeats; ++repeat) {
+        const uint32_t offset = repeat * LANES;
+        uint32_t remaining = count - offset;
+        M mask = R::UpdateMask<float>(remaining);
+        M identity, reciprocal;
+        F a, p, power, one, inverse, result;
+        R::LoadAlign(a, base + offset);
+        R::LoadAlign(p, exponent + offset);
+        R::LoadAlign(power, sdkPower + offset);
+        R::Duplicate(one, 1.0f, mask);
+        R::Div<float, &DIV>(inverse, one, a, mask);
+        R::CompareScalar<float, AscendC::CMPMODE::EQ>(reciprocal, p, -1.0f, mask);
+        R::Select(result, inverse, power, reciprocal);
+        R::CompareScalar<float, AscendC::CMPMODE::EQ>(identity, p, 1.0f, mask);
+        R::Select(result, a, result, identity);
+        R::StoreAlign(dst + offset, result, mask);
+    }
+}
+
+} // namespace PowerDetail
+#endif
+
+template <class T>
+struct CanonicalPower : public Vec::ElemwiseTernaryOP<T, T, T, T> {
+    __aicore__ inline CanonicalPower(LocalTensor<T>& dst, LocalTensor<T>& base,
+        LocalTensor<T>& exponent, LocalTensor<T>& sdkPower, uint32_t count)
+    {
+#ifdef __CCE_AICORE__
+        static_assert(std::is_same<T, float>::value, "ApplyFtrl power uses FP32 intermediates");
+        asc_vf_call<PowerDetail::CanonicalPower>(
+            (__ubuf__ float*)dst.GetPhyAddr(), (__ubuf__ float*)base.GetPhyAddr(),
+            (__ubuf__ float*)exponent.GetPhyAddr(), (__ubuf__ float*)sdkPower.GetPhyAddr(), count);
+#endif
+    }
+};
 
 template <typename U, typename T = float>
 struct ApplyFtrlDag {
@@ -53,17 +102,17 @@ struct ApplyFtrlDag {
     using OpAccumOutCast = Bind<Vec::Cast<U, T, 1>, OpAccumNew>;
     using OpCopyOutAccum = Bind<Vec::CopyOut<U>, Placeholder::Out1<U>, OpAccumOutCast>; // update input1: accum
 
-    using LogicalOffset = Placeholder::Var<uint64_t, 0>;
-    using LogicalElements = Placeholder::Var<uint64_t, 1>;
     using OpNegOne = MAKE_CONST(T, -1);
     using OpIndex = Bind<Vec::Muls<T>, OpLrPowerCast, OpNegOne>;
-    using OpAccNewPower = Bind<TfPower<T>, OpAccumNew, OpIndex, LogicalOffset, LogicalElements>;
-    using OpAccPower = Bind<TfPower<T>, OpAccumCast, OpIndex, LogicalOffset, LogicalElements>;
+    using OpAccNewSdkPower = Bind<Vec::Power<T>, OpAccumNew, OpIndex>;
+    using OpAccSdkPower = Bind<Vec::Power<T>, OpAccumCast, OpIndex>;
+    using OpAccNewPower = Bind<CanonicalPower<T>, OpAccumNew, OpIndex, OpAccNewSdkPower>;
+    using OpAccPower = Bind<CanonicalPower<T>, OpAccumCast, OpIndex, OpAccSdkPower>;
     using OpAccSub = Bind<Vec::Sub<T>, OpAccNewPower, OpAccPower>;
-    // ApplyFtrl V1 computes sigma before multiplying by var. The other order
-    // can overflow even when sigma * var is representable after division by lr.
+    // Compute sigma before multiplying by var, as in the FTRL update formula.
+    // This avoids forming the potentially overflowing product (power_new - power_old) * var.
     using OpSigma = Bind<Vec::DivHighPrecision<T>, OpAccSub, OpLrCast>;
-    using OpSigmaMulVar = Bind<TfMul<T>, OpSigma, OpVarCast>;
+    using OpSigmaMulVar = Bind<Vec::Mul<T>, OpSigma, OpVarCast>;
     using OpGradSub = Bind<Vec::Sub<T>, OpGradCast, OpSigmaMulVar>;
     using OpLinearNew = Bind<Vec::Add<T>, OpLinearCast, OpGradSub>;
     using OpLinearOutCast = Bind<Vec::Cast<U, T, 1>, OpLinearNew>;
