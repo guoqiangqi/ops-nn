@@ -207,7 +207,11 @@ public:
         uint32_t dataLen = indicesLen;
         // 5162A向量寄存器宽度为32字节，须按 AscendC::VECTOR_REG_WIDTH 取值（Ops::Base::GetVRegSize
         // 在非c310架构固定返回256）
+        #if (__NPU_ARCH__ == 5162)
         uint32_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
+        #else
+        uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
+        #endif
         uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
         uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
         uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
@@ -258,7 +262,11 @@ public:
 
         // 5162A向量寄存器宽度为32字节，须按 AscendC::VECTOR_REG_WIDTH 取值（Ops::Base::GetVRegSize
         // 在非c310架构固定返回256）
+        #if (__NPU_ARCH__ == 5162)
         int64_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(OFFSET_T);
+        #else
+        int64_t vfLen = Ops::Base::GetVRegSize() / sizeof(OFFSET_T);
+        #endif
         uint16_t loopCnt = Ops::Base::CeilDiv(dataLen + 1, vfLen);
         uint32_t counter = dataLen + 1;
         ComputeUniqueIdNumVf<OFFSET_T>((__ubuf__ OFFSET_T*)indicesAddr, (__ubuf__ int32_t*)uniqueIdCountsAddr, vfLen,

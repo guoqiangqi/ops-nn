@@ -197,9 +197,17 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyAndPad(LocalTensor<M>& in
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
 
+    #if (__NPU_ARCH__ == 5162)
     uint32_t dupRepeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(M);
+    #else
+    uint32_t dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(M);
+    #endif
     if constexpr (sizeof(T) == sizeof(int64_t)) {
+        #if (__NPU_ARCH__ == 5162)
         dupRepeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
+        #else
+        dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(int32_t);
+        #endif
     }
     uint32_t ubFactorN = n;
     U oneChannelElements = static_cast<U>(inRows * inCols);
@@ -208,7 +216,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyAndPad(LocalTensor<M>& in
     uint32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
     uint16_t dupLoop = static_cast<uint16_t>((totalDupNum + dupRepeatElm - 1) / dupRepeatElm);
     if (tilingData_->copyMode == COPY_SINGLE_ROW) {
+        #if (__NPU_ARCH__ == 5162)
         constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+        #else
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+        #endif
         uint16_t preColsLoop = realCols / repeatElm;
         uint32_t tailPreCols = realCols - preColsLoop * repeatElm;
         if (tailPreCols == 0) {
@@ -255,7 +267,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyAndPad(LocalTensor<M>& in
                                                tailRepeatElm);
         }
     } else {
+        #if (__NPU_ARCH__ == 5162)
         constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+        #else
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+        #endif
         uint16_t preColsLoop = (realCols + repeatElm - 1) / repeatElm;
         uint32_t totalCols = realCols;
         uint32_t srcColStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realCols), elemNum);
@@ -291,7 +307,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeMultiBatch(int64_t n, 
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -343,7 +363,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeMultiRow(int64_t n, in
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -394,7 +418,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeSingleRow(int64_t n, i
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -462,7 +490,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeSingleKernel(int64_t n
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;

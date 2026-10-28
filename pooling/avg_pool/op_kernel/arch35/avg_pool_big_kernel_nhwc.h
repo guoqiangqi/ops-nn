@@ -85,7 +85,11 @@ private:
     int64_t inStrideW_ = 0;
     int32_t maxOutLen_ = 0;
     float divisor_ = 0.0f;
+    #if (__NPU_ARCH__ == 5162)
     static constexpr int64_t vRegLen_ = AscendC::VECTOR_REG_WIDTH / sizeof(T);
+    #else
+    static constexpr int64_t vRegLen_ = Ops::Base::GetVRegSize() / sizeof(T);
+    #endif
     static constexpr int64_t eleBlockSize_ = Ops::Base::GetUbBlockSize() / sizeof(T);
 };
 
@@ -365,7 +369,11 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<T> maxOutLocal = outputBuf_.Get<T>();
         __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
+        #if (__NPU_ARCH__ == 5162)
         constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
+        #else
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+        #endif
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
@@ -373,7 +381,11 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::InitOutLocal(int32_t localCurIdx
     } else {
         LocalTensor<float> sumLocal = sumBuf_.Get<float>();
         __ubuf__ float* dstAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        #if (__NPU_ARCH__ == 5162)
         constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+        #else
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+        #endif
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __ubuf__ float* addr = (__ubuf__ float*)dstAddr;
@@ -389,7 +401,11 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNorm(int32_t localC
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+    #endif
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
@@ -440,7 +456,11 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleNormForAvgNotFp32(i
     auto xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     auto sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     auto dstLocalAddr = (__ubuf__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    #endif
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
@@ -499,7 +519,11 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGatherForAvgNot
     auto xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     auto dstLocalAddr = (__ubuf__ T*)outLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
     auto sumLocalAddr = (__ubuf__ float*)sumLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
+    #endif
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
     uint32_t channelNum = dataCount;
@@ -570,7 +594,11 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeSingleWithGather(int32_t 
     using U = typename IndexTypeGet<T>::type;
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
     uint32_t channelNum = dataCount;
