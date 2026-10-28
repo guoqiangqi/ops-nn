@@ -250,11 +250,9 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
         LoadAlign(mean, batchMeanInUbAddr, meanAddr);
         LoadAlign(rstd, rstdLocal, rstdAddr);
 
-        AddrReg xAddr;
-        AddrReg yAddr;
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            xAddr = CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
-            yAddr = CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            AddrReg xAddr = CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            AddrReg yAddr = CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
             LoadTensorForDtypeTAddrRegCallee<T>(xInUbAddr, x2, pregLoop, xAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
