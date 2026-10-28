@@ -253,10 +253,9 @@ __simd_vf__ inline void CompensatedSumRaVfImpl(__ubuf__ float* src, __ubuf__ flo
         AscendC::Reg::Duplicate(lo, 0.0f);
         AscendC::Reg::Duplicate(psum, 0.0f);
         for (uint32_t r = 0; r < rProd; ++r) {
-            // r/a0 双段寻址（r、a0 受 UB 容量上界约束必然可入 uint16_t）
-            AscendC::Reg::AddrReg xAddr =
-                AscendC::Reg::CreateAddrReg<float>(static_cast<uint16_t>(r), laneA, static_cast<uint16_t>(a0), 1);
-            AscendC::Reg::LoadAlign(x, src, xAddr);
+            // a0 为循环外不变量偏移，单层循环不满足双段 AddrReg 的 VAG/VLoop 深度约束，用 u32 偏移形态
+            uint32_t xOffset = static_cast<uint32_t>(r) * laneA + a0;
+            AscendC::Reg::LoadAlign(x, src + xOffset);
             // 累加器 MERGING：不足整向量的末行只更新有效 lane，保留其余 lane 的累加。
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(psum, psum, x, fm);
             AscendC::Reg::Add(t, hi, x, fm);
