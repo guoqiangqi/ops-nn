@@ -69,6 +69,10 @@ graphStatus SmoothL1LossInferDtypeFunc(gert::InferDataTypeContext* context)
                 OP_LOGE(context->GetNodeName(), "predict only supports float, float16 and bfloat16"),
                 return GRAPH_FAILED);
 
+    auto labelDtype = context->GetInputDataType(INDEX_LABEL);
+    OP_CHECK_IF(labelDtype != predictDtype, OP_LOGE(context->GetNodeName(), "predict and label dtype must be the same"),
+                return GRAPH_FAILED);
+
     context->SetOutputDataType(INDEX_LOSS, predictDtype);
 
     OP_LOGD(context->GetNodeName(), "SmoothL1LossInferDtypeFunc end.");

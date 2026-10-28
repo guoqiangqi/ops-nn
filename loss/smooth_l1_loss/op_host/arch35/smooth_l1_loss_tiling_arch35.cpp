@@ -9,6 +9,7 @@
  */
 
 #include "register/op_impl_registry.h"
+#include <cfloat>
 #include <cmath>
 #include "platform/platform_ascendc.h"
 #include "log/log.h"
@@ -123,10 +124,15 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* sigmaPtr = attrs->GetAttrPointer<float>(0);
     float sigma = (sigmaPtr == nullptr) ? 1.0f : *sigmaPtr;
-    OP_CHECK_IF(sigma < 0, OP_LOGE(context, "sigma must be non-negative, got %f", sigma), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(sigma < 0 || std::isnan(sigma), OP_LOGE(context, "sigma must be non-negative, got %f", sigma),
+                return ge::GRAPH_FAILED);
 
     tiling->Sigma = sigma;
-    tiling->MultiplyValue = (sigma == 0.0f) ? 0.0f : CONST_HALF / sigma;
+    float multiplyValue = (sigma == 0.0f) ? 0.0f : CONST_HALF / sigma;
+    if (std::isinf(multiplyValue)) {
+        multiplyValue = FLT_MAX;
+    }
+    tiling->MultiplyValue = multiplyValue;
     tiling->AddsValue = NEGTIVE_CONST_HALF * sigma;
 
     int64_t usedCoreNum = 1;
