@@ -84,7 +84,9 @@ __simd_vf__ inline void RaFullReduceCalculateNormalizeVFBody(__ubuf__ float* xIn
         LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * VL_F32)));
         LoadAlign(rsqrtVar, (batchRstdInUb + static_cast<uint32_t>(k * VL_F32)));
         for (uint16_t r = 0; r < rLoopCount; r++) {
-            LoadAlign(x2, (xInUb + static_cast<uint32_t>(r * rStride + k * VL_F32)));
+            AscendC::Reg::AddrReg xAddr = AscendC::Reg::CreateAddrReg<float>(k, VL_F32, r, rStride);
+            AscendC::Reg::AddrReg yAddr = AscendC::Reg::CreateAddrReg<T>(k, VL_F32, r, rStride);
+            AscendC::Reg::LoadAlign(x2, xInUb, xAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rsqrtVar, pregLoop);
             Mul(y2, y2, beta, pregLoop);
@@ -92,15 +94,15 @@ __simd_vf__ inline void RaFullReduceCalculateNormalizeVFBody(__ubuf__ float* xIn
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ half*)yInUb + static_cast<uint32_t>(r * rStride + k * VL_F32)), yFp16, pregLoop);
+                AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yInUb, yFp16, yAddr,
+                                                                         pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUb + static_cast<uint32_t>(r * rStride + k * VL_F32)), xBf16, pregLoop);
+                AscendC::Reg::StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)yInUb, xBf16,
+                                                                               yAddr, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUb + static_cast<uint32_t>(r * rStride + k * VL_F32)), y2, pregLoop);
+                AscendC::Reg::StoreAlign(((__ubuf__ float*)yInUb), y2, yAddr, pregLoop);
             }
         }
     }
@@ -203,8 +205,8 @@ __simd_vf__ inline void RaFullReduceCalculateMeanRMoreThan8Body(
                                   remOffset + ROW_SEVEN_OFFSET * curAAlignLen, remReg, nextRowReg, remNextRowReg, n);
             Add(x3Reg, x3Reg, x4Reg, pregLoop);
             Add(x1Reg, x1Reg, x3Reg, pregLoop);
-            StoreAlign(((__ubuf__ float*)yInUb + static_cast<uint32_t>(i * curAAlignLen + aLoopOffset)), x1Reg,
-                       pregLoop);
+            AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(k, VL_F32, i, curAAlignLen);
+            AscendC::Reg::StoreAlign(((__ubuf__ float*)yInUb), x1Reg, binAddr, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -249,7 +251,7 @@ __simd_vf__ inline void RaFullReduceCalculateMeanRMoreThan8Body(
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         BinaryAddVF((__ubuf__ float*)yInUb, curAAlignLen, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
-                    pregLoop, aLoopOffset, x1Reg, x2Reg, x3Reg, x4Reg);
+                    pregLoop, aLoopOffset, x1Reg, x2Reg, x3Reg, x4Reg, k, VL_F32);
         LoadAlign(x1Reg, ((__ubuf__ float*)yInUb + aLoopOffset));
         Muls(x1Reg, x1Reg, nCorrection, pregLoop);
         StoreAlign((batchMeanInUbAddr + aLoopOffset), x1Reg, pregLoop);
@@ -341,7 +343,8 @@ __simd_vf__ inline void RaFullReduceCalculateVarRMoreThan8Body(
                                  remOffset + ROW_SEVEN_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)yInUb + static_cast<uint32_t>(i * aLength + aLoopOffset)), x1, pregLoop);
+            AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(k, VL_F32, i, aLength);
+            AscendC::Reg::StoreAlign(((__ubuf__ float*)yInUb), x1, binAddr, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -386,7 +389,7 @@ __simd_vf__ inline void RaFullReduceCalculateVarRMoreThan8Body(
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         BinaryAddVF((__ubuf__ float*)yInUb, aLength, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                    aLoopOffset, x1, x2, x3, x4);
+                    aLoopOffset, x1, x2, x3, x4, k, VL_F32);
         LoadAlign(x1, ((__ubuf__ float*)yInUb + aLoopOffset));
         Muls(x1, x1, nCorrection, pregLoop);
         StoreAlign((batchRstdOutUbAddr + aLoopOffset), x1, pregLoop);

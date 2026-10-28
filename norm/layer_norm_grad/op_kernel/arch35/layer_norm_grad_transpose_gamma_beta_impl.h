@@ -418,19 +418,21 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldVF(
             pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
             LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask,
-                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
-            LoadTensorForDtypeTVf<T>(xT, xReg, pMask,
-                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
-            LoadAlign(xMainReg, xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(dyMainReg, dyMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStrideDtypeT, j,
+                                                                              innerLoopStride);
+            LoadTensorForDtypeTAddrRegVf<T>(dyT, dyReg, pMask, srcAddrReg);
+            LoadTensorForDtypeTAddrRegVf<T>(xT, xReg, pMask, srcAddrReg);
+            AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                  innerLoopStride);
+            LoadAlign(xMainReg, xMainAddr, dstAddrReg);
+            LoadAlign(dyMainReg, dyMainAddr, dstAddrReg);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyMainReg, dyReg, pMask);
-            StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), resultReg, pMask);
-            StoreAlign(dyMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), dyReg, pMask);
+            StoreAlign(xMainAddr, resultReg, dstAddrReg, pMask);
+            StoreAlign(dyMainAddr, dyReg, dstAddrReg, pMask);
         }
     }
 }
@@ -478,15 +480,17 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainVF(
             pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
             LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask,
-                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
-            LoadTensorForDtypeTVf<T>(xT, xReg, pMask,
-                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
+            AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStrideDtypeT, j,
+                                                                              innerLoopStride);
+            LoadTensorForDtypeTAddrRegVf<T>(dyT, dyReg, pMask, srcAddrReg);
+            LoadTensorForDtypeTAddrRegVf<T>(xT, xReg, pMask, srcAddrReg);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
-            StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), resultReg, pMask);
-            StoreAlign(dyAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), dyReg, pMask);
+            AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                  innerLoopStride);
+            StoreAlign(xAddr, resultReg, dstAddrReg, pMask);
+            StoreAlign(dyAddr, dyReg, dstAddrReg, pMask);
         }
     }
 }

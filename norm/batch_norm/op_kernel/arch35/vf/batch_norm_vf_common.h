@@ -39,10 +39,17 @@ static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
  * 被 BatchNormBlockSplitR / BatchNormRAWelford / BatchNormRARBlockSplitR 共用的
  * __simd_callee__ 自由函数，仅被 VF 体内调用。
  */
+// USE_ADDR_REG=false(默认): 原始仿射寻址，无 aIndex 上下文的调用点保持不变。
+// USE_ADDR_REG=true : 仅被 aIndex 循环包住的调用点启用（BlockSplitR/RAWelford Finalize、LastFinalizeVF）。
+//                     本函数被调用者的 aIndex 循环包住，内层再有 i/j 两层 ⇒ 嵌套深度 3，
+//                     故 CreateAddrReg 必须给三个 stride；每个 aIndex 轮都从同一 base 重新起算，i 维 stride 取 0
+//                     （地址寄存器只能用循环索引变量，不能用算好的 offset，需由调用方把 aIndex 与其步长传入）。
+template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
                                         uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop,
                                         uint32_t offset, RegTensor<float>& x1, RegTensor<float>& x2,
-                                        RegTensor<float>& x3, RegTensor<float>& x4)
+                                        RegTensor<float>& x3, RegTensor<float>& x4, uint16_t aIndex = 0,
+                                        uint32_t aStride = 0)
 {
     uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
@@ -59,8 +66,14 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
                            static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset)));
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
-                       pregLoop);
+            if constexpr (USE_ADDR_REG) {
+                AscendC::Reg::AddrReg wrAddr =
+                    AscendC::Reg::CreateAddrReg<float>(aIndex, aStride, i, 0, j, rLoopStride);
+                AscendC::Reg::StoreAlign(((__ubuf__ float*)binaryAddTmpAddr), x1, wrAddr, pregLoop);
+            } else {
+                StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
+                           pregLoop);
+            }
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -436,7 +449,8 @@ __simd_vf__ inline void LastFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ fl
             Muls(quot, quot, numScale, pregLoop);
             Muls(rem, rem, numScale, pregLoop);
             Add(quot, quot, rem, pregLoop);
-            StoreAlign((tmpUbAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), quot, pregLoop);
+            AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, VL_FP32, i, rLoopStride);
+            AscendC::Reg::StoreAlign(tmpUbAddr, quot, binAddr, pregLoop);
         }
         // 整块部分除已经叠加了尾块的，需要乘count和scale
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -451,8 +465,8 @@ __simd_vf__ inline void LastFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ fl
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         // 最后对2的幂次行 二分累加
-        BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                    aLoopOffset, quot, rem, quotCount, remCount);
+        BinaryAddVF<true>(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
+                          aLoopOffset, quot, rem, quotCount, remCount, aIndex, VL_FP32);
         LoadAlign(resMean, (tmpUbAddr + aLoopOffset));
         Muls(resMean, resMean, scaleCorrection, pregLoop);
         StoreAlign((batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
@@ -480,7 +494,8 @@ __simd_vf__ inline void LastFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ fl
             Muls(quot, quot, numScale, pregLoop);
             Muls(rem, rem, numScale, pregLoop);
             Add(quot, quot, rem, pregLoop);
-            StoreAlign((tmpUbAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), quot, pregLoop);
+            AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, VL_FP32, i, rLoopStride);
+            AscendC::Reg::StoreAlign(tmpUbAddr, quot, binAddr, pregLoop);
         }
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
@@ -499,8 +514,8 @@ __simd_vf__ inline void LastFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ fl
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         // 最后对2的幂次行 二分累加
-        BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                    aLoopOffset, quot, rem, quotCount, remCount);
+        BinaryAddVF<true>(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
+                          aLoopOffset, quot, rem, quotCount, remCount, aIndex, VL_FP32);
         LoadAlign(resVar, (tmpUbAddr + aLoopOffset));
         Muls(resVar, resVar, scaleCorrection, pregLoop);
         StoreAlign((batchRstdTensorAddr + aLoopOffset), resVar, pregLoop);

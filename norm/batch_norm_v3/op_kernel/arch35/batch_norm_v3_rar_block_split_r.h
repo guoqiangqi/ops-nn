@@ -72,10 +72,11 @@ __simd_callee__ inline void BatchNormV3WelfordFinalizeMean4x960Callee(
     RegTensor<float> xReg4;
     for (uint16_t i = 0; i < curAloops; i++) {
         LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-        LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+        AscendC::Reg::AddrReg vcaddAddr = AscendC::Reg::CreateAddrReg<float>(i, firstVcaddNumCeilAlign);
+        AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_F32, vcaddAddr);
         Add(xReg1, xReg1, xReg2, pregFull);
-        LoadAlign(xReg3, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 2));
-        LoadAlign(xReg4, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 3));
+        AscendC::Reg::LoadAlign(xReg3, tmpLocalUbAddr + VL_F32 * 2, vcaddAddr);
+        AscendC::Reg::LoadAlign(xReg4, tmpLocalUbAddr + VL_F32 * 3, vcaddAddr);
         Add(xReg3, xReg3, xReg4, pregFull);
         Add(xReg1, xReg1, xReg3, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
@@ -97,10 +98,11 @@ __simd_callee__ inline void BatchNormV3WelfordFinalizeVar4x960Callee(
     RegTensor<float> xReg4;
     for (uint16_t i = 0; i < curAloops; i++) {
         LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-        LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+        AscendC::Reg::AddrReg vcaddAddr = AscendC::Reg::CreateAddrReg<float>(i, firstVcaddNumCeilAlign);
+        AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_F32, vcaddAddr);
         Add(xReg1, xReg1, xReg2, pregFull);
-        LoadAlign(xReg3, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 2));
-        LoadAlign(xReg4, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 3));
+        AscendC::Reg::LoadAlign(xReg3, tmpLocalUbAddr + VL_F32 * 2, vcaddAddr);
+        AscendC::Reg::LoadAlign(xReg4, tmpLocalUbAddr + VL_F32 * 3, vcaddAddr);
         Add(xReg3, xReg3, xReg4, pregFull);
         Add(xReg1, xReg1, xReg3, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
@@ -1141,7 +1143,8 @@ private:
             MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
             for (uint16_t i = 0; i < curAloops; i++) {
                 LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+                AscendC::Reg::AddrReg vcaddAddr = AscendC::Reg::CreateAddrReg<float>(i, firstVcaddNumCeilAlign);
+                AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_F32, vcaddAddr);
                 NormCommon::ShlMergeAddReg(addReg, xReg1, xReg2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
@@ -1257,7 +1260,8 @@ private:
             MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
             for (uint16_t i = 0; i < curAloops; i++) {
                 LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+                AscendC::Reg::AddrReg vcaddAddr = AscendC::Reg::CreateAddrReg<float>(i, firstVcaddNumCeilAlign);
+                AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_F32, vcaddAddr);
                 NormCommon::ShlMergeAddReg(addReg, xReg1, xReg2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);

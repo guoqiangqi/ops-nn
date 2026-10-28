@@ -31,6 +31,8 @@
 
 namespace AddLayerNorm {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
@@ -139,6 +141,82 @@ __simd_callee__ inline void LoadInputsToReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X
     }
 }
 
+// ---------------------------------------------------------------------------
+// AddrReg 寻址版（offset 由 CreateAddrReg 生成，dtype 分支与上方 offset 版逐字一致）
+// ---------------------------------------------------------------------------
+
+template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
+__simd_callee__ inline void LoadInputsToRegWithBiasAddrReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
+                                                           __ubuf__ BIAS_TYPE* biasAddr, RegTensor<float>& dst,
+                                                           MaskReg& preg, AddrReg& offset0, AddrReg& offset1,
+                                                           AddrReg& offset2)
+{
+    RegTensor<float> x1Fp32, x2Fp32, biasFp32;
+
+    if constexpr (IsSameType<X2_TYPE, float>::value) {
+        LoadAlign(x2Fp32, (__ubuf__ X2_TYPE*)x2Addr, offset1);
+    } else {
+        RegTensor<X2_TYPE> x2;
+        LoadAlign<X2_TYPE, LoadDist::DIST_UNPACK_B16>(x2, (__ubuf__ X2_TYPE*)x2Addr, offset1);
+        Cast<float, X2_TYPE, castTraitB162B32>(x2Fp32, x2, preg);
+    }
+
+    if constexpr (IsSameType<BIAS_TYPE, float>::value) {
+        LoadAlign(biasFp32, (__ubuf__ BIAS_TYPE*)biasAddr, offset2);
+    } else {
+        RegTensor<BIAS_TYPE> bias;
+        LoadAlign<BIAS_TYPE, LoadDist::DIST_UNPACK_B16>(bias, (__ubuf__ BIAS_TYPE*)biasAddr, offset2);
+        Cast<float, BIAS_TYPE, castTraitB162B32>(biasFp32, bias, preg);
+    }
+    Add<float>(dst, x2Fp32, biasFp32, preg);
+
+    if constexpr (IsSameType<X1_TYPE, float>::value) {
+        LoadAlign(x1Fp32, (__ubuf__ X1_TYPE*)x1Addr, offset0);
+    } else {
+        RegTensor<X1_TYPE> x1;
+        LoadAlign<X1_TYPE, LoadDist::DIST_UNPACK_B16>(x1, (__ubuf__ X1_TYPE*)x1Addr, offset0);
+        Cast<float, X1_TYPE, castTraitB162B32>(x1Fp32, x1, preg);
+    }
+    Add<float>(dst, dst, x1Fp32, preg);
+}
+
+template <typename X1_TYPE, typename X2_TYPE>
+__simd_callee__ inline void LoadInputsToRegWithBiasNoneAddrReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
+                                                               RegTensor<float>& dst, MaskReg& preg, AddrReg& offset0,
+                                                               AddrReg& offset1)
+{
+    RegTensor<float> x1Fp32, x2Fp32;
+
+    if constexpr (IsSameType<X1_TYPE, float>::value) {
+        LoadAlign(x1Fp32, (__ubuf__ X1_TYPE*)x1Addr, offset0);
+    } else {
+        RegTensor<X1_TYPE> x1;
+        LoadAlign<X1_TYPE, LoadDist::DIST_UNPACK_B16>(x1, (__ubuf__ X1_TYPE*)x1Addr, offset0);
+        Cast<float, X1_TYPE, castTraitB162B32>(x1Fp32, x1, preg);
+    }
+
+    if constexpr (IsSameType<X2_TYPE, float>::value) {
+        LoadAlign(x2Fp32, (__ubuf__ X2_TYPE*)x2Addr, offset1);
+    } else {
+        RegTensor<X2_TYPE> x2;
+        LoadAlign<X2_TYPE, LoadDist::DIST_UNPACK_B16>(x2, (__ubuf__ X2_TYPE*)x2Addr, offset1);
+        Cast<float, X2_TYPE, castTraitB162B32>(x2Fp32, x2, preg);
+    }
+    Add<float>(dst, x1Fp32, x2Fp32, preg);
+}
+
+template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
+__simd_callee__ inline void LoadInputsToRegAddrReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
+                                                   __ubuf__ BIAS_TYPE* biasAddr, RegTensor<float>& dst, MaskReg& preg,
+                                                   AddrReg& offset0, AddrReg& offset1, AddrReg& offset2)
+{
+    if constexpr (IS_BIAS_NONE) {
+        LoadInputsToRegWithBiasNoneAddrReg(x1Addr, x2Addr, dst, preg, offset0, offset1);
+    } else {
+        LoadInputsToRegWithBiasAddrReg(x1Addr, x2Addr, biasAddr, dst, preg, offset0, offset1, offset2);
+    }
+}
+
 template <typename T>
 __simd_callee__ inline void LoadGammaBetaCallee(__ubuf__ T* gammaAddr, __ubuf__ T* betaAddr, RegTensor<float>& gamma,
                                                 RegTensor<float>& beta, MaskReg& preg, uint32_t offset)
@@ -177,6 +255,23 @@ __simd_callee__ inline void StoreRegToOutputCallee(__ubuf__ T* dstAddr, RegTenso
         StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)dstAddr + offset, dst, preg);
     } else {
         StoreAlign((__ubuf__ float*)dstAddr + offset, src, preg);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreRegToOutputAddrRegCallee(__ubuf__ T* dstAddr, RegTensor<float>& src, MaskReg& preg,
+                                                          AddrReg& offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> dst;
+        Cast<half, float, castTraitB322B16>(dst, src, preg);
+        StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)dstAddr, dst, offset, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> dst;
+        Cast<bfloat16_t, float, castTraitB322B16>(dst, src, preg);
+        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)dstAddr, dst, offset, preg);
+    } else {
+        StoreAlign((__ubuf__ float*)dstAddr, src, offset, preg);
     }
 }
 
@@ -234,34 +329,37 @@ __simd_vf__ inline void VFAddFrontendVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TY
         for (uint16_t i = 0; i < colsLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             if constexpr (isMix) {
+                AddrReg x1Off = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlignB16);
+                AddrReg x2Off = CreateAddrReg<X2_TYPE>(i, vlFp32, k, colsPerLoopAlignB16);
                 if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop,
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16),
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16), static_cast<uint32_t>(i * vlFp32));
+                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32);
+                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                                    pregLoop, x1Off, x2Off, biasOff);
                 } else {
-                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop,
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16),
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16),
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16));
+                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlignB16);
+                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                                    pregLoop, x1Off, x2Off, biasOff);
                 }
-                StoreRegToOutputCallee(xOutAddr, x, pregLoop,
-                                       static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignBias));
-                StoreAlign(x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32), x, pregLoop);
+                AddrReg xOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlignBias);
+                StoreRegToOutputAddrRegCallee(xOutAddr, x, pregLoop, xOutOff);
+                AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlignB32);
+                StoreAlign(x32Addr, x, x32Off, pregLoop);
             } else {
+                AddrReg x1Off = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlign);
+                AddrReg x2Off = CreateAddrReg<X2_TYPE>(i, vlFp32, k, colsPerLoopAlign);
                 if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), static_cast<uint32_t>(i * vlFp32));
+                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32);
+                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                                    pregLoop, x1Off, x2Off, biasOff);
                 } else {
-                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
-                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
+                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlign);
+                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                                    pregLoop, x1Off, x2Off, biasOff);
                 }
-                StoreRegToOutputCallee(xOutAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
-                StoreAlign(x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), x, pregLoop);
+                AddrReg xOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlign);
+                StoreRegToOutputAddrRegCallee(xOutAddr, x, pregLoop, xOutOff);
+                AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
+                StoreAlign(x32Addr, x, x32Off, pregLoop);
             }
         }
     }
