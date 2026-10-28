@@ -14,12 +14,13 @@
  */
 #pragma once
 
-#include "../utils/qbmm_pergroup_utils.h"
+#include "../utils/common_utils.h"
 
 namespace Cmct {
 namespace Gemm {
 namespace Block {
 
+template <class GroupResultParams>
 class BlockEpilogueX2PerGroup {
 public:
     struct Params {
@@ -43,7 +44,7 @@ public:
         outputInFlight_ = false;
     }
 
-    __aicore__ inline QbmmX2PerGroupOutputTensor GetGroupOutput(uint64_t group)
+    __aicore__ inline AscendC::LocalTensor<half> GetGroupOutput(uint64_t group)
     {
         return groupResult_[GetResultSlot(group)];
     }
@@ -69,7 +70,6 @@ public:
             accumulationPending_ = true;
             return;
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         WaitGroupResult(firstGroup);
         WaitPendingAccumulation();
         const uint8_t firstSlot = GetResultSlot(firstGroup);
@@ -87,10 +87,10 @@ public:
         }
         ReleaseGroupResult(firstGroup);
         accumulationPending_ = true;
-#endif
     }
 
-    __aicore__ inline void Process(const QbmmX2PerGroupTile& tile)
+    template <class TileParams>
+    __aicore__ inline void Process(const TileParams& tile)
     {
         WaitPendingAccumulation();
         WaitPreviousStore();
@@ -104,7 +104,7 @@ public:
     {
         WaitPendingAccumulation();
         WaitPreviousStore();
-        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_UB_RING_DEPTH; ++slot) {
+        for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
             pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         }
@@ -113,42 +113,32 @@ public:
 private:
     __aicore__ inline uint8_t GetResultSlot(uint64_t group) const
     {
-        const uint8_t slots = pairReduction_ ? QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS : QBMM_X2_PERGROUP_UB_RING_DEPTH;
+        const uint8_t slots = pairReduction_ ? GroupResultParams::PAIR_RESULT_SLOTS : GroupResultParams::UB_RING_DEPTH;
         return static_cast<uint8_t>(group % slots);
     }
 
     __aicore__ inline void WaitGroupResult(uint64_t group)
     {
-        const uint8_t slot = QbmmX2PerGroupCreditSlot(group, pairReduction_);
+        const uint8_t slot = GroupResultParams::GetCreditSlot(group, pairReduction_);
         {
-            AscendC::TQueSync<PIPE_FIX, QBMM_X2_PERGROUP_VECTOR_PIPE> ready;
-            ready.WaitFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot));
+            AscendC::TQueSync<PIPE_FIX, PIPE_V> ready;
+            ready.WaitFlag(static_cast<uint16_t>(GroupResultParams::CUBE2VEC_FLAG + slot));
         }
-#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-#endif
     }
 
     __aicore__ inline void ReleaseGroupResult(uint64_t group)
     {
-        const uint8_t slot = QbmmX2PerGroupCreditSlot(group, pairReduction_);
-#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-#endif
-        AscendC::TQueSync<QBMM_X2_PERGROUP_VECTOR_PIPE, PIPE_FIX> credit;
-        credit.SetFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot));
+        const uint8_t slot = GroupResultParams::GetCreditSlot(group, pairReduction_);
+        AscendC::TQueSync<PIPE_V, PIPE_FIX> credit;
+        credit.SetFlag(static_cast<uint16_t>(GroupResultParams::VEC2CUBE_FLAG + slot));
     }
 
     __aicore__ inline void BeforeBiasOverwrite()
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         // Bias writes slot zero through MTE2, which needs its own V->MTE2 fence.
         const auto biasReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
-#endif
     }
 
     __aicore__ inline void WaitBiasReady()
@@ -157,7 +147,6 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
     }
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     template <bool isFirstPair, bool hasSecond>
     static __simd_vf__ inline void ReducePairVf(__ubuf__ float* dst, __ubuf__ half* first,
                                                __ubuf__ half* second, uint32_t count,
@@ -204,11 +193,10 @@ private:
         // only actualM*aligned(actualN) elements are written under the mask.
         AscendC::VF_CALL<ReducePairVf<isFirstPair, hasSecond>>(dst, first, second, count, repeats, lanes);
     }
-#endif
 
     __aicore__ inline void InitEvents()
     {
-        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_UB_RING_DEPTH; ++slot) {
+        for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
             inputReadyEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::MTE2_V>();
             slotReadDoneEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::V_MTE2>();
         }
@@ -230,7 +218,8 @@ private:
         const auto& mm = *params_;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
-        const uint8_t resultSlots = pairReduction_ ? QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS : QBMM_X2_PERGROUP_UB_RING_DEPTH;
+        const uint8_t resultSlots =
+            pairReduction_ ? GroupResultParams::PAIR_RESULT_SLOTS : GroupResultParams::UB_RING_DEPTH;
         const uint64_t groupBytes = halfBytes * resultSlots;
         for (uint8_t slot = 0; slot < resultSlots; ++slot) {
             groupResult_[slot] = AscendC::LocalTensor<half>(
@@ -267,7 +256,8 @@ private:
         return static_cast<uint32_t>(Cmct::Gemm::Align(actualN, halfPerBlock));
     }
 
-    __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
+    template <class TileParams>
+    __aicore__ inline void CopyBiasToUb(const TileParams& tile)
     {
         BeforeBiasOverwrite();
         const uint64_t gmOffset = tile.nOffset;
@@ -302,7 +292,8 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void CopyOut(const QbmmX2PerGroupTile& tile)
+    template <class TileParams>
+    __aicore__ inline void CopyOut(const TileParams& tile)
     {
         const auto& mm = *params_;
         const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n +
@@ -338,7 +329,7 @@ private:
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
-    AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS];
+    AscendC::LocalTensor<half> groupResult_[GroupResultParams::PAIR_RESULT_SLOTS];
     AscendC::LocalTensor<half> output_;
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
@@ -348,8 +339,8 @@ private:
     bool outputInFlight_{false};
     bool accumulationPending_{false};
     uint64_t ringSlotElements_{0};
-    AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_UB_RING_DEPTH]{};
-    AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_UB_RING_DEPTH]{};
+    AscendC::TEventID inputReadyEvent_[GroupResultParams::UB_RING_DEPTH]{};
+    AscendC::TEventID slotReadDoneEvent_[GroupResultParams::UB_RING_DEPTH]{};
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
 };

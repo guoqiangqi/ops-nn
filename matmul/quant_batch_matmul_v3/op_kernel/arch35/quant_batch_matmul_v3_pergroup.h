@@ -20,6 +20,21 @@
 
 namespace QuantBatchMatmulV3 {
 
+// Count logical elements separately from physical bytes (int4b_t is not a byte-sized weight).
+template <class T> struct X2PerGroupWeightTraits;
+template <> struct X2PerGroupWeightTraits<int8_t> {
+    using BType = int8_t;
+    static constexpr uint64_t ELEMENTS_PER_BYTE = 1;
+    static constexpr uint64_t C0 = 32;
+    static constexpr uint64_t TRANSPOSE_STEP = 2;
+};
+template <> struct X2PerGroupWeightTraits<AscendC::int4b_t> {
+    using BType = AscendC::int4b_t;
+    static constexpr uint64_t ELEMENTS_PER_BYTE = 2;
+    static constexpr uint64_t C0 = 64;
+    static constexpr uint64_t TRANSPOSE_STEP = 4;
+};
+
 // Select cache reuse from actual device resources and a complete-K resident window.
 __aicore__ inline bool CanX2PerGroupBroadcastReuse(
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, uint64_t residentBytes)
@@ -109,9 +124,9 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     compute.broadcastReuse = false;
     compute.l1Params = {mm.kAL1, mm.kBL1, p.groupSizeK};
     compute.l1Layout = BlockMmad::CalculateL1Layout(compute, groupCount);
-    if constexpr (loadMode != Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD) {
+    if constexpr (loadMode != Cmct::Gemm::B_FULL_LOAD_MODE) {
         const auto resident = BlockMmad::CalculateL1Layout(
-            compute, groupCount, Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD);
+            compute, groupCount, Cmct::Gemm::A_FULL_LOAD_MODE);
         compute.broadcastReuse = CanX2PerGroupBroadcastReuse(data, resident.bufferStride);
         if (compute.broadcastReuse) {
             compute.l1Layout = resident;
@@ -120,7 +135,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
 
     result.epilogueParams = {y, bias, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction};
     result.groupParams = {p.groupSizeK, pairReduction};
-    const bool useWindow = loadMode == Cmct::Gemm::X2PerGroupLoadMode::NO_FULL_LOAD &&
+    const bool useWindow = loadMode == Cmct::Gemm::NONE_FULL_LOAD_MODE &&
                            !compute.broadcastReuse;
     result.schParams = {useWindow ? mm.baseM : 1U, useWindow ? mm.baseN : 1U,
                         1, 1, 1, 1, 0, 0, static_cast<int64_t>(Cmct::Gemm::Block::WINDOW_LEN)};
@@ -145,14 +160,14 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
 }
 
 // The dispatch selects INT8 or INT4 weights; both use this CMCT composition.
-template <class BType, bool TransB, Cmct::Gemm::X2PerGroupLoadMode LoadMode>
+template <class BType, bool TransB, uint64_t LoadMode>
 __aicore__ inline void QbmmX2PerGroupCmctKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, AscendC::TPipe* pipe)
 {
     using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
-        Cmct::Gemm::X2PerGroupWeightTraits<BType>, TransB, LoadMode>;
-    using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
+        X2PerGroupWeightTraits<BType>, TransB, LoadMode>;
+    using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup<typename BlockMmad::GroupResultParams>;
     using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler<>;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<
         Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;

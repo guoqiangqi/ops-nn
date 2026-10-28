@@ -36,8 +36,7 @@ constexpr int32_t TILING_PRIORITY = optiling::strategy::X2_PERGROUP;
 
 namespace optiling {
 
-using X2Config = Cmct::Gemm::X2PerGroupConfig;
-using X2LoadMode = Cmct::Gemm::X2PerGroupLoadMode;
+using X2Config = X2PerGroupConfig;
 
 X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
@@ -48,7 +47,7 @@ X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
 bool X2PerGroupTiling::Reset()
 {
     bFullLoad_ = false;
-    loadMode_ = X2LoadMode::NO_FULL_LOAD;
+    aFullLoad_ = false;
     mCnt_ = 1UL;
     nCnt_ = 1UL;
     basicTiling_ = optiling::BasicRunInfoTiling();
@@ -179,7 +178,7 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
             aicoreParams_.l1Size, GetKernelType(),
-            static_cast<uint32_t>(loadMode_ == X2LoadMode::A_FULL_LOAD),
+            static_cast<uint32_t>(aFullLoad_),
             static_cast<uint32_t>(bFullLoad_));
     return ge::GRAPH_SUCCESS;
 }
@@ -400,7 +399,7 @@ bool X2PerGroupTiling::CalcL1Tiling()
             static_cast<uint64_t>(basicTiling_.baseK)));
         return basicTiling_.stepKa != 0U;
     }
-    const uint64_t stepK = loadMode_ != X2LoadMode::NO_FULL_LOAD ?
+    const uint64_t stepK = (aFullLoad_ || bFullLoad_) ?
                                ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)) :
                                CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,
@@ -489,14 +488,8 @@ bool X2PerGroupTiling::CanBFullLoad(uint64_t kBL1, uint64_t kAL1) const
 
 void X2PerGroupTiling::SelectReuseMode(uint64_t kL1, uint64_t kBL1, uint64_t kAL1)
 {
-    if (CanAFullLoad(kL1)) {
-        loadMode_ = X2LoadMode::A_FULL_LOAD;
-    } else if (CanBFullLoad(kBL1, kAL1)) {
-        loadMode_ = X2LoadMode::B_FULL_LOAD;
-    } else {
-        loadMode_ = X2LoadMode::NO_FULL_LOAD;
-    }
-    bFullLoad_ = loadMode_ == X2LoadMode::B_FULL_LOAD;
+    aFullLoad_ = CanAFullLoad(kL1);
+    bFullLoad_ = !aFullLoad_ && CanBFullLoad(kBL1, kAL1);
 }
 
 // baseK divides groupSizeK, so one kL1 span can carry an integral number of complete groups.
@@ -648,10 +641,10 @@ uint64_t X2PerGroupTiling::GetBatchMode() const
 
 uint64_t X2PerGroupTiling::GetKernelType() const
 {
-    if (loadMode_ == X2LoadMode::B_FULL_LOAD) {
+    if (bFullLoad_) {
         return TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL;
     }
-    if (loadMode_ == X2LoadMode::A_FULL_LOAD) {
+    if (aFullLoad_) {
         return TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL;
     }
     return TPL_VEC_EPILOGUE_X2_PERGROUP;

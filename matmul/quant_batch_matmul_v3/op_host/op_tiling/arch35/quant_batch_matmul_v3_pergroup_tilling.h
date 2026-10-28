@@ -19,7 +19,6 @@
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
-#include "matmul/common/cmct/utils/qbmm_pergroup_load_mode.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 // Provides the QuantBatchMatmulV3Arch35TilingKey namespace plus TPL_* / GET_TPL_TILING_KEY
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
@@ -95,6 +94,6 @@ private:
     uint64_t nCnt_ = 1UL;   // number of base blocks along N
     bool resetFailed_ = false;
     bool bFullLoad_ = false;
-    Cmct::Gemm::X2PerGroupLoadMode loadMode_ = Cmct::Gemm::X2PerGroupLoadMode::NO_FULL_LOAD;
+    bool aFullLoad_ = false;
 };
 } // namespace optiling

@@ -15,7 +15,6 @@
 #pragma once
 #include "../utils/tuple_utils.h"
 #include "../block/block_scheduler_qbmm.h"
-#include "../utils/qbmm_pergroup_utils.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -28,6 +27,8 @@ public:
         ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape,
         BlockScheduler, BlockMmad::transA, BlockMmad::transB, typename BlockMmad::AType>::SchedulerOp;
     using BlockMmadOp = BlockMmad;
+    using TileParams = typename BlockMmad::TileParams;
+    using GroupResultParams = typename BlockMmad::GroupResultParams;
     using BlockMmadParams = typename BlockMmad::Params;
     using BlockEpilogueParams = typename BlockEpilogue::Params;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
@@ -53,11 +54,7 @@ public:
 
     __aicore__ inline static bool UsePairReduction(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         return l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
-#else
-        return false;
-#endif
     }
 
     __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
@@ -89,17 +86,17 @@ private:
 
     __aicore__ inline void BeginGroupPipeline()
     {
-        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_UB_RING_DEPTH; ++slot) {
-            AscendC::TQueSync<QBMM_X2_PERGROUP_VECTOR_PIPE, PIPE_FIX> credit;
-            credit.SetFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot));
+        for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
+            AscendC::TQueSync<PIPE_V, PIPE_FIX> credit;
+            credit.SetFlag(static_cast<uint16_t>(GroupResultParams::VEC2CUBE_FLAG + slot));
         }
     }
 
     __aicore__ inline void DrainGroupPipeline()
     {
-        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_UB_RING_DEPTH; ++slot) {
-            AscendC::TQueSync<QBMM_X2_PERGROUP_VECTOR_PIPE, PIPE_FIX> credit;
-            credit.WaitFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot));
+        for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
+            AscendC::TQueSync<PIPE_V, PIPE_FIX> credit;
+            credit.WaitFlag(static_cast<uint16_t>(GroupResultParams::VEC2CUBE_FLAG + slot));
         }
     }
 
@@ -113,7 +110,7 @@ private:
         uint64_t workCount = mCount_ * nCount_;
         uint64_t batches = static_cast<uint64_t>(params_->problemShape.b);
         ProblemShape schedulerShape = params_->problemShape;
-        if constexpr (BlockMmad::LOAD_MODE == X2PerGroupLoadMode::B_FULL_LOAD) {
+        if constexpr (BlockMmad::LOAD_MODE == B_FULL_LOAD_MODE) {
             partitions = Cmct::Gemm::Min<uint64_t>(mCount_, Cmct::Gemm::CeilDiv(blockNum, nCount_));
             workCount = nCount_ * partitions;
             batches = 1UL;
@@ -124,7 +121,7 @@ private:
                 batches = 1UL;
             }
         }
-        if (BlockMmad::LOAD_MODE != X2PerGroupLoadMode::NO_FULL_LOAD || params_->mmadParams.broadcastReuse) {
+        if (BlockMmad::LOAD_MODE != NONE_FULL_LOAD_MODE || params_->mmadParams.broadcastReuse) {
             // One scheduler item owns a contiguous resident M or batch range.
             schedulerShape = {1, static_cast<int64_t>(workCount), 1, 1};
         }
@@ -155,11 +152,11 @@ private:
         uint64_t mIndex = static_cast<uint64_t>(Get<MNK_M>(coord));
         uint64_t nIndex = static_cast<uint64_t>(Get<MNK_N>(coord));
         uint64_t partition = 0UL, extent = 1UL;
-        if constexpr (BlockMmad::LOAD_MODE == X2PerGroupLoadMode::B_FULL_LOAD) {
+        if constexpr (BlockMmad::LOAD_MODE == B_FULL_LOAD_MODE) {
             partition = nIndex % partitions;
             nIndex /= partitions;
             extent = mCount_;
-        } else if (BlockMmad::LOAD_MODE == X2PerGroupLoadMode::A_FULL_LOAD ||
+        } else if (BlockMmad::LOAD_MODE == A_FULL_LOAD_MODE ||
                    params_->mmadParams.broadcastReuse) {
             if (params_->mmadParams.broadcastReuse) {
                 partition = nIndex % partitions;
@@ -174,17 +171,17 @@ private:
         const uint64_t begin = partition * count + Cmct::Gemm::Min<uint64_t>(partition, extra);
         const uint64_t end = begin + count + (partition < extra ? 1UL : 0UL);
         for (uint64_t item = begin; item < end; ++item) {
-            if constexpr (BlockMmad::LOAD_MODE == X2PerGroupLoadMode::B_FULL_LOAD) {
+            if constexpr (BlockMmad::LOAD_MODE == B_FULL_LOAD_MODE) {
                 mIndex = item;
             } else if (params_->mmadParams.broadcastReuse) {
                 batch = item;
             }
-            const QbmmX2PerGroupTile tile = MakeTile(batch, mIndex, nIndex);
+            const TileParams tile = MakeTile(batch, mIndex, nIndex);
             ProcessTile(aiv, tile);
         }
     }
 
-    __aicore__ inline QbmmX2PerGroupTile MakeTile(uint64_t batch, uint64_t mIndex, uint64_t nIndex) const
+    __aicore__ inline TileParams MakeTile(uint64_t batch, uint64_t mIndex, uint64_t nIndex) const
     {
         const auto& p = params_->batchParams;
         uint64_t coords[4]{};
@@ -193,7 +190,7 @@ private:
             coords[axis] = batch % p.c[axis];
             batch /= p.c[axis];
         }
-        QbmmX2PerGroupTile tile{};
+        TileParams tile{};
         for (uint32_t i = 0U; i < 4U; ++i) {
             tile.batchA = tile.batchA * p.a[i] + (p.a[i] == 1UL ? 0UL : coords[i]);
             tile.batchB = tile.batchB * p.b[i] + (p.b[i] == 1UL ? 0UL : coords[i]);
@@ -208,7 +205,7 @@ private:
         return tile;
     }
 
-    __aicore__ inline void ProcessTile(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile)
+    __aicore__ inline void ProcessTile(BlockEpilogue& aiv, const TileParams& tile)
     {
         if (groupCount_ == 0UL) { return; }
         ProcessTilePairReduction(aiv, tile, params_->groupParams.groupSizeK);
@@ -223,12 +220,12 @@ private:
     }
 
     __aicore__ inline void ProcessTilePairReduction(BlockEpilogue& aiv,
-                                                    const QbmmX2PerGroupTile& tile,
+                                                    const TileParams& tile,
                                                     uint64_t groupSizeK)
     {
         const bool pairReduction = params_->groupParams.pairReduction;
-        const uint64_t groupsPerBatch = pairReduction ? QBMM_X2_PERGROUP_GROUPS_PER_BATCH : 1UL;
-        const uint64_t resultSlots = pairReduction ? QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS : 1UL;
+        const uint64_t groupsPerBatch = pairReduction ? GroupResultParams::GROUPS_PER_BATCH : 1UL;
+        const uint64_t resultSlots = pairReduction ? GroupResultParams::PAIR_RESULT_SLOTS : 1UL;
         uint64_t produceGroup = 0UL;
         const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(
             groupCount_, resultSlots);
@@ -248,7 +245,7 @@ private:
         }
     }
 
-    __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
+    __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const TileParams& tile,
                                         uint64_t group, uint64_t groupSizeK)
     {
         // VDEQF16 remains per group even when Vector reduces a pair.

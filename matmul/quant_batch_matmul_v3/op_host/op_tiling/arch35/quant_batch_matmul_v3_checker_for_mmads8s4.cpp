@@ -13,8 +13,8 @@
  * \brief
  */
 
-#include "matmul/common/cmct/utils/qbmm_pergroup_load_mode.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
@@ -262,14 +262,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
             "groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32"),
         return false);
     OP_TILING_CHECK(
-        inputParams_.groupSizeK % Cmct::Gemm::X2PerGroupConfig::GROUP_ALIGN != 0UL ||
-            inputParams_.groupSizeK < Cmct::Gemm::X2PerGroupConfig::MIN_GROUP_SIZE ||
-            inputParams_.groupSizeK > Cmct::Gemm::X2PerGroupConfig::MAX_GROUP_SIZE,
+        inputParams_.groupSizeK % X2PerGroupConfig::GROUP_ALIGN != 0UL ||
+            inputParams_.groupSizeK < X2PerGroupConfig::MIN_GROUP_SIZE ||
+            inputParams_.groupSizeK > X2PerGroupConfig::MAX_GROUP_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "groupSizeK", std::to_string(inputParams_.groupSizeK).c_str(),
             FormatString("groupSizeK must be a multiple of %lu and within [%lu, %lu]",
-                         Cmct::Gemm::X2PerGroupConfig::GROUP_ALIGN, Cmct::Gemm::X2PerGroupConfig::MIN_GROUP_SIZE,
-                         Cmct::Gemm::X2PerGroupConfig::MAX_GROUP_SIZE).c_str()),
+                         X2PerGroupConfig::GROUP_ALIGN, X2PerGroupConfig::MIN_GROUP_SIZE,
+                         X2PerGroupConfig::MAX_GROUP_SIZE).c_str()),
         return false);
     // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64, output=FLOAT16.
     OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16,

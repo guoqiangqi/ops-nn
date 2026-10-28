@@ -14,7 +14,7 @@
  */
 #pragma once
 
-#include "../utils/qbmm_pergroup_utils.h"
+#include "../utils/common_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "../utils/quant_batch_matmul_constant.h"
 
@@ -22,10 +22,10 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class WeightPolicy, bool TransB, X2PerGroupLoadMode LoadMode>
+template <class WeightPolicy, bool TransB, uint64_t LoadMode>
 class BlockMmadX2PerGroup {
 public:
-    static constexpr X2PerGroupLoadMode LOAD_MODE = LoadMode;
+    static constexpr uint64_t LOAD_MODE = LoadMode;
     static constexpr uint8_t L0C_BUFFER_COUNT = 2U;
     static constexpr uint64_t MTE2_BASEK_COUNT = 4UL;
     using AType = int8_t;
@@ -37,6 +37,35 @@ public:
     static constexpr bool transB = TransB;
     using BType = typename WeightPolicy::BType;
     using WeightTraits = WeightPolicy;
+
+    struct TileParams {
+        uint64_t batchA;
+        uint64_t batchB;
+        uint64_t batchC;
+        uint64_t mOffset;
+        uint64_t nOffset;
+        uint32_t actualM;
+        uint32_t actualN;
+    };
+
+    struct GroupResultParams {
+        static constexpr uint8_t UB_RING_DEPTH = 2U;
+        static constexpr uint8_t GROUPS_PER_BATCH = 2U;
+        static constexpr uint8_t PAIR_RESULT_SLOTS = UB_RING_DEPTH * GROUPS_PER_BATCH;
+        // Scale uses IDs 0/1; IDs 6/7 are reserved by the SDK.
+        static constexpr uint16_t VEC2CUBE_FLAG = 2U;
+        static constexpr uint16_t CUBE2VEC_FLAG = 4U;
+        static_assert(UB_RING_DEPTH > 0U && VEC2CUBE_FLAG >= 2U &&
+                      VEC2CUBE_FLAG + UB_RING_DEPTH <= CUBE2VEC_FLAG &&
+                      CUBE2VEC_FLAG + UB_RING_DEPTH <= 6U,
+                      "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
+
+        __aicore__ inline static uint8_t GetCreditSlot(uint64_t group, bool pairReduction)
+        {
+            const uint64_t batch = pairReduction ? group / GROUPS_PER_BATCH : group;
+            return static_cast<uint8_t>(batch % UB_RING_DEPTH);
+        }
+    };
 
     struct L1Params {
         uint32_t kAL1{0}, kBL1{0};
@@ -63,12 +92,12 @@ public:
     };
 
     __aicore__ inline static L1Layout CalculateL1Layout(
-        const Params& params, uint64_t groupCount, X2PerGroupLoadMode loadMode = LoadMode)
+        const Params& params, uint64_t groupCount, uint64_t loadMode = LoadMode)
     {
         constexpr uint64_t cubeBlock = 16UL;
         constexpr uint64_t dataBlock = 32UL;
-        const bool streaming = loadMode == X2PerGroupLoadMode::NO_FULL_LOAD;
-        const bool bResident = loadMode == X2PerGroupLoadMode::B_FULL_LOAD;
+        const bool streaming = loadMode == NONE_FULL_LOAD_MODE;
+        const bool bResident = loadMode == B_FULL_LOAD_MODE;
         L1Layout result;
         result.alignedM = Cmct::Gemm::Align(params.baseM, cubeBlock);
         result.alignedN = Cmct::Gemm::Align(params.baseN, cubeBlock);
@@ -116,7 +145,7 @@ public:
     }
 
     // MMAD-only entry. The kernel schedules FixGroupResult separately.
-    __aicore__ inline void operator()(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK)
+    __aicore__ inline void operator()(const TileParams& tile, uint64_t groupIndex, uint32_t groupK)
     {
         if (isAFullLoad_) {
             IterateAFullLoad(tile, groupIndex, groupK);
@@ -127,9 +156,9 @@ public:
         }
     }
 
-    __aicore__ inline void FixGroupResult(const QbmmX2PerGroupTile& tile,
+    __aicore__ inline void FixGroupResult(const TileParams& tile,
                                           uint64_t groupIndex,
-                                          const QbmmX2PerGroupOutputTensor& groupOutput)
+                                          const AscendC::LocalTensor<half>& groupOutput)
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         const bool residentScales = isAFullLoad_ || isBFullLoad_ || broadcastReuse_;
@@ -217,8 +246,8 @@ private:
         bL1ByteOffset_ = layout.bOffset;
         scaleL1ByteOffset_ = layout.scaleOffset;
         l1BufferBytes_ = layout.bufferStride;
-        isAFullLoad_ = LoadMode == X2PerGroupLoadMode::A_FULL_LOAD;
-        isBFullLoad_ = LoadMode == X2PerGroupLoadMode::B_FULL_LOAD;
+        isAFullLoad_ = LoadMode == A_FULL_LOAD_MODE;
+        isBFullLoad_ = LoadMode == B_FULL_LOAD_MODE;
         broadcastReuse_ = params_->broadcastReuse;
     }
 
@@ -233,7 +262,7 @@ private:
     }
 
 
-    __aicore__ inline void IterateBFullLoad(const QbmmX2PerGroupTile& tile,
+    __aicore__ inline void IterateBFullLoad(const TileParams& tile,
                                            uint64_t groupIndex, uint32_t groupK)
     {
         if (groupIndex == 0UL) {
@@ -251,7 +280,7 @@ private:
         IterateGroupL1(tile, groupIndex, groupK);
     }
 
-    __aicore__ inline void IterateGroupL1(const QbmmX2PerGroupTile& tile,
+    __aicore__ inline void IterateGroupL1(const TileParams& tile,
                                           uint64_t groupIndex, uint32_t groupK)
     {
         // Broadcast cache reuse belongs to OTHER and does not change the A-full loading mode.
@@ -317,7 +346,7 @@ private:
         }
     }
 
-    __aicore__ inline void IterateAFullLoad(const QbmmX2PerGroupTile& tile,
+    __aicore__ inline void IterateAFullLoad(const TileParams& tile,
                                          uint64_t groupIndex, uint32_t groupK)
     {
         const auto& mm = *params_;
@@ -368,7 +397,7 @@ private:
         }
     }
 
-    __aicore__ inline void BeginCopyAFullLoadSegment(const QbmmX2PerGroupTile& tile, uint64_t kOffset,
+    __aicore__ inline void BeginCopyAFullLoadSegment(const TileParams& tile, uint64_t kOffset,
                                                 uint32_t currentK, uint8_t readyPhase)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[readyPhase]);
@@ -382,7 +411,7 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[readyPhase]);
     }
 
-    __aicore__ inline void WaitAFullLoadInputsReady(const QbmmX2PerGroupTile& tile, uint64_t requiredKEnd)
+    __aicore__ inline void WaitAFullLoadInputsReady(const TileParams& tile, uint64_t requiredKEnd)
     {
         if (requiredKEnd <= aFullLoadReadyK_) {
             return;
@@ -422,7 +451,7 @@ private:
                                                         sizeof(uint64_t)];
     }
 
-    __aicore__ inline void BeginCopyInputs(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
+    __aicore__ inline void BeginCopyInputs(const TileParams& tile, uint64_t kOffset, uint32_t currentK,
                                            uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
@@ -451,7 +480,7 @@ private:
     }
 
     // DataCopyPad blockLen/srcStride use bytes; dstStride uses 32-byte blocks.
-    __aicore__ inline void CopyX2Nz(const AscendC::LocalTensor<BType>& dst, const QbmmX2PerGroupTile& tile,
+    __aicore__ inline void CopyX2Nz(const AscendC::LocalTensor<BType>& dst, const TileParams& tile,
                                     uint64_t kOffset, uint32_t currentK, uint64_t l1KOffset = 0UL,
                                     uint64_t l1K = 0UL) const
     {
@@ -515,7 +544,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyX1NdToNz(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
+    __aicore__ inline void CopyX1NdToNz(const TileParams& tile, uint64_t kOffset, uint32_t currentK,
                                         uint8_t bufferId, uint64_t l1KOffset = 0UL)
     {
         const auto& mm = *params_;
@@ -534,7 +563,7 @@ private:
     }
 
     template <bool AllGroups>
-    __aicore__ inline void CopyScales(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint8_t bufferId)
+    __aicore__ inline void CopyScales(const TileParams& tile, uint64_t groupIndex, uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
         const auto& mm = *params_;
@@ -571,7 +600,7 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
-    __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
+    __aicore__ inline void LoadL0AndMmad(const TileParams& tile, uint32_t currentK, bool firstK, bool lastK,
                                          uint8_t l1BufferId, uint64_t l1KOffset,
                                          uint32_t currentL1K, uint8_t cBufferId, uint64_t residentBKOffset = 0UL)
     {
@@ -680,26 +709,26 @@ private:
 
     __aicore__ inline void AcquireGroupResult(uint64_t groupIndex)
     {
-        if (!params_->pairReduction || groupIndex % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL) {
-            const uint8_t slot = QbmmX2PerGroupCreditSlot(groupIndex, params_->pairReduction);
-            AscendC::TQueSync<QBMM_X2_PERGROUP_VECTOR_PIPE, PIPE_FIX> credit;
-            credit.WaitFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot));
+        if (!params_->pairReduction || groupIndex % GroupResultParams::GROUPS_PER_BATCH == 0UL) {
+            const uint8_t slot = GroupResultParams::GetCreditSlot(groupIndex, params_->pairReduction);
+            AscendC::TQueSync<PIPE_V, PIPE_FIX> credit;
+            credit.WaitFlag(static_cast<uint16_t>(GroupResultParams::VEC2CUBE_FLAG + slot));
         }
     }
 
     __aicore__ inline void CommitGroupResult(uint64_t groupIndex)
     {
-        if (!params_->pairReduction || (groupIndex + 1UL) % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL ||
+        if (!params_->pairReduction || (groupIndex + 1UL) % GroupResultParams::GROUPS_PER_BATCH == 0UL ||
             groupIndex + 1UL == groupCount_) {
-            const uint8_t slot = QbmmX2PerGroupCreditSlot(groupIndex, params_->pairReduction);
-            AscendC::TQueSync<PIPE_FIX, QBMM_X2_PERGROUP_VECTOR_PIPE> ready;
-            ready.SetFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot));
+            const uint8_t slot = GroupResultParams::GetCreditSlot(groupIndex, params_->pairReduction);
+            AscendC::TQueSync<PIPE_FIX, PIPE_V> ready;
+            ready.SetFlag(static_cast<uint16_t>(GroupResultParams::CUBE2VEC_FLAG + slot));
         }
     }
 
-    __aicore__ inline void CopyGroupResult(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
+    __aicore__ inline void CopyGroupResult(const TileParams& tile, uint64_t groupIndex,
                                            uint8_t groupBufferId, uint8_t cBufferId,
-                                           const QbmmX2PerGroupOutputTensor& groupOutput,
+                                           const AscendC::LocalTensor<half>& groupOutput,
                                            uint64_t scaleRow = 0UL, bool releaseScale = true)
     {
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
