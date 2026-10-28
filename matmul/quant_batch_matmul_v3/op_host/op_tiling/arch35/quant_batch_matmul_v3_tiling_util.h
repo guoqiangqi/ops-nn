@@ -92,6 +92,8 @@ public:
     static constexpr uint64_t MAX_BASE_M = 256UL; // Retained tile-search bound.
     static constexpr uint64_t MAX_BASE_N = 256UL; // Half of the 4 KiB uint64 scale capacity.
     static constexpr uint64_t A_FULL_LOAD_MAX_BYTES = 256UL * 1024UL;
+    static constexpr uint64_t A_FULL_LOAD_B_BUFFER_COUNT = 4UL;
+    static constexpr uint64_t A_FULL_LOAD_MIN_COPY_BYTES = 32UL * 1024UL;
     static constexpr uint64_t BUFFER_COUNT = 2UL;
 };
 

@@ -68,14 +68,14 @@ private:
     };
     bool CanUseResidentLayout() const;
     ResidentLayout GetResidentLayout() const;
-    // Retain one A panel across N tiles; only B/scale windows are double buffered.
-    bool CanAFullLoad(uint64_t kL1 = UINT64_MAX) const;
+    // Retain one A panel across N tiles, with four B windows and two group-scale rows.
+    bool CanAFullLoad(uint64_t kAL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX) const;
+    uint64_t CalcAFullLoadStepK() const;
     // B/scale stay resident while A uses two baseM-sized K windows.
     bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX, uint64_t kAL1 = UINT64_MAX) const;
     uint64_t CalcBFullLoadStepK() const;
     // Priority: A -> B -> streaming. Broadcast caching is selected by the kernel.
-    void SelectReuseMode(uint64_t kL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX,
-                         uint64_t kAL1 = UINT64_MAX);
+    void SelectReuseMode(uint64_t kAL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX);
     // Select the TilingKey from the final emitted K windows.
     void SelectKernelType();
 

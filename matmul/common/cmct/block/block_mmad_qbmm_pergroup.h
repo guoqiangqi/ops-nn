@@ -27,6 +27,7 @@ class BlockMmadX2PerGroup {
 public:
     static constexpr uint64_t LOAD_MODE = LoadMode;
     static constexpr uint8_t L0C_BUFFER_COUNT = 2U;
+    static constexpr uint8_t A_FULL_LOAD_B_BUFFER_COUNT = 4U;
     static constexpr uint64_t MTE2_BASEK_COUNT = 4UL;
     using AType = int8_t;
     using CType = int32_t;
@@ -75,7 +76,7 @@ public:
     struct L1Layout {
         uint64_t alignedM, alignedN;
         uint64_t aElements, bElements;
-        uint64_t bOffset, scaleOffset, bufferStride;
+        uint64_t bOffset, scaleOffset, bufferStride, scaleStride;
     };
 
     struct Params {
@@ -98,15 +99,26 @@ public:
         constexpr uint64_t dataBlock = 32UL;
         const bool streaming = LoadMode == NONE_FULL_LOAD_MODE && !broadcastReuse;
         const bool bResident = LoadMode == B_FULL_LOAD_MODE;
-        L1Layout result;
+        L1Layout result{};
         result.alignedM = Cmct::Gemm::Align(params.baseM, cubeBlock);
         result.alignedN = Cmct::Gemm::Align(params.baseN, cubeBlock);
         result.aElements = result.alignedM * Cmct::Gemm::Align(
             (streaming || bResident) ? params.l1Params.kAL1 : params.k,
             bResident ? dataBlock : AscendC::AuxGetC0Size<int8_t>());
         result.bElements = Cmct::Gemm::Align(params.baseN, transB ? cubeBlock : WeightPolicy::C0) *
-                           Cmct::Gemm::Align(streaming ? params.l1Params.kBL1 : params.k, WeightPolicy::C0);
+                           Cmct::Gemm::Align(
+                               (streaming || LoadMode == A_FULL_LOAD_MODE) ? params.l1Params.kBL1 : params.k,
+                               WeightPolicy::C0);
         const uint64_t aSlotBytes = Cmct::Gemm::Align(result.aElements * sizeof(int8_t), dataBlock);
+        if constexpr (LoadMode == A_FULL_LOAD_MODE) {
+            // One full-K A panel, four B windows, and two independently protected scale rows.
+            result.bOffset = aSlotBytes;
+            result.bufferStride = Cmct::Gemm::Align(
+                Cmct::Gemm::CeilDiv(result.bElements, WeightPolicy::ELEMENTS_PER_BYTE), dataBlock);
+            result.scaleOffset = result.bOffset + result.bufferStride * A_FULL_LOAD_B_BUFFER_COUNT;
+            result.scaleStride = result.alignedN * sizeof(uint64_t);
+            return result;
+        }
         result.bOffset = aSlotBytes * (bResident ? 2UL : 1UL);
         result.scaleOffset = Cmct::Gemm::Align(
             result.bOffset + Cmct::Gemm::CeilDiv(result.bElements, WeightPolicy::ELEMENTS_PER_BYTE), dataBlock);
@@ -116,9 +128,6 @@ public:
         if (bResident) {
             // Only A uses this ping/pong stride; B and scales have fixed offsets.
             result.bufferStride = aSlotBytes;
-        } else if constexpr (LoadMode == A_FULL_LOAD_MODE) {
-            // A is allocated once; ping/pong advances only through B/scale windows.
-            result.bufferStride -= result.bOffset;
         }
         return result;
     }
@@ -152,7 +161,7 @@ public:
     __aicore__ inline void operator()(const TileParams& tile, uint64_t groupIndex, uint32_t groupK)
     {
         if (isAFullLoad_) {
-            IterateResidentTile(tile, groupIndex, groupK);
+            IterateAFullLoad(tile, groupIndex, groupK);
         } else if (isBFullLoad_) {
             IterateBFullLoad(tile, groupIndex, groupK);
         } else {
@@ -165,9 +174,8 @@ public:
                                           const AscendC::LocalTensor<half>& groupOutput)
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        const bool residentScales = isAFullLoad_ || isBFullLoad_ || broadcastReuse_;
-        const uint8_t scaleBuffer = (isBFullLoad_ || broadcastReuse_) ? RESIDENT_BUFFER_ID :
-            (isAFullLoad_ ? residentBufferId_ : static_cast<uint8_t>(groupIndex & 1UL));
+        const bool residentScales = isBFullLoad_ || broadcastReuse_;
+        const uint8_t scaleBuffer = residentScales ? RESIDENT_BUFFER_ID : static_cast<uint8_t>(groupIndex & 1UL);
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
                         residentScales ? groupIndex : 0UL,
                         !residentScales || groupIndex + 1UL == groupCount_);
@@ -186,17 +194,19 @@ public:
 
     __aicore__ inline void End()
     {
-        for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
+        for (uint8_t i = 0; i < INPUT_BUFFER_COUNT; ++i) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
+            pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
+        }
+        for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
-            pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
         }
-        if (isAFullLoad_ || broadcastReuse_) {
+        if (broadcastReuse_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
                 pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
@@ -210,13 +220,15 @@ private:
 
     __aicore__ inline void InitEvents()
     {
-        for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
+        for (uint8_t i = 0; i < INPUT_BUFFER_COUNT; ++i) {
             // FetchEventID does not reserve IDs; each ping/pong slot needs its own event.
             inputEvent_[i] = pipe_->AllocEventID<AscendC::HardEvent::MTE1_MTE2>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
+        }
+        for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
             l0Event_[i] = pipe_->AllocEventID<AscendC::HardEvent::M_MTE1>();
             l0cEvent_[i] = pipe_->AllocEventID<AscendC::HardEvent::FIX_M>();
             scaleEvent_[i] = pipe_->AllocEventID<AscendC::HardEvent::FIX_MTE2>();
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
@@ -250,6 +262,7 @@ private:
         bL1ByteOffset_ = layout.bOffset;
         scaleL1ByteOffset_ = layout.scaleOffset;
         l1BufferBytes_ = layout.bufferStride;
+        scaleL1BufferBytes_ = layout.scaleStride;
         isAFullLoad_ = LoadMode == A_FULL_LOAD_MODE;
         isBFullLoad_ = LoadMode == B_FULL_LOAD_MODE;
         broadcastReuse_ = params_->broadcastReuse;
@@ -257,7 +270,7 @@ private:
 
     __aicore__ inline void InitSegmentEvents()
     {
-        if (isAFullLoad_ || broadcastReuse_) {
+        if (broadcastReuse_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 segmentEvent_[i] = pipe_->AllocEventID<AscendC::HardEvent::MTE1_MTE2>();
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
@@ -265,6 +278,56 @@ private:
         }
     }
 
+    __aicore__ inline void PrefetchBWindow(const TileParams& tile, uint8_t bufferId)
+    {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+        const uint32_t currentK = static_cast<uint32_t>(
+            Cmct::Gemm::Min<uint64_t>(params_->l1Params.kBL1, params_->k - nextBWindowK_));
+        CopyX2Nz(GetB1(bufferId), tile, nextBWindowK_, currentK);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
+        nextBWindowK_ += currentK;
+    }
+
+    __aicore__ inline void IterateAFullLoad(const TileParams& tile, uint64_t groupIndex, uint32_t groupK)
+    {
+        if (groupIndex == 0UL) {
+            if (!aFullLoaded_) {
+                CopyX1NdToNz(tile, 0UL, params_->k, RESIDENT_BUFFER_ID);
+                aFullLoaded_ = true;
+            }
+            nextBWindowK_ = 0UL;
+            bWindowIndex_ = 0UL;
+            for (uint8_t slot = 0U; slot < A_FULL_LOAD_B_BUFFER_COUNT && nextBWindowK_ < params_->k; ++slot) {
+                PrefetchBWindow(tile, slot);
+            }
+        }
+        CopyScales<false>(tile, groupIndex, static_cast<uint8_t>(groupIndex & 1UL));
+        const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
+        const uint64_t groupKOffset = groupIndex * params_->l1Params.groupSizeK;
+        uint64_t processedK = 0UL;
+        while (processedK < groupK) {
+            const uint8_t bufferId = static_cast<uint8_t>(bWindowIndex_ % A_FULL_LOAD_B_BUFFER_COUNT);
+            const uint32_t windowK = static_cast<uint32_t>(
+                Cmct::Gemm::Min<uint64_t>(params_->l1Params.kBL1, static_cast<uint64_t>(groupK) - processedK));
+            WaitInputsReady(bufferId);
+            for (uint64_t offset = 0UL; offset < windowK;) {
+                const uint32_t currentK = static_cast<uint32_t>(
+                    Cmct::Gemm::Min<uint64_t>(params_->baseK, static_cast<uint64_t>(windowK) - offset));
+                const bool lastK = processedK + offset + currentK == groupK;
+                LoadL0AndMmad(tile, currentK, processedK + offset == 0UL, lastK, bufferId, offset, windowK, cBufferId,
+                              groupKOffset + processedK + offset);
+                offset += currentK;
+            }
+            // MTE1 has consumed this window before MTE2 can refill it four windows ahead.
+            ReleaseInputs(bufferId);
+            if (nextBWindowK_ < params_->k) {
+                PrefetchBWindow(tile, bufferId);
+            }
+            ++bWindowIndex_;
+            processedK += windowK;
+        }
+    }
 
     __aicore__ inline void IterateBFullLoad(const TileParams& tile,
                                            uint64_t groupIndex, uint32_t groupK)
@@ -355,15 +418,11 @@ private:
     {
         const auto& mm = *params_;
         if (groupIndex == 0UL) {
-            if (broadcastReuse_) {
-                residentBufferId_ = RESIDENT_BUFFER_ID;
-                broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA &&
-                    cachedMOffset_ == tile.mOffset && cachedActualM_ == tile.actualM;
-                broadcastBCacheHit_ = broadcastBCached_ && cachedBatchB_ == tile.batchB &&
-                    cachedNOffset_ == tile.nOffset && cachedActualN_ == tile.actualN;
-            } else {
-                residentBufferId_ ^= 1U;
-            }
+            residentBufferId_ = RESIDENT_BUFFER_ID;
+            broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA && cachedMOffset_ == tile.mOffset &&
+                                  cachedActualM_ == tile.actualM;
+            broadcastBCacheHit_ = broadcastBCached_ && cachedBatchB_ == tile.batchB && cachedNOffset_ == tile.nOffset &&
+                                  cachedActualN_ == tile.actualN;
             // inputEvent_ protects the full L1 window; segmentEvent_ protects readiness-phase reuse.
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[residentBufferId_]);
             residentReadyK_ = 0UL;
@@ -406,7 +465,7 @@ private:
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[readyPhase]);
         if (!broadcastACacheHit_) {
-            CopyInputsA(tile, kOffset, currentK, residentBufferId_, kOffset);
+            CopyX1NdToNz(tile, kOffset, currentK, residentBufferId_, kOffset);
         }
         if (!broadcastBCacheHit_) {
             CopyX2Nz(GetB1(residentBufferId_), tile, kOffset, currentK,
@@ -453,6 +512,10 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<uint64_t> GetScaleL1(uint8_t bufferId)
     {
+        if (isAFullLoad_) {
+            return l1_.template ReinterpretCast<uint64_t>()[(scaleL1ByteOffset_ + bufferId * scaleL1BufferBytes_) /
+                                                            sizeof(uint64_t)];
+        }
         bufferId = isBFullLoad_ ? RESIDENT_BUFFER_ID : bufferId;
         return l1_.template ReinterpretCast<uint64_t>()[(bufferId * l1BufferBytes_ + scaleL1ByteOffset_) /
                                                         sizeof(uint64_t)];
@@ -479,19 +542,6 @@ private:
     __aicore__ inline void ReleaseInputs(uint8_t bufferId)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-    }
-
-    __aicore__ inline void CopyInputsA(const TileParams& tile, uint64_t kOffset, uint32_t currentK,
-                                       uint8_t bufferId, uint64_t l1KOffset)
-    {
-        if (isAFullLoad_) {
-            if (!aFullLoaded_) {
-                CopyX1NdToNz(tile, 0UL, params_->k, RESIDENT_BUFFER_ID);
-                aFullLoaded_ = true;
-            }
-            return;
-        }
-        CopyX1NdToNz(tile, kOffset, currentK, bufferId, l1KOffset);
     }
 
     __aicore__ inline static uint64_t WeightBytes(uint64_t elementCount)
@@ -621,15 +671,14 @@ private:
     }
 
     __aicore__ inline void LoadL0AndMmad(const TileParams& tile, uint32_t currentK, bool firstK, bool lastK,
-                                         uint8_t l1BufferId, uint64_t l1KOffset,
-                                         uint32_t currentL1K, uint8_t cBufferId, uint64_t residentBKOffset = 0UL)
+                                         uint8_t l1BufferId, uint64_t l1KOffset, uint32_t currentL1K, uint8_t cBufferId,
+                                         uint64_t residentKOffset = 0UL)
     {
         // Every issued MMAD alternates L0 slots continuously across groups.
         const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
-        LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId,
-               isBFullLoad_ ? residentBKOffset : l1KOffset,
+        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, isAFullLoad_ ? residentKOffset : l1KOffset);
+        LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, isBFullLoad_ ? residentKOffset : l1KOffset,
                isBFullLoad_ ? params_->k : currentL1K);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
@@ -778,6 +827,8 @@ private:
 private:
     static constexpr uint8_t RESIDENT_BUFFER_ID = 0U;
     static constexpr uint8_t DOUBLE_BUFFER = 2;
+    static constexpr uint8_t INPUT_BUFFER_COUNT = LoadMode == A_FULL_LOAD_MODE ? A_FULL_LOAD_B_BUFFER_COUNT :
+                                                                                 DOUBLE_BUFFER;
     static constexpr uint64_t BLOCK_CUBE = 16UL;
     static constexpr uint64_t DATA_BLOCK_BYTES = 32UL;
 
@@ -792,7 +843,7 @@ private:
         AscendC::TPosition::B2, 0, AscendC::TOTAL_L0B_SIZE * WeightPolicy::ELEMENTS_PER_BYTE};
     AscendC::LocalTensor<int32_t> cL0_{AscendC::TPosition::CO1, 0,
                                       AscendC::TOTAL_L0C_SIZE / sizeof(int32_t)};
-    AscendC::TEventID inputEvent_[DOUBLE_BUFFER]{};
+    AscendC::TEventID inputEvent_[INPUT_BUFFER_COUNT]{};
     AscendC::TEventID segmentEvent_[DOUBLE_BUFFER]{};
     AscendC::TEventID l0Event_[DOUBLE_BUFFER]{};
     AscendC::TEventID l0cEvent_[DOUBLE_BUFFER]{};
@@ -803,10 +854,12 @@ private:
     uint64_t bL1ByteOffset_{0};
     uint64_t scaleL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
+    uint64_t scaleL1BufferBytes_{0};
     uint64_t groupCount_{0};
     uint64_t residentSegmentK_{0};
     uint64_t residentReadyK_{0};
     uint64_t residentSegmentIndex_{0};
+    uint64_t nextBWindowK_{0}, bWindowIndex_{0};
     bool isAFullLoad_{false};
     bool aFullLoaded_{false};
     bool isBFullLoad_{false};

@@ -34,6 +34,7 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "test_quant_batch_matmul_v3_tiling.h"
+#include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_pergroup_tilling.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
 
@@ -1334,6 +1335,118 @@ TEST(QuantBatchMatmulV3StreamKCapability, RejectsBatchBeforeBenefitEvaluation)
 
     EXPECT_TRUE(tiling.IsPertensorStreamKInput());
     EXPECT_FALSE(tiling.IsCapable());
+}
+
+static void InitX2PerGroupWindowTiling(X2PerGroupTiling& tiling)
+{
+    auto& input = tiling.inputParams_;
+    input.aDtype = ge::DT_INT8;
+    input.bDtype = ge::DT_INT8;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_FRACTAL_NZ;
+    input.batchC = 1UL;
+    input.mSize = 16UL;
+    input.nSize = 13056UL;
+    input.kSize = 2048UL;
+    input.groupSizeK = 128UL;
+    tiling.aicoreParams_.aicNum = 8UL;
+    tiling.aicoreParams_.l1Size = 512UL * 1024UL;
+    tiling.basicTiling_.baseM = 16U;
+    tiling.basicTiling_.baseN = 256U;
+    tiling.basicTiling_.baseK = 128U;
+    tiling.mCnt_ = 1UL;
+    tiling.nCnt_ = 51UL;
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, SelectsAFullLoadWhenFullBDoesNotFit)
+{
+    X2PerGroupTiling tiling(nullptr);
+    InitX2PerGroupWindowTiling(tiling);
+    EXPECT_GT(tiling.GetResidentLayout().bPanelBytes, tiling.aicoreParams_.l1Size / 2UL);
+    tiling.SelectReuseMode();
+    ASSERT_TRUE(tiling.aFullLoad_);
+    ASSERT_TRUE(tiling.CalcL1Tiling());
+    ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 2048U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 128U);
+    EXPECT_TRUE(tiling.aFullLoad_);
+    EXPECT_FALSE(tiling.bFullLoad_);
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, EnforcesFourWindowCapacityBoundary)
+{
+    X2PerGroupTiling tiling(nullptr);
+    InitX2PerGroupWindowTiling(tiling);
+    // 32 KiB A + four 32 KiB B windows + two 2 KiB scale rows.
+    tiling.aicoreParams_.l1Size = 164UL * 1024UL;
+    EXPECT_TRUE(tiling.CanAFullLoad());
+    tiling.aicoreParams_.l1Size -= 32UL;
+    EXPECT_FALSE(tiling.CanAFullLoad());
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, HandlesInt4NAndKTailsInBothLayouts)
+{
+    for (bool transB : {false, true}) {
+        X2PerGroupTiling tiling(nullptr);
+        InitX2PerGroupWindowTiling(tiling);
+        tiling.inputParams_.bDtype = ge::DT_INT4;
+        tiling.inputParams_.transB = transB;
+        tiling.inputParams_.nSize = 800UL;
+        tiling.inputParams_.kSize = 2050UL;
+        tiling.inputParams_.groupSizeK = 192UL;
+        tiling.basicTiling_.baseN = 80U;
+        tiling.basicTiling_.baseK = 64U;
+        tiling.nCnt_ = 10UL;
+        tiling.SelectReuseMode();
+        ASSERT_TRUE(tiling.aFullLoad_);
+        ASSERT_TRUE(tiling.CalcL1Tiling());
+        ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 2112U);
+        EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 192U);
+        EXPECT_TRUE(tiling.aFullLoad_);
+    }
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, ValidatesIndependentFinalKSpans)
+{
+    X2PerGroupTiling tiling(nullptr);
+    InitX2PerGroupWindowTiling(tiling);
+    EXPECT_TRUE(tiling.CanAFullLoad(2048UL, 128UL));
+    EXPECT_FALSE(tiling.CanAFullLoad(128UL, 128UL));
+    EXPECT_FALSE(tiling.CanAFullLoad(2048UL, 0UL));
+    EXPECT_FALSE(tiling.CanAFullLoad(2048UL, 64UL));
+    EXPECT_FALSE(tiling.CanAFullLoad(2048UL, 256UL));
+    tiling.inputParams_.groupSizeK = 192UL;
+    tiling.basicTiling_.baseK = 64U;
+    EXPECT_FALSE(tiling.CanAFullLoad(2048UL, 128UL));
+}
+
+TEST(QuantBatchMatmulV3PerGroupWindows, PreservesResidentBAndAReuseGates)
+{
+    X2PerGroupTiling tiling(nullptr);
+    InitX2PerGroupWindowTiling(tiling);
+    tiling.nCnt_ = 8UL;
+    EXPECT_FALSE(tiling.CanAFullLoad());
+    tiling.nCnt_ = 51UL;
+    tiling.inputParams_.batchC = 2UL;
+    EXPECT_FALSE(tiling.CanAFullLoad());
+
+    tiling.inputParams_.batchC = 1UL;
+    tiling.inputParams_.mSize = 8192UL;
+    tiling.inputParams_.nSize = 64UL;
+    tiling.inputParams_.kSize = 4096UL;
+    tiling.basicTiling_.baseM = 256U;
+    tiling.basicTiling_.baseN = 64U;
+    tiling.mCnt_ = 32UL;
+    tiling.nCnt_ = 1UL;
+    tiling.SelectReuseMode();
+    ASSERT_FALSE(tiling.aFullLoad_);
+    ASSERT_TRUE(tiling.bFullLoad_);
+    ASSERT_TRUE(tiling.CalcL1Tiling());
+    ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 128U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 4096U);
+    EXPECT_TRUE(tiling.bFullLoad_);
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
