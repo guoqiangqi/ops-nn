@@ -343,7 +343,7 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
                     Add(y2, y2, beta, pregLoop);
                 }
             }
-            AscendC::Reg::AddrReg yOutOff = AscendC::Reg::CreateAddrReg<float>(r, VL_B32, a, strideA);
+            AscendC::Reg::AddrReg yOutOff = AscendC::Reg::CreateAddrReg<T>(r, VL_B32, a, strideA);
             NormCommon::StoreRegForDtypeAddrRegCallee(yOutUb, y1, pregLoop, yOutOff);
             NormCommon::StoreRegForDtypeAddrRegCallee(yOutUb + aStride, y2, pregLoop, yOutOff);
         }
