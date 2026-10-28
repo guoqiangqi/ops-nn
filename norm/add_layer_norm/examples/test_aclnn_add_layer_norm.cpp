@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <iostream>
+#include <random>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_add_layer_norm.h"
@@ -86,16 +86,16 @@ int main()
     float eps = 1e-6;
     bool additionalOutput = true;
 
-    std::vector<int64_t> x1Shape = {1, 2, 8};
-    std::vector<int64_t> x2Shape = {1, 2, 8};
-    std::vector<int64_t> gammaShape = {8};
-    std::vector<int64_t> betaShape = {8};
-    std::vector<int64_t> biasOptionalShape = {8};
+    std::vector<int64_t> x1Shape = {4, 128, 768};
+    std::vector<int64_t> x2Shape = {4, 128, 768};
+    std::vector<int64_t> gammaShape = {768};
+    std::vector<int64_t> betaShape = {768};
+    std::vector<int64_t> biasOptionalShape = {768};
 
-    std::vector<int64_t> outputYShape = {1, 2, 8};
-    std::vector<int64_t> outputMeanShape = {1, 2, 1};
-    std::vector<int64_t> outputRstdShape = {1, 2, 1};
-    std::vector<int64_t> outputXShape = {1, 2, 8};
+    std::vector<int64_t> outputYShape = {4, 128, 768};
+    std::vector<int64_t> outputMeanShape = {4, 128, 1};
+    std::vector<int64_t> outputRstdShape = {4, 128, 1};
+    std::vector<int64_t> outputXShape = {4, 128, 768};
 
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
@@ -133,23 +133,30 @@ int main()
     aclTensor* outputRstdbiasOptional = nullptr;
     aclTensor* outputXbiasOptional = nullptr;
 
-    std::vector<float> x1HostData = {1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2};
-    std::vector<float> x2HostData = {4, 4, 4, 4, 4, 4, 4, 4, -3, -3, -3, -3, -3, -3, -3, -3};
-    std::vector<float> gammaHostData = {2, 2, 2, 2, 2, 2, 2, 2};
-    std::vector<float> betaHostData = {0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1};
-    std::vector<float> biasOptionalHostData = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
+    std::mt19937 rng(42);
+    std::normal_distribution<float> dist(0.5f, 2.0f);
+    std::vector<float> x1HostData(4 * 128 * 768);
+    std::vector<float> x2HostData(4 * 128 * 768);
+    std::vector<float> gammaHostData(768);
+    std::vector<float> betaHostData(768);
+    std::vector<float> biasOptionalHostData(768);
+    for (auto& v : x1HostData) v = dist(rng);
+    for (auto& v : x2HostData) v = dist(rng);
+    for (auto& v : gammaHostData) v = 1.0f + 0.1f * dist(rng);
+    for (auto& v : betaHostData) v = 0.1f * dist(rng);
+    for (auto& v : biasOptionalHostData) v = 0.5f + 0.1f * dist(rng);
 
     // 用于不带biasOptional的HostData
-    std::vector<float> outputYHostData(1 * 2 * 8);
-    std::vector<float> outputMeanHostData(2);
-    std::vector<float> outputRstdHostData(2);
-    std::vector<float> outputXHostData(1 * 2 * 8);
+    std::vector<float> outputYHostData(4 * 128 * 768);
+    std::vector<float> outputMeanHostData(4 * 128);
+    std::vector<float> outputRstdHostData(4 * 128);
+    std::vector<float> outputXHostData(4 * 128 * 768);
 
     // 用于带biasOptional的HostData
-    std::vector<float> outputYHostDatabiasOptional(1 * 2 * 8);
-    std::vector<float> outputMeanHostDatabiasOptional(2);
-    std::vector<float> outputRstdHostDatabiasOptional(2);
-    std::vector<float> outputXHostDatabiasOptional(1 * 2 * 8);
+    std::vector<float> outputYHostDatabiasOptional(4 * 128 * 768);
+    std::vector<float> outputMeanHostDatabiasOptional(4 * 128);
+    std::vector<float> outputRstdHostDatabiasOptional(4 * 128);
+    std::vector<float> outputXHostDatabiasOptional(4 * 128 * 768);
 
     // 创建self aclTensor
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT, &x1);
@@ -373,5 +380,9 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
+    LOG_PRINT("Y[0..5]: %.6f %.6f %.6f %.6f %.6f %.6f\n", outputYHostData[0], outputYHostData[1], outputYHostData[2], outputYHostData[3], outputYHostData[4], outputYHostData[5]);
+    LOG_PRINT("MEAN[0..3]: %.6f %.6f %.6f %.6f\n", outputMeanHostData[0], outputMeanHostData[1], outputMeanHostData[2], outputMeanHostData[3]);
+    LOG_PRINT("RSTD[0..3]: %.6f %.6f %.6f %.6f\n", outputRstdHostData[0], outputRstdHostData[1], outputRstdHostData[2], outputRstdHostData[3]);
+    LOG_PRINT("Y_LAST4: %.6f %.6f %.6f %.6f\n", outputYHostData[4*128*768-4], outputYHostData[4*128*768-3], outputYHostData[4*128*768-2], outputYHostData[4*128*768-1]);
     return 0;
 }
