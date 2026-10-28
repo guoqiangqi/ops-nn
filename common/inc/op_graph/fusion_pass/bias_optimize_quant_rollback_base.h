@@ -62,19 +62,6 @@ public:
     virtual ~BiasOptimizeQuantRollbackBase() = default;
     BiasOptimizeQuantRollbackBase(const BiasOptimizeQuantRollbackBase&) = delete;
     BiasOptimizeQuantRollbackBase& operator=(const BiasOptimizeQuantRollbackBase&) = delete;
-
-    // 量化融合主入口。
-    //
-    // 前置条件（BIAS_OPTIMIZE 分支）：deq_scale 输入必须为编译期常量（Const 节点），
-    // 非常量图在 BiasOptimize 入口即失败（JudgeDeqscaleShape 校验）。
-    // 这是因为 QuantBiasOptimization host op 依赖编译期 const folding 执行，
-    // 真实 atc 图中 deq_scale 来自 Initializer（Const）可满足此约束。
-    //
-    // 节点删除契约：基类内部不直接从图中删除节点，而是将待删除节点收集到
-    // nodesToRemove 输出参数。调用方在 OptimizeMainProc 返回后、上报融合结果
-    // （如 ReportFuseNodes）之前，须先遍历 nodesToRemove 执行 graph.RemoveNode。
-    // 这保证了被融合摘除的节点在调用方上报时仍然图上有效
-    // （GE 新框架 ReportFuse 要求节点在图上有效，weak_ptr 悬空会导致上报失败）。
     ge::Status OptimizeMainProc(ge::GraphPtr& graph, const ge::GNodePtr& quantNode, const ge::GNodePtr& dequantNode,
                                 const ge::GNodePtr& cubeNode, std::vector<ge::GNodePtr>& fusionNodes,
                                 std::vector<ge::GNodePtr>& nodesToRemove);

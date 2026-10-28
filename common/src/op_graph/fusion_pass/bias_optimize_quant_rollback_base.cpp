@@ -109,9 +109,6 @@ std::atomic<uint64_t> gHostCpuAtomicId{0};
 
 uint64_t GetHostCpuAtomicId() { return gHostCpuAtomicId.fetch_add(1U); }
 
-// origin dtype 接口仅在 ge 版本 >= 9.3.0 提供（CANN 9.1.0 等旧版本无该接口，
-// 旧版本下相关调用编译剔除，回退为仅维护 current dtype；量化 pass 的注册侧
-// 同样以 ge_compiler_version_num >= 903 做版本隔离，与此处保持一致）
 void SetOriginDtype(ge::TensorDesc& desc, const ge::DataType& dstDtype)
 {
 #if GE_COMPILER_VERSION_NUM >= 90300000U
@@ -484,6 +481,7 @@ ge::Status BiasOptimizeQuantRollbackBase::OptimizeMainProc(ge::GraphPtr& graph, 
     if (quantProcessMode == QuantProcessMode::QUANT_UNDEFINED) {
         OPS_LOG_I(kLogTag, "BiasOptimizeQuantRollback pass skips node[%s] for unknown shape.",
                   NodeName(*cubeNode).c_str());
+        nodesToRemove = nodesToRemove_;
         return ge::SUCCESS;
     }
     if (quantProcessMode == QuantProcessMode::BIAS_OPTIMIZE) {
@@ -544,8 +542,7 @@ ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNod
         OPS_LOG_E(kLogTag, "Node[%s] filter_dims4_d is empty.", NodeName(*cubeNode).c_str());
         return ge::FAILED;
     }
-    // filter 布局中 Co（输出通道）位于 "N" 轴：NCHW [Co,Cin,H,W] 的 N=0、HWCN [H,W,Cin,Co] 的 N=3。
-    // 老实现按 "C" 轴取到的是 Cin，用于创建零 bias 时长度错误（仅 conv 无 bias 且需 Co 时触发）
+
     const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "N");
     if (indexCo < 0) {
         OPS_LOG_E(kLogTag, "Node[%s] index_co is negative, check filter format.", NodeName(*cubeNode).c_str());

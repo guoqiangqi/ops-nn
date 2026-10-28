@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-# op_graph UT 采集规则为 test_*_pass.cpp，本目录用例文件名按任务要求命名，显式挂载
+
 if(UT_TEST_ALL OR OP_GRAPH_UT)
     if(NOT TARGET ${OP_GRAPH_MODULE_NAME}_cases_obj)
         add_op_graph_ut_modules(${OP_GRAPH_MODULE_NAME})

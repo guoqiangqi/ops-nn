@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-# 添加 fusion_pass 公共基类源文件（add_cube_utils_plugin_sources 仅收集 *.cc，本文件按任务要求以 .cpp 命名，显式挂载）
+
 add_cube_utils_plugin_modules()
 target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
     ${ASCEND_DIR}/include/external)

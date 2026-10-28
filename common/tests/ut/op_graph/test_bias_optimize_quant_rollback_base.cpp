@@ -248,7 +248,6 @@ std::shared_ptr<Graph> BuildQuantProcessGraph(QuantTestGraph& tg, const QuantGra
     return tg.Build("relu");
 }
 
-// 模拟调用方行为: OptimizeMainProc返回后、断言前, 将待删节点从图中移除
 void ApplyNodesToRemove(std::shared_ptr<Graph>& graph, std::vector<GNodePtr>& nodesToRemove)
 {
     for (const auto& node : nodesToRemove) {
