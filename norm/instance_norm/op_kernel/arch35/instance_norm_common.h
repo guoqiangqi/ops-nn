@@ -138,6 +138,31 @@ __simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, Reg
 }
 
 /* !
+ * \brief dtype 加载 + 转 float（UNPACK 整向量加载，AddrReg 寻址重载）。
+ *
+ * 与上方 uint32_t offset 版本逻辑一致（half/bf16/float 三路分支保留），
+ * 第 4 参改为 AddrReg 地址寄存器（照抄 layer_norm_v3_vf.h
+ * LoadTensorForDtypeTIn 的 AddrReg 形态），供 VF 体内地址寄存器步进寻址。
+ */
+template <typename T_SRC>
+__simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst, MaskReg& preg,
+                                                      AscendC::Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, input, addrReg);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, input, addrReg);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, input, addrReg);
+    }
+}
+
+
+/* !
  * \brief dtype 标量广播加载 + 转 float（BRC 加载，原 InstanceNormARWelford::LoadOneNumberTensorForDtypeT）。
  */
 template <typename T_SRC_GAMMA>

@@ -558,8 +558,9 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
         LoadAlign(mean, (__ubuf__ float*)batchMeanInUbAddr + aLoopOffset);
         LoadAlign(rstd, (__ubuf__ float*)rstdLocal + aLoopOffset);
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            LoadTensorForDtypeTCallee<T>(xInUbAddr, x2, pregLoop,
-                                         static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset));
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            LoadTensorForDtypeTCallee<T>(xInUbAddr, x2, pregLoop, xRegAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);
@@ -567,18 +568,13 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ half*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)), yFp16,
-                    pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(yInUbAddr, yFp16, yRegAddr, pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)),
-                    xBf16, pregLoop);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yInUbAddr, xBf16, yRegAddr, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)), y2,
-                           pregLoop);
+                StoreAlign(yInUbAddr, y2, yRegAddr, pregLoop);
             }
         }
     }
