@@ -21,6 +21,7 @@ import os
 import sys
 from pathlib import Path
 
+from binary_util.deterministic_levels import index_list_name
 from binary_util.util import wr_json
 from binary_util.util import generate_op_static_key
 
@@ -96,6 +97,39 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             f"{kernel_output}{opc_json_file_name}.json",
             f"{kernel_output}{opc_json_file_name}_deterministic.json",
         ]
+        # Compiler descriptors select the layout; level-aware builds publish only
+        # their level objects, while old compilers keep the legacy entries.
+        layouts = ([[0], [1, 2], [3]], [[0, 1, 2], [3]])
+        candidates = expect_outputs + [
+            f"{kernel_output}{opc_json_file_name}_{suffix}.json"
+            for suffix in ("level0", "level1_2", "level0_1_2", "level3")
+        ]
+        groups = None
+        for path in candidates:
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as stream:
+                    declared = json.load(stream).get("deterministicLevelGroups")
+                if declared and sorted(declared) in layouts:
+                    declared = sorted(declared)
+                    if groups is not None and groups != declared:
+                        raise ValueError("Conflicting deterministic level layouts")
+                    groups = declared
+        if groups is None:
+            if os.path.isfile(f"{kernel_output}{opc_json_file_name}_level0_1_2.json"):
+                groups = layouts[1]
+            elif any(
+                os.path.isfile(f"{kernel_output}{opc_json_file_name}_{suffix}.json")
+                for suffix in ("level0", "level1_2", "level3")
+            ):
+                groups = layouts[0]
+        if groups is not None:
+            expect_outputs = [
+                f"{kernel_output}{opc_json_file_name}_level{'_'.join(map(str, group))}.json"
+                for group in groups
+            ]
+            missing = [path for path in expect_outputs if not os.path.isfile(path)]
+            if missing:
+                raise FileNotFoundError(f"Incomplete level outputs: {missing}")
         opc_json_outputs = list(
             filter(lambda fname: os.path.isfile(fname), expect_outputs)
         )
@@ -126,7 +160,10 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             json_file_path = opc_json_file_path.split("/bin/")[-1]
             one_binary_case_info = opc_info_json.get("supportInfo")
             one_binary_case_info["binInfo"] = {"jsonFilePath": json_file_path}
-            json_content.get("binList").append(one_binary_case_info)
+            list_name = index_list_name(one_binary_case_info, "binList")
+            json_content.setdefault(list_name, []).append(one_binary_case_info)
+            if list_name == "levelBinList":
+                continue  # Do not create legacy dtype aliases for a level-only entry.
             platform_name = json_file_path.split("/")[0]
             if (
                 "MatMulV2" in opc_json_file_name
