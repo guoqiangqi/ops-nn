@@ -14,6 +14,7 @@
  */
 #include "weight_quant_batch_matmul_tiling_tool.h"
 #include "common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 

@@ -41,7 +41,7 @@ void SetNeedNdDmaDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3A
 using SetNeedNdDmaFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, SetNeedNdDmaFunc> SetNeedNdDmaFuncMap = {
-    {NpuArch::DAV_3510, SetNeedNdDmaDav3510},
+    {Ops::Base::DAV_3510, SetNeedNdDmaDav3510},
     {NpuArch::DAV_9201, SetNeedNdDmaDav3510},
     {NpuArch::DAV_9202, SetNeedNdDmaDav3510},
 };

@@ -996,7 +996,7 @@ static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
     compileInfo.l0cSize = 262144UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_TRUE(calculator.Compute(BaseBlockMode::STREAMK));
@@ -1023,7 +1023,7 @@ static BaseBlockRes ComputeCubeBasicBaseBlock(bool transA, bool transB, uint64_t
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
     compileInfo.l0cSize = 262144UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_TRUE(calculator.Compute(BaseBlockMode::CUBE_BASIC));
@@ -1050,7 +1050,7 @@ static BaseBlockRes ComputeMxBaseBlock(bool transA, bool transB, uint64_t mSize,
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
     compileInfo.l0cSize = 262144UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_TRUE(calculator.Compute(BaseBlockMode::DEFAULT));

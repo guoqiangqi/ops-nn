@@ -216,7 +216,7 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 inline static bool CheckPlatformSupported()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == Ops::Base::DAV_2201 || npuArch == Ops::Base::DAV_3510) {
+    if (npuArch == NpuArch::DAV_2201 || npuArch == Ops::Base::DAV_3510) {
         return true;
     }
     OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");

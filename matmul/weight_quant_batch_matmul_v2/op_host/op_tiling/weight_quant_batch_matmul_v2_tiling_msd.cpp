@@ -22,6 +22,7 @@
 #include "op_cache_tiling.h"
 #include "op_cache_def_tiling.h"
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::GenWqbmmTiling;
 using Ops::NN::WQBMM_MSD;

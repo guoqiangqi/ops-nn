@@ -36,7 +36,7 @@ constexpr int32_t MX_STREAMK = 8L;
 inline uint32_t GetAivNumPerAic(NpuArch npuArch)
 {
     switch (npuArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
             return 2U;
         case NpuArch::DAV_9201:
         case NpuArch::DAV_9202:

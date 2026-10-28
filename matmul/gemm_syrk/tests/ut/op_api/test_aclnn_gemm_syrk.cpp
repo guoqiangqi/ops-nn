@@ -65,7 +65,8 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_bf16_default_scale)
 // 3D 张量映射）: 布局门以 shape/stride 判定为 ND 等价, 应放行
 TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_ncl_label_dense)
 {
-    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
+    // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto a_desc = TensorDesc({2, 128, 64}, ACL_BF16, ACL_FORMAT_NCL).ValueRange(0, 1);
     auto c_desc = TensorDesc({2, 128, 128}, ACL_BF16, ACL_FORMAT_NCL).ValueRange(0, 1);
 

@@ -22,6 +22,7 @@
 #include "flat_quant_tiling.h"
 #include "platform/soc_spec.h"
 #include "common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -71,7 +72,7 @@ constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
 // ascend950/350(DAV_3510)与ascend960dt/960pr(DAV_9201/DAV_9202)共用arch35 kernel路径
 static bool IsDavidFamilyArch(const NpuArch npuArch)
 {
-    return npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
 }
 
 class FlatQuantTiling {
@@ -592,7 +593,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
             static_cast<int>(ascendcPlatform.GetSocVersion()), compileInfo->aicNum, compileInfo->aivNum);
     OP_CHECK_IF(compileInfo->aicNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
                 return ge::GRAPH_FAILED);
-    if (compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo->npuArch == Ops::Base::DAV_3510) {
         OP_CHECK_IF(compileInfo->aivNum != (compileInfo->aicNum * 2), // aivNum must == aicNum*2
                     OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
                     return ge::GRAPH_FAILED);

@@ -22,6 +22,7 @@
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "base_block_calculator.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 constexpr int64_t ENABLE_UNCACHE_INDEX = 5;
 

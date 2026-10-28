@@ -62,7 +62,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or
-        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     } else {
         // 空tensor直接返回成功，未及平台校验
@@ -144,7 +144,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or
-        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     } else {
         EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_RUNTIME_ERROR);
@@ -454,7 +454,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test,
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or
-        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     } else {
         EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_RUNTIME_ERROR);

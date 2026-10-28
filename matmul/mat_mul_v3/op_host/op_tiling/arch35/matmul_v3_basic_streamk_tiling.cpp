@@ -54,7 +54,7 @@ bool CheckStreamKDPSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const
 using CheckStreamKDPSKTilingFunc = bool (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, CheckStreamKDPSKTilingFunc> CheckStreamKDPSKTilingFuncMap = {
-    {NpuArch::DAV_3510, CheckStreamKDPSKTilingDav3510},
+    {Ops::Base::DAV_3510, CheckStreamKDPSKTilingDav3510},
     {NpuArch::DAV_9201, CheckStreamKDPSKTilingDav3510},
     {NpuArch::DAV_9202, CheckStreamKDPSKTilingDav3510},
 };
@@ -208,7 +208,7 @@ using CheckStreamKSKTilingFunc = bool (*)(const MatmulV3CompileInfo&, const MatM
                                           const gert::TilingContext*);
 
 const static std::map<NpuArch, CheckStreamKSKTilingFunc> CheckStreamKSKTilingFuncMap = {
-    {NpuArch::DAV_3510, CheckStreamKSKTilingDav3510},
+    {Ops::Base::DAV_3510, CheckStreamKSKTilingDav3510},
     {NpuArch::DAV_9201, CheckStreamKSKTilingDav9201},
     {NpuArch::DAV_9202, CheckStreamKSKTilingDav9201},
 };

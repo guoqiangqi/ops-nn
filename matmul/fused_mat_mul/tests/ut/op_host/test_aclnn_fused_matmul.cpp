@@ -832,9 +832,9 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_empty_output_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_INNER_NULLPTR);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_transposed_x2_bias_uses_logical_n)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_transposed_x2_bias_uses_logical_n)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_BF16, ACL_FORMAT_ND, {1, 32}, 0, {64, 32});
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -849,9 +849,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_transposed_x2_bias_uses_logic
     }
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_empty_inputs_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_empty_inputs_failed)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     for (const auto& shape : vector<array<int64_t, 3>>{{0, 32, 64}, {4, 0, 64}, {4, 32, 0}}) {
         TensorDesc x1_desc = TensorDesc({shape[0], shape[1]}, ACL_FLOAT16, ACL_FORMAT_ND);
         TensorDesc x2_desc = TensorDesc({shape[1], shape[2]}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -864,9 +864,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_empty_inputs_failed)
     }
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_bias_shape)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_bias_shape)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     const vector<vector<int64_t>> bias_shapes = {{64}, {1, 64}, {64, 64}, {63}, {65}};
     for (size_t i = 0; i < bias_shapes.size(); ++i) {
         SCOPED_TRACE(i);
@@ -883,9 +883,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_bias_shape)
     }
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_fp16_bf16_without_bias_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_fp16_bf16_without_bias_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     for (auto dtype : {ACL_FLOAT16, ACL_BF16}) {
         TensorDesc x1_desc = TensorDesc({4, 32}, dtype, ACL_FORMAT_ND);
         TensorDesc x2_desc = TensorDesc({32, 64}, dtype, ACL_FORMAT_ND);
@@ -903,9 +903,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_fp16_bf16_without_bias_succes
     }
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_x3_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_x3_failed)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -921,9 +921,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_x3_failed)
     EXPECT_EQ(ut_v2.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_batch_shape_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_batch_shape_failed)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({1, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({1, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({1, 4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -935,9 +935,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_batch_shape_failed)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_fp32_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_fp32_failed)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -948,9 +948,9 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_fp32_failed)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_sigmoid_nondefault_scale_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_sigmoid_nondefault_scale_failed)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     for (const auto& scales : vector<array<float, 2>>{{2.0F, 1.0F}, {1.0F, 2.0F}}) {
         TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
         TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
