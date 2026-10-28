@@ -1025,6 +1025,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     }
     conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData_.dwTiling;
     dwt.coreNum = blockTiling_.coreNum;
+    dwt.usedCoreNum = blockTiling_.usedCoreNum;
     dwt.singleCoreM = blockTiling_.singleCoreM;
     dwt.singleCoreN = blockTiling_.singleCoreN;
     dwt.singleCoreK = blockTiling_.singleCoreK;
@@ -1082,7 +1083,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
         return ge::GRAPH_FAILED;
     }
 
-    context_->SetBlockDim(tilingData_.dwTiling.coreNum);
+    // usedCoreNum为0表示模板未计算实际用核数（知识库回填/dload/winograd路径），回退coreNum保持原行为
+    uint32_t blockDim = tilingData_.dwTiling.usedCoreNum > 0 ? tilingData_.dwTiling.usedCoreNum :
+                                                               tilingData_.dwTiling.coreNum;
+    context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingData_size);
     // kernel使用CrossCoreSetFlag接口的模式0，建议开启batchmode模式，使算子独占全部所需核资源，否则多流场景可能导致死锁
     context_->SetScheduleMode(1);
@@ -1340,8 +1344,8 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
        << " splitWo: " << tiling.splitWo << " singleCoreBatch: " << tiling.singleCoreBatch
        << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
        << " streamkType: " << tiling.streamkType << " coreNum: " << tiling.coreNum
-       << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
-       << " singleCoreK: " << tiling.singleCoreK;
+       << " usedCoreNum: " << tiling.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
+       << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
