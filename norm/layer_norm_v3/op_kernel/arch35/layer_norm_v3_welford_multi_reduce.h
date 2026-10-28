@@ -24,8 +24,6 @@
 
 namespace LayerNormV3 {
 using namespace AscendC;
-using AscendC::Reg::AddrReg;
-using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -59,12 +57,12 @@ __simd_vf__ inline void LayerNormV3NormalizeCutR1MainVF(__ubuf__ T* xAddr, __ubu
     LoadTensorForDtype<U>(beta, betaPackedAddr, pregFull, 0);
 
     for (uint16_t outerIdx = 0; outerIdx < static_cast<uint16_t>(mainLoops); outerIdx++) {
-        LoadTensorForDtype<T>(xReg, xAddr, pregFull, static_cast<uint32_t>(outerIdx * packedLen));
+        LoadTensorForDtype<T>(xReg, xAddr, pregFull, outerIdx * packedLen);
         Sub(yReg, xReg, meanReg, pregFull);
         Mul(yReg, yReg, rstdReg, pregFull);
         Mul(yReg, yReg, gamma, pregFull);
         Add(yReg, yReg, beta, pregFull);
-        StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, static_cast<uint32_t>(outerIdx * packedLen));
+        StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, outerIdx * packedLen);
     }
 }
 // VF body of LayerNormV3WelfordMultiReduce::NormalizeCutR1VFSingle.
@@ -90,13 +88,12 @@ __simd_vf__ inline void LayerNormV3NormalizeCutR1SingleVF(__ubuf__ T* xAddr, __u
     for (uint16_t r = 0; r < loopCount; r++) {
         pregLoop = UpdateMask<float>(sreg);
 
-        LoadTensorForDtype<U>(gamma, gammaAddr, pregLoop, static_cast<uint32_t>(r * VL_B32));
-        LoadTensorForDtype<U>(beta, betaAddr, pregLoop, static_cast<uint32_t>(r * VL_B32));
+        LoadTensorForDtype<U>(gamma, gammaAddr, pregLoop, r * VL_B32);
+        LoadTensorForDtype<U>(beta, betaAddr, pregLoop, r * VL_B32);
 
         for (uint16_t r1Inner = 0; r1Inner < static_cast<uint16_t>(curR1); r1Inner++) {
-            // Load x：r1Inner/r 双段寻址
-            AddrReg xOff = CreateAddrReg<T>(r1Inner, static_cast<uint32_t>(r0Aligned), r, VL_B32);
-            LoadTensorForDtypeAddrReg<T>(xReg, xAddr, pregLoop, xOff);
+            // Load x
+            LoadTensorForDtype<T>(xReg, xAddr, pregLoop, r1Inner * r0Aligned + r * VL_B32);
 
             // y = (x - mean) * rstd * gamma + beta
             Sub(yReg, xReg, meanReg, pregLoop);
@@ -105,7 +102,7 @@ __simd_vf__ inline void LayerNormV3NormalizeCutR1SingleVF(__ubuf__ T* xAddr, __u
             Add(yReg, yReg, beta, pregLoop);
 
             // Store y
-            StoreTensorForDtypeAddrReg<T>(yOutAddr, yReg, pregLoop, xOff);
+            StoreTensorForDtype<T>(yOutAddr, yReg, pregLoop, r1Inner * r0Aligned + r * VL_B32);
         }
     }
 }
