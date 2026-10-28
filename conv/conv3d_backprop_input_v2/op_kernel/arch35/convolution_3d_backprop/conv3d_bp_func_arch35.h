@@ -20,6 +20,8 @@
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
 #include "../../../inc/macro.h"
+// KR12: 重构版K循环(参数预计算+精简循环体)
+#include "../conv3d_backprop_input_v2/conv3d_dx_rowc_block_fast.h"
 
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
@@ -503,6 +505,28 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
+        // KR12: 主用例模板走重构版V2(参数预计算+精简K循环), 其他走原路径
+        // loadB2Condition 必须为 TRANSPOSE_AND_REVERSE(16777217 族): B1 装载走
+        // LoadToB1Dn2Nz, 与 IssueB1LoadFast 预计算的 NZ 布局一致; REVERSE_ONLY(16777218 族)
+        // 走 LoadToB1Dn2NzTranspose 等变体, 布局不同, 必须回退原路径
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                      Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 &&
+                      Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_AND_REVERSE &&
+                      !Intf::conv3dConfig.enableC04Flag && !hasBias &&
+                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            if (!self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ && !self->ctx.isB1FullLoadFlag_ &&
+                !self->ctx.isA1FullLoadFlag_ && self->ctx.tiling_->al1Pbuffer > 1 &&
+                self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.tiling_->strideW == 1 &&
+                self->ctx.tiling_->strideH == 1 && self->ctx.realWoSize_ == self->ctx.tiling_->wo &&
+                self->ctx.tiling_->backpropPadLeft >= 0 && self->ctx.tiling_->backpropPadRight >= 0 &&
+                self->ctx.tailK_ == self->ctx.tiling_->baseK && self->ctx.curStepKa_ == 1 &&
+                self->ctx.curStepKb_ == 1) {
+                ComputeForKIterV2<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                        l0PingPongFlag, isLastKd);
+                isFirstDk = false;
+                continue;
+            }
+        }
         if (self->ctx.kSCoutFullLoad_) {
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
                                                  l0PingPongFlag, isLastKd);
@@ -1068,9 +1092,8 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     // 2) [保守门控] b1Keep 双组驻留(kIter_>stepKb_): m1_co128(1x1,fp32,stepKb=4)约3%
     //    元素超差, 根因未定位; 单组驻留(kIter_==stepKb_, din8_1x1形态)验证正确,
     //    先限定单组; Magvit2(kIter=18)不走keep, 主用例性能无影响。
-    // 性能背景: 跨块预取与"PreLoad 快速发射挪到 K 循环顶"(conv3d_bp_common_func.h)
-    // 组合在 Magvit2 背靠背 A/B 实测 61.8 vs HEAD 70.4µs(-12%); 两者单独均无收益,
-    // 组合是收益的必要条件, 故预取保持启用。
+    // 性能背景: KR12+跨块预取组合在 Magvit2 背靠背 A/B 实测 61.8 vs HEAD 70.4µs(-12%),
+    // 重构/预取单独均无收益, 组合是收益的必要条件, 故此处恢复预取启用。
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
