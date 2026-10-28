@@ -490,7 +490,7 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
             uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->cinG *
                                                self->ctx.tiling_->dkHkWk +
                                            curCinIdx +
-                                           (curDkIdx * self->ctx.tiling_->hkWk +
+                                           (curDkIdx * self->ctx.tiling_->wk +
                                             self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
                                                self->ctx.tiling_->cinG;
             LoadGmDataToB1ForNd2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);

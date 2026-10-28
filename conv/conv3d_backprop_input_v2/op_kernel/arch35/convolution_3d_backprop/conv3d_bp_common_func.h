@@ -50,7 +50,7 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
 {
     uint32_t hiCal;
     if (mL1Size >= self->ctx.tiling_->wi) {
-        hiCal = mL1Size / self->ctx.tiling_->wi;
+        hiCal = self->ctx.tiling_->wi / mL1Size;
         if (mL1Size != hiCal * self->ctx.tiling_->wi) {
             hiCal += 2; // 多搬运首尾两行
         }
@@ -274,7 +274,6 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
