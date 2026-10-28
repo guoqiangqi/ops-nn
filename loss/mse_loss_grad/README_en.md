@@ -15,7 +15,9 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: the backpropagation of the mean square error function [aclnnMseLoss](../mse_loss/docs/aclnnMseLoss_en.md).
+- Operator function: the backpropagation of the mean square error function [aclnnMseLoss](../mse_loss/docs/aclnnMseLoss_en.md), which computes the gradient of the loss with respect to the prediction input predict. The shapes of the inputs predict, label and dout support broadcasting.
+
+- Version evolution: this operator (mse_loss_grad) is delivered in GE graph mode, with its operator IR defined in [op_graph/mse_loss_grad_proto.h](./op_graph/mse_loss_grad_proto.h), and does not export an aclnn interface itself; the public aclnn interface [aclnnMseLossBackward](../mse_loss_grad_v2/docs/aclnnMseLossBackward_en.md) is provided by [mse_loss_grad_v2](../mse_loss_grad_v2/README.md) in the same repository.
 
 - Formula:
 
@@ -33,12 +35,12 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
-<table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
+<table style="table-layout: fixed; width: 1576px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 310px">
-  <col style="width: 212px">
-  <col style="width: 100px">
+  <col style="width: 200px">
+  <col style="width: 200px">
+  <col style="width: 170px">
   </colgroup>
   <thead>
     <tr>
@@ -52,7 +54,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>predict</td>
       <td>Input</td>
-      <td>The input x in the formula. </td>
+      <td>The input x in the formula.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
     </tr>
@@ -71,27 +73,34 @@ English | [简体中文](./README.md)
       <td>ND</td>
     </tr>
     <tr>
-      <td>reduction</td>
-      <td>Input</td>
-      <td>The input reduction in the formula, specifying the computation mode of the loss function. It supports 0 ('none') | 1 ('mean') | 2 ('sum'). 'none' indicates that no reduction is applied, 'mean' indicates that the sum of the output is divided by the number of elements in self, and 'sum' indicates that the output is summed.</td>
-      <td>INT64</td>
-      <td>ND</td>
-    </tr>
-     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>The output MselossBackward in the formula.</td>
+      <td>The output MselossBackward in the formula, whose shape is the broadcast result of the shapes of predict, label and dout.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
+    </tr>
+    <tr>
+      <td>reduction</td>
+      <td>Optional attribute</td>
+      <td>The reduction in the formula, which specifies the computation mode of the loss function: 'none' indicates that no reduction is applied, 'mean' indicates that the sum of the output will be divided by the number of elements in x, and 'sum' indicates that the output will be summed. The default value is 'mean'.</td>
+      <td>STRING</td>
+      <td>-</td>
     </tr>
   </tbody></table>
 
 ## Constraints
 
-None
+- The data types of the inputs predict, label and dout must be the same as that of the output y.
+- The shapes of the inputs predict, label and dout must satisfy the broadcast relationship, and the shape of the output y is the broadcast result of the three.
+- The attribute reduction only supports 'none', 'mean' and 'sum'; passing any other value causes an operator execution error.
+- Empty tensor: in GE graph mode, when any input contains a zero-length dimension (empty tensor), the operator reports an error and rejects execution at the tiling stage; in particular, when reduction is 'mean', the input predict cannot be an empty tensor. This behavior differs from the semantics of the [aclnnMseLossBackward](../mse_loss_grad_v2/docs/aclnnMseLossBackward_en.md) interface, in which the output is an empty tensor when any input is an empty tensor.
+- When invoked through the aclnnMseLossBackward interface: the data format of the inputs and the output supports ND, and non-contiguous tensors are supported; the behavior is undefined when out is a stride-0 view (an aliased view in which multiple logical elements share the same storage).
+- Dynamic shape/dynamic rank: this operator supports dynamic-shape and dynamic-rank compilation. In dynamic-shape scenarios, an unknown dimension in a shape is represented by -1; in dynamic-rank scenarios, an unknown rank is represented by -2. After the shape and rank are specified, the above data-type consistency and broadcast constraints must be satisfied.
+- Inputs that violate the above constraints are rejected at the graph compilation or tiling stage; the current version does not define an operator-specific error code, and the reported error is a generic error code.
 
 ## Invocation Description
 
-| Invocation method | Invocation sample | Description |
+| Invocation method | Sample code | Description |
 | --- | --- | --- |
-| aclnn invocation | [test_aclnn_mse_loss_grad](./examples/test_aclnn_mse_loss_backward.cpp) | Calls the mse_loss_grad operator through the [aclnnMseLossGrad](../mse_loss_grad_v2/docs/aclnnMseLossBackward_en.md) API. |
+| aclnn API | [test_aclnn_mse_loss_backward](./examples/test_aclnn_mse_loss_backward.cpp) | Invokes the mse_loss_grad operator through the [aclnnMseLossBackward](../mse_loss_grad_v2/docs/aclnnMseLossBackward_en.md) API, which is provided by [mse_loss_grad_v2](../mse_loss_grad_v2/README.md). |
+| GE graph mode | - | Invokes the mse_loss_grad operator by constructing a graph through the [operator IR](./op_graph/mse_loss_grad_proto.h) (REG_OP(MseLossGrad)). |
