@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "runtime/infer_datatype_context.h"
+#include "quant_matmul_activation_quant_host_utils.h"
 
 using Ops::NN::FormatString;
 
@@ -42,7 +43,6 @@ constexpr uint32_t SCALE_ALG_INDEX = 7;
 constexpr int64_t MX_GROUP_SIZE = 4295032864;
 
 constexpr int64_t ALIGN_NUM = 2;
-constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t SWIGLU_N_ALIGN = 64;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
@@ -242,6 +242,17 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     int64_t K_x2 = trans_x2 ? shape_x2->GetDim(dim_b - 1) : shape_x2->GetDim(dim_b - 2);
     int64_t N = trans_x2 ? shape_x2->GetDim(dim_b - 2) : shape_x2->GetDim(dim_b - 1);
 
+    // Unknown dimensions remain valid; concrete matrix dimensions must be positive.
+    if ((M != UNKNOWN_DIM && M <= 0) || (N != UNKNOWN_DIM && N <= 0) || (K != UNKNOWN_DIM && K <= 0) ||
+        (K_x2 != UNKNOWN_DIM && K_x2 <= 0)) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            opName, "M, N, x1 K, x2 K",
+            FormatString("%lld, %lld, %lld, %lld", static_cast<long long>(M), static_cast<long long>(N),
+                         static_cast<long long>(K), static_cast<long long>(K_x2))
+                .c_str(),
+            "known M, N and K dimensions must be positive");
+        return ge::GRAPH_FAILED;
+    }
     if (K != UNKNOWN_DIM && K_x2 != UNKNOWN_DIM && K != K_x2) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             opName, "x1 K, x2 K",
@@ -269,6 +280,15 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         int64_t x2Idx = static_cast<int64_t>(i) - static_cast<int64_t>(batchDimNum - x2BatchCount);
         int64_t dim_a_val = (x1Idx >= 0) ? shape_x1->GetDim(static_cast<size_t>(x1Idx)) : 1;
         int64_t dim_b_val = (x2Idx >= 0) ? shape_x2->GetDim(static_cast<size_t>(x2Idx)) : 1;
+
+        if ((dim_a_val != UNKNOWN_DIM && dim_a_val <= 0) || (dim_b_val != UNKNOWN_DIM && dim_b_val <= 0)) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                opName, "x1/x2 batch dim",
+                FormatString("%lld, %lld", static_cast<long long>(dim_a_val), static_cast<long long>(dim_b_val))
+                    .c_str(),
+                "known batch dimensions must be positive");
+            return ge::GRAPH_FAILED;
+        }
 
         if (dim_a_val != UNKNOWN_DIM && dim_b_val != UNKNOWN_DIM && dim_a_val != dim_b_val && dim_a_val != 1 &&
             dim_b_val != 1) {
@@ -324,8 +344,8 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
 
     int64_t scale_n = UNKNOWN_DIM;
     if (outputN != UNKNOWN_DIM && outputN != UNKNOWN_DIM_NUM) {
-        constexpr int64_t SCALE_STORAGE_GROUP = MX_BLOCK_SIZE * ALIGN_NUM;
-        scale_n = outputN / SCALE_STORAGE_GROUP + (outputN % SCALE_STORAGE_GROUP != 0);
+        constexpr auto scaleStorageGroup = QuantMatmulActivationQuantTilingConstant::MX_SCALE_STORAGE_GROUP;
+        scale_n = outputN / scaleStorageGroup + (outputN % scaleStorageGroup != 0);
     }
 
     size_t y_scale_dim = num_dim + 1;

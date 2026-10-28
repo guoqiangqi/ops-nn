@@ -39,10 +39,10 @@
     <summary><strong>QuantMatmul MX量化模式</strong></summary>
 
       $$
-      matmulOut[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
+      matmulOut[m,n] = \sum_{j=0}^{kLoops-1} x1Scale[m,j]\,x2Scale[j,n]\!\sum_{k=j\cdot gsK}^{\min((j+1)\cdot gsK,K)-1} x1[m,k]x2[k,n]+bias[n]
       $$
 
-      其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。仅MX量化模式下包含bias。
+      其中，gsM、gsN、gsK分别为groupSizeM、groupSizeN、groupSizeK，当前取值为[1,1,32]；kLoops=ceil(K/gsK)。公式省略batch下标，x1、x2表示按转置状态解释后的矩阵，每32个K轴元素对应一个scale，相邻两个scale合并存储在末维2中。矩阵乘及bias相加得到FP32结果；bias未传入时取0，三维bias按对应batch取值。
 
     </details>
 
@@ -53,7 +53,7 @@
       - GELU（tanh，高性能近似）：
 
         $$
-        activationOut=GELU(matmulOut)=matmulOut × Φ(matmulOut)=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
+        activationOut=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
         $$
 
       - GELU（erf）：
@@ -78,81 +78,76 @@
 
     <summary><strong>动态量化计算公式</strong></summary>
 
-      - 场景1，当scaleAlg为0时：
-        - 将输入activationOut在尾轴上按$k=32$个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\},\space k = 32$
+      所有激活结果均先按就近取偶数（RNE）舍入为BF16，再沿尾轴按32个元素分组；最后一组不足32个元素时补0参与计算。对一组$V_i$，令$a=\max_i|V_i|$。下列公式用于$a>0$且有限的情况，零值和特殊值处理见本节末尾。
+
+      $$
+      V_i=\operatorname{BF16}_{RNE}(activationOut_i),\qquad
+      p=\lfloor\log_2 a\rfloor
+      $$
+
+      - 场景1，当`scaleAlg=0`时，使用OCP共享指数算法：
 
         $$
-        shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
-        mxscale = 2^{shared\_exp}\\
-        P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space k\\
+        shared\_exp=\max(-127,p-emax),\qquad mxscale=2^{shared\_exp}
         $$
 
-        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`yOut`，mxscale按尾轴上的分组组成输出`yScaleOut`。
+        emax为目标数据类型最大有限值的无偏指数：
 
-        - emax: 对应数据类型的最大正则数的指数位。
+        | DataType | emax |
+        | :---: | :---: |
+        | FLOAT4_E2M1 | 2 |
+        | FLOAT8_E4M3FN | 8 |
+        | FLOAT8_E5M2 | 15 |
 
-            |   DataType    | emax |
-            | :-----------: | :--: |
-            |  FLOAT4_E2M1  |  2   |
-            | FLOAT8_E4M3FN |  8   |
-            |  FLOAT8_E5M2  |  15  |
-
-      - 场景2，当scaleAlg为1时，只涉及FP8类型：
-        - 将输入activationOut在尾轴上按$k = 32$个数分块，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
-        - 找到该块中数值的最大绝对值:
+      - 场景2，当`scaleAlg=1`时，仅支持FP8，使用BLAS缩放算法：
+        - 以目标类型最大有限值$F_{max}$计算块缩放因子。FLOAT8_E4M3FN的$F_{max}=448$，FLOAT8_E5M2的$F_{max}=57344$。
 
           $$
-          Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+          S_{fp32}=\operatorname{FP32}\left(a\cdot\operatorname{FP32}(1/F_{max})\right)
           $$
 
-        - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值:
+        - 将缩放因子的指数向上取整，得到E8M0可表示的scale：
 
           $$
-          S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+          shared\_exp=\max(-127,\lceil\log_2 S_{fp32}\rceil),\qquad
+          mxscale=2^{shared\_exp}
           $$
 
-        - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
-        - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
-        - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+      - 场景3，当`scaleAlg=2`时，仅支持FLOAT4_E2M1。令$d$为`dstTypeMax`的FP32值，传入0时取$d=6$：
+        - 当$d=6$或$d=7$时（包括`dstTypeMax=0`），按严格大于阈值的条件决定指数是否加1；等于阈值时不进位：
 
           $$
-          E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+          shared\_exp=\max\left(-127,
+          \begin{cases}
+          p-1, & a>d\cdot 2^{p-2}\\
+          p-2, & a\le d\cdot 2^{p-2}
+          \end{cases}\right),\qquad mxscale=2^{shared\_exp}
           $$
 
-        - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
-        - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-        - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
+        - 当$d$为[6,12]内的其他值时，按指定的$d$计算块缩放因子，再将指数向上取整：
 
-      - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
-        - 当dstTypeMax = 0.0/6.0/7.0时：
-          - 将输入x在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
           $$
-          shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+          S_{fp32}=\operatorname{FP32}\left(a\cdot\operatorname{FP32}(1/d)\right),\qquad
+          shared\_exp=\max(-127,\lceil\log_2 S_{fp32}\rceil),\qquad
+          mxscale=2^{shared\_exp}
           $$
-          $$
-          P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
-          $$
-          - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`yOut`，mxscale按对应的axis维度上的分组组成输出`yScaleOut`。
-        - 当dstTypeMax != 0.0/6.0/7.0时：
-          - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
-          - 找到该块中数值的最大绝对值:
-          $$
-          Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
-          $$
-          - 将FP32映射到目标数据类型可表示的范围内，其中当dst_max_value=0时，$Amax(DType)$是目标精度能表示的最大值；当dst_max_value!=0时，$Amax(DType)$是dst_max_value传入值。
-          $$
-          S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
-          $$
-          - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$。
-          - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
-          - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
-            $$
-            E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
-            $$
-          - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
-          - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-          - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-          - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`yOut`，mxscale按对应的axis维度上的分组组成输出`yScaleOut`。
+
+      上述场景均使用同组的mxscale量化各元素。FP8在FP32中归一化；FP4在归一化后还需按RNE舍入为BF16，再按`roundMode`转换：
+
+      $$
+      U_i=\begin{cases}
+      \operatorname{FP32}(V_i/mxscale), & \text{FP8}\\
+      \operatorname{BF16}_{RNE}(V_i/mxscale), & \text{FP4}
+      \end{cases},\qquad
+      P_i=\operatorname{Cast}_{D,\,\mathrm{roundMode}}(U_i)
+      $$
+
+      $D$为输出数据类型。$P_i$按原位置写入`yOut`；第j组的mxscale写入`yScaleOut[...,m,j//2,j%2]`，无需调用者再做交织处理。
+
+      - scale使用E8M0编码，有限值$2^e$的字节编码为$e+127$；编码0表示$2^{-127}$，不是数值0。
+      - 全零组的量化结果为0，scale写入编码0；为凑齐scale末维2而补出的槽位也写入编码0。
+      - $S_{fp32}=0$时，共享指数取-127。OCP及场景3中$d\in\{6,7\}$的路径在scale编码为0时，将该组量化结果置0。
+      - 含NaN或Inf的组，scale写入编码255（NaN）。
 
     </details>
 
@@ -197,6 +192,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
 - **参数说明**
 
+  所有Tensor的数据均位于Device侧。
+
   <table style="table-layout: fixed; width: 1554px"><colgroup>
   <col style="width: 248px">
   <col style="width: 121px">
@@ -226,11 +223,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>
           <ul>
             <li>不支持空Tensor。</li>
-            <li>支持最后两根轴转置情况下的<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
+            <li>支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>，接口会进行连续化处理。</li>
             <li>transposeX1为false情况下x1各个维度表示：（batch, m, k），batch可不存在。</li>
             <li>transposeX1为true情况下x1各个维度表示：（batch, k, m），batch可不存在。</li>
             <li>当x1、x2、y的数据类型均为FLOAT4_E2M1时（MXFP4场景），x1不支持转置，即transposeX1不能为true。</li>
-            <li>activationType为"swiglu"或"silu"时，x1不支持转置，即transposeX1必须为false。</li>
+            <li>activationType为"swiglu"或"silu"时，x1不支持转置；FP8的"gelu_tanh"和"gelu_erf"支持x1转置。限制按转置视图处理后的状态判断。</li>
           </ul>
         </td>
         <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
@@ -245,26 +242,25 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>
           <ul>
             <li>不支持空Tensor。</li>
-            <li>NZ格式下，shape支持4-8维。</li>
-            <li>transposeX2为true时x2各个维度表示：（batch, k1, n1, n0, k0），batch可不存在，k0 = 32，n0 = 16。</li>
-            <li>transposeX2为false时x2各个维度表示：（batch, n1, k1, k0, n0），batch可不存在，k0 = 16，n0 = 32。</li>
-            <li>x1 shape中的k和x2 shape中的k1需要满足ceil(k / k0) = k1，x2 shape中的n1与y的n需要满足ceil(n / n0) = n1。</li>
+            <li>逻辑shape为2-6维，NZ存储shape为4-8维，两者须分别设置。</li>
+            <li>transposeX2为false时逻辑shape为(batch, k, n)，为true时为(batch, n, k)，batch可不存在。</li>
+            <li>NZ存储shape、数据补齐及stride要求见约束说明。</li>
             <li>可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到NZ格式的转换。</li>
           </ul>
         </td>
         <td>FLOAT8_E4M3FN、FLOAT4_E2M1</td>
-        <td>NZ</td>
-        <td>4-8</td>
+        <td>FRACTAL_NZ</td>
+        <td>逻辑2-6；存储4-8</td>
         <td>✓</td>
       </tr>
       <tr>
         <td>x1ScaleOptional</td>
-        <td>可选输入</td>
+        <td>输入</td>
         <td>公式中的输入x1Scale。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。</li>
-            <li>当x1Scale为FLOAT8_E8M0时，x1Scale为3维，各个维度表示：transposeX1为false时为(m, ceil(k / 64), 2)，transposeX1为true时为(ceil(k / 64), m, 2)。</li>
+            <li>当前MX模式必须传入，不支持nullptr或空Tensor。</li>
+            <li>shape为(batch_x1, m, ceil(k / 64), 2)；transposeX1为true时为(batch_x1, ceil(k / 64), m, 2)。batch_x1须与x1的batch维逐维一致，可不存在。</li>
           </ul>
         </td>
         <td>FLOAT8_E8M0</td>
@@ -278,8 +274,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>表示量化参数，公式中的输入x2Scale。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。</li>
-            <li>当x2Scale为FLOAT8_E8M0时，x2Scale为3维，各个维度表示：transposeX2为false时为(ceil(k / 64), n, 2)，transposeX2为true时为(n, ceil(k / 64), 2)。</li>
+            <li>必须传入，不支持nullptr或空Tensor。</li>
+            <li>shape为(batch_x2, ceil(k / 64), n, 2)；transposeX2为true时为(batch_x2, n, ceil(k / 64), 2)。batch_x2须与x2的batch维逐维一致，可不存在。</li>
           </ul>
         </td>
         <td>FLOAT8_E8M0</td>
@@ -326,9 +322,9 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       </tr>
       <tr>
         <td>groupSize</td>
-        <td>可选输入</td>
+        <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
-        <td>由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效），计算公式见表格下方公式一。不支持groupSize的场景，传入0。</td>
+        <td>仅支持0或4295032864，均表示[groupSizeM, groupSizeN, groupSizeK]=[1,1,32]。非零值的编码见公式一，高16位必须为0。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -338,7 +334,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>activationType</td>
         <td>输入</td>
         <td>激活的类型。</td>
-        <td>支持{"gelu_tanh", "gelu_erf", "swiglu", "silu"}。</td>
+        <td>非空字符串，支持{"gelu_tanh", "gelu_erf", "swiglu", "silu"}。</td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>
@@ -348,7 +344,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>quantMode</td>
         <td>输入</td>
         <td>量化的模式。</td>
-        <td>支持{"mx"}。</td>
+        <td>非空字符串，支持{"mx"}。</td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>
@@ -357,11 +353,12 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       <tr>
         <td>roundMode</td>
         <td>输入</td>
-        <td>表示数据转换的模式，对应公式中的round_mode。</td>
+        <td>表示数据转换的舍入模式，对应公式中的roundMode。</td>
         <td>
           <ul>
-            <li>当yDtype为FLOAT4_E2M1时，支持{"rint", "floor", "round"}。</li>
-            <li>当yDtype为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li>
+            <li>必须为非空字符串。</li>
+            <li>当yOut的数据类型为FLOAT4_E2M1时，支持{"rint", "floor", "round"}。</li>
+            <li>当yOut的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li>
           </ul>
         </td>
         <td>STRING</td>
@@ -376,8 +373,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>
           <ul>
             <li>支持取值0、1、2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li>
-            <li>当yDtype为FLOAT4_E2M1时仅支持取值为0和2。</li>
-            <li>当yDtype为FLOAT8_E4M3FN/FLOAT8_E5M2时支持取值为0和1。</li>
+            <li>当yOut的数据类型为FLOAT4_E2M1时仅支持取值为0和2。</li>
+            <li>当yOut的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2时支持取值为0和1。</li>
           </ul>
         </td>
         <td>INT64</td>
@@ -388,11 +385,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       <tr>
         <td>dstTypeMax</td>
         <td>输入</td>
-        <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
+        <td>场景3中用于计算scale的目标范围上限，对应公式中的d。</td>
         <td>
           <ul>
-            <li>当scaleAlg为0或1时，dstTypeMax不生效，不作拦截，建议传入0.0。</li>
-            <li>当scaleAlg为2时，dstTypeMax支持取值0.0和6.0-12.0。取值为0.0表示使用目标类型的默认最大值，取值为6.0-12.0时使用指定值。</li>
+            <li>当scaleAlg为0或1时，dstTypeMax必须为0.0。</li>
+            <li>当scaleAlg为2时，dstTypeMax支持取值0.0和6.0-12.0。取值为0.0等价于6.0；取值为[6.0,12.0]内的有限值时使用指定值。</li>
           </ul>
         </td>
         <td>DOUBLE</td>
@@ -413,7 +410,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>-</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>yScaleOut</td>
@@ -422,21 +419,21 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>
           <ul>
             <li>不支持空Tensor。</li>
-            <li>shape在尾轴轴上为y对应轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。</li>
-            <li>yScale输出需要对每两行数据进行交织处理。</li>
+            <li>每32个输出元素对应一个scale；scale个数补齐为偶数，补出的槽位写入E8M0编码0（表示2的-127次幂）。</li>
+            <li>第j个scale存储于yScaleOut[..., m, j/2, j%2]，其中j/2为整数除法，无需调用者再做交织处理。</li>
             <li>GELU和SiLU场景shape为(batch, m, ceil(n/64), 2)；SwiGLU场景shape为(batch, m, ceil((n/2)/64), 2)。batch可不存在。</li>
           </ul>
         </td>
         <td>FLOAT8_E8M0</td>
         <td>ND</td>
         <td>3-7</td>
-        <td>-</td>
+        <td>✓</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
-        <td>-</td>
+        <td>不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -446,7 +443,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td style="white-space: nowrap">executor</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
-        <td>-</td>
+        <td>不可为nullptr。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -454,16 +451,16 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       </tr>
   </tbody></table>
 
-  - 注：可选输入是指可选的量化参数，支持传入空指针。
+  - 注：当前MX模式的x1ScaleOptional和x2Scale必须提供；仅biasOptional允许为空指针。
 
   - 公式一：<a name='f1'></a>
 
     $$
-    groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
+    groupSize = groupSizeK\;|\;(groupSizeN\ll16)\;|\;(groupSizeM\ll32)
     $$
 
     - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
-    - 支持groupSize传非0。
+    - groupSize仅支持0或4295032864。
 
 - **返回值：**
 
@@ -486,7 +483,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       <tr>
         <td>ACLNN_ERR_PARAM_NULLPTR</td>
         <td>161001</td>
-        <td>传入的x1、x2、x1Scale、x2Scale、yOut或yScaleOut是空指针。</td>
+        <td>传入的x1、x2、x1ScaleOptional、x2Scale、yOut、yScaleOut、workspaceSize或executor是空指针。</td>
       </tr>
       <tr>
         <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
@@ -500,7 +497,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
         <td>x1、x2、biasOptional、x1ScaleOptional、x2Scale、yOut或yScaleOut是空tensor。</td>
       </tr>
       <tr>
-        <td>activationType、quantMode、roundMode、scaleAlg、dstTypeMax、groupSize、transposeX1的值不在支持范围之内。</td>
+        <td>activationType、quantMode、roundMode为空，或属性取值及组合不满足约束。</td>
       </tr>
     </tbody></table>
 
@@ -553,30 +550,33 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
 - **公共约束：**
   <a id="公共约束"></a>
+
+  - 不支持空Tensor。所有维度必须为已知正整数；x1、x2的每个逻辑维度及广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
+  - x1、x2的batch维右对齐广播；输入scale的batch维必须与对应矩阵逐维一致，不能单独广播。下文batch_max表示广播后的batch维。
   - x1仅支持ND格式，x2仅支持NZ格式。
   - 当k或n为1时，无法使用weightNz特性，本接口不支持此种场景。
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)对format为ND的x2处理得到NZ格式，在使用时必须使用0来填充以防引入脏数据。
   - transposeX1为false时x1的shape：(batch, m, k)。transposeX1为true时x1的shape：(batch, k, m)。其中batch代表前0~4维，0维表示batch不存在。
-  - transposeX2为false时x2的shape：(batch, n1, k1, k0, n0)。transposeX2为true时x2的shape：(batch, k1, n1, n0, k0)。其中batch代表前0~4维，0维表示batch不存在。k与x1的shape中的k一致。
-  - x1、x2的转置状态由转置标记和stride共同决定，任改一处即可（两种方式等价，注意不要同时使用）：
-    - 方式一：将对应标记transposeX1/transposeX2置为true，shape按转置后传入（见上方true时shape的说明）。
-    - 方式二：标记保持为false，将Tensor以转置视图传入（shape仍为false时的形状，如x2为(batch, k, n)，stride倒数第二维为1），接口会自动按转置处理。
-  - x1Scale、x2Scale不携带转置标记，其shape需与x1、x2的转置方向保持一致（转置时x2Scale为(batch, n, ceil(k/64), 2)，非转置时为(batch, ceil(k/64), n, 2)）。
-  - 当x1最后两维相等（m = k）或x2最后两维相等（k = n）时，转置以transposeX1/transposeX2标记为准进行判断，不按stride进行转置判断。
-  - x1支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
+  - transposeX2为false时x2的逻辑shape为(batch, k, n)，NZ存储shape为(batch, ceil(n/C0), ceil(k/16), 16, C0)；为true时逻辑shape为(batch, n, k)，存储shape为(batch, ceil(k/C0), ceil(n/16), 16, C0)。FLOAT8_E4M3FN的C0=32，FLOAT4_E2M1的C0=64，均以逻辑元素计数。batch表示前0~4维，须与存储shape的batch维逐维一致。
+  - NZ存储shape须逐维匹配上述布局，补齐区域填0。FP8的存储字节数为存储shape各维乘积；FP4为该乘积除以2。
+  - 对逻辑尾轴[R,C]，x2的矩阵stride仅支持[C,1]或转置视图的[1,R]；batch stride须与NZ存储布局一致。
+  - FP8 GELU支持x1转置；FP4 GELU、SwiGLU和SiLU不支持x1转置。
+  - 上述shape按连续布局描述。x1、x2也支持最后两轴的转置视图：接口根据shape和stride恢复连续视图，并翻转对应的transposeX1/transposeX2；转置限制按处理后的状态判断。仅当最后两维均为1时，不根据stride翻转标记。
+  - x1ScaleOptional、x2Scale的布局必须分别与x1、x2一致；scale转置视图交换倒数第3、倒数第2轴，末维2保持不变。
+  - x1支持[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，接口会进行连续化处理。
   - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
   - 当x1数据类型为FLOAT8_E5M2时，x2数据类型必须为FLOAT8_E4M3FN。
   - bias相关约束：
-    - 可选参数，支持传入空指针, 不支持空tensor。
+    - 可选参数，支持传入nullptr；传入时不支持空Tensor。
     - 数据类型必须为FLOAT32。
-    - shape支持1维(n,)或3维(batch, 1, n)，n与x2的n一致。
+    - shape支持1维(n,)；仅在输出为三维时支持(batch, 1, n)，batch必须等于广播后的batch大小，n与x2的n一致。
     - 当y的shape为2、4、5、6维时，bias的shape只支持1维(n,)。
   - groupSize相关约束：
     - 仅在MX[量化模式](../../../docs/zh/context/quant_mode_introduction.md)中生效。
-    - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK, 当前支持[0, 0, 0]或[1, 1, 32]的组合, [0, 0, 0]会自动推导为[1, 1, 32]。
+    - groupSize为0或4295032864时，均使用[1,1,32]分组。非零值按下式编码，高16位必须为0，各分组值以int64_t参与移位。
 
     $$
-    groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
+    groupSize = groupSizeK\;|\;(groupSizeN\ll16)\;|\;(groupSizeM\ll32)
     $$
 
   - y的shape支持2~6维。GELU和SiLU场景为(batch, m, n)，SwiGLU场景为(batch, m, n/2)；batch可不存在，m与x1的m一致，原始n与x2的n一致。
@@ -600,11 +600,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
         |量化类型|x1数据类型|x2数据类型|x1 shape|x2 shape|x1Scale shape|x2Scale shape|bias shape|yScale shape|[gsM, gsN, gsK]|groupSize|
         |-------|--------|--------|--------|--------|-------------|-------------|------------|---------------------------------------|--|--|
-        |MX全量化|FLOAT8_E4M3FN|FLOAT8_E4M3FN|<li>非转置：(batch_x1, m, k)</li>|<li>非转置：(batch_x2, k, n)</li><li>转置：(batch_x2, n, k)</li>|<li>非转置：(batch_x1, m, ceil(k / 64), 2)</li>|<li>非转置：(batch_x2, ceil(k / 64), n, 2)</li><li>转置：(batch_x2, n, ceil(k / 64), 2)</li>|(n,)或(batch_max, 1, n)|(batch_max, m, ceil(h / 64), 2)|[1, 1, 32]|4295032864|
-        |MX全量化|FLOAT8_E5M2|FLOAT8_E4M3FN|<li>非转置：(batch_x1, m, k)</li>|<li>非转置：(batch_x2, k, n)</li><li>转置：(batch_x2, n, k)</li>|<li>非转置：(batch_x1, m, ceil(k / 64), 2)</li>|<li>非转置：(batch_x2, ceil(k / 64), n, 2)</li><li>转置：(batch_x2, n, ceil(k / 64), 2)</li>|(n,)或(batch_max, 1, n)|(batch_max, m, ceil(h / 64), 2)|[1, 1, 32]|4295032864|
-        |MX全量化|FLOAT4_E2M1|FLOAT4_E2M1|<li>非转置：(batch_x1, m, k)</li>|<li>非转置：(batch_x2, k, n)</li><li>转置：(batch_x2, n, k)</li>|<li>非转置：(batch_x1, m, ceil(k / 64), 2)</li>|<li>非转置：(batch_x2, ceil(k / 64), n, 2)</li><li>转置：(batch_x2, n, ceil(k / 64), 2)</li>|(n,)或(batch_max, 1, n)|(batch_max, m, ceil(h / 64), 2)|[1, 1, 32]|4295032864|
+        |MX全量化|FLOAT8_E4M3FN|FLOAT8_E4M3FN|<li>非转置：(batch_x1, m, k)</li><li>转置：(batch_x1, k, m)</li>|<li>非转置：(batch_x2, k, n)</li><li>转置：(batch_x2, n, k)</li>|<li>非转置：(batch_x1, m, ceil(k / 64), 2)</li><li>转置：(batch_x1, ceil(k / 64), m, 2)</li>|<li>非转置：(batch_x2, ceil(k / 64), n, 2)</li><li>转置：(batch_x2, n, ceil(k / 64), 2)</li>|(n,)或(batch_max, 1, n)|(batch_max, m, ceil(h / 64), 2)|[1, 1, 32]|0或4295032864|
+        |MX全量化|FLOAT8_E5M2|FLOAT8_E4M3FN|<li>非转置：(batch_x1, m, k)</li><li>转置：(batch_x1, k, m)</li>|<li>非转置：(batch_x2, k, n)</li><li>转置：(batch_x2, n, k)</li>|<li>非转置：(batch_x1, m, ceil(k / 64), 2)</li><li>转置：(batch_x1, ceil(k / 64), m, 2)</li>|<li>非转置：(batch_x2, ceil(k / 64), n, 2)</li><li>转置：(batch_x2, n, ceil(k / 64), 2)</li>|(n,)或(batch_max, 1, n)|(batch_max, m, ceil(h / 64), 2)|[1, 1, 32]|0或4295032864|
+        |MX全量化|FLOAT4_E2M1|FLOAT4_E2M1|<li>非转置：(batch_x1, m, k)</li>|<li>非转置：(batch_x2, k, n)</li><li>转置：(batch_x2, n, k)</li>|<li>非转置：(batch_x1, m, ceil(k / 64), 2)</li>|<li>非转置：(batch_x2, ceil(k / 64), n, 2)</li><li>转置：(batch_x2, n, ceil(k / 64), 2)</li>|(n,)或(batch_max, 1, n)|(batch_max, m, ceil(h / 64), 2)|[1, 1, 32]|0或4295032864|
 
-    - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。
+    - 注：上表使用逻辑shape，gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。三维bias仅在输出为三维时支持。FP8的x1转置仅适用于GELU，SwiGLU和SiLU不支持。
     - MX量化场景下，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
     - SwiGLU和SiLU场景约束：
       - 仅支持MXFP8，x1和y支持FLOAT8_E4M3FN/FLOAT8_E5M2，WeightNZ x2仅支持FLOAT8_E4M3FN。
@@ -613,7 +613,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
       - SiLU的原始N须大于1，无额外对齐要求；bias按原始N传入，y保留完整N列，不做N/2 split。
       - scaleAlg仅支持取值0和1，roundMode仅支持{"rint"}。
     - MXFP4场景约束（x1、x2、y数据类型均为FLOAT4_E2M1）：
-      - x1不支持转置，即transposeX1不能为true。
+      - 仅支持GELU，x1不支持转置；K、N均须为偶数。
       - scaleAlg仅支持取值0和2。
       - 当scaleAlg为2时，dstTypeMax支持取值0.0和6.0-12.0。
       - roundMode支持{"rint", "floor", "round"}。
@@ -628,12 +628,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，x2Scale为FLOAT8_E8M0，激活为GELU（tanh），scaleAlg为0（场景1）。
 
   ```cpp
+  #include <cstdint>
+  #include <cstdio>
   #include <iostream>
   #include <memory>
   #include <cmath>
   #include <vector>
   #include "acl/acl.h"
-  #include "aclnnop/aclnn_cast.h"
   #include "aclnnop/aclnn_quant_matmul_activation_quant_weight_nz.h"
   #include "aclnnop/aclnn_trans_matmul_weight.h"
   #define CHECK_RET(cond, return_expr) \
@@ -691,6 +692,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return -1);
       return 0;
   }
   void Finalize(int32_t deviceId, aclrtStream stream)
@@ -737,6 +739,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 storageShape.data(), storageShape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return -1);
       return 0;
   }
 
@@ -772,10 +775,10 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（NZ格式），x1Scale为FLOAT8_E8M0，
       aclTensor* outScale = nullptr;
       std::vector<uint8_t> x1HostData(m * k, 0b00111000);                  // float8_e4m3的1.0
       std::vector<uint8_t> x2HostData(n * k, 0b00111000);                  // float8_e4m3的1.0
-      std::vector<uint8_t> x1ScaleHostData(m * (k + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE * 2, 0b01111111); // float8_e8m0的1.0
-      std::vector<uint8_t> x2ScaleHostData(n * (k + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE * 2, 0b01111111); // float8_e8m0的1.0
+      std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 0b01111111); // float8_e8m0的1.0
+      std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape), 0b01111111); // float8_e8m0的1.0
       std::vector<uint8_t> outHostData(m * n, 0);
-      std::vector<uint8_t> outScaleHostData(m * (n + MX_SCALE_BLOCK_SIZE - 1) / MX_SCALE_BLOCK_SIZE * 2, 0);
+      std::vector<uint8_t> outScaleHostData(GetShapeSize(outScaleShape), 0);
       // 创建x1 aclTensor
       ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &x1);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);

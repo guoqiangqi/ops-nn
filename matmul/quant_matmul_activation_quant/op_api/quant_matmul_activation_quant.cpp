@@ -26,13 +26,17 @@ using namespace QBMMActivationQuant;
 namespace l0op {
 
 OP_TYPE_REGISTER(QuantMatmulActivationQuant);
-constexpr int64_t BLOCKSIZE = 32L;
 
 const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulActivationQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
     bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType, int64_t y_dtype,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, aclOpExecutor* executor)
 {
+    if (x1 == nullptr || x2 == nullptr || x1Scale == nullptr || x2Scale == nullptr || executor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Required inputs and executor must not be null.");
+        return {nullptr, nullptr};
+    }
+
     L0_DFX(QuantMatmulActivationQuant, x1, x2, bias, x1Scale, x2Scale, transposeX1, transposeX2, groupSize,
            activationType, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax);
 
@@ -71,7 +75,7 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
     yOutShape.SetDim(outDimNum - LAST_FIRST_DIM_INDEX, yOutDim1);
 
     op::Shape yScaleOutShape = yOutShape;
-    auto yScaleOutDim1 = (Ops::Base::CeilDiv(yOutDim1, BLOCKSIZE) + MXFP_MULTI_BASE_SIZE - 1) / MXFP_MULTI_BASE_SIZE;
+    auto yScaleOutDim1 = Ops::Base::CeilDiv(yOutDim1, MX_SCALE_STORAGE_GROUP);
     yScaleOutShape.SetDim(outDimNum - LAST_FIRST_DIM_INDEX, yScaleOutDim1);
     yScaleOutShape.AppendDim(MXFP_MULTI_BASE_SIZE);
 

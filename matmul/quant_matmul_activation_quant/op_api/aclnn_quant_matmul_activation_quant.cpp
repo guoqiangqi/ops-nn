@@ -10,14 +10,10 @@
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/transdata.h"
-#include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/contiguous.h"
-#include "aclnn_kernels/reshape.h"
 #include "aclnn_quant_matmul_activation_quant.h"
 #include "quant_matmul_activation_quant_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
-#include <dlfcn.h>
-#include "securec.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -32,7 +28,6 @@
 using namespace op;
 using namespace QBMMActivationQuant;
 using Ops::NN::FormatString;
-using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
 
@@ -143,54 +138,7 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
     }
     CHECK_RET(CheckMxScaleLastDim(params, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
-    if (params.bias != nullptr) {
-        auto biasDimNum = params.bias->GetViewShape().GetDimNum();
-        auto outDimNum = params.y->GetViewShape().GetDimNum();
-        auto nDim = shapeInfo.nDim;
-        if (biasDimNum != 1 && biasDimNum != 3) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(API_NAME, "bias", FormatString("%zuD", biasDimNum).c_str(),
-                                                     "the rank of bias must be 1 or 3");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (biasDimNum == 1) {
-            if (params.bias->GetViewShape().GetDim(0) != nDim) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    API_NAME, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
-                    FormatString("the shape of bias must be [%lld]", static_cast<long long>(nDim)).c_str());
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-        } else {
-            if (outDimNum == 2 || outDimNum == 4 || outDimNum == 5 || outDimNum == 6) {
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    API_NAME, "bias", FormatString("%zuD", biasDimNum).c_str(),
-                    FormatString("when output rank is %zu, only 1D bias is supported, but got 3D", outDimNum).c_str());
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            if (params.bias->GetViewShape().GetDim(1) != 1) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(API_NAME, "bias",
-                                                      op::ToString(params.bias->GetViewShape()).GetString(),
-                                                      "the 2nd dimension of bias must be 1");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            if (params.bias->GetViewShape().GetDim(2) != nDim) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    API_NAME, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
-                    FormatString("the 3rd dimension of bias must be %lld", static_cast<long long>(nDim)).c_str());
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            int64_t inferedOutbatchValue = InferOutputShape(params, API_NAME);
-            if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            if (params.bias->GetViewShape().GetDim(0) != inferedOutbatchValue) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    API_NAME, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
-                    FormatString("the 1st dimension of bias must be %lld", static_cast<long long>(inferedOutbatchValue))
-                        .c_str());
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-        }
-    }
+    CHECK_RET(CheckBiasShape(params, shapeInfo.nDim, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckExpectedShapes(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckOutputShape(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -206,32 +154,6 @@ static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQ
     CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckOptionalAlg(params, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Parameter validation succeeded.");
-
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus PreProcessOriginalShape(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
-                                           const aclTensor* x2Scale)
-{
-    if (x1 != nullptr) {
-        x1->SetOriginalShape(x1->GetViewShape());
-        OP_LOGD("Set x1 original shape to its view shape.");
-    }
-
-    if (x2 != nullptr) {
-        x2->SetOriginalShape(x2->GetViewShape());
-        OP_LOGD("Set x2 original shape to its view shape.");
-    }
-
-    if (x1Scale != nullptr) {
-        x1Scale->SetOriginalShape(x1Scale->GetViewShape());
-        OP_LOGD("Set x1Scale original shape to its view shape.");
-    }
-
-    if (x2Scale != nullptr) {
-        x2Scale->SetOriginalShape(x2Scale->GetViewShape());
-        OP_LOGD("Set x2Scale original shape to its view shape.");
-    }
 
     return ACLNN_SUCCESS;
 }
@@ -270,8 +192,6 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
               ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(MxScaleContiguousProcess(params.x1Scale, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(MxScaleContiguousProcess(params.x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
-
-    GetTranspose(params, params.transposeX1, params.transposeX2);
 
     CHECK_RET(CheckGroupSize(params, API_NAME), ACLNN_ERR_PARAM_INVALID);
 
@@ -322,7 +242,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(const aclTensor* x1,
     auto ret = CheckWeightNdParamsDAV3510(x1, x2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    CHECK_RET(x1 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto y_dtype = x1->GetDataType();
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{
         x1,          x2,        x1ScaleOptional, x2Scale, biasOptional, yOut,      yScaleOut, transposeX1,
@@ -330,29 +249,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(const aclTensor* x1,
 
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
 
-    // 空tensor 处理
-    if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||
-        (params.x2Scale != nullptr && params.x2Scale->IsEmpty()) ||
-        (params.bias != nullptr && params.bias->IsEmpty()) || params.y->IsEmpty() || params.yScale->IsEmpty()) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            API_NAME, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
-            Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
-                op::ToString(x2->GetViewShape()).GetString(),
-                params.x1Scale != nullptr ? op::ToString(params.x1Scale->GetViewShape()).GetString() : "null",
-                op::ToString(x2Scale->GetViewShape()).GetString(),
-                params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null",
-                op::ToString(params.y->GetViewShape()).GetString(),
-                op::ToString(params.yScale->GetViewShape()).GetString())
-                .c_str(),
-            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, y, yScale", "empty")
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
-    // 在 Contiguous 之前保留输入的 original_shape。
-    ret = PreProcessOriginalShape(params.x1, params.x2, params.x1Scale, params.x2Scale);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(CheckNotEmpty(params, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
@@ -360,6 +257,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(const aclTensor* x1,
     auto uniqueExecutor = CREATE_EXECUTOR();
     auto executorPtr = uniqueExecutor.get();
     CHECK_RET(executorPtr != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    CHECK_RET(PrepareInputViews(params, executorPtr), ACLNN_ERR_INNER_NULLPTR);
 
     ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

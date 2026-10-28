@@ -24,17 +24,17 @@
     - QuantMatmul MX量化模式：
 
       $$
-      matmulOut[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
+      matmulOut[m,n] = \sum_{j=0}^{kLoops-1} x1Scale[m,j]\,x2Scale[j,n]\!\sum_{k=j\cdot gsK}^{\min((j+1)\cdot gsK,K)-1} x1[m,k]x2[k,n]+bias[n]
       $$
 
-      其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。
+      其中，gsM、gsN、gsK分别为groupSizeM、groupSizeN、groupSizeK，当前取值为[1,1,32]；kLoops=ceil(K/gsK)。公式省略batch下标，x1、x2表示按转置状态解释后的矩阵，每32个K轴元素对应一个scale，相邻两个scale合并存储在末维2中。矩阵乘及bias相加得到FP32结果；bias未传入时取0，三维bias按对应batch取值。
 
     - 激活计算公式：
 
       - GELU（tanh，高性能近似）：
 
         $$
-        activationOut=GELU(matmulOut)=matmulOut × Φ(matmulOut)=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
+        activationOut=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
         $$
 
       - GELU（erf）：
@@ -56,92 +56,76 @@
 
     - 动态量化计算公式：
 
-      - 场景1，当scaleAlg为0时：
-        - 将输入activationOut在尾轴上按$k = 32$个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\},\space k = 32$
+      所有激活结果均先按就近取偶数（RNE）舍入为BF16，再沿尾轴按32个元素分组；最后一组不足32个元素时补0参与计算。对一组$V_i$，令$a=\max_i|V_i|$。下列公式用于$a>0$且有限的情况，零值和特殊值处理见本节末尾。
+
+      $$
+      V_i=\operatorname{BF16}_{RNE}(activationOut_i),\qquad
+      p=\lfloor\log_2 a\rfloor
+      $$
+
+      - 场景1，当`scale_alg=0`时，使用OCP共享指数算法：
 
         $$
-        shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
-        mxscale = 2^{shared\_exp}\\
-        P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space k\\
+        shared\_exp=\max(-127,p-emax),\qquad mxscale=2^{shared\_exp}
         $$
 
-        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出`y`，mxscale按尾轴上的分组组成输出`y_scale`。
+        emax为目标数据类型最大有限值的无偏指数：
 
-        - emax: 对应数据类型的最大正则数的指数位。
+        | DataType | emax |
+        | :---: | :---: |
+        | FLOAT4_E2M1 | 2 |
+        | FLOAT8_E4M3FN | 8 |
+        | FLOAT8_E5M2 | 15 |
 
-            |   DataType    | emax |
-            | :-----------: | :--: |
-            |  FLOAT4_E2M1  |  2   |
-            |  FLOAT4_E1M2  |  0   |
-            | FLOAT8_E4M3FN |  8   |
-            |  FLOAT8_E5M2  |  15  |
-
-      - 场景2，当scaleAlg为1时，只涉及FP8类型：
-        - 将输入activationOut在尾轴上按$k = 32$个数分块，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足$k = 32$个元素，把缺失值视为0，按照完整块处理。
-        - 找到该块中数值的最大绝对值:
+      - 场景2，当`scale_alg=1`时，仅支持FP8，使用BLAS缩放算法：
+        - 以目标类型最大有限值$F_{max}$计算块缩放因子。FLOAT8_E4M3FN的$F_{max}=448$，FLOAT8_E5M2的$F_{max}=57344$。
 
           $$
-          Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+          S_{fp32}=\operatorname{FP32}\left(a\cdot\operatorname{FP32}(1/F_{max})\right)
           $$
 
-        - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值:
+        - 将缩放因子的指数向上取整，得到E8M0可表示的scale：
 
           $$
-          S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+          shared\_exp=\max(-127,\lceil\log_2 S_{fp32}\rceil),\qquad
+          mxscale=2^{shared\_exp}
           $$
 
-        - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
-        - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
-        - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+      - 场景3，当`scale_alg=2`时，仅支持FLOAT4_E2M1。令$d$为`dst_type_max`的FP32值，传入0时取$d=6$：
+        - 当$d=6$或$d=7$时（包括`dst_type_max=0`），按严格大于阈值的条件决定指数是否加1；等于阈值时不进位：
 
           $$
-          E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+          shared\_exp=\max\left(-127,
+          \begin{cases}
+          p-1, & a>d\cdot 2^{p-2}\\
+          p-2, & a\le d\cdot 2^{p-2}
+          \end{cases}\right),\qquad mxscale=2^{shared\_exp}
           $$
 
-        - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
-        - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-        - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-
-      - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
-        - 当dstTypeMax = 0.0/6.0/7.0时：
-          - 将输入activationOut在尾轴上按$k = blocksize$个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
+        - 当$d$为[6,12]内的其他值时，按指定的$d$计算块缩放因子，再将指数向上取整：
 
           $$
-          shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果尾数位的高比特前一/两位为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases}
+          S_{fp32}=\operatorname{FP32}\left(a\cdot\operatorname{FP32}(1/d)\right),\qquad
+          shared\_exp=\max(-127,\lceil\log_2 S_{fp32}\rceil),\qquad
+          mxscale=2^{shared\_exp}
           $$
 
-          $$
-          P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize
-          $$
+      上述场景均使用同组的mxscale量化各元素。FP8在FP32中归一化；FP4在归一化后还需按RNE舍入为BF16，再按`round_mode`转换：
 
-          - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按尾轴上的分组组成输出`y_scale`。
+      $$
+      U_i=\begin{cases}
+      \operatorname{FP32}(V_i/mxscale), & \text{FP8}\\
+      \operatorname{BF16}_{RNE}(V_i/mxscale), & \text{FP4}
+      \end{cases},\qquad
+      P_i=\operatorname{Cast}_{D,\,\mathrm{round\_mode}}(U_i)
+      $$
 
-        - 当dstTypeMax != 0.0/6.0/7.0时：
-          - 将输入activationOut在尾轴上按$k = blocksize$个数分块，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足$k$个元素，把缺失值视为0，按照完整块处理。
-          - 找到该块中数值的最大绝对值:
+      $D$为输出数据类型。$P_i$按原位置写入`y`；第j组的mxscale写入`y_scale[...,m,j//2,j%2]`，无需调用者再做交织处理。
 
-            $$
-            Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
-            $$
-
-          - 将FP32映射到目标数据类型可表示的范围内，其中当dstTypeMax=0时，$Amax(DType)$是目标精度能表示的最大值；当dstTypeMax!=0时，$Amax(DType)$是dstTypeMax传入值。
-
-            $$
-            S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
-            $$
-
-          - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$。
-          - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
-          - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
-
-            $$
-            E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
-            $$
-
-          - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
-          - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-          - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-          - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按尾轴上的分组组成输出`y_scale`。
+      - scale使用E8M0编码，有限值$2^e$的字节编码为$e+127$；编码0表示$2^{-127}$，不是数值0。
+      - 全零组的量化结果为0，scale写入编码0；为凑齐scale末维2而补出的槽位也写入编码0。
+      - $S_{fp32}=0$时，共享指数取-127。OCP及场景3中$d\in\{6,7\}$的路径在scale编码为0时，将该组量化结果置0。
+      - 含NaN或Inf的组，scale写入编码255（NaN）。
 
 ### FP8缩放算法选择
 
@@ -204,25 +188,25 @@ ND和WeightNZ分别通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmul
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">FRACTAL_NZ, ND</span></td>
   </tr>
   <tr>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">x1_scale_optional</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">bias</span></td>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">可选输入</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘计算时，量化参数的缩放因子，对应公式的x1Scale。</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘运算后累加的偏置，对应公式中的bias。</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT32</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND</span></td>
+  </tr>
+  <tr>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">x1_scale</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">可选输入</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘计算时，量化参数的缩放因子，当前MX模式必须提供，对应公式的x1Scale。</span></td>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT8_E8M0</span></td>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND</span></td>
   </tr>
   <tr>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">x2_scale</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">输入</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">矩阵乘计算时，量化参数的缩放因子，对应公式的x2Scale。</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">可选输入</span></td>
+    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">矩阵乘计算时，量化参数的缩放因子，当前MX模式必须提供，对应公式的x2Scale。</span></td>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">FLOAT8_E8M0</span></td>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">ND</span></td>
-  </tr>
-  <tr>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">bias_optional</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">可选输入</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">矩阵乘运算后累加的偏置，对应公式中的bias。</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">FLOAT32</span></td>
-    <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--theme-table-header-bg)">ND</span></td>
   </tr>
   <tr>
     <td class="tg-zgfj"><span style="color:var(--theme-aide-text);background-color:var(--devui-base-bg, #ffffff)">y</span></td>
@@ -246,18 +230,21 @@ ND和WeightNZ分别通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmul
 | --- | --- | --- |
 | transpose_x1 | 表示x1的输入shape是否转置。 | false |
 | transpose_x2 | 表示x2的输入shape是否转置。 | false |
-| group_size | 用于输入m、n、k方向上的量化分组大小，由groupSizeM、groupSizeN、groupSizeK三个值拼接组成。当前MX场景仅支持[1, 1, 32]。 | 0 |
+| group_size | m、n、k方向的量化分组大小。仅支持0或4295032864，均表示[1,1,32]；非零值按`(groupSizeM << 32) \| (groupSizeN << 16) \| groupSizeK`编码，高16位须为0。 | 0 |
 | activation_type | 激活函数类型，支持"gelu_tanh"、"gelu_erf"、"swiglu"和"silu"。 | "gelu_tanh" |
-| y_dtype | 输出y的数据类型。 | DT_FLOAT8_E4M3FN |
+| y_dtype | 输出y的数据类型，必须与x1一致。 | DT_FLOAT8_E4M3FN |
 | quant_mode | 量化模式，当前支持"mx"。 | "mx" |
 | round_mode | 舍入模式。当y为FLOAT4_E2M1时支持"rint"、"floor"、"round"；当y为FLOAT8时仅支持"rint"。 | "rint" |
 | scale_alg | 缩放算法。当y为FLOAT4_E2M1时支持0和2；当y为FLOAT8时支持0和1。 | 0 |
-| dst_type_max | 目标数据类型最大值，用于量化范围控制。当scale_alg为0或1时不生效；当scale_alg为2时支持取值0.0和6.0-12.0。 | 0.0 |
+| dst_type_max | 目标数据类型最大值，用于量化范围控制。当scale_alg为0或1时必须为0.0；当scale_alg为2时支持0.0或[6.0,12.0]内的有限值，0.0等价于6.0。 | 0.0 |
 
 ## 约束说明
 
 - 不支持空tensor。
-- 支持连续tensor，[非连续tensor](../../docs/zh/context/non_contiguous_tensor.md)仅支持最后两根轴转置场景。
+- x1、x2逻辑shape支持2～6维，batch维右对齐广播；输入scale为3～7维，batch维须与对应矩阵逐维一致。
+- x1_scale、x2_scale在算子注册中为可选输入，但当前MX模式必须提供。
+- ND输入支持[非连续Tensor](../../docs/zh/context/non_contiguous_tensor.md)的连续化处理；NZ权重仅支持连续矩阵或最后两轴转置视图。转置时对应scale交换倒数第3、倒数第2轴，末维2不变。
+- 各逻辑维度和广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
 - 输入和输出支持以下数据类型组合:
 
     | x1            | x2            | x1_scale    | x2_scale    | bias         | y                         | y_scale      |

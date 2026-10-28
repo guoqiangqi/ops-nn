@@ -10,13 +10,16 @@
 
 #include <string>
 #include <fstream>
+#include <limits>
 #include <vector>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_activation_quant.h"
+#include "../../../op_api/quant_matmul_activation_quant_util.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
 
@@ -204,6 +207,74 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
     const aclnnStatus aclRet = hasBias ? testWorkspaceSize(biasDesc) : testWorkspaceSize(nullptr);
 
     EXPECT_EQ(aclRet, expectRet) << "caseName=" << param.caseName;
+}
+
+// Descriptor ownership and normalization invariants are tested directly;
+// API shape/dtype combinations remain in the CSV-driven suite.
+TEST(QuantMatmulActivationQuantChecker, ShapeSizeRejectsOverflowBeforeMultiplication)
+{
+    int64_t shapeSize = 0;
+    EXPECT_TRUE(QBMMActivationQuant::GetPositiveShapeSize(op::Shape{2, 3, 5}, shapeSize));
+    EXPECT_EQ(shapeSize, 30);
+    EXPECT_TRUE(QBMMActivationQuant::GetPositiveShapeSize(op::Shape{std::numeric_limits<int64_t>::max()}, shapeSize));
+    EXPECT_EQ(shapeSize, std::numeric_limits<int64_t>::max());
+    EXPECT_FALSE(
+        QBMMActivationQuant::GetPositiveShapeSize(op::Shape{std::numeric_limits<int64_t>::max(), 2}, shapeSize));
+    EXPECT_FALSE(QBMMActivationQuant::GetPositiveShapeSize(op::Shape{2, 0}, shapeSize));
+    EXPECT_FALSE(QBMMActivationQuant::GetPositiveShapeSize(op::Shape{2, -1}, shapeSize));
+}
+
+TEST(QuantMatmulActivationQuantChecker, PreprocessingRejectsMismatchedStrideRank)
+{
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    auto input = executor->AllocTensor(op::Shape{3, 5}, op::DataType::DT_FLOAT8_E4M3FN, op::Format::FORMAT_ND);
+    ASSERT_NE(input, nullptr);
+    input->SetViewStrides(op::Strides{1});
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{};
+    params.x1 = params.x2 = params.x1Scale = params.x2Scale = input;
+    params.y = params.yScale = input;
+    EXPECT_EQ(QBMMActivationQuant::CheckNotEmpty(params, "QuantMatmulActivationQuant"), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST(QuantMatmulActivationQuantChecker, PreprocessingOwnsInputDescriptors)
+{
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    auto input = executor->AllocTensor(op::Shape{3, 5}, op::DataType::DT_FLOAT8_E4M3FN, op::Format::FORMAT_ND);
+    ASSERT_NE(input, nullptr);
+    const op::Shape originalShape{15};
+    const op::Strides strides{1, 3};
+    input->SetOriginalShape(originalShape);
+    input->SetViewStrides(strides);
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{};
+    params.x1 = params.x2 = params.x1Scale = params.x2Scale = input;
+
+    ASSERT_TRUE(QBMMActivationQuant::PrepareInputViews(params, executor.get()));
+    for (const auto* view : {params.x1, params.x2, params.x1Scale, params.x2Scale}) {
+        EXPECT_NE(view, input);
+        EXPECT_EQ(view->GetViewShape(), input->GetViewShape());
+        EXPECT_EQ(view->GetOriginalShape(), input->GetViewShape());
+        EXPECT_EQ(view->GetStorageShape(), input->GetStorageShape());
+        EXPECT_EQ(view->GetViewStrides(), strides);
+    }
+    EXPECT_EQ(input->GetOriginalShape(), originalShape);
+    EXPECT_EQ(params.bias, nullptr);
+}
+
+TEST(QuantMatmulActivationQuantChecker, MissingExecutorReturnsFailureWithoutChangingInput)
+{
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    const aclTensor* input = executor->AllocTensor(op::Shape{3, 5}, op::DataType::DT_FLOAT8_E4M3FN,
+                                                   op::Format::FORMAT_ND);
+    ASSERT_NE(input, nullptr);
+    const auto* original = input;
+    bool transpose = false;
+    EXPECT_FALSE(QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(input, transpose, nullptr));
+    EXPECT_FALSE(QuantMatmulActivationQuantAclnnCheck::NormalizeWeightNzView(input, transpose, nullptr));
+    EXPECT_EQ(input, original);
+    EXPECT_FALSE(transpose);
 }
 
 static const auto kCsvCases = GetParams();
