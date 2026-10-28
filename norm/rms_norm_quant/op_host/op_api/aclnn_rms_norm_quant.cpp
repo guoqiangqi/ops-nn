@@ -259,9 +259,7 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
     int64_t scaleDimNum = static_cast<int64_t>(inputTensor.scale->GetViewShape().GetDimNum());
     if (scaleDimNum != 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnRmsNormQuant", "scale", std::to_string(scaleDimNum).c_str(), "1");
-        if (Ops::NN::AclnnUtil::IsRegbase()) {
-            return false;
-        }
+        return false;
     }
     int64_t gammaDimNum = static_cast<int64_t>(inputTensor.gamma->GetViewShape().GetDimNum());
     int64_t gammaLastDim = inputTensor.gamma->GetViewShape().GetDim(gammaDimNum - 1);
@@ -276,6 +274,13 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
                 (std::string("the length of scale must be 1 or the last dim of x (") + std::to_string(xLastDim) + ")")
                     .c_str()),
             return false);
+    } else {
+        int64_t scaleLength = inputTensor.scale->GetViewShape().GetDim(0);
+        OP_CHECK(
+            scaleLength == 1,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnRmsNormQuant", "scale", std::to_string(scaleLength).c_str(),
+                                                     "the length of scale must be 1 on this platform"),
+            return false);
     }
     if (gammaLastDim != xLastDim) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnRmsNormQuant", "x", std::to_string(xLastDim).c_str(),
@@ -287,16 +292,14 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
     int64_t yDimNum = static_cast<int64_t>(y->GetViewShape().GetDimNum());
     int64_t outLastDim = y->GetViewShape().GetDim(yDimNum - 1);
     if (outDtype == op::DataType::DT_INT32) {
-        if (Ops::NN::AclnnUtil::IsRegbase()) {
-            OP_CHECK(CheckShapeDimWithFrontN(inputTensor.x->GetViewShape(), y->GetViewShape(), xDimNum - 1),
-                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                         "aclnnRmsNormQuant", "x,y",
-                         (std::string(op::ToString(inputTensor.x->GetViewShape()).GetString()) + ", " +
-                          op::ToString(y->GetViewShape()).GetString())
-                             .c_str(),
-                         "the first n-1 dims of x and y should be the same"),
-                     return false);
-        }
+        OP_CHECK(CheckShapeDimWithFrontN(inputTensor.x->GetViewShape(), y->GetViewShape(), xDimNum - 1),
+                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                     "aclnnRmsNormQuant", "x,y",
+                     (std::string(op::ToString(inputTensor.x->GetViewShape()).GetString()) + ", " +
+                      op::ToString(y->GetViewShape()).GetString())
+                         .c_str(),
+                     "the first n-1 dims of x and y should be the same"),
+                 return false);
         OP_CHECK(
             xLastDim == outLastDim * INT4_NUMS_IN_INT32_SPACE,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnRmsNormQuant", "y", std::to_string(outLastDim).c_str(),
@@ -326,6 +329,14 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
                          "x shape should be the same as y shape"),
                      return false);
         } else {
+            OP_CHECK(CheckShapeDimWithFrontN(inputTensor.x->GetViewShape(), y->GetViewShape(), xDimNum),
+                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                         "aclnnRmsNormQuant", "x,y",
+                         (std::string(op::ToString(inputTensor.x->GetViewShape()).GetString()) + ", " +
+                          op::ToString(y->GetViewShape()).GetString())
+                             .c_str(),
+                         "x shape should be the same as y shape"),
+                     return false);
             OP_CHECK(xLastDim == outLastDim,
                      OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                          "aclnnRmsNormQuant", "x", std::to_string(xLastDim).c_str(),
@@ -433,7 +444,7 @@ static aclnnStatus RunRmsNormQuantKernel(const aclTensor* xCont, const aclTensor
         auto resultTensor = l0op::RmsNormQuant(xCont, gammaCont, betaCont, scaleCont, offsetCont, epsilon, yType,
                                                executor);
         const aclTensor* outTensor = resultTensor;
-        if (yType == op::DataType::DT_INT4) {
+        if (yType == op::DataType::DT_INT4 && y->GetDataType() == op::DataType::DT_INT32) {
             ret = Int42Int32PackedTensor(resultTensor, outTensor, executor);
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
             auto viewCopyY = l0op::ViewCopy(outTensor, y, executor);
@@ -472,6 +483,14 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
     if (!isRegbase) {
         const auto paramRet = CheckParams(inputTensorOri, y);
         CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
+        if (x->IsEmpty() || y->IsEmpty()) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnRmsNormQuant", "x,y",
+                                                   (std::string(op::ToString(x->GetViewShape()).GetString()) + ", " +
+                                                    op::ToString(y->GetViewShape()).GetString())
+                                                       .c_str(),
+                                                   "empty tensors are not supported on this platform");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
     }
     int32_t yType = y->GetDataType();
     if (yType == op::DataType::DT_INT32) {

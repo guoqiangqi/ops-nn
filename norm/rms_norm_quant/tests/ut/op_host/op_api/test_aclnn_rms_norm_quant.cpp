@@ -214,3 +214,50 @@ TEST_F(l2_rms_norm_quant_test, legacy_norm_preprocessing_behavior_is_unchanged)
         EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_INNER_NULLPTR);
     }
 }
+
+TEST_F(l2_rms_norm_quant_test, ascend910b_scale_dim_or_length_invalid_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    TensorCase testCase;
+    testCase.dtypes[3] = ACL_FLOAT16;
+    testCase.dtypes[4] = ACL_INT8;
+
+    // scale=[1,1] is 2D, A2/A3 requires scale dim == 1.
+    testCase.shapes[3] = {1, 1};
+    testCase.shapes[4] = {1, 1};
+    EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+
+    // scale=[3] has length != 1, A2/A3 requires scale shape == [1].
+    testCase.shapes[3] = {3};
+    testCase.shapes[4] = {3};
+    EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, ascend910b_x_y_front_dim_mismatch_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto xDesc = TensorDesc({1, 3, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({1, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto betaDesc = TensorDesc({1, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto offsetDesc = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                        OUTPUT());
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    TensorCase testCase;
+    testCase.dtypes[3] = ACL_FLOAT16;
+    testCase.dtypes[4] = ACL_INT8;
+    testCase.shapes[0] = {0, 5};
+    testCase.shapes[1] = {1, 5};
+    testCase.shapes[2] = {1, 5};
+    testCase.shapes[5] = {0, 5};
+    EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+}
