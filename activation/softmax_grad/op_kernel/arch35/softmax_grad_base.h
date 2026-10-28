@@ -172,12 +172,11 @@ __simd_vf__ inline void CastToFp32FromVF(__ubuf__ float* dst, __ubuf__ T* src, u
                                          uint16_t innerLoopTimes, uint32_t outerLoopSrcStride,
                                          uint32_t outerLoopDstStride, uint32_t innerLoopStride, int64_t colSize)
 {
-    uint32_t count;
+    uint32_t count = static_cast<uint32_t>(colSize);
     AscendC::Reg::RegTensor<float> fp32Reg;
     AscendC::Reg::RegTensor<T> b16Reg;
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
@@ -222,12 +221,11 @@ __simd_vf__ inline void CastFromFp32ToVF(__ubuf__ T* dst, __ubuf__ float* src, u
                                          uint16_t innerLoopTimes, uint32_t outerLoopSrcStride,
                                          uint32_t outerLoopDstStride, uint32_t innerLoopStride, int64_t colSize)
 {
-    uint32_t count;
+    uint32_t count = static_cast<uint32_t>(colSize);
     AscendC::Reg::RegTensor<float> fp32Reg;
     AscendC::Reg::RegTensor<T> b16Reg;
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
             AddrReg srcAddrReg = CreateAddrReg<float>(i, outerLoopSrcStride, j, innerLoopStride);
@@ -995,12 +993,11 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* dst, __ubuf__ float* src, __
                                     __ubuf__ float* rstd, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
                                     uint32_t outerLoopStride, uint32_t innerLoopStride, int64_t colSize)
 {
-    uint32_t count;
+    uint32_t count = static_cast<uint32_t>(colSize);
     AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg;
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        count = static_cast<uint32_t>(colSize);
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, mean + static_cast<uint32_t>(i));
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
