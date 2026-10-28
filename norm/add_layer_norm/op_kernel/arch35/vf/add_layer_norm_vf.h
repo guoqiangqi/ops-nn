@@ -329,37 +329,35 @@ __simd_vf__ inline void VFAddFrontendVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TY
         for (uint16_t i = 0; i < colsLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             if constexpr (isMix) {
-                AddrReg x1Off = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlignB16);
-                AddrReg x2Off = CreateAddrReg<X2_TYPE>(i, vlFp32, k, colsPerLoopAlignB16);
+                // k*colsPerLoopAlign 大 shape 超出 AddrReg 硬件描述位宽，回退 u32 offset
+                uint32_t xOff16 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16);
                 if constexpr (IS_BIAS_BROADCAST) {
-                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32);
-                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
-                                                                                    pregLoop, x1Off, x2Off, biasOff);
+                    uint32_t biasOffU32 = static_cast<uint32_t>(i * vlFp32);
+                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                            pregLoop, xOff16, xOff16, biasOffU32);
                 } else {
-                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlignB16);
-                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
-                                                                                    pregLoop, x1Off, x2Off, biasOff);
+                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                            pregLoop, xOff16, xOff16, xOff16);
                 }
-                AddrReg xOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlignBias);
-                StoreRegToOutputAddrRegCallee(xOutAddr, x, pregLoop, xOutOff);
-                AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlignB32);
-                StoreAlign(x32Addr, x, x32Off, pregLoop);
+                uint32_t xOutOffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignBias);
+                StoreRegToOutputCallee(xOutAddr, x, pregLoop, xOutOffU32);
+                uint32_t x32OffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32);
+                StoreAlign((x32Addr + x32OffU32), x, pregLoop);
             } else {
-                AddrReg x1Off = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlign);
-                AddrReg x2Off = CreateAddrReg<X2_TYPE>(i, vlFp32, k, colsPerLoopAlign);
+                // k*colsPerLoopAlign 大 shape 超出 AddrReg 硬件描述位宽，回退 u32 offset
+                uint32_t xOffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign);
                 if constexpr (IS_BIAS_BROADCAST) {
-                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32);
-                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
-                                                                                    pregLoop, x1Off, x2Off, biasOff);
+                    uint32_t biasOffU32 = static_cast<uint32_t>(i * vlFp32);
+                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                            pregLoop, xOffU32, xOffU32, biasOffU32);
                 } else {
-                    AddrReg biasOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlign);
-                    LoadInputsToRegAddrReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
-                                                                                    pregLoop, x1Off, x2Off, biasOff);
+                    LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x,
+                                                                            pregLoop, xOffU32, xOffU32, xOffU32);
                 }
-                AddrReg xOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlign);
-                StoreRegToOutputAddrRegCallee(xOutAddr, x, pregLoop, xOutOff);
-                AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
-                StoreAlign(x32Addr, x, x32Off, pregLoop);
+                uint32_t xOutOffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign);
+                StoreRegToOutputCallee(xOutAddr, x, pregLoop, xOutOffU32);
+                uint32_t x32OffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign);
+                StoreAlign((x32Addr + x32OffU32), x, pregLoop);
             }
         }
     }
