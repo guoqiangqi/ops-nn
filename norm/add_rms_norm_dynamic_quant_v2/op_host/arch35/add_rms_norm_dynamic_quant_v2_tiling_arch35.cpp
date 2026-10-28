@@ -45,11 +45,9 @@ static ge::graphStatus Tiling4AddRmsNormDynamicQuantV2(gert::TilingContext* cont
     OP_TILING_CHECK(nullptr == context, OP_LOGE("AddRmsNormDynamicQuantV2", "Context is null"),
                     return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicQuantV2");
-    auto colShape = context->GetInputShape(GAMMA_IDX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, colShape);
-    auto colStorageShape = optiling::EnsureNotScalar(colShape->GetStorageShape());
-    uint32_t colVal = colStorageShape.GetDim(0);
-    if (colVal == 0) {
+    auto x1Shape = context->GetInputShape(X1_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+    if (x1Shape->GetStorageShape().GetShapeSize() == 0) {
         AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
         return emptyTiling.DoTiling();
     }

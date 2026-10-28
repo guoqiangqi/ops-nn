@@ -44,6 +44,53 @@ inline bool CompatibleShape(const gert::Shape& lhs, const gert::Shape& rhs)
     return true;
 }
 
+inline ge::graphStatus NormalizeEmptyOutputShapes(gert::InferShapeContext* context, bool isV2)
+{
+    const auto* input = context->GetInputShape(0);
+    bool empty = false;
+    for (size_t i = 0; i < input->GetDimNum(); ++i) {
+        empty = empty || input->GetDim(i) == 0;
+    }
+    if (!empty) {
+        return ge::GRAPH_SUCCESS;
+    }
+    // Read the GE compilation target, matching the regbase architecture set in aclnn_util.h.
+    fe::PlatFormInfos platform;
+    fe::OptionalInfos optional;
+    std::string arch;
+    if (fe::PlatformInfoManager::GeInstance().GetPlatformInfoWithOutSocVersion(platform, optional) !=
+            ge::GRAPH_SUCCESS ||
+        !platform.GetPlatformRes("version", "NpuArch", arch) ||
+        (arch != "3510" && arch != "5102" && arch != "9201" && arch != "9202")) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto* mask = context->GetAttrs()->GetAttrPointer<gert::ContinuousVector>(1);
+    const bool explicitMask = mask != nullptr && mask->GetSize() != 0;
+    const bool* flags = explicitMask ? static_cast<const bool*>(mask->GetData()) : nullptr;
+    const bool out1 = !explicitMask || flags[0];
+    const bool out2 = explicitMask ? flags[1] :
+                                     (context->GetOptionalInputShape(3) != nullptr &&
+                                      context->GetOptionalInputShape(4) != nullptr);
+    const size_t scale1 = isV2 ? 5 : 3;
+    const size_t scale2 = isV2 ? 6 : 4;
+    if (!out1) {
+        *context->GetOutputShape(0) = gert::Shape({0});
+        *context->GetOutputShape(scale1) = gert::Shape({0});
+    }
+    if (!out2) {
+        *context->GetOutputShape(1) = gert::Shape({0});
+        *context->GetOutputShape(scale2) = gert::Shape({0});
+    }
+    if (isV2 && explicitMask) {
+        for (size_t i = 2; i < 4; ++i) {
+            if (!flags[i]) {
+                *context->GetOutputShape(i) = gert::Shape({0});
+            }
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 inline ge::graphStatus CheckInputShapes(gert::InferShapeContext* context)
 {
     const auto* x1 = context->GetInputShape(0);

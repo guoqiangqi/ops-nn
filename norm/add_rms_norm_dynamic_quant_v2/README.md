@@ -233,6 +233,11 @@
   - y1、y3、y4和scale1始终为有效输出。
   - y2和scale2只有在smooth_scale1和smooth_scale2均有效时为有效输出，否则为无效输出。
 
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - 当`x1`的shape含0时，无效输出的shape为[0]。
+  - 当尾轴为0、其余各轴均非0时，有效的`scale1`、`scale2`填充NaN，其余输出为空Tensor。
+  - 当非尾轴含0时，所有输出均为空Tensor。
+
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

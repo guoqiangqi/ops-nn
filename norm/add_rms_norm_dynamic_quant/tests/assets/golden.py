@@ -9,7 +9,7 @@
 """CPU references for the AddRmsNormDynamicQuant V1/V2 family on Ascend 950.
 
 Adapted from MyTestCase/AddRmsNormDynamicQuant/golden/main.py. All defined
-outputs participate in comparison. Disabled output slots return None. ACLNN
+outputs participate in comparison. Disabled slots return None for nonempty inputs. ACLNN
 INT32 outputs store eight signed INT4 values per word, low nibble first.
 
 The residual and RMS normalization retain FP32 intermediates. Native V2's y3
@@ -121,13 +121,16 @@ def _numpy_reference(
     scales = []
     for enabled, smooth in zip(flags[:2], (smooth1, smooth2)):
         if not enabled:
-            quantized.append(None)
-            scales.append(None)
+            quantized.append(
+                np.empty((0,), dtype=_DTYPES[dtype]) if residual.size == 0 else None
+            )
+            scales.append(
+                np.empty((0,), dtype=np.float32) if residual.size == 0 else None
+            )
             continue
         if residual.size == 0:
             quantized.append(_encode_quantized(value, dtype))
-            # ACLNN's empty shortcut does not initialize nonempty scale buffers.
-            scales.append(None)
+            scales.append(np.full(residual.shape[:-1], np.nan, dtype=np.float32))
             continue
         smoothed = value if smooth is None else value * _array(smooth)
         scale = np.max(np.abs(smoothed), axis=-1, keepdims=True) / np.float32(
@@ -167,12 +170,20 @@ def _torch_reference(
     scales = []
     for enabled, smooth in zip(flags[:2], (smooth1, smooth2)):
         if not enabled:
-            quantized.append(None)
-            scales.append(None)
+            quantized.append(
+                np.empty((0,), dtype=_DTYPES[dtype]) if residual.numel() == 0 else None
+            )
+            scales.append(
+                np.empty((0,), dtype=np.float32) if residual.numel() == 0 else None
+            )
             continue
         if residual.numel() == 0:
             quantized.append(_encode_quantized(value.numpy(), dtype))
-            scales.append(None)
+            scales.append(
+                torch.full(
+                    residual.shape[:-1], float("nan"), dtype=torch.float32
+                ).numpy()
+            )
             continue
         smoothed = value if smooth is None else value * tensor(smooth)
         scale = torch.amax(torch.abs(smoothed), dim=-1, keepdim=True) / _MAXIMUM[dtype]
@@ -198,6 +209,22 @@ def _flags(mask, smooth1, smooth2, count):
             raise ValueError(f"output mask must contain {count} flags")
         return [bool(value) for value in mask]
     return [True, smooth1 is not None and smooth2 is not None] + [True] * (count - 2)
+
+
+def _empty_aclnn_outputs(outputs, dtypes):
+    """Empty inputs fill every caller-provided nonempty output, including placeholders."""
+    result = []
+    for output, dtype in zip(outputs, dtypes):
+        if output is None:
+            result.append(None)
+            continue
+        name = _dtype_name(dtype)
+        storage_dtype = _DTYPES.get(
+            name, ml_dtypes.bfloat16 if name == "bfloat16" else name
+        )
+        value = 0 if name in ("int8", "int4", "int32") else np.nan
+        result.append(np.full(tuple(output.shape), value, dtype=storage_dtype))
+    return result
 
 
 def native_v1(
@@ -254,7 +281,16 @@ def native_v2(
     )
     return (
         base[:2]
-        + [norm32 if flags[2] else None, norm_input if flags[3] else None]
+        + [
+            norm32
+            if flags[2]
+            else (np.empty((0,), dtype=np.float32) if norm32.size == 0 else None),
+            norm_input
+            if flags[3]
+            else (
+                np.empty((0,), dtype=norm_input.dtype) if norm_input.size == 0 else None
+            ),
+        ]
         + base[2:]
     )
 
@@ -277,6 +313,11 @@ def aclnn_v1(
         # Negative-rank cases require an actual API rejection, never numeric PASS.
         return [None] * 5
     dtypes = kwargs.get("tensor_dtypes")
+    if _array(x1).size == 0 and y1_out is not None:
+        outputs = (y1_out, y2_out, x_out, scale1_out, scale2_out)
+        return _empty_aclnn_outputs(
+            outputs, dtypes[5:] if dtypes else [o.dtype for o in outputs]
+        )
     dtype = _dtype_name(dtypes[5] if dtypes else y1_out.dtype)
     return _reference(kwargs)(
         x1,
@@ -311,6 +352,11 @@ def aclnn_v2(
     if _array(x1).ndim not in range(2, 9):
         return [None] * 5
     dtypes = kwargs.get("tensor_dtypes")
+    if _array(x1).size == 0 and y1_out is not None:
+        outputs = (y1_out, y2_out, x_out, scale1_out, scale2_out)
+        return _empty_aclnn_outputs(
+            outputs, dtypes[6:] if dtypes else [o.dtype for o in outputs]
+        )
     dtype = _dtype_name(dtypes[6] if dtypes else y1_out.dtype)
     flags = _flags(output_mask, smooth_scale1_optional, smooth_scale2_optional, 2)
     return _reference(kwargs)(

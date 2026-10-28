@@ -20,6 +20,13 @@ const std::array<aclTensor*, ADD_RMS_NORM_DYNAMIC_QUANT_OUT_NUM> AddRmsNormDynam
     const aclTensor* smoothScale2Optional, const aclTensor* betaOptional, double epsilon,
     const aclBoolArray* outputMask, int dstType, const aclTensor* xOut, const aclTensor* scale1Out,
     const aclTensor* scale2Out, aclOpExecutor* executor);
+
+// Regbase empty inputs: write caller-owned outputs with a single AICore task.
+aclnnStatus AddRmsNormDynamicQuantEmpty(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                        const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional,
+                                        const aclTensor* betaOptional, double epsilon, const aclBoolArray* outputMask,
+                                        aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
+                                        aclTensor* scale2Out, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_ADD_RMS_NORM_QUANT_H_

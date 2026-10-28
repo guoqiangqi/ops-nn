@@ -220,7 +220,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果`y1Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y1Out`为无效输出时，shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果`y1Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y1Out`为无效输出时，shape为[1]；空Tensor场景另见约束说明。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>INT4、INT32、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2-8</td>
@@ -230,7 +230,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果`y2Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y2Out`为无效输出时，shape为[1]。</li><li>仅当`y1Out`和`y2Out`均为有效输出时，两者的数据类型需要一致。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果`y2Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y2Out`为无效输出时，shape为[1]；空Tensor场景另见约束说明。</li><li>仅当`y1Out`和`y2Out`均为有效输出时，两者的数据类型需要一致。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>INT4、INT32、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2-8</td>
@@ -250,7 +250,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>scale1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第一路量化的输出，对应公式中的`scale1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致；否则shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致；否则shape为[1]；空Tensor场景另见约束说明。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -260,7 +260,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>scale2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第二路量化的输出，对应公式中的`scale2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致；否则shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致；否则shape为[1]；空Tensor场景另见约束说明。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -410,30 +410,19 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
-    | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
-    |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |       FLOAT8_E4M3FN       |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |       FLOAT8_E4M3FN       |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |        FLOAT8_E5M2        |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |        FLOAT8_E5M2        |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |          HIFLOAT8         |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |          HIFLOAT8         |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |           INT32           |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |           INT32           |    BFLOAT16     |              FLOAT32             |
+    - 当`x1`的shape含0时，若所有输出均为空Tensor，则直接返回；否则将非空浮点输出填充NaN，非空整数量化输出填充0，空输出无需处理。
+    - 当尾轴为0、其余各轴均非0时，有效的`scale1Out`、`scale2Out`为非空输出，值为NaN。无效输出可传入shape为[0]的空Tensor，也可保留shape为[1]的占位Tensor。
+
+    - `x1`、`x2`、`gamma`、`smoothScale1Optional`、`smoothScale2Optional`、`betaOptional`和`xOut`的数据类型一致，支持FLOAT16、BFLOAT16。
+    - 有效的`y1Out`和`y2Out`的数据类型一致，支持INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、INT4、INT32。
+    - `scale1Out`和`scale2Out`的数据类型为FLOAT32。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
 
-    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
-    | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
-    |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
+    - `x1`、`x2`、`gamma`、`smoothScale1Optional`、`smoothScale2Optional`、`betaOptional`和`xOut`的数据类型一致，支持FLOAT16、BFLOAT16。
+    - 有效的`y1Out`和`y2Out`的数据类型一致，支持INT8、INT4。
+    - `scale1Out`和`scale2Out`的数据类型为FLOAT32。
   <!-- end id8 -->
 - 确定性计算：
   - aclnnAddRmsNormDynamicQuantV2默认确定性实现。

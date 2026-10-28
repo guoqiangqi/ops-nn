@@ -368,7 +368,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
 
 - **支持类型说明**
 
-  是否支持空Tensor：支持空进空出。
+  是否支持空Tensor：支持空进空出；空进非空出的产品支持情况见下文。
 
 - **数据格式说明**
 
@@ -379,25 +379,20 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
 
-    | `x1`数据类型 | `x2`数据类型 | `gamma`数据类型 | `smoothScale1Optional`数据类型 | `smoothScale2Optional`数据类型 | `y1Out`数据类型 | `y2Out`数据类型 | `xOut`数据类型 | `scale1Out`数据类型 | `scale2Out`数据类型 |
-    | ----------- | ----------- | -------------- | ----------------------------- | ----------------------------- | -------------- | -------------- | ------------------ | ------------------ | ------------------ |
-    | FLOAT16     | FLOAT16     | FLOAT16        | FLOAT16                       | FLOAT16                       | INT8           | INT8           | FLOAT16            | FLOAT32            | FLOAT32            |
-    | BFLOAT16    | BFLOAT16    | BFLOAT16       | BFLOAT16                      | BFLOAT16                      | INT8           | INT8           | BFLOAT16            | FLOAT32            | FLOAT32            |
+    - `x1`、`x2`、`gamma`、`smoothScale1Optional`、`smoothScale2Optional`和`xOut`的数据类型一致，支持FLOAT16、BFLOAT16。
+    - 有效的`y1Out`和`y2Out`的数据类型一致，支持INT8。
+    - `scale1Out`和`scale2Out`的数据类型为FLOAT32。
   <!-- end id8 -->
 
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    | `x1`数据类型 | `x2`数据类型 | `gamma`数据类型 | `smoothScale1Optional`数据类型 | `smoothScale2Optional`数据类型 | `y1Out`数据类型 | `y2Out`数据类型 | `xOut`数据类型 | `scale1Out`数据类型 | `scale2Out`数据类型 |
-    | ----------- | ----------- | -------------- | ----------------------------- | ----------------------------- | -------------- | -------------- | ------------------ | ------------------ | ------------------ |
-    | FLOAT16     | FLOAT16     | FLOAT16        | FLOAT16                       | FLOAT16                       | INT8           | INT8           | FLOAT16            | FLOAT32            | FLOAT32            |
-    | BFLOAT16    | BFLOAT16    | BFLOAT16       | BFLOAT16                      | BFLOAT16                      | INT8           | INT8           | BFLOAT16            | FLOAT32            | FLOAT32            |
-    | FLOAT16     | FLOAT16     | FLOAT16        | FLOAT16                       | FLOAT16                       | HIFLOAT8           | HIFLOAT8           | FLOAT16            | FLOAT32            | FLOAT32            |
-    | BFLOAT16    | BFLOAT16    | BFLOAT16       | BFLOAT16                      | BFLOAT16                      | HIFLOAT8           | HIFLOAT8           | BFLOAT16            | FLOAT32            | FLOAT32            |
-    | FLOAT16     | FLOAT16     | FLOAT16        | FLOAT16                       | FLOAT16                       | FLOAT8_E5M2           | FLOAT8_E5M2           | FLOAT16            | FLOAT32            | FLOAT32            |
-    | BFLOAT16    | BFLOAT16    | BFLOAT16       | BFLOAT16                      | BFLOAT16                      | FLOAT8_E5M2           | FLOAT8_E5M2           | BFLOAT16            | FLOAT32            | FLOAT32            |
-    | FLOAT16     | FLOAT16     | FLOAT16        | FLOAT16                       | FLOAT16                       | FLOAT8_E4M3FN           | FLOAT8_E4M3FN           | FLOAT16            | FLOAT32            | FLOAT32            |
-    | BFLOAT16    | BFLOAT16    | BFLOAT16       | BFLOAT16                      | BFLOAT16                      | FLOAT8_E4M3FN           | FLOAT8_E4M3FN           | BFLOAT16            | FLOAT32            | FLOAT32            |
+    - 当`x1`的shape含0时，若所有输出均为空Tensor，则直接返回；否则将非空浮点输出填充NaN，非空整数量化输出填充0，空输出无需处理。
+    - 当尾轴为0、其余各轴均非0时，有效的`scale1Out`、`scale2Out`为非空输出，值为NaN。无效输出可传入shape为[0]的空Tensor，也可保留shape为[1]的占位Tensor。
+
+    - `x1`、`x2`、`gamma`、`smoothScale1Optional`、`smoothScale2Optional`和`xOut`的数据类型一致，支持FLOAT16、BFLOAT16。
+    - 有效的`y1Out`和`y2Out`的数据类型一致，支持INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
+    - `scale1Out`和`scale2Out`的数据类型为FLOAT32。
   <!-- end id9 -->
 
 - 确定性计算：

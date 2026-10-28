@@ -510,12 +510,9 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
 {
     OP_TILING_CHECK(nullptr == context, OP_LOGE("AddRmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(), "Enter Tiling4AddRmsNormDynamicQuant (A5)");
-    auto colShape = context->GetInputShape(GAMMA_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, colShape);
-    auto colStorageShape = colShape->GetStorageShape();
-    uint32_t col_val = colStorageShape.GetDim(0);
-    bool isEmptyTensor = (col_val == 0);
-    if (isEmptyTensor) {
+    auto x1Shape = context->GetInputShape(X1_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+    if (x1Shape->GetStorageShape().GetShapeSize() == 0) {
         AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
         return emptyTiling.DoTiling();
     }

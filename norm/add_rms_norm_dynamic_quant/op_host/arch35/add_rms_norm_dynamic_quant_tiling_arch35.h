@@ -237,10 +237,7 @@ public:
     {}
     ~AddRmsNormDynamicQuantEmptyTiling() override {}
 
-    ge::graphStatus SetInputParams();
-    uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
-    ge::graphStatus SetTilingParams();
-    void SetTilingData();
+    ge::graphStatus SetInputParams() override;
 
 protected:
     ge::graphStatus GetPlatformInfo() override;
@@ -252,23 +249,7 @@ protected:
     uint64_t GetTilingKey() const override;
 
 private:
-    uint64_t usedCoreNum_{0};
-    uint64_t mPerCore_{0};
-    uint64_t mPerUB_{0};
-    uint64_t mTailUb_{0};
-    uint64_t lastCoreBlockCount_{0};
-    uint64_t mlastCoreTailUb_{0};
-    uint64_t coreUbBlockCount_{0};
-    uint64_t mLastCore_{0};
-    uint64_t ubSize_{0};
-
-    uint32_t tilingKey_;
-    AddRmsNormDynamicQuantEmptyTilingData tilingData_;
-
-    void CalcTilingData();
-    uint64_t NearestLowerPowerOfTwo(uint64_t tmp);
-    void CalcUsedCoreNum();
-    void LogTilingResult();
+    AddRmsNormDynamicQuantEmptyTilingData tilingData_{};
 };
 
 } // namespace optiling

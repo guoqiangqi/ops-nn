@@ -302,10 +302,13 @@ static graphStatus InferDataType4AddRmsNormDynamicQuantRegbase(gert::InferDataTy
 
 static ge::graphStatus InferShape4AddRmsNormDynamicQuantDispatch(gert::InferShapeContext* context)
 {
-    if (AddRmsNormDynamicQuantCheck::IsRegbaseForInfer()) {
-        return InferShape4AddRmsNormDynamicQuantRegbase(context);
+    const auto ret = AddRmsNormDynamicQuantCheck::IsRegbaseForInfer() ?
+                         InferShape4AddRmsNormDynamicQuantRegbase(context) :
+                         InferShape4AddRmsNormDynamicQuant(context);
+    if (ret != GRAPH_SUCCESS) {
+        return ret;
     }
-    return InferShape4AddRmsNormDynamicQuant(context);
+    return AddRmsNormDynamicQuantCheck::NormalizeEmptyOutputShapes(context, false);
 }
 
 static ge::graphStatus InferDataType4AddRmsNormDynamicQuantDispatch(gert::InferDataTypeContext* context)

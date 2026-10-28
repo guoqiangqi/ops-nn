@@ -48,7 +48,7 @@ __aicore__ void add_rms_norm_dynamic_quant_impl(GM_ADDR x1, GM_ADDR x2, GM_ADDR 
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicQuantEmptyTilingData, tilingDataIn, tiling);
         const AddRmsNormDynamicQuantEmptyTilingData* __restrict tilingData = &tilingDataIn;
         KernelAddRmsNormDynamicQuantEmpty<2> op(&pipe, tilingData);
-        op.Init(scale1, scale2);
+        op.Init(y1, y2, y3, y4, x, scale1, scale2);
         op.Process();
     } else {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);

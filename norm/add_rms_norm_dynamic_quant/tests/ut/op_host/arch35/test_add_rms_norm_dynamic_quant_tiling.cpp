@@ -324,7 +324,7 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
-                    1);
+                    4);
 }
 
 TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_empty_tiling_n_zero_dim)
