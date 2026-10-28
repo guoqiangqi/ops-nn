@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include "../test_quant_batch_matmul_v3_tiling.h"
 #include "../../../../op_host/mx_scale_nz_shape.h"
-#include "../../../../op_host/op_tiling/quant_batch_matmul_v3_tiling_cache.h"
+#include "../../../../op_host/op_tiling/quant_batch_matmul_v3_tiling_cache_key.h"
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams950 = GetParams("Ascend950");
 
@@ -35,17 +35,14 @@ TEST(QuantBatchMatmulScaleNzShape, CanonicalAxesAndPadding)
 
 TEST(QuantBatchMatmulScaleNzShape, BatchRankAndEqualAxes)
 {
-    EXPECT_TRUE(QuantBatchMatmul::CheckMxScaleNzShape(
-        gert::Shape({2, 3, 47, 2}), gert::Shape({2, 3, 3, 16, 2}), 47, 130));
-    EXPECT_FALSE(QuantBatchMatmul::CheckMxScaleNzShape(
-        gert::Shape({2, 3, 47, 2}), gert::Shape({1, 3, 3, 16, 2}), 47, 130));
-    EXPECT_FALSE(QuantBatchMatmul::CheckMxScaleNzShape(
-        gert::Shape({3, 47}), gert::Shape({3, 3, 16}), 47, 130));
-    EXPECT_FALSE(QuantBatchMatmul::CheckMxScaleNzShape(
-        gert::Shape({3, 47, 2}), gert::Shape({3, 3, 16, 2}), 0, 130));
+    EXPECT_TRUE(
+        QuantBatchMatmul::CheckMxScaleNzShape(gert::Shape({2, 3, 47, 2}), gert::Shape({2, 3, 3, 16, 2}), 47, 130));
+    EXPECT_FALSE(
+        QuantBatchMatmul::CheckMxScaleNzShape(gert::Shape({2, 3, 47, 2}), gert::Shape({1, 3, 3, 16, 2}), 47, 130));
+    EXPECT_FALSE(QuantBatchMatmul::CheckMxScaleNzShape(gert::Shape({3, 47}), gert::Shape({3, 3, 16}), 47, 130));
+    EXPECT_FALSE(QuantBatchMatmul::CheckMxScaleNzShape(gert::Shape({3, 47, 2}), gert::Shape({3, 3, 16, 2}), 0, 130));
     // Shape checks cannot infer the meaning of equal axes or detect an earlier wrong data permutation.
-    EXPECT_TRUE(QuantBatchMatmul::CheckMxScaleNzShape(
-        gert::Shape({3, 3, 2}), gert::Shape({1, 3, 16, 2}), 3, 130));
+    EXPECT_TRUE(QuantBatchMatmul::CheckMxScaleNzShape(gert::Shape({3, 3, 2}), gert::Shape({1, 3, 16, 2}), 3, 130));
 }
 
 TEST(QuantBatchMatmulScaleNzShape, ScaleFormatSeparatesTilingCacheEntries)
