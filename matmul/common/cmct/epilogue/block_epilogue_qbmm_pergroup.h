@@ -44,12 +44,12 @@ public:
         outputInFlight_ = false;
     }
 
-    __aicore__ inline AscendC::LocalTensor<half> GetGroupOutput(uint64_t group)
+    __aicore__ inline AscendC::LocalTensor<half> GetGroupResultTensor(uint64_t group)
     {
         return groupResult_[GetResultSlot(group)];
     }
 
-    __aicore__ inline void ConsumeGroupPair(uint64_t firstGroup, bool hasSecond,
+    __aicore__ inline void ProcessGroupResults(uint64_t firstGroup, bool hasSecond,
                                            uint32_t actualM, uint32_t actualN)
     {
         if (!pairReduction_) {
@@ -95,12 +95,12 @@ public:
         WaitPendingAccumulation();
         WaitPreviousStore();
         if (hasBias_) {
-            CopyBiasToUb(tile);
+            CopyInBias(tile);
         }
         CopyOut(tile);
     }
 
-    __aicore__ inline void EndProcess()
+    __aicore__ inline void End()
     {
         WaitPendingAccumulation();
         WaitPreviousStore();
@@ -133,7 +133,7 @@ private:
         credit.SetFlag(static_cast<uint16_t>(GroupResultParams::VEC2CUBE_FLAG + slot));
     }
 
-    __aicore__ inline void BeforeBiasOverwrite()
+    __aicore__ inline void WaitBiasBufferAvailable()
     {
         // Bias writes slot zero through MTE2, which needs its own V->MTE2 fence.
         const auto biasReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
@@ -257,9 +257,9 @@ private:
     }
 
     template <class TileParams>
-    __aicore__ inline void CopyBiasToUb(const TileParams& tile)
+    __aicore__ inline void CopyInBias(const TileParams& tile)
     {
-        BeforeBiasOverwrite();
+        WaitBiasBufferAvailable();
         const uint64_t gmOffset = tile.nOffset;
         // All groups are consumed; FP16 input slot 0 can hold the bias row.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
@@ -271,7 +271,7 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void AddBiasBlock(const AscendC::LocalTensor<float>& accumulation,
+    __aicore__ inline void AddBias(const AscendC::LocalTensor<float>& accumulation,
                                         uint32_t actualM, uint32_t actualN)
     {
         constexpr uint32_t elemsPerRepeat = 256U / sizeof(float);
@@ -300,7 +300,7 @@ private:
                                tile.mOffset * mm.n + tile.nOffset;
 
         if (hasBias_) {
-            AddBiasBlock(accumulation_, tile.actualM, tile.actualN);
+            AddBias(accumulation_, tile.actualM, tile.actualN);
         }
         // A separate FP16 output buffer lets the next tile reuse group slots during MTE3.
         AscendC::LocalTensor<half> output = output_;

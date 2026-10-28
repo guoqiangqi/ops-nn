@@ -85,7 +85,7 @@ private:
         Process(epilogue_);
     }
 
-    __aicore__ inline void BeginGroupPipeline()
+    __aicore__ inline void InitSync()
     {
         for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
             AscendC::TQueSync<PIPE_V, PIPE_FIX> credit;
@@ -93,7 +93,7 @@ private:
         }
     }
 
-    __aicore__ inline void DrainGroupPipeline()
+    __aicore__ inline void EndSync()
     {
         for (uint8_t slot = 0U; slot < GroupResultParams::UB_RING_DEPTH; ++slot) {
             AscendC::TQueSync<PIPE_V, PIPE_FIX> credit;
@@ -104,7 +104,7 @@ private:
     __aicore__ inline void Process(BlockEpilogue& aiv)
     {
         // Idle cores also seed and drain both credits, without waiting for data.
-        BeginGroupPipeline();
+        InitSync();
         const uint64_t blockNum = AscendC::GetBlockNum();
         uint64_t partitions = 1UL;
         uint64_t workCount = mCount_ * nCount_;
@@ -129,19 +129,19 @@ private:
         for (uint64_t batch = 0UL; batch < batches; ++batch) {
             typename BlockSchedulerOp::BlockCoord coord{};
             while (scheduler.GetTileIdx(coord)) {
-                ProcessWork(aiv, coord, batch, partitions);
+                ProcessTileRange(aiv, coord, batch, partitions);
             }
             if (batch + 1UL < batches) {
                 scheduler.UpdateNextBatchBlockRoundParams();
             }
         }
-        DrainGroupPipeline();
+        EndSync();
         // Return ring credits before draining output and releasing events.
-        aiv.EndProcess();
+        aiv.End();
         mmadOp_.End();
     }
 
-    __aicore__ inline void ProcessWork(BlockEpilogue& aiv, const typename BlockSchedulerOp::BlockCoord& coord,
+    __aicore__ inline void ProcessTileRange(BlockEpilogue& aiv, const typename BlockSchedulerOp::BlockCoord& coord,
                                        uint64_t batch, uint64_t partitions)
     {
         uint64_t mIndex = static_cast<uint64_t>(Get<MNK_M>(coord));
@@ -171,12 +171,12 @@ private:
             } else if (params_->mmadParams.broadcastReuse) {
                 batch = item;
             }
-            const TileParams tile = MakeTile(batch, mIndex, nIndex);
-            ProcessTile(aiv, tile);
+            const TileParams tile = GetTileParams(batch, mIndex, nIndex);
+            ProcessSingleTile(aiv, tile);
         }
     }
 
-    __aicore__ inline TileParams MakeTile(uint64_t batch, uint64_t mIndex, uint64_t nIndex) const
+    __aicore__ inline TileParams GetTileParams(uint64_t batch, uint64_t mIndex, uint64_t nIndex) const
     {
         const auto& p = params_->batchParams;
         uint64_t coords[BatchParams::DIM_COUNT]{};
@@ -200,21 +200,21 @@ private:
         return tile;
     }
 
-    __aicore__ inline void ProcessTile(BlockEpilogue& aiv, const TileParams& tile)
+    __aicore__ inline void ProcessSingleTile(BlockEpilogue& aiv, const TileParams& tile)
     {
         if (groupCount_ == 0UL) { return; }
-        ProcessTilePairReduction(aiv, tile, params_->groupParams.groupSizeK);
+        ProcessTileGroups(aiv, tile, params_->groupParams.groupSizeK);
         aiv.Process(tile);
     }
 
-    __aicore__ inline uint32_t GetGroupK(uint64_t group, uint64_t groupSizeK) const
+    __aicore__ inline uint32_t GetGroupKSize(uint64_t group, uint64_t groupSizeK) const
     {
         const uint64_t kOffset = group * groupSizeK;
         return static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
             groupSizeK, static_cast<uint64_t>(params_->problemShape.k) - kOffset));
     }
 
-    __aicore__ inline void ProcessTilePairReduction(BlockEpilogue& aiv,
+    __aicore__ inline void ProcessTileGroups(BlockEpilogue& aiv,
                                                     const TileParams& tile,
                                                     uint64_t groupSizeK)
     {
@@ -225,28 +225,28 @@ private:
         const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(
             groupCount_, resultSlots);
         for (; produceGroup < primeGroups; ++produceGroup) {
-            ProduceGroup(aiv, tile, produceGroup, groupSizeK);
+            RunGroupMmad(aiv, tile, produceGroup, groupSizeK);
         }
         for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
              firstGroup += groupsPerBatch) {
             const bool hasSecond = groupsPerBatch > 1UL && firstGroup + 1UL < groupCount_;
-            aiv.ConsumeGroupPair(firstGroup, hasSecond, tile.actualM, tile.actualN);
+            aiv.ProcessGroupResults(firstGroup, hasSecond, tile.actualM, tile.actualN);
             const uint64_t refillEnd = Cmct::Gemm::Min<uint64_t>(
                 groupCount_, produceGroup + groupsPerBatch);
             // FIX waits for Vector's credit before overwriting the refilled batch.
             for (; produceGroup < refillEnd; ++produceGroup) {
-                ProduceGroup(aiv, tile, produceGroup, groupSizeK);
+                RunGroupMmad(aiv, tile, produceGroup, groupSizeK);
             }
         }
     }
 
-    __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const TileParams& tile,
+    __aicore__ inline void RunGroupMmad(BlockEpilogue& aiv, const TileParams& tile,
                                         uint64_t group, uint64_t groupSizeK)
     {
         // VDEQF16 remains per group even when Vector reduces a pair.
-        const uint32_t groupK = GetGroupK(group, groupSizeK);
+        const uint32_t groupK = GetGroupKSize(group, groupSizeK);
         mmadOp_(tile, group, groupK);
-        mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(group));
+        mmadOp_.FixGroupResult(tile, group, aiv.GetGroupResultTensor(group));
     }
 
     const Params* params_{nullptr};
