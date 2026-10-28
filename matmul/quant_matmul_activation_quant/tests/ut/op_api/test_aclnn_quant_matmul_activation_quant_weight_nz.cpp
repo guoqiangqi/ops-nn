@@ -14,9 +14,11 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
+#include "../../../op_api/quant_matmul_activation_quant_util.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
 
@@ -205,6 +207,119 @@ TEST_P(QuantMatmulActivationQuantWeightNzAclnnTest, CsvTest)
     const aclnnStatus aclRet = hasBias ? testWorkspaceSize(biasDesc) : testWorkspaceSize(nullptr);
 
     EXPECT_EQ(aclRet, expectRet) << "caseName=" << param.caseName;
+}
+
+// Descriptor ownership and normalization invariants are tested directly;
+// API shape/dtype combinations remain in the CSV-driven suite.
+TEST(QuantMatmulActivationQuantChecker, NzOffsetIsRejectedBeforeRestoringPhysicalShape)
+{
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    const op::Shape storageShape{1, 2, 16, 32};
+    auto input = executor->AllocTensor(storageShape, op::Shape{32, 32}, op::DataType::DT_FLOAT8_E4M3FN,
+                                       op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND);
+    ASSERT_NE(input, nullptr);
+    QBMMActivationQuant::QuantMatmulActivationQuantParams params{};
+    params.x1 = params.x2 = params.x1Scale = params.x2Scale = input;
+    params.y = params.yScale = input;
+    input->SetViewOffset(32);
+    EXPECT_EQ(QBMMActivationQuant::CheckNotEmpty(params, "QuantMatmulActivationQuantWeightNz"),
+              ACLNN_ERR_PARAM_INVALID);
+    const aclTensor* normalized = input;
+    bool transpose = false;
+    EXPECT_FALSE(QuantMatmulActivationQuantAclnnCheck::NormalizeWeightNzView(normalized, transpose, executor.get()));
+    EXPECT_EQ(normalized, input);
+    EXPECT_FALSE(transpose);
+    EXPECT_EQ(input->GetStorageShape(), storageShape);
+    EXPECT_EQ(input->GetViewOffset(), 32);
+}
+
+TEST(QuantMatmulActivationQuantChecker, NzNormalizationPreservesCallerAndIsIdempotent)
+{
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    for (const auto& viewShape : {op::Shape{3, 5}, op::Shape{3, 3}, op::Shape{1, 1}}) {
+        for (bool initialTranspose : {false, true}) {
+            const op::Shape storageShape{1, 1, 16, 32};
+            auto input = executor->AllocTensor(storageShape, viewShape, op::DataType::DT_FLOAT8_E4M3FN,
+                                               op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND);
+            ASSERT_NE(input, nullptr);
+            const op::Strides strides{1, viewShape.GetDim(0)};
+            input->SetViewStrides(strides);
+            const aclTensor* normalized = input;
+            bool transpose = initialTranspose;
+            const bool transposeView = viewShape != op::Shape{1, 1};
+            const auto expectedShape = transposeView ? Ops::NN::SwapLastTwoDimValue(viewShape) : viewShape;
+
+            ASSERT_TRUE(
+                QuantMatmulActivationQuantAclnnCheck::NormalizeWeightNzView(normalized, transpose, executor.get()));
+            EXPECT_NE(normalized, input);
+            EXPECT_EQ(transpose, initialTranspose != transposeView);
+            EXPECT_EQ(normalized->GetViewShape(), expectedShape);
+            EXPECT_EQ(normalized->GetStorageShape(), storageShape);
+            EXPECT_EQ(input->GetViewShape(), viewShape);
+            EXPECT_EQ(input->GetOriginalShape(), viewShape);
+            EXPECT_EQ(input->GetStorageShape(), storageShape);
+            EXPECT_EQ(input->GetViewStrides(), strides);
+
+            ASSERT_TRUE(
+                QuantMatmulActivationQuantAclnnCheck::NormalizeWeightNzView(normalized, transpose, executor.get()));
+            EXPECT_EQ(transpose, initialTranspose != transposeView);
+            EXPECT_EQ(normalized->GetViewShape(), expectedShape);
+            EXPECT_EQ(normalized->GetStorageShape(), storageShape);
+        }
+    }
+}
+
+TEST(QuantMatmulActivationQuantChecker, NzBatchStridesMatchLogicalOrPhysicalLayout)
+{
+    struct NzViewCase {
+        op::Shape shape;
+        op::Shape storage;
+        op::Strides strides;
+        bool valid;
+    };
+    const std::vector<NzViewCase> cases{
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {512, 5, 1}, true},
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {512, 1, 3}, true},
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {15, 5, 1}, true},
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {15, 1, 3}, true},
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {0, 5, 1}, false},
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {-512, 5, 1}, false},
+        {{2, 3, 5}, {2, 1, 1, 16, 32}, {1024, 5, 1}, false},
+        {{2, 3, 3, 5}, {2, 3, 1, 1, 16, 32}, {1536, 512, 5, 1}, true},
+        {{2, 3, 3, 5}, {2, 3, 1, 1, 16, 32}, {45, 15, 5, 1}, true},
+        {{2, 3, 3, 5}, {2, 3, 1, 1, 16, 32}, {1536, 15, 5, 1}, false},
+        {{2, 3, 3, 5}, {2, 3, 1, 1, 16, 32}, {45, 512, 5, 1}, false},
+        {{2, 3, 3, 5}, {2, 3, 1, 1, 16, 32}, {512, 1024, 5, 1}, false},
+        {{2, 1, 3, 5}, {2, 1, 1, 1, 16, 32}, {512, 0, 5, 1}, true},
+        {{2, 1, 3, 5}, {2, 1, 1, 1, 16, 32}, {512, -1, 5, 1}, false},
+        {{2, 3, 5}, {3, 1, 1, 16, 32}, {512, 5, 1}, false},
+    };
+    auto executor = CREATE_EXECUTOR();
+    ASSERT_NE(executor.get(), nullptr);
+    for (const auto& test : cases) {
+        SCOPED_TRACE(op::ToString(test.strides).GetString());
+        auto input = executor->AllocTensor(test.storage, test.shape, op::DataType::DT_FLOAT8_E4M3FN,
+                                           op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND);
+        ASSERT_NE(input, nullptr);
+        input->SetViewStrides(test.strides);
+        QBMMActivationQuant::QuantMatmulActivationQuantParams params{};
+        params.x1 = params.x2 = params.x1Scale = params.x2Scale = input;
+        params.y = params.yScale = input;
+        EXPECT_EQ(QBMMActivationQuant::CheckNotEmpty(params, "QuantMatmulActivationQuantWeightNz"),
+                  test.valid ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_INVALID);
+        if (test.valid) {
+            const aclTensor* normalized = input;
+            bool transpose = false;
+            ASSERT_TRUE(
+                QuantMatmulActivationQuantAclnnCheck::NormalizeWeightNzView(normalized, transpose, executor.get()));
+            EXPECT_TRUE(QBMMActivationQuant::CheckViewRange(normalized, test.storage.GetShapeSize()));
+            EXPECT_EQ(normalized->GetStorageShape(), test.storage);
+            EXPECT_EQ(input->GetViewShape(), test.shape);
+            EXPECT_EQ(input->GetViewStrides(), test.strides);
+        }
+    }
 }
 
 static const auto kCsvCases = GetParams();
