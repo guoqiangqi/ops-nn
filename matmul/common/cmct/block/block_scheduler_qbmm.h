@@ -80,6 +80,13 @@ public:
 
 public:
     __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape& shape, const Params& params)
+        : BlockSchedulerQuantBatchMatmulV3(shape, params,
+              AscendC::GetBlockIdx() / AscendC::GetTaskRation(), AscendC::GetBlockNum())
+    {}
+
+    __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape& shape, const Params& params,
+                                                      int64_t blockIdx, int64_t blockNum)
+        : blockIdx_(blockIdx), blockNum_(blockNum)
     {
         m_ = shape.m;
         n_ = shape.n;

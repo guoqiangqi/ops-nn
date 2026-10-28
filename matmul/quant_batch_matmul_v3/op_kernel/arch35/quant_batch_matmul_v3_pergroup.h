@@ -43,6 +43,38 @@ __aicore__ inline bool CanX2PerGroupBroadcastReuse(
     return (p.batchC + groups - 1UL) / groups > 1UL;
 }
 
+template <class BatchParams>
+__aicore__ inline void SetPerGroupBatchOrder(BatchParams& batch, uint64_t batchCount,
+                                            uint64_t aPanelBytes, uint64_t bPanelBytes)
+{
+    if (batchCount == 0UL || aPanelBytes == 0UL || bPanelBytes == 0UL) { return; }
+    const uint64_t bytesLimit = UINT64_MAX / batchCount;
+    if (aPanelBytes > bytesLimit || bPanelBytes > bytesLimit - aPanelBytes) {
+        return;
+    }
+    uint32_t order[4]{};
+    uint32_t pos = 0U;
+    for (uint32_t i = 0U; i < 4U; ++i) {
+        if (batch.b[i] > 1UL) { order[pos++] = i; }
+    }
+    for (uint32_t i = 0U; i < 4U; ++i) {
+        if (batch.b[i] == 1UL) { order[pos++] = i; }
+    }
+    uint64_t oldA = 1UL, oldB = 1UL, newA = 1UL, newB = 1UL;
+    bool oa = true, ob = true, na = true, nb = true;
+    for (int32_t i = 3; i >= 0; --i) {
+        const uint32_t j = order[i];
+        oa = oa && batch.a[i] == 1UL; ob = ob && batch.b[i] == 1UL;
+        na = na && batch.a[j] == 1UL; nb = nb && batch.b[j] == 1UL;
+        if (oa) { oldA *= batch.c[i]; } if (ob) { oldB *= batch.c[i]; }
+        if (na) { newA *= batch.c[j]; } if (nb) { newB *= batch.c[j]; }
+    }
+    if (batchCount / newA * aPanelBytes + batchCount / newB * bPanelBytes <
+        batchCount / oldA * aPanelBytes + batchCount / oldB * bPanelBytes) {
+        for (uint32_t i = 0U; i < 4U; ++i) { batch.order[i] = order[i]; }
+    }
+}
+
 // This bridge is the only operator-ABI conversion. Each CMCT component receives
 // its own Params, following BlockMmadMx / QuantMmBatchPertile composition.
 template <class Kernel>
@@ -73,40 +105,40 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     compute.baseN = mm.baseN;
     compute.baseK = mm.baseK;
     compute.dbL0C = mm.dbL0C;
+    compute.pairReduction = pairReduction;
     compute.broadcastReuse = false;
     compute.l1Params = {mm.kAL1, mm.kBL1, p.groupSizeK};
-    const Cmct::Gemm::Block::X2PerGroupL1LayoutParams layoutParams{
-        mm.m, mm.k, mm.baseM, mm.baseN, mm.kAL1, mm.kBL1, groupCount,
-        static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>()),
-        static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>()),
-        WeightTraits::ELEMENTS_PER_BYTE, BlockMmad::transB, loadMode};
-    compute.l1Layout = Cmct::Gemm::Block::X2PerGroupL1Layout::Calculate(layoutParams);
+    compute.l1Layout = BlockMmad::CalculateL1Layout(compute, groupCount);
     if constexpr (loadMode != Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD) {
-        auto residentParams = layoutParams;
-        residentParams.loadMode = Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD;
-        const auto resident = Cmct::Gemm::Block::X2PerGroupL1Layout::Calculate(residentParams);
+        const auto resident = BlockMmad::CalculateL1Layout(
+            compute, groupCount, Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD);
         compute.broadcastReuse = CanX2PerGroupBroadcastReuse(data, resident.bufferStride);
         if (compute.broadcastReuse) {
-            // A normal key may have partial Host K windows; cache reuse owns a full-K window.
             compute.l1Layout = resident;
         }
     }
 
     result.epilogueParams = {y, bias, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction};
-    result.groupParams = {p.groupSizeK, mm.dbL0C, pairReduction};
-    auto& schedule = result.schParams;
-    schedule.baseM = mm.baseM;
-    schedule.baseN = mm.baseN;
-    schedule.batch = {p.batchA1, p.batchA2, p.batchA3, p.batchA4,
-                      p.batchB1, p.batchB2, p.batchB3, p.batchB4,
-                      p.batchC1, p.batchC2, p.batchC3, p.batchC4};
-    schedule.aFullLoad = loadMode == Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD;
-    schedule.bFullLoad = loadMode == Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD;
-    schedule.broadcastReuse = compute.broadcastReuse;
-    schedule.aPanelBytes = compute.l1Layout.aElements * sizeof(int8_t);
-    schedule.bPanelBytes =
-        Cmct::Gemm::CeilDiv(compute.l1Layout.bElements, WeightTraits::ELEMENTS_PER_BYTE) +
-        groupCount * compute.l1Layout.alignedN * sizeof(uint64_t);
+    result.groupParams = {p.groupSizeK, pairReduction};
+    const bool useWindow = loadMode == Cmct::Gemm::X2PerGroupLoadMode::NO_FULL_LOAD &&
+                           !compute.broadcastReuse;
+    result.schParams = {useWindow ? mm.baseM : 1U, useWindow ? mm.baseN : 1U,
+                        1, 1, 1, 1, 0, 0, static_cast<int64_t>(Cmct::Gemm::Block::WINDOW_LEN)};
+    result.batchParams = {{p.batchA1, p.batchA2, p.batchA3, p.batchA4},
+                          {p.batchB1, p.batchB2, p.batchB3, p.batchB4},
+                          {p.batchC1, p.batchC2, p.batchC3, p.batchC4}, {0, 1, 2, 3}};
+    if (compute.broadcastReuse && mm.m != 0U && mm.n != 0U && mm.baseM != 0U && mm.baseN != 0U &&
+        p.batchC != 0UL) {
+        const uint64_t spatial = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.m), mm.baseM) *
+                                 Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.n), mm.baseN);
+        if (Cmct::Gemm::Min<uint64_t>(p.batchC, Cmct::Gemm::CeilDiv(AscendC::GetBlockNum(), spatial)) == 1UL) {
+            const uint64_t aPanelBytes = compute.l1Layout.aElements * sizeof(int8_t);
+            const uint64_t bPanelBytes =
+                Cmct::Gemm::CeilDiv(compute.l1Layout.bElements, WeightTraits::ELEMENTS_PER_BYTE) +
+                groupCount * compute.l1Layout.alignedN * sizeof(uint64_t);
+            SetPerGroupBatchOrder(result.batchParams, p.batchC, aPanelBytes, bPanelBytes);
+        }
+    }
     // Host leaves unused scaleKL1/nBufferNum/weightMustHitL2 at zero. This
     // route uses the explicit layout above and preserves its existing L2 policy.
     return result;
@@ -121,9 +153,7 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
     using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
         Cmct::Gemm::X2PerGroupWeightTraits<BType>, TransB, LoadMode>;
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
-    // X2 adapts the existing PerChannel traversal to fixed tiles on this coupled
-    // route, while retaining its own batch, resident and broadcast assignment.
-    using BlockScheduler = Cmct::Gemm::X2PerGroupFixedTileWindowScheduler;
+    using BlockScheduler = Cmct::Gemm::QuantBatchMatmulV3Scheduler<>;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<
         Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     const auto params = MakeX2PerGroupCmctTiling<Kernel>(x1, x2, scale, bias, y, data);

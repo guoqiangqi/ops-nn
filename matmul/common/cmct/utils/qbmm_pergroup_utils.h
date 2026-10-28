@@ -10,7 +10,7 @@
 
 /*!
  * \file qbmm_pergroup_utils.h
- * \brief Shared X2 per-group tile types, weight traits and L0C resource count.
+ * \brief Shared X2 per-group tile types, weight traits and UB ring constants.
  */
 #pragma once
 #include "common_utils.h"
@@ -19,6 +19,30 @@
 namespace Cmct {
 namespace Gemm {
 using QbmmX2PerGroupOutputTensor = AscendC::LocalTensor<half>;
+
+constexpr uint8_t QBMM_X2_PERGROUP_UB_RING_DEPTH = 2U;
+constexpr uint8_t QBMM_X2_PERGROUP_GROUPS_PER_BATCH = 2U;
+constexpr uint8_t QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS =
+    QBMM_X2_PERGROUP_UB_RING_DEPTH * QBMM_X2_PERGROUP_GROUPS_PER_BATCH;
+// Scale uses IDs 0/1; IDs 6/7 are reserved by the SDK.
+constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 2U;
+constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 4U;
+static_assert(QBMM_X2_PERGROUP_UB_RING_DEPTH > 0U && QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
+              QBMM_X2_PERGROUP_VEC2CUBE_FLAG + QBMM_X2_PERGROUP_UB_RING_DEPTH <= QBMM_X2_PERGROUP_CUBE2VEC_FLAG &&
+              QBMM_X2_PERGROUP_CUBE2VEC_FLAG + QBMM_X2_PERGROUP_UB_RING_DEPTH <= 6U,
+              "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+constexpr pipe_t QBMM_X2_PERGROUP_VECTOR_PIPE = PIPE_V;
+#else
+constexpr pipe_t QBMM_X2_PERGROUP_VECTOR_PIPE = PIPE_MTE2;
+#endif
+
+__aicore__ inline uint8_t QbmmX2PerGroupCreditSlot(uint64_t group, bool pairReduction)
+{
+    const uint64_t batch = pairReduction ? group / QBMM_X2_PERGROUP_GROUPS_PER_BATCH : group;
+    return static_cast<uint8_t>(batch % QBMM_X2_PERGROUP_UB_RING_DEPTH);
+}
+
 
 
 struct QbmmX2PerGroupTile {

@@ -14,7 +14,7 @@
  */
 #pragma once
 
-#include "../utils/qbmm_pergroup_group_pipeline.h"
+#include "../utils/qbmm_pergroup_utils.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -30,12 +30,10 @@ public:
         bool pairReduction{false};
     };
 
-    __aicore__ inline void Init(const Params& params, AscendC::TPipe* pipe,
-                                X2PerGroupPipeline& pipeline)
+    __aicore__ inline void Init(const Params& params, AscendC::TPipe* pipe)
     {
         params_ = &params;
         pipe_ = pipe;
-        groupPipeline_ = &pipeline;
         pairReduction_ = params.pairReduction;
         InitEvents();
         ringSlotElements_ = static_cast<uint64_t>(params_->baseM) *
@@ -47,59 +45,47 @@ public:
 
     __aicore__ inline QbmmX2PerGroupOutputTensor GetGroupOutput(uint64_t group)
     {
-        return groupResult_[groupPipeline_->GetResultSlot(group)];
-    }
-
-    __aicore__ inline void BeginConsumeGroup(uint64_t group, uint32_t actualM,
-                                             uint32_t actualN)
-    {
-        BeginConsumeGroupCast(group, actualM, actualN);
-        FinishConsumeGroupCast(group, actualM, actualN);
-    }
-
-    __aicore__ inline void BeginConsumeGroupCast(uint64_t group,
-                                                 uint32_t actualM, uint32_t actualN)
-    {
-        const uint8_t slot = groupPipeline_->GetResultSlot(group);
-        groupPipeline_->Wait(group);
-        // The previous Add must finish before castTmp_ or accumulation_ is reused.
-        WaitPendingAccumulation();
-        const uint32_t count = actualM * GetUbRowStride(actualN);
-        if (group == 0UL) {
-            AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
-        } else {
-            AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
-        }
-        groupPipeline_->Release(group);
-    }
-
-    __aicore__ inline void FinishConsumeGroupCast(uint64_t group,
-                                                  uint32_t actualM, uint32_t actualN)
-    {
-        if (group != 0UL) {
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Add(accumulation_, accumulation_, castTmp_, actualM * GetUbRowStride(actualN));
-        }
-        // First-group Cast must also complete before bias or output reads accumulation_.
-        accumulationPending_ = true;
+        return groupResult_[GetResultSlot(group)];
     }
 
     __aicore__ inline void ConsumeGroupPair(uint64_t firstGroup, bool hasSecond,
                                            uint32_t actualM, uint32_t actualN)
     {
+        if (!pairReduction_) {
+            const uint8_t slot = GetResultSlot(firstGroup);
+            WaitGroupResult(firstGroup);
+            WaitPendingAccumulation();
+            const uint32_t count = actualM * GetUbRowStride(actualN);
+            if (firstGroup == 0UL) {
+                AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+            } else {
+                AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+            }
+            ReleaseGroupResult(firstGroup);
+            if (firstGroup != 0UL) {
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+            }
+            accumulationPending_ = true;
+            return;
+        }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        groupPipeline_->Wait(firstGroup);
+        WaitGroupResult(firstGroup);
         WaitPendingAccumulation();
-        const uint8_t firstSlot = groupPipeline_->GetResultSlot(firstGroup);
+        const uint8_t firstSlot = GetResultSlot(firstGroup);
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup == 0UL) {
-            ReducePair<true, true>(firstSlot, count);
+            if (hasSecond) {
+                ReducePair<true, true>(firstSlot, count);
+            } else {
+                ReducePair<true, false>(firstSlot, count);
+            }
         } else if (hasSecond) {
             ReducePair<false, true>(firstSlot, count);
         } else {
             ReducePair<false, false>(firstSlot, count);
         }
-        groupPipeline_->Release(firstGroup);
+        ReleaseGroupResult(firstGroup);
         accumulationPending_ = true;
 #endif
     }
@@ -118,9 +104,59 @@ public:
     {
         WaitPendingAccumulation();
         WaitPreviousStore();
+        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_UB_RING_DEPTH; ++slot) {
+            pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+            pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        }
     }
 
 private:
+    __aicore__ inline uint8_t GetResultSlot(uint64_t group) const
+    {
+        const uint8_t slots = pairReduction_ ? QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS : QBMM_X2_PERGROUP_UB_RING_DEPTH;
+        return static_cast<uint8_t>(group % slots);
+    }
+
+    __aicore__ inline void WaitGroupResult(uint64_t group)
+    {
+        const uint8_t slot = QbmmX2PerGroupCreditSlot(group, pairReduction_);
+        {
+            AscendC::TQueSync<PIPE_FIX, QBMM_X2_PERGROUP_VECTOR_PIPE> ready;
+            ready.WaitFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot));
+        }
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+#endif
+    }
+
+    __aicore__ inline void ReleaseGroupResult(uint64_t group)
+    {
+        const uint8_t slot = QbmmX2PerGroupCreditSlot(group, pairReduction_);
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+#endif
+        AscendC::TQueSync<QBMM_X2_PERGROUP_VECTOR_PIPE, PIPE_FIX> credit;
+        credit.SetFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot));
+    }
+
+    __aicore__ inline void BeforeBiasOverwrite()
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        // Bias writes slot zero through MTE2, which needs its own V->MTE2 fence.
+        const auto biasReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
+#endif
+    }
+
+    __aicore__ inline void WaitBiasReady()
+    {
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+    }
+
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     template <bool isFirstPair, bool hasSecond>
     static __simd_vf__ inline void ReducePairVf(__ubuf__ float* dst, __ubuf__ half* first,
@@ -172,6 +208,10 @@ private:
 
     __aicore__ inline void InitEvents()
     {
+        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_UB_RING_DEPTH; ++slot) {
+            inputReadyEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::MTE2_V>();
+            slotReadDoneEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::V_MTE2>();
+        }
         outputReadyEvent_ = pipe_->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe_->FetchEventID<AscendC::HardEvent::MTE3_V>();
     }
@@ -190,7 +230,7 @@ private:
         const auto& mm = *params_;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
-        const uint8_t resultSlots = groupPipeline_->GetResultSlotCount();
+        const uint8_t resultSlots = pairReduction_ ? QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS : QBMM_X2_PERGROUP_UB_RING_DEPTH;
         const uint64_t groupBytes = halfBytes * resultSlots;
         for (uint8_t slot = 0; slot < resultSlots; ++slot) {
             groupResult_[slot] = AscendC::LocalTensor<half>(
@@ -229,13 +269,13 @@ private:
 
     __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
     {
-        groupPipeline_->BeforeBiasOverwrite();
+        BeforeBiasOverwrite();
         const uint64_t gmOffset = tile.nOffset;
         // All groups are consumed; FP16 input slot 0 can hold the bias row.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
         AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
-        groupPipeline_->WaitBiasReady();
+        WaitBiasReady();
         // Bias is in the output domain, with no group scale.
         AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
@@ -296,10 +336,9 @@ private:
 private:
     const Params* params_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
-    X2PerGroupPipeline* groupPipeline_{nullptr};
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
-    AscendC::LocalTensor<half> groupResult_[X2PerGroupPipeline::MAX_RESULT_SLOTS];
+    AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS];
     AscendC::LocalTensor<half> output_;
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
@@ -309,6 +348,8 @@ private:
     bool outputInFlight_{false};
     bool accumulationPending_{false};
     uint64_t ringSlotElements_{0};
+    AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_UB_RING_DEPTH]{};
+    AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_UB_RING_DEPTH]{};
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
 };

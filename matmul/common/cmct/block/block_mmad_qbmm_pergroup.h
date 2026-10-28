@@ -16,9 +16,6 @@
 
 #include "../utils/qbmm_pergroup_utils.h"
 #include "../policy/dispatch_policy.h"
-#include "qbmm_pergroup_weight_nz_copy.h"
-#include "qbmm_pergroup_l1_layout.h"
-#include "../utils/qbmm_pergroup_group_pipeline.h"
 #include "../utils/quant_batch_matmul_constant.h"
 
 namespace Cmct {
@@ -46,6 +43,12 @@ public:
         uint64_t groupSizeK{0};
     };
 
+    struct L1Layout {
+        uint64_t alignedM, alignedN;
+        uint64_t aElements, bElements;
+        uint64_t bOffset, scaleOffset, bufferStride;
+    };
+
     struct Params {
         GM_ADDR aGmAddr{nullptr};
         GM_ADDR bGmAddr{nullptr};
@@ -54,19 +57,47 @@ public:
         uint32_t baseM{0}, baseN{0}, baseK{0};
         uint8_t dbL0C{1};
         bool broadcastReuse{false};
+        bool pairReduction{false};
         L1Params l1Params;
-        X2PerGroupL1Layout l1Layout{};
+        L1Layout l1Layout{};
     };
+
+    __aicore__ inline static L1Layout CalculateL1Layout(
+        const Params& params, uint64_t groupCount, X2PerGroupLoadMode loadMode = LoadMode)
+    {
+        constexpr uint64_t cubeBlock = 16UL;
+        constexpr uint64_t dataBlock = 32UL;
+        const bool streaming = loadMode == X2PerGroupLoadMode::NO_FULL_LOAD;
+        const bool bResident = loadMode == X2PerGroupLoadMode::B_FULL_LOAD;
+        L1Layout result;
+        result.alignedM = Cmct::Gemm::Align(params.baseM, cubeBlock);
+        result.alignedN = Cmct::Gemm::Align(params.baseN, cubeBlock);
+        result.aElements = result.alignedM * Cmct::Gemm::Align(
+            (streaming || bResident) ? params.l1Params.kAL1 : params.k,
+            bResident ? dataBlock : AscendC::AuxGetC0Size<int8_t>());
+        result.bElements = Cmct::Gemm::Align(params.baseN, transB ? cubeBlock : WeightPolicy::C0) *
+                           Cmct::Gemm::Align(streaming ? params.l1Params.kBL1 : params.k, WeightPolicy::C0);
+        const uint64_t aSlotBytes = Cmct::Gemm::Align(result.aElements * sizeof(int8_t), dataBlock);
+        result.bOffset = aSlotBytes * (bResident ? 2UL : 1UL);
+        result.scaleOffset = Cmct::Gemm::Align(
+            result.bOffset + Cmct::Gemm::CeilDiv(result.bElements, WeightPolicy::ELEMENTS_PER_BYTE), dataBlock);
+        const uint64_t scaleRows = streaming ? 1UL : groupCount;
+        result.bufferStride = Cmct::Gemm::Align(
+            result.scaleOffset + scaleRows * result.alignedN * sizeof(uint64_t), dataBlock);
+        if (bResident) {
+            // Only A uses this ping/pong stride; B and scales have fixed offsets.
+            result.bufferStride = aSlotBytes;
+        }
+        return result;
+    }
 
     __aicore__ inline BlockMmadX2PerGroup() = default;
     __aicore__ inline ~BlockMmadX2PerGroup() = default;
 
-    __aicore__ inline void Init(const Params& params, AscendC::TPipe* pipe,
-                                X2PerGroupPipeline& pipeline)
+    __aicore__ inline void Init(const Params& params, AscendC::TPipe* pipe)
     {
         params_ = &params;
         pipe_ = pipe;
-        groupPipeline_ = &pipeline;
         l0PingPong_ = 0U;
         isBFullLoad_ = false;
         isAFullLoad_ = false;
@@ -163,7 +194,7 @@ private:
     {
         x1_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(params.aGmAddr));
         scale_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(params.scaleGmAddr));
-        weightCopy_.Init({params.bGmAddr, params.k, params.n});
+        x2_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(params.bGmAddr));
     }
 
     __aicore__ inline void InitParams()
@@ -213,7 +244,7 @@ private:
             } else {
                 // Final FIX releases both scale storage and the resident B readers.
                 CopyScales<true>(tile, 0UL, 0U);
-                weightCopy_.Copy(GetB1(0U), tile, 0UL, params_->k, 0UL, params_->k);
+                CopyX2Nz(GetB1(0U), tile, 0UL, params_->k, 0UL, params_->k);
             }
         }
         // The first A-ready marker also orders the full B transfer before MMAD.
@@ -345,7 +376,7 @@ private:
             CopyX1NdToNz(tile, kOffset, currentK, aFullLoadBufferId_, kOffset);
         }
         if (!broadcastBCacheHit_) {
-            weightCopy_.Copy(GetB1(aFullLoadBufferId_), tile, kOffset, currentK,
+            CopyX2Nz(GetB1(aFullLoadBufferId_), tile, kOffset, currentK,
                              kOffset, params_->k);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[readyPhase]);
@@ -399,7 +430,7 @@ private:
             CopyX1NdToNz(tile, kOffset, currentK, bufferId);
         }
         if (!isBFullLoad_ && !broadcastBCacheHit_) {
-            weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
+            CopyX2Nz(GetB1(bufferId), tile, kOffset, currentK);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
     }
@@ -412,6 +443,76 @@ private:
     __aicore__ inline void ReleaseInputs(uint8_t bufferId)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+    }
+
+    __aicore__ inline static uint64_t WeightBytes(uint64_t elementCount)
+    {
+        return Cmct::Gemm::CeilDiv(elementCount, WeightPolicy::ELEMENTS_PER_BYTE);
+    }
+
+    // DataCopyPad blockLen/srcStride use bytes; dstStride uses 32-byte blocks.
+    __aicore__ inline void CopyX2Nz(const AscendC::LocalTensor<BType>& dst, const QbmmX2PerGroupTile& tile,
+                                    uint64_t kOffset, uint32_t currentK, uint64_t l1KOffset = 0UL,
+                                    uint64_t l1K = 0UL) const
+    {
+        constexpr uint64_t c0 = WeightPolicy::C0;
+        static_assert(c0 == AscendC::AuxGetC0Size<BType>(), "Weight policy must match SDK NZ C0");
+        const uint64_t kAlign16 = Cmct::Gemm::Align(params_->k, BLOCK_CUBE);
+        const uint64_t nAlign16 = Cmct::Gemm::Align(params_->n, BLOCK_CUBE);
+        const uint64_t batchElements = transB ? Cmct::Gemm::Align(params_->k, c0) * nAlign16 :
+                                                  Cmct::Gemm::Align(params_->n, c0) * kAlign16;
+        const uint64_t batchBytes = WeightBytes(batchElements);
+        uint64_t elementOffset = 0;
+        uint64_t dstElementOffset = 0;
+        AscendC::DataCopyExtParams params{};
+        AscendC::DataCopyPadExtParams<uint8_t> padParams{};
+        uint64_t srcStrideBytes = 0UL;
+
+        if constexpr (transB) {
+            // Logical [N, K], physical NZ (k1, nAlign16, k0=c0).
+            const uint64_t copyN = Cmct::Gemm::Align(tile.actualN, BLOCK_CUBE);
+            params.blockCount = static_cast<uint32_t>(Cmct::Gemm::CeilDiv(currentK, c0));
+            params.blockLen = static_cast<uint32_t>(WeightBytes(copyN * c0));
+            srcStrideBytes = WeightBytes((nAlign16 - copyN) * c0);
+            params.dstStride = 0;
+            elementOffset = (kOffset / c0) * nAlign16 * c0 + tile.nOffset * c0;
+            dstElementOffset = (l1KOffset / c0) * copyN * c0;
+        } else {
+            // Logical [K, N], physical NZ (n1, kAlign16, n0=c0).
+            const uint64_t copyK = Cmct::Gemm::Align(currentK, BLOCK_CUBE);
+            // A transposed load consumes C0/16 K fractals: 2 for INT8, 4 for INT4.
+            const uint64_t l1KPad = Cmct::Gemm::Align(
+                l1K == 0UL ? static_cast<uint64_t>(currentK) : l1K,
+                WeightPolicy::TRANSPOSE_STEP * BLOCK_CUBE);
+            params.blockCount = static_cast<uint32_t>(Cmct::Gemm::Align(tile.actualN, c0) / c0);
+            params.blockLen = static_cast<uint32_t>(WeightBytes(copyK * c0));
+            srcStrideBytes = WeightBytes((kAlign16 - copyK) * c0);
+            params.dstStride = static_cast<uint32_t>(WeightBytes((l1KPad - copyK) * c0) / DATA_BLOCK_BYTES);
+            elementOffset = (tile.nOffset / c0) * kAlign16 * c0 + kOffset * c0;
+            // Resident segments retain the full-K n1 slab pitch to avoid overwriting earlier K.
+            dstElementOffset = l1KOffset * c0;
+        }
+
+        auto srcBytes = x2_.template ReinterpretCast<uint8_t>();
+        auto dstBytes = dst.template ReinterpretCast<uint8_t>();
+        const uint64_t dstOffset = WeightBytes(dstElementOffset);
+        const uint64_t srcOffset = tile.batchB * batchBytes + WeightBytes(elementOffset);
+        if (srcStrideBytes <= UINT32_MAX) {
+            params.srcStride = static_cast<uint32_t>(srcStrideBytes);
+            AscendC::DataCopyPad(dstBytes[dstOffset], srcBytes[srcOffset], params, padParams);
+            return;
+        }
+        // DataCopyExtParams cannot represent a wider GM gap. Issue one NZ
+        // block per DMA with 64-bit tensor offsets, keeping the same L1 pitch.
+        const uint32_t blockCount = params.blockCount;
+        const uint64_t srcPitch = params.blockLen + srcStrideBytes;
+        const uint64_t dstPitch = params.blockLen + static_cast<uint64_t>(params.dstStride) * DATA_BLOCK_BYTES;
+        params.blockCount = 1U;
+        params.srcStride = 0U;
+        for (uint32_t block = 0; block < blockCount; ++block) {
+            AscendC::DataCopyPad(dstBytes[dstOffset + block * dstPitch],
+                                 srcBytes[srcOffset + block * srcPitch], params, padParams);
+        }
     }
 
     __aicore__ inline void CopyX1NdToNz(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
@@ -577,6 +678,25 @@ private:
         AscendC::LoadData(GetB2(l0BufferId), GetB1(l1BufferId), params);
     }
 
+    __aicore__ inline void AcquireGroupResult(uint64_t groupIndex)
+    {
+        if (!params_->pairReduction || groupIndex % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL) {
+            const uint8_t slot = QbmmX2PerGroupCreditSlot(groupIndex, params_->pairReduction);
+            AscendC::TQueSync<QBMM_X2_PERGROUP_VECTOR_PIPE, PIPE_FIX> credit;
+            credit.WaitFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot));
+        }
+    }
+
+    __aicore__ inline void CommitGroupResult(uint64_t groupIndex)
+    {
+        if (!params_->pairReduction || (groupIndex + 1UL) % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL ||
+            groupIndex + 1UL == groupCount_) {
+            const uint8_t slot = QbmmX2PerGroupCreditSlot(groupIndex, params_->pairReduction);
+            AscendC::TQueSync<PIPE_FIX, QBMM_X2_PERGROUP_VECTOR_PIPE> ready;
+            ready.SetFlag(static_cast<uint16_t>(QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot));
+        }
+    }
+
     __aicore__ inline void CopyGroupResult(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
                                            uint8_t groupBufferId, uint8_t cBufferId,
                                            const QbmmX2PerGroupOutputTensor& groupOutput,
@@ -584,7 +704,7 @@ private:
     {
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
-        groupPipeline_->Acquire(groupIndex);
+        AcquireGroupResult(groupIndex);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Cmct::Gemm::Align(tile.actualN, BLOCK_CUBE);
         params.dstStride = params.nSize;
@@ -599,7 +719,7 @@ private:
         params.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
-        groupPipeline_->Commit(groupIndex);
+        CommitGroupResult(groupIndex);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         if (releaseScale) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
@@ -613,9 +733,8 @@ private:
 
     const Params* params_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
-    X2PerGroupPipeline* groupPipeline_{nullptr};
-    BlockX2PerGroupWeightNzCopy<WeightPolicy, transB> weightCopy_;
     AscendC::GlobalTensor<int8_t> x1_;
+    AscendC::GlobalTensor<BType> x2_;
     AscendC::GlobalTensor<uint64_t> scale_;
     AscendC::LocalTensor<uint8_t> l1_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
     AscendC::LocalTensor<int8_t> aL0_{AscendC::TPosition::A2, 0, AscendC::TOTAL_L0A_SIZE};
