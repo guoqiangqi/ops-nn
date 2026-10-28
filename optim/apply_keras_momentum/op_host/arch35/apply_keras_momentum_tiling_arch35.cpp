@@ -17,6 +17,7 @@
 
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
+#include "util/shape_util.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "optim/apply_keras_momentum/op_kernel/arch35/apply_keras_momentum_tiling_data.h"
@@ -61,6 +62,11 @@ static bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
         }
     }
     return true;
+}
+
+static bool IsScalarShape(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && (shape.GetDim(0) == 1 || shape.GetDim(0) < 0);
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
@@ -120,10 +126,22 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, lrDesc);
     OP_CHECK_IF(lrDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context, "lr only supports float32"),
                 return ge::GRAPH_FAILED);
+    auto lrShape = context->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
+    OP_CHECK_IF(!IsScalarShape(lrShape->GetOriginShape()),
+                OP_LOGE(opName, "lr shape must be {1}, got %s",
+                        Ops::Base::ToString(lrShape->GetOriginShape()).c_str()),
+                return ge::GRAPH_FAILED);
 
     auto momentumDesc = context->GetInputDesc(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, momentumDesc);
     OP_CHECK_IF(momentumDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context, "momentum only supports float32"),
+                return ge::GRAPH_FAILED);
+    auto momentumShape = context->GetInputShape(4);
+    OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
+    OP_CHECK_IF(!IsScalarShape(momentumShape->GetOriginShape()),
+                OP_LOGE(opName, "momentum shape must be {1}, got %s",
+                        Ops::Base::ToString(momentumShape->GetOriginShape()).c_str()),
                 return ge::GRAPH_FAILED);
 
     const bool* useNesterovAttr = context->GetAttrs()->GetAttrPointer<bool>(1);

@@ -12,7 +12,9 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
+#include <vector>
 #include "infershape_test_util.h" // NOLINT
+#include "infer_datatype_context_faker.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_keras_momentum_proto.h"
 
@@ -84,4 +86,133 @@ TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_1d_bf16)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+namespace {
+ge::graphStatus RunInferShapeCase(gert::StorageShape& varShape, gert::StorageShape& accumShape,
+                                  gert::StorageShape& lrShape, gert::StorageShape& gradShape,
+                                  gert::StorageShape& momentumShape)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyKerasMomentum")->infer_shape;
+    EXPECT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape outputShape = varShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .OutputShapes({&outputShape})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_NE(context, nullptr);
+    return inferShapeFunc(context);
+}
+
+ge::graphStatus RunInferDataTypeCase(const std::vector<ge::DataType>& inputDtypes)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyKerasMomentum")->infer_datatype;
+    EXPECT_NE(inferDataTypeFunc, nullptr);
+    std::vector<ge::DataType> dtypes = inputDtypes;
+    std::vector<void*> dtypePtrs;
+    for (auto& dtype : dtypes) {
+        dtypePtrs.push_back(&dtype);
+    }
+    ge::DataType outputRef = ge::DT_UNDEFINED;
+    gert::InferDataTypeContextFaker faker;
+    faker.IrInputNum(dtypes.size()).NodeIoNum(dtypes.size(), 1);
+    for (size_t i = 0; i < dtypes.size(); ++i) {
+        faker.NodeInputTd(static_cast<int32_t>(i), dtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes(dtypePtrs)
+                      .OutputDataTypes({&outputRef})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    EXPECT_NE(context, nullptr);
+    return inferDataTypeFunc(context);
+}
+} // namespace
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_rank9)
+{
+    gert::StorageShape shape9d = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(shape9d, shape9d, scalarShape, shape9d, scalarShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_accum_shape_mismatch)
+{
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape accumShape = {{4, 3}, {4, 3}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(varShape, accumShape, scalarShape, varShape, scalarShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_grad_shape_mismatch)
+{
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape gradShape = {{4, 3}, {4, 3}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(varShape, varShape, scalarShape, gradShape, scalarShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_lr_not_scalar)
+{
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{2}, {2}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(varShape, varShape, lrShape, varShape, scalarShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_momentum_not_scalar)
+{
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape momentumShape = {{3}, {3}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(varShape, varShape, scalarShape, varShape, momentumShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_inferdatatype_fp32)
+{
+    EXPECT_EQ(RunInferDataTypeCase({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_inferdatatype_reject_accum_dtype_mismatch)
+{
+    EXPECT_EQ(RunInferDataTypeCase({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_inferdatatype_reject_grad_dtype_mismatch)
+{
+    EXPECT_EQ(RunInferDataTypeCase({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT}),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_inferdatatype_reject_lr_not_float)
+{
+    EXPECT_EQ(RunInferDataTypeCase({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT}),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_inferdatatype_reject_momentum_not_float)
+{
+    EXPECT_EQ(RunInferDataTypeCase({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16}),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_lr_rank0)
+{
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape lrShape = {{}, {}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(varShape, varShape, lrShape, varShape, scalarShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_reject_momentum_rank0)
+{
+    gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape momentumShape = {{}, {}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    EXPECT_EQ(RunInferShapeCase(varShape, varShape, scalarShape, varShape, momentumShape), ge::GRAPH_FAILED);
 }

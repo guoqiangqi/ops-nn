@@ -25,11 +25,75 @@ using namespace ge;
 namespace ops {
 
 static constexpr size_t VAR_INDEX = 0;
+static constexpr size_t ACCUM_INDEX = 1;
+static constexpr size_t LR_INDEX = 2;
+static constexpr size_t GRAD_INDEX = 3;
+static constexpr size_t MOMENTUM_INDEX = 4;
+static constexpr size_t MAX_RANK = 8;
+
+static const gert::Shape g_vec_1_shape = {1};
+
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.GetDimNum() == 0) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
+
+static bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
+{
+    if (a.GetDimNum() != b.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < a.GetDimNum(); ++i) {
+        if (a.GetDim(i) != b.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool IsScalarShape(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && (shape.GetDim(0) == 1 || shape.GetDim(0) < 0);
+}
 
 static ge::graphStatus InferShape4ApplyKerasMomentum(gert::InferShapeContext* context)
 {
     const gert::Shape* varShape = context->GetInputShape(VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    OP_CHECK_IF(varShape->GetDimNum() > MAX_RANK,
+                OP_LOGE(context->GetNodeName(), "var rank must be in [0, 8], got %zu", varShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
+
+    const gert::Shape* accumShape = context->GetInputShape(ACCUM_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
+    OP_CHECK_IF(!ShapeEqual(EnsureNotScalar(*varShape), EnsureNotScalar(*accumShape)),
+                OP_LOGE(context->GetNodeName(), "shape(var) != shape(accum), var=%s, accum=%s",
+                        Ops::Base::ToString(*varShape).c_str(), Ops::Base::ToString(*accumShape).c_str()),
+                return ge::GRAPH_FAILED);
+
+    const gert::Shape* gradShape = context->GetInputShape(GRAD_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    OP_CHECK_IF(!ShapeEqual(EnsureNotScalar(*varShape), EnsureNotScalar(*gradShape)),
+                OP_LOGE(context->GetNodeName(), "shape(var) != shape(grad), var=%s, grad=%s",
+                        Ops::Base::ToString(*varShape).c_str(), Ops::Base::ToString(*gradShape).c_str()),
+                return ge::GRAPH_FAILED);
+
+    const gert::Shape* lrShape = context->GetInputShape(LR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
+    OP_CHECK_IF(!IsScalarShape(*lrShape),
+                OP_LOGE(context->GetNodeName(), "lr shape must be {1}, got %s",
+                        Ops::Base::ToString(*lrShape).c_str()),
+                return ge::GRAPH_FAILED);
+
+    const gert::Shape* momentumShape = context->GetInputShape(MOMENTUM_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
+    OP_CHECK_IF(!IsScalarShape(*momentumShape),
+                OP_LOGE(context->GetNodeName(), "momentum shape must be {1}, got %s",
+                        Ops::Base::ToString(*momentumShape).c_str()),
+                return ge::GRAPH_FAILED);
 
     gert::Shape* varRefShape = context->GetOutputShape(VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, varRefShape);
@@ -41,7 +105,17 @@ static ge::graphStatus InferShape4ApplyKerasMomentum(gert::InferShapeContext* co
 
 static graphStatus InferDataType4ApplyKerasMomentum(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(VAR_INDEX, context->GetInputDataType(VAR_INDEX));
+    const ge::DataType varDtype = context->GetInputDataType(VAR_INDEX);
+    OP_CHECK_IF(context->GetInputDataType(ACCUM_INDEX) != varDtype,
+                OP_LOGE(context->GetNodeName(), "dtype(var) != dtype(accum)"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->GetInputDataType(GRAD_INDEX) != varDtype,
+                OP_LOGE(context->GetNodeName(), "dtype(var) != dtype(grad)"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->GetInputDataType(LR_INDEX) != ge::DT_FLOAT,
+                OP_LOGE(context->GetNodeName(), "lr only supports float32"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->GetInputDataType(MOMENTUM_INDEX) != ge::DT_FLOAT,
+                OP_LOGE(context->GetNodeName(), "momentum only supports float32"), return ge::GRAPH_FAILED);
+
+    context->SetOutputDataType(VAR_INDEX, varDtype);
     return GRAPH_SUCCESS;
 }
 
