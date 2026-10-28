@@ -50,11 +50,12 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
                            float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
+    input_tensor_desc.SetDataType(ge::DT_FLOAT);
     size_t size = 1;
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * sizeof(float);
+    size_t data_len = size * sizeof(float);
     float* pData = new (std::nothrow) float[size];
     if (pData == nullptr) {
         return FAILED;
