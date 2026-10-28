@@ -357,6 +357,26 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_empty_tensor)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+// N=0 leaves a nonempty scale output, for both INT8 and packed INT4 outputs.
+TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_empty_columns)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    for (auto inputType : {ACL_FLOAT16, ACL_BF16}) {
+        for (auto outputType : {ACL_INT8, ACL_INT32}) {
+            auto xDesc = TensorDesc({4, 0}, inputType, ACL_FORMAT_ND);
+            auto rotDesc = TensorDesc({64, 64}, inputType, ACL_FORMAT_ND);
+            auto yDesc = TensorDesc({4, 0}, outputType, ACL_FORMAT_ND);
+            auto scaleDesc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto ut = OP_API_UT(
+                aclnnRotateQuant,
+                INPUT(xDesc, rotDesc, (aclTensor*)nullptr, int64_t(-1), (char*)nullptr, int64_t(0), 0.0, false),
+                OUTPUT(yDesc, scaleDesc));
+            uint64_t workspaceSize = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        }
+    }
+}
+
 // SoC 版本错误
 TEST_F(l2_rotate_quant_test, ascend910B2_rotate_quant_bf16_int8_fail)
 {
