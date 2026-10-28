@@ -19,6 +19,8 @@
 
 namespace RmsNorm {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 template <typename DX, typename DG, bool IS_GEMMA>
@@ -39,7 +41,9 @@ __simd_vf__ inline void RmsNormPerfComputeYVF(__ubuf__ DX* xLocalAddr, __ubuf__ 
         LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < colLoops; j++) {
             MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-            NormCommon::LoadRegForDtypeCallee(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
+            // i/j 双段寻址
+            AddrReg xyOff = CreateAddrReg<DX>(i, colNumAlign, j, VectorLenB32);
+            NormCommon::LoadRegForDtypeAddrRegCallee(xLocalAddr, xReg, pregCurLoop, xyOff);
             Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
             NormCommon::LoadRegForDtypeCallee(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
             if constexpr (IS_GEMMA) {
@@ -49,8 +53,7 @@ __simd_vf__ inline void RmsNormPerfComputeYVF(__ubuf__ DX* xLocalAddr, __ubuf__ 
             } else {
                 Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
             }
-            NormCommon::StoreRegForDtypeCallee(yLocalUbAddr, mul2Reg, pregCurLoop,
-                                               (i * colNumAlign + j * VectorLenB32));
+            NormCommon::StoreRegForDtypeAddrRegCallee(yLocalUbAddr, mul2Reg, pregCurLoop, xyOff);
         }
     }
 }

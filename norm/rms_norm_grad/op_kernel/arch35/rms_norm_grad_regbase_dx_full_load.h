@@ -42,21 +42,25 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeDxVF(__ubuf__ T_GAMMA* gamma
             maskReg = UpdateMask<float>(sreg);
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
 
-            LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
+            // r/i 双段寻址
+            AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(cols), i, oneRepeat);
+            LoadAndCastAddrReg(dyReg, dyAddr, maskReg, dyOff);
             Mul(mulReg2, dyReg, gammaReg, maskReg);
 
-            LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
+            AddrReg xOff = CreateAddrReg<T_X>(r, static_cast<uint32_t>(cols), i, oneRepeat);
+            LoadAndCastAddrReg(xReg, xAddr, maskReg, xOff);
             Mul(mulReg0, xReg, rstdReg, maskReg);
             // FMA: dy * gamma + (x * rstd) * (-mean).
             AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
             Mul(dxReg, mulReg2, rstdReg, maskReg);
             if constexpr (IsSameType<T_X, float>::value) {
-                StoreAlign(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                AddrReg dxOff = CreateAddrReg<T_X>(r, static_cast<uint32_t>(cols), i, oneRepeat);
+                StoreAlign(dxAddr, dxReg, dxOff, maskReg);
             } else {
                 RegTensor<T_X> dxRegB16;
                 Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat),
-                                                          dxRegB16, maskReg);
+                AddrReg dxOff = CreateAddrReg<T_X>(r, static_cast<uint32_t>(cols), i, oneRepeat);
+                StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr, dxRegB16, dxOff, maskReg);
             }
         }
     }
@@ -74,12 +78,16 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeMulVF(__ubuf__ T_GAMMA* gamm
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
         for (uint16_t i = 0; i < repeatCount; i++) {
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
-            LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
+            // r/i 双段寻址
+            AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(cols), i, oneRepeat);
+            LoadAndCastAddrReg(dyReg, dyAddr, maskReg, dyOff);
             Mul(mulReg2, dyReg, gammaReg, maskReg);
-            LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
+            AddrReg xOff = CreateAddrReg<T_X>(r, static_cast<uint32_t>(cols), i, oneRepeat);
+            LoadAndCastAddrReg(xReg, xAddr, maskReg, xOff);
             Mul(mulReg0, xReg, rstdReg, maskReg);
             Mul(mulReg3, mulReg2, mulReg0, maskReg);
-            StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL + i * oneRepeat), mulReg3, maskReg);
+            AddrReg reduceOff = CreateAddrReg<float>(r, static_cast<uint32_t>(colsAlign2VL), i, oneRepeat);
+            StoreAlign(reduceAddr, mulReg3, reduceOff, maskReg);
         }
     }
 }
@@ -296,7 +304,9 @@ private:
             uint32_t sreg = colsTail;
             for (uint16_t i = 0; i < repeatCount; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL + cols + i * oneRepeat), srcReg, maskReg);
+                // cols 项为循环外不变量，前移至 base 指针；r/i 双段寻址
+                AddrReg zeroOff = CreateAddrReg<float>(r, static_cast<uint32_t>(colsAlign2VL), i, oneRepeat);
+                StoreAlign(srcAddr + static_cast<uint32_t>(cols), srcReg, zeroOff, maskReg);
             }
         }
     }

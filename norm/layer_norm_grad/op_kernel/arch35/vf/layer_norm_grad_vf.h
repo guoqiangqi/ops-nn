@@ -24,6 +24,8 @@
 
 namespace LayerNormGrad {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskReg;
@@ -82,6 +84,38 @@ __simd_callee__ inline void LoadTensorForDtypeTVf(const __ubuf__ T* src, AscendC
     }
 }
 
+// AddrReg-addressing variant of StoreTensorForDtypeTVf: offset is generated via CreateAddrReg<T>
+// (element unit of T must match the __ubuf__ T* base); dtype branches kept identical.
+template <typename T>
+__simd_callee__ inline void StoreTensorForDtypeTAddrRegVf(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                                          AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, addr, preg);
+    } else {
+        AscendC::Reg::RegTensor<T> xFp16;
+        Cast<T, float, castTraitLngB322B16>(xFp16, src, preg);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, xFp16, addr, preg);
+    }
+}
+
+// AddrReg-addressing variant of LoadTensorForDtypeTVf: offset is generated via CreateAddrReg<T>
+// (element unit of T must match the __ubuf__ T* base); dtype branches kept identical.
+template <typename T>
+__simd_callee__ inline void LoadTensorForDtypeTAddrRegVf(const __ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
+                                                         AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        // float类型: 直接对齐加载, 无需cast
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src, addr);
+    } else {
+        // 非float(bf16/half): 先按B16解包加载到T寄存器, 再Cast到fp32寄存器
+        AscendC::Reg::RegTensor<T> tmpReg;
+        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmpReg, (__ubuf__ T*)src, addr);
+        Cast<float, T, castTraitLngB162B32>(dst, tmpReg, preg);
+    }
+}
+
 // ======================= layer_norm_grad_base.h =======================
 
 __simd_vf__ inline void LayerNormGradVectorAddVF(__ubuf__ float* dstAddr, __ubuf__ float* src0Addr,
@@ -114,7 +148,8 @@ __simd_vf__ inline void LayerNormGradUpdateCacheVF(__ubuf__ float* dstAddr, __ub
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
         LoadAlign(aReg, srcAddr + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, dstAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg dstAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(bReg, dstAddr, dstAddrReg);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
         StoreAlign((__ubuf__ float*)cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
@@ -172,12 +207,13 @@ __simd_vf__ inline void LayerNormGradComputeGammaVF(__ubuf__ float* dstAddr, __u
         AscendC::Reg::MaskReg pMask;
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(xReg, xAddr + static_cast<uint32_t>(i * outerStride + j * innerStride));
+            AddrReg srcAddrReg = CreateAddrReg<float>(i, outerStride, j, innerStride);
+            LoadAlign(xReg, xAddr, srcAddrReg);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-            LoadAlign(dyReg, dyAddr + static_cast<uint32_t>(i * outerStride + j * innerStride));
+            LoadAlign(dyReg, dyAddr, srcAddrReg);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-            StoreAlign(dstAddr + static_cast<uint32_t>(i * outerStride + j * innerStride), xReg, pMask);
+            StoreAlign(dstAddr, xReg, srcAddrReg, pMask);
         }
     }
 }
@@ -252,8 +288,9 @@ __simd_vf__ inline void LayerNormGradComputeDxVF(__ubuf__ T* dstAddr, __ubuf__ f
         NormCommon::ComputeRstdNewtonRaphsonRegCallee(varReg, rstdReg, pregRstdAll4, epsilonTmp);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(dyReg, dyAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(xReg, xAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg srcAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(dyReg, dyAddr, srcAddrReg);
+            LoadAlign(xReg, xAddr, srcAddrReg);
             LoadAlign(gammaReg, gammaAddr + static_cast<uint32_t>(j * innerLoopStride));
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
@@ -262,8 +299,8 @@ __simd_vf__ inline void LayerNormGradComputeDxVF(__ubuf__ T* dstAddr, __ubuf__ f
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
-            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask,
-                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AddrReg dstAddrReg = CreateAddrReg<T>(i, outerLoopStride, j, innerLoopStride);
+            StoreTensorForDtypeTAddrRegVf<T>(dst, dxReg, pMask, dstAddrReg);
         }
     }
 }

@@ -22,6 +22,8 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddLayerNorm {
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 // LoadRegForDtype / StoreRegForDtype 的调用点已全部迁入 vf/add_layer_norm_vf.h 的 VF 体内
 // （改用 NormCommon::LoadRegForDtypeCallee），本文件不再引用
 
@@ -47,9 +49,11 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             pregLoop = UpdateMask<float>(sreg0);
             LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
             if constexpr (isMix) {
-                LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32)));
+                AddrReg xAddr = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlignB32);
+                LoadAlign(x, x32Addr, xAddr);
             } else {
-                LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign)));
+                AddrReg xAddr = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
+                LoadAlign(x, x32Addr, xAddr);
             }
             LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
@@ -58,10 +62,11 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             Mul(y, y, gamma, pregLoop);
             Add(y, y, beta, pregLoop);
             if constexpr (isMix) {
-                StoreRegToOutputCallee(yOutAddr, y, pregLoop,
-                                       static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignBias));
+                AddrReg yOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlignBias);
+                StoreRegToOutputAddrRegCallee(yOutAddr, y, pregLoop, yOutOff);
             } else {
-                StoreRegToOutputCallee(yOutAddr, y, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
+                AddrReg yOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlign);
+                StoreRegToOutputAddrRegCallee(yOutAddr, y, pregLoop, yOutOff);
             }
         }
     }
@@ -624,8 +629,9 @@ private:
                     uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
                     MaskReg pregLast = UpdateMask<float>(lastTailNum);
                     RegTensor<float> shlReg;
-                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
-                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + VL_B32));
+                    AddrReg lastAddOff = CreateAddrReg<float>(aIdx, lastBinaryAddNumAlign);
+                    LoadAlign(x1, tmpUb, lastAddOff);
+                    LoadAlign(x2, tmpUb + VL_B32, lastAddOff);
                     NormCommon::ShlMergeAddReg(x1, x1, x2, pregLast, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
@@ -715,8 +721,9 @@ private:
                 MaskReg pregLast = UpdateMask<float>(lastTailNum);
                 RegTensor<float> shlReg;
                 for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
-                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
-                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + VL_B32));
+                    AddrReg lastAddOff = CreateAddrReg<float>(aIdx, lastBinaryAddNumAlign);
+                    LoadAlign(x1, tmpUb, lastAddOff);
+                    LoadAlign(x2, tmpUb + VL_B32, lastAddOff);
                     NormCommon::ShlMergeAddReg(x1, x1, x2, pregLast, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
                     Muls(var, var, nCorrectionFactor, pregOne);

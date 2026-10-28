@@ -89,7 +89,9 @@ __simd_callee__ inline void CompressExpansion(__ubuf__ float* accumulator, RegTe
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     for (uint16_t reverse = static_cast<uint16_t>(partialCount); reverse > 0U; --reverse) {
         const uint32_t part = static_cast<uint32_t>(reverse - 1U);
-        LoadAlign(partial, accumulator + part * stateStride + offset);
+        // offset 为循环外不变量，前移至 base 指针；part 转为寻址段
+        AddrReg partAddr = CreateAddrReg<float>(static_cast<uint16_t>(part), stateStride);
+        LoadAlign(partial, accumulator + offset, partAddr);
         CompareOccupied(occupied, length, part, mask);
         Select(partial, partial, zero, occupied);
         AddWithResidual(high, low, carry, partial, mask);
@@ -109,7 +111,9 @@ __simd_callee__ inline void CompressExpansion(__ubuf__ float* accumulator, RegTe
     Arange(cursor, static_cast<int32_t>(offset));
     for (uint16_t part = 0U; part < partialCount; ++part) {
         const uint32_t readOffset = static_cast<uint32_t>(part) * stateStride + offset;
-        LoadAlign(partial, accumulator + readOffset);
+        // offset 为循环外不变量，前移至 base 指针；part 转为寻址段
+        AddrReg partAddr = CreateAddrReg<float>(part, stateStride);
+        LoadAlign(partial, accumulator + offset, partAddr);
         Arange(readIndex, static_cast<int32_t>(readOffset));
         Compare<int32_t, CMPMODE::GE>(occupied, readIndex, bottom, mask);
         Select(partial, partial, zero, occupied);
@@ -169,11 +173,12 @@ __simd_vf__ inline void ZeroExpansionState(__ubuf__ float* accumulator, __ubuf__
     for (uint16_t index = 0U; index < loopCount; ++index) {
         mask = UpdateMask<float>(remaining);
         Duplicate(zero, 0.0F, mask);
-        const uint32_t offset = static_cast<uint32_t>(index) * VL_FP32;
         for (uint16_t part = 0U; part < partialCount; ++part) {
-            StoreAlign(accumulator + static_cast<uint32_t>(part) * stateStride + offset, zero, mask);
+            // part/index 双段寻址
+            AddrReg zeroAddr = CreateAddrReg<float>(part, stateStride, index, VL_FP32);
+            StoreAlign(accumulator, zero, zeroAddr, mask);
         }
-        StoreAlign(lengths + offset, zero, mask);
+        StoreAlign(lengths + static_cast<uint32_t>(index) * VL_FP32, zero, mask);
     }
 }
 
@@ -191,7 +196,8 @@ __simd_vf__ inline void AccumulateDirectRows(const __ubuf__ float* input, __ubuf
         const uint32_t offset = static_cast<uint32_t>(index) * VL_FP32;
         LoadAlign(sum, accumulator + offset);
         for (uint16_t row = 0U; row < rowCount; ++row) {
-            LoadAlign(value, readableInput + static_cast<uint32_t>(row) * rowPitchElements + offset);
+            AddrReg valueAddr = CreateAddrReg<float>(row, rowPitchElements, index, VL_FP32);
+            LoadAlign(value, readableInput, valueAddr);
             Add(sum, sum, value, mask);
         }
         StoreAlign(accumulator + offset, sum, mask);
@@ -213,7 +219,8 @@ __simd_vf__ inline void UpdateMagnitudeRows(const __ubuf__ float* input, __ubuf_
         const uint32_t offset = static_cast<uint32_t>(index) * VL_FP32;
         LoadAlign(maxAbs, magnitude + offset);
         for (uint16_t row = 0U; row < rowCount; ++row) {
-            LoadAlign(value, readableInput + static_cast<uint32_t>(row) * rowPitchElements + offset);
+            AddrReg valueAddr = CreateAddrReg<float>(row, rowPitchElements, index, VL_FP32);
+            LoadAlign(value, readableInput, valueAddr);
             Abs(absValue, value, mask);
             Max(maxAbs, maxAbs, absValue, mask);
         }
@@ -262,7 +269,8 @@ __simd_vf__ inline void AccumulateFastRows(const __ubuf__ float* input, __ubuf__
         LoadAlign(errorBound, accumulator + 2U * stateStride + offset);
         LoadAlign(maxAbs, magnitude + offset);
         for (uint16_t row = 0U; row < rowCount; ++row) {
-            LoadAlign(value, readableInput + static_cast<uint32_t>(row) * rowPitchElements + offset);
+            AddrReg valueAddr = CreateAddrReg<float>(row, rowPitchElements, index, VL_FP32);
+            LoadAlign(value, readableInput, valueAddr);
             Abs(absValue, value, mask);
             Max(maxAbs, maxAbs, absValue, mask);
             Add(updated, sum, value, mask);
