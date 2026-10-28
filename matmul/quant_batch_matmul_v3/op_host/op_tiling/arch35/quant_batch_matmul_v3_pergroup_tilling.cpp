@@ -272,13 +272,12 @@ long double X2PerGroupTiling::EstimateStreamingLoadBytes(uint64_t baseM, uint64_
 void X2PerGroupTiling::OptimizeStreamingBlockShape()
 {
     // Keep small/skinny, single-group, batch/broadcast, resident and single-L0C cases unchanged.
-    // Probe resident-A eligibility before final K windows exist.
-    // Keep this search boundary unchanged; B qualification belongs to the later selector.
+    // Probe A/B full-load eligibility before final K windows exist.
     const uint64_t coreCount = aicoreParams_.aicNum;
     if (coreCount == 0UL || inputParams_.batchC != 1UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.kSize <= inputParams_.groupSizeK || mCnt_ < 2UL || nCnt_ < 2UL ||
         basicTiling_.dbL0c != qmmv3_tiling_const::DOUBLE_BUFFER_NUM ||
-        CanAFullLoad(UINT64_MAX)) {
+        CanAFullLoad(UINT64_MAX) || CanBFullLoad(UINT64_MAX)) {
         return;
     }
     const uint64_t originalTiles = mCnt_ * nCnt_;
@@ -325,7 +324,7 @@ void X2PerGroupTiling::OptimizeStreamingBlockShape()
             mCnt_ = mCount;
             nCnt_ = nCount;
             if (CalcBaseK(original.baseK) != original.baseK || CanAFullLoad(UINT64_MAX) ||
-                CalcL1StepK() < originalStepK) {
+                CanBFullLoad(UINT64_MAX) || CalcL1StepK() < originalStepK) {
                 continue;
             }
             bestM = baseM;
