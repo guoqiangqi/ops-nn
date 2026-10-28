@@ -647,6 +647,9 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
         MicroAPI::MaskReg vb1E16CompTmp;
         MicroAPI::UnalignReg ureg1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
+        static constexpr AscendC::MicroAPI::CastTrait castTraitReciprocalCast = {
+                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+                AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < regLoopForMaxPer4; loopIdx++){
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(
                 (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper64, e8BufRead1Addr, 8);
@@ -654,7 +657,9 @@ __aicore__ inline void SwigluHiF4QuantNeg1Neg1<ST, DT, GT, hasGroupIndex, SCALE_
                 (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper8, maxPer8BufReadAddr, 64);
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_NORM>(
                 (MicroAPI::RegTensor<uint16_t> &)vreg0Maxper4, maxPer4BufRead2Addr, 128);
-            MicroAPI::FusedReciprocalCast((MicroAPI::RegTensor<bfloat16_t> &)vb16_Ea_rec_bf16, (MicroAPI::RegTensor<fp8_e6m2_t> &)vreg0Maxper64, maskAll);
+            MicroAPI::ReciprocalCast<bfloat16_t, fp8_e6m2_t, castTraitReciprocalCast>(
+                (MicroAPI::RegTensor<bfloat16_t> &)vb16_Ea_rec_bf16, (MicroAPI::RegTensor<fp8_e6m2_t> &)vreg0Maxper64,
+                maskAll);
             MicroAPI::Mul(vreg0Maxper8, vreg0Maxper8, vb16_Ea_rec_bf16, maskAll);
             if constexpr (SCALE_ALG == 1) {
                 // unbiased: RNE中点3.75, [3.5,3.75)->3.5
