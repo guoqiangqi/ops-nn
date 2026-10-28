@@ -34,6 +34,7 @@ protected:
     bool CalL1Tiling() override;
 
 private:
+    void RecalcBaseMByUb();
     void UpdateAFullLoadStatus();
     bool isSupportS4S4_ = false;
 };
