@@ -44,9 +44,9 @@ __attribute__((weak)) rtError_t rtGetSocSpec(const char* label, const char* key,
 }
 
 namespace {
-// erf: 3 topologies times 8 input-order variants = 24; tanh: full formula with kappa/beta/one const
-// positions, the 0.5 family, the outer mul orders and both cubeMul/innerAdd operand orders = 256
-constexpr size_t kExpectedPatternCount = 280;
+// Keep the exporter layouts covered by positive compatibility tests without enumerating the full
+// Cartesian product of commutative input orders: 4 erf patterns and 8 tanh patterns.
+constexpr size_t kExpectedPatternCount = 12;
 constexpr int32_t kArch950 = 3510;
 constexpr int32_t kArch910_93 = 2201; // real NpuArch of the Ascend910_93 family (platform_config ini)
 

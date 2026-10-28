@@ -95,7 +95,6 @@ constexpr int32_t kNodeOutputIdx = 0;
 constexpr int32_t kAddConstFirstBit = 0x1;
 constexpr int32_t kMul0FirstBit = 0x2;
 constexpr int32_t kMul1FirstBit = 0x4;
-constexpr int32_t kOrderVariantCount = 0x8;
 
 // tanh variant bits: the kappa/beta/one const positions, the 0.5 const family and the mul orders.
 // cubeMul keeps the left-assoc order Mul(squareMul, inputX) and innerAdd keeps the reading order
@@ -108,7 +107,21 @@ constexpr int32_t kTanhMul0FirstBit = 0x10;
 constexpr int32_t kTanhMul1FirstBit = 0x20;
 constexpr int32_t kCubeMulInputXFirstBit = 0x40; // cubeMul = Mul(inputX, squareMul) or Mul(squareMul, inputX)
 constexpr int32_t kInnerAddKappaFirstBit = 0x80; // innerAdd = Add(kappaMul, inputX) or Add(inputX, kappaMul)
-constexpr int32_t kTanhVariantCount = 0x100;
+
+// Keep only the ONNX export layouts covered by real compatibility requirements and positive UTs.
+// Enumerating every mathematically equivalent commutative order creates 256 tanh patterns and makes
+// the host matcher traverse the graph repeatedly for layouts that exporters do not emit.
+constexpr int32_t kSupportedTanhVariants[] = {
+    kKappaConstFirstBit | kBetaConstFirstBit, // default compatibility layout
+    kKappaConstFirstBit | kBetaConstFirstBit | kTanhAddConstFirstBit, // PyTorch ONNX canonical layout
+    kKappaConstFirstBit | kBetaConstFirstBit | kTanhAddConstFirstBit | kTanhMul1ConstFamilyBit |
+        kTanhMul1FirstBit, // 0.5 on mul1
+    kTanhMul0FirstBit | kTanhMul1FirstBit, // constants second, both outer mul inputs swapped
+    kTanhMul0FirstBit, // constants second, mul0 inputs swapped
+    kKappaConstFirstBit | kBetaConstFirstBit | kCubeMulInputXFirstBit, // cube mul inputs swapped
+    kKappaConstFirstBit | kBetaConstFirstBit | kInnerAddKappaFirstBit, // inner add inputs swapped
+    kTanhMul0FirstBit | kTanhMul1FirstBit | kCubeMulInputXFirstBit | kInnerAddKappaFirstBit,
+};
 
 // the outer mul chain variant: where the 0.5 const sits and the operand orders of both muls
 struct OuterMulVariant {
@@ -579,24 +592,19 @@ bool CheckFormulaConsts(const MatchedNodes& nodes)
 } // namespace
 
 // The ES pattern matcher compares input ports strictly and provides no commutative-operand
-// matching (PatternMatcherConfig only offers const-value and IR-attr matching, both
-// binary-exact), so every export order of the commutative Add/Mul nodes must be enumerated
-// as an explicit pattern variant. The erf formula keeps the three legacy topologies times 8
-// input-order variants = 24 patterns; the tanh formula matches the kernel's full approximation
-// 0.5*inputX*(1+tanh(beta*(inputX+kappa*inputX^3))) with 256 variants (kappa/beta/one const
-// positions, the 0.5 family, the outer mul orders and both operand orders of the commutative
-// cubeMul/innerAdd), 280 patterns in total. Const values are deliberately not matched at
-// pattern level; they are validated with tolerance in MeetRequirements instead.
+// matching. Register only the exporter layouts required by compatibility tests instead of the
+// Cartesian product of all commutative input orders. This keeps matching cost bounded at 12
+// patterns (4 erf + 8 tanh). Const values are validated with tolerance in MeetRequirements.
 std::vector<ge::fusion::PatternUniqPtr> GeluV2ONNXFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for GeluV2ONNXFusionPass");
     std::vector<ge::fusion::PatternUniqPtr> patterns;
-    for (int32_t orderVariant = 0; orderVariant < kOrderVariantCount; ++orderVariant) {
-        AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul0Const, orderVariant));
-        AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul1Const, orderVariant));
-        AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const, orderVariant));
-    }
-    for (int32_t tanhVariant = 0; tanhVariant < kTanhVariantCount; ++tanhVariant) {
+    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul0Const, 0));
+    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kRealDivMul1Const, 0));
+    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const, 0));
+    AppendGeluPattern(patterns, MakeGeluErfPattern(GeluTopology::kTrueDivMul0Const,
+                                                   kAddConstFirstBit | kMul0FirstBit));
+    for (const int32_t tanhVariant : kSupportedTanhVariants) {
         AppendGeluPattern(patterns, MakeGeluTanhPattern(tanhVariant));
     }
     return patterns;
