@@ -186,12 +186,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape&
                     .c_str()),
             return false);
         // The total element count must stay within INT64 range.
-        // Check before multiplication; retain the original boundary validation below.
-        OP_TILING_CHECK(mul > INT64_MAX / curDim,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            inputParams_.opName, dimName, Shape2String(shape).c_str(),
-                            "the product of shape dimensions must be within the range of INT64_MAX"),
-                        return false);
         mulBound = curDim * mul;
         OP_TILING_CHECK(mulBound / curDim != mul,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -414,6 +408,33 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
     return true;
 }
 
+bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const
+{
+    int64_t mul = 1;
+    const char* dimName = shapeIdx == GetX1Idx() ? "x1" : "x2";
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        int64_t curDim = shape.GetDim(i);
+
+        // Each x1/x2 dimension must stay within INT32 range.
+        OP_TILING_CHECK(
+            curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, FormatString("%s dimension %zu", dimName, i).c_str(),
+                std::to_string(curDim).c_str(),
+                FormatString("the dimension value of %s must be within the range of [1,%d]", dimName, INT32_MAX)
+                    .c_str()),
+            return false);
+        // The total element count must stay within INT64 range.
+        OP_TILING_CHECK(mul > INT64_MAX / curDim,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            inputParams_.opName, dimName, Shape2String(shape).c_str(),
+                            "the product of shape dimensions must be within the range of INT64_MAX"),
+                        return false);
+        mul *= curDim;
+    }
+    return true;
+}
+
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupShape(
     const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
     const std::vector<int64_t>& dimValueOfMKN) const
@@ -446,7 +467,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroupShape(
             "dimension 0 of bias must be equal to n"),
         return false);
     return CheckX2PerGroup(scaleShape, x2Shape) &&
-           CheckShapeInBoundary(x1Shape, GetX1Idx()) && CheckShapeInBoundary(x2Shape, GetX2Idx()) &&
+           CheckX2PerGroupShapeInBoundary(x1Shape, GetX1Idx()) && CheckX2PerGroupShapeInBoundary(x2Shape, GetX2Idx()) &&
            ExtraInputCheck();
 }
 

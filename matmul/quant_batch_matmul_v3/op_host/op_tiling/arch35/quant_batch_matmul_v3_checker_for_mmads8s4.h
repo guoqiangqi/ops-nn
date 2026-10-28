@@ -43,6 +43,8 @@ protected:
                               const gert::StorageShape* biasShape,
                               const std::vector<int64_t>& dimValueOfMKN) const;
 
+    bool CheckX2PerGroupShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const;
+
     bool CheckShapeInRangeForOptionalInputs(const gert::StorageShape* biasShape,
                                             const gert::StorageShape* offsetShape) const;
     bool CheckBias(const gert::StorageShape* biasShape) const;
