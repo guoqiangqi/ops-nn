@@ -62,12 +62,18 @@ static Status ParseParamsConv3DBackpropFilter(const ge::Operator& op_src, ge::Op
     org_tensor_w.SetFormat(ge::FORMAT_DHWCN);
     ret = op.UpdateOutputDesc(kInputIdx0, org_tensor_w);
     OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update output dw format.");
-    // SAME场景HW维pads置为-1占位，使tiling侧ReCalPaddings按SAME重算padding，与2D插件约定一致；
-    // D维(f/b)固定填0：3D直连场景不经过2D->3D扩维，置-1会被CheckPadsRange拒绝。填0则SAME被当作VALID处理
+
     std::string padding;
-    std::vector<int32_t> pad_list = (op.GetAttr("padding", padding) == ge::GRAPH_SUCCESS && padding == "SAME") ?
-                                        std::vector<int32_t>{0, 0, -1, -1, -1, -1} :
-                                        std::vector<int32_t>{0, 0, 0, 0, 0, 0};
+    std::vector<int32_t> pad_list;
+    ret = op.GetAttr("padding", padding);
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGW(op_name, "failed to GetAttr(\"padding\") from operator.")
+        pad_list = std::vector<int32_t>{0, 0, 0, 0, 0, 0};
+    } else {
+        // Use -1 as a SAME placeholder so that tiling recalculates pads via ReCalPaddings
+        pad_list = (padding == "SAME") ? std::vector<int32_t>{0, 0, -1, -1, -1, -1} :
+                                         std::vector<int32_t>{0, 0, 0, 0, 0, 0};
+    }
     op.SetAttr("pads", pad_list);
 
     OP_LOGD(op_name.GetString(), "update output dw format succeeded.");
