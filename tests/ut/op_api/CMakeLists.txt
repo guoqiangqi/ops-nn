@@ -68,6 +68,7 @@ if(UT_TEST_ALL OR OP_API_UT)
           graph
           gtest
           -Wl,--no-whole-archive
+          error_manager
           platform
           register
           opp_registry
