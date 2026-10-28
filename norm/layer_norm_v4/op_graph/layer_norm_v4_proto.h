@@ -21,7 +21,8 @@ namespace ge {
 
 /**
 * @brief LayernormV4 operator interface implementation \n
-* calculating: y = gamma*((x - mean) * rstd) + beta; absent gamma and beta are treated as all-ones and all-zeros tensors, respectively. \n
+* calculating: y = gamma*((x - mean) * rstd) + beta; absent gamma and beta are treated as all-ones and all-zeros
+tensors, respectively. \n
 * mean  = np.mean(x, reduce_axis, keepdims=True) \n
 * rstd = np.rsqrt(np.mean(np.power((x - mean),2), reduce_axis, keepdims=True) + epsilon)) \n
 * y = gamma*((x - mean) * rstd) + beta
@@ -30,8 +31,10 @@ namespace ge {
 * Four inputs, including two optional inputs:
 * @li x: A ND Tensor. Must be one of the following types: float16, float32, bfloat16.
 * @li normalized_shape: A ND Tensor. Must be one of the following types: int32, int64
-* @li gamma: An optional ND Tensor. If absent, it is treated as an all-ones tensor. Must be one of the following types: float16, float32, bfloat16. Shape is normalized_shape.
-* @li beta: An optional ND Tensor. If absent, it is treated as an all-zeros tensor. Must be one of the following types: float16, float32, bfloat16. Shape is normalized_shape.\n
+* @li gamma: An optional ND Tensor. If absent, it is treated as an all-ones tensor. Must be one of the following types:
+float16, float32, bfloat16. Shape is normalized_shape.
+* @li beta: An optional ND Tensor. If absent, it is treated as an all-zeros tensor. Must be one of the following types:
+float16, float32, bfloat16. Shape is normalized_shape.\n
 
 * @par Attributes:
 * @li epsilon: An optional attribute, the type is float32. Defaults to 1e-5 . \n
