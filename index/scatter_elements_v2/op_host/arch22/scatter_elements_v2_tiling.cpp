@@ -456,8 +456,15 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         auto dimInput = inputShape.GetDim(i);
         auto dimIndices = indicesShape.GetDim(i);
         auto dimUpdates = updatesShape.GetDim(i);
-        if (dimUpdates < dimIndices) {
-            OP_LOGE(tilingContext, "the dim of updates must be greater than or equal to the dim of indices.");
+        if (dimUpdates != dimIndices) {
+            OP_LOGE(tilingContext, "the dim of updates must equal the dim of indices.");
+            return ge::GRAPH_FAILED;
+        }
+        // ScatterElements permits indices to be longer than var on the indexed
+        // axis, but each other dimension must fit within var. Without this
+        // check, the row-based kernel can derive an input GM offset beyond var.
+        if (realDim != i && dimInput >= 0 && dimIndices >= 0 && dimIndices > dimInput) {
+            OP_LOGE(tilingContext, "indices dimensions outside axis must not exceed var dimensions.");
             return ge::GRAPH_FAILED;
         }
         if (realDim == i) {
