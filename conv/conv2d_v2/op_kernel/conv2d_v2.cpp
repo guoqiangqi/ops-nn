@@ -100,8 +100,8 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
     do {                                                                                                               \
         if constexpr (IsASWT == CONV_ASWT_ENABLE) {                                                                    \
             using aswtConvCfg = Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder,           \
-                                              GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode,               \
-                                              InnerBatch, BatchOne, NoPad, SmallWeight>;                                \
+                                              GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,  \
+                                              BatchOne, NoPad, SmallWeight>;                                           \
             ConvAWST::ASWTRunConv2dKernelByRegion<fmapType, weightType, outputType, biasType, scaleType, aswtConvCfg>( \
                 x, filter, bias, y, tilingData);                                                                       \
             return;                                                                                                    \
@@ -109,13 +109,11 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
                              FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 &&                                 \
                              WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 &&                             \
                              L1PingPong == CONV_L1_PINGPONG_ALL_OPEN && L0PingPong == CONV_L0_PINGPONG_ALL_OPEN &&     \
-                             OutputOrder == CONV_OUTPUT_ORDER_M_MODE &&                                                \
-                             GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&                                               \
+                             OutputOrder == CONV_OUTPUT_ORDER_M_MODE && GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&    \
                              EnableSmallChannel == CONV_ENABLE_SMALL_CHANNEL_CLOSE &&                                  \
                              WeightUbTrans == CONV_WEIGHT_UB_TRANS_CLOSE && FmapCopyMode == CONV_FMAP_LOAD3D_MODE &&   \
-                             InnerBatch == CONV_INNER_BATCH_SINGLE &&                                                  \
-                             fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW &&                     \
-                             weightFormat == ConvFormat::NHWC) {                                                       \
+                             InnerBatch == CONV_INNER_BATCH_SINGLE && fmapFormat == ConvFormat::NCHW &&                \
+                             outputFormat == ConvFormat::NCHW && weightFormat == ConvFormat::NHWC) {                   \
             REGISTER_TILING_FOR_TILINGKEY("FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 && "                 \
                                           "WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 && "             \
                                           "L1PingPong == CONV_L1_PINGPONG_ALL_OPEN &&"                                 \
