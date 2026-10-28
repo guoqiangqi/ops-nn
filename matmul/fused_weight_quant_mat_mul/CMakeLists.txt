@@ -15,6 +15,10 @@ add_all_modules_sources(
     DEPENDENCIES weight_quant_batch_matmul_v2
 )
 
+if ((UT_TEST_ALL OR OP_GRAPH_UT) AND TARGET ${OP_GRAPH_MODULE_NAME}_cases_obj)
+    target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE ${PROJECT_SOURCE_DIR})
+endif()
+
 add_kernel_sources(
     KERNEL_SRC arch35/fused_weight_quant_mat_mul.cpp
     COMPUTE_UNITS mc62

@@ -54,6 +54,8 @@ constexpr int64_t ANTIQUANT_OFFSET_PORT = 3;
 constexpr int64_t FE_BIAS_PORT = 4;
 constexpr int64_t FE_PERTOKEN_SCALE_PORT = 5;
 constexpr int64_t BIAS_PORT = 6;
+constexpr int64_t QUANT_NODE_SCALE_PORT = 1;
+constexpr int64_t QUANT_NODE_OFFSET_PORT = 2;
 
 constexpr int64_t FUSED_INPUT_NUM_WITHOUT_BIAS = 3;
 constexpr int64_t FUSED_INPUT_NUM_WITH_BIAS = 4;
@@ -241,6 +243,70 @@ static TensorDesc MakeTD(const std::vector<int64_t>& shape, DataType dtype)
     return desc;
 }
 
+static es::EsTensorHolder BuildRelu(es::EsGraphBuilder& gb, const es::EsTensorHolder& x)
+{
+    auto* graph = gb.GetCGraphBuilder()->GetGraph();
+    const std::string name = "relu_" + std::to_string(graph->GetAllNodes().size());
+    auto node = es::CompliantNodeBuilder(graph)
+                    .OpType("Relu")
+                    .Name(name.c_str())
+                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                    .Build();
+    (void)es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, X_PORT);
+    return es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, OUTPUT_PORT));
+}
+
+static es::EsTensorHolder BuildAscendQuantV2(es::EsGraphBuilder& gb, const es::EsTensorHolder& x,
+                                             const es::EsTensorHolder& scale, const es::EsTensorHolder* offset,
+                                             bool sqrtMode, const char* roundMode, int64_t dstType, int64_t axis)
+{
+    auto* graph = gb.GetCGraphBuilder()->GetGraph();
+    const std::string name = "quant_v2_" + std::to_string(graph->GetAllNodes().size());
+    auto node = es::CompliantNodeBuilder(graph)
+                    .OpType("AscendQuantV2")
+                    .Name(name.c_str())
+                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"scale", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                  {"offset", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                    .Build();
+    (void)es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, X_PORT);
+    (void)es::AddEdgeAndUpdatePeerDesc(*graph, *scale.GetProducer(), scale.GetProducerOutIndex(), node,
+                                       QUANT_NODE_SCALE_PORT);
+    if (offset != nullptr) {
+        (void)es::AddEdgeAndUpdatePeerDesc(*graph, *offset->GetProducer(), offset->GetProducerOutIndex(), node,
+                                           QUANT_NODE_OFFSET_PORT);
+    }
+    ge::AscendString roundModeAttr(roundMode);
+    (void)node.SetAttr("sqrt_mode", sqrtMode);
+    (void)node.SetAttr("round_mode", roundModeAttr);
+    (void)node.SetAttr("dst_type", dstType);
+    (void)node.SetAttr("axis", axis);
+    return es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, OUTPUT_PORT));
+}
+
+static es::EsTensorHolder BuildAscendQuant(es::EsGraphBuilder& gb, const es::EsTensorHolder& x, float scale,
+                                           float offset, bool sqrtMode, const char* roundMode, int64_t dstType)
+{
+    auto* graph = gb.GetCGraphBuilder()->GetGraph();
+    const std::string name = "quant_" + std::to_string(graph->GetAllNodes().size());
+    auto node = es::CompliantNodeBuilder(graph)
+                    .OpType("AscendQuant")
+                    .Name(name.c_str())
+                    .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                    .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                    .Build();
+    (void)es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, X_PORT);
+    ge::AscendString roundModeAttr(roundMode);
+    (void)node.SetAttr("scale", scale);
+    (void)node.SetAttr("offset", offset);
+    (void)node.SetAttr("sqrt_mode", sqrtMode);
+    (void)node.SetAttr("round_mode", roundModeAttr);
+    (void)node.SetAttr("dst_type", dstType);
+    return es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, OUTPUT_PORT));
+}
+
 // es 建点仅连边不落输入 desc/attr，需显式 UpdateInputDesc + SetAttr
 // （对齐 anti_quant/transpose UT 做法；生产图中 pass 运行于 inferShape 后，desc/attr 必已物化）
 static void SetWqbmmInputDescs(const es::EsTensorHolder& wq, bool hasBias, DataType biasDtype,
@@ -296,7 +362,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, BasicFusion)
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -327,7 +393,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithBias)
     auto b = gb.CreateInput(BIAS_INPUT_INDEX, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, b, false, false, DEFAULT_GROUP_SIZE,
                                            DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, true, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -355,9 +421,9 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenReluNotSoleConsumer)
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     // WQBMMV2 输出另接一个 Relu（两个 consumer）
-    auto relu0 = es::Relu(wq);
+    auto relu0 = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -385,7 +451,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenOffsetPresent)
     auto o = gb.CreateInput(ANTIQUANT_OFFSET_INPUT_INDEX, "antiquant_offset", DT_FLOAT, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, o, nullptr, nullptr, nullptr, false, false, DEFAULT_GROUP_SIZE,
                                            DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -411,7 +477,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPerTensorScale)
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {SCALAR_DIM});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {SCALAR_DIM}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -436,7 +502,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenScaleHasInvalid2DLayout
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {2, DIM_N / 2});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {2, DIM_N / 2}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -461,7 +527,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenYInt8)
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     wq.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
@@ -494,7 +560,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutS8S4)
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -521,7 +587,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutPlatformInfo)
     auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -561,9 +627,9 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerTensorScale)
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -607,9 +673,9 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionMatchesOriginalMultiplic
     auto s = gb.CreateConst(std::vector<uint64_t>{RefEncodeDeqScale(UNIT_SCALE)}, {SCALAR_DIM}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{GOLDEN_QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, SCALAR_DIM}, {SCALAR_DIM}, SCALAR_DIM);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, SCALAR_DIM}, DT_FLOAT16));
@@ -643,7 +709,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelScaleWithBia
                             {DIM_N}); // 索引连续（x=0/weight=1/bias=2）
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, b, false, false, DEFAULT_GROUP_SIZE,
                                            DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     std::vector<float> qScaleData(static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         qScaleData[static_cast<size_t>(i)] = PER_CHANNEL_QUANT_SCALE_BASE +
@@ -651,7 +717,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelScaleWithBia
                                                  static_cast<float>(i % PER_CHANNEL_QUANT_SCALE_PERIOD);
     }
     auto qScale = gb.CreateConst(qScaleData, {DIM_N}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, true, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -692,8 +758,8 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrScale)
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
-    auto quant = es::AscendQuant(relu, V1_QUANT_SCALE, ZERO_OFFSET, false, "Round", QUANT_DST_TYPE_INT8);
+    auto relu = BuildRelu(gb, wq);
+    auto quant = BuildAscendQuant(gb, relu, V1_QUANT_SCALE, ZERO_OFFSET, false, "Round", QUANT_DST_TYPE_INT8);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -734,8 +800,8 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenNDimIsNotPositive
         auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
         auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                                DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-        auto relu = es::Relu(wq);
-        auto quant = es::AscendQuant(relu, V1_QUANT_SCALE, ZERO_OFFSET, false, "Round", QUANT_DST_TYPE_INT8);
+        auto relu = BuildRelu(gb, wq);
+        auto quant = BuildAscendQuant(gb, relu, V1_QUANT_SCALE, ZERO_OFFSET, false, "Round", QUANT_DST_TYPE_INT8);
 
         SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, nDim}, {DIM_N}, DIM_N);
         relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, nDim}, DT_FLOAT16));
@@ -772,10 +838,11 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerTensorOffset)
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     auto qOffset = gb.CreateConst(std::vector<float>{NEGATIVE_OFFSET}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND); // 负零点
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -821,7 +888,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelOffset)
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     // per-channel offset：值域边界（-128/127）与小值负零点混合
     std::vector<float> qOffsetData(static_cast<size_t>(DIM_N));
@@ -832,7 +899,8 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelOffset)
                                                                                       NEGATIVE_ONE_OFFSET);
     }
     auto qOffset = gb.CreateConst(qOffsetData, {DIM_N}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -871,9 +939,9 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrOffset)
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
-    auto quant = es::AscendQuant(relu, V1_QUANT_SCALE, POSITIVE_OFFSET, false, "Round",
-                                 QUANT_DST_TYPE_INT8); // offset 属性 = 3
+    auto relu = BuildRelu(gb, wq);
+    auto quant = BuildAscendQuant(gb, relu, V1_QUANT_SCALE, POSITIVE_OFFSET, false, "Round",
+                                  QUANT_DST_TYPE_INT8); // offset 属性 = 3
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -915,10 +983,11 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2ZeroOffsetConst)
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     auto qOffset = gb.CreateConst(std::vector<float>{ZERO_OFFSET}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND); // 全零 offset
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -956,10 +1025,10 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenScaleNotConst)
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateInput(QUANT_SCALE_INPUT_INDEX, "quant_scale", DT_FLOAT, FORMAT_ND,
                                  {SCALAR_DIM}); // 非 Const；索引连续
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -992,11 +1061,12 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotInteger)
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     auto qOffset = gb.CreateConst(std::vector<float>{NON_INTEGER_OFFSET}, {SCALAR_DIM}, DT_FLOAT,
                                   FORMAT_ND); // 非整数 offset
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -1026,10 +1096,10 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenSqrtMode)
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, true, "round", QUANT_DST_TYPE_INT8,
-                                   DEFAULT_QUANT_AXIS); // sqrt_mode
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, nullptr, true, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS); // sqrt_mode
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -1058,10 +1128,11 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetOutOfRange)
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     auto qOffset = gb.CreateConst(std::vector<float>{OUT_OF_RANGE_OFFSET}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND); // 超值域
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -1090,11 +1161,12 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotConst)
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     auto qOffset = gb.CreateInput(QUANT_OFFSET_INPUT_INDEX, "quant_offset", DT_FLOAT, FORMAT_ND,
                                   {SCALAR_DIM}); // 非 Const
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -1123,12 +1195,13 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetSizeMismatc
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     // size=2 且非 1：per-channel 尺寸与 n=256 不符
     auto qOffset = gb.CreateConst(std::vector<float>{NEGATIVE_ONE_OFFSET, TWO_OFFSET}, {MISMATCHED_OFFSET_DIM},
                                   DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, &qOffset, false, "round", QUANT_DST_TYPE_INT8,
+                                    DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -1164,9 +1237,9 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenAntiScaleHighBits
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
     auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+    auto quant = BuildAscendQuantV2(gb, relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
@@ -1197,7 +1270,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenV1OffsetAttrMissi
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
     auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
                                            DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
-    auto relu = es::Relu(wq);
+    auto relu = BuildRelu(gb, wq);
 
     // 手工建 AscendQuant 节点：仅设 scale 属性，不设 offset（模拟属性缺失/未物化）
     auto* graph = gb.GetCGraphBuilder()->GetGraph();
@@ -1308,7 +1381,7 @@ static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHol
 // FE 节点输出接 Relu（唯一 consumer），返回 Relu holder 供构图收尾
 static es::EsTensorHolder ReluOn(es::EsGraphBuilder& gb, const ge::GNode& node, int64_t nDim)
 {
-    auto relu = es::Relu(es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, OUTPUT_PORT)));
+    auto relu = BuildRelu(gb, es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, OUTPUT_PORT)));
     relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, nDim}, DT_FLOAT16));
     return relu;
 }
