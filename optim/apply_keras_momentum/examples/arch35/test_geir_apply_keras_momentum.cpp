@@ -22,6 +22,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <memory>
 #include "assert.h"
 #include "graph.h"
 #include "types.h"
@@ -31,7 +32,7 @@
 #include "ge_api.h"
 #include "array_ops.h"
 #include "ge_ir_build.h"
-#include "../op_graph/apply_keras_momentum_proto.h"
+#include "../../op_graph/apply_keras_momentum_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -43,7 +44,7 @@ using std::vector;
 
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                                 \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
-    auto placeholder##intputIndex = op::Data("placeholder" + intputName).set_attr_index(0);                         \
+    auto placeholder##intputIndex = op::Data("placeholder_" #intputName).set_attr_index(0);                         \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
                                                             intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
@@ -75,6 +76,8 @@ uint32_t GetDataTypeSize(DataType dt)
     return 4;
 }
 
+static std::vector<std::unique_ptr<float[]>> g_inputDataBuffers;
+
 int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
@@ -83,14 +86,15 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
         size *= shapes[i];
     }
     uint32_t data_len = size * 4;
-    float* pData = new (std::nothrow) float[size];
+    std::unique_ptr<float[]> pData(new (std::nothrow) float[size]);
     if (pData == nullptr) {
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
         pData[i] = value;
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    g_inputDataBuffers.push_back(std::move(pData));
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(g_inputDataBuffers.back().get()), data_len);
     return SUCCESS;
 }
 

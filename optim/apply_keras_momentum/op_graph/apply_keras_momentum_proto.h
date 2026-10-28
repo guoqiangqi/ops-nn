@@ -30,15 +30,13 @@ namespace ge {
  *       var += accum
  *
  *@par Inputs:
- *@li var: A mutable tensor. Must be one of the data types defined in
- *    TensorType::NumberType(). Should be from a Variable().
- *@li accum: A mutable tensor. Has the same type as "var". Should be from a
- *    Variable().
- *@li lr: A tensor for the learning rate. Has the same type as "var". Should be
- *    from a Variable().
- *@li grad: A tensor for the gradient. Has the same type as "var". Should be
- *    from a Variable().
- *@li momentum: A scalar. Has the same type as "var".
+ *@li var: A mutable tensor of rank 0-8. Must be one of the data types defined
+ *    in TensorType::NumberType(). Should be from a Variable().
+ *@li accum: A mutable tensor. Has the same type and shape as "var" and is
+ *    updated in place. Should be from a Variable().
+ *@li lr: A 1-element scalar tensor with shape {1}. Must be float32.
+ *@li grad: A tensor for the gradient. Has the same type and shape as "var".
+ *@li momentum: A 1-element scalar tensor with shape {1}. Must be float32.
  *
  *@par Attributes:
  *@li use_nesterov: An optional bool. Defaults to "False".
@@ -51,7 +49,8 @@ namespace ge {
  * var: A mutable tensor. Has the same type as input "var".
  *
  *@attention Constraints:
- * The input tensors must have the same shape.
+ * var, accum and grad must have the same shape and dtype, and the rank of var
+ * must be in [0, 8]. lr and momentum must be float32 tensors with shape {1}.
  *
  *@par Third-party framework compatibility
  * Compatible with the TensorFlow operator ResourceApplyKerasMomentum.

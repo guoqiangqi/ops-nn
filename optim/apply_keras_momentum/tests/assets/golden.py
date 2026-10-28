@@ -102,7 +102,9 @@ def _keras_momentum_update(var, accum, lr, grad, momentum, use_nesterov):
     ]
 
 
-def apply_keras_momentum_golden(var, accum, lr, grad, momentum, use_nesterov=False, use_locking=False, **kwargs):
+def apply_keras_momentum_golden(
+    var, accum, lr, grad, momentum, use_nesterov=False, use_locking=False, **kwargs
+):
     """
     Kernel golden for apply_keras_momentum.
 
@@ -114,10 +116,14 @@ def apply_keras_momentum_golden(var, accum, lr, grad, momentum, use_nesterov=Fal
     Returns:
         [var_out, accum_out] -- same dtype as var/accum.
     """
-    return _keras_momentum_update(var, accum, lr, grad, momentum, bool(_scalar(use_nesterov)))
+    return _keras_momentum_update(
+        var, accum, lr, grad, momentum, bool(_scalar(use_nesterov))
+    )
 
 
-def aclnn_apply_keras_momentum_golden(varRef, accum, lr, grad, momentum, useLocking=True, useNesterov=False, **kwargs):
+def aclnn_apply_keras_momentum_golden(
+    varRef, accum, lr, grad, momentum, useLocking=True, useNesterov=False, **kwargs
+):
     """
     Aclnn golden for aclnnApplyKerasMomentum.
 
@@ -128,7 +134,9 @@ def aclnn_apply_keras_momentum_golden(varRef, accum, lr, grad, momentum, useLock
     Returns:
         [var_out, accum_out] -- varRef is the in-place var output.
     """
-    return _keras_momentum_update(varRef, accum, lr, grad, momentum, bool(_scalar(useNesterov)))
+    return _keras_momentum_update(
+        varRef, accum, lr, grad, momentum, bool(_scalar(useNesterov))
+    )
 
 
 class ApplyKerasMomentumTestSpec:
@@ -139,9 +147,18 @@ class ApplyKerasMomentumTestSpec:
     back, matching the kernel's higher-precision accumulation path.
     """
 
-    def golden(var, accum, lr, grad, momentum, use_nesterov=False, use_locking=False, **kwargs):
+    def golden(
+        var, accum, lr, grad, momentum, use_nesterov=False, use_locking=False, **kwargs
+    ):
         return apply_keras_momentum_golden(
-            var, accum, lr, grad, momentum, use_nesterov=use_nesterov, use_locking=use_locking, **kwargs
+            var,
+            accum,
+            lr,
+            grad,
+            momentum,
+            use_nesterov=use_nesterov,
+            use_locking=use_locking,
+            **kwargs,
         )
 
     third_party = {"tf": "tf.raw_ops.ResourceApplyKerasMomentum"}
