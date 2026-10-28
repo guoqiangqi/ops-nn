@@ -186,7 +186,7 @@ private:
             level1 += 1;
             ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
         }
-        ComputeMultiLevelRstd<false>(dstLocal, position, level1Local, level2Local, level3Local, level1, level2, level3);
+        ComputeMultiLevelRstd<false>(dstLocal, position, level1Local, level2Local, level3Local, level1, level2, avgFactor, epsilon);
     }
 
     __aicore__ inline void ComputeLatter(uint32_t rowRepeat, uint32_t calRowNum, uint32_t colRepeat,

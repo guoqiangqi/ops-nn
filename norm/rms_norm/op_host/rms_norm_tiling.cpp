@@ -391,6 +391,11 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     }
 
     numColAlign = CeilDiv(numCol, static_cast<uint64_t>(dataPerBlock)) * dataPerBlock;
+    // KIRINX90 (DAV_L300) and KIRIN9030 (DAV_L311) are SIMD RegBase architectures
+    // that may not be in the IsRegbaseSocVersion list
+    if (curSocVersion == platform_ascendc::SocVersion::KIRINX90 || curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
+        isRegbase = true;
+    }
     if (isRegbase) {
         RMSNormArch35TilingData arch35TilingData;
         return TilingArch354RmsNorm(context, numRow, numCol, numCore, ubSize, xDataType, gammaDataType, *epsilon,
@@ -540,7 +545,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     if ((curSocVersion == platform_ascendc::SocVersion::ASCEND910) && (modeKey == 0)) {
         tilingKey = tilingKey + xDtypeKey * DTYPE_WEIGHT;
     }
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+    if (isRegbase) {
         tilingKey = SocVersion * SOC_WEIGHT + modeKey;
     }
     context->SetTilingKey(tilingKey);
@@ -717,7 +722,13 @@ static ge::graphStatus Tiling4GemmaRmsNorm(gert::TilingContext* context)
                     OPS_REPORT_VECTOR_INNER_ERR(context, "Tiling getUbFactor failed, please check."),
                     return ge::GRAPH_FAILED);
     float epsilon = tilingData.get_epsilon();
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+    bool isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    // KIRINX90 (DAV_L300) and KIRIN9030 (DAV_L311) are SIMD RegBase architectures
+    // that may not be in the IsRegbaseSocVersion list
+    if (curSocVersion == platform_ascendc::SocVersion::KIRINX90 || curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
+        isRegbase = true;
+    }
+    if (isRegbase) {
         RMSNormArch35TilingData arch35TilingData;
         return TilingArch354RmsNorm(context, numRow, numCol, numCore, ubSize, xDataType, gammaDataType, epsilon,
                                     tilingData, arch35TilingData);

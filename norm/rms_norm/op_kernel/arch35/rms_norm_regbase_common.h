@@ -23,6 +23,7 @@
 namespace RmsNorm {
 using namespace AscendC;
 using namespace AscendC::Reg;
+using AscendC::Reg::RegTensor;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 
