@@ -396,9 +396,9 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
     tilingKeyPara_.innerBatch = GetEnableInnerBatch();
     tilingKeyPara_.isAswt = (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
-                                flagInfo_.isASWT ?
-                            CONV_ASWT_ENABLE :
-                            CONV_ASWT_DISABLE; (perf(conv): IterOrder/DisContinuous 从编译期模板改为运行时读取, 裁剪 conv2d_v2/conv3d_v2 tilingkey)
+                                    flagInfo_.isASWT ?
+                                CONV_ASWT_ENABLE :
+                                CONV_ASWT_DISABLE;
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
@@ -418,7 +418,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
             tilingKeyPara_.outputOrder, tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
             tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode, tilingKeyPara_.innerBatch, 0, 0, 0,
-            tilingKeyPara_.smallKernel, tilingKeyPara_.isAswt); (perf(conv): IterOrder/DisContinuous 从编译期模板改为运行时读取, 裁剪 conv2d_v2/conv3d_v2 tilingkey)
+            tilingKeyPara_.smallKernel, tilingKeyPara_.isAswt);
     }
 
     OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: c04 mode status is: %d.", flagInfo_.enableC04Flag);
