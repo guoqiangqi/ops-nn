@@ -180,9 +180,6 @@ __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>
     } else {
         dimB_ = dimBatchSize;
     }
-    if (dimB_ <= 0) {
-        return;
-    }
 
     if constexpr (isInterleaved) {
         int64_t pairTotal = dimH_ * dimB_;
