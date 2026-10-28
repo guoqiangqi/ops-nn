@@ -457,22 +457,24 @@ std::shared_ptr<ge::Graph> BuildTanhBoundaryConstXGraph(const float xValue, cons
     auto betaConst = builder.CreateConst(std::vector<float>{0.79788456F}, std::vector<int64_t>{1});
     auto addConst = builder.CreateConst(std::vector<float>{1.0F}, std::vector<int64_t>{1});
     auto mulConst = builder.CreateConst(std::vector<float>{mulConstValue}, std::vector<int64_t>{1});
+    // Use the supported kTanhMul0FirstBit layout while keeping inputX on mul0 input 1,
+    // which is required to exercise the boundary-Const exclusion path.
     auto squareMul = BuildBinaryNode(builder, inputX, inputX, "Mul");
     auto cubeMul = BuildBinaryNode(builder, squareMul, inputX, "Mul");
-    auto kappaMul = BuildBinaryNode(builder, kappaConst, cubeMul, "Mul");
+    auto kappaMul = BuildBinaryNode(builder, cubeMul, kappaConst, "Mul");
     auto innerAdd = BuildBinaryNode(builder, inputX, kappaMul, "Add");
-    auto betaMul = BuildBinaryNode(builder, betaConst, innerAdd, "Mul");
+    auto betaMul = BuildBinaryNode(builder, innerAdd, betaConst, "Mul");
     auto act = BuildUnaryNode(builder, betaMul, "Tanh");
-    auto add = BuildBinaryNode(builder, addConst, act, "Add");
+    auto add = BuildBinaryNode(builder, act, addConst, "Add");
     auto mul0 = BuildBinaryNode(builder, mulConst, inputX, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
     SetElementwiseDescs(squareMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     SetElementwiseDescs(cubeMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
-    SetElementwiseDescs(kappaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(kappaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetElementwiseDescs(innerAdd, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
-    SetElementwiseDescs(betaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(betaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetUnaryDescs(act, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
     SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
