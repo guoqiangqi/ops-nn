@@ -330,6 +330,8 @@ void DynamicBlockMxQuantTiling::SplitCore()
     int64_t scaleAlignedBlockW = Ops::Base::CeilAlign((tilingParams.blockW / BLOCK_SIZE), BLOCK_SIZE);
     perBlockUbSize = perBlockTmpUbSize +
                      (tilingParams.blockH / BLOCK_SIZE) * scaleAlignedBlockW * BYTES_OF_RECIPROCAL_SCALE_TYPE;
+    // Keep raw scale2 separate from the double-buffered interleaved output.
+    perBlockUbSize += (tilingParams.blockH / BLOCK_SIZE) * tilingParams.blockW;
 
     perBlockUbSize = perBlockUbSize != 0 ? perBlockUbSize : 1;
 
@@ -569,14 +571,15 @@ void DynamicBlockMxQuantTiling::PrintTilingData()
         "tailCoreRowTileNum: %ld, tailCoreColTileNum: %ld, rowNormalCoreNum: %ld, colNormalCoreNum: %ld, "
         "rowTailCoreNum: %ld, colTailCoreNum: %ld, blockH: %ld, blockW: %ld, rowScaleNum: %ld, colScaleNum: %ld, "
         "dstTypeMax: %f ",
-        tilingData_->tilingKey, tilingData_->totalCoreNum, tilingData_->usedCoreNum, tilingData_->ubSize, tilingData_->roundMode,
-        tilingData_->dstType, tilingData_->scaleAlg, tilingData_->batchNum, tilingData_->rowNum, tilingData_->colNum,
-        tilingData_->singleBatchRowBlockLoopNum, tilingData_->rowBlockLoopNum, tilingData_->colBlockLoopNum,
-        tilingData_->rowUbBlockLoopNum, tilingData_->colUbBlockLoopNum, tilingData_->rowUbFactor, tilingData_->colUbFactor,
-        tilingData_->rowTileNum, tilingData_->colTileNum, tilingData_->normalCoreRowTileNum, tilingData_->normalCoreColTileNum,
-        tilingData_->tailCoreRowTileNum, tilingData_->tailCoreColTileNum, tilingData_->rowNormalCoreNum,
-        tilingData_->colNormalCoreNum, tilingData_->rowTailCoreNum, tilingData_->colTailCoreNum, tilingData_->blockH,
-        tilingData_->blockW, tilingData_->rowScaleNum, tilingData_->colScaleNum, tilingData_->dstTypeMax);
+        tilingData_->tilingKey, tilingData_->totalCoreNum, tilingData_->usedCoreNum, tilingData_->ubSize,
+        tilingData_->roundMode, tilingData_->dstType, tilingData_->scaleAlg, tilingData_->batchNum, tilingData_->rowNum,
+        tilingData_->colNum, tilingData_->singleBatchRowBlockLoopNum, tilingData_->rowBlockLoopNum,
+        tilingData_->colBlockLoopNum, tilingData_->rowUbBlockLoopNum, tilingData_->colUbBlockLoopNum,
+        tilingData_->rowUbFactor, tilingData_->colUbFactor, tilingData_->rowTileNum, tilingData_->colTileNum,
+        tilingData_->normalCoreRowTileNum, tilingData_->normalCoreColTileNum, tilingData_->tailCoreRowTileNum,
+        tilingData_->tailCoreColTileNum, tilingData_->rowNormalCoreNum, tilingData_->colNormalCoreNum,
+        tilingData_->rowTailCoreNum, tilingData_->colTailCoreNum, tilingData_->blockH, tilingData_->blockW,
+        tilingData_->rowScaleNum, tilingData_->colScaleNum, tilingData_->dstTypeMax);
 }
 
 static ge::graphStatus TilingForDynamicBlockMxQuant(gert::TilingContext* context)
