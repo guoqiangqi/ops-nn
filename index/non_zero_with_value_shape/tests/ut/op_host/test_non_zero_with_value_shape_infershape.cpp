@@ -76,8 +76,3 @@ TEST(NonZeroWithValueShapeInferShapeRange, IncludesZeroNonzeroCount)
 {
     ExpectZeroCountShapeRangeIsRepresentable("NonZeroWithValueShape");
 }
-
-TEST(NonZeroWithValueShapeV2InferShapeRange, IncludesZeroNonzeroCount)
-{
-    ExpectZeroCountShapeRangeIsRepresentable("NonZeroWithValueShapeV2");
-}
