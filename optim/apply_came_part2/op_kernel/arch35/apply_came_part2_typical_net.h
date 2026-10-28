@@ -160,6 +160,8 @@ private:
         } else {
             int64Local.SetValue(0, tilingData_.n);
             int64Local.SetValue(1, tilingData_.m);
+            int64Local.SetValue(2, 0);
+            int64Local.SetValue(3, 0);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Cast(floatLocal, int64Local, AscendC::RoundMode::CAST_ROUND, INT64_NUM_BLOCK);
         }
@@ -262,7 +264,8 @@ private:
 
         rLocal = inQue_.DeQue<float>();
         auto cLocal = rLocal[BUFFER_SIZE_FP32];
-        rcWeight_ = 1 / (beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_));
+        const float denom = beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_);
+        rcWeight_ = (denom > 0.0f) ? (1 / denom) : 0.0f;
 
         auto cTmp = ub1Buf_.Get<float>();
         auto rTmp = ub2Buf_.Get<float>();

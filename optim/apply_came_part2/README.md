@@ -46,11 +46,11 @@
 | sum_grad_r | 输入 | grad 按行求和，shape [n]。 | FLOAT | ND |
 | sum_grad_c | 输入 | grad 按列求和，shape [m]。 | FLOAT | ND |
 | sum_grad_rc | 输入 | grad 全体元素之和，shape [1]。 | FLOAT | ND |
-| r | 输入/输出 | 行二阶矩估计，shape [n]，原地更新（`inplace_with(r)`）。dtype 与 grad 一致。 | FLOAT16、FLOAT、BF16 | ND |
-| c | 输入/输出 | 列二阶矩估计，shape [m]，原地更新（`inplace_with(c)`）。dtype 与 grad 一致。 | FLOAT16、FLOAT、BF16 | ND |
+| r | 输入 | 行二阶矩估计，shape [n]，原地更新（`inplace_with(r)`）。dtype 与 grad 一致。 | FLOAT16、FLOAT、BF16 | ND |
+| c | 输入 | 列二阶矩估计，shape [m]，原地更新（`inplace_with(c)`）。dtype 与 grad 一致。 | FLOAT16、FLOAT、BF16 | ND |
 | beta2 | 输入 | 二阶矩衰减系数，标量 shape [1]。 | FLOAT | ND |
-| sum_r | 输入（可选） | r 的全体元素之和，shape [1]。缺省时由算子内部计算 $\sum r$。 | FLOAT | ND |
-| global_shape | 输入（可选） | 原始 [n, m]，shape [2]。缺省时取 grad 的 shape。 | INT64 | ND |
+| sum_r | 可选输入 | r 的全体元素之和，shape [1]。缺省时由算子内部计算 $\sum r$。 | FLOAT | ND |
+| global_shape | 可选输入 | 原始 [n, m]，shape [2]。缺省时取 grad 的 shape。 | INT64 | ND |
 | u | 输出 | 归一化更新方向，shape = grad.shape，强制 FLOAT32（保精度）。 | FLOAT | ND |
 | sum_square_u | 输出 | u 的平方和，shape = sum_grad_rc.shape，FLOAT32。 | FLOAT | ND |
 
@@ -64,10 +64,10 @@
 - sum_r 为可选输入，缺省时算子内部计算 $\sum r$；global_shape 为可选输入，缺省时取 grad 的 shape。
 - 支持空 Tensor（N=0 或 M=0 时返回空结果，sum_square_u=0），不报错。
 - 支持含 size-1 维广播（N=1 或 M=1）。
-- 全零梯度时输出为 0，sum_square_u 始终非负。
+- 全零梯度时 u 与 sum_square_u 输出为 0，r/c 保持 EMA 更新；sum_square_u 始终非负。
 
 ## 调用说明
 
-| 调用方式 | 调用样例 | 说明 |
+| 调用方式 | 样例代码 | 说明 |
 |:--------|:--------|:-----|
-| 图模式调用 | [test_geir_apply_came_part2](examples/test_geir_apply_came_part2.cpp) | 通过[算子IR](op_graph/apply_came_part2_proto.h)构图方式调用 ApplyCamePart2 算子。 |
+| GE图模式 | [test_geir_apply_came_part2](examples/test_geir_apply_came_part2.cpp) | 通过[算子IR](op_graph/apply_came_part2_proto.h)构图方式调用 ApplyCamePart2 算子。 |

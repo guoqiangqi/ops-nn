@@ -289,6 +289,20 @@ __aicore__ inline void FusedMulApplyMomentumExtern<InT, VarCopyT, USE_NESTEROV>:
     AscendC::DataCopyPad(x1Local, x1Gm_[offset], cpIn, {false, 0, 0, static_cast<InT>(0)});
     AscendC::DataCopyPad(varCopyLocal, varCopyGm_[offset], cpVc, {false, 0, 0, static_cast<VarCopyT>(0)});
 
+    // TQUE：尾 repeat 的 LoadAlign 是无掩码整 repeat 读取（VF 内 var/accum/x1/var_copy 载入均不带掩码），
+    // 若 currentNum 非 64 整数倍，末 repeat 会读到 [currentNum, alignLen) 的未初始化/上轮残留 UB 数据。
+    // 补齐尾部为 0，保证全部被读区域已初始化（不假设 AllocTensor 清零）。
+    constexpr uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
+    const uint32_t alignLen = AscendC::CeilDivision(static_cast<uint32_t>(currentNum), oneRepeatSize) * oneRepeatSize;
+    if (alignLen > static_cast<uint32_t>(currentNum)) {
+        const uint32_t tailCount = alignLen - static_cast<uint32_t>(currentNum);
+        AscendC::Duplicate(varLocal[currentNum], (float)0, tailCount);
+        AscendC::Duplicate(accumLocal[currentNum], (InT)0, tailCount);
+        AscendC::Duplicate(x1Local[currentNum], (InT)0, tailCount);
+        AscendC::Duplicate(varCopyLocal[currentNum], (VarCopyT)0, tailCount);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
     varInQue_.EnQue(varLocal);
     accumInQue_.EnQue(accumLocal);
     x1InQue_.EnQue(x1Local);
