@@ -168,6 +168,7 @@ static ge::graphStatus GatherCommonInfer(gert::InferShapeContext* context, const
 
 static ge::graphStatus InferShapeForGatherV2(gert::InferShapeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     OP_LOGD(context->GetNodeName(), "infershape is begin");
     auto x_shape = context->GetInputShape(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);

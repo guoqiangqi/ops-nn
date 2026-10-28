@@ -17,6 +17,7 @@
 
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 
 namespace ops {
 using namespace ge;
@@ -27,6 +28,7 @@ constexpr size_t kOutputYIndex = 0;
 
 ge::graphStatus InferDataTypeForUnsortedSegmentMax(gert::InferDataTypeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferDtype***");
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
