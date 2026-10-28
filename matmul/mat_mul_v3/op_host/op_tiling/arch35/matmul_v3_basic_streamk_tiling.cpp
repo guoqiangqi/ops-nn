@@ -438,8 +438,20 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
         runInfo_.stepKb = NUM_THREE; // reserve L1 space for bias
         runInfo_.stepKa = NUM_THREE;
     }
-    basicApi_ = args_.isAvoidTensorApi;
-    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi_, runInfo_.singleCoreK);
+    bool isFusedMatMul = std::string_view(context_->GetNodeType()) == "FusedMatMul";
+    bool isFusedMatMulBlaze = false;
+    if (isFusedMatMul) {
+        auto attrs = context_->GetAttrs();
+        if (attrs != nullptr) {
+            constexpr size_t FUSED_MATMUL_OP_TYPE_IDX = 3UL;
+            std::string opType = attrs->GetAttrPointer<char>(FUSED_MATMUL_OP_TYPE_IDX);
+            isFusedMatMulBlaze = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV);
+        }
+    }
+    // fusedMatMul(empty + relu) checkout to tensor api
+    basicApi_ = (isFusedMatMul && !isFusedMatMulBlaze) || args_.isAvoidTensorApi;
+    isSplitK_ = !isFusedMatMulBlaze &&
+                MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi_, runInfo_.singleCoreK);
     if (isSplitK_) {
         model_ = MatMulV3Model::SK_SPLIT_K;
         runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue,
