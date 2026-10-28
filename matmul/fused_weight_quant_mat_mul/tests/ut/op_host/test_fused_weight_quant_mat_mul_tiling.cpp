@@ -33,8 +33,15 @@ using namespace ut_util;
 using namespace optiling;
 
 namespace {
+constexpr size_t kTilingDataSize = 8192;
+constexpr size_t kWorkspaceSize = 4096;
+constexpr uint64_t kFusedOpTypeShift = 36UL;
+constexpr uint64_t kFusedOpTypeMask = 0x3UL;
+constexpr uint64_t kIsBiasInt32Shift = 34UL;
+constexpr uint64_t kIsBiasInt32Mask = 0x1UL;
+
 // 与底座 UT 相同的平台信息（Intrinsic_mmad 含 s8s4 → supportMmadS8S4 = true）
-const char* kS8S4CompileInfo = R"({
+const std::string kS8S4CompileInfo = R"({
      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true,
                        "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l12bt": true,
                        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
@@ -45,7 +52,7 @@ const char* kS8S4CompileInfo = R"({
                        "lut_type": "MTE2_QTABLE"}
                       })";
 // 无 s8s4 特征的平台：TilingFunc 应直接报不支持
-const char* kNonS8S4CompileInfo = R"({
+const std::string kNonS8S4CompileInfo = R"({
      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true,
                        "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l12bt": true,
                        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
@@ -72,6 +79,7 @@ struct FusedTilingParam {
     ge::DataType yDtype = ge::DT_FLOAT16;
     int64_t groupSize = 0;
     bool perChannelScale = true; // false → scale shape (1,) per-tensor
+    vector<int64_t> scaleShape;
     bool hasAntiQuantOffset = false;
     bool hasQuantScale = false;
     string fusedOpType = "relu";
@@ -120,7 +128,14 @@ FusedTilingResult RunFusedTiling(const FusedTilingParam& p, bool directAsw = fal
         weightShape.MutableStorageShape() = gert::Shape({p.k, p.n});
         weightShape.MutableOriginShape() = gert::Shape({p.k, p.n});
     }
-    if (p.perChannelScale) {
+    if (!p.scaleShape.empty()) {
+        gert::Shape scaleShape;
+        for (auto dim : p.scaleShape) {
+            scaleShape.AppendDim(dim);
+        }
+        antiQuantScaleShape.MutableStorageShape() = scaleShape;
+        antiQuantScaleShape.MutableOriginShape() = scaleShape;
+    } else if (p.perChannelScale) {
         antiQuantScaleShape.MutableStorageShape() = gert::Shape({p.n});
         antiQuantScaleShape.MutableOriginShape() = gert::Shape({p.n});
     } else {
@@ -152,11 +167,11 @@ FusedTilingResult RunFusedTiling(const FusedTilingParam& p, bool directAsw = fal
     if (gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()) == nullptr) {
         return result;
     }
-    auto rawTilingData = gert::TilingData::CreateCap(8192);
+    auto rawTilingData = gert::TilingData::CreateCap(kTilingDataSize);
     if (rawTilingData == nullptr) {
         return result;
     }
-    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(kWorkspaceSize);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
@@ -229,10 +244,12 @@ TEST_P(TestFusedWeightQuantMatMulTiling, generalTest)
     ASSERT_EQ(result.ret, ge::GRAPH_SUCCESS);
     auto tilingKey = result.tilingKey;
     // FUSED_OPTYPE 位（第 36 位，2bit 字段）编码 RELU(1)
-    ASSERT_EQ((tilingKey >> 36) & 0x3, 1UL) << "tiling key: " << tilingKey;
+    ASSERT_EQ((tilingKey >> kFusedOpTypeShift) & kFusedOpTypeMask, static_cast<uint64_t>(FWQM_FUSED_OPTYPE_RELU))
+        << "tiling key: " << tilingKey;
     // bias dtype 位（第 34 位，IS_BIAS_INT32）：bias 为 INT32 时置 1（单 binary 双 dtype 由该位承载）
     bool isBiasInt32 = param.hasBias && param.biasDtype == ge::DT_INT32;
-    ASSERT_EQ((tilingKey >> 34) & 0x1, isBiasInt32 ? 1UL : 0UL) << "tiling key: " << tilingKey;
+    ASSERT_EQ((tilingKey >> kIsBiasInt32Shift) & kIsBiasInt32Mask, static_cast<uint64_t>(isBiasInt32))
+        << "tiling key: " << tilingKey;
     if (!param.transA && !param.transB) {
         // 2D 无 batch 场景由 ASW 模板承接，校验 key 与 ASCENDC_TPL_SEL 声明一致（host/kernel 编码一致性）
         ASSERT_EQ(tilingKey, ExpectedAswKey(param.transA, param.transB, param.hasBias, isBiasInt32))
@@ -241,7 +258,7 @@ TEST_P(TestFusedWeightQuantMatMulTiling, generalTest)
 }
 
 // 正向：A16W8 PerChannel × trans × bias{fp16,int32,无} × y{fp16,int8}
-static vector<FusedTilingParam> genPositiveCases()
+static vector<FusedTilingParam> GenPositiveCases()
 {
     vector<FusedTilingParam> cases;
     cases.push_back({"basic_64_64_64_no_bias", 64, 64, 64, false});
@@ -264,11 +281,20 @@ static vector<FusedTilingParam> genPositiveCases()
     yInt8Bias.biasDtype = ge::DT_INT32;
     yInt8Bias.yDtype = ge::DT_INT8;
     cases.push_back(yInt8Bias);
+    FusedTilingParam scaleRow;
+    scaleRow.caseName = "per_channel_scale_1_n";
+    scaleRow.scaleShape = {1, 64};
+    cases.push_back(scaleRow);
+    FusedTilingParam scaleColumn;
+    scaleColumn.caseName = "per_channel_scale_n_1_trans_b";
+    scaleColumn.transB = true;
+    scaleColumn.scaleShape = {64, 1};
+    cases.push_back(scaleColumn);
     return cases;
 }
 
 // 非法：checker 收紧项全部拒绝
-static vector<FusedTilingParam> genNegativeCases()
+static vector<FusedTilingParam> GenNegativeCases()
 {
     vector<FusedTilingParam> cases;
     FusedTilingParam base; // 默认合法
@@ -310,6 +336,11 @@ static vector<FusedTilingParam> genNegativeCases()
     perTensor.perChannelScale = false;
     cases.push_back(perTensor);
 
+    FusedTilingParam invalidScaleLayout = base;
+    invalidScaleLayout.caseName = "neg_per_channel_scale_invalid_2d_layout";
+    invalidScaleLayout.scaleShape = {2, 32};
+    cases.push_back(invalidScaleLayout);
+
     FusedTilingParam offset = base;
     offset.caseName = "neg_antiquant_offset";
     offset.hasAntiQuantOffset = true;
@@ -333,9 +364,9 @@ static vector<FusedTilingParam> genNegativeCases()
 }
 
 INSTANTIATE_TEST_CASE_P(FusedWeightQuantMatMulPositive, TestFusedWeightQuantMatMulTiling,
-                        testing::ValuesIn(genPositiveCases()));
+                        testing::ValuesIn(GenPositiveCases()));
 INSTANTIATE_TEST_CASE_P(FusedWeightQuantMatMulNegative, TestFusedWeightQuantMatMulTiling,
-                        testing::ValuesIn(genNegativeCases()));
+                        testing::ValuesIn(GenNegativeCases()));
 
 // 直接驱动 ASW tiling 子类，覆盖 GetFusedShapeAttrsInfo（融合属性解析）与 GetTilingKey：
 // 在 faker 存活作用域内构造子类并 DoTiling，校验其 GetTilingKey 编码

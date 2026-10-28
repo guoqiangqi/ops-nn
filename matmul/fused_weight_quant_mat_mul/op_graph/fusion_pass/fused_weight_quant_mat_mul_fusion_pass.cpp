@@ -45,10 +45,10 @@
  *
  * 输出量化由 pass 常量折叠承载（底座 wqbmm_v2 无独立 quant 输入通路，y=INT8 由
  * antiquant_scale 的 uint64 合并编码承载）：
- *   combined[i] = encode(decode(antiquant_scale[i]) / s_q)
+ *   combined[i] = encode(decode(antiquant_scale[i]) * s_q)
  *   decode/encode 对应 fixpipe deq scale 编码（fp32 位模式截断高 19 位，
  *   对齐 cmct/kernel_qbmm_cube.h 的 DEQ_SCALE_MUL）。
- *   非对称量化：offset 为量化码域加法项，不参与除法合并，独立编入
+ *   非对称量化：offset 为量化码域加法项，不参与乘法合并，独立编入
  *   uint64 高位（bits 37-44 值 + bit45 符号 + bit46 signed 标志，对齐老代
  *   MatmulQuantToFixpipeFusionPass 的复合编码先例）；对称量化（offset 为 0）保持
  *   高位全零的既有编码不变。
@@ -64,7 +64,7 @@
  *   5. bias 未接入或 dtype ∈ {FP16, INT32}
  *   6. Relu 是 WQBMMV2 输出的唯一 consumer
  *   7. 透传属性 transpose_x/transpose_weight/antiquant_group_size/dtype，忽略 inner_precise
- *      （融合算子固定高精度模式），fused_op_type 固定 "relu"（输出量化由 y dtype 承载）
+ *      （融合算子固定高精度模式），fused_op_type 固定 "relu"；子模式 b 的 dtype 设为 INT8
  *   8. 子模式 b 追加（任一不满足 → fallback 子模式 a，AscendQuant 保持独立节点）：
  *      a) Relu 的唯一 consumer 为 AscendQuant/AscendQuantV2 且其输出 dtype 为 INT8；
  *      b) sqrt_mode 为 false、round_mode 为默认 round（其他舍入模式与 fixpipe REQ8
@@ -76,7 +76,7 @@
  *      d) AscendQuant(V1) scale 属性为正有限值；AscendQuantV2 scale 输入为 Const
  *         （FP32 或 UINT64 编码，shape (1,) per-tensor 或 (n,) per-channel）；
  *      e) WQBMMV2 的 antiquant_scale 为 Const（uint64 (n)）——折叠前提；
- *      f) 折叠结果有限（s_q > 0，无除零/溢出）
+ *      f) 折叠结果有限（s_q > 0，乘法结果无溢出）
  */
 
 #include <algorithm>
@@ -84,7 +84,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -93,12 +92,14 @@
 #include "ge/es_graph_builder.h"
 #include "ge/compliant_node_builder.h"
 #include "log/log.h"
+#include "securec.h"
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 // weight_quant_fusion_utils.h 声明 ge::fusion::SubgraphRewriter 的弱符号兼容版本
 // （3 参 Replace 运行时无强定义时为空，调用方回退 2 参版本），为本文件依赖的实际来源，
 // 勿按未使用头清理；亦不可与 ge/fusion/graph_rewriter.h 同时包含（类重定义）
 #include "matmul/common/op_graph/fusion_pass/weight_quant_fusion_utils.h"
+#include "matmul/fused_weight_quant_mat_mul/common/fused_weight_quant_mat_mul_constants.h"
 #include "fused_weight_quant_mat_mul_fusion_pass.h"
 
 namespace ops {
@@ -118,22 +119,26 @@ static const char* kFusedOpName = "FusedWeightQuantMatMul";
 
 // AscendQuantV2 输入布局（对齐 es_nn es_AscendQuantV2 原型）：x(0)/scale(1)/offset(2)
 // （与上方 WQBMMV2 的 quant_scale(4)/quant_offset(5) 输入端口区分命名）
-constexpr int64_t kQuantNodeScalePort = 1;
-constexpr int64_t kQuantNodeOffsetPort = 2;
+constexpr int64_t QUANT_NODE_SCALE_PORT = 1;
+constexpr int64_t QUANT_NODE_OFFSET_PORT = 2;
 
 // 输入索引与算子注册布局（ops-info/es_nn 原型，亦为融合目标算子 FusedWeightQuantMatMul 的布局）
 // 严格对齐：x=0, weight=1, antiquant_scale=2, antiquant_offset=3, quant_scale=4, quant_offset=5, bias=6
 // 注意 FE 生成的 WQBMMV2 节点为另一布局：x=0, weight=1, antiquant_scale=2, antiquant_offset=3,
 // bias=4, pertoken_scale=5（无 quant_scale/quant_offset/bias=6 输入），节点属性 _input_name_key /
 // _input_name_value 记录名字→端口映射，源节点可选输入端口须按名字映射解析（见 ResolveInputPorts）；
-// kBiasPort 仅用于向融合目标算子接线
-constexpr int64_t kXPort = 0;
-constexpr int64_t kWeightPort = 1;
-constexpr int64_t kAntiQuantScalePort = 2;
-constexpr int64_t kAntiQuantOffsetPort = 3;
-constexpr int64_t kQuantScalePort = 4;
-constexpr int64_t kQuantOffsetPort = 5;
-constexpr int64_t kBiasPort = 6;
+// BIAS_PORT 仅用于向融合目标算子接线
+constexpr int64_t X_PORT = 0;
+constexpr int64_t WEIGHT_PORT = 1;
+constexpr int64_t ANTI_QUANT_SCALE_PORT = 2;
+constexpr int64_t ANTI_QUANT_OFFSET_PORT = 3;
+constexpr int64_t QUANT_SCALE_PORT = 4;
+constexpr int64_t QUANT_OFFSET_PORT = 5;
+constexpr int64_t BIAS_PORT = 6;
+
+constexpr size_t kMinWeightDimNum = 2;
+constexpr size_t kPerTensorParamSize = 1;
+constexpr size_t kExpectedConsumerNum = 1;
 
 static bool CheckPlatform()
 {
@@ -207,8 +212,8 @@ static void ResolveInputPorts(ge::GNode& node, int64_t& biasPort, int64_t& perto
             quantOffsetPort = (quantOffsetIdx >= 0) ? quantOffsetIdx : -1;
             // bias 物理回退链：IR 名端口无连接边时依次探测端口 6（注册布局）/ 4（FE 布局）
             if (biasPort < 0 || node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(biasPort)).first == nullptr) {
-                if (node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kBiasPort)).first != nullptr) {
-                    biasPort = kBiasPort;
+                if (node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(BIAS_PORT)).first != nullptr) {
+                    biasPort = BIAS_PORT;
                 } else if (node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kFeLayoutBiasPort)).first != nullptr) {
                     biasPort = kFeLayoutBiasPort;
                 }
@@ -221,16 +226,16 @@ static void ResolveInputPorts(ge::GNode& node, int64_t& biasPort, int64_t& perto
             }
             return;
         }
-        if (node.GetInputsSize() < static_cast<size_t>(kBiasPort + 1)) {
+        if (node.GetInputsSize() < static_cast<size_t>(BIAS_PORT + 1)) {
             biasPort = kFeLayoutBiasPort;
             pertokenPort = kFeLayoutPertokenPort;
             quantScalePort = -1;
             quantOffsetPort = -1;
         } else {
-            biasPort = kBiasPort;
+            biasPort = BIAS_PORT;
             pertokenPort = -1;
-            quantScalePort = kQuantScalePort;
-            quantOffsetPort = kQuantOffsetPort;
+            quantScalePort = QUANT_SCALE_PORT;
+            quantOffsetPort = QUANT_OFFSET_PORT;
         }
         return;
     }
@@ -261,7 +266,7 @@ struct FusedCtx {
     int64_t dtype = -1;
     // 源节点（WQBMMV2）的 bias 输入端口：FE 节点布局为 4，注册/es_nn 布局为 6，-1 表示无该输入，
     // 由 _input_name_key 名字映射解析（见 ResolveInputPorts）
-    int64_t biasPort = kBiasPort;
+    int64_t biasPort = BIAS_PORT;
     // 子模式 b（y INT8 输出量化）：Relu 后接的量化节点与折叠结果；nodeQuant 为空即子模式 a
     ge::GNodePtr nodeQuant;
     int64_t nDim = 0;
@@ -274,8 +279,8 @@ static bool CheckWqbmmDtype(const ge::GNode& node)
     ge::TensorDesc wDesc;
     ge::TensorDesc scaleDesc;
     ge::TensorDesc yDesc;
-    if (!GetNodeInputDesc(node, kXPort, xDesc) || !GetNodeInputDesc(node, kWeightPort, wDesc) ||
-        !GetNodeInputDesc(node, kAntiQuantScalePort, scaleDesc)) {
+    if (!GetNodeInputDesc(node, X_PORT, xDesc) || !GetNodeInputDesc(node, WEIGHT_PORT, wDesc) ||
+        !GetNodeInputDesc(node, ANTI_QUANT_SCALE_PORT, scaleDesc)) {
         OP_LOGD(kFusedOpType, "Failed to get input desc of WQBMMV2 node");
         return false;
     }
@@ -320,28 +325,29 @@ static bool CheckAntiQuantScale(const ge::GNode& node, bool transWeight, int64_t
         return false;
     }
     ge::TensorDesc wDesc;
-    if (!GetNodeInputDesc(node, kWeightPort, wDesc)) {
+    if (!GetNodeInputDesc(node, WEIGHT_PORT, wDesc)) {
         return false;
     }
     auto wShape = wDesc.GetOriginShape().GetDims();
-    if (wShape.size() < 2) {
+    if (wShape.size() < kMinWeightDimNum) {
         OP_LOGD(kFusedOpType, "The dim num of weight is %zu, must be >= 2", wShape.size());
         return false;
     }
-    nDim = transWeight ? wShape[wShape.size() - 2] : wShape[wShape.size() - 1];
+    nDim = transWeight ? wShape[wShape.size() - kMinWeightDimNum] : wShape.back();
     ge::TensorDesc scaleDesc;
-    if (!GetNodeInputDesc(node, kAntiQuantScalePort, scaleDesc)) {
+    if (!GetNodeInputDesc(node, ANTI_QUANT_SCALE_PORT, scaleDesc)) {
         return false;
     }
-    auto scaleShape = scaleDesc.GetOriginShape().GetDims();
-    int64_t scaleSize = 1;
-    for (auto dim : scaleShape) {
-        scaleSize *= dim;
+    if (nDim <= 0) {
+        return true;
     }
-    // per-channel：shape (n) / (1,n) / (n,1) / (n,1)与(1,n)均满足 size == n；
-    // scaleSize == 1 为 per-tensor（一期不融合）；size != n 为 per-group 或非常规 shape（不融合）
-    if (nDim > 0 && scaleSize != nDim) {
-        OP_LOGD(kFusedOpType, "antiquant_scale size is %ld, must be per-channel with size n[%ld]", scaleSize, nDim);
+    const auto scaleShape = scaleDesc.GetOriginShape().GetDims();
+    const bool vectorMatch = scaleShape == std::vector<int64_t>{nDim};
+    const bool matrixMatch = transWeight ? scaleShape == std::vector<int64_t>{nDim, 1} :
+                                           scaleShape == std::vector<int64_t>{1, nDim};
+    if (!vectorMatch && !matrixMatch) {
+        OP_LOGD(kFusedOpType, "antiquant_scale dim num is %zu, must be per-channel (n)/(1,n)/(n,1) with n[%ld]",
+                scaleShape.size(), nDim);
         return false;
     }
     return true;
@@ -351,26 +357,35 @@ static bool CheckAntiQuantScale(const ge::GNode& node, bool transWeight, int64_t
 
 // fixpipe deq scale 编码：fp32 位模式截断高 19 位（低 13 位尾数清零，低 32 位存放），
 // 对齐 cmct/kernel_qbmm_cube.h:40,193 的 DEQ_SCALE_MUL 处理（"fixpipe只能取高19位"）
-constexpr uint32_t kDeqScaleMask = 0xFFFFE000U;
+constexpr uint32_t DEQ_SCALE_MASK = 0xFFFFE000U;
+constexpr uint64_t DEQ_SCALE_HIGH_BITS_SHIFT = sizeof(uint32_t) * 8UL;
 
 static float DecodeDeqScale(uint64_t encoded)
 {
     // 截断值仍是合法 fp32（低尾数位为零），按位解释即无损解码
-    uint32_t bits = static_cast<uint32_t>(encoded & 0xFFFFFFFFU);
+    uint32_t bits = static_cast<uint32_t>(encoded);
     float value = 0.0F;
-    std::memcpy(&value, &bits, sizeof(value));
+    errno_t ret = memcpy_s(&value, sizeof(value), &bits, sizeof(bits));
+    if (ret != EOK) {
+        OP_LOGE(kFusedOpType, "Failed to decode deq scale, memcpy_s ret=%d", ret);
+        return 0.0F;
+    }
     return value;
 }
 
 static uint64_t EncodeDeqScale(float value)
 {
     uint32_t bits = 0U;
-    std::memcpy(&bits, &value, sizeof(bits));
-    return static_cast<uint64_t>(bits & kDeqScaleMask);
+    errno_t ret = memcpy_s(&bits, sizeof(bits), &value, sizeof(value));
+    if (ret != EOK) {
+        OP_LOGE(kFusedOpType, "Failed to encode deq scale, memcpy_s ret=%d", ret);
+        return 0UL;
+    }
+    return static_cast<uint64_t>(bits & DEQ_SCALE_MASK);
 }
 
 // 非对称量化 offset 高位编码（对齐老代 MatmulQuantToFixpipeFusionPass 的复合 uint64 编码契约，
-// 位号以 mask 为准，老 pass 源码注释位号有误）：bits 0-31 为截断 fp32 scale（kDeqScaleMask 契约），
+// 位号以 mask 为准，老 pass 源码注释位号有误）：bits 0-31 为截断 fp32 scale（DEQ_SCALE_MASK 契约），
 // offset 为量化码域加法项，编码进 bits 37-44（值，整型补码）+ bit 45（符号，负 offset 置位）
 // + bit 46（signed 标志，恒置位）。offset 编码与 scale 折叠方向无关（加法项独立于乘除约定）。
 constexpr uint64_t kQuantOffsetValueShift = 37UL;
@@ -436,7 +451,7 @@ static bool ReadAntiQuantScaleConst(const ge::GNode& wqbmmNode, int64_t nDim, st
         OP_LOGD(kFusedOpType, "antiquant_scale dimension must be positive, but is [%ld]", nDim);
         return false;
     }
-    auto peer = wqbmmNode.GetInDataNodesAndPortIndexs(kAntiQuantScalePort);
+    auto peer = wqbmmNode.GetInDataNodesAndPortIndexs(ANTI_QUANT_SCALE_PORT);
     ge::Tensor tensor;
     if (!GetConstTensor(peer.first, tensor)) {
         OP_LOGD(kFusedOpType, "antiquant_scale is not a Const node, skip quant fusion");
@@ -447,12 +462,17 @@ static bool ReadAntiQuantScaleConst(const ge::GNode& wqbmmNode, int64_t nDim, st
         return false;
     }
     const size_t elementNum = static_cast<size_t>(nDim);
-    if (tensor.GetSize() < sizeof(uint64_t) * elementNum) {
+    const size_t dataSize = sizeof(uint64_t) * elementNum;
+    if (tensor.GetSize() < dataSize) {
         OP_LOGD(kFusedOpType, "antiquant_scale const size %zu less than n[%ld]", tensor.GetSize(), nDim);
         return false;
     }
     data.resize(elementNum);
-    std::memcpy(data.data(), tensor.GetData(), sizeof(uint64_t) * elementNum);
+    errno_t ret = memcpy_s(data.data(), dataSize, tensor.GetData(), dataSize);
+    if (ret != EOK) {
+        OP_LOGE(kFusedOpType, "Failed to read antiquant_scale const, memcpy_s ret=%d", ret);
+        return false;
+    }
     return true;
 }
 
@@ -508,8 +528,8 @@ static bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values
     return true;
 }
 
-// 折叠：combined[i] = s_w[i] / s_q[i]（per-tensor s_q 广播）；offset（量化码域加法项）不参与
-// 除法合并，独立编入 uint64 高位（per-tensor 广播同 s_q）。
+// 折叠：combined[i] = s_w[i] * s_q[i]（per-tensor s_q 广播）；offset（量化码域加法项）不参与
+// 乘法合并，独立编入 uint64 高位（per-tensor 广播同 s_q）。
 // 上游 antiquant_scale 高位（bits 32-63）须为零：已带高位编码（如老代 pass 产物）的表项
 // 不做二次折叠（重编码会静默丢弃上游高位字段），保守拒绝
 static bool FoldQuantScale(const std::vector<uint64_t>& antiScale, const std::vector<float>& quantScale,
@@ -517,7 +537,7 @@ static bool FoldQuantScale(const std::vector<uint64_t>& antiScale, const std::ve
 {
     folded.assign(antiScale.size(), 0UL);
     for (size_t i = 0; i < antiScale.size(); i++) {
-        if ((antiScale[i] >> 32UL) != 0UL) {
+        if ((antiScale[i] >> DEQ_SCALE_HIGH_BITS_SHIFT) != 0UL) {
             OP_LOGD(kFusedOpType, "antiquant_scale[%zu] has non-zero high bits, skip quant fusion", i);
             return false;
         }
@@ -528,7 +548,7 @@ static bool FoldQuantScale(const std::vector<uint64_t>& antiScale, const std::ve
             OP_LOGD(kFusedOpType, "invalid scale value (sW=%f, sQ=%f), skip quant fusion", sW, sQ);
             return false;
         }
-        float combined = sW / sQ;
+        float combined = sW * sQ;
         if (!std::isfinite(combined)) {
             OP_LOGD(kFusedOpType, "folded scale is not finite, skip quant fusion");
             return false;
@@ -565,22 +585,24 @@ static bool ReadV1QuantParams(const ge::GNode& quantNode, std::vector<float>& qu
 static bool ReadV2QuantParams(const ge::GNode& quantNode, int64_t nDim, std::vector<float>& quantScale,
                               std::vector<float>& quantOffset)
 {
-    auto scalePeer = quantNode.GetInDataNodesAndPortIndexs(kQuantNodeScalePort);
+    auto scalePeer = quantNode.GetInDataNodesAndPortIndexs(QUANT_NODE_SCALE_PORT);
     if (!ReadConstFloats(scalePeer.first, quantScale)) {
         OP_LOGD(kFusedOpType, "quant scale is not a readable Const, skip quant fusion");
         return false;
     }
-    if (quantScale.empty() || (quantScale.size() != 1UL && static_cast<int64_t>(quantScale.size()) != nDim)) {
+    if (quantScale.empty() ||
+        (quantScale.size() != kPerTensorParamSize && static_cast<int64_t>(quantScale.size()) != nDim)) {
         OP_LOGD(kFusedOpType, "quant scale size %zu is neither 1 nor n[%ld]", quantScale.size(), nDim);
         return false;
     }
-    auto offsetPeer = quantNode.GetInDataNodesAndPortIndexs(kQuantNodeOffsetPort);
+    auto offsetPeer = quantNode.GetInDataNodesAndPortIndexs(QUANT_NODE_OFFSET_PORT);
     if (offsetPeer.first != nullptr) {
         if (!ReadConstFloats(offsetPeer.first, quantOffset)) {
             OP_LOGD(kFusedOpType, "quant offset is not a readable Const, skip quant fusion");
             return false;
         }
-        if (quantOffset.empty() || (quantOffset.size() != 1UL && static_cast<int64_t>(quantOffset.size()) != nDim)) {
+        if (quantOffset.empty() ||
+            (quantOffset.size() != kPerTensorParamSize && static_cast<int64_t>(quantOffset.size()) != nDim)) {
             OP_LOGD(kFusedOpType, "quant offset size %zu is neither 1 nor n[%ld]", quantOffset.size(), nDim);
             return false;
         }
@@ -598,7 +620,7 @@ static bool ReadV2QuantParams(const ge::GNode& quantNode, int64_t nDim, std::vec
 static bool MatchQuantFusion(FusedCtx& ctx)
 {
     auto consumers = ctx.nodeRelu->GetOutDataNodesAndPortIndexs(0);
-    if (consumers.size() != 1 || consumers.front().first == nullptr) {
+    if (consumers.size() != kExpectedConsumerNum || consumers.front().first == nullptr) {
         return false;
     }
     ge::GNodePtr quantNode = consumers.front().first;
@@ -644,7 +666,7 @@ static bool MatchAndValidate(const ge::GNode& wqbmmNode, FusedCtx& ctx)
     ctx.nodeWqbmm = std::make_shared<ge::GNode>(wqbmmNode);
     // Relu 须为 WQBMMV2 输出的唯一 consumer
     auto consumers = ctx.nodeWqbmm->GetOutDataNodesAndPortIndexs(0);
-    if (consumers.size() != 1 || consumers.front().first == nullptr) {
+    if (consumers.size() != kExpectedConsumerNum || consumers.front().first == nullptr) {
         OP_LOGD(kFusedOpType, "The output of WQBMMV2 has no consumer or more than one consumer");
         return false;
     }
@@ -664,10 +686,10 @@ static bool MatchAndValidate(const ge::GNode& wqbmmNode, FusedCtx& ctx)
     }
     // 可选输入：antiquant_offset/quant_scale/quant_offset/pertoken_scale 必须未接入（端口按布局解析）
     int64_t pertokenPort = -1;
-    int64_t quantScalePort = kQuantScalePort;
-    int64_t quantOffsetPort = kQuantOffsetPort;
+    int64_t quantScalePort = QUANT_SCALE_PORT;
+    int64_t quantOffsetPort = QUANT_OFFSET_PORT;
     ResolveInputPorts(*ctx.nodeWqbmm, ctx.biasPort, pertokenPort, quantScalePort, quantOffsetPort);
-    if (!IsOptionalInputAbsent(*ctx.nodeWqbmm, kAntiQuantOffsetPort) ||
+    if (!IsOptionalInputAbsent(*ctx.nodeWqbmm, ANTI_QUANT_OFFSET_PORT) ||
         (quantScalePort >= 0 && !IsOptionalInputAbsent(*ctx.nodeWqbmm, quantScalePort)) ||
         (quantOffsetPort >= 0 && !IsOptionalInputAbsent(*ctx.nodeWqbmm, quantOffsetPort)) ||
         (pertokenPort >= 0 && !IsOptionalInputAbsent(*ctx.nodeWqbmm, pertokenPort))) {
@@ -758,9 +780,9 @@ struct ReplacementDescs {
 // 收集源节点输入输出 desc（bias desc 一次获取，收敛原三处重复读取）
 static bool CollectSourceDescs(const FusedCtx& ctx, ReplacementDescs& descs)
 {
-    if (ctx.nodeWqbmm->GetInputDesc(kXPort, descs.xDesc) != ge::GRAPH_SUCCESS ||
-        ctx.nodeWqbmm->GetInputDesc(kWeightPort, descs.wDesc) != ge::GRAPH_SUCCESS ||
-        ctx.nodeWqbmm->GetInputDesc(kAntiQuantScalePort, descs.scaleDesc) != ge::GRAPH_SUCCESS) {
+    if (ctx.nodeWqbmm->GetInputDesc(X_PORT, descs.xDesc) != ge::GRAPH_SUCCESS ||
+        ctx.nodeWqbmm->GetInputDesc(WEIGHT_PORT, descs.wDesc) != ge::GRAPH_SUCCESS ||
+        ctx.nodeWqbmm->GetInputDesc(ANTI_QUANT_SCALE_PORT, descs.scaleDesc) != ge::GRAPH_SUCCESS) {
         return false;
     }
     if (ctx.nodeQuant != nullptr) {
@@ -777,7 +799,7 @@ static bool CollectSourceDescs(const FusedCtx& ctx, ReplacementDescs& descs)
 
 // 建融合节点并连边/置属性（无 es 生成接口，走 CompliantNodeBuilder 通用建点）。
 // 属性：透传 transpose_x/transpose_weight/antiquant_group_size/dtype（忽略 inner_precise，
-// 融合算子固定高精度模式），fused_op_type 固定 relu（输出量化由 y dtype 承载）
+// 融合算子固定高精度模式），fused_op_type 固定 relu；子模式 b 的 dtype 设为 INT8
 static bool BuildFusedNode(ge::Graph& graph, const FusedCtx& ctx, bool hasBias, const ge::es::EsTensorHolder& rX,
                            const ge::es::EsTensorHolder& rW, const ge::es::EsTensorHolder& rScale,
                            const ge::es::EsTensorHolder& rBias, ge::GNode& fusedNode)
@@ -794,21 +816,21 @@ static bool BuildFusedNode(ge::Graph& graph, const FusedCtx& ctx, bool hasBias, 
                                   {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
                     .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .Build();
-    if (ge::es::AddEdgeAndUpdatePeerDesc(graph, *rX.GetProducer(), rX.GetProducerOutIndex(), fusedNode, kXPort) !=
+    if (ge::es::AddEdgeAndUpdatePeerDesc(graph, *rX.GetProducer(), rX.GetProducerOutIndex(), fusedNode, X_PORT) !=
             ge::GRAPH_SUCCESS ||
-        ge::es::AddEdgeAndUpdatePeerDesc(graph, *rW.GetProducer(), rW.GetProducerOutIndex(), fusedNode, kWeightPort) !=
+        ge::es::AddEdgeAndUpdatePeerDesc(graph, *rW.GetProducer(), rW.GetProducerOutIndex(), fusedNode, WEIGHT_PORT) !=
             ge::GRAPH_SUCCESS ||
         ge::es::AddEdgeAndUpdatePeerDesc(graph, *rScale.GetProducer(), rScale.GetProducerOutIndex(), fusedNode,
-                                         kAntiQuantScalePort) != ge::GRAPH_SUCCESS ||
+                                         ANTI_QUANT_SCALE_PORT) != ge::GRAPH_SUCCESS ||
         (hasBias && ge::es::AddEdgeAndUpdatePeerDesc(graph, *rBias.GetProducer(), rBias.GetProducerOutIndex(),
-                                                     fusedNode, kBiasPort) != ge::GRAPH_SUCCESS)) {
+                                                     fusedNode, BIAS_PORT) != ge::GRAPH_SUCCESS)) {
         return false;
     }
     bool transX = ctx.transX;
     bool transWeight = ctx.transWeight;
     int64_t groupSize = ctx.groupSize;
-    int64_t dtype = ctx.dtype;
-    ge::AscendString fusedOpType("relu");
+    int64_t dtype = ctx.nodeQuant != nullptr ? static_cast<int64_t>(ge::DT_INT8) : ctx.dtype;
+    ge::AscendString fusedOpType(fused_weight_quant_mat_mul::FUSED_OP_TYPE_RELU);
     return fusedNode.SetAttr(ge::AscendString("transpose_x"), transX) == ge::GRAPH_SUCCESS &&
            fusedNode.SetAttr(ge::AscendString("transpose_weight"), transWeight) == ge::GRAPH_SUCCESS &&
            fusedNode.SetAttr(ge::AscendString("antiquant_group_size"), groupSize) == ge::GRAPH_SUCCESS &&
@@ -839,22 +861,22 @@ static bool UpdateFusedNodeDescs(const FusedCtx& ctx, ge::GNode& fusedNode, cons
                                                  descs.biasDesc.GetShape(), descs.biasDesc.GetFormat())) ||
         !SetProducerOutputDesc(&fusedNode, descs.outDesc.GetDataType(), descs.outDesc.GetShape(),
                                descs.outDesc.GetFormat()) ||
-        !SetConsumerInputDesc(&fusedNode, kXPort, descs.xDesc.GetDataType(), descs.xDesc.GetShape(),
+        !SetConsumerInputDesc(&fusedNode, X_PORT, descs.xDesc.GetDataType(), descs.xDesc.GetShape(),
                               descs.xDesc.GetFormat()) ||
-        !SetConsumerInputDesc(&fusedNode, kWeightPort, descs.wDesc.GetDataType(), descs.wDesc.GetShape(),
+        !SetConsumerInputDesc(&fusedNode, WEIGHT_PORT, descs.wDesc.GetDataType(), descs.wDesc.GetShape(),
                               descs.wDesc.GetFormat())) {
         return false;
     }
     const bool scaleInputUpdated = ctx.nodeQuant != nullptr ?
-                                       SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, ge::DT_UINT64,
+                                       SetConsumerInputDesc(&fusedNode, ANTI_QUANT_SCALE_PORT, ge::DT_UINT64,
                                                             ge::Shape({ctx.nDim}), ge::FORMAT_ND) :
-                                       SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort,
+                                       SetConsumerInputDesc(&fusedNode, ANTI_QUANT_SCALE_PORT,
                                                             descs.scaleDesc.GetDataType(), descs.scaleDesc.GetShape(),
                                                             descs.scaleDesc.GetFormat());
     if (!scaleInputUpdated) {
         return false;
     }
-    return !descs.hasBias || SetConsumerInputDesc(&fusedNode, kBiasPort, descs.biasDesc.GetDataType(),
+    return !descs.hasBias || SetConsumerInputDesc(&fusedNode, BIAS_PORT, descs.biasDesc.GetDataType(),
                                                   descs.biasDesc.GetShape(), descs.biasDesc.GetFormat());
 }
 
@@ -903,23 +925,25 @@ static GraphUniqPtr BuildReplacementGraph(const FusedCtx& ctx)
 
 static std::unique_ptr<SubgraphBoundary> BuildBoundary(const FusedCtx& ctx)
 {
+    constexpr int64_t kQuantFusionBiasInputIndex = 2;
+    constexpr int64_t kReluFusionBiasInputIndex = 3;
     auto boundary = std::make_unique<SubgraphBoundary>();
 
     ge::fusion::SubgraphInput input0;
-    input0.AddInput({*ctx.nodeWqbmm, kXPort});
-    if (boundary->AddInput(0, std::move(input0)) != ge::SUCCESS) {
+    input0.AddInput({*ctx.nodeWqbmm, X_PORT});
+    if (boundary->AddInput(X_PORT, std::move(input0)) != ge::SUCCESS) {
         return nullptr;
     }
     ge::fusion::SubgraphInput input1;
-    input1.AddInput({*ctx.nodeWqbmm, kWeightPort});
-    if (boundary->AddInput(1, std::move(input1)) != ge::SUCCESS) {
+    input1.AddInput({*ctx.nodeWqbmm, WEIGHT_PORT});
+    if (boundary->AddInput(WEIGHT_PORT, std::move(input1)) != ge::SUCCESS) {
         return nullptr;
     }
     if (ctx.nodeQuant == nullptr) {
         // 子模式 a：antiquant_scale 外部边直连为子图输入
         ge::fusion::SubgraphInput input2;
-        input2.AddInput({*ctx.nodeWqbmm, kAntiQuantScalePort});
-        if (boundary->AddInput(2, std::move(input2)) != ge::SUCCESS) {
+        input2.AddInput({*ctx.nodeWqbmm, ANTI_QUANT_SCALE_PORT});
+        if (boundary->AddInput(ANTI_QUANT_SCALE_PORT, std::move(input2)) != ge::SUCCESS) {
             return nullptr;
         }
     }
@@ -929,7 +953,7 @@ static std::unique_ptr<SubgraphBoundary> BuildBoundary(const FusedCtx& ctx)
         biasNode = ctx.nodeWqbmm->GetInDataNodesAndPortIndexs(static_cast<int32_t>(ctx.biasPort)).first;
     }
     if (biasNode != nullptr) {
-        int64_t biasIdx = (ctx.nodeQuant != nullptr) ? 2 : 3;
+        const int64_t biasIdx = (ctx.nodeQuant != nullptr) ? kQuantFusionBiasInputIndex : kReluFusionBiasInputIndex;
         ge::fusion::SubgraphInput inputBias;
         inputBias.AddInput({*ctx.nodeWqbmm, ctx.biasPort});
         if (boundary->AddInput(biasIdx, std::move(inputBias)) != ge::SUCCESS) {

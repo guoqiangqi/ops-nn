@@ -34,7 +34,7 @@
   保守准入：任一条件不满足时保持原独立节点，不影响原语义。
 - 支持非对称量化：AscendQuant 的整数零点 offset（[-128, 127]）编入
   antiquant_scale 的 uint64 高位（bits 37-44 值 + bit45 符号 + bit46 signed 标志），
-  与 scale 除法合并正交；对称量化（offset 为 0）高位全零。
+  与 scale 乘法合并正交；对称量化（offset 为 0）高位全零。
 - ONNX 导入：注册 `npu::1::NPUFusedWeightQuantMatMul` 等 OpType 的解析插件
   （属性 transpose_x/transpose_weight 固定 false，antiquant_group_size/dtype/fused_op_type 透传）。
 
@@ -44,7 +44,7 @@
 | ---- | ---- | ---- | ---- | ---- |
 | x | 输入 | 矩阵乘运算中的左矩阵，shape为(…, m, k)，2-6维；transpose_x为true时为(…, k, m)。 | FLOAT16 | ND |
 | weight | 输入 | 矩阵乘运算中的右矩阵，shape为(…, k, n)；transpose_weight为true时为(…, n, k)。 | INT8 | ND |
-| antiquant_scale | 输入 | 反量化参数中的缩放因子，per-channel，shape为(n)。UINT64 编码为 fixpipe deq scale（fp32 位模式截断高19位）；y 为 INT8 时为"反量化 ÷ 输出量化"合并编码，非对称 offset 编入 bits 37-44 + bit45 符号 + bit46 signed 标志（由融合 pass 折叠生成）。 | UINT64 | ND |
+| antiquant_scale | 输入 | 反量化参数中的缩放因子，per-channel，shape为(n)。UINT64 编码为 fixpipe deq scale（fp32 位模式截断高19位）；y 为 INT8 时为"反量化 × 输出量化"合并编码，非对称 offset 编入 bits 37-44 + bit45 符号 + bit46 signed 标志（由融合 pass 折叠生成）。 | UINT64 | ND |
 | antiquant_offset | 可选输入 | 反量化参数的偏置因子，当前不支持（须为空，为后续预留）。 | FLOAT | ND |
 | quant_scale | 可选输入 | 输出量化参数的缩放因子，当前不支持（须为空，输出量化由 antiquant_scale 合并编码承载）。 | UINT64 | ND |
 | quant_offset | 可选输入 | 输出量化参数的偏置因子，当前不支持（须为空）。 | UINT64 | ND |
@@ -53,7 +53,7 @@
 | transpose_x | 属性 | 为true时按转置布局解读x。 | BOOL | - |
 | transpose_weight | 属性 | 为true时按转置布局解读weight。 | BOOL | - |
 | antiquant_group_size | 属性 | 反量化分组大小，当前仅支持0（per-channel）。 | INT | - |
-| dtype | 属性 | 预留字段。 | INT | - |
+| dtype | 属性 | 输出y的数据类型。默认值-1时输出与x一致，量化折叠场景由融合pass设置为INT8。 | INT | - |
 | fused_op_type | 属性 | 融合的激活类型，当前仅支持"relu"（预留gelu等扩展）。 | STRING | - |
 
 ## 约束说明
@@ -92,7 +92,7 @@
 ```
 fused_weight_quant_mat_mul/
 ├── CMakeLists.txt
-├── framework/npu_fused_weight_quant_mat_mul_onnx_plugin.cpp  # ONNX 导入插件
+├── framework/fused_weight_quant_mat_mul_onnx_plugin.cpp      # ONNX 导入插件
 ├── op_graph/
 │   ├── fused_weight_quant_mat_mul_proto.h                    # IR 定义（输入布局与 WQBMMV2 对齐）
 │   └── fusion_pass/fused_weight_quant_mat_mul_fusion_pass.cpp # 融合 pass（含输出量化常量折叠）

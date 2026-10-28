@@ -21,6 +21,7 @@
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/fused_weight_quant_mat_mul_fusion_pass.h"
 #include "register/register_custom_pass.h"
+#include "securec.h"
 #include "ut_op_util.h"
 
 using namespace ut_util;
@@ -32,6 +33,66 @@ namespace {
 constexpr int64_t DIM_M = 64;
 constexpr int64_t DIM_K = 128;
 constexpr int64_t DIM_N = 256;
+constexpr int64_t SCALAR_DIM = 1;
+constexpr int64_t MISMATCHED_OFFSET_DIM = 2;
+
+constexpr int64_t X_INPUT_INDEX = 0;
+constexpr int64_t WEIGHT_INPUT_INDEX = 1;
+constexpr int64_t ANTIQUANT_SCALE_INPUT_INDEX = 2;
+constexpr int64_t ANTIQUANT_OFFSET_INPUT_INDEX = 3;
+constexpr int64_t BIAS_INPUT_INDEX = 3;
+constexpr int64_t BIAS_WITH_CONST_SCALE_INPUT_INDEX = 2;
+constexpr int64_t QUANT_SCALE_INPUT_INDEX = 2;
+constexpr int64_t QUANT_OFFSET_INPUT_INDEX = 2;
+constexpr int64_t PERTOKEN_SCALE_INPUT_INDEX = 4;
+
+constexpr int64_t OUTPUT_PORT = 0;
+constexpr int64_t X_PORT = 0;
+constexpr int64_t WEIGHT_PORT = 1;
+constexpr int64_t ANTIQUANT_SCALE_PORT = 2;
+constexpr int64_t ANTIQUANT_OFFSET_PORT = 3;
+constexpr int64_t FE_BIAS_PORT = 4;
+constexpr int64_t FE_PERTOKEN_SCALE_PORT = 5;
+constexpr int64_t BIAS_PORT = 6;
+
+constexpr int64_t FUSED_INPUT_NUM_WITHOUT_BIAS = 3;
+constexpr int64_t FUSED_INPUT_NUM_WITH_BIAS = 4;
+constexpr int64_t DEFAULT_GROUP_SIZE = 0;
+constexpr int64_t DEFAULT_DTYPE = -1;
+constexpr int64_t DEFAULT_INNER_PRECISE = 0;
+constexpr int64_t QUANT_DST_TYPE_INT8 = 2;
+constexpr int64_t DEFAULT_QUANT_AXIS = -1;
+constexpr int64_t INVALID_GROUP_SIZE = -1;
+
+constexpr float ANTIQUANT_SCALE_BASE = 0.01F;
+constexpr float QUANT_SCALE = 0.005F;
+constexpr float V1_QUANT_SCALE = 0.125F;
+constexpr float UNIT_SCALE = 1.0F;
+constexpr float GOLDEN_QUANT_SCALE = 2.0F;
+constexpr float GOLDEN_MM_RESULT = 4.0F;
+constexpr float GOLDEN_QUANT_RESULT = 8.0F;
+constexpr float PER_CHANNEL_QUANT_SCALE_BASE = 0.002F;
+constexpr float PER_CHANNEL_QUANT_SCALE_STEP = 0.001F;
+constexpr int64_t PER_CHANNEL_QUANT_SCALE_PERIOD = 8;
+constexpr float ZERO_OFFSET = 0.0F;
+constexpr float NEGATIVE_OFFSET = -8.0F;
+constexpr float POSITIVE_OFFSET = 3.0F;
+constexpr float NON_INTEGER_OFFSET = 1.5F;
+constexpr float OUT_OF_RANGE_OFFSET = 200.0F;
+constexpr float INT8_OFFSET_MIN = -128.0F;
+constexpr float INT8_OFFSET_MAX = 127.0F;
+constexpr float NEGATIVE_ONE_OFFSET = -1.0F;
+constexpr float TWO_OFFSET = 2.0F;
+constexpr int64_t OFFSET_PATTERN_PERIOD = 3;
+
+constexpr uint64_t FLOAT_BITS_MASK = 0xFFFFFFFFULL;
+constexpr uint64_t DEQ_SCALE_MASK = 0xFFFFE000ULL;
+constexpr int64_t OFFSET_VALUE_SHIFT = 37;
+constexpr uint64_t OFFSET_VALUE_MASK = 0x00001FE000000000ULL;
+constexpr uint64_t OFFSET_SIGN_MASK = 0x0000200000000000ULL;
+constexpr uint64_t OFFSET_SIGNED_MASK = 0x0000400000000000ULL;
+constexpr uint64_t ENCODED_NEGATIVE_OFFSET_VALUE = 0x00001F0000000000ULL;
+constexpr uint64_t ENCODED_POSITIVE_OFFSET_VALUE = 0x0000006000000000ULL;
 
 struct FusedResult {
     bool hasFused = false;
@@ -40,45 +101,63 @@ struct FusedResult {
     bool hasQuant = false;
     bool transX = false;
     bool transWeight = false;
-    int64_t groupSize = -1;
+    int64_t groupSize = INVALID_GROUP_SIZE;
+    int64_t fusedDtype = DEFAULT_DTYPE;
     std::string fusedOpType;
     int64_t fusedInputNum = 0;
     DataType fusedYDtype = DT_UNDEFINED;
     DataType fusedScaleDtype = DT_UNDEFINED;
 };
 
-FusedResult CheckFusionResult(std::shared_ptr<Graph> graph)
+static bool GetNodeType(const GNode& node, std::string& type)
+{
+    AscendString nodeType;
+    if (node.GetType(nodeType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    type = nodeType.GetString();
+    return true;
+}
+
+static bool GetStringAttr(const GNode& node, const std::string& name, std::string& value)
+{
+    AscendString attrValue;
+    if (node.GetAttr(name.c_str(), attrValue) != GRAPH_SUCCESS) {
+        return false;
+    }
+    value = attrValue.GetString();
+    return true;
+}
+
+FusedResult CheckFusionResult(Graph& graph)
 {
     FusedResult result;
-    for (auto node : graph->GetAllNodes()) {
-        AscendString type;
-        if (node.GetType(type) != GRAPH_SUCCESS) {
+    for (auto node : graph.GetAllNodes()) {
+        std::string type;
+        if (!GetNodeType(node, type)) {
             continue;
         }
-        std::string typeStr(type.GetString());
-        if (typeStr == "FusedWeightQuantMatMul") {
+        if (type == "FusedWeightQuantMatMul") {
             result.hasFused = true;
             (void)node.GetAttr("transpose_x", result.transX);
             (void)node.GetAttr("transpose_weight", result.transWeight);
             (void)node.GetAttr("antiquant_group_size", result.groupSize);
-            AscendString fusedOpType;
-            if (node.GetAttr("fused_op_type", fusedOpType) == GRAPH_SUCCESS) {
-                result.fusedOpType = fusedOpType.GetString();
-            }
+            (void)node.GetAttr("dtype", result.fusedDtype);
+            (void)GetStringAttr(node, "fused_op_type", result.fusedOpType);
             result.fusedInputNum = static_cast<int64_t>(node.GetInputsSize());
             TensorDesc yDesc;
-            if (node.GetOutputDesc(0, yDesc) == GRAPH_SUCCESS) {
+            if (node.GetOutputDesc(OUTPUT_PORT, yDesc) == GRAPH_SUCCESS) {
                 result.fusedYDtype = yDesc.GetDataType();
             }
             TensorDesc scaleDesc;
-            if (node.GetInputDesc(2, scaleDesc) == GRAPH_SUCCESS) {
+            if (node.GetInputDesc(ANTIQUANT_SCALE_PORT, scaleDesc) == GRAPH_SUCCESS) {
                 result.fusedScaleDtype = scaleDesc.GetDataType();
             }
-        } else if (typeStr == "WeightQuantBatchMatmulV2") {
+        } else if (type == "WeightQuantBatchMatmulV2") {
             result.hasWqbmm = true;
-        } else if (typeStr == "Relu") {
+        } else if (type == "Relu") {
             result.hasRelu = true;
-        } else if (typeStr == "AscendQuant" || typeStr == "AscendQuantV2") {
+        } else if (type == "AscendQuant" || type == "AscendQuantV2") {
             result.hasQuant = true;
         }
     }
@@ -89,17 +168,23 @@ FusedResult CheckFusionResult(std::shared_ptr<Graph> graph)
 
 static float RefDecodeDeqScale(uint64_t encoded)
 {
-    uint32_t bits = static_cast<uint32_t>(encoded & 0xFFFFFFFFULL);
+    uint32_t bits = static_cast<uint32_t>(encoded & FLOAT_BITS_MASK);
     float value = 0.0F;
-    std::memcpy(&value, &bits, sizeof(value));
+    if (memcpy_s(&value, sizeof(value), &bits, sizeof(bits)) != EOK) {
+        ADD_FAILURE() << "Failed to decode reference deq scale";
+        return 0.0F;
+    }
     return value;
 }
 
 static uint64_t RefEncodeDeqScale(float value)
 {
     uint32_t bits = 0U;
-    std::memcpy(&bits, &value, sizeof(bits));
-    return static_cast<uint64_t>(bits & 0xFFFFE000ULL);
+    if (memcpy_s(&bits, sizeof(bits), &value, sizeof(value)) != EOK) {
+        ADD_FAILURE() << "Failed to encode reference deq scale";
+        return 0UL;
+    }
+    return static_cast<uint64_t>(bits & DEQ_SCALE_MASK);
 }
 
 // 非对称量化 offset 高位编码参考实现（独立于 pass 重算，交叉验证）：
@@ -107,27 +192,27 @@ static uint64_t RefEncodeDeqScale(float value)
 static uint64_t RefEncodeDeqScaleWithOffset(float scale, float offset)
 {
     uint64_t encoded = RefEncodeDeqScale(scale);
-    if (offset == 0.0F) {
+    if (offset == ZERO_OFFSET) {
         return encoded;
     }
     auto offsetInt = static_cast<int64_t>(offset);
-    encoded |= (static_cast<uint64_t>(offsetInt) << 37) & 0x00001FE000000000ULL;
+    encoded |= (static_cast<uint64_t>(offsetInt) << OFFSET_VALUE_SHIFT) & OFFSET_VALUE_MASK;
     if (offsetInt < 0) {
-        encoded |= 0x0000200000000000ULL;
+        encoded |= OFFSET_SIGN_MASK;
     }
-    encoded |= 0x0000400000000000ULL;
+    encoded |= OFFSET_SIGNED_MASK;
     return encoded;
 }
 
 // 读取融合节点 antiquant_scale 输入的 Const 数据（子模式 b 为 pass 折叠生成的新 Const）
-static bool ReadFusedScaleConst(std::shared_ptr<Graph> graph, std::vector<uint64_t>& data)
+static bool ReadFusedScaleConst(Graph& graph, std::vector<uint64_t>& data)
 {
-    for (auto node : graph->GetAllNodes()) {
-        AscendString type;
-        if (node.GetType(type) != GRAPH_SUCCESS || std::string(type.GetString()) != "FusedWeightQuantMatMul") {
+    for (auto node : graph.GetAllNodes()) {
+        std::string type;
+        if (!GetNodeType(node, type) || type != "FusedWeightQuantMatMul") {
             continue;
         }
-        auto peer = node.GetInDataNodesAndPortIndexs(2);
+        auto peer = node.GetInDataNodesAndPortIndexs(ANTIQUANT_SCALE_PORT);
         if (peer.first == nullptr) {
             return false;
         }
@@ -164,18 +249,18 @@ static void SetWqbmmInputDescs(const es::EsTensorHolder& wq, bool hasBias, DataT
                                bool transWeight = false)
 {
     auto* node = wq.GetProducer();
-    node->UpdateInputDesc(0, MakeTD(xShape, DT_FLOAT16));
-    node->UpdateInputDesc(1, MakeTD(wShape, DT_INT8));
-    node->UpdateInputDesc(2, MakeTD(sShape, DT_UINT64));
+    node->UpdateInputDesc(X_PORT, MakeTD(xShape, DT_FLOAT16));
+    node->UpdateInputDesc(WEIGHT_PORT, MakeTD(wShape, DT_INT8));
+    node->UpdateInputDesc(ANTIQUANT_SCALE_PORT, MakeTD(sShape, DT_UINT64));
     if (hasBias) {
-        node->UpdateInputDesc(6, MakeTD({nDim}, biasDtype));
+        node->UpdateInputDesc(BIAS_PORT, MakeTD({nDim}, biasDtype));
     }
-    node->UpdateOutputDesc(0, MakeTD({xShape[0], nDim}, DT_FLOAT16));
+    node->UpdateOutputDesc(OUTPUT_PORT, MakeTD({xShape[X_PORT], nDim}, DT_FLOAT16));
     bool tx = transX;
     node->SetAttr("transpose_x", tx);
     bool tw = transWeight;
     node->SetAttr("transpose_weight", tw);
-    int64_t groupSize = 0;
+    int64_t groupSize = DEFAULT_GROUP_SIZE;
     node->SetAttr("antiquant_group_size", groupSize);
 }
 } // namespace
@@ -206,14 +291,15 @@ protected:
 TEST_F(FusedWeightQuantMatMulFusionPassTest, BasicFusion)
 {
     es::EsGraphBuilder gb("fwqm_basic_fusion");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -222,28 +308,29 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, BasicFusion)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
     EXPECT_FALSE(r.hasRelu);
     EXPECT_EQ(r.fusedOpType, "relu");
-    EXPECT_EQ(r.groupSize, 0);
-    EXPECT_EQ(r.fusedInputNum, 3); // x/weight/antiquant_scale，无 bias
+    EXPECT_EQ(r.groupSize, DEFAULT_GROUP_SIZE);
+    EXPECT_EQ(r.fusedInputNum, FUSED_INPUT_NUM_WITHOUT_BIAS); // x/weight/antiquant_scale，无 bias
 }
 
 // 带 bias（fp16）融合：fused 节点 4 输入
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithBias)
 {
     es::EsGraphBuilder gb("fwqm_fusion_with_bias");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, b, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(BIAS_INPUT_INDEX, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, b, false, false, DEFAULT_GROUP_SIZE,
+                                           DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, true, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -252,10 +339,10 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithBias)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
-    EXPECT_EQ(r.fusedInputNum, 4);
+    EXPECT_EQ(r.fusedInputNum, FUSED_INPUT_NUM_WITH_BIAS);
 }
 
 // WQBMMV2 输出非单一 consumer（直连 Relu 与另一节点）：不融合
@@ -263,17 +350,18 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithBias)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenReluNotSoleConsumer)
 {
     es::EsGraphBuilder gb("fwqm_wqbmm_multi_consumer");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
     // WQBMMV2 输出另接一个 Relu（两个 consumer）
     auto relu0 = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    relu0.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu0.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu, relu0});
     ASSERT_NE(graph, nullptr);
@@ -282,7 +370,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenReluNotSoleConsumer)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
 }
@@ -291,15 +379,16 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenReluNotSoleConsumer)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenOffsetPresent)
 {
     es::EsGraphBuilder gb("fwqm_offset_present");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto o = gb.CreateInput(3, "antiquant_offset", DT_FLOAT, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, o, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto o = gb.CreateInput(ANTIQUANT_OFFSET_INPUT_INDEX, "antiquant_offset", DT_FLOAT, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, o, nullptr, nullptr, nullptr, false, false, DEFAULT_GROUP_SIZE,
+                                           DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -308,7 +397,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenOffsetPresent)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
 }
@@ -317,14 +406,15 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenOffsetPresent)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPerTensorScale)
 {
     es::EsGraphBuilder gb("fwqm_per_tensor_scale");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {1});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {SCALAR_DIM});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
-    SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {1}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {SCALAR_DIM}, DIM_N);
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -333,7 +423,31 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPerTensorScale)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
+    EXPECT_FALSE(r.hasFused);
+    EXPECT_TRUE(r.hasWqbmm);
+}
+
+TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenScaleHasInvalid2DLayout)
+{
+    es::EsGraphBuilder gb("fwqm_invalid_scale_layout");
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {2, DIM_N / 2});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
+    auto relu = es::Relu(wq);
+
+    SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {2, DIM_N / 2}, DIM_N);
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
+    ASSERT_NE(graph, nullptr);
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
 }
@@ -342,15 +456,16 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPerTensorScale)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenYInt8)
 {
     es::EsGraphBuilder gb("fwqm_y_int8");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    wq.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    wq.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -359,7 +474,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenYInt8)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
 }
@@ -374,14 +489,15 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutS8S4)
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     es::EsGraphBuilder gb("fwqm_without_s8s4");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -390,7 +506,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutS8S4)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
     EXPECT_TRUE(r.hasRelu);
@@ -400,14 +516,15 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutPlatformInfo)
 {
     fe::PlatformInfoManager::Instance().platform_info_map_.clear();
     es::EsGraphBuilder gb("fwqm_without_platform_info");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
     ASSERT_NE(graph, nullptr);
@@ -416,7 +533,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutPlatformInfo)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
     EXPECT_TRUE(r.hasRelu);
@@ -429,7 +546,7 @@ static std::vector<uint64_t> GenAntiScaleConst(int64_t n)
 {
     std::vector<uint64_t> data(static_cast<size_t>(n));
     for (int64_t i = 0; i < n; i++) {
-        data[static_cast<size_t>(i)] = RefEncodeDeqScale(0.01F * static_cast<float>(i + 1));
+        data[static_cast<size_t>(i)] = RefEncodeDeqScale(ANTIQUANT_SCALE_BASE * static_cast<float>(i + 1));
     }
     return data;
 }
@@ -438,19 +555,20 @@ static std::vector<uint64_t> GenAntiScaleConst(int64_t n)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerTensorScale)
 {
     es::EsGraphBuilder gb("fwqm_quant_v2_per_tensor");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -459,49 +577,86 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerTensorScale)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
     EXPECT_FALSE(r.hasRelu);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
+    EXPECT_EQ(r.fusedDtype, static_cast<int64_t>(DT_INT8));
     EXPECT_EQ(r.fusedScaleDtype, DT_UINT64);
     EXPECT_EQ(r.fusedOpType, "relu");
-    EXPECT_EQ(r.fusedInputNum, 3); // x/weight/antiquant_scale(Const)，无 bias
+    EXPECT_EQ(r.fusedInputNum, FUSED_INPUT_NUM_WITHOUT_BIAS); // x/weight/antiquant_scale(Const)，无 bias
 
-    // 折叠值逐元素断言：combined[i] = encode(decode(anti[i]) / s_q)，per-tensor s_q 广播
+    // 折叠值逐元素断言：combined[i] = encode(decode(anti[i]) * s_q)，per-tensor s_q 广播
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScale(sW / 0.005F);
+        uint64_t expected = RefEncodeDeqScale(sW * QUANT_SCALE);
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
+}
+
+TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionMatchesOriginalMultiplicativeScale)
+{
+    es::EsGraphBuilder gb("fwqm_quant_multiplicative_scale");
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, SCALAR_DIM});
+    auto s = gb.CreateConst(std::vector<uint64_t>{RefEncodeDeqScale(UNIT_SCALE)}, {SCALAR_DIM}, DT_UINT64, FORMAT_ND);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
+    auto relu = es::Relu(wq);
+    auto qScale = gb.CreateConst(std::vector<float>{GOLDEN_QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
+
+    SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, SCALAR_DIM}, {SCALAR_DIM}, SCALAR_DIM);
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, SCALAR_DIM}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(OUTPUT_PORT, MakeTD({DIM_M, SCALAR_DIM}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, SCALAR_DIM}, DT_INT8));
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
+    ASSERT_NE(graph, nullptr);
+    CustomPassContext passContext;
+    TestablePass pass;
+    ASSERT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    std::vector<uint64_t> folded;
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
+    ASSERT_EQ(folded.size(), 1UL);
+    const float fusedResult = GOLDEN_MM_RESULT * RefDecodeDeqScale(folded[0]);
+    const float originalResult = GOLDEN_MM_RESULT * UNIT_SCALE * GOLDEN_QUANT_SCALE;
+    EXPECT_EQ(fusedResult, GOLDEN_QUANT_RESULT);
+    EXPECT_EQ(fusedResult, originalResult);
 }
 
 // V2 + per-channel Const scale（fp32 (n,)）：per-channel 折叠 + bias 透传
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelScaleWithBias)
 {
     es::EsGraphBuilder gb("fwqm_quant_v2_per_channel");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto b = gb.CreateInput(2, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N}); // 索引连续（x=0/weight=1/bias=2）
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, b, false, false, 0, -1, 0);
+    auto b = gb.CreateInput(BIAS_WITH_CONST_SCALE_INPUT_INDEX, "bias", DT_FLOAT16, FORMAT_ND,
+                            {DIM_N}); // 索引连续（x=0/weight=1/bias=2）
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, b, false, false, DEFAULT_GROUP_SIZE,
+                                           DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
     std::vector<float> qScaleData(static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
-        qScaleData[static_cast<size_t>(i)] = 0.002F + 0.001F * static_cast<float>(i % 8);
+        qScaleData[static_cast<size_t>(i)] = PER_CHANNEL_QUANT_SCALE_BASE +
+                                             PER_CHANNEL_QUANT_SCALE_STEP *
+                                                 static_cast<float>(i % PER_CHANNEL_QUANT_SCALE_PERIOD);
     }
     auto qScale = gb.CreateConst(qScaleData, {DIM_N}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", 2, -1);
+    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, true, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -510,19 +665,19 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelScaleWithBia
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
-    EXPECT_EQ(r.fusedInputNum, 4); // x/weight/antiquant_scale(Const)/bias
+    EXPECT_EQ(r.fusedInputNum, FUSED_INPUT_NUM_WITH_BIAS); // x/weight/antiquant_scale(Const)/bias
 
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScale(sW / qScaleData[static_cast<size_t>(i)]);
+        uint64_t expected = RefEncodeDeqScale(sW * qScaleData[static_cast<size_t>(i)]);
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
 }
@@ -531,17 +686,18 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelScaleWithBia
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrScale)
 {
     es::EsGraphBuilder gb("fwqm_quant_v1_attr");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto quant = es::AscendQuant(relu, 0.125F, 0.0F, false, "Round", 2);
+    auto quant = es::AscendQuant(relu, V1_QUANT_SCALE, ZERO_OFFSET, false, "Round", QUANT_DST_TYPE_INT8);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -550,45 +706,49 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrScale)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
 
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScale(sW / 0.125F);
+        uint64_t expected = RefEncodeDeqScale(sW * V1_QUANT_SCALE);
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
 }
 
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenNDimIsNotPositive)
 {
-    for (int64_t nDim : {0, -1, -2}) {
+    constexpr int64_t ZERO_N_DIM = 0;
+    constexpr int64_t UNKNOWN_N_DIM = -1;
+    constexpr int64_t INVALID_N_DIM = -2;
+    for (int64_t nDim : {ZERO_N_DIM, UNKNOWN_N_DIM, INVALID_N_DIM}) {
         SCOPED_TRACE(nDim);
         es::EsGraphBuilder gb("fwqm_quant_invalid_n");
-        auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-        auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+        auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+        auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
         auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-        auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+        auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                               DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
         auto relu = es::Relu(wq);
-        auto quant = es::AscendQuant(relu, 0.125F, 0.0F, false, "Round", 2);
+        auto quant = es::AscendQuant(relu, V1_QUANT_SCALE, ZERO_OFFSET, false, "Round", QUANT_DST_TYPE_INT8);
 
         SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, nDim}, {DIM_N}, DIM_N);
-        relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_FLOAT16));
-        quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_INT8));
+        relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, nDim}, DT_FLOAT16));
+        quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, nDim}, DT_INT8));
 
         std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
         ASSERT_NE(graph, nullptr);
         CustomPassContext passContext;
         TestablePass pass;
         const auto status = pass.Run(graph, passContext);
-        auto r = CheckFusionResult(graph);
+        auto r = CheckFusionResult(*graph);
         EXPECT_TRUE(r.hasQuant);
-        if (nDim == -2) {
+        if (nDim == INVALID_N_DIM) {
             EXPECT_EQ(status, GRAPH_NOT_CHANGED);
             EXPECT_FALSE(r.hasFused);
             continue;
@@ -606,20 +766,21 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenNDimIsNotPositive
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerTensorOffset)
 {
     es::EsGraphBuilder gb("fwqm_quant_v2_per_tensor_offset");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto qOffset = gb.CreateConst(std::vector<float>{-8.0F}, {1}, DT_FLOAT, FORMAT_ND); // 负零点
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto qOffset = gb.CreateConst(std::vector<float>{NEGATIVE_OFFSET}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND); // 负零点
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -628,51 +789,55 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerTensorOffset)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
     EXPECT_FALSE(r.hasRelu);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
 
-    // 折叠值逐元素断言：combined[i] = encode(s_w[i] / s_q) 高位编入 offset（per-tensor 广播）
+    // 折叠值逐元素断言：combined[i] = encode(s_w[i] * s_q) 高位编入 offset（per-tensor 广播）
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScaleWithOffset(sW / 0.005F, -8.0F);
+        uint64_t expected = RefEncodeDeqScaleWithOffset(sW * QUANT_SCALE, NEGATIVE_OFFSET);
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
     // 高位字段抽查：offset=-8 → 值字段 = 补码 0xF8（bits 37-44），bit45 符号置位，bit46 置位
-    EXPECT_EQ(folded[0] & 0x00001FE000000000ULL, 0x00001F0000000000ULL);
-    EXPECT_NE(folded[0] & 0x0000200000000000ULL, 0ULL); // bit45
-    EXPECT_NE(folded[0] & 0x0000400000000000ULL, 0ULL); // bit46
+    EXPECT_EQ(folded.front() & OFFSET_VALUE_MASK, ENCODED_NEGATIVE_OFFSET_VALUE);
+    EXPECT_NE(folded.front() & OFFSET_SIGN_MASK, 0ULL);   // bit45
+    EXPECT_NE(folded.front() & OFFSET_SIGNED_MASK, 0ULL); // bit46
 }
 
 // V2 + per-channel offset（(n,)，含正/负/值域边界）：逐通道编码
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelOffset)
 {
     es::EsGraphBuilder gb("fwqm_quant_v2_per_channel_offset");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     // per-channel offset：值域边界（-128/127）与小值负零点混合
     std::vector<float> qOffsetData(static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
-        qOffsetData[static_cast<size_t>(i)] = (i % 3 == 0) ? -128.0F : ((i % 3 == 1) ? 127.0F : -1.0F);
+        qOffsetData[static_cast<size_t>(i)] = (i % OFFSET_PATTERN_PERIOD == 0) ?
+                                                  INT8_OFFSET_MIN :
+                                                  ((i % OFFSET_PATTERN_PERIOD == 1) ? INT8_OFFSET_MAX :
+                                                                                      NEGATIVE_ONE_OFFSET);
     }
     auto qOffset = gb.CreateConst(qOffsetData, {DIM_N}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -681,17 +846,17 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelOffset)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
 
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScaleWithOffset(sW / 0.005F, qOffsetData[static_cast<size_t>(i)]);
+        uint64_t expected = RefEncodeDeqScaleWithOffset(sW * QUANT_SCALE, qOffsetData[static_cast<size_t>(i)]);
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
 }
@@ -700,17 +865,19 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2PerChannelOffset)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrOffset)
 {
     es::EsGraphBuilder gb("fwqm_quant_v1_attr_offset");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto quant = es::AscendQuant(relu, 0.125F, 3.0F, false, "Round", 2); // offset 属性 = 3
+    auto quant = es::AscendQuant(relu, V1_QUANT_SCALE, POSITIVE_OFFSET, false, "Round",
+                                 QUANT_DST_TYPE_INT8); // offset 属性 = 3
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -719,43 +886,44 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrOffset)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
 
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScaleWithOffset(sW / 0.125F, 3.0F);
+        uint64_t expected = RefEncodeDeqScaleWithOffset(sW * V1_QUANT_SCALE, POSITIVE_OFFSET);
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
     // 高位字段抽查：offset=3 → 值字段 = 3（bits 38,37），无符号位，bit46 置位
-    EXPECT_EQ(folded[0] & 0x00001FE000000000ULL, 0x0000006000000000ULL);
-    EXPECT_EQ(folded[0] & 0x0000200000000000ULL, 0ULL); // bit45 不置位
-    EXPECT_NE(folded[0] & 0x0000400000000000ULL, 0ULL); // bit46 置位
+    EXPECT_EQ(folded.front() & OFFSET_VALUE_MASK, ENCODED_POSITIVE_OFFSET_VALUE);
+    EXPECT_EQ(folded.front() & OFFSET_SIGN_MASK, 0ULL);   // bit45 不置位
+    EXPECT_NE(folded.front() & OFFSET_SIGNED_MASK, 0ULL); // bit46 置位
 }
 
 // V2 全零 offset Const：对称语义，编码与不接 offset 完全一致（高位全零）
 TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2ZeroOffsetConst)
 {
     es::EsGraphBuilder gb("fwqm_quant_v2_zero_offset");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto qOffset = gb.CreateConst(std::vector<float>{0.0F}, {1}, DT_FLOAT, FORMAT_ND); // 全零 offset
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto qOffset = gb.CreateConst(std::vector<float>{ZERO_OFFSET}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND); // 全零 offset
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -764,17 +932,17 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2ZeroOffsetConst)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_INT8);
 
     std::vector<uint64_t> folded;
-    ASSERT_TRUE(ReadFusedScaleConst(graph, folded));
+    ASSERT_TRUE(ReadFusedScaleConst(*graph, folded));
     ASSERT_EQ(folded.size(), static_cast<size_t>(DIM_N));
     for (int64_t i = 0; i < DIM_N; i++) {
         float sW = RefDecodeDeqScale(antiScaleData[static_cast<size_t>(i)]);
-        uint64_t expected = RefEncodeDeqScale(sW / 0.005F); // 高位全零，与对称一致
+        uint64_t expected = RefEncodeDeqScale(sW * QUANT_SCALE); // 高位全零，与对称一致
         EXPECT_EQ(folded[static_cast<size_t>(i)], expected) << "idx " << i;
     }
 }
@@ -783,18 +951,20 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV2ZeroOffsetConst)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenScaleNotConst)
 {
     es::EsGraphBuilder gb("fwqm_quant_scale_not_const");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateInput(2, "quant_scale", DT_FLOAT, FORMAT_ND, {1}); // 非 Const；索引连续
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", 2, -1);
+    auto qScale = gb.CreateInput(QUANT_SCALE_INPUT_INDEX, "quant_scale", DT_FLOAT, FORMAT_ND,
+                                 {SCALAR_DIM}); // 非 Const；索引连续
+    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -804,7 +974,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenScaleNotConst)
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     // fallback a：WQBMMV2+Relu 融合（y FP16），AscendQuantV2 保留为独立节点
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
     EXPECT_FALSE(r.hasRelu);
@@ -817,19 +987,21 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenScaleNotConst)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotInteger)
 {
     es::EsGraphBuilder gb("fwqm_quant_offset_not_integer");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto qOffset = gb.CreateConst(std::vector<float>{1.5F}, {1}, DT_FLOAT, FORMAT_ND); // 非整数 offset
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto qOffset = gb.CreateConst(std::vector<float>{NON_INTEGER_OFFSET}, {SCALAR_DIM}, DT_FLOAT,
+                                  FORMAT_ND); // 非整数 offset
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -838,7 +1010,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotInteger)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasRelu);
     EXPECT_TRUE(r.hasQuant);
@@ -849,18 +1021,20 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotInteger)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenSqrtMode)
 {
     es::EsGraphBuilder gb("fwqm_quant_sqrt_mode");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, true, "round", 2, -1); // sqrt_mode
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto quant = es::AscendQuantV2(relu, qScale, nullptr, true, "round", QUANT_DST_TYPE_INT8,
+                                   DEFAULT_QUANT_AXIS); // sqrt_mode
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -869,7 +1043,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenSqrtMode)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_TRUE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
@@ -879,19 +1053,20 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenSqrtMode)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetOutOfRange)
 {
     es::EsGraphBuilder gb("fwqm_quant_offset_out_of_range");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto qOffset = gb.CreateConst(std::vector<float>{200.0F}, {1}, DT_FLOAT, FORMAT_ND); // 超值域
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto qOffset = gb.CreateConst(std::vector<float>{OUT_OF_RANGE_OFFSET}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND); // 超值域
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -900,7 +1075,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetOutOfRange)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_TRUE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
@@ -910,19 +1085,21 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetOutOfRange)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotConst)
 {
     es::EsGraphBuilder gb("fwqm_quant_offset_not_const");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto qOffset = gb.CreateInput(2, "quant_offset", DT_FLOAT, FORMAT_ND, {1}); // 非 Const
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto qOffset = gb.CreateInput(QUANT_OFFSET_INPUT_INDEX, "quant_offset", DT_FLOAT, FORMAT_ND,
+                                  {SCALAR_DIM}); // 非 Const
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -931,7 +1108,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotConst)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_TRUE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
@@ -941,20 +1118,22 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetNotConst)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetSizeMismatch)
 {
     es::EsGraphBuilder gb("fwqm_quant_offset_size_mismatch");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
     // size=2 且非 1：per-channel 尺寸与 n=256 不符
-    auto qOffset = gb.CreateConst(std::vector<float>{-1.0F, 2.0F}, {2}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", 2, -1);
+    auto qOffset = gb.CreateConst(std::vector<float>{NEGATIVE_ONE_OFFSET, TWO_OFFSET}, {MISMATCHED_OFFSET_DIM},
+                                  DT_FLOAT, FORMAT_ND);
+    auto quant = es::AscendQuantV2(relu, qScale, qOffset, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -963,7 +1142,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetSizeMismatc
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_TRUE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
@@ -975,23 +1154,24 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetSizeMismatc
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenAntiScaleHighBitsNonZero)
 {
     es::EsGraphBuilder gb("fwqm_quant_anti_scale_high_bits");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     // 构造带 bit46 signed 标志的表项（模拟老代 pass 复合编码）
     auto antiScaleData = GenAntiScaleConst(DIM_N);
     for (auto& v : antiScaleData) {
-        v |= 0x0000400000000000ULL;
+        v |= OFFSET_SIGNED_MASK;
     }
     auto s = gb.CreateConst(antiScaleData, {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
-    auto qScale = gb.CreateConst(std::vector<float>{0.005F}, {1}, DT_FLOAT, FORMAT_ND);
-    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", 2, -1);
+    auto qScale = gb.CreateConst(std::vector<float>{QUANT_SCALE}, {SCALAR_DIM}, DT_FLOAT, FORMAT_ND);
+    auto quant = es::AscendQuantV2(relu, qScale, nullptr, false, "round", QUANT_DST_TYPE_INT8, DEFAULT_QUANT_AXIS);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quant.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
 
     std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
     ASSERT_NE(graph, nullptr);
@@ -1001,7 +1181,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenAntiScaleHighBits
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
     // fallback a：WQBMMV2+Relu 融合（y FP16，antiquant_scale 原样直通），量化节点保留
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_TRUE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
@@ -1012,10 +1192,11 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenAntiScaleHighBits
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenV1OffsetAttrMissing)
 {
     es::EsGraphBuilder gb("fwqm_v1_offset_missing");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
-    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false,
+                                           DEFAULT_GROUP_SIZE, DEFAULT_DTYPE, DEFAULT_INNER_PRECISE);
     auto relu = es::Relu(wq);
 
     // 手工建 AscendQuant 节点：仅设 scale 属性，不设 offset（模拟属性缺失/未物化）
@@ -1026,16 +1207,16 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenV1OffsetAttrMissi
                               .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                               .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                               .Build();
-    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *relu.GetProducer(), relu.GetProducerOutIndex(), quantNode, 0);
-    quantNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
-    quantNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
-    float scale = 0.125F;
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *relu.GetProducer(), relu.GetProducerOutIndex(), quantNode, X_PORT);
+    quantNode.UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quantNode.UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    float scale = V1_QUANT_SCALE;
     (void)quantNode.SetAttr("scale", scale);
 
     SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
 
-    auto quantOut = es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(quantNode, 0));
+    auto quantOut = es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(quantNode, OUTPUT_PORT));
     std::shared_ptr<Graph> graphOut = gb.BuildAndReset({quantOut});
     ASSERT_NE(graphOut, nullptr);
 
@@ -1044,7 +1225,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenV1OffsetAttrMissi
     EXPECT_EQ(pass.Run(graphOut, passContext), SUCCESS);
 
     // fallback a：WQBMMV2+Relu 融合（y FP16），AscendQuant 保留为独立节点
-    auto r = CheckFusionResult(graphOut);
+    auto r = CheckFusionResult(*graphOut);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasRelu);
     EXPECT_TRUE(r.hasQuant);
@@ -1077,40 +1258,48 @@ static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHol
                          .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                          .Build();
     // 按 FE 物理布线连边：x@0/weight@1/antiquant_scale@2/bias@4/pertoken_scale@5
-    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
-    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *w.GetProducer(), w.GetProducerOutIndex(), node, 1);
-    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *s.GetProducer(), s.GetProducerOutIndex(), node, 2);
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, X_PORT);
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *w.GetProducer(), w.GetProducerOutIndex(), node, WEIGHT_PORT);
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *s.GetProducer(), s.GetProducerOutIndex(), node,
+                                           ANTIQUANT_SCALE_PORT);
     if (bias != nullptr) {
-        (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *bias->GetProducer(), bias->GetProducerOutIndex(), node, 4);
+        (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *bias->GetProducer(), bias->GetProducerOutIndex(), node,
+                                               FE_BIAS_PORT);
     }
     if (pertoken != nullptr) {
         (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *pertoken->GetProducer(), pertoken->GetProducerOutIndex(), node,
-                                               5);
+                                               FE_PERTOKEN_SCALE_PORT);
     }
     // es 建点仅连边不落输入 desc/attr，需显式 UpdateInputDesc + SetAttr
-    node.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
-    node.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_INT8));
-    node.UpdateInputDesc(2, MakeTD({DIM_N}, DT_UINT64));
+    node.UpdateInputDesc(X_PORT, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    node.UpdateInputDesc(WEIGHT_PORT, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    node.UpdateInputDesc(ANTIQUANT_SCALE_PORT, MakeTD({DIM_N}, DT_UINT64));
     if (bias != nullptr) {
-        node.UpdateInputDesc(4, MakeTD({nDim}, DT_FLOAT16));
+        node.UpdateInputDesc(FE_BIAS_PORT, MakeTD({nDim}, DT_FLOAT16));
     }
-    node.UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_FLOAT16));
+    node.UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, nDim}, DT_FLOAT16));
     bool tx = false;
     bool tw = false;
-    int64_t groupSize = 0;
+    int64_t groupSize = DEFAULT_GROUP_SIZE;
     (void)node.SetAttr("transpose_x", tx);
     (void)node.SetAttr("transpose_weight", tw);
     (void)node.SetAttr("antiquant_group_size", groupSize);
     if (withNameMap) {
         // 名字映射为权威端口来源（FE 后续阶段写入）：x=0/weight=1/antiquant_scale=2/
         // antiquant_offset=3/bias=4[/pertoken_scale=5]，映射未列出的输入视为不存在
-        std::vector<ge::AscendString> nameKeys = {"x", "weight", "antiquant_scale", "antiquant_offset", "bias"};
-        std::vector<int64_t> namePorts = {0, 1, 2, 3, 4};
+        std::vector<std::string> nameKeys = {"x", "weight", "antiquant_scale", "antiquant_offset", "bias"};
+        std::vector<int64_t> namePorts = {X_PORT, WEIGHT_PORT, ANTIQUANT_SCALE_PORT, ANTIQUANT_OFFSET_PORT,
+                                          FE_BIAS_PORT};
         if (pertoken != nullptr) {
-            nameKeys.emplace_back(ge::AscendString("pertoken_scale"));
-            namePorts.push_back(5);
+            nameKeys.emplace_back("pertoken_scale");
+            namePorts.push_back(FE_PERTOKEN_SCALE_PORT);
         }
-        (void)node.SetAttr(ge::AscendString("_input_name_key"), nameKeys);
+        std::vector<ge::AscendString> nameKeyAttrs;
+        nameKeyAttrs.reserve(nameKeys.size());
+        for (const auto& nameKey : nameKeys) {
+            nameKeyAttrs.emplace_back(nameKey.c_str());
+        }
+        (void)node.SetAttr(ge::AscendString("_input_name_key"), nameKeyAttrs);
         (void)node.SetAttr(ge::AscendString("_input_name_value"), namePorts);
     }
     return node;
@@ -1119,8 +1308,8 @@ static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHol
 // FE 节点输出接 Relu（唯一 consumer），返回 Relu holder 供构图收尾
 static es::EsTensorHolder ReluOn(es::EsGraphBuilder& gb, const ge::GNode& node, int64_t nDim)
 {
-    auto relu = es::Relu(es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)));
-    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_FLOAT16));
+    auto relu = es::Relu(es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, OUTPUT_PORT)));
+    relu.GetProducer()->UpdateOutputDesc(OUTPUT_PORT, MakeTD({DIM_M, nDim}, DT_FLOAT16));
     return relu;
 }
 } // namespace
@@ -1129,10 +1318,10 @@ static es::EsTensorHolder ReluOn(es::EsGraphBuilder& gb, const ge::GNode& node, 
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaNameMap)
 {
     es::EsGraphBuilder gb("fwqm_fe_layout_name_map");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(BIAS_INPUT_INDEX, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
     auto wqNode = MakeFeLayoutWqbmm(gb, x, w, s, &b, nullptr, true, DIM_N);
     auto relu = ReluOn(gb, wqNode, DIM_N);
 
@@ -1143,11 +1332,11 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaNameMap)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
     EXPECT_FALSE(r.hasRelu);
-    EXPECT_EQ(r.fusedInputNum, 4); // x/weight/antiquant_scale/bias，FE 布局 bias@4 不丢失
+    EXPECT_EQ(r.fusedInputNum, FUSED_INPUT_NUM_WITH_BIAS); // x/weight/antiquant_scale/bias，FE 布局 bias@4 不丢失
 }
 
 // FE 布局 + 名字映射 + pertoken_scale 接入（端口 5）：不融合（底座 checker 要求为空，
@@ -1155,11 +1344,11 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaNameMap)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPertokenScalePresent)
 {
     es::EsGraphBuilder gb("fwqm_fe_layout_pertoken");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
-    auto p = gb.CreateInput(4, "pertoken_scale", DT_FLOAT, FORMAT_ND, {1});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(BIAS_INPUT_INDEX, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto p = gb.CreateInput(PERTOKEN_SCALE_INPUT_INDEX, "pertoken_scale", DT_FLOAT, FORMAT_ND, {SCALAR_DIM});
     auto wqNode = MakeFeLayoutWqbmm(gb, x, w, s, &b, &p, true, DIM_N);
     auto relu = ReluOn(gb, wqNode, DIM_N);
 
@@ -1170,7 +1359,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPertokenScalePresent)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_FALSE(r.hasFused);
     EXPECT_TRUE(r.hasWqbmm);
     EXPECT_TRUE(r.hasRelu);
@@ -1180,10 +1369,10 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPertokenScalePresent)
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaIrNames)
 {
     es::EsGraphBuilder gb("fwqm_fe_layout_ir_names");
-    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
-    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
-    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
-    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto x = gb.CreateInput(X_INPUT_INDEX, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(WEIGHT_INPUT_INDEX, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(ANTIQUANT_SCALE_INPUT_INDEX, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(BIAS_INPUT_INDEX, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
     auto wqNode = MakeFeLayoutWqbmm(gb, x, w, s, &b, nullptr, false, DIM_N);
     auto relu = ReluOn(gb, wqNode, DIM_N);
 
@@ -1194,8 +1383,8 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaIrNames)
     TestablePass pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
 
-    auto r = CheckFusionResult(graph);
+    auto r = CheckFusionResult(*graph);
     EXPECT_TRUE(r.hasFused);
     EXPECT_FALSE(r.hasWqbmm);
-    EXPECT_EQ(r.fusedInputNum, 4);
+    EXPECT_EQ(r.fusedInputNum, FUSED_INPUT_NUM_WITH_BIAS);
 }

@@ -10,7 +10,7 @@
 
 #include <gtest/gtest.h>
 
-#include "../../../framework/npu_fused_weight_quant_mat_mul_onnx_plugin.cpp"
+#include "../../../framework/fused_weight_quant_mat_mul_onnx_plugin.cpp"
 
 namespace {
 ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name, "FusedWeightQuantMatMul"); }
@@ -33,8 +33,8 @@ TEST(OnnxFusedWeightQuantMatMulPluginTest, ParseAllAttrs)
     ge::Operator op_dst = CreateOperator("fwqm");
     EXPECT_EQ(domi::ParseParamsFusedWeightQuantMatMul(op_src, op_dst), domi::SUCCESS);
 
-    int group_size = -1;
-    int dtype = 0;
+    int64_t group_size = -1;
+    int64_t dtype = 0;
     bool transpose_x = true;
     bool transpose_weight = true;
     ge::AscendString fusedOpType;
@@ -56,8 +56,8 @@ TEST(OnnxFusedWeightQuantMatMulPluginTest, KeepsDefaultWithoutAttributes)
     ge::Operator op_dst = CreateOperator("fwqm");
     EXPECT_EQ(domi::ParseParamsFusedWeightQuantMatMul(op_src, op_dst), domi::SUCCESS);
 
-    int group_size = -1;
-    int dtype = 0;
+    int64_t group_size = -1;
+    int64_t dtype = 0;
     ge::AscendString fusedOpType;
     EXPECT_EQ(op_dst.GetAttr("antiquant_group_size", group_size), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op_dst.GetAttr("dtype", dtype), ge::GRAPH_SUCCESS);
@@ -84,4 +84,16 @@ TEST(OnnxFusedWeightQuantMatMulPluginTest, MalformedJsonReturnsFailed)
     ge::Operator op_src = CreateSourceOperator(R"(not a json)");
     ge::Operator op_dst = CreateOperator("fwqm");
     EXPECT_EQ(domi::ParseParamsFusedWeightQuantMatMul(op_src, op_dst), domi::FAILED);
+}
+
+TEST(OnnxFusedWeightQuantMatMulPluginTest, PreservesInt64GroupSize)
+{
+    ge::Operator opSrc = CreateSourceOperator(
+        R"({"attribute":[{"name":"antiquant_group_size","type":7,"i":4294967296}]})");
+    ge::Operator opDst = CreateOperator("fwqm");
+    ASSERT_EQ(domi::ParseParamsFusedWeightQuantMatMul(opSrc, opDst), domi::SUCCESS);
+
+    int64_t groupSize = 0;
+    ASSERT_EQ(opDst.GetAttr("antiquant_group_size", groupSize), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(groupSize, 4294967296LL);
 }

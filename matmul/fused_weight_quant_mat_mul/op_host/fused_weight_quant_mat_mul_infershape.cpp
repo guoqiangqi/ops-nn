@@ -20,6 +20,7 @@
 #include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
+#include "matmul/fused_weight_quant_mat_mul/common/fused_weight_quant_mat_mul_constants.h"
 
 namespace {
 constexpr size_t MINIMUM_SHAPE_SIZE = 2UL;
@@ -90,7 +91,7 @@ static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert:
 {
     size_t numDimA = xShape->GetDimNum();
     size_t numDimB = weightShape->GetDimNum();
-    OP_CHECK_IF(std::min(numDimA, numDimB) < MINIMUM_SHAPE_SIZE || std::min(numDimA, numDimB) > MAXNUM_SHAPE_SIZE,
+    OP_CHECK_IF(std::min(numDimA, numDimB) < MINIMUM_SHAPE_SIZE || std::max(numDimA, numDimB) > MAXNUM_SHAPE_SIZE,
                 OP_LOGE(NODE_NAME, "The shape of x and weight must >= 2 and <=6, which are %s and %s",
                         Ops::Base::ToString(*xShape).c_str(), Ops::Base::ToString(*weightShape).c_str()),
                 return ge::GRAPH_FAILED);
@@ -129,8 +130,8 @@ static ge::graphStatus InferShapeForFusedWeightQuantMatMul(gert::InferShapeConte
     OP_CHECK_IF(fusedOpType == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused_op_type is null"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        strcmp(fusedOpType, "relu") != 0,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused_op_type only support relu, but is %s", fusedOpType),
+        strcmp(fusedOpType, ops::fused_weight_quant_mat_mul::FUSED_OP_TYPE_RELU) != 0,
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused_op_type only supports relu, but is %s", fusedOpType),
         return ge::GRAPH_FAILED);
     if (CheckIsUnknownDimNum(*xShape) || CheckIsUnknownDimNum(*weightShape)) {
         yShape->SetDimNum(1);
@@ -143,8 +144,30 @@ static ge::graphStatus InferShapeForFusedWeightQuantMatMul(gert::InferShapeConte
     return ge::GRAPH_SUCCESS;
 }
 
+constexpr size_t DTYPE_INDEX = 3UL;
+constexpr size_t OUTPUT_INDEX = 0UL;
+
+static ge::graphStatus InferDataTypeForFusedWeightQuantMatMul(gert::InferDataTypeContext* context)
+{
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+    auto attrs = context->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* dtype = attrs->GetAttrPointer<int64_t>(DTYPE_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, dtype);
+    ge::DataType outputDtype = static_cast<ge::DataType>(*dtype);
+    if (*dtype == -1 || outputDtype == ge::DT_UNDEFINED) {
+        outputDtype = context->GetInputDataType(0);
+    }
+    OP_CHECK_IF(outputDtype != ge::DT_FLOAT16 && outputDtype != ge::DT_INT8,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "dtype only supports FLOAT16/INT8, but is %ld", *dtype),
+                return ge::GRAPH_FAILED);
+    return context->SetOutputDataType(OUTPUT_INDEX, outputDtype);
+}
+
 } // namespace
 
 namespace Ops::NN::MatMul {
-IMPL_OP_INFERSHAPE(FusedWeightQuantMatMul).InferShape(InferShapeForFusedWeightQuantMatMul);
+IMPL_OP_INFERSHAPE(FusedWeightQuantMatMul)
+    .InferShape(InferShapeForFusedWeightQuantMatMul)
+    .InferDataType(InferDataTypeForFusedWeightQuantMatMul);
 }

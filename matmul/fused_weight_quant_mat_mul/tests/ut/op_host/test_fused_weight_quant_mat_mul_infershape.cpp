@@ -156,4 +156,69 @@ TEST_F(TestFusedWeightQuantMatMulInferShape, InvalidFusedOpType)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+TEST_F(TestFusedWeightQuantMatMulInferShape, RejectsSevenDimensionalInput)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedWeightQuantMatMul")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{1, 1, 1, 1, 1, 64, 128}, {1, 1, 1, 1, 1, 64, 128}};
+    gert::StorageShape weightShape = {{128, 64}, {128, 64}};
+    gert::StorageShape antiQuantScale = {{64}, {64}};
+    gert::StorageShape yShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&xShape, &weightShape, &antiQuantScale, nullptr, nullptr, nullptr, nullptr})
+                      .OutputShapes({&yShape})
+                      .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"antiquant_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  {"fused_op_type", Ops::NN::AnyValue::CreateFrom<std::string>("relu")}})
+                      .Build();
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+static ge::graphStatus RunInferDataType(int64_t dtype, ge::DataType& outputDtype)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedWeightQuantMatMul")->infer_datatype;
+    EXPECT_NE(inferDataTypeFunc, nullptr);
+    if (inferDataTypeFunc == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(7, 1)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"antiquant_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtype)}})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    auto status = inferDataTypeFunc(context);
+    outputDtype = context->GetOutputDataType(0);
+    return status;
+}
+
+TEST_F(TestFusedWeightQuantMatMulInferShape, InferDataTypeDefaultsToInput)
+{
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(-1, outputDtype), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outputDtype, ge::DT_FLOAT16);
+}
+
+TEST_F(TestFusedWeightQuantMatMulInferShape, InferDataTypeSupportsInt8)
+{
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(static_cast<int64_t>(ge::DT_INT8), outputDtype), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outputDtype, ge::DT_INT8);
+}
+
+TEST_F(TestFusedWeightQuantMatMulInferShape, InferDataTypeRejectsInvalidType)
+{
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    EXPECT_EQ(RunInferDataType(static_cast<int64_t>(ge::DT_BF16), outputDtype), ge::GRAPH_FAILED);
+}
 } // namespace

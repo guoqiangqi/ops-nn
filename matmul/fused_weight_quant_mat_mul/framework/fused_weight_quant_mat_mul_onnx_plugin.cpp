@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file npu_fused_weight_quant_mat_mul_onnx_plugin.cpp
+ * \file fused_weight_quant_mat_mul_onnx_plugin.cpp
  * \brief FusedWeightQuantMatMul 的 ONNX 算子插件注册（NPUFusedWeightQuantMatMul 导入）。
  *        属性布局与 proto 严格对齐：transpose_x/transpose_weight(Bool)、
  *        antiquant_group_size/dtype(Int)、fused_op_type(String, 默认 "relu")；
@@ -20,31 +20,32 @@
 #include "register/register.h"
 #include "graph/operator.h"
 #include "nlohmann/json.hpp"
+#include "matmul/fused_weight_quant_mat_mul/common/fused_weight_quant_mat_mul_constants.h"
 
 namespace domi {
-using json = nlohmann::json;
+using Json = nlohmann::json;
 
-static Status ParseParamsFusedWeightQuantMatMul(const ge::Operator& op_src, ge::Operator& opDst)
+static Status ParseParamsFusedWeightQuantMatMul(const ge::Operator& opSrc, ge::Operator& opDst)
 {
-    int antiquant_group_size = 0;
-    int dtype = -1;
-    std::string fusedOpType = "relu";
-    ge::AscendString attrs_string;
-    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+    int64_t antiquantGroupSize = 0;
+    int64_t dtype = -1;
+    std::string fusedOpType = ops::fused_weight_quant_mat_mul::FUSED_OP_TYPE_RELU;
+    ge::AscendString attrsString;
+    if (opSrc.GetAttr("attribute", attrsString) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            Json attrs = Json::parse(attrsString.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
-                for (json& attr : attrs["attribute"]) {
-                    std::string attr_name = attr.value("name", "");
-                    if (attr_name == "antiquant_group_size" && attr.contains("i")) {
-                        antiquant_group_size = attr["i"].get<int>();
+                for (Json& attr : attrs["attribute"]) {
+                    std::string attrName = attr.value("name", "");
+                    if (attrName == "antiquant_group_size" && attr.contains("i")) {
+                        antiquantGroupSize = attr["i"].get<int64_t>();
                         continue;
                     }
-                    if (attr_name == "dtype" && attr.contains("i")) {
-                        dtype = attr["i"].get<int>();
+                    if (attrName == "dtype" && attr.contains("i")) {
+                        dtype = attr["i"].get<int64_t>();
                         continue;
                     }
-                    if (attr_name == "fused_op_type" && attr.contains("s")) {
+                    if (attrName == "fused_op_type" && attr.contains("s")) {
                         fusedOpType = attr["s"].get<std::string>();
                         continue;
                     }
@@ -61,7 +62,7 @@ static Status ParseParamsFusedWeightQuantMatMul(const ge::Operator& op_src, ge::
     // onnx doesn't have transpose attr
     opDst.SetAttr("transpose_x", false);
     opDst.SetAttr("transpose_weight", false);
-    opDst.SetAttr("antiquant_group_size", antiquant_group_size);
+    opDst.SetAttr("antiquant_group_size", antiquantGroupSize);
     opDst.SetAttr("dtype", dtype);
     // fused_op_type 缺省 "relu"（当前唯一支持的激活；非法值由 tiling checker 拒绝）
     opDst.SetAttr("fused_op_type", fusedOpType);

@@ -13,7 +13,7 @@
  * \brief dtype/shape 约束（A16W8 PerChannel + relu，与底座能力对齐）：
  *        1. x 仅 FP16，weight 仅 INT8，antiquant_scale 仅 UINT64（FP32 为 A16W4 通路，未放开）
  *        2. y ∈ {FP16, INT8}——**合并编码契约**：y INT8 时
- *           antiquant_scale 的 uint64 编码为"反量化 ÷ 输出量化"合并 scale（s_w/s_q，由融合
+ *           antiquant_scale 的 uint64 编码为"反量化 × 输出量化"合并 scale（s_w*s_q，由融合
  *           pass 常量折叠生成，与底座 wqbmm_v2 的 y=INT8 契约一致）；y FP16 时为纯反量化 scale
  *        3. bias 仅 FP16/INT32
  *        4. antiquant 仅 PerChannel（scale shape (n)/(1,n)/(n,1)，group_size == 0）
@@ -27,6 +27,7 @@
 #include "fused_weight_quant_mat_mul_checker.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
+#include "matmul/fused_weight_quant_mat_mul/common/fused_weight_quant_mat_mul_constants.h"
 
 namespace {
 constexpr size_t MM_SHAPE_LEN_ND = 2UL;
@@ -84,7 +85,7 @@ bool FusedWeightQuantMatMulChecker::CheckDtype()
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Output y dtype must be FLOAT16/INT8, but is [%s]",
                                         ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
-    // 合并编码契约：y INT8 时 antiquant_scale 为"反量化 ÷ 输出量化"合并编码（pass 折叠生成），
+    // 合并编码契约：y INT8 时 antiquant_scale 为"反量化 × 输出量化"合并编码（pass 折叠生成），
     // 仅由融合 pass 产生；checker 不区分编码来源（与底座 y=INT8 行为一致）
 
     auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
@@ -123,10 +124,11 @@ bool FusedWeightQuantMatMulChecker::CheckAttr()
                         return false);
         inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     }
-    OP_TILING_CHECK(fusedOpType == nullptr || strcmp(fusedOpType, "relu") != 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "fused_op_type only support relu, but is [%s]",
-                                                    fusedOpType == nullptr ? "null" : fusedOpType),
-                    return false);
+    OP_TILING_CHECK(
+        fusedOpType == nullptr || strcmp(fusedOpType, ops::fused_weight_quant_mat_mul::FUSED_OP_TYPE_RELU) != 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "fused_op_type only supports relu, but is [%s]",
+                                        fusedOpType == nullptr ? "null" : fusedOpType),
+        return false);
     return true;
 }
 
@@ -230,16 +232,12 @@ bool FusedWeightQuantMatMulChecker::CheckAntiQuantShape(const gert::StorageShape
             expectShape.AppendDim(static_cast<int64_t>(inputParams_.nSize));
         }
         const bool shapeMatch = expectShape == antiQuantScaleShape->GetStorageShape();
-        const bool sizeMatch = antiQuantScaleShapeSize == inputParams_.nSize;
-        OP_TILING_CHECK(
-            !(shapeMatch || sizeMatch),
-            VECTOR_INNER_ERR_REPORT_TILIING(
-                inputParams_.opName,
-                "Antiquant scale must have per-channel shape %s or element num n[%lu], but shape is %s "
-                "and element num is [%zu]",
-                Ops::Base::ToString(expectShape).c_str(), inputParams_.nSize,
-                Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(), antiQuantScaleShapeSize),
-            return false);
+        OP_TILING_CHECK(!shapeMatch,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName, "Antiquant scale must have per-channel shape %s, but shape is %s",
+                            Ops::Base::ToString(expectShape).c_str(),
+                            Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str()),
+                        return false);
     } else {
         // 一期仅 PerChannel：scale shape (1,) 为 PerTensor，拒绝
         OP_TILING_CHECK(antiQuantScaleShapeSize != inputParams_.nSize,

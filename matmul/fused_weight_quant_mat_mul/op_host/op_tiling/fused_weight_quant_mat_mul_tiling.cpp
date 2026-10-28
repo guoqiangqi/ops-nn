@@ -23,6 +23,7 @@
 #include "op_cache_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/arch35/fused_weight_quant_mat_mul_tilingkey.h"
+#include "matmul/fused_weight_quant_mat_mul/common/fused_weight_quant_mat_mul_constants.h"
 
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
@@ -67,7 +68,8 @@ ge::graphStatus GetFusedShapeAttrsInfo(gert::TilingContext* context,
     matmulInfoPtr->transA = transposeX != nullptr && *transposeX;
     matmulInfoPtr->transB = transposeWeight != nullptr && *transposeWeight;
     // 一期仅 relu；checker 已校验，此处未知值按 NONE 处理并由 GetTilingKey 编码拒绝实例化
-    fusedOpType = (fusedOpTypeStr != nullptr && strcmp(fusedOpTypeStr, "relu") == 0) ?
+    fusedOpType = (fusedOpTypeStr != nullptr &&
+                   strcmp(fusedOpTypeStr, ops::fused_weight_quant_mat_mul::FUSED_OP_TYPE_RELU) == 0) ?
                       static_cast<uint64_t>(FusedOpType::RELU) :
                       static_cast<uint64_t>(FusedOpType::NONE);
     // shiftValue 固定默认值（底座 ORI_SHIFT_VALUE=13，未注册 shift_value 私有属性）
