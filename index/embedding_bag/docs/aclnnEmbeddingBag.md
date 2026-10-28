@@ -61,7 +61,7 @@
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    - indices为2维时可不传入offsets，此时每个bag对应indices的一行，上述bagOffsets等于indices第一维长度。
+    - indices为2维时可不传入offsets，此时每个bag对应indices的一行，上述bagOffsets等于indices第一维长度；indices为2维时若传入offsets，offsets不参与形状推导与计算。
 
     - 当mode为sum模式：
 

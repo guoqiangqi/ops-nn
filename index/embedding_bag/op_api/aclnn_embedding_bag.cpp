@@ -257,14 +257,14 @@ static op::Shape GetOutPutShape(const aclTensor* weight, const aclTensor* indice
 {
     op::Shape outputShape;
     int64_t offsetSize;
-    if (offsets != nullptr) {
+    if (indices->GetViewShape().GetDimNum() == MAX_SUPPORT_DIM) {
+        // indices为2维时每个bag对应一行，bag数量恒为indices第一维长度，offsets不参与推导
+        offsetSize = indices->GetViewShape().GetDim(0);
+    } else {
         offsetSize = offsets->GetViewShape().GetShapeSize();
         if (includeLastOffset) {
             offsetSize -= 1;
         }
-    } else {
-        // offsets未传入时，bag数量为indices的第一维长度
-        offsetSize = indices->GetViewShape().GetDim(0);
     }
     outputShape.AppendDim(offsetSize);
     outputShape.AppendDim((weight->GetViewShape())[1]);
@@ -311,9 +311,11 @@ static bool CheckShape(const aclTensor* weight, const aclTensor* indices, const 
     }
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        // offsets未传入时，bag数量为indices的第一维长度
-        int64_t expectedBagSize = indices->GetViewShape().GetDim(0);
-        if (offsets != nullptr) {
+        // indices为2维时bag数量恒为indices第一维长度，offsets不参与推导；1维时由offsets决定
+        int64_t expectedBagSize;
+        if (indices->GetViewShape().GetDimNum() == MAX_SUPPORT_DIM) {
+            expectedBagSize = indices->GetViewShape().GetDim(0);
+        } else {
             expectedBagSize = offsets->GetViewShape().GetDim(0);
         }
         if (bagSize->GetViewShape().GetShapeSize() != expectedBagSize) {

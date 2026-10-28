@@ -32,6 +32,7 @@ static const std::initializer_list<op::DataType> WEIGHT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> INT_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
                                                                            op::DataType::DT_INT64};
+constexpr int64_t DIM_NUM_TWO = 2;
 
 // 根据dtype判断算子是否支持aicore
 static inline bool IsAiCoreSupport(const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets,
@@ -51,14 +52,14 @@ static op::Shape GetOutPutShape(const aclTensor* weight, const aclTensor* indice
 {
     op::Shape outputShape;
     int64_t offsetSize;
-    if (offsets != nullptr) {
+    if (indices->GetViewShape().GetDimNum() == DIM_NUM_TWO) {
+        // indices为2维时每个bag对应一行，bag数量恒为indices第一维长度，offsets不参与推导
+        offsetSize = indices->GetViewShape().GetDim(0);
+    } else {
         offsetSize = offsets->GetViewShape().GetDim(0);
         if (includeLastOffset) {
             offsetSize -= 1;
         }
-    } else {
-        // offsets未传入时，bag数量为indices的第一维长度
-        offsetSize = indices->GetViewShape().GetDim(0);
     }
     outputShape.AppendDim(offsetSize);
     outputShape.AppendDim((weight->GetViewShape())[1]);
@@ -132,25 +133,26 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
                                             executor);
     aclTensor* bagSize = nullptr;
     op::Shape bagSizeShape910, bagSizeShapeOther;
-    if (offsets != nullptr) {
+    if (indices->GetViewShape().GetDimNum() == DIM_NUM_TWO) {
+        // indices为2维时bag数量恒为indices第一维长度，offsets不参与推导
+        bagSizeShape910.AppendDim(indices->GetViewShape().GetDim(0));
+        bagSizeShapeOther.AppendDim(indices->GetViewShape().GetDim(0));
+    } else {
         bagSizeShape910.AppendDim(offsets->GetViewShape().GetDim(0));
         if (includeLastOffset) {
             bagSizeShapeOther.AppendDim(offsets->GetViewShape().GetDim(0) - 1);
         } else {
             bagSizeShapeOther = offsets->GetViewShape();
         }
-    } else {
-        // offsets未传入时，bag数量为indices的第一维长度
-        bagSizeShape910.AppendDim(indices->GetViewShape().GetDim(0));
-        bagSizeShapeOther.AppendDim(indices->GetViewShape().GetDim(0));
     }
     bagSize = AllocTensorForEmbeddingBag(bagSizeShape910, indexPromoteDtype, bagSizeShapeOther, offsetsDtype, executor);
     aclTensor* maxIndices = nullptr;
     op::Shape offsetsShapeForMax;
-    if (offsets != nullptr) {
-        offsetsShapeForMax = offsets->GetViewShape();
-    } else {
+    if (indices->GetViewShape().GetDimNum() == DIM_NUM_TWO) {
+        // indices为2维时bag数量恒为indices第一维长度，offsets不参与推导
         offsetsShapeForMax.AppendDim(indices->GetViewShape().GetDim(0));
+    } else {
+        offsetsShapeForMax = offsets->GetViewShape();
     }
     auto maxIndicesShapes = GetMaxIndicesShapes(modeStr, includeLastOffset, offsetsShapeForMax, outputShape);
     maxIndices = AllocTensorForEmbeddingBag(maxIndicesShapes.first, indexPromoteDtype, maxIndicesShapes.second,

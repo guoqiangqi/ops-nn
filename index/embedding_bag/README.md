@@ -169,7 +169,7 @@
 ## 约束说明
 
 - indices为1维时，必须传入offsets。
-- indices为2维时，offsets可不传入，此时每个bag对应indices的一行；indices为2维仅Ascend 950PR&950DT系列产品支持。
+- indices为2维时，offsets可不传入，此时每个bag对应indices的一行；bag数量恒为indices第一维长度，即使传入offsets也不参与形状推导与计算；indices为2维仅Ascend 950PR&950DT系列产品支持。
 
 ## 调用说明
 

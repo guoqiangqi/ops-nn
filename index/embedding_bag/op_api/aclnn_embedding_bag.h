@@ -32,7 +32,7 @@ extern "C" {
  * @param [in] offsets: npu
  * device侧的aclTensor，数据类型支持UINT8、INT8、INT16、INT32、INT64，但和indices必须有一个是INT32或INT64,
  *                      在indices是1D时，offsets必须是1D tensor；indices是2D时可不传入（nullptr），
- *                      此时每个bag对应indices的一行。
+ *                      此时每个bag对应indices的一行，若传入则不参与形状推导与计算。
  * @param [in] scaleGradByFreq: bool数据类型，用于控制缩放梯度。
  * @param [in] mode: int64类型，用于控制聚合模式。
  * @param [in] sparse: bool数据类型，用于控制稀疏模式。
