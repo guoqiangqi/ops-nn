@@ -48,9 +48,8 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* c
     // Validate the raw 64-bit attr value before casting: casting first would truncate out-of-range
     // values (e.g. 4294967297) into legal enum values and silently accept them.
     if (!IsSupportedYDtypeValue(*dtypeNum)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context->GetNodeName(), "dtype", std::to_string(*dtypeNum).c_str(),
-            "y dtype must be one of float32/float16/int8/int32/bfloat16");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", std::to_string(*dtypeNum).c_str(),
+                                              "y dtype must be one of float32/float16/int8/int32/bfloat16");
         return ge::GRAPH_FAILED;
     }
     const ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
