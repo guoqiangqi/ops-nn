@@ -17,6 +17,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
 #include "index_check_tiling.h"
+#include "graph/utils/type_utils.h"
 #include <algorithm>
 
 constexpr int64_t SCALE_SPACE = 20480;
@@ -88,8 +89,9 @@ ge::graphStatus IndexCheckTiling::Init()
                         OP_LOGE(tilingContext_, "indices only support int32 or int64"), return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(idxTensorDtype != indicesDtype_,
-                        OP_LOGE(tilingContext_, "indices tensor[%lu] dtype %d is inconsistent with tensor[0] dtype %d",
-                                i, static_cast<int32_t>(idxTensorDtype), static_cast<int32_t>(indicesDtype_)),
+                        OP_LOGE(tilingContext_, "indices tensor[%lu] dtype %s is inconsistent with tensor[0] dtype %s",
+                                i, ge::TypeUtils::DataTypeToSerialString(idxTensorDtype).c_str(),
+                                ge::TypeUtils::DataTypeToSerialString(indicesDtype_).c_str()),
                         return ge::GRAPH_FAILED);
         }
     }
