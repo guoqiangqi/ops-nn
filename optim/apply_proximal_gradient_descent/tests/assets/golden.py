@@ -9,12 +9,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""真实TF Golden；本轮最终输出按声明 dtype 完整 cast。
+"""TensorFlow Golden 与独立 Torch provider，供 Kernel/GEIR 三方比对。
 
 主Golden实际调用 tf.raw_ops.ResourceApplyProximalGradientDescent，
 私有 tf.Variable 承接状态更新并读回结果，不修改调用方 NumPy 输入。
 原 FP16 五输入全部升 FP32计算，原FP32/FP64计算保持；最终逐输出完整cast。
-TTK 的 output_dtypes 声明最终输出精度；直接调用缺省遵循单输出var的dtype。
+TTK cross_check 将 Golden 输入和输出 dtype 同步提升，provider 使用原 dtype。
+TTK 的 output_dtypes 声明输出精度；直接调用缺省遵循单输出var的dtype。
 高精度诊断须单独标识，不得把其未舍入结果作为本轮最终输出参考。
 原库对标接口来源：ops-nn commit 9bead91b81171d946f93f2daa8988b5181af6a0d，
 optim/apply_proximal_gradient_descent/tests/assets/golden.py。
@@ -146,13 +147,8 @@ class ApplyProximalGradientDescentTestSpec:
             return [_proximal_gradient_descent_compute(var, alpha, l1, l2, delta)]
 
     third_party = {"torch": ThirdPartyImpl}
-    # 用户指定本轮只做Device vs Golden两方，覆盖生成skill的三方默认政策。
-    # 沿用原库同算子experimental README §4第74-75行已有MERE/MARE标准：
-    # commit 9bead91b81171d946f93f2daa8988b5181af6a0d，blob
-    # 445d33984317a88ede831959d4ec1a4ed7958420；FP16阈值2^-10，FP32为2^-13。
-    # TTK stat_rel_err使用MERE<threshold、MARE<10*threshold；无新增阈值。
-    # third_party仅供独立检查；本轮不启用cross_check、Golden XPU或XPU采集。
+    # cross_check 自动使用 Promote Golden；Torch provider 独立执行原 dtype 输入。
     tolerance = {
-        "float16": {"standard": "stat_rel_err", "threshold": 0.0009765625},
-        "float32": {"standard": "stat_rel_err", "threshold": 0.0001220703125},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "cross_check", "level": "L1"},
     }
