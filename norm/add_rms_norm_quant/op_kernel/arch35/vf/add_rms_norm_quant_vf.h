@@ -22,10 +22,8 @@
 
 namespace AddRmsNormQuant {
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ 辅助函数（自 KernelAddRmsNormQuantRegbasePerf 的私有成员迁出为自由函数，
 // 仅被下方 VF 体内调用）
-// ---------------------------------------------------------------------------
 
 template <typename T_IN>
 __simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
@@ -74,11 +72,9 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTens
     }
 }
 
-// ---------------------------------------------------------------------------
 // ==== Ascend960/950 架构融合指令辅助 ====
 // 以下 callee 函数体 = master 原 960 分支内容逐字搬入；
 // 调用点保留 #if/#else 结构，950（A5）路径逐字不变
-// ---------------------------------------------------------------------------
 
 // 960 HAS_ZEROPOINTS1：y1 量化级联（!divMode 用 MulDstAdd<ZEROING> 融合 mul2*scales1+zp1，
 // divMode 用 QuantDiv+Add）
@@ -129,9 +125,6 @@ __simd_callee__ inline void AddRmsNormQuantY2ZeroPoints960Callee(
     }
 }
 
-// ---------------------------------------------------------------------------
-// VF 体（__simd_vf__），由宿主薄包装经 asc_vf_call 启动
-// ---------------------------------------------------------------------------
 
 // （if constexpr 分支结构原样保留）：y = round2Int8(x * rstd * gamma * scales + zeropoints)
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, bool HAS_SCALES, bool HAS_ZEROPOINTS,

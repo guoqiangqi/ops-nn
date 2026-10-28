@@ -45,7 +45,6 @@ __simd_vf__ inline void RmsNormTransComputeRstdVF(__ubuf__ T* xInUb, __ubuf__ fl
         pregLoop = UpdateMask<float>(maskCount);
         Duplicate(sumReg, float(0.0), pregLoop);
         for (uint16_t r = 0; r < numRows; ++r) {
-            // r/a 双段寻址
             AddrReg xAddr = CreateAddrReg<T>(r, rowStride, a, vectorLen);
             AddrReg xFp32Addr = CreateAddrReg<float>(r, rowStride, a, vectorLen);
             NormCommon::LoadRegForDtypeAddrRegCallee<T>(xInUb, xReg, pregLoop, xAddr);
@@ -74,7 +73,6 @@ __simd_vf__ inline void RmsNormTransComputeOutputVF(__ubuf__ float* xFp32InUb, _
         pregLoop = UpdateMask<float>(outputMaskCount);
         LoadAlign(rstdReg, rstdTmp + aOff);
         for (uint16_t r = 0; r < numRows; ++r) {
-            // r/a 双段寻址
             AddrReg xFp32Addr = CreateAddrReg<float>(r, rowStride, a, vectorLen);
             AddrReg yAddr = CreateAddrReg<T>(r, rowStride, a, vectorLen);
             LoadAlign(xReg, xFp32InUb, xFp32Addr);

@@ -211,7 +211,6 @@ __aicore__ inline void CopyGammaAndBetaToUBCommon(LocalTensor<X1_TYPE> gammaLoca
 
 } // namespace AddLayerNormQuantRegbase
 
-// VF 定义依赖上方声明的 CastTrait 常量、条件宏与 __simd_callee__ 辅助函数
 #include "vf/add_layer_norm_quant_vf.h"
 
 namespace AddLayerNormQuantRegbase {
@@ -240,11 +239,8 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
                                                                      colsPerLoopAlign);
 }
 
-// ---------------------------------------------------------------------------
 // 9201/9202 专用 VFCalcMean / VFCalcVar（master b1feeebbd..origin/master 新增函数，
 // 按 VF 范式抽取：块外标量由宿主计算后传参，Load/Store helper 改用 __simd_callee__ /
-// AddrReg 变体，地址语义与 master 版逐点一致）
-// ---------------------------------------------------------------------------
 template <typename X1_TYPE, int32_t TILING_KEY, int32_t LAST_LOOP_NUMS>
 __simd_vf__ inline void AddLayerNormQuantCalcMeanVF(
     MeanVarLocalAddr<X1_TYPE> localAddr, __ubuf__ float* binaryAddAddr, float colsNumFp, uint16_t rowsCount,
@@ -315,8 +311,6 @@ __simd_vf__ inline void AddLayerNormQuantCalcMeanVF(
                 ((__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(k * firstVcaddNumCeilAlign + i)), vlMean,
                 pregMerge);
         }
-        // 剩余块（复合 stride：(TWO * i + binaryAddRemainderLoop) * vlFp32 拆为 i * (TWO * vlFp32) +
-        // 循环外常量段前移 base 指针；ONE * vlFp32 并入常量段）
         uint32_t pairStride = TWO * vlFp32;
         uint32_t pairBase = static_cast<uint32_t>(binaryAddRemainderLoop * vlFp32);
         for (uint16_t i = 0; i < halfBinaryWithOutAddQuotientLoop; i++) {
@@ -361,7 +355,6 @@ __simd_vf__ inline void AddLayerNormQuantCalcMeanVF(
                 vlMean2, pregMerge);
         }
         for (uint16_t i = 0; i < tailBinaryWithOutAddQuotientLoop; i++) {
-            // 常量段前移 base 指针
             uint32_t tailBase = static_cast<uint32_t>((remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) *
                                                       vlFp32);
             AddrReg kOff = CreateAddrReg<X1_TYPE>(k, colsPerLoopAlign);
@@ -542,7 +535,6 @@ __simd_vf__ inline void AddLayerNormQuantCalcVarVF(
                 ((__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(k * firstVcaddNumCeilAlign + i)), vlVar,
                 pregMerge);
         }
-        // 剩余块（复合 stride 拆解同 AddLayerNormQuantCalcMeanVF）
         uint32_t pairStride = TWO * vlFp32;
         uint32_t pairBase = static_cast<uint32_t>(binaryAddRemainderLoop * vlFp32);
         for (uint16_t i = 0; i < halfBinaryWithOutAddQuotientLoop; i++) {
@@ -567,7 +559,6 @@ __simd_vf__ inline void AddLayerNormQuantCalcVarVF(
                 vlVar1, pregMerge);
         }
         for (uint16_t i = 0; i < tailBinaryWithOutAddQuotientLoop; i++) {
-            // 常量段前移 base 指针
             uint32_t tailBase = static_cast<uint32_t>((remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) *
                                                       vlFp32);
             AddrReg x32Off = CreateAddrReg<float>(k, colsPerLoopAlign);

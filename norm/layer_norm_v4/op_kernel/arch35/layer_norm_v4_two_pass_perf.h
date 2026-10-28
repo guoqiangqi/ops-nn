@@ -37,7 +37,6 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
-// VF body of LayerNormV4RegbaseTwoPassPerf::CalculateMeanVarRCommon. Mean pass writes tmpUb/meanInUb, var pass reads
 // meanInUb; the two passes are two braced sections of one VF body so their data dependency stays inside a single
 // sub-task.
 template <typename T, int32_t LAST_LOOP_NUMS>
@@ -218,7 +217,6 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
         }
     }
 }
-// VF body of LayerNormV4RegbaseTwoPassPerf::CalculateMeanVarRLessThanTwoVL.
 template <typename T>
 __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* xInUb, __ubuf__ float* meanInUb,
                                                                     __ubuf__ float* rstdInUb,
@@ -270,7 +268,6 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
     }
 }
-// VF body of LayerNormV4RegbaseTwoPassPerf::CalculateMeanVarRLessThanVL.
 template <typename T>
 __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanVLVF(__ubuf__ T* xInUb, __ubuf__ float* meanInUb,
                                                                  __ubuf__ float* rstdInUb, __ubuf__ float* xSubMeanUb,
@@ -307,7 +304,6 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
     }
 }
-// VF body of LayerNormV4RegbaseTwoPassPerf::CalculateNormalizeVF.
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
 __simd_vf__ inline void LayerNormV4CalculateNormalizeVF(__ubuf__ float* xSubMeanUb, __ubuf__ U* betaInUb,
                                                         __ubuf__ U* gammaInUb, __ubuf__ T* yOutUb,

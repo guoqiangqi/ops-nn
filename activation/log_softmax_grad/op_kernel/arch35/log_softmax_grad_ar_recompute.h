@@ -243,7 +243,6 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
 }
 
 // 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<T, float>::value，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename T>
 __simd_vf__ inline void ArRecomputeCastVF(__ubuf__ float* gradFp32Ptr, __ubuf__ T* gradPtr, uint32_t ubFactor)
 {
@@ -252,7 +251,7 @@ __simd_vf__ inline void ArRecomputeCastVF(__ubuf__ float* gradFp32Ptr, __ubuf__ 
     Reg::MaskReg mask;
 
     uint32_t width = ubFactor;
-    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     for (uint16_t j = 0; j < repeatTimes; j++) {
         mask = Reg::UpdateMask<float>(width);
@@ -270,7 +269,6 @@ __simd_vf__ inline void ArRecomputeCastVF(__ubuf__ float* gradFp32Ptr, __ubuf__ 
     }
 }
 // 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<T, float>::value，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename T>
 __simd_vf__ inline void ArRecomputeFoldBlockVF(__ubuf__ float* grad1Fp32Ptr, __ubuf__ T* grad2Ptr, uint32_t ubFactor)
 {
@@ -279,7 +277,7 @@ __simd_vf__ inline void ArRecomputeFoldBlockVF(__ubuf__ float* grad1Fp32Ptr, __u
     Reg::MaskReg mask;
     Reg::MaskReg maskFull = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
 
-    uint16_t foldTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t foldTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     uint32_t width = ubFactor;
     for (uint16_t j = 0; j < foldTimes; j++) {

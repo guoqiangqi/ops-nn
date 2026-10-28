@@ -22,11 +22,9 @@
 
 namespace AddRmsNormDynamicMxQuant {
 
-// ---------------------------------------------------------------------------
 // ==== Ascend960/950 架构融合指令辅助（__simd_callee__ 960Callee）====
 // 以下 callee 函数体 = master 原 960 分支内容逐字搬入；
 // 调用点保留 #if/#else 结构，950（A5）路径逐字不变
-// ---------------------------------------------------------------------------
 
 // 960 ScaleOCP：sharedExp/scaleValue 计算（bf16 乘法指数叠加 + E8m0 cast，
 // 替代 950 Compare/Select/Sub/ShiftRights/Select 链）

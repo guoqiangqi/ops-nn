@@ -35,7 +35,6 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
-// VF body of LayerNormV3RegbaseNormNotEqualParams::CalculateNormalizeVFFullB. The three segments (first /
 // second / third, disjoint y regions) are braced sections of one VF body; baseOffset
 // (GetBlockIdx() dependent) is evaluated by the wrapper and passed in.
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
@@ -380,7 +379,6 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* x
         }
     }
 }
-// VF body of LayerNormV3RegbaseNormNotEqualParams::CalculateNormalizeVFNotFullB.
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
 __simd_vf__ inline void LayerNormV3CalculateNormalizeVFNotFullBVF(__ubuf__ float* xSubMeanUb, __ubuf__ U* betaInUb,
                                                                   __ubuf__ U* gammaInUb, __ubuf__ T* yOutUb,
@@ -1263,7 +1261,6 @@ private:
     LocalTensor<float> rstdOutUb_;
 
 private:
-    // VF body of LayerNormV3RegbaseNormNotEqualParams::CalculateRstdVF.
     template <bool IS_OUT_RSTD>
     static __simd_vf__ inline void LayerNormV3NormNotEqualCalculateRstdVF(__ubuf__ float* rstdOutUb,
                                                                           __ubuf__ float* tmpUb, uint16_t currentANum,

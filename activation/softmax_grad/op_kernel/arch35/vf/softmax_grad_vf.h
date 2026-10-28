@@ -30,13 +30,11 @@ namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ helpers：dtype 自适应 Load/Store（仅被本文件 VF 体内调用）。
 // 原为各实现类（SoftmaxGradAR / SoftmaxGradArRecompute / SoftmaxGradARSmallR /
 // SoftmaxGradARA / SoftmaxGradARARecompute）的 private 成员函数，调用点全部位于
 // （softmax_v2、confusion_softmax_grad 等）的同名函数为其各自命名空间下的
 // 自由函数或类的私有成员，与本文件互不影响。
-// ---------------------------------------------------------------------------
 
 // SoftmaxGradARSmallR<T>::LoadTensorForDtypeT / SoftmaxGradARA<T>::LoadTensorForDtypeT /
 // SoftmaxGradARARecompute<T>::LoadTensorForDtypeT（四者逻辑一致，
@@ -53,7 +51,6 @@ __simd_callee__ inline void LoadTensorForDtypeT(__ubuf__ T* src, RegTensor<float
     }
 }
 
-// LoadTensorForDtypeT 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成）
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeTAddrRegCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                              AddrReg& addr)
@@ -94,7 +91,6 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Re
     }
 }
 
-// StoreTensorForDtypeTOut 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成，常量段由调用方前移基指针），
 // 供本文件与 softmax_grad_ar_full_load.h 的 VF 体内调用
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
@@ -109,9 +105,7 @@ __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst
     }
 }
 
-// ---------------------------------------------------------------------------
 // AR FullLoad（SoftmaxGradAR<T>）：NormComputeSmallR / NormCompute / NormComputePost
-// ---------------------------------------------------------------------------
 
 // NormCompute 块的 UB 地址束（11 个指针，由宿主按 tile 布局计算）
 template <typename T>
@@ -228,11 +222,8 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
     }
 }
 
-// ---------------------------------------------------------------------------
 // ArRecompute（SoftmaxGradArRecompute<T>）：MainBlockVF / FoldBlockVF / CalcOutVF
-// ---------------------------------------------------------------------------
 
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename T>
 __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
                                                       uint32_t ubFactor)
@@ -241,7 +232,7 @@ __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubu
     AscendC::Reg::MaskReg pregMask;
 
     uint32_t sreg = ubFactor;
-    uint16_t loopNum = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t loopNum = (ubFactor + VL_FP32 - 1) / VL_FP32;
     for (uint16_t j = 0; j < loopNum; j++) {
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
         uint32_t offset = j * VL_FP32;
@@ -254,7 +245,6 @@ __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubu
     }
 }
 
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename T>
 __simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
                                                       uint32_t ubFactor)
@@ -263,7 +253,7 @@ __simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubu
     AscendC::Reg::MaskReg pregMask;
     AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
-    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
     uint32_t sreg = ubFactor;
     for (uint16_t j = 0; j < loopTimes; j++) {
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
@@ -284,7 +274,6 @@ __simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubu
 }
 
 // 块内类成员 xSumTensor_ 由包装取值后经 xSumLocal 传入，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename T>
 __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
                                                     __ubuf__ T* yLocal, uint32_t ubFactor)
@@ -293,7 +282,7 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
     AscendC::Reg::MaskReg pregMask;
 
     uint32_t sreg = ubFactor;
-    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
 
@@ -309,9 +298,7 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARSmallR（SoftmaxGradARSmallR<T>）：CalcReduceSum / CalcOutput
-// ---------------------------------------------------------------------------
 
 // 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员 tilingData_）经参数传入
 template <typename T>
@@ -376,13 +363,9 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARA FullLoad（SoftmaxGradARA<T>）：CalcReduceSum / CalcOutput
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
 // ARA Recompute（SoftmaxGradARARecompute<T>）：ProcessMainBlock / ProcessFoldBlock / CalcOutput
-// ---------------------------------------------------------------------------
 
 // 块外宿主局部 outerLoopSrcStride（源自类成员 tilingData_->tileA0Len）经参数传入
 template <typename T>

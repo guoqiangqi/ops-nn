@@ -242,7 +242,6 @@ __simd_callee__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegT
 
 } // namespace AddRmsNormDynamicQuant
 
-// VF 定义依赖上方声明的常量与 __simd_callee__ 辅助函数 ComputeYAndAbsMaxVF
 #include "vf/add_rms_norm_dynamic_quant_vf.h"
 
 namespace AddRmsNormDynamicQuant {

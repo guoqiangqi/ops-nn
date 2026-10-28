@@ -85,7 +85,7 @@ constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-__aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+__aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                     uint16_t innerLoop, uint32_t lastNum)
 {
     RegTensor<float> tmpReg1;
@@ -110,7 +110,7 @@ __aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ floa
 }
 
 template <typename U>
-__simd_callee__ inline void LoadTwoCloseRegVF(RegTensor<U>& dstA, RegTensor<U>& dstB, __local_mem__ U* srcAddr,
+__simd_callee__ inline void LoadTwoCloseRegVF(RegTensor<U>& dstA, RegTensor<U>& dstB, __ubuf__ U* srcAddr,
                                               uint16_t offset)
 {
     if constexpr (IsSameType<U, float>::value) {
@@ -141,7 +141,7 @@ __simd_callee__ inline void CastAddVF(RegTensor<float>& dstReg, RegTensor<U>& sr
  * @param offset idx of VF loop.
  */
 template <typename T>
-__aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset,
+__aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __ubuf__ T* srcAddr, uint16_t offset,
                                      MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -154,7 +154,7 @@ __aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __local_mem__ 
 }
 
 template <typename T>
-__simd_callee__ inline void CastStoreTwoCloseRegVF(__local_mem__ T* dstAddr, RegTensor<float>& srcA,
+__simd_callee__ inline void CastStoreTwoCloseRegVF(__ubuf__ T* dstAddr, RegTensor<float>& srcA,
                                                    RegTensor<float>& srcB, uint16_t offset, MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -175,13 +175,13 @@ __simd_callee__ inline void CastStoreTwoCloseRegVF(__local_mem__ T* dstAddr, Reg
 #include "reduce_common_regbase_vf.h"
 
 template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__simd_vf__ inline void ReduceSumRstdVF(__local_mem__ U* x1MainAddr, __local_mem__ U* x1TailAddr,
-                                        __local_mem__ U* x1MasterAddr, __local_mem__ U* x2MainAddr,
-                                        __local_mem__ U* x2TailAddr, __local_mem__ U* x2MasterAddr,
-                                        __local_mem__ U* xOutMainAddr, __local_mem__ U* xOutTailAddr,
-                                        __local_mem__ U* xOutMasterAddr, __local_mem__ float* xOutFp32MainAddr,
-                                        __local_mem__ float* xOutFp32TailAddr, __local_mem__ float* xOutFp32MasterAddr,
-                                        __local_mem__ float* workAddr, __local_mem__ float* dstAddr, uint32_t dstOffset,
+__simd_vf__ inline void ReduceSumRstdVF(__ubuf__ U* x1MainAddr, __ubuf__ U* x1TailAddr,
+                                        __ubuf__ U* x1MasterAddr, __ubuf__ U* x2MainAddr,
+                                        __ubuf__ U* x2TailAddr, __ubuf__ U* x2MasterAddr,
+                                        __ubuf__ U* xOutMainAddr, __ubuf__ U* xOutTailAddr,
+                                        __ubuf__ U* xOutMasterAddr, __ubuf__ float* xOutFp32MainAddr,
+                                        __ubuf__ float* xOutFp32TailAddr, __ubuf__ float* xOutFp32MasterAddr,
+                                        __ubuf__ float* workAddr, __ubuf__ float* dstAddr, uint32_t dstOffset,
                                         uint32_t remainSreg, uint16_t remainRepeats, uint32_t masterSreg,
                                         uint16_t masterRepeats, uint32_t mergeSreg, uint16_t mergeRepeats,
                                         uint32_t meanSreg, float avgFactor, float epsilon)
@@ -298,30 +298,30 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
     uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
     uint32_t meanSreg = meanTile;
 
-    __local_mem__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
-    __local_mem__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
-    __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* xOutMainAddr = nullptr;
-    __local_mem__ U* xOutTailAddr = nullptr;
-    __local_mem__ U* xOutMasterAddr = nullptr;
+    __ubuf__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
+    __ubuf__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
+    __ubuf__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U* xOutMainAddr = nullptr;
+    __ubuf__ U* xOutTailAddr = nullptr;
+    __ubuf__ U* xOutMasterAddr = nullptr;
     if constexpr (HAS_XOUT) {
         xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
         xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
         xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float* xOutFp32MainAddr = nullptr;
-    __local_mem__ float* xOutFp32TailAddr = nullptr;
-    __local_mem__ float* xOutFp32MasterAddr = nullptr;
+    __ubuf__ float* xOutFp32MainAddr = nullptr;
+    __ubuf__ float* xOutFp32TailAddr = nullptr;
+    __ubuf__ float* xOutFp32MasterAddr = nullptr;
     if constexpr (HAS_XOUT_FP32) {
         xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
         xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
         xOutFp32MasterAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
     asc_vf_call<ReduceSumRstdVF<U, HAS_XOUT, HAS_XOUT_FP32, IS_RSTD>>(
         x1MainAddr, x1TailAddr, x1MasterAddr, x2MainAddr, x2TailAddr, x2MasterAddr, xOutMainAddr, xOutTailAddr,

@@ -22,11 +22,9 @@
 
 namespace RmsNormQuantV2 {
 
-// ---------------------------------------------------------------------------
 // ==== Ascend960/950 架构融合指令辅助（__simd_callee__ 960Callee）====
 // 以下 callee 函数体 = master 原 960 分支内容逐字搬入；
 // 调用点保留 #if/#else 结构，950（A5）路径逐字不变
-// ---------------------------------------------------------------------------
 
 // 960 ComputeY（NEED_BRC 路径）：HAS_BETA 用 MulDstAdd<ZEROING> 融合 gamma 乘 + beta 加，
 // y1/y2 量化级联（Div/Mul + zp Add / MulDstAdd 直存）

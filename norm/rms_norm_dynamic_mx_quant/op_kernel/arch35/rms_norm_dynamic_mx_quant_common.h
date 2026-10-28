@@ -201,7 +201,6 @@ __simd_callee__ inline void FP16Convert(AscendC::Reg::RegTensor<half>& output, A
 
 } // namespace RmsNormDynamicMxQuantNs
 
-// VF 定义依赖上方声明的常量与 __simd_callee__ 辅助函数
 // （LoadTensorForDtypeT/StoreTensorForDtypeT/ComputeFP4FromHalf/FP16Convert）
 #include "vf/rms_norm_dynamic_mx_quant_vf.h"
 

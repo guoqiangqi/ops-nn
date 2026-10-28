@@ -219,9 +219,7 @@ __simd_callee__ inline void LoadTwoTensorForDtypeTBrc(__ubuf__ T_SRC* src1, __ub
 }
 
 // USE_ADDR_REG=false(默认): 仅 load 维持原始仿射寻址(复合项 (j*4+C)*rLoopStride+offset 不在本次转换范围);
-//                           store 已切换为 AddrReg,故所有调用方必须传入真实 aIndex 与其步长。
 // USE_ADDR_REG=true : 仅 BlockSplitR 启用,load/store 均走地址寄存器。本函数被调用者的 aIndex 循环包住,
-//                     内层再有 i/j 两层 ⇒ 嵌套深度 3,故 CreateAddrReg 必须给三个 stride;每个 k 轮都从
 //                     同一 base 重新起算,i 维 stride 取 0(地址寄存器只能用循环索引变量,不能用算好的 offset)。
 template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,

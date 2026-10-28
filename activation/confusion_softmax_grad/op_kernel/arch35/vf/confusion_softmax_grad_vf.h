@@ -30,9 +30,7 @@ namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ helpers：dtype 自适应 Load/Store，仅被本文件 VF 体内调用。
-// ---------------------------------------------------------------------------
 
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeT(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
@@ -73,7 +71,6 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Re
     }
 }
 
-// StoreTensorForDtypeTOut 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成，常量段由调用方前移基指针）
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                                  AscendC::Reg::MaskReg& preg, AddrReg& addr)
@@ -87,9 +84,7 @@ __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst
     }
 }
 
-// ---------------------------------------------------------------------------
 // ArRecompute：cast + mul 主块 / fold 累加块 / 输出块
-// ---------------------------------------------------------------------------
 
 template <typename T>
 __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
@@ -99,7 +94,7 @@ __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubu
     AscendC::Reg::MaskReg pregMask;
 
     uint32_t sreg = ubFactor;
-    uint16_t loopNum = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t loopNum = (ubFactor + VL_FP32 - 1) / VL_FP32;
     for (uint16_t j = 0; j < loopNum; j++) {
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
         uint32_t offset = j * VL_FP32;
@@ -120,7 +115,7 @@ __simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubu
     AscendC::Reg::MaskReg pregMask;
     AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
-    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
     uint32_t sreg = ubFactor;
     for (uint16_t j = 0; j < loopTimes; j++) {
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
@@ -149,7 +144,7 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
     AscendC::Reg::MaskReg pregMask;
 
     uint32_t sreg = ubFactor;
-    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
 
@@ -162,9 +157,7 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
     }
 }
 
-// ---------------------------------------------------------------------------
 // AR FullLoad：NormComputePostWithMul / NormCompute / NormComputePost
-// ---------------------------------------------------------------------------
 
 template <typename T>
 __simd_vf__ inline void ArFullLoadPostWithMulSmallVF(__ubuf__ T* dst, __ubuf__ T* x0, __ubuf__ T* x1,
@@ -387,9 +380,7 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* x0, _
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARSmallR：CalcReduceSum / CalcOutput
-// ---------------------------------------------------------------------------
 
 template <typename T>
 __simd_vf__ inline void ArSmallRCalcReduceSumComputeVF(__ubuf__ float* tmpAddr, __ubuf__ T* x0Local,

@@ -216,8 +216,6 @@ __aicore__ inline int64_t LayerNormGradV3Base::GetCacheID(const int64_t idx)
     return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }
 
-// AddrReg-addressing variant of StoreTensorForDtypeTVf in vf/layer_norm_grad_v3_vf.h:
-// offset is generated via CreateAddrReg<T> (element unit of T must match the __ubuf__ T* base);
 // dtype branches kept identical to the offset version.
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeTAddrRegVf(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
@@ -232,8 +230,6 @@ __simd_callee__ inline void StoreTensorForDtypeTAddrRegVf(__ubuf__ T* dst, Ascen
     }
 }
 
-// AddrReg-addressing variant of LoadTensorForDtypeTVf in vf/layer_norm_grad_v3_vf.h:
-// offset is generated via CreateAddrReg<T> (element unit of T must match the __ubuf__ T* base);
 // dtype branches kept identical to the offset version.
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeTAddrRegVf(const __ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,

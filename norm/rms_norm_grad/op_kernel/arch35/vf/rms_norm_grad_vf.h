@@ -33,11 +33,9 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ 辅助函数
 // （自 rms_norm_grad_dgamma_regbase_helper.h / rms_norm_grad_regbase_dgamma_big_m.h 迁入，
 // 仅被下方 VF 体内调用；原 __aicore__ 版本在非 VF 上下文无调用点，直接改标记，签名不变）
-// ---------------------------------------------------------------------------
 
 template <typename DY_TYPE, typename X_TYPE, typename RSTD_TYPE, int TILING_KEY>
 __simd_callee__ inline void CalcMulRes(__ubuf__ DY_TYPE* dyAddr, __ubuf__ X_TYPE* xAddr, __ubuf__ RSTD_TYPE* rstdAddr,
@@ -226,9 +224,6 @@ __simd_callee__ inline void LoadOneTensor(Reg::RegTensor<float>& dst, const __ub
     }
 }
 
-// ---------------------------------------------------------------------------
-// VF 体（__simd_vf__），由各宿主薄包装经 asc_vf_call 启动
-// ---------------------------------------------------------------------------
 
 } // namespace RmsNormGrad
 

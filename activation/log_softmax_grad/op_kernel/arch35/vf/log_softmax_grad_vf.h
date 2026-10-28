@@ -30,9 +30,7 @@ namespace LogSoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::Reg;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ helpers：dtype 自适应 Load/Store（仅被本文件 VF 体内调用）。
-// ---------------------------------------------------------------------------
 
 // LogSoftmaxGradARSmallR<T>::LoadTensorForDtypeT /
 // LogSoftmaxGradARARecompute<T>::LoadTensorForDtypeT（三者逻辑一致，
@@ -49,7 +47,6 @@ __simd_callee__ inline void LoadTensorForDtypeT(__ubuf__ T* src, RegTensor<float
     }
 }
 
-// LoadTensorForDtypeT 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成）
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeTAddrRegCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                              AddrReg& addr)
@@ -89,7 +86,6 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, RegTensor<f
     }
 }
 
-// StoreTensorForDtypeTOut 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成，常量段由调用方前移基指针）
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
                                                                  AddrReg& addr)
@@ -103,12 +99,9 @@ __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst
     }
 }
 
-// ---------------------------------------------------------------------------
 // ArRecompute：CalculateOut / Cast / FoldBlock / UpdateCache
-// ---------------------------------------------------------------------------
 
 // 类内 static constexpr xToFp32_/yToFp32_ 等价展开为 !IsSameType/IsSameType 判断，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename T>
 __simd_vf__ inline void ArRecomputeCalculateOutVF(__ubuf__ T* yPtr, __ubuf__ T* xPtr, __ubuf__ T* gradPtr,
                                                   __ubuf__ float* gradSumPtr, uint32_t ubFactor)
@@ -119,7 +112,7 @@ __simd_vf__ inline void ArRecomputeCalculateOutVF(__ubuf__ T* yPtr, __ubuf__ T* 
     Reg::MaskReg mask;
 
     uint32_t width = ubFactor;
-    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(sumReg, gradSumPtr);
 
@@ -171,9 +164,7 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
     }
 }
 
-// ---------------------------------------------------------------------------
 // AR FullLoad：NormCompute / NormComputePostWithMul / NormComputePost
-// ---------------------------------------------------------------------------
 
 // 块内 dst 每轮外层循环由 reduceSumTempTensor.GetPhyAddr() 重定位，
 // 由包装取值后经 sumBase 传入并在 VF 体内重定位
@@ -347,9 +338,7 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* grad,
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARSmallR：CalcReduceSum / CalcOutput
-// ---------------------------------------------------------------------------
 
 // 块内类成员 tilingData_->tileA0Len 由宿主取值后经 tileA0Len 传入，
 // 类内 static constexpr xToFp32_ 等价展开为 IsSameType<T, float>::value
@@ -389,13 +378,9 @@ __simd_vf__ inline void ArSmallRCalcOutputVF(__ubuf__ float* xSumLocal, __ubuf__
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARA FullLoad：CalcReduceSum / CalcOutput
-// ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
 // ARA Recompute：ProcessMainBlock / ProcessFoldBlock / CalcOutput
-// ---------------------------------------------------------------------------
 
 template <typename T>
 __simd_vf__ inline void AraRecomputeMainBlockVF(__ubuf__ float* dst, __ubuf__ T* grad, uint16_t loopA0Num,

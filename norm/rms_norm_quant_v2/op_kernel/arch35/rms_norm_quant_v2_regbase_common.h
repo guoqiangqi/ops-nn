@@ -194,7 +194,6 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTens
 }
 } // namespace RmsNormQuantV2
 
-// VF 定义依赖上方声明的 CastTrait 常量与 __simd_callee__ 辅助函数
 #include "vf/rms_norm_quant_v2_vf.h"
 
 #endif // RMS_NORM_QUANT_V2_REGBASE_COMMON_H_

@@ -30,9 +30,7 @@ namespace AddLayerNormQuantRegbase {
 using AscendC::Reg::AddrReg;
 using AscendC::Reg::CreateAddrReg;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ 辅助函数（仅被下方 VF 体内调用）
-// ---------------------------------------------------------------------------
 
 // LoadInputsToRegWithBias 的 __simd_callee__ 变体（原版在 AddLayerNorm 命名空间，供非 VF 上下文调用）
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
@@ -109,7 +107,6 @@ __simd_callee__ inline void LoadInputsToRegCallee(__ubuf__ X1_TYPE* x1Addr, __ub
     }
 }
 
-// LoadInputsToRegWithBias 的 AddrReg 寻址版（dtype 分支与上方 offset 版逐字一致）
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
 __simd_callee__ inline void LoadInputsToRegWithBiasAddrRegCallee(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
                                                                  __ubuf__ BIAS_TYPE* biasAddr, RegTensor<float>& dst,
@@ -145,7 +142,6 @@ __simd_callee__ inline void LoadInputsToRegWithBiasAddrRegCallee(__ubuf__ X1_TYP
     Add<float>(dst, dst, x1Fp32, preg);
 }
 
-// LoadInputsToRegWithBiasNone 的 AddrReg 寻址版
 template <typename X1_TYPE, typename X2_TYPE>
 __simd_callee__ inline void LoadInputsToRegWithBiasNoneAddrRegCallee(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
                                                                      RegTensor<float>& dst, MaskReg& preg,
@@ -171,7 +167,6 @@ __simd_callee__ inline void LoadInputsToRegWithBiasNoneAddrRegCallee(__ubuf__ X1
     Add<float>(dst, x1Fp32, x2Fp32, preg);
 }
 
-// LoadInputsToReg 的 AddrReg 寻址版（分发逻辑与原版一致）
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
 __simd_callee__ inline void LoadInputsToRegAddrRegCallee(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
                                                          __ubuf__ BIAS_TYPE* biasAddr, RegTensor<float>& dst,
@@ -228,7 +223,6 @@ __simd_callee__ inline void StoreRegToOutputCallee(__ubuf__ T* dstAddr, RegTenso
     }
 }
 
-// StoreRegToOutput 的 AddrReg 寻址版（dtype 分支与上方 offset 版逐字一致）
 template <typename T>
 __simd_callee__ inline void StoreRegToOutputAddrRegCallee(__ubuf__ T* dstAddr, RegTensor<float>& src, MaskReg& preg,
                                                           AddrReg& offset)
@@ -247,7 +241,7 @@ __simd_callee__ inline void StoreRegToOutputAddrRegCallee(__ubuf__ T* dstAddr, R
 }
 
 // NormCommon::DichotomyAdd 的 __simd_callee__ 变体（原版在 norm_common 共享文件，供非 VF 上下文调用）
-__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
 {
     RegTensor<float> tmpReg1;
@@ -271,9 +265,6 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local
     ReduceSum(dstReg, tmpReg3, pregLoop);
 }
 
-// ---------------------------------------------------------------------------
-// VF 体（__simd_vf__），由宿主薄包装经 asc_vf_call 启动
-// ---------------------------------------------------------------------------
 
 template <typename X1_TYPE, int32_t TILING_KEY>
 __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE> localAddr, float colsNumFp,
@@ -420,7 +411,6 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         }
         {
             pregLoop = UpdateMask<float>(sreg0);
-            // (binaryAddRemainderLoop - 1) * vlFp32 项为循环外常量，前移至 base 指针
             uint32_t firstOff = static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32);
             AddrReg kOff = CreateAddrReg<X1_TYPE>(k, colsPerLoopAlign);
             if constexpr (IS_BIAS_BROADCAST) {
@@ -453,7 +443,6 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
                 (binaryAddAddr + static_cast<uint32_t>(binaryAddRemainderLoop - 1)), vlMean, pregMerge);
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-            // binaryAddRemainderLoop * vlFp32 项为循环外常量，前移至 base 指针
             uint32_t loopOff = binaryAddRemainderLoop * vlFp32;
             if constexpr (IS_BIAS_BROADCAST) {
                 AddrReg x1Off = CreateAddrReg<X1_TYPE>(i, vlFp32, k, colsPerLoopAlign);
@@ -525,7 +514,6 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         }
         {
             pregLoop = UpdateMask<float>(sreg1);
-            // (binaryAddRemainderLoop - 1) * vlFp32 项为循环外常量，前移至 base 指针
             uint32_t firstOff = static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32);
             AddrReg kOff = CreateAddrReg<float>(k, colsPerLoopAlign);
             LoadAlign(binaryAddQ, localAddr.x32Addr + firstOff, kOff);
@@ -544,7 +532,6 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
                 (binaryAddAddr + static_cast<uint32_t>(binaryAddRemainderLoop - 1)), vlVar, pregMerge);
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-            // binaryAddRemainderLoop * vlFp32 项为循环外常量，前移至 base 指针
             uint32_t loopOff = binaryAddRemainderLoop * vlFp32;
             AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
             LoadAlign(x1, localAddr.x32Addr + loopOff, x32Off);

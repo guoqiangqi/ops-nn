@@ -104,7 +104,6 @@ constexpr AscendC::Reg::CastTrait castTraitFp162Int8 = {
 
 } // namespace AddRmsNormQuant
 
-// VF 定义依赖上方声明的 CastTrait 常量与 using 声明
 #include "vf/add_rms_norm_quant_vf.h"
 
 namespace AddRmsNormQuant {

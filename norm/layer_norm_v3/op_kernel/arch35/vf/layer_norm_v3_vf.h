@@ -119,7 +119,6 @@ __simd_callee__ inline void StoreTensorForDtype(__ubuf__ DType* dst, RegTensor<f
 
 // ======================= layer_norm_v3_common.h =======================
 
-// VF body of CastBatchMeanLastout (layer_norm_v3_common.h free template and
 // LayerNormV3RegbaseTwoPass member share the identical body).
 template <typename M>
 __simd_vf__ inline void LayerNormV3CastBatchMeanLastoutVF(__ubuf__ float* batchMeanInAddr,
@@ -152,7 +151,6 @@ __simd_vf__ inline void LayerNormV3CastBatchMeanLastoutVF(__ubuf__ float* batchM
 // ======================= layer_norm_v3_norm_not_equal_params.h /
 // layer_norm_v3_two_pass_perf.h (identical shared bodies) =======================
 
-// VF body of CalculateMeanVarRLessThanVL (shared by
 // LayerNormV3RegbaseNormNotEqualParams and LayerNormV3RegbaseTwoPassPerf).
 template <typename T>
 __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanVLVF(__ubuf__ T* xInUb, __ubuf__ float* meanInUb,
@@ -191,7 +189,6 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
     }
 }
 
-// VF body of CalculateMeanVarRLessThanTwoVL (shared by
 // LayerNormV3RegbaseNormNotEqualParams and LayerNormV3RegbaseTwoPassPerf).
 template <typename T>
 __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* xInUb, __ubuf__ float* meanInUb,
@@ -247,7 +244,6 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
 
 // ======================= layer_norm_v3_norm_not_equal_params.h =======================
 
-// VF body of CalculateNormalizeVF (shared by LayerNormV3RegbaseNormNotEqualParams and
 // LayerNormV3RegbaseTwoPassPerf).
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
 __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMeanUb, __ubuf__ U* betaInUb,
@@ -337,7 +333,6 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
     }
 }
 
-// VF body of CastMeanRstd (shared by LayerNormV3RegbaseNormNotEqualParams and
 // LayerNormV3RegbaseTwoPassPerf).
 template <typename M>
 __simd_vf__ inline void LayerNormV3CastMeanRstdVF(__ubuf__ float* meanInAddr, __ubuf__ float* rstdInAddr,

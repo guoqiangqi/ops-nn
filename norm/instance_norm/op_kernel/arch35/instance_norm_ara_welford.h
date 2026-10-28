@@ -52,7 +52,6 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
     constexpr uint32_t ROW_TWO_OFFSET = 2;
     constexpr uint32_t ROW_THREE_OFFSET = 3;
     uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
-    // offset 为入参不变量，前移至 base 指针；j*ROW_FOUR_OFFSET 复合 stride 先算临时变量
     __ubuf__ float* baseAddr = (__ubuf__ float*)binaryAddTmpAddr + offset;
     uint32_t strideRowFour = ROW_FOUR_OFFSET * rLoopStride;
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
@@ -997,7 +996,6 @@ private:
                                  baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
                                  baseCountOffset + ROW_THREE_OFFSET, rem, rowCount, nextRowCount, numScale);
                 Add(x1, x1, x2, pregLoop);
-                // remainderLoopCount * rLoopStride 项为循环外不变量，前移至 base 指针
                 AddrReg yOutQuotOff = CreateAddrReg<float>(i, rLoopStride, aIndex, VL_F32);
                 StoreAlign(binaryAddTmpAddr + remainderLoopCount * rLoopStride, x1, yOutQuotOff, pregLoop);
             }
@@ -1083,7 +1081,6 @@ private:
                                 baseCountOffset + ROW_THREE_OFFSET, saveMean, rem, rowCount, nextRowCount, rowM2, remM2,
                                 numScale);
                 Add(x1, x1, x2, pregLoop);
-                // remainderLoopCount * rLoopStride 项为循环外不变量，前移至 base 指针
                 AddrReg yOutQuotOff = CreateAddrReg<float>(i, rLoopStride, aIndex, VL_F32);
                 StoreAlign(binaryAddTmpAddr + remainderLoopCount * rLoopStride, x1, yOutQuotOff, pregLoop);
             }
