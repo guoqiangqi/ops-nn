@@ -63,6 +63,9 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    // tiling 实现只在算子声明的芯片上编译，未注册时这里给出明确失败而不是运行期空指针崩溃
+    ASSERT_NE(tiling_func, nullptr);
+    ASSERT_NE(tiling_parse_func, nullptr);
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
