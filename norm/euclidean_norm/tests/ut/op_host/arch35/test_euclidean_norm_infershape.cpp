@@ -18,6 +18,7 @@
 #include "exe_graph/runtime/tensor.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
+#include "util/shape_util.h"
 
 namespace {
 // 构造一个 1-D int32 const tensor，shape=(N,)，内容 = axes
@@ -132,6 +133,38 @@ TEST_F(EuclideanNormInfershape, infershape_invalid_duplicate_axes)
                       .Build();
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(EuclideanNormInfershape, infershape_axes_data_unavailable_set_unknown_rank)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    // 动态图编译期实测（EZ9999 反馈）：axes tensor 描述非空但数据未下发（GetAddr()==nullptr）
+    // → 应与 axesTensor 为 null 同等对待：输出标 unknown rank 且返回 SUCCESS，而非 GRAPH_FAILED
+    gert::StorageShape xShape = {{4, 64}, {4, 64}};
+    gert::StorageShape outShape;
+    auto axesHolder = MakeAxesConstTensor({0, 1});
+    auto* axesTensor = reinterpret_cast<gert::Tensor*>(axesHolder.get());
+    axesTensor->SetData(gert::TensorData()); // 抹掉数据地址，模拟编译期常量数据未下发
+
+    bool keepDims = false;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<void*>{static_cast<void*>(&xShape), static_cast<void*>(axesTensor)})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_TRUE(Ops::Base::IsUnknownRank(*out));
 }
 TEST_F(EuclideanNormInfershape, infershape_scalar_keepdims_true_stays_scalar)
 {

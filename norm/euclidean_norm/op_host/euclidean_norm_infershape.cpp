@@ -12,7 +12,7 @@
  * \file euclidean_norm_infershape.cpp
  * \brief EuclideanNorm 算子的 output shape / dtype 推理。
  *
- *   - axes 是 const tensor（IndexNumberType：int32 / int64）；运行时未知 → 输出标 unknown rank
+ *   - axes 是 const tensor（IndexNumberType：int32 / int64）；运行时未知或编译期数据未下发 → 输出标 unknown rank
  *   - axes==[]（empty）→ 视为 full reduce，等价 axes=[0..rank-1]（对标 TF / PyTorch；与 NumPy axis=() identity 不同）
  *   - 越界 / 重复 axes → GRAPH_FAILED（与 tiling 端 ParseAxesTensor 同步报错；
  *     重复 axes 在 keep_dims=true 下会让 shape 幂等地正确，但 tiling 仍会拒绝，
@@ -162,7 +162,15 @@ static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context
         return GRAPH_SUCCESS;
     }
 
-    // 4) axes 解析：empty → all reduce (axes=[0..xRank-1])；否则按 int32/int64 读 + 越界/重复检查
+    // 4) 动态图编译期 axes 常量数据可能未下发（tensor 描述非空但 data 为空，GEIR/TF 动态图实测）：
+    //    与 axesTensor 为 null 同等对待——输出标 unknown rank，运行期 tiling 从真实输入解析 axes
+    if (axesTensor->GetAddr() == nullptr) {
+        Ops::Base::SetUnknownRank(*yShape);
+        OP_LOGW(context->GetNodeName(), "axes tensor data unavailable at infer time; set output as unknown rank");
+        return GRAPH_SUCCESS;
+    }
+
+    // 5) axes 解析：empty → all reduce (axes=[0..xRank-1])；否则按 int32/int64 读 + 越界/重复检查
     std::vector<int64_t> axes;
     std::string errMsg;
     if (!LoadAxesFromTensor(axesTensor, xRank, axes, errMsg)) {
@@ -171,7 +179,7 @@ static ge::graphStatus InferShape4EuclideanNorm(gert::InferShapeContext* context
         return GRAPH_FAILED;
     }
 
-    // 5) 调 opbase helper 计算输出 shape（已归一化、无重复，CheckAxisBounds 通过）
+    // 6) 调 opbase helper 计算输出 shape（已归一化、无重复，CheckAxisBounds 通过）
     const int32_t axesSize = static_cast<int32_t>(axes.size());
     ge::graphStatus stat = keepDims ?
                                Ops::Base::ReduceDimsWithKeepDims<int64_t>(xShape, axes.data(), axesSize, yShape) :
