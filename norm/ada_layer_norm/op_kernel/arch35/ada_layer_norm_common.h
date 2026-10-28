@@ -172,6 +172,8 @@ __aicore__ inline void WelfordAdaptionVF(uint32_t dataCount, __ubuf__ float* nor
                                          __ubuf__ OUT_DTYPE* outAddr)
 {
     uint16_t colLoopTimes = static_cast<uint16_t>(CeilA2B(dataCount, V_LENGTH));
+    // __VEC_SCOPE__ 块按 master 原样保留：ada_layer_norm 不在 arch35 __VEC_SCOPE__ 整改责任田
+    // （a4c2aa458 覆盖 30 算子未含本算子），master 侧同为内联块 + __simd_callee__ 辅助结构
     __VEC_SCOPE__
     {
         RegTensor<float> tmpMax;
@@ -199,6 +201,8 @@ __aicore__ inline void AdaptionVF(uint16_t rowNum, uint32_t hiddenDim, uint32_t 
     uint16_t colLoopTimes = static_cast<uint16_t>(CeilA2B(hiddenDim, V_LENGTH));
     uint32_t halfLength = rowLoopTimes * hiddenDimCeil;
 
+    // __VEC_SCOPE__ 块按 master 原样保留：ada_layer_norm 不在 arch35 __VEC_SCOPE__ 整改责任田
+    // （a4c2aa458 覆盖 30 算子未含本算子），master 侧同为内联块 + __simd_callee__ 辅助结构
     __VEC_SCOPE__
     {
         RegTensor<float> tmpMax1;
