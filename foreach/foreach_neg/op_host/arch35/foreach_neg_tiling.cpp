@@ -20,8 +20,11 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "graph/utils/type_utils.h"
 #include "foreach/foreach_neg/op_kernel/arch35/foreach_neg_tiling_data.h"
 #include "foreach/foreach_neg/op_kernel/arch35/foreach_neg_tiling_key.h"
+
+#include <limits>
 
 namespace optiling {
 
@@ -45,6 +48,62 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool IsSupportedInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT32 || dtype == ge::DT_BF16;
+}
+
+static ge::graphStatus ValidateForeachNeg(gert::TilingContext* context, uint64_t tensorNum)
+{
+    OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
+                OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%lu, y=%zu",
+                        tensorNum, context->GetComputeNodeOutputNum()),
+                return ge::GRAPH_FAILED);
+
+    ge::DataType listDtype = ge::DT_UNDEFINED;
+    int64_t totalElements = 0;
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
+        auto inputShape = context->GetDynamicInputShape(INPUT_IDX_0, i);
+        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%lu] shape is null", i), return ge::GRAPH_FAILED);
+        ge::DataType inputDtype = inputDesc->GetDataType();
+        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
+                    OP_LOGE(context, "x[%lu] has an unsupported dtype: %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+                    return ge::GRAPH_FAILED);
+        if (listDtype == ge::DT_UNDEFINED) {
+            listDtype = inputDtype;
+        } else {
+            OP_CHECK_IF(inputDtype != listDtype,
+                        OP_LOGE(context,
+                                "all tensors in the x tensor list must have the same dtype, but x[%lu] is %s while "
+                                "x[0] is %s",
+                                i, ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                ge::TypeUtils::DataTypeToSerialString(listDtype).c_str()),
+                        return ge::GRAPH_FAILED);
+        }
+
+        const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        int64_t dataCount = inputStorageShape.GetShapeSize();
+        OP_CHECK_IF(dataCount < 0 || totalElements > std::numeric_limits<int64_t>::max() - dataCount,
+                    OP_LOGE(context, "invalid or overflowing element count in the x tensor list at x[%lu]", i),
+                    return ge::GRAPH_FAILED);
+        totalElements += dataCount;
+    }
+
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc->GetDataType() != listDtype,
+                    OP_LOGE(context, "y[%lu] dtype must be %s, same as x, but got %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(listDtype).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize;
@@ -61,9 +120,11 @@ static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d", tensorNum, MAX_TENSOR_NUM_FOREACH_NEG),
                 return ge::GRAPH_FAILED);
 
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
+    OP_CHECK_IF(ValidateForeachNeg(context, tensorNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ValidateForeachNeg failed"), return ge::GRAPH_FAILED);
+
+    // 空列表（tensorNum==0）与 arch22/aclnn 同口径：跳过逐实例读取，走 totalElements==0 早退分支按 no-op 成功
+    ge::DataType dataType = ge::DT_FLOAT;
 
     ForeachNegTilingData* tiling = context->GetTilingData<ForeachNegTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -80,6 +141,11 @@ static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
         int64_t numel = storageShape.GetShapeSize();
         tiling->tensorElements[i] = numel;
         totalElements += numel;
+        if (i == 0) {
+            auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+            dataType = inputDesc->GetDataType();
+        }
     }
     tiling->totalElements = totalElements;
 
@@ -87,7 +153,7 @@ static ge::graphStatus ForeachNegTilingFunc(gert::TilingContext* context)
         tiling->needCoreNum = 1;
         context->SetBlockDim(1);
     } else {
-        int64_t needCoreNum = std::min(coreNum, (totalElements + MIN_PER_CORE - 1) / MIN_PER_CORE);
+        int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
         tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
         context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
     }

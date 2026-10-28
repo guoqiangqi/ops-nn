@@ -16,6 +16,8 @@
  */
 
 #include <iostream>
+#include <vector>
+#include <limits>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
@@ -116,3 +118,169 @@ TEST_F(ForeachNegTilingTest, foreach_neg_float16) { DoCase({4, 4}, ge::DT_FLOAT1
 TEST_F(ForeachNegTilingTest, foreach_neg_int32) { DoCase({4, 4}, ge::DT_INT32, 2); }
 
 TEST_F(ForeachNegTilingTest, foreach_neg_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 3); }
+
+namespace {
+struct NegTensorSpec {
+    std::vector<int64_t> shape;
+    ge::DataType dtype;
+};
+
+gert::StorageShape MakeNegShape(const std::vector<int64_t>& dims)
+{
+    gert::StorageShape shape;
+    for (int64_t dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
+
+void RunNegTiling(const std::vector<NegTensorSpec>& xSpecs, const std::vector<NegTensorSpec>& ySpecs,
+                  ge::graphStatus expectStatus, int64_t expectBlockDim = -1)
+{
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::string compile_info_string = R"({
+                                    "hardware_info": {
+                                        "BT_SIZE": 0,
+                                        "load3d_constraints": "1",
+                                        "Intrinsic_fix_pipe_l0c2out": false,
+                                        "Intrinsic_data_move_l12ub": true,
+                                        "Intrinsic_data_move_l0c2ub": true,
+                                        "Intrinsic_data_move_out2l1_nd2nz": false,
+                                        "UB_SIZE": 262144,
+                                        "L2_SIZE": 33554432,
+                                        "L1_SIZE": 524288,
+                                        "L0A_SIZE": 65536,
+                                        "L0B_SIZE": 65536,
+                                        "L0C_SIZE": 131072,
+                                        "CORE_NUM": 64
+                                    }
+                                })";
+    std::map<std::string, std::string> soc_infos;
+    std::map<std::string, std::string> aicore_spec;
+    std::map<std::string, std::string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos pf;
+    pf.Init();
+
+    struct ForeachNegCompileInfo {
+    } ci;
+    auto opType = std::string("ForeachNeg");
+    auto tilingFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    auto tilingParseFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingFn, nullptr);
+    ASSERT_NE(tilingParseFn, nullptr);
+
+    auto kh = gert::KernelRunContextFaker()
+                  .KernelIONum(2, 1)
+                  .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&pf)})
+                  .Outputs({&ci})
+                  .Build();
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    std::vector<gert::Tensor> xTensors;
+    for (const auto& spec : xSpecs) {
+        xTensors.emplace_back(MakeNegShape(spec.shape),
+                              gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()), gert::kOnHost,
+                              spec.dtype, nullptr);
+    }
+    std::vector<gert::Tensor*> xPtrs;
+    for (auto& tensor : xTensors) {
+        xPtrs.push_back(&tensor);
+    }
+    std::vector<gert::StorageShape> yShapes;
+    for (const auto& spec : ySpecs) {
+        yShapes.push_back(MakeNegShape(spec.shape));
+    }
+    std::vector<gert::StorageShape*> yShapePtrs;
+    for (auto& shape : yShapes) {
+        yShapePtrs.push_back(&shape);
+    }
+
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspace = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws = reinterpret_cast<gert::ContinuousVector*>(workspace.get());
+    gert::TilingContextFaker faker;
+    faker.NodeIoNum(1, 1)
+        .IrInstanceNum({static_cast<uint32_t>(xSpecs.size())}, {static_cast<uint32_t>(ySpecs.size())})
+        .InputTensors(xPtrs)
+        .OutputShapes(yShapePtrs)
+        .CompileInfo(&ci)
+        .PlatformInfo(reinterpret_cast<char*>(&pf))
+        .TilingData(param.get())
+        .Workspace(ws);
+    for (size_t i = 0; i < ySpecs.size(); i++) {
+        faker.NodeOutputTd(static_cast<int32_t>(i), ySpecs[i].dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.Build();
+    auto tilingCtx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingCtx->GetPlatformInfo(), nullptr);
+    tilingCtx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tilingCtx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tilingCtx->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    EXPECT_EQ(tilingFn(tilingCtx), expectStatus);
+    if (expectBlockDim >= 0) {
+        EXPECT_EQ(tilingCtx->GetBlockDim(), static_cast<uint32_t>(expectBlockDim));
+    }
+}
+} // namespace
+
+TEST_F(ForeachNegTilingTest, test_tiling_multi_tensor_success)
+{
+    RunNegTiling({{{3, 6, 5}, ge::DT_FLOAT16}, {{128}, ge::DT_FLOAT16}},
+                 {{{3, 6, 5}, ge::DT_FLOAT16}, {{128}, ge::DT_FLOAT16}}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_mixed_dtype_list)
+{
+    RunNegTiling({{{4, 4}, ge::DT_FLOAT16}, {{8}, ge::DT_FLOAT}}, {{{4, 4}, ge::DT_FLOAT16}, {{8}, ge::DT_FLOAT}},
+                 ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_unsupported_dtype_second_instance)
+{
+    RunNegTiling({{{4, 4}, ge::DT_FLOAT16}, {{8}, ge::DT_INT8}}, {{{4, 4}, ge::DT_FLOAT16}, {{8}, ge::DT_INT8}},
+                 ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_output_dtype_mismatch)
+{
+    RunNegTiling({{{4, 4}, ge::DT_FLOAT16}}, {{{4, 4}, ge::DT_FLOAT}}, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_output_count_mismatch)
+{
+    RunNegTiling({{{4, 4}, ge::DT_FLOAT16}, {{8}, ge::DT_FLOAT16}}, {{{4, 4}, ge::DT_FLOAT16}}, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_element_count_overflow)
+{
+    constexpr int64_t kMaxElements = std::numeric_limits<int64_t>::max();
+    RunNegTiling({{{kMaxElements}, ge::DT_FLOAT16}, {{2}, ge::DT_FLOAT16}},
+                 {{{kMaxElements}, ge::DT_FLOAT16}, {{2}, ge::DT_FLOAT16}}, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_single_max_elements_blockdim)
+{
+    constexpr int64_t kMaxElements = std::numeric_limits<int64_t>::max();
+    RunNegTiling({{{kMaxElements}, ge::DT_FLOAT16}}, {{{kMaxElements}, ge::DT_FLOAT16}}, ge::GRAPH_SUCCESS, 64);
+}
+
+TEST_F(ForeachNegTilingTest, test_tiling_empty_list) { RunNegTiling({}, {}, ge::GRAPH_SUCCESS); }
+
+TEST_F(ForeachNegTilingTest, test_tiling_all_empty_tensors)
+{
+    RunNegTiling({{{0}, ge::DT_FLOAT16}, {{3, 0, 5}, ge::DT_FLOAT16}},
+                 {{{0}, ge::DT_FLOAT16}, {{3, 0, 5}, ge::DT_FLOAT16}}, ge::GRAPH_SUCCESS);
+}
