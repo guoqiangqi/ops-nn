@@ -18,6 +18,7 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "../../../../op_host/arch35/swiglu_hi_f4_quant_tiling_arch35.h"
+#include "../../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "kernel_run_context_faker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -27,22 +28,15 @@ using namespace std;
 
 class SwigluHiF4QuantTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SwigluHiF4QuantTilingTest SetUp" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "SwigluHiF4QuantTilingTest TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SwigluHiF4QuantTilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "SwigluHiF4QuantTilingTest TearDown" << std::endl; }
 };
 
-static void ExecuteTestCase(
-    ge::DataType xDtype, ge::DataType yDtype, ge::DataType scaleDtype,
-    gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape scaleShape,
-    int64_t activate_dim, bool activate_left, int64_t swiglu_mode, float clamp_limit,
-    float glu_alpha, float glu_bias, int64_t axis, int64_t scale_alg,
-    ge::graphStatus status = ge::GRAPH_SUCCESS)
+static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataType scaleDtype,
+                            gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape scaleShape,
+                            int64_t activate_dim, bool activate_left, int64_t swiglu_mode, float clamp_limit,
+                            float glu_alpha, float glu_bias, int64_t axis, int64_t scale_alg,
+                            ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -72,7 +66,8 @@ static void ExecuteTestCase(
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform)})
+                             .Inputs(
+                                 {const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform)})
                              .Outputs({&compile_info})
                              .Build();
 
@@ -80,8 +75,8 @@ static void ExecuteTestCase(
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreIntrinsicDtype", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreIntrinsicDtype",
+                                                                                            intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
@@ -101,15 +96,14 @@ static void ExecuteTestCase(
                       .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"activate_dim", Ops::NN::Any::CreateFrom<int64_t>(activate_dim)},
-                           {"activate_left", Ops::NN::Any::CreateFrom<bool>(activate_left)},
-                           {"swiglu_mode", Ops::NN::Any::CreateFrom<int64_t>(swiglu_mode)},
-                           {"clamp_limit", Ops::NN::Any::CreateFrom<float>(clamp_limit)},
-                           {"glu_alpha", Ops::NN::Any::CreateFrom<float>(glu_alpha)},
-                           {"glu_bias", Ops::NN::Any::CreateFrom<float>(glu_bias)},
-                           {"axis", Ops::NN::Any::CreateFrom<int64_t>(axis)},
-                           {"scale_alg", Ops::NN::Any::CreateFrom<int64_t>(scale_alg)}})
+                      .NodeAttrs({{"activate_dim", Ops::NN::Any::CreateFrom<int64_t>(activate_dim)},
+                                  {"activate_left", Ops::NN::Any::CreateFrom<bool>(activate_left)},
+                                  {"swiglu_mode", Ops::NN::Any::CreateFrom<int64_t>(swiglu_mode)},
+                                  {"clamp_limit", Ops::NN::Any::CreateFrom<float>(clamp_limit)},
+                                  {"glu_alpha", Ops::NN::Any::CreateFrom<float>(glu_alpha)},
+                                  {"glu_bias", Ops::NN::Any::CreateFrom<float>(glu_bias)},
+                                  {"axis", Ops::NN::Any::CreateFrom<int64_t>(axis)},
+                                  {"scale_alg", Ops::NN::Any::CreateFrom<int64_t>(scale_alg)}})
                       .TilingData(param.get())
                       .Workspace(ws)
                       .Build();
@@ -132,11 +126,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_fp16_mode0)
     gert::StorageShape yShape({8, 128, 4096});
     gert::StorageShape scaleShape({8, 128, 64, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_fp16_mode1)
@@ -145,11 +136,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_fp16_mode1)
     gert::StorageShape yShape({4, 256, 2048});
     gert::StorageShape scaleShape({4, 256, 32, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 1, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 1, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_bf16_mode0)
@@ -158,11 +146,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_bf16_mode0)
     gert::StorageShape yShape({4, 64, 1024});
     gert::StorageShape scaleShape({4, 64, 16, 1});
 
-    ExecuteTestCase(
-        ge::DT_BF16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_BF16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_bf16_mode1)
@@ -171,11 +156,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_bf16_mode1)
     gert::StorageShape yShape({2, 128, 1024});
     gert::StorageShape scaleShape({2, 128, 16, 1});
 
-    ExecuteTestCase(
-        ge::DT_BF16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 1, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_BF16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 1, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_large_shape)
@@ -184,11 +166,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_large_shape)
     gert::StorageShape yShape({8, 1024, 4096});
     gert::StorageShape scaleShape({8, 1024, 64, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_4d_shape)
@@ -197,11 +176,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_4d_shape)
     gert::StorageShape yShape({2, 4, 16, 1024});
     gert::StorageShape scaleShape({2, 4, 16, 16, 1});
 
-    ExecuteTestCase(
-        ge::DT_BF16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_BF16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_2d_shape)
@@ -210,11 +186,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_2d_shape)
     gert::StorageShape yShape({256, 2048});
     gert::StorageShape scaleShape({256, 32, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_activate_left_true)
@@ -223,11 +196,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_activate_left_true)
     gert::StorageShape yShape({8, 128, 4096});
     gert::StorageShape scaleShape({8, 128, 64, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, true, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    true, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_axis)
@@ -236,11 +206,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_axis)
     gert::StorageShape yShape({4, 256, 2048});
     gert::StorageShape scaleShape({4, 256, 32, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, 0, 0,
-        ge::GRAPH_FAILED);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, 0, 0, ge::GRAPH_FAILED);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_error_dim_not_divisible_by_128)
@@ -249,11 +216,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_error_dim_not_divisible_by_128)
     gert::StorageShape yShape({4, 64, 512});
     gert::StorageShape scaleShape({4, 64, 8, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_FAILED);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_FAILED);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_dtype)
@@ -262,11 +226,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_dtype)
     gert::StorageShape yShape({4, 64, 1024});
     gert::StorageShape scaleShape({4, 64, 16, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 0,
-        ge::GRAPH_FAILED);
+    ExecuteTestCase(ge::DT_FLOAT, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 0, ge::GRAPH_FAILED);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_unbiased_scale_alg)
@@ -275,11 +236,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_unbiased_scale_alg)
     gert::StorageShape yShape({8, 128, 4096});
     gert::StorageShape scaleShape({8, 128, 64, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 1,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 1, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_case_unbiased_scale_alg_bf16)
@@ -288,11 +246,8 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_case_unbiased_scale_alg_bf16)
     gert::StorageShape yShape({4, 64, 1024});
     gert::StorageShape scaleShape({4, 64, 16, 1});
 
-    ExecuteTestCase(
-        ge::DT_BF16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 1, 7.0f, 1.702f, 1.0f, -1, 1,
-        ge::GRAPH_SUCCESS);
+    ExecuteTestCase(ge::DT_BF16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 1, 7.0f, 1.702f, 1.0f, -1, 1, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_scale_alg)
@@ -301,9 +256,6 @@ TEST_F(SwigluHiF4QuantTilingTest, tiling_error_invalid_scale_alg)
     gert::StorageShape yShape({4, 256, 2048});
     gert::StorageShape scaleShape({4, 256, 32, 1});
 
-    ExecuteTestCase(
-        ge::DT_FLOAT16, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE,
-        xShape, yShape, scaleShape,
-        -1, false, 0, 7.0f, 1.702f, 1.0f, -1, 2,
-        ge::GRAPH_FAILED);
+    ExecuteTestCase(ge::DT_FLOAT16, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, xShape, yShape, scaleShape, -1,
+                    false, 0, 7.0f, 1.702f, 1.0f, -1, 2, ge::GRAPH_FAILED);
 }

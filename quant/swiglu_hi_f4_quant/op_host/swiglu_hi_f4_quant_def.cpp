@@ -12,8 +12,9 @@
  * \file swiglu_hi_f4_quant_def.cpp
  * \brief
  */
- 
+
 #include "register/op_def_registry.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace ops {
 
@@ -37,13 +38,13 @@ public:
 
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_HIFLOAT4, ge::DT_HIFLOAT4})
+            .DataType({Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->Output("scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE})
+            .DataType({Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
@@ -58,9 +59,9 @@ public:
 
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
-                .DynamicRankSupportFlag(true)
-                .DynamicShapeSupportFlag(true)
-                .ExtendCfgInfo("opFile.value", "swiglu_hi_f4_quant_apt");
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "swiglu_hi_f4_quant_apt");
         this->AICore().AddConfig("ascend960dt", regbaseCfg);
         this->AICore().AddConfig("ascend960pr", regbaseCfg);
     }
