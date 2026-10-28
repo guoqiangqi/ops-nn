@@ -252,7 +252,8 @@ __simd_vf__ inline void ArFullLoadNormComputeSmallR2VF(__ubuf__ T* dst, __ubuf__
 
         Mul(reg1_1, reg0_1, reg1_1, pMask);
         NormCommon::FusedMulSubDstReg(reg1_1, reg0_1, reg2, pMask);
-        StoreTensorForDtypeTOut(dst, reg1_1, pMask, static_cast<uint32_t>(i * rAligned + VL_FP32));
+        AddrReg dstAddrReg = CreateAddrReg<T>(i, rAligned);
+        StoreTensorForDtypeTOutAddrRegCallee(dst + VL_FP32, reg1_1, pMask, dstAddrReg);
     }
 }
 

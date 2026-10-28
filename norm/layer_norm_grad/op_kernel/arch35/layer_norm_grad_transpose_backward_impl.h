@@ -315,17 +315,19 @@ __simd_vf__ inline void LayerNormGradComputeDyMulGammaXNormVF(
             LoadAlign(varReg, varAddr + static_cast<uint32_t>(j * innerLoopStride));
             AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonRegCallee(varReg, rstdReg, pregRstdAll2, epsilon);
-            LoadTensorForDtypeTVf<T>(dy, dyReg, pMask,
-                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
+            AscendC::Reg::AddrReg dyAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStrideDtypeT, j,
+                                                                             innerLoopStride);
+            LoadTensorForDtypeTAddrRegVf<T>(dy, dyReg, pMask, dyAddrReg);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dygReg, dyReg, gammaReg, pMask);
-            StoreAlign(dygAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), dygReg, pMask);
-            LoadTensorForDtypeTVf<T>(x, xReg, pMask,
-                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
+            AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                  innerLoopStride);
+            StoreAlign(dygAddr, dygReg, dstAddrReg, pMask);
+            LoadTensorForDtypeTAddrRegVf<T>(x, xReg, pMask, dyAddrReg);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
-            StoreAlign(xNormAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), xNormReg, pMask);
+            StoreAlign(xNormAddr, xNormReg, dstAddrReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xNormReg, dygReg, pMask);
-            StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), xMainReg, pMask);
+            StoreAlign(xMainAddr, xMainReg, dstAddrReg, pMask);
         }
     }
 }
@@ -381,21 +383,23 @@ __simd_vf__ inline void LayerNormGradTransposeComputeDxVF(
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(dygReg, dygAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                  innerLoopStride);
+            LoadAlign(dygReg, dygAddr, srcAddrReg);
             LoadAlign(sum1Reg, sum1Addr + static_cast<uint32_t>(j * innerLoopStride));
             LoadAlign(sum2Reg, sum2Addr + static_cast<uint32_t>(j * innerLoopStride));
             LoadAlign(varReg, varAddr + static_cast<uint32_t>(j * innerLoopStride));
             AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             NormCommon::ComputeRstdNewtonRaphsonRegCallee(varReg, rstdReg, pregRstdAll2, epsilon);
-            LoadAlign(xReg, xnAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadAlign(xReg, xnAddr, srcAddrReg);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, dygReg, floatN, pMask);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
-            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask,
-                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStride, j, innerLoopStride);
+            StoreTensorForDtypeTAddrRegVf<T>(dst, dxReg, pMask, dstAddrReg);
         }
     }
 }

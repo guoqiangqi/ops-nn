@@ -240,6 +240,24 @@ __simd_callee__ inline void LoadRegForDtypeCallee(__local_mem__ T* src, RegTenso
 }
 
 /**
+ * @brief AddrReg-addressing variant of LoadRegForDtypeCallee (offset generated via CreateAddrReg<T>);
+ *        dtype branches identical to the offset version above.
+ */
+template <typename T, LoadDist FLOAT_LOAD_DIST = LoadDist::DIST_NORM,
+          LoadDist NON_FLOAT_LOAD_DIST = LoadDist::DIST_UNPACK_B16>
+__simd_callee__ inline void LoadRegForDtypeAddrRegCallee(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+                                                         AscendC::Reg::AddrReg& offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<float, FLOAT_LOAD_DIST>(dst, src, offset);
+    } else {
+        RegTensor<T> srcReg;
+        DataCopy<T, NON_FLOAT_LOAD_DIST>(srcReg, src, offset);
+        Cast<float, T, castTraitB162B32>(dst, srcReg, preg);
+    }
+}
+
+/**
  * @brief __simd_callee__ variant of StoreRegForDtype (reduce_common_regbase_part2.h),
  *        whose __aicore__ original is kept for the non-VF callers in dependent operators.
  */
@@ -258,6 +276,24 @@ __simd_callee__ inline void StoreRegForDtypeCallee(__local_mem__ T* dst, RegTens
 }
 
 /**
+ * @brief AddrReg-addressing variant of StoreRegForDtypeCallee (offset generated via CreateAddrReg<T>);
+ *        dtype branches identical to the offset version above.
+ */
+template <typename T, StoreDist FLOAT_STORE_DIST = StoreDist::DIST_NORM,
+          StoreDist NON_FLOAT_STORE_DIST = StoreDist::DIST_PACK_B32>
+__simd_callee__ inline void StoreRegForDtypeAddrRegCallee(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
+                                                          AscendC::Reg::AddrReg& offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<T, FLOAT_STORE_DIST>(dst, src, offset, preg);
+    } else {
+        RegTensor<T> dstReg;
+        Cast<T, float, castTraitB322B16>(dstReg, src, preg);
+        DataCopy<T, NON_FLOAT_STORE_DIST>(dst, dstReg, offset, preg);
+    }
+}
+
+/**
  * @brief __simd_callee__ variant of LoadCastRegVF (reduce_common_regbase.h),
  *        whose __aicore__ original is kept for the non-VF callers in dependent operators.
  */
@@ -270,6 +306,23 @@ __simd_callee__ inline void LoadCastRegVFCallee(RegTensor<float>& dstTensor, __l
     } else {
         RegTensor<T> loadTmp;
         DataCopy<T, LoadDist::DIST_UNPACK_B16>(loadTmp, srcAddr + offset * V_LENGTH);
+        Cast<float, T, castTraitB162B32>(dstTensor, loadTmp, pregLoop);
+    }
+}
+
+/**
+ * @brief AddrReg-addressing variant of LoadCastRegVFCallee (offset generated via CreateAddrReg<T>,
+ *        already scaled by V_LENGTH at the call site); dtype branches identical to the offset version above.
+ */
+template <typename T>
+__simd_callee__ inline void LoadCastRegVFAddrRegCallee(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr,
+                                                       AscendC::Reg::AddrReg& offset, MaskReg& pregLoop)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy(dstTensor, srcAddr, offset);
+    } else {
+        RegTensor<T> loadTmp;
+        DataCopy<T, LoadDist::DIST_UNPACK_B16>(loadTmp, srcAddr, offset);
         Cast<float, T, castTraitB162B32>(dstTensor, loadTmp, pregLoop);
     }
 }

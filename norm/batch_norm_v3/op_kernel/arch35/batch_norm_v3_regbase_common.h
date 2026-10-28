@@ -110,6 +110,27 @@ __simd_callee__ inline void LoadOneTensorForDtypeT(__ubuf__ T_SRC* input, RegTen
     }
 }
 
+/* !
+ * \brief dtype 向量加载 + 转 float（AddrReg 寻址版，offset 由 CreateAddrReg 生成）。
+ *        dtype 分支与 LoadOneTensorForDtypeT 逐字同构，供 ra_welford 的 NormalizeVF 体内调用。
+ */
+template <typename T_SRC>
+__simd_callee__ inline void LoadOneTensorForDtypeTAddrRegCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst,
+                                                                MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), addr);
+        Cast<float, half, NormCommon::castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), addr);
+        Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, (__ubuf__ float*)(input), addr);
+    }
+}
+
 template <typename T_SRC>
 __simd_callee__ inline void GatherParamForDtypeT(__ubuf__ T_SRC* src, RegTensor<float>& dst,
                                                  RegTensor<uint32_t>& paramOffset, MaskReg& preg, uint32_t calcLen)
@@ -197,10 +218,11 @@ __simd_callee__ inline void LoadTwoTensorForDtypeTBrc(__ubuf__ T_SRC* src1, __ub
     }
 }
 
-// USE_ADDR_REG=false(默认): 原始仿射寻址,ra_welford / ra_full_reduce / LastFinalize 等调用点保持不变。
-// USE_ADDR_REG=true : 仅 BlockSplitR 启用。本函数被调用者的 aIndex 循环包住,内层再有 i/j 两层 ⇒ 嵌套深度 3,
-//                     故 CreateAddrReg 必须给三个 stride;每个 k 轮都从同一 base 重新起算,i 维 stride 取 0。
-//                     启用时需由调用方把 aIndex 与其步长传进来(地址寄存器只能用循环索引变量,不能用算好的 offset)。
+// USE_ADDR_REG=false(默认): 仅 load 维持原始仿射寻址(复合项 (j*4+C)*rLoopStride+offset 不在本次转换范围);
+//                           store 已切换为 AddrReg,故所有调用方必须传入真实 aIndex 与其步长。
+// USE_ADDR_REG=true : 仅 BlockSplitR 启用,load/store 均走地址寄存器。本函数被调用者的 aIndex 循环包住,
+//                     内层再有 i/j 两层 ⇒ 嵌套深度 3,故 CreateAddrReg 必须给三个 stride;每个 k 轮都从
+//                     同一 base 重新起算,i 维 stride 取 0(地址寄存器只能用循环索引变量,不能用算好的 offset)。
 template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
                                         uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop,
@@ -244,8 +266,8 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
                          (j * BATCH_NORM_V3_ROW_FOUR_OFFSET + BATCH_NORM_V3_ROW_THREE_OFFSET) * rLoopStride + offset)));
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
-                       pregLoop);
+            AscendC::Reg::AddrReg wrAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, aStride, i, 0, j, rLoopStride);
+            AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, x1, wrAddr, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -709,7 +731,8 @@ __simd_vf__ inline void LastFinalizeVFBody(__ubuf__ float* tmpMeanLocal, __ubuf_
             Muls(quot, quot, numScale, pregLoop);
             Muls(rem, rem, numScale, pregLoop);
             Add(quot, quot, rem, pregLoop);
-            StoreAlign((tmpUbAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), quot, pregLoop);
+            AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, vectorLen, i, rLoopStride);
+            AscendC::Reg::StoreAlign(tmpUbAddr, quot, binAddr, pregLoop);
         }
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
@@ -751,7 +774,8 @@ __simd_vf__ inline void LastFinalizeVFBody(__ubuf__ float* tmpMeanLocal, __ubuf_
             Muls(quot, quot, numScale, pregLoop);
             Muls(rem, rem, numScale, pregLoop);
             Add(quot, quot, rem, pregLoop);
-            StoreAlign((tmpUbAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), quot, pregLoop);
+            AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, vectorLen, i, rLoopStride);
+            AscendC::Reg::StoreAlign(tmpUbAddr, quot, binAddr, pregLoop);
         }
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;

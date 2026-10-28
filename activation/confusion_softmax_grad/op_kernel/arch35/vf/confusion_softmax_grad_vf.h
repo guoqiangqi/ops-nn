@@ -73,6 +73,20 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T* dst, AscendC::Re
     }
 }
 
+// StoreTensorForDtypeTOut 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成，常量段由调用方前移基指针）
+template <typename T>
+__simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                                                 AscendC::Reg::MaskReg& preg, AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, addr, preg);
+    } else {
+        AscendC::Reg::RegTensor<T> xFp16;
+        Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, xFp16, addr, preg);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // ArRecompute：cast + mul 主块 / fold 累加块 / 输出块
 // ---------------------------------------------------------------------------
@@ -200,7 +214,8 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
         StoreTensorForDtypeTOut(dst, reg0, pFull, static_cast<uint32_t>(i * stride));
 
         Sub(reg0_1, reg0_1, reg2, pMask);
-        StoreTensorForDtypeTOut(dst, reg0_1, pMask, static_cast<uint32_t>(i * stride + VL_FP32));
+        AddrReg dstAddrReg = CreateAddrReg<T>(i, static_cast<uint32_t>(stride));
+        StoreTensorForDtypeTOutAddrRegCallee(dst + VL_FP32, reg0_1, pMask, dstAddrReg);
     }
 }
 
