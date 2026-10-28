@@ -68,7 +68,7 @@ private:
     };
     bool CanUseResidentLayout() const;
     ResidentLayout GetResidentLayout() const;
-    // Full-K A/B double buffering, with all scale rows in each slot.
+    // Retain one A panel across N tiles; only B/scale windows are double buffered.
     bool CanAFullLoad(uint64_t kL1 = UINT64_MAX) const;
     // B/scale stay resident while A uses two baseM-sized K windows.
     bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX, uint64_t kAL1 = UINT64_MAX) const;

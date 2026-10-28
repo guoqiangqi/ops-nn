@@ -126,9 +126,9 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     compute.broadcastReuse = false;
     compute.l1Params = {mm.kAL1, mm.kBL1, p.groupSizeK};
     compute.l1Layout = BlockMmad::CalculateL1Layout(compute, groupCount);
-    if constexpr (loadMode != Cmct::Gemm::B_FULL_LOAD_MODE) {
+    if constexpr (loadMode == Cmct::Gemm::NONE_FULL_LOAD_MODE) {
         const auto resident = BlockMmad::CalculateL1Layout(
-            compute, groupCount, Cmct::Gemm::A_FULL_LOAD_MODE);
+            compute, groupCount, true);
         compute.broadcastReuse = CanX2PerGroupBroadcastReuse(data, resident.bufferStride);
         if (compute.broadcastReuse) {
             compute.l1Layout = resident;

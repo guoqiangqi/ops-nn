@@ -272,7 +272,7 @@ long double X2PerGroupTiling::EstimateStreamingLoadBytes(uint64_t baseM, uint64_
 void X2PerGroupTiling::OptimizeStreamingBlockShape()
 {
     // Keep small/skinny, single-group, batch/broadcast, resident and single-L0C cases unchanged.
-    // Probe A/ordinary full-K capacity explicitly before final K windows exist.
+    // Probe resident-A eligibility before final K windows exist.
     // Keep this search boundary unchanged; B qualification belongs to the later selector.
     const uint64_t coreCount = aicoreParams_.aicNum;
     if (coreCount == 0UL || inputParams_.batchC != 1UL || inputParams_.groupSizeK == 0UL ||
@@ -392,7 +392,7 @@ bool X2PerGroupTiling::CalcL1Tiling()
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
 
-    // Full K is rounded only for tiling metadata. The kernel allocates/copies
+    // Resident K spans are rounded only for tiling metadata. The kernel allocates/copies
     // actual K with NZ padding, not CeilDiv(K, G) * G (important for K tails).
     if (bFullLoad_) {
         basicTiling_.stepKa = static_cast<uint32_t>(CalcBFullLoadStepK());
@@ -444,8 +444,16 @@ X2PerGroupTiling::ResidentLayout X2PerGroupTiling::GetResidentLayout() const
 
 bool X2PerGroupTiling::CanAFullLoad(uint64_t kL1) const
 {
-    return CanUseResidentLayout() && kL1 >= inputParams_.kSize &&
-        GetResidentLayout().slotBytes * X2Config::BUFFER_COUNT <= aicoreParams_.l1Size;
+    if (!CanUseResidentLayout() || inputParams_.batchC != 1UL || kL1 < inputParams_.kSize || mCnt_ == 0UL ||
+        aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
+        nCnt_ <= aicoreParams_.aicNum / mCnt_) {
+        return false;
+    }
+    const auto layout = GetResidentLayout();
+    const uint64_t bScaleSlot = layout.slotBytes - layout.aPanelBytes;
+    return layout.aPanelBytes <= X2Config::A_FULL_LOAD_MAX_BYTES &&
+        layout.aPanelBytes <= aicoreParams_.l1Size / X2Config::BUFFER_COUNT &&
+        layout.aPanelBytes + bScaleSlot * X2Config::BUFFER_COUNT <= aicoreParams_.l1Size;
 }
 
 uint64_t X2PerGroupTiling::CalcBFullLoadStepK() const

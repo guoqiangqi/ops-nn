@@ -92,12 +92,12 @@ public:
     };
 
     __aicore__ inline static L1Layout CalculateL1Layout(
-        const Params& params, uint64_t groupCount, uint64_t loadMode = LoadMode)
+        const Params& params, uint64_t groupCount, bool broadcastReuse = false)
     {
         constexpr uint64_t cubeBlock = 16UL;
         constexpr uint64_t dataBlock = 32UL;
-        const bool streaming = loadMode == NONE_FULL_LOAD_MODE;
-        const bool bResident = loadMode == B_FULL_LOAD_MODE;
+        const bool streaming = LoadMode == NONE_FULL_LOAD_MODE && !broadcastReuse;
+        const bool bResident = LoadMode == B_FULL_LOAD_MODE;
         L1Layout result;
         result.alignedM = Cmct::Gemm::Align(params.baseM, cubeBlock);
         result.alignedN = Cmct::Gemm::Align(params.baseN, cubeBlock);
@@ -116,6 +116,9 @@ public:
         if (bResident) {
             // Only A uses this ping/pong stride; B and scales have fixed offsets.
             result.bufferStride = aSlotBytes;
+        } else if constexpr (LoadMode == A_FULL_LOAD_MODE) {
+            // A is allocated once; ping/pong advances only through B/scale windows.
+            result.bufferStride -= result.bOffset;
         }
         return result;
     }
@@ -130,6 +133,7 @@ public:
         l0PingPong_ = 0U;
         isBFullLoad_ = false;
         isAFullLoad_ = false;
+        aFullLoaded_ = false;
         broadcastReuse_ = false;
         broadcastACached_ = false;
         broadcastBCached_ = false;
@@ -148,7 +152,7 @@ public:
     __aicore__ inline void operator()(const TileParams& tile, uint64_t groupIndex, uint32_t groupK)
     {
         if (isAFullLoad_) {
-            IterateAFullLoad(tile, groupIndex, groupK);
+            IterateResidentTile(tile, groupIndex, groupK);
         } else if (isBFullLoad_) {
             IterateBFullLoad(tile, groupIndex, groupK);
         } else {
@@ -163,7 +167,7 @@ public:
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         const bool residentScales = isAFullLoad_ || isBFullLoad_ || broadcastReuse_;
         const uint8_t scaleBuffer = (isBFullLoad_ || broadcastReuse_) ? RESIDENT_BUFFER_ID :
-            (isAFullLoad_ ? aFullLoadBufferId_ : static_cast<uint8_t>(groupIndex & 1UL));
+            (isAFullLoad_ ? residentBufferId_ : static_cast<uint8_t>(groupIndex & 1UL));
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
                         residentScales ? groupIndex : 0UL,
                         !residentScales || groupIndex + 1UL == groupCount_);
@@ -235,7 +239,7 @@ private:
             Cmct::Gemm::Min<uint64_t>(static_cast<uint64_t>(mm.l1Params.kAL1),
                                        static_cast<uint64_t>(mm.l1Params.kBL1)));
         groupCount_ = Cmct::Gemm::CeilDiv(mm.k, params_->l1Params.groupSizeK);
-        aFullLoadSegmentK_ = static_cast<uint64_t>(mm.baseK) * MTE2_BASEK_COUNT;
+        residentSegmentK_ = static_cast<uint64_t>(mm.baseK) * MTE2_BASEK_COUNT;
     }
 
     __aicore__ inline void InitL1Buffer()
@@ -283,9 +287,9 @@ private:
     __aicore__ inline void IterateGroupL1(const TileParams& tile,
                                           uint64_t groupIndex, uint32_t groupK)
     {
-        // Broadcast cache reuse belongs to OTHER and does not change the A-full loading mode.
+        // Broadcast caching retains its existing layout within the non-full-load mode.
         if (broadcastReuse_) {
-            IterateAFullLoad(tile, groupIndex, groupK);
+            IterateResidentTile(tile, groupIndex, groupK);
             return;
         }
         const uint64_t groupKOffset = groupIndex * params_->l1Params.groupSizeK;
@@ -346,33 +350,33 @@ private:
         }
     }
 
-    __aicore__ inline void IterateAFullLoad(const TileParams& tile,
+    __aicore__ inline void IterateResidentTile(const TileParams& tile,
                                          uint64_t groupIndex, uint32_t groupK)
     {
         const auto& mm = *params_;
         if (groupIndex == 0UL) {
             if (broadcastReuse_) {
-                aFullLoadBufferId_ = RESIDENT_BUFFER_ID;
+                residentBufferId_ = RESIDENT_BUFFER_ID;
                 broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA &&
                     cachedMOffset_ == tile.mOffset && cachedActualM_ == tile.actualM;
                 broadcastBCacheHit_ = broadcastBCached_ && cachedBatchB_ == tile.batchB &&
                     cachedNOffset_ == tile.nOffset && cachedActualN_ == tile.actualN;
             } else {
-                aFullLoadBufferId_ ^= 1U;
+                residentBufferId_ ^= 1U;
             }
             // inputEvent_ protects the full L1 window; segmentEvent_ protects readiness-phase reuse.
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[aFullLoadBufferId_]);
-            aFullLoadReadyK_ = 0UL;
-            aFullLoadSegmentIndex_ = 0UL;
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[residentBufferId_]);
+            residentReadyK_ = 0UL;
+            residentSegmentIndex_ = 0UL;
             const uint32_t firstK = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
-                aFullLoadSegmentK_, static_cast<uint64_t>(mm.k)));
+                residentSegmentK_, static_cast<uint64_t>(mm.k)));
             // Publish A/B readiness before the scale DMA so Cube can start consuming the segment.
-            BeginCopyAFullLoadSegment(tile, 0UL, firstK, 0U);
+            BeginCopyResidentSegment(tile, 0UL, firstK, 0U);
             if (broadcastBCacheHit_) {
                 // Even without DMA, consume the FIX release credit exactly once.
-                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[aFullLoadBufferId_]);
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[residentBufferId_]);
             } else {
-                CopyScales<true>(tile, 0UL, aFullLoadBufferId_);
+                CopyScales<true>(tile, 0UL, residentBufferId_);
             }
         }
 
@@ -384,56 +388,59 @@ private:
             const uint32_t currentK = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
                 static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
             const bool lastK = processedK + currentK == groupK;
-            WaitAFullLoadInputsReady(tile, groupKOffset + processedK + currentK);
+            WaitResidentInputsReady(tile, groupKOffset + processedK + currentK);
             // Both the K offset and the non-transposed B source stride refer
             // to the complete resident window, not the current quant group.
-            LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, aFullLoadBufferId_,
+            LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, residentBufferId_,
                           groupKOffset + processedK, mm.k, cBufferId);
             processedK += currentK;
         }
         const bool lastGroup = groupIndex + 1UL == groupCount_;
         if (lastGroup) {
-            ReleaseInputs(aFullLoadBufferId_);
+            ReleaseInputs(residentBufferId_);
         }
     }
 
-    __aicore__ inline void BeginCopyAFullLoadSegment(const TileParams& tile, uint64_t kOffset,
+    __aicore__ inline void BeginCopyResidentSegment(const TileParams& tile, uint64_t kOffset,
                                                 uint32_t currentK, uint8_t readyPhase)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[readyPhase]);
         if (!broadcastACacheHit_) {
-            CopyX1NdToNz(tile, kOffset, currentK, aFullLoadBufferId_, kOffset);
+            CopyInputsA(tile, kOffset, currentK, residentBufferId_, kOffset);
         }
         if (!broadcastBCacheHit_) {
-            CopyX2Nz(GetB1(aFullLoadBufferId_), tile, kOffset, currentK,
+            CopyX2Nz(GetB1(residentBufferId_), tile, kOffset, currentK,
                              kOffset, params_->k);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[readyPhase]);
     }
 
-    __aicore__ inline void WaitAFullLoadInputsReady(const TileParams& tile, uint64_t requiredKEnd)
+    __aicore__ inline void WaitResidentInputsReady(const TileParams& tile, uint64_t requiredKEnd)
     {
-        if (requiredKEnd <= aFullLoadReadyK_) {
+        if (requiredKEnd <= residentReadyK_) {
             return;
         }
         const uint64_t k = params_->k;
-        const uint64_t currentEnd = Cmct::Gemm::Min<uint64_t>(aFullLoadReadyK_ + aFullLoadSegmentK_, k);
-        const uint8_t phase = static_cast<uint8_t>(aFullLoadSegmentIndex_ & 1UL);
+        const uint64_t currentEnd = Cmct::Gemm::Min<uint64_t>(residentReadyK_ + residentSegmentK_, k);
+        const uint8_t phase = static_cast<uint8_t>(residentSegmentIndex_ & 1UL);
         if (currentEnd < k) {
-            const uint32_t nextK = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(aFullLoadSegmentK_, k - currentEnd));
+            const uint32_t nextK = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(residentSegmentK_, k - currentEnd));
             // Prefetch before waiting so MTE2 overlaps consumption of the current segment.
-            BeginCopyAFullLoadSegment(tile, currentEnd, nextK, static_cast<uint8_t>(phase ^ 1U));
+            BeginCopyResidentSegment(tile, currentEnd, nextK, static_cast<uint8_t>(phase ^ 1U));
         }
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[phase]);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[phase]);
-        aFullLoadReadyK_ = currentEnd;
-        ++aFullLoadSegmentIndex_;
+        residentReadyK_ = currentEnd;
+        ++residentSegmentIndex_;
         // G is a multiple of baseK; therefore one MMAD cannot straddle two
         // segments. A segment may span groups, and remains ready across them.
     }
 
     __aicore__ inline AscendC::LocalTensor<int8_t> GetA1(uint8_t bufferId)
     {
+        if (isAFullLoad_) {
+            return l1_.template ReinterpretCast<int8_t>();
+        }
         return l1_.template ReinterpretCast<int8_t>()[bufferId * l1BufferBytes_];
     }
 
@@ -472,6 +479,19 @@ private:
     __aicore__ inline void ReleaseInputs(uint8_t bufferId)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+    }
+
+    __aicore__ inline void CopyInputsA(const TileParams& tile, uint64_t kOffset, uint32_t currentK,
+                                       uint8_t bufferId, uint64_t l1KOffset)
+    {
+        if (isAFullLoad_) {
+            if (!aFullLoaded_) {
+                CopyX1NdToNz(tile, 0UL, params_->k, RESIDENT_BUFFER_ID);
+                aFullLoaded_ = true;
+            }
+            return;
+        }
+        CopyX1NdToNz(tile, kOffset, currentK, bufferId, l1KOffset);
     }
 
     __aicore__ inline static uint64_t WeightBytes(uint64_t elementCount)
@@ -784,10 +804,11 @@ private:
     uint64_t scaleL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
     uint64_t groupCount_{0};
-    uint64_t aFullLoadSegmentK_{0};
-    uint64_t aFullLoadReadyK_{0};
-    uint64_t aFullLoadSegmentIndex_{0};
+    uint64_t residentSegmentK_{0};
+    uint64_t residentReadyK_{0};
+    uint64_t residentSegmentIndex_{0};
     bool isAFullLoad_{false};
+    bool aFullLoaded_{false};
     bool isBFullLoad_{false};
     bool broadcastReuse_{false};
     bool broadcastACached_{false}, broadcastBCached_{false};
@@ -795,7 +816,7 @@ private:
     uint64_t cachedBatchA_{0}, cachedMOffset_{0};
     uint64_t cachedBatchB_{0}, cachedNOffset_{0};
     uint32_t cachedActualM_{0}, cachedActualN_{0};
-    uint8_t aFullLoadBufferId_{1};
+    uint8_t residentBufferId_{1};
     uint8_t l0PingPong_{0};
     uint8_t l0cBufferCount_{1};
 };

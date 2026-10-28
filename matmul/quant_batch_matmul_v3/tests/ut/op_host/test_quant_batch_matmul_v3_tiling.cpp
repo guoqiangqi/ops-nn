@@ -619,12 +619,21 @@ static void CheckX2PerGroupTiling(const QuantBatchMatmulV3TilingTestParam& param
     const uint64_t bBytes = weightN * ops::CeilAlign(bK, c0) / elementsPerByte;
     const uint64_t scaleRows = kernelType == noFullLoad ? 1UL : groups;
     const uint64_t scaleOffset = ops::CeilAlign(aBytes * (kernelType == bFullLoad ? 2UL : 1UL) + bBytes, 32UL);
-    const uint64_t l1Bytes = ops::CeilAlign(scaleOffset + scaleRows * baseN * sizeof(uint64_t), 32UL) *
-                            (kernelType == bFullLoad ? 1UL : 2UL);
+    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + scaleRows * baseN * sizeof(uint64_t), 32UL);
+    const uint64_t l1Bytes = kernelType == aFullLoad ? aBytes + 2UL * (slotBytes - aBytes) :
+                                                     slotBytes * (kernelType == bFullLoad ? 1UL : 2UL);
     EXPECT_LE(l1Bytes, compileInfo.l1Size);
     if (kernelType == aFullLoad) {
+        EXPECT_EQ(data.params.batchC, 1U);
         EXPECT_GE(mm.kAL1, param.k);
         EXPECT_GE(mm.kBL1, param.k);
+        EXPECT_LE(aBytes, 256UL * 1024UL);
+        EXPECT_LE(aBytes, compileInfo.l1Size / 2UL);
+        const uint64_t mCount = ops::CeilDiv(static_cast<uint64_t>(param.m), baseM);
+        const uint64_t nCount = ops::CeilDiv(static_cast<uint64_t>(param.n), baseN);
+        ASSERT_GE(compileInfo.aicNum, mCount);
+        EXPECT_EQ(compileInfo.aicNum % mCount, 0UL);
+        EXPECT_GT(nCount, compileInfo.aicNum / mCount);
     } else if (kernelType == bFullLoad) {
         EXPECT_EQ(data.params.batchC, 1U);
         EXPECT_GE(mm.kBL1, param.k);

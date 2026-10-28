@@ -122,7 +122,7 @@ private:
             }
         }
         if (BlockMmad::LOAD_MODE != NONE_FULL_LOAD_MODE || params_->mmadParams.broadcastReuse) {
-            // One scheduler item owns a contiguous resident M or batch range.
+            // Flatten resident work; A uses a fixed M panel, B/broadcast own contiguous ranges.
             schedulerShape = {1, static_cast<int64_t>(workCount), 1, 1};
         }
         BlockSchedulerOp scheduler(schedulerShape, params_->schParams);
@@ -151,13 +151,14 @@ private:
             partition = nIndex % partitions;
             nIndex /= partitions;
             extent = mCount_;
-        } else if (BlockMmad::LOAD_MODE == A_FULL_LOAD_MODE ||
-                   params_->mmadParams.broadcastReuse) {
-            if (params_->mmadParams.broadcastReuse) {
-                partition = nIndex % partitions;
-                nIndex /= partitions;
-                extent = static_cast<uint64_t>(params_->problemShape.b);
-            }
+        } else if constexpr (BlockMmad::LOAD_MODE == A_FULL_LOAD_MODE) {
+            // mCount_ divides blockNum: each core keeps the same A panel across N rounds.
+            mIndex = nIndex % mCount_;
+            nIndex /= mCount_;
+        } else if (params_->mmadParams.broadcastReuse) {
+            partition = nIndex % partitions;
+            nIndex /= partitions;
+            extent = static_cast<uint64_t>(params_->problemShape.b);
             mIndex = nIndex / nCount_;
             nIndex %= nCount_;
         }
