@@ -21,7 +21,12 @@
  *   sum1=Σ_c γ[c]·Σ_hw x·dy、sum2=Σ_c γ[c]·Σ_hw dy（raw x形式，均值项在C2/C3内校正）
  *   C2=(m·sum2−sum1)·r³·sInv、K3=C3=−m·C2−r·sInv·sum2
  *   dx=r·γ·dy+C2·x+K3、dg=r·(xdy−m·db)、db=Σ_hw dy
- * dx二次读x/dy由SIMT DataCache承接（warp工作集32×L×2×sizeof(T)≤16KB）。
+ * 累加语义（精度硬要求）：组内一切累加必须二分树（家族lngv3折叠同构），禁用顺序长链累加。
+ *   L==1（cpg==1&&hw==1）：VfL1线程逐组快路径，全程零次加法（db=dy/sum1=γ*xdy均单元素
+ *   单乘），数学精确无累加；warp内32 lane处理相邻32组保持最退化域的吞吐。
+ *   L∈[2,48]：VfTree warp一组——per-c部分和按hw维warp二分树（asc_reduce_add），
+ *   组级γ加权和按全组flat二分树；叶子<=2元素/lane，总树深~6，确定序。
+ * dx二次读x/dy由SIMT DataCache承接（单组工作集L*2*sizeof(T)<=384B）。
  */
 #ifndef GROUP_NORM_GRAD_SMALL_GROUP_SIMT_H
 #define GROUP_NORM_GRAD_SMALL_GROUP_SIMT_H
@@ -45,10 +50,15 @@ constexpr uint32_t SMALL_GROUP_SIMT_THREAD_NUM = 512;
  *   gamma基址=(g%G)*CPerG
  * requires开关全组合支持：!dx时跳过sum1/sum2与dx段；!dgamma/!dbeta时跳过对应部分量写。
  * N==1直写：dgamma/dbeta无N轴reduce需求（每channel单写者），VF直接写输出GM并跳过
- * 工作区与stage C（对齐g_full_load的N<=1直写语义，消除微case的同步与reduce开销）
+ * 工作区与stage C（对齐g_full_load的N<=1直写语义，消除微case的同步与reduce开销）。
+ *
+ * 累加语义（精度要求）：组内一切累加必须为二分树结构（家族lngv3折叠同构），禁用长链顺序累加。
+ * 本VF为L==1专用快路径（cpg==1&&hw==1）：db=dy、xdy=x*dy、sum1=γ*xdy均为单元素单乘，
+ * 全程零次加法，数学精确，无累加即无顺序累加问题；warp内32 lane各自处理相邻组，
+ * 保持该最退化域（bc01/28等62~75×收益来源）的线程逐组映射。
  */
 template <typename T, typename U>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_THREAD_NUM) inline void GroupNormGradSmallGroupSimtVf(
+__simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_THREAD_NUM) inline void GroupNormGradSmallGroupSimtVfL1(
     __gm__ T* dyGm, __gm__ T* xGm, __gm__ U* meanGm, __gm__ U* rstdGm, __gm__ U* gammaGm, __gm__ T* dxGm,
     __gm__ float* wsDbGm, __gm__ float* wsDgGm, __gm__ U* dgammaGm, __gm__ U* dbetaGm, int32_t usedCore,
     int32_t perCore, int32_t lastCore, int32_t gInN, int32_t cpg, int32_t hw, int32_t dxIsRequire,
@@ -119,6 +129,265 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_THREAD_NUM) inline void Gro
                     // 与g_full_load家族FMA结构逐序一致：((x*C2 + dy*(γ*r)) + K3)
                     dxGm[idx + h] = static_cast<T>(rg * dv + c2 * xv + k3);
                 }
+            }
+        }
+    }
+}
+
+/* !
+ * 8槽halving折叠树（编译期索引，寄存器内）：8→4→2→1，与家族lngv3二分折叠逐序同构；
+ * 数组为引用传入，全部访问编译期化（unroll后无动态索引，不落栈）
+ */
+__simt_callee__ __aicore__ inline void SmallGroupHalving8(float (&a)[8])
+{
+    a[0] = a[0] + a[4];
+    a[1] = a[1] + a[5];
+    a[2] = a[2] + a[6];
+    a[3] = a[3] + a[7];
+    a[0] = a[0] + a[2];
+    a[1] = a[1] + a[3];
+    a[0] = a[0] + a[1];
+}
+
+/* !
+ * SIMT VF（线程内二分树版）：线程一组，L=CPerG*HW∈[2,8]场景（warp树对<=8元素
+ * 固定开销不划算：32-lane 5层shuffle vs 此处寄存器内3层折叠）。
+ * 组内一切累加均为二分树：
+ * - per-c部分和：hw==1单元素无累加（精确）；hw>=2每channel 8槽halving树（hw<=8，
+ *   缺位0填充，0参与折叠不影响和）
+ * - 组级γ加权和：flat 8槽halving树（c=k/hw运行时除法，k编译期）
+ * - dx：flat运行时循环纯逐元素，无累加
+ * 映射保持线程逐组（warp内32 lane处理相邻32组），与VfL1一致
+ */
+template <typename T, typename U>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_THREAD_NUM) inline void GroupNormGradSmallGroupSimtVfTree8(
+    __gm__ T* dyGm, __gm__ T* xGm, __gm__ U* meanGm, __gm__ U* rstdGm, __gm__ U* gammaGm, __gm__ T* dxGm,
+    __gm__ float* wsDbGm, __gm__ float* wsDgGm, __gm__ U* dgammaGm, __gm__ U* dbetaGm, int32_t usedCore,
+    int32_t perCore, int32_t lastCore, int32_t gInN, int32_t cpg, int32_t hw, int32_t dxIsRequire,
+    int32_t dgammaIsRequire, int32_t dbetaIsRequire, int32_t directWrite, float sInv)
+{
+    const uint64_t blockIdx = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx());
+    if (blockIdx >= static_cast<uint64_t>(usedCore)) {
+        return; // 非参与核（blockDim按VF与stage C最大核数下发）
+    }
+    const uint64_t threadIdx = static_cast<uint64_t>(AscendC::Simt::GetThreadIdx());
+    const uint64_t threadNum = static_cast<uint64_t>(AscendC::Simt::GetThreadNum());
+    const uint64_t segLen = (blockIdx == static_cast<uint64_t>(usedCore) - 1U) ? static_cast<uint64_t>(lastCore) :
+                                                                                 static_cast<uint64_t>(perCore);
+    const uint64_t segStart = blockIdx * static_cast<uint64_t>(perCore);
+    const uint64_t segEnd = segStart + segLen;
+    const int32_t l = cpg * hw; // ∈[2,8]
+    for (uint64_t g = segStart + threadIdx; g < segEnd; g += threadNum) {
+        const int64_t gi = static_cast<int64_t>(g);
+        const int64_t dataBase = gi * l;
+        const int64_t ncRow = gi * static_cast<int64_t>(cpg);
+        const int64_t gammaBase = (gi % static_cast<int64_t>(gInN)) * static_cast<int64_t>(cpg);
+        const float m = static_cast<float>(meanGm[gi]);
+        const float r = static_cast<float>(rstdGm[gi]);
+        // ===== per-c部分量（hw维二分树/单元素直取），写部分量或N==1直写 =====
+        for (int32_t c = 0; c < cpg; c++) {
+            const int64_t off = dataBase + static_cast<int64_t>(c) * static_cast<int64_t>(hw);
+            float db;
+            float xdy;
+            if (hw == 1) {
+                const float dv = static_cast<float>(dyGm[off]); // 单元素：无累加，精确
+                const float xv = static_cast<float>(xGm[off]);
+                db = dv;
+                xdy = xv * dv;
+            } else {
+                float vd[8];
+                float vp[8];
+#pragma unroll
+                for (int32_t k = 0; k < 8; k++) {
+                    if (k < hw) { // warp内一致（hw为全组统一shape量）
+                        const float dv = static_cast<float>(dyGm[off + k]);
+                        const float xv = static_cast<float>(xGm[off + k]);
+                        vd[k] = dv;
+                        vp[k] = xv * dv;
+                    } else {
+                        vd[k] = 0.0f;
+                        vp[k] = 0.0f;
+                    }
+                }
+                SmallGroupHalving8(vd); // hw维8槽二分折叠
+                SmallGroupHalving8(vp);
+                db = vd[0];
+                xdy = vp[0];
+            }
+            if (directWrite != 0) {
+                if (dbetaIsRequire != 0) {
+                    dbetaGm[gammaBase + c] = static_cast<U>(db);
+                }
+                if (dgammaIsRequire != 0) {
+                    dgammaGm[gammaBase + c] = static_cast<U>(r * (xdy - m * db));
+                }
+            } else {
+                if (dbetaIsRequire != 0) {
+                    wsDbGm[ncRow + c] = db;
+                }
+                if (dgammaIsRequire != 0) {
+                    wsDgGm[ncRow + c] = r * (xdy - m * db);
+                }
+            }
+        }
+        // ===== 组级γ加权和（flat 8槽二分树）→ C2/K3 → dx =====
+        if (dxIsRequire != 0) {
+            float s1[8];
+            float s2[8];
+#pragma unroll
+            for (int32_t k = 0; k < 8; k++) {
+                if (k < l) {
+                    const int32_t c = k / hw;
+                    const float gv = static_cast<float>(gammaGm[gammaBase + c]);
+                    const float dv = static_cast<float>(dyGm[dataBase + k]);
+                    const float xv = static_cast<float>(xGm[dataBase + k]);
+                    s1[k] = gv * (xv * dv);
+                    s2[k] = gv * dv;
+                } else {
+                    s1[k] = 0.0f;
+                    s2[k] = 0.0f;
+                }
+            }
+            SmallGroupHalving8(s1); // 组级flat二分折叠
+            SmallGroupHalving8(s2);
+            const float sum1 = s1[0];
+            const float sum2 = s2[0];
+            const float c2 = (m * sum2 - sum1) * (r * r * r) * sInv;
+            const float k3 = -(m * c2 + r * sInv * sum2);
+            for (int32_t j = 0; j < l; j++) { // dx纯逐元素，无累加
+                const int32_t c = j / hw;
+                const float rg = r * static_cast<float>(gammaGm[gammaBase + c]);
+                const float dv = static_cast<float>(dyGm[dataBase + j]);
+                const float xv = static_cast<float>(xGm[dataBase + j]);
+                dxGm[dataBase + j] = static_cast<T>(rg * dv + c2 * xv + k3);
+            }
+        }
+    }
+}
+
+/* !
+ * SIMT VF（二分累加版）：warp一组，L=CPerG*HW∈[2,48]场景。组内一切累加均为二分树：
+ * - Pass A（per-c部分和db_c/xdy_c，写入wsDb/wsDg或N==1直写输出）：
+ *   hw==1时单元素无累加（精确），lane按channel分摊直取；
+ *   hw>=2时每channel一轮：lane按hw维strided分摊（L<=48保证<=2元素/lane，1次加为树叶子），
+ *   asc_reduce_add对hw维做warp二分树（5步shuffle，全lane取到同值）。
+ * - Pass B（组级γ加权和sum1/sum2，喂C2/K3）：lane按组内flat元素strided分摊
+ *   （<=2元素/lane），asc_reduce_add对全组做warp二分树。
+ * - Pass C（dx）：flat元素strided，纯逐元素FMA无累加，单写者。
+ * 树结构：叶子(<=2元素/lane) + warp内5层二分，总深度~6，与家族折叠同构且确定序；
+ * 二级结构（hw树后组flat树）即lngv3式per-c行树+Cpg方向树的嵌套形态。
+ * warp映射：每warp认领一组（组内跨核段内warp步进），保证每元素单读单写、全合并访存。
+ */
+template <typename T, typename U>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_THREAD_NUM) inline void GroupNormGradSmallGroupSimtVfTree(
+    __gm__ T* dyGm, __gm__ T* xGm, __gm__ U* meanGm, __gm__ U* rstdGm, __gm__ U* gammaGm, __gm__ T* dxGm,
+    __gm__ float* wsDbGm, __gm__ float* wsDgGm, __gm__ U* dgammaGm, __gm__ U* dbetaGm, int32_t usedCore,
+    int32_t perCore, int32_t lastCore, int32_t gInN, int32_t cpg, int32_t hw, int32_t dxIsRequire,
+    int32_t dgammaIsRequire, int32_t dbetaIsRequire, int32_t directWrite, float sInv)
+{
+    constexpr uint32_t SMALL_GROUP_WARP_SIZE = 32;
+    const uint64_t blockIdx = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx());
+    if (blockIdx >= static_cast<uint64_t>(usedCore)) {
+        return; // 非参与核（blockDim按VF与stage C最大核数下发）
+    }
+    const uint64_t threadIdx = static_cast<uint64_t>(AscendC::Simt::GetThreadIdx());
+    const uint64_t threadNum = static_cast<uint64_t>(AscendC::Simt::GetThreadNum());
+    const uint32_t laneId = static_cast<uint32_t>(threadIdx % SMALL_GROUP_WARP_SIZE);
+    const uint32_t warpId = static_cast<uint32_t>(threadIdx / SMALL_GROUP_WARP_SIZE);
+    const uint32_t warpNum = static_cast<uint32_t>(threadNum / SMALL_GROUP_WARP_SIZE);
+    const uint64_t segLen = (blockIdx == static_cast<uint64_t>(usedCore) - 1U) ? static_cast<uint64_t>(lastCore) :
+                                                                                 static_cast<uint64_t>(perCore);
+    const uint64_t segStart = blockIdx * static_cast<uint64_t>(perCore);
+    const uint64_t segEnd = segStart + segLen;
+    const int32_t l = cpg * hw;
+    for (uint64_t g = segStart + warpId; g < segEnd; g += warpNum) {
+        const int64_t gi = static_cast<int64_t>(g);
+        const int64_t dataBase = gi * l;                      // x/dy/dx组内数据基址（T元素）
+        const int64_t ncRow = gi * static_cast<int64_t>(cpg); // wsDb/wsDg行基址（=NC下标）
+        const int64_t gammaBase = (gi % static_cast<int64_t>(gInN)) * static_cast<int64_t>(cpg);
+        const float m = static_cast<float>(meanGm[gi]);
+        const float r = static_cast<float>(rstdGm[gi]);
+        // ===== Pass A：per-c部分和（hw维二分树/单元素直取），写部分量或N==1直写 =====
+        if (hw == 1) {
+            for (int32_t c = static_cast<int32_t>(laneId); c < cpg; c += static_cast<int32_t>(SMALL_GROUP_WARP_SIZE)) {
+                const int64_t idx = dataBase + c;
+                const float dv = static_cast<float>(dyGm[idx]);
+                const float xv = static_cast<float>(xGm[idx]);
+                const float db = dv; // 单元素：无累加，精确
+                const float xdy = xv * dv;
+                if (directWrite != 0) {
+                    if (dbetaIsRequire != 0) {
+                        dbetaGm[gammaBase + c] = static_cast<U>(db);
+                    }
+                    if (dgammaIsRequire != 0) {
+                        dgammaGm[gammaBase + c] = static_cast<U>(r * (xdy - m * db));
+                    }
+                } else {
+                    if (dbetaIsRequire != 0) {
+                        wsDbGm[ncRow + c] = db;
+                    }
+                    if (dgammaIsRequire != 0) {
+                        wsDgGm[ncRow + c] = r * (xdy - m * db);
+                    }
+                }
+            }
+        } else {
+            for (int32_t c = 0; c < cpg; c++) {
+                const int64_t off = dataBase + static_cast<int64_t>(c) * static_cast<int64_t>(hw);
+                float ldb = 0.0f;
+                float lxdy = 0.0f;
+                for (int32_t h = static_cast<int32_t>(laneId); h < hw;
+                     h += static_cast<int32_t>(SMALL_GROUP_WARP_SIZE)) { // L<=48：<=2元素/lane
+                    const float dv = static_cast<float>(dyGm[off + h]);
+                    const float xv = static_cast<float>(xGm[off + h]);
+                    ldb += dv;
+                    lxdy += xv * dv;
+                }
+                const float db = asc_reduce_add(ldb); // hw维warp二分树（全lane同值）
+                const float xdy = asc_reduce_add(lxdy);
+                if (laneId == 0) { // 每channel单写者
+                    if (directWrite != 0) {
+                        if (dbetaIsRequire != 0) {
+                            dbetaGm[gammaBase + c] = static_cast<U>(db);
+                        }
+                        if (dgammaIsRequire != 0) {
+                            dgammaGm[gammaBase + c] = static_cast<U>(r * (xdy - m * db));
+                        }
+                    } else {
+                        if (dbetaIsRequire != 0) {
+                            wsDbGm[ncRow + c] = db;
+                        }
+                        if (dgammaIsRequire != 0) {
+                            wsDgGm[ncRow + c] = r * (xdy - m * db);
+                        }
+                    }
+                }
+            }
+        }
+        // ===== Pass B：组级γ加权和sum1/sum2（全组flat二分树）→ C2/K3 =====
+        if (dxIsRequire != 0) {
+            float ls1 = 0.0f;
+            float ls2 = 0.0f;
+            for (int32_t j = static_cast<int32_t>(laneId); j < l;
+                 j += static_cast<int32_t>(SMALL_GROUP_WARP_SIZE)) { // <=2元素/lane，树叶子
+                const int32_t c = j / hw;
+                const float gv = static_cast<float>(gammaGm[gammaBase + c]);
+                const float dv = static_cast<float>(dyGm[dataBase + j]);
+                const float xv = static_cast<float>(xGm[dataBase + j]);
+                ls1 += gv * (xv * dv);
+                ls2 += gv * dv;
+            }
+            const float sum1 = asc_reduce_add(ls1); // 全组二分树（全lane同值）
+            const float sum2 = asc_reduce_add(ls2);
+            const float c2 = (m * sum2 - sum1) * (r * r * r) * sInv;
+            const float k3 = -(m * c2 + r * sInv * sum2);
+            // ===== Pass C：dx逐元素（无累加，单写者） =====
+            for (int32_t j = static_cast<int32_t>(laneId); j < l; j += static_cast<int32_t>(SMALL_GROUP_WARP_SIZE)) {
+                const int32_t c = j / hw;
+                const float rg = r * static_cast<float>(gammaGm[gammaBase + c]);
+                const float dv = static_cast<float>(dyGm[dataBase + j]);
+                const float xv = static_cast<float>(xGm[dataBase + j]);
+                dxGm[dataBase + j] = static_cast<T>(rg * dv + c2 * xv + k3);
             }
         }
     }
@@ -237,10 +506,26 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::Process()
     const int32_t dbetaReq = dbetaIsRequire ? 1 : 0;
     // N==1时dgamma/dbeta直写输出（每channel单写者），工作区与stage C整体跳过
     const int32_t directWrite = (baseTd.N == 1 && (dgammaIsRequire || dbetaIsRequire)) ? 1 : 0;
-    Simt::VF_CALL<GroupNormGradSmallGroupSimtVf<T, U>>(
-        Simt::Dim3(SMALL_GROUP_SIMT_THREAD_NUM), dyPtr, xPtr, meanPtr, rstdPtr, gammaPtr, dxPtr, wsDbPtr, wsDgPtr,
-        dgammaPtr, dbetaPtr, vfUsedCoreNum, vfGroupsPerCore, vfLastCoreGroups, static_cast<int32_t>(baseTd.G), cpg, hw,
-        dxReq, dgammaReq, dbetaReq, directWrite, sInv);
+    // 累加语义三路分发（组内一切累加均二分树，家族lngv3折叠同构）：
+    //   L==1：线程逐组快路径（全程零加法，数学精确）
+    //   L∈[2,8]：线程逐组+寄存器内8槽halving折叠树（warp树对<=8元素固定开销不划算）
+    //   L∈[9,48]：warp一组+asc_reduce_add树（per-c hw维树+组级flat树；合并访存最优）
+    if (cpg == 1 && hw == 1) {
+        Simt::VF_CALL<GroupNormGradSmallGroupSimtVfL1<T, U>>(
+            Simt::Dim3(SMALL_GROUP_SIMT_THREAD_NUM), dyPtr, xPtr, meanPtr, rstdPtr, gammaPtr, dxPtr, wsDbPtr, wsDgPtr,
+            dgammaPtr, dbetaPtr, vfUsedCoreNum, vfGroupsPerCore, vfLastCoreGroups, static_cast<int32_t>(baseTd.G), cpg,
+            hw, dxReq, dgammaReq, dbetaReq, directWrite, sInv);
+    } else if (cpg * hw <= 8) {
+        Simt::VF_CALL<GroupNormGradSmallGroupSimtVfTree8<T, U>>(
+            Simt::Dim3(SMALL_GROUP_SIMT_THREAD_NUM), dyPtr, xPtr, meanPtr, rstdPtr, gammaPtr, dxPtr, wsDbPtr, wsDgPtr,
+            dgammaPtr, dbetaPtr, vfUsedCoreNum, vfGroupsPerCore, vfLastCoreGroups, static_cast<int32_t>(baseTd.G), cpg,
+            hw, dxReq, dgammaReq, dbetaReq, directWrite, sInv);
+    } else {
+        Simt::VF_CALL<GroupNormGradSmallGroupSimtVfTree<T, U>>(
+            Simt::Dim3(SMALL_GROUP_SIMT_THREAD_NUM), dyPtr, xPtr, meanPtr, rstdPtr, gammaPtr, dxPtr, wsDbPtr, wsDgPtr,
+            dgammaPtr, dbetaPtr, vfUsedCoreNum, vfGroupsPerCore, vfLastCoreGroups, static_cast<int32_t>(baseTd.G), cpg,
+            hw, dxReq, dgammaReq, dbetaReq, directWrite, sInv);
+    }
 
     // ---------- stage C：NC reduce成C（dgamma/dbeta，复用ra_reduce_common） ----------
     if (directWrite != 0 || (!dgammaIsRequire && !dbetaIsRequire)) {
