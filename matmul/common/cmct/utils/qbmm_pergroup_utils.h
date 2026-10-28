@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file qbmm_x2_pergroup_utils.h
+ * \file qbmm_pergroup_utils.h
  * \brief Shared X2 per-group tile types, weight traits and L0C resource count.
  */
 #pragma once
 #include "common_utils.h"
-#include "qbmm_x2_pergroup_load_mode.h"
+#include "qbmm_pergroup_load_mode.h"
 
 namespace Cmct {
 namespace Gemm {

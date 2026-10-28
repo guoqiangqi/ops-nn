@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file block_scheduler_x2_pergroup.h
+ * \file block_scheduler_qbmm_pergroup.h
  * \brief MC62 batch-aware linear and serpentine M-window schedules, with fixed tail tiles.
  */
 #pragma once
 #include "block_scheduler_policy.h"
-#include "../utils/qbmm_x2_pergroup_utils.h"
+#include "../utils/qbmm_pergroup_utils.h"
 #include "../utils/quant_batch_matmul_constant.h"
 #include "../utils/tuple_utils.h"
 #include "block_scheduler_qbmm.h"

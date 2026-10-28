@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file block_epilogue_x2_pergroup.h
+ * \file block_epilogue_qbmm_pergroup.h
  * \brief Direct-UB group consumption, FP32 reduction and FP16 bias/output for X2 per-group.
  */
 #pragma once
 
-#include "../utils/x2_pergroup_group_pipeline.h"
+#include "../utils/qbmm_pergroup_group_pipeline.h"
 
 namespace Cmct {
 namespace Gemm {

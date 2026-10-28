@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file x2_pergroup_tiling.cpp
+ * \file quant_batch_matmul_v3_pergroup_tilling.cpp
  * \brief A8W8/A8W4 X2 Per-Group tiling strategy for 1952 (DAV_RESV).
  */
 
-#include "x2_pergroup_tiling.h"
+#include "quant_batch_matmul_v3_pergroup_tilling.h"
 
 #include <algorithm>
 

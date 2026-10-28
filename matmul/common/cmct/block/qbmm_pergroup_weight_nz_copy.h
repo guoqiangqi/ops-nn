@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file x2_pergroup_weight_nz_copy.h
+ * \file qbmm_pergroup_weight_nz_copy.h
  * \brief Independent X2 per-group FRACTAL_NZ weight copy helper.
  */
 #pragma once
-#include "../utils/qbmm_x2_pergroup_utils.h"
+#include "../utils/qbmm_pergroup_utils.h"
 
 namespace Cmct {
 namespace Gemm {

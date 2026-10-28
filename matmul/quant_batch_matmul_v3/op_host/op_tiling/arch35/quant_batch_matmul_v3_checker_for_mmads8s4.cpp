@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "matmul/common/cmct/utils/qbmm_x2_pergroup_load_mode.h"
+#include "matmul/common/cmct/utils/qbmm_pergroup_load_mode.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 
 #include "common/op_host/op_tiling/tiling_type_mm.h"

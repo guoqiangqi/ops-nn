@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file x2_pergroup_group_pipeline.h
+ * \file qbmm_pergroup_group_pipeline.h
  * \brief Shared FIX/Vector slot ownership; lifecycle is managed by Kernel.
  */
 #pragma once
-#include "qbmm_x2_pergroup_utils.h"
+#include "qbmm_pergroup_utils.h"
 
 namespace Cmct {
 namespace Gemm {

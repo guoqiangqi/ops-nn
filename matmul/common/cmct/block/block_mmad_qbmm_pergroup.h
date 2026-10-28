@@ -9,16 +9,16 @@
  */
 
 /* !
- * \file block_mmad_x2_pergroup.h
+ * \file block_mmad_qbmm_pergroup.h
  * \brief Shared per-group Cube pipeline with INT8/INT4 weight policies.
  */
 #pragma once
 
-#include "../utils/qbmm_x2_pergroup_utils.h"
+#include "../utils/qbmm_pergroup_utils.h"
 #include "../policy/dispatch_policy.h"
-#include "x2_pergroup_weight_nz_copy.h"
-#include "x2_pergroup_l1_layout.h"
-#include "../utils/x2_pergroup_group_pipeline.h"
+#include "qbmm_pergroup_weight_nz_copy.h"
+#include "qbmm_pergroup_l1_layout.h"
+#include "../utils/qbmm_pergroup_group_pipeline.h"
 #include "../utils/quant_batch_matmul_constant.h"
 
 namespace Cmct {

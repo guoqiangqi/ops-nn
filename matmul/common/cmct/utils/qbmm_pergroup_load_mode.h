@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file qbmm_x2_pergroup_load_mode.h
+ * \file qbmm_pergroup_load_mode.h
  * \brief SDK-independent X2 loading-mode metadata and private tiling limits.
  */
 #pragma once

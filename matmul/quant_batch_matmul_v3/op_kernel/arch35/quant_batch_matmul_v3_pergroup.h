@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file qbmm_x2_pergroup.h
+ * \file quant_batch_matmul_v3_pergroup.h
  * \brief Operator tiling adapter and CMCT composition for MC62 X2 per-group.
  */
 #pragma once
 #include "quant_batch_matmul_v3_tiling_data.h"
-#include "cmct/block/block_mmad_x2_pergroup.h"
-#include "cmct/epilogue/block_epilogue_x2_pergroup.h"
-#include "cmct/kernel/kernel_qbmm_x2_pergroup.h"
+#include "cmct/block/block_mmad_qbmm_pergroup.h"
+#include "cmct/epilogue/block_epilogue_qbmm_pergroup.h"
+#include "cmct/kernel/kernel_qbmm_pergroup.h"
 
 namespace QuantBatchMatmulV3 {
 

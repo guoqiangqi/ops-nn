@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file x2_pergroup_tiling.h
+ * \file quant_batch_matmul_v3_pergroup_tilling.h
  * \brief A8W8/A8W4 X2 Per-Group tiling strategy for 1952 (DAV_RESV).
  */
 #pragma once
@@ -19,7 +19,7 @@
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
-#include "matmul/common/cmct/utils/qbmm_x2_pergroup_load_mode.h"
+#include "matmul/common/cmct/utils/qbmm_pergroup_load_mode.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 // Provides the QuantBatchMatmulV3Arch35TilingKey namespace plus TPL_* / GET_TPL_TILING_KEY
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"

@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file x2_pergroup_l1_layout.h
+ * \file qbmm_pergroup_l1_layout.h
  * \brief Pure L1 storage calculation for the Host-selected loading mode.
  */
 #pragma once
-#include "../utils/qbmm_x2_pergroup_load_mode.h"
+#include "../utils/qbmm_pergroup_load_mode.h"
 #if defined(__CCE_AICORE__) || defined(__NPU_ARCH__)
 #include "../utils/common_utils.h"
 #else

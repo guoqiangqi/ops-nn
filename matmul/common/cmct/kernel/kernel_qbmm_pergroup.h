@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file kernel_qbmm_x2_pergroup.h
+ * \file kernel_qbmm_pergroup.h
  * \brief Coupled MC62 per-group Kernel composed with CMCT block and scheduler interfaces.
  */
 #pragma once
-#include "../block/block_scheduler_x2_pergroup.h"
-#include "../utils/x2_pergroup_group_pipeline.h"
+#include "../block/block_scheduler_qbmm_pergroup.h"
+#include "../utils/qbmm_pergroup_group_pipeline.h"
 
 namespace Cmct {
 namespace Gemm {
