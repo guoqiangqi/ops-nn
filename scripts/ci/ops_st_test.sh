@@ -1167,10 +1167,6 @@ print_summary_table
 if [[ ${result_flag} -ne 0 || ${precision_flag} -ne 0 ]]; then
     print_reproduction_commands
     print_error "Some tests or precision checks failed. See reproduction commands above."
-    if is_online_st_mode; then
-        print_warning "CI_ONLINE_ST mode: exiting with 0 despite failures"
-        exit 0
-    fi
     exit 1
 else
     print_success "All tests and precision checks passed."
