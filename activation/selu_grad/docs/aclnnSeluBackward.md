@@ -31,7 +31,6 @@
 
   $$
   \frac{\partial selu(x)}{\partial x}=\begin{cases} scale \cdot\alpha e^x,x<0 \\scale,x\geq 0\end{cases}
-  
   $$
 
   计算误差对输入的导数：
