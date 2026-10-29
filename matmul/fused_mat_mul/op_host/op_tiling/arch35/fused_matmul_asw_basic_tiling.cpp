@@ -270,6 +270,18 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         AdjustSmallNTiling(opType);
         UpdateBFullLoadDepth();
     }
+    // MM add/mul: Blaze融合epilogue要求AIV进入累加器搬运关键路径; OTF直写模板为AIC-only场景
+    // 设计(l0cDB/ubDB默认1), 融合退化成逐tile锁步, 大M小K等轻计算shape的MAC耗时放大近9倍
+    // (136032x112x3056实测). 对齐sigmoid先例重映射1V2(DUAL_DST双AIV分担融合吞吐);
+    // 高精度FP32累加器超单AIV UB时需splitM对半切分给两个AIV.
+    if (IsAddMulOpType(opType) && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD &&
+        l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && !isSplitK_) {
+        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+        const int64_t* innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+        if (innerPrecise != nullptr && *innerPrecise == INNER_PRECISE_HIGH_PRECISION) {
+            runInfo_.splitM = true;
+        }
+    }
     return status;
 }
 uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
