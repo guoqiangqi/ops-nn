@@ -53,6 +53,7 @@ static ge::graphStatus TilingParseForExtendConvTranspose(gert::TilingParseContex
     auto compileInfoPtr = context->GetCompiledInfo<Conv3DBackpropV2CompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfo is null."),
                 return ge::GRAPH_FAILED);
+
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->shortSocVersion = ascendcPlatform.GetSocVersion();
