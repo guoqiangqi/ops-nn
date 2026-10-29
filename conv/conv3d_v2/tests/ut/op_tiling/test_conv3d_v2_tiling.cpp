@@ -17,6 +17,7 @@
 #include <memory>
 #include <utility>
 #include <vector>
+#include <string>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
@@ -813,10 +814,11 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_InvalidDimension)
     EXPECT_FALSE(base.ExtractPadList(padList));
     const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
     ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ0025");
-    EXPECT_EQ(reports[0].args_map.at("param_name"), "pads");
-    EXPECT_EQ(reports[0].args_map.at("incorrect_size"), "3");
-    EXPECT_EQ(reports[0].args_map.at("correct_size"), "6");
+    EXPECT_EQ(reports[0].error_id, "EZ1001");
+    const std::string& padMsg = reports[0].args_map.at("message");
+    EXPECT_NE(padMsg.find("pads"), std::string::npos);
+    EXPECT_NE(padMsg.find("3"), std::string::npos);
+    EXPECT_NE(padMsg.find("6"), std::string::npos);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_NCDHW)
@@ -927,10 +929,11 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_InvalidDimension)
     EXPECT_FALSE(base.ExtractStrideList(strideList));
     const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
     ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ0025");
-    EXPECT_EQ(reports[0].args_map.at("param_name"), "strides");
-    EXPECT_EQ(reports[0].args_map.at("incorrect_size"), "3");
-    EXPECT_EQ(reports[0].args_map.at("correct_size"), "5");
+    EXPECT_EQ(reports[0].error_id, "EZ1001");
+    const std::string& strideMsg = reports[0].args_map.at("message");
+    EXPECT_NE(strideMsg.find("strides"), std::string::npos);
+    EXPECT_NE(strideMsg.find("3"), std::string::npos);
+    EXPECT_NE(strideMsg.find("5"), std::string::npos);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_DefaultValue)
@@ -1047,10 +1050,11 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_InvalidDimension
     EXPECT_FALSE(base.ExtractDilationList(dilationList));
     const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
     ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ0025");
-    EXPECT_EQ(reports[0].args_map.at("param_name"), "dilations");
-    EXPECT_EQ(reports[0].args_map.at("incorrect_size"), "3");
-    EXPECT_EQ(reports[0].args_map.at("correct_size"), "5");
+    EXPECT_EQ(reports[0].error_id, "EZ1001");
+    const std::string& dilationMsg = reports[0].args_map.at("message");
+    EXPECT_NE(dilationMsg.find("dilations"), std::string::npos);
+    EXPECT_NE(dilationMsg.find("3"), std::string::npos);
+    EXPECT_NE(dilationMsg.find("5"), std::string::npos);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractGroups_DefaultAndPresent)

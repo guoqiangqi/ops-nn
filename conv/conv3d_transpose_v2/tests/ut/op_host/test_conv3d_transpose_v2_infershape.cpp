@@ -196,7 +196,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
-        "EZ0025", "strides");
+        "EZ1001", "strides");
 
     // EZ0025: dilations 元素个数不为 5
     TestTransposeNegativeCase(
@@ -207,7 +207,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
-        "EZ0025", "dilations");
+        "EZ1001", "dilations");
 
     // EZ0025: pads 元素个数不在 {1, 3, 6}
     TestTransposeNegativeCase(
@@ -218,7 +218,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
-        "EZ0025", "pads");
+        "EZ1001", "pads");
 
     // EZ0025: output_padding 元素个数不为 5
     TestTransposeNegativeCase(
@@ -229,7 +229,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{0, 0, 0, 0})}},
-        "EZ0025", "output_padding");
+        "EZ1001", "output_padding");
 
     // EZ0004: 必选属性 groups 未下发（attr 索引越界）
     TestTransposeNegativeCase("err_EZ0004_groups_null",
@@ -260,7 +260,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
-        "EZ0017", "x", ge::FORMAT_ND, FORMAT_NCDHW);
+        "EZ1001", "x", ge::FORMAT_ND, FORMAT_NCDHW);
 
     // EZ0017: filter 的 format 不在支持范围（仅支持 NCDHW / NDHWC / DHWCN）
     TestTransposeNegativeCase(
@@ -270,7 +270,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
-        "EZ0017", "filter", FORMAT_NCDHW, ge::FORMAT_ND);
+        "EZ1001", "filter", FORMAT_NCDHW, ge::FORMAT_ND);
 
     // EZ0026: pads 含负值（非 SAME 场景）
     TestTransposeNegativeCase(
@@ -280,7 +280,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
-        "EZ0026", "pads");
+        "EZ1001", "pads");
 }
 
 static Conv3DTransposeProtoTestParam general_cases_params[] = {

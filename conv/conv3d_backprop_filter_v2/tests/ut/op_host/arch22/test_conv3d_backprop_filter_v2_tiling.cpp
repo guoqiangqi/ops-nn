@@ -290,7 +290,7 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime2, negative_attr_error_codes)
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}},
-        "EZ0025", "strides");
+        "EZ1001", "strides");
 
     // EZ0027: stride_n (normalized) != 1
     TestFilterNegativeCase(
@@ -301,7 +301,7 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime2, negative_attr_error_codes)
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
          {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
          {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}},
-        "EZ0027", "stride_n");
+        "EZ1001", "stride_n");
 
     // EZ0026: groups <= 0
     TestFilterNegativeCase("err_EZ0026_groups_value",
@@ -311,7 +311,7 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime2, negative_attr_error_codes)
                             {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
                             {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
                             {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}},
-                           "EZ0026", "groups");
+                           "EZ1001", "groups");
 
     // EZ0004: required attr dense pointer is empty (dilations/groups index beyond provided attr num)
     TestFilterNegativeCase("err_EZ0004_groups_null",

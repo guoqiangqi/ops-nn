@@ -23,6 +23,7 @@
 #include "conv3d_tiling_utils.h"
 #include "conv3d_common_utils.h"
 #include "log/log.h"
+#include "conv_param_error_ez1001.h"
 #include "../../op_kernel/conv3d_v2_tiling_data.h"
 
 namespace Ops {
