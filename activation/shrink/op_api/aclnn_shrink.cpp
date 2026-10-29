@@ -40,6 +40,13 @@ static bool CheckDtypeValid(const aclTensor* self, const aclScalar* lambd, const
                 ToString(lambd->GetDataType()).GetString(), ToString(bias->GetDataType()).GetString());
         return false;
     }
+    // 公开契约（aclnnShrink.md/README）：out 的 dtype 必须与 self 一致，不一致返回 161002；
+    // 不做隐式 Cast 降精度输出。
+    if (self->GetDataType() != out->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dtype of self and out must be the same, but self is [%s], out is [%s].",
+                ToString(self->GetDataType()).GetString(), ToString(out->GetDataType()).GetString());
+        return false;
+    }
     return true;
 }
 
