@@ -23,7 +23,7 @@ namespace ops {
 /*!
  * \brief SoftmaxCrossEntropyLoss算子类定义
  *
- * 类型组合（按下标一一对应，共4组）：
+ * 类型组合（各输入/输出的DataType列表按下标一一对应，共4组）：
  *   scores/weights/loss/log_prop: FLOAT16/FLOAT16/FLOAT/FLOAT
  *   labels:                       INT32/INT64/INT32/INT64
  * 支持的格式: ND（最后一维为类别维C，高位维度由kernel侧展平为N）
@@ -37,54 +37,49 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         // 输入labels：类别索引，取值[0, C)或等于ignore_index
         this->Input("labels")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         // 可选输入weights：每类权重[C]，dtype与scores一致
         this->Input("weights")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         // 输出loss：reduction="none"时逐样本（同labels形状），否则为1元素标量
         this->Output("loss")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         // 输出log_prop：log_softmax(scores)，与scores同形同dtype，恒物化
         this->Output("log_prop")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         // 属性：ignore_index（被掩蔽的标签值，op_proto默认0）、reduction（none/sum/mean，默认mean）
         this->Attr("ignore_index").AttrType(OPTIONAL).Int(0);
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
         // AI Core编译配置
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
+        OpAICoreConfig aicore_config;
+        aicore_config.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             // opFile.value必须与PyPTO kernel文件名(op_kernel/softmax_cross_entropy_loss.py)、
             // enable_pypto_kernel(softmax_cross_entropy_loss)以及@pl.jit函数名保持一致
-            .ExtendCfgInfo("opFile.value", "softmax_cross_entropy_loss");
+            .ExtendCfgInfo("opFile.value", "softmax_cross_entropy_loss")
+            // PyPTO算子以离线预编译二进制交付，禁用静态/动态JIT编译回退路径
+            .ExtendCfgInfo("jitCompile.flag", "static_false,dynamic_false");
         // 仅注册ascend950（PyPTO kernel显式指定arch=a5，与DAV_3510匹配）
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 OP_ADD(SoftmaxCrossEntropyLoss); // 注册算子到算子信息库
