@@ -1,0 +1,76 @@
+{
+  "interface": "kernel",
+  "source_csv": "ttk_kernel_foreach_lerp_list_l2_st.csv",
+  "ttk_note": "TTK CSV has no expected-error assertion field; kernel negative cases are judged by this manifest. accepted_status_default lists statuses that count as an expected rejection; known_gap entries are never counted as passes.",
+  "accepted_status_default": [
+    "INVALID_TILING",
+    "DYN_COMPILE_FAILURE",
+    "CST_COMPILE_FAILURE",
+    "BINARY_MATCH_FAILURE",
+    "MANUAL_COMPILE_FAILURE"
+  ],
+  "expectations": {
+    "foreach_lerp_list_l2_neg_shape_mismatch": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "x2 storage shape (3,2) differs from x1/weight (2,3)"
+    },
+    "foreach_lerp_list_l2_neg_rank_gt8": {
+      "stage": "compile",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "rank 9 exceeds the supported 0-8"
+    },
+    "foreach_lerp_list_l2_neg_dtype_int32": {
+      "stage": "compile",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "int32 not in {float16,float32,bfloat16}",
+      "note": "rejected by codegen (FATBIN link finds no .o); outcome expected, mechanism is implicit"
+    },
+    "foreach_lerp_list_l2_neg_dtype_mismatch": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "x2 dtype differs from x1/weight"
+    },
+    "foreach_lerp_list_l2_neg_listlen_mismatch": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "TensorList length x2=3 differs from x1/weight=2"
+    },
+    "foreach_lerp_list_l2_neg_dtype_mismatch_inlist": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "dtype inconsistent inside one TensorList"
+    },
+    "foreach_lerp_list_l2_neg_rank_mismatch": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "x2 rank differs from x1"
+    },
+    "foreach_lerp_list_l2_neg_listlen_257": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "TensorList length 257 exceeds tiling capacity 256"
+    },
+    "foreach_lerp_list_l2_neg_out_dtype_mismatch": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "out dtype differs from x1 (float16 inputs, float32 out)"
+    },
+    "foreach_lerp_list_l2_neg_out_smaller": {
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "out element count 4 smaller than x1 element count 20 (strict equality required)",
+      "note": "rejected by arch35 tiling y-element-count check"
+    }
+  }
+}
