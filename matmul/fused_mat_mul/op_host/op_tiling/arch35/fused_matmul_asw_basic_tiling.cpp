@@ -288,7 +288,8 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const char* opTypePtr = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
     // add/mul切Blaze仅改ApiLevel; fullLoad_/l0C2Out_透传主线DoOpTiling结果.
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if (IsAddMulOpType(opType)) {
