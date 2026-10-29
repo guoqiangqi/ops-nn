@@ -160,7 +160,9 @@ class ShrinkKernelReference:
         pass
 
     def __call__(self, input_x, lambd=0.5, bias=0.0, **kwargs):
-        return [_shrink_sign_decomposed(_to_cpu_tensor(input_x), _clamp_lambd(lambd), bias)]
+        return [
+            _shrink_sign_decomposed(_to_cpu_tensor(input_x), _clamp_lambd(lambd), bias)
+        ]
 
 
 class AclnnShrinkReference:

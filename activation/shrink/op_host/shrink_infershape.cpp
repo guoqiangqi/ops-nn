@@ -29,7 +29,8 @@ static ge::graphStatus InferShape4Shrink(gert::InferShapeContext* context)
 {
     const gert::Shape* inputShape = context->GetInputShape(0);
     if (inputShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "Shrink: the input shape of input_x is null; the InferShape context is incomplete");
+        OP_LOGE(context->GetNodeName(),
+                "Shrink: the input shape of input_x is null; the InferShape context is incomplete");
         return ge::GRAPH_FAILED;
     }
 

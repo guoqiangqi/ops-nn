@@ -123,8 +123,8 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::CopyIn(int64_t progress, int64_t 
     // DataCopyPad 须配 DataCopyExtParams（5 参显式 rsv=0，blockLen 为 uint32）；
     // DataCopyPad+DataCopyParams 组合违反 A5/A6 API 硬约束（blockLen uint16 截断风险）。
     // Tiling 仍将单次搬运限制在 65535 字节以内、blockCount=1、stride=0。
-    DataCopyPad(inLocal, gmIn_[progress * ubLength_],
-                {1, static_cast<uint32_t>(currentNum * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
+    DataCopyPad(inLocal, gmIn_[progress * ubLength_], {1, static_cast<uint32_t>(currentNum * sizeof(T)), 0, 0, 0},
+                {false, 0, 0, 0});
 
     inputQueue_.EnQue(inLocal);
 }
@@ -135,8 +135,7 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::CopyOut(int64_t progress, int64_t
     LocalTensor<T> outLocal = outputQueue_.template DeQue<T>();
 
     // 同 CopyIn：DataCopyExtParams 显式 rsv=0，blockLen 以 uint32 传递。
-    DataCopyPad(gmOut_[progress * ubLength_], outLocal,
-                {1, static_cast<uint32_t>(currentNum * sizeof(T)), 0, 0, 0});
+    DataCopyPad(gmOut_[progress * ubLength_], outLocal, {1, static_cast<uint32_t>(currentNum * sizeof(T)), 0, 0, 0});
 
     outputQueue_.FreeTensor(outLocal);
 }
