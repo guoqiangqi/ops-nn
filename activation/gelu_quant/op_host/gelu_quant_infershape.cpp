@@ -13,10 +13,9 @@
  * \brief
  */
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "register/op_impl_registry.h"
-#include <string>
-#include <vector>
-#include "base/err_msg.h"
+#include "gelu_quant_tiling_base.h"
 
 using namespace ge;
 namespace ops {
@@ -26,6 +25,7 @@ static const int32_t DTYPE_INT8 = 2;
 static const int32_t DTYPE_HIFLOAT8 = 34;
 static const int32_t DTYPE_FLOAT8_E5M2 = 35;
 static const int32_t DTYPE_FLOAT8_E4M3 = 36;
+static constexpr size_t MAX_INPUT_RANK = static_cast<size_t>(optiling::INPUT_MAX_DIMENSIONS);
 
 static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 {
@@ -37,7 +37,7 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
-    if ((context->GetOutputShape(0) == nullptr)) {
+    if (context->GetOutputShape(0) == nullptr || context->GetOutputShape(1) == nullptr) {
         return GRAPH_FAILED;
     }
 
@@ -47,24 +47,22 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 {
     if (InferShapeCheck(context) == GRAPH_FAILED) {
-        do {
-            if (context != nullptr && context->GetInputShape(0) == nullptr) {
-                OP_LOGE_WITH_INVALID_INPUT("GeluQuant", "x");
-            } else {
-                const std::string msgReason = (std::string(__func__) + ": " +
-                                               "InferShape context or output shape metadata is unavailable; check "
-                                               "operator registration and context construction.");
-                OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", msgReason.c_str());
-                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{"GeluQuant", msgReason.c_str()}));
-            }
-        } while (0);
+        OP_LOGE("GeluQuant", "[GeluQuant] InferShapeCheck failed.");
         return GRAPH_FAILED;
     }
 
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* outScaleShape = context->GetOutputShape(1);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*outScaleShape);
+        return GRAPH_SUCCESS;
+    }
+    const size_t inputRank = xShape->GetDimNum();
+    OP_CHECK_IF(inputRank == 0 || inputRank > MAX_INPUT_RANK,
+                OP_LOGE("GeluQuant", "input x rank %zu is outside supported range [1, %zu]", inputRank, MAX_INPUT_RANK),
+                return GRAPH_FAILED);
     *yShape = *xShape;
     outScaleShape->SetDimNum(xShape->GetDimNum() - 1);
     for (size_t i = 0; i < xShape->GetDimNum() - 1; ++i) {
@@ -76,10 +74,7 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{"GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr."}));
+        OP_LOGE("GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
         return GRAPH_FAILED;
     }
     OP_LOGD(context, "GeluQuantInferDataType begin");
