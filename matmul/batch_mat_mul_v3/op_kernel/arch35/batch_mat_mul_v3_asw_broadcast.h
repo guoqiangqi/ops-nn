@@ -29,6 +29,7 @@ __aicore__ inline void BatchMatMulBroadcastKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
                                                   GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
 {
     // 定义矩阵的类型和布局
+    // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;

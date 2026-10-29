@@ -201,6 +201,7 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS>::End()
 {
+    // 定义矩阵的类型和布局
     if ASCEND_IS_AIC {
         cubeCompute_.EndSync();
     } else {

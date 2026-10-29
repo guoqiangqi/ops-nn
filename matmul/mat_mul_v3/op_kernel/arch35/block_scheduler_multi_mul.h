@@ -18,7 +18,7 @@
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/block/block_scheduler_policy.h"
 #include "mat_mul_tiling_data.h"
-
+//  数据格式定义
 namespace Cmct {
 namespace Gemm {
 namespace Block {

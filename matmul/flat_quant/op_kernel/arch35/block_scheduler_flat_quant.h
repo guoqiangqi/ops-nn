@@ -116,6 +116,7 @@ public:
             int64_t mainTailIdx = tileIdx % blockNum_;
             if (mainTailBlock_ > 0 && mainTailIdx >= mainTailBlock_) {
                 // 尾轮尾核
+                // 尾轮尾核
                 blkM = blkM / iterBatch_ * (mainTailBatch_ - 1);
                 baseM_ = baseM_ / iterBatch_ * (mainTailBatch_ - 1);
                 return {blkM, blkN, blkK, mainTailBatch_ - 1, baseM_, baseN_};

@@ -18,7 +18,7 @@
 #include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_without_batch.h"
-
+//  数据格式定义
 using namespace Blaze::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
           uint64_t FULL_LOAD_MODE = 0>

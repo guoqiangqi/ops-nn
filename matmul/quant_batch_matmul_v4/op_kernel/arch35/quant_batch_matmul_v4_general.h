@@ -14,7 +14,7 @@
  */
 
 #pragma once
-
+//  数据格式定义
 #include "lib/matmul_intf.h"
 #include "../../common/arch35/weight_quant_batch_matmul_cube_compute_tools.h"
 #include "tool.h"

@@ -13,7 +13,7 @@
  * \brief
  */
 #pragma once
-
+//  数据格式定义
 #include "transpose_batch_mat_mul_asw_block_advanced.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"

@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
+//  数据格式定义
 #pragma once
 #include "cmct/policy/dispatch_policy.h"
 #include "cmct/kernel/kernel_matmul_a_prefetch_b_antiquant.h"

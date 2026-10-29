@@ -20,7 +20,7 @@
 #include "qbmm_cube_on_the_fly.h"
 
 namespace QuantBatchMatmulV3 {
-
+//  数据格式定义
 using AscendC::GetBlockIdx;
 using AscendC::InitConstValue;
 using AscendC::LocalTensor;
@@ -39,7 +39,7 @@ constexpr auto cfg_v = [] {
     }
     return cfg;
 }();
-}
+} // namespace ABL1FullLoad
 
 template <class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
           CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,

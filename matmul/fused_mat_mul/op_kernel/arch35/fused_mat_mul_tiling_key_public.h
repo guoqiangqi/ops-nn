@@ -35,6 +35,7 @@
 #define F_OPTYPE_RELU_QUANT 8
 
 // Scale/add handles optional scalar pointers dynamically in the epilogue.
+// Scale/add handles optional scalar pointers dynamically in the epilogue.
 #define F_OPTYPE_SCALE_ADD 9
 #define F_OPTYPE_SIGMOID 10
 

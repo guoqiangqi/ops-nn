@@ -13,7 +13,7 @@
  * \brief
  */
 #pragma once
-
+//  数据格式定义
 #include "../../inc/platform.h"
 #include "mm_extension_interface/tqbmm_custom_mm_policy.h"
 #include "transpose_quant_batch_mat_mul_asw_block_advanced.h"
