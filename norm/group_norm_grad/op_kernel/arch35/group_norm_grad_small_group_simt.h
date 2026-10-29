@@ -29,7 +29,7 @@
  *   wait(V,MTE2,eid)→copy_gm2ub×2→notify(MTE2,V,eid)→wait(MTE2,V,eid)→VF→DSB_UB→
  *   notify(V,MTE2,eid)→[stage3: notify(V,MTE3,eid)→wait(V,MTE3,eid)→copy_ub2gm→
  *   notify(MTE3,V,eid)]，eid按全局轮次在EVENT_ID0/1间轮转实现ping/pong双缓冲流水；
- *   批级staging与partials flush分别用MTE2/MTE3通道的EVENT_ID2串行握手。
+ *   批级staging折入首个tile轮的MTE2批；flush为MTE3轮转轮+双等待屏障。
  * __ubuf__静态区（~208KB，DC≈40K≥32K下限）与stage C的TPipe池分时复用
  * （VF段用完→SyncAll→stage C启用）；N==1时directWrite直写输出跳过flush与stage C。
  */
@@ -636,14 +636,20 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::Init(GM_ADDR dy, GM_AD
 
 /* !
  * 组合3/4 host编排：每核处理自己的连续group段，按批（B组）逐stage推进：
- *   批级staging(MTE2: mean/rstd/gamma行, EVENT_ID2串行握手) →
- *   stage1 tiles(MTE2双缓冲流水+VF1) → VF2 → partials flush(MTE3, EVENT_ID2) →
- *   stage3 tiles(MTE2流水+VF3+MTE3双缓冲搬出)
- * tile两种模式（每tile恰一个连续GM块，asc_copy_gm2ub非对齐变体处理任意shape边界）：
+ *   批级staging（mean/rstd/gamma行，折入本批首个stage1 tile轮的MTE2批一起拷）→
+ *   stage1 tiles（MTE2双缓冲流水+VF1）→ VF2 → partials flush（MTE3轮转轮+双等待
+ *   屏障：wait→copy×2→notify→wait→notify，确保flush完成前pDb不被下批覆盖）→
+ *   stage3 tiles（MTE2重进+VF3+MTE3双缓冲搬出）
+ * tile两种模式（每tile恰一个连续GM块，asc_copy_gm2ub_align整字节直传处理任意
+ * shape边界；注意勿用非对齐asc_copy_gm2ub短变体——其按32B块截断size会丢尾）：
  *   mode-W L<=inElems：整组tile（bTile=inElems/L组，cTile=cpg）
  *   mode-C L>inElems：单组c-tile（bTile=1，cTile=inElems/hw）
  * gamma staging按run切分：staged行r∈[0,min(b,G)) ↔ GM行(gBase+r)%G（gBase=批首组%G），
  * 批内组bi的staged行=bi%G（数学恒等：(gBase+bi)%G−gBase≡bi (mod G)）。
+ * 事件编排（floor_mod官方样例逐行同款，仅用EVENT_ID0/1按全局轮次轮转ping/pong）：
+ *   tile轮：wait(V,MTE2,e)→copy→notify(MTE2,V,e)→wait(MTE2,V,e)→[stage3加
+ *   wait(MTE3,V,e)守卫]→VF→DSB_UB→notify(V,MTE2,e)→[stage3加notify(V,MTE3,e)→
+ *   wait(V,MTE3,e)→copy_ub2gm→notify(MTE3,V,e)]
  */
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg, int32_t hw, int32_t dxReq,
@@ -690,7 +696,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
     if (segStart >= segEnd) {
         return;
     }
-    // 事件预授（ping/pong双缓冲各一；EVENT_ID2为批级staging/flush串行握手）
+    // 事件预授（ping/pong双缓冲各一，仅EVENT_ID0/1轮转）
     asc_sync_notify(PIPE_V, PIPE_MTE2, EVENT_ID0);
     asc_sync_notify(PIPE_V, PIPE_MTE2, EVENT_ID1);
     asc_sync_notify(PIPE_MTE3, PIPE_V, EVENT_ID0);
@@ -702,21 +708,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                                                   (segEnd - g0) : static_cast<int64_t>(bCap));
         const int32_t gBase = static_cast<int32_t>(g0 % gInN_);
         const int32_t rows = (b < gInN_) ? b : gInN_; // staged gamma行数 min(b, G)
-        // ---------- 批级staging：mean/rstd（连续）+ gamma行（≤2段run） ----------
-        asc_copy_gm2ub(mrUb8, (__gm__ uint8_t*)(meanPtr + g0), static_cast<uint32_t>(b * uBytes));
-        asc_copy_gm2ub(mrUb8 + SGS_GROUP_CAP * uBytes, (__gm__ uint8_t*)(rstdPtr + g0),
-                       static_cast<uint32_t>(b * uBytes));
-        {
-            const int32_t run1 = (rows < gInN_ - gBase) ? rows : (gInN_ - gBase);
-            asc_copy_gm2ub(gammaUb8, (__gm__ uint8_t*)(gammaPtr + static_cast<int64_t>(gBase) * cpg),
-                           static_cast<uint32_t>(run1 * cpg * uBytes));
-            if (rows > run1) {
-                asc_copy_gm2ub(gammaUb8 + static_cast<int32_t>(run1 * cpg * uBytes), (__gm__ uint8_t*)gammaPtr,
-                               static_cast<uint32_t>((rows - run1) * cpg * uBytes));
-            }
-        }
-        asc_sync_notify(PIPE_MTE2, PIPE_V, EVENT_ID2);
-        asc_sync_wait(PIPE_MTE2, PIPE_V, EVENT_ID2);
+        bool stagingPending = true;                   // 批级staging折入首个stage1 tile轮
         // ---------- stage1 tiles：MTE2双缓冲流水 + VF1 ----------
         if (l <= static_cast<int64_t>(inElems)) {
             // mode-W：整组tile
@@ -727,17 +719,34 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                 const int32_t tileElems = static_cast<int32_t>(bTile * l);
                 const event_t eid = (round & 1) ? EVENT_ID1 : EVENT_ID0;
                 asc_sync_wait(PIPE_V, PIPE_MTE2, eid);
-                asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES), (__gm__ uint8_t*)(xPtr + g0t * l),
-                               static_cast<uint32_t>(tileElems * d));
-                asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES, (__gm__ uint8_t*)(dyPtr + g0t * l),
-                               static_cast<uint32_t>(tileElems * d));
+                if (stagingPending) {
+                    stagingPending = false;
+                    asc_copy_gm2ub_align(mrUb8, (__gm__ uint8_t*)(meanPtr + g0),
+                                         static_cast<uint32_t>(b * uBytes));
+                    asc_copy_gm2ub_align(mrUb8 + SGS_GROUP_CAP * uBytes, (__gm__ uint8_t*)(rstdPtr + g0),
+                                         static_cast<uint32_t>(b * uBytes));
+                    const int32_t run1 = (rows < gInN_ - gBase) ? rows : (gInN_ - gBase);
+                    asc_copy_gm2ub_align(gammaUb8, (__gm__ uint8_t*)(gammaPtr + static_cast<int64_t>(gBase) * cpg),
+                                         static_cast<uint32_t>(run1 * cpg * uBytes));
+                    if (rows > run1) {
+                        asc_copy_gm2ub_align(gammaUb8 + static_cast<int32_t>(run1 * cpg * uBytes),
+                                             (__gm__ uint8_t*)gammaPtr,
+                                             static_cast<uint32_t>((rows - run1) * cpg * uBytes));
+                    }
+                }
+                asc_copy_gm2ub_align(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES),
+                                     (__gm__ uint8_t*)(xPtr + g0t * l), static_cast<uint32_t>(tileElems * d));
+                asc_copy_gm2ub_align(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES,
+                                     (__gm__ uint8_t*)(dyPtr + g0t * l), static_cast<uint32_t>(tileElems * d));
                 asc_sync_notify(PIPE_MTE2, PIPE_V, eid);
                 asc_sync_wait(PIPE_MTE2, PIPE_V, eid);
                 Simt::VF_CALL<GroupNormGradSgsVfStage1<T, U>>(
-                    Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
-                    (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES), pDb, pXd, (__ubuf__ U*)mrUb8,
-                    (__ubuf__ U*)(mrUb8 + SGS_GROUP_CAP * uBytes), static_cast<int32_t>(g0), static_cast<int32_t>(g0t), bTile, 0,
-                    cpg, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite, dgammaPtr, dbetaPtr);
+                    Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM),
+                    (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
+                    (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES), pDb, pXd,
+                    (__ubuf__ U*)mrUb8, (__ubuf__ U*)(mrUb8 + SGS_GROUP_CAP * uBytes), static_cast<int32_t>(g0),
+                    static_cast<int32_t>(g0t), bTile, 0, cpg, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite,
+                    dgammaPtr, dbetaPtr);
                 asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                 asc_sync_notify(PIPE_V, PIPE_MTE2, eid);
                 round++;
@@ -752,20 +761,38 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                     const int32_t tileElems = cTile * hw;
                     const event_t eid = (round & 1) ? EVENT_ID1 : EVENT_ID0;
                     asc_sync_wait(PIPE_V, PIPE_MTE2, eid);
-                    asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES),
-                                   (__gm__ uint8_t*)(xPtr + g0t * l + static_cast<int64_t>(cc) * hw),
-                                   static_cast<uint32_t>(tileElems * d));
-                    asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES,
-                                   (__gm__ uint8_t*)(dyPtr + g0t * l + static_cast<int64_t>(cc) * hw),
-                                   static_cast<uint32_t>(tileElems * d));
+                    if (stagingPending) {
+                        stagingPending = false;
+                        asc_copy_gm2ub_align(mrUb8, (__gm__ uint8_t*)(meanPtr + g0),
+                                             static_cast<uint32_t>(b * uBytes));
+                        asc_copy_gm2ub_align(mrUb8 + SGS_GROUP_CAP * uBytes, (__gm__ uint8_t*)(rstdPtr + g0),
+                                             static_cast<uint32_t>(b * uBytes));
+                        const int32_t run1 = (rows < gInN_ - gBase) ? rows : (gInN_ - gBase);
+                        asc_copy_gm2ub_align(gammaUb8, (__gm__ uint8_t*)(gammaPtr + static_cast<int64_t>(gBase) * cpg),
+                                             static_cast<uint32_t>(run1 * cpg * uBytes));
+                        if (rows > run1) {
+                            asc_copy_gm2ub_align(gammaUb8 + static_cast<int32_t>(run1 * cpg * uBytes),
+                                                 (__gm__ uint8_t*)gammaPtr,
+                                                 static_cast<uint32_t>((rows - run1) * cpg * uBytes));
+                        }
+                    }
+                    asc_copy_gm2ub_align(
+                        inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES),
+                        (__gm__ uint8_t*)(xPtr + g0t * l + static_cast<int64_t>(cc) * hw),
+                        static_cast<uint32_t>(tileElems * d));
+                    asc_copy_gm2ub_align(
+                        inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES,
+                        (__gm__ uint8_t*)(dyPtr + g0t * l + static_cast<int64_t>(cc) * hw),
+                        static_cast<uint32_t>(tileElems * d));
                     asc_sync_notify(PIPE_MTE2, PIPE_V, eid);
                     asc_sync_wait(PIPE_MTE2, PIPE_V, eid);
                     Simt::VF_CALL<GroupNormGradSgsVfStage1<T, U>>(
-                        Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
+                        Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM),
+                        (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
                         (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES), pDb, pXd,
-                        (__ubuf__ U*)mrUb8, (__ubuf__ U*)(mrUb8 + SGS_GROUP_CAP * uBytes),
-                        static_cast<int32_t>(g0), static_cast<int32_t>(g0t), 1, cc,
-                        cTile, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite, dgammaPtr, dbetaPtr);
+                        (__ubuf__ U*)mrUb8, (__ubuf__ U*)(mrUb8 + SGS_GROUP_CAP * uBytes), static_cast<int32_t>(g0),
+                        static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite,
+                        dgammaPtr, dbetaPtr);
                     asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                     asc_sync_notify(PIPE_V, PIPE_MTE2, eid);
                     round++;
@@ -780,14 +807,18 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                 sInv, dgammaReq, dxReq);
             asc_sync_data_barrier(mem_dsb_t::DSB_UB);
         }
-        // ---------- partials flush：MTE3批量落workspace（大块数据不直写GM） ----------
+        // ---------- partials flush：MTE3轮转轮+双等待屏障（大块数据不直写GM） ----------
         if (directWrite == 0 && (dgammaReq != 0 || dbetaReq != 0)) {
-            asc_copy_ub2gm((__gm__ uint8_t*)(wsDbPtr + g0 * cpg), (__ubuf__ uint8_t*)pDb,
-                           static_cast<uint32_t>(b * cpg * 4));
-            asc_copy_ub2gm((__gm__ uint8_t*)(wsDgPtr + g0 * cpg), (__ubuf__ uint8_t*)pXd,
-                           static_cast<uint32_t>(b * cpg * 4));
-            asc_sync_notify(PIPE_MTE3, PIPE_V, EVENT_ID2);
-            asc_sync_wait(PIPE_MTE3, PIPE_V, EVENT_ID2); // v1串行等待（pDb可被下批VF1覆盖前）
+            const event_t eid = (round & 1) ? EVENT_ID1 : EVENT_ID0;
+            asc_sync_wait(PIPE_MTE3, PIPE_V, eid); // 消费permit（in-order覆盖更早MTE3均完成）
+            asc_copy_ub2gm_align((__gm__ uint8_t*)(wsDbPtr + g0 * cpg), (__ubuf__ uint8_t*)pDb,
+                                 static_cast<uint32_t>(b * cpg * 4));
+            asc_copy_ub2gm_align((__gm__ uint8_t*)(wsDgPtr + g0 * cpg), (__ubuf__ uint8_t*)pXd,
+                                 static_cast<uint32_t>(b * cpg * 4));
+            asc_sync_notify(PIPE_MTE3, PIPE_V, eid);
+            asc_sync_wait(PIPE_MTE3, PIPE_V, eid); // V等本flush完成（pDb可被下批VF1覆盖）
+            asc_sync_notify(PIPE_MTE3, PIPE_V, eid); // 重发permit（供后续out轮守卫）
+            round++;
         }
         // ---------- stage3 tiles：MTE2重进 + VF3 + MTE3双缓冲搬出 ----------
         if (dxReq != 0) {
@@ -799,23 +830,26 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                     const int32_t tileElems = static_cast<int32_t>(bTile * l);
                     const event_t eid = (round & 1) ? EVENT_ID1 : EVENT_ID0;
                     asc_sync_wait(PIPE_V, PIPE_MTE2, eid);
-                    asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES), (__gm__ uint8_t*)(xPtr + g0t * l),
-                                   static_cast<uint32_t>(tileElems * d));
-                    asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES, (__gm__ uint8_t*)(dyPtr + g0t * l),
-                                   static_cast<uint32_t>(tileElems * d));
+                    asc_copy_gm2ub_align(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES),
+                                         (__gm__ uint8_t*)(xPtr + g0t * l), static_cast<uint32_t>(tileElems * d));
+                    asc_copy_gm2ub_align(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES,
+                                         (__gm__ uint8_t*)(dyPtr + g0t * l), static_cast<uint32_t>(tileElems * d));
                     asc_sync_notify(PIPE_MTE2, PIPE_V, eid);
                     asc_sync_wait(PIPE_MTE2, PIPE_V, eid);
                     asc_sync_wait(PIPE_MTE3, PIPE_V, eid); // out缓冲空闲守卫
                     Simt::VF_CALL<GroupNormGradSgsVfStage3<T, U>>(
-                        Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
-                        (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES), (__ubuf__ T*)(outBase + (round & 1) * SGS_OUT_BUF_BYTES), rgUb, c2Ub, k3Ub,
+                        Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM),
+                        (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
+                        (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES),
+                        (__ubuf__ T*)(outBase + (round & 1) * SGS_OUT_BUF_BYTES), rgUb, c2Ub, k3Ub,
                         static_cast<int32_t>(g0), static_cast<int32_t>(g0t), bTile, 0, cpg, cpg, hw);
                     asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                     asc_sync_notify(PIPE_V, PIPE_MTE2, eid);
                     asc_sync_notify(PIPE_V, PIPE_MTE3, eid);
                     asc_sync_wait(PIPE_V, PIPE_MTE3, eid);
-                    asc_copy_ub2gm((__gm__ uint8_t*)(dxPtr + g0t * l), outBase + (round & 1) * SGS_OUT_BUF_BYTES,
-                                   static_cast<uint32_t>(tileElems * d));
+                    asc_copy_ub2gm_align((__gm__ uint8_t*)(dxPtr + g0t * l),
+                                         outBase + (round & 1) * SGS_OUT_BUF_BYTES,
+                                         static_cast<uint32_t>(tileElems * d));
                     asc_sync_notify(PIPE_MTE3, PIPE_V, eid);
                     round++;
                 }
@@ -828,25 +862,30 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                         const int32_t tileElems = cTile * hw;
                         const event_t eid = (round & 1) ? EVENT_ID1 : EVENT_ID0;
                         asc_sync_wait(PIPE_V, PIPE_MTE2, eid);
-                        asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES),
-                                       (__gm__ uint8_t*)(xPtr + g0t * l + static_cast<int64_t>(cc) * hw),
-                                       static_cast<uint32_t>(tileElems * d));
-                        asc_copy_gm2ub(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES,
-                                       (__gm__ uint8_t*)(dyPtr + g0t * l + static_cast<int64_t>(cc) * hw),
-                                       static_cast<uint32_t>(tileElems * d));
+                        asc_copy_gm2ub_align(
+                            inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES),
+                            (__gm__ uint8_t*)(xPtr + g0t * l + static_cast<int64_t>(cc) * hw),
+                            static_cast<uint32_t>(tileElems * d));
+                        asc_copy_gm2ub_align(
+                            inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES,
+                            (__gm__ uint8_t*)(dyPtr + g0t * l + static_cast<int64_t>(cc) * hw),
+                            static_cast<uint32_t>(tileElems * d));
                         asc_sync_notify(PIPE_MTE2, PIPE_V, eid);
                         asc_sync_wait(PIPE_MTE2, PIPE_V, eid);
                         asc_sync_wait(PIPE_MTE3, PIPE_V, eid);
                         Simt::VF_CALL<GroupNormGradSgsVfStage3<T, U>>(
-                            Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
-                            (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES), (__ubuf__ T*)(outBase + (round & 1) * SGS_OUT_BUF_BYTES), rgUb, c2Ub,
-                            k3Ub, static_cast<int32_t>(g0), static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw);
+                            Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM),
+                            (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES)),
+                            (__ubuf__ T*)(inBase + (round & 1) * (2 * SGS_IN_BUF_BYTES) + SGS_IN_BUF_BYTES),
+                            (__ubuf__ T*)(outBase + (round & 1) * SGS_OUT_BUF_BYTES), rgUb, c2Ub, k3Ub,
+                            static_cast<int32_t>(g0), static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw);
                         asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                         asc_sync_notify(PIPE_V, PIPE_MTE2, eid);
                         asc_sync_notify(PIPE_V, PIPE_MTE3, eid);
                         asc_sync_wait(PIPE_V, PIPE_MTE3, eid);
-                        asc_copy_ub2gm((__gm__ uint8_t*)(dxPtr + g0t * l + static_cast<int64_t>(cc) * hw),
-                                       outBase + (round & 1) * SGS_OUT_BUF_BYTES, static_cast<uint32_t>(tileElems * d));
+                        asc_copy_ub2gm_align((__gm__ uint8_t*)(dxPtr + g0t * l + static_cast<int64_t>(cc) * hw),
+                                             outBase + (round & 1) * SGS_OUT_BUF_BYTES,
+                                             static_cast<uint32_t>(tileElems * d));
                         asc_sync_notify(PIPE_MTE3, PIPE_V, eid);
                         round++;
                     }
