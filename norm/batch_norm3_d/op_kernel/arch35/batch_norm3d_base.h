@@ -64,7 +64,7 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
 template <bool NEED_MAX = true>
 __aicore__ inline void ComputeRstd(RegTensor<float>& var, RegTensor<float>& rstd, MaskReg& mask, float epsilon)
 {
-    NormCommon::ComputeRstdNewtonRaphsonReg<NEED_MAX>(var, rstd, mask, epsilon);
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee<NEED_MAX>(var, rstd, mask, epsilon);
     // The common refinement starts from 1 / (variance + epsilon). Above
     // 2^126 that reciprocal is subnormal even though rstd is normal.
     // Take the square root first in this range to avoid losing the reciprocal.
