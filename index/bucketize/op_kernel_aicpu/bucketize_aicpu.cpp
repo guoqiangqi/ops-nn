@@ -34,13 +34,13 @@ constexpr int64_t kSmallBoundariesThreshold = 128;
 constexpr uint32_t kReservedCores = 2U;
 const char* const kBucketize = "Bucketize";
 
-// Branchless linear scan: compiles to vcltq_f32 + vsubq_s32 (NEON) on aarch64,
-// processing 4 float compares per cycle without any branches.
+// Branchless linear scan: float uses four f32 compares per NEON instruction and
+// double uses two f64 compares; both avoid branches for small boundary lists.
 template <typename T>
 inline bool BoundaryLessThanInput(float boundary, T input)
 {
-    if (std::is_same<T, double>::value) {
-        return static_cast<double>(boundary) < input;
+    if (std::is_same<T, double>::value || std::is_integral<T>::value) {
+        return static_cast<double>(boundary) < static_cast<double>(input);
     } else {
         return boundary < static_cast<float>(input);
     }
@@ -49,14 +49,14 @@ inline bool BoundaryLessThanInput(float boundary, T input)
 template <typename T>
 inline bool InputLessThanBoundary(T input, float boundary)
 {
-    if (std::is_same<T, double>::value) {
-        return input < static_cast<double>(boundary);
+    if (std::is_same<T, double>::value || std::is_integral<T>::value) {
+        return static_cast<double>(input) < static_cast<double>(boundary);
     } else {
         return static_cast<float>(input) < boundary;
     }
 }
 
-template <typename T2, typename T>
+template <typename T, typename T2>
 inline T2 LowerBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
@@ -66,12 +66,12 @@ inline T2 LowerBoundLinear(const float* bnd, int64_t m, T x)
     return cnt;
 }
 
-template <typename T2, typename T>
+template <typename T, typename T2>
 inline T2 UpperBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(!InputLessThanBoundary(x, bnd[i]));
+        cnt += static_cast<T2>(static_cast<double>(bnd[i]) <= static_cast<double>(x));
     }
     return cnt;
 }
@@ -175,7 +175,7 @@ void BucketizeCpuKernel::DoComputeBound(const T* input_data, T2* output_data, in
     // Small/medium M: branchless linear scan, NEON-vectorized on aarch64.
     for (int64_t i = start; i < end; ++i) {
         const T x = input_data[i];
-        output_data[i] = Upper ? UpperBoundLinear<T2, T>(bnd, m, x) : LowerBoundLinear<T2, T>(bnd, m, x);
+        output_data[i] = Upper ? UpperBoundLinear<T, T2>(bnd, m, x) : LowerBoundLinear<T, T2>(bnd, m, x);
     }
 }
 
