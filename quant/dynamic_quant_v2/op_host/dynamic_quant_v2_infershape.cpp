@@ -14,6 +14,7 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "util/math_util.h"
 
 using namespace ge;
@@ -59,6 +60,17 @@ static ge::graphStatus DynamicQuantV2InferShape(gert::InferShapeContext* context
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* scaleShape = context->GetOutputShape(1);
     gert::Shape* offsetShape = context->GetOutputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*scaleShape);
+        Ops::Base::SetUnknownRank(*offsetShape);
+        return GRAPH_SUCCESS;
+    }
+    const size_t inputRank = xShape->GetDimNum();
+    OP_CHECK_IF(inputRank < 2,
+                OP_LOGE(context->GetNodeName(), "DynamicQuantV2 input x must have rank greater than or equal to 2"),
+                return GRAPH_FAILED);
     *yShape = *xShape;
     bool isPerTensor = false;
     bool isPerChannel = false;
