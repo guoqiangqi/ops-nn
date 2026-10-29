@@ -1,0 +1,457 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
+ */
+
+/*!
+ * \file softmax_grad_vf.h
+ * \brief Register-level vector functions (__simd_vf__) for SoftmaxGrad on
+ * Ascend 950.
+ *
+ * These __simd_vf__ functions operate on UB addresses and scalar arguments.
+ * GM transfers, queue management, and dispatch are handled by the caller.
+ *
+ * Note: VF 体内禁止调用 __aicore__ 标记的宿主函数（如 CeilDivision），
+ * 块内此类循环次数计算已展开为等价算术 (num + VL - 1) / VL（分母为非零常量，与
+ * CeilDivision 的 (num1 + num2 - 1) / num2 分支完全等价）。
+ */
+
+#ifndef ASCENDC_SOFTMAX_GRAD_VF_H_
+#define ASCENDC_SOFTMAX_GRAD_VF_H_
+
+#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
+#include "../softmax_grad_base.h"
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::Reduce;
+using AscendC::Reg::StoreAlign;
+
+
+namespace SoftmaxGradOps {
+using namespace AscendC;
+using namespace AscendC::Reg;
+
+// __simd_callee__ helpers：dtype 自适应 Load/Store（仅被本文件 VF 体内调用）。
+// 原为各实现类（SoftmaxGradAR / SoftmaxGradArRecompute / SoftmaxGradARSmallR /
+// SoftmaxGradARA / SoftmaxGradARARecompute）的 private 成员函数，调用点全部位于
+// （softmax_v2、confusion_softmax_grad 等）的同名函数为其各自命名空间下的
+// 自由函数或类的私有成员，与本文件互不影响。
+
+// SoftmaxGradARSmallR<T>::LoadTensorForDtypeT /
+// SoftmaxGradARA<T>::LoadTensorForDtypeT /
+// SoftmaxGradARARecompute<T>::LoadTensorForDtypeT（四者逻辑一致，
+// ARSmallR 版的 xToFp32_ == IsSameType<T, float>::value）
+template <typename T>
+__simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
+                                                      AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src, addr);
+    } else { // fp16、bf16
+        RegTensor<T> xFp16;
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, src, addr);
+        Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
+    }
+}
+
+// SoftmaxGradArRecompute<T>::StoreTensorForDtypeTOut（两者完全一致）
+// 供本文件与 softmax_grad_ar_full_load.h 的 VF 体内调用
+template <typename T>
+__simd_callee__ inline void StoreTensorForDtypeTCallee(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                                       AscendC::Reg::MaskReg& preg, AddrReg& addr)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, addr, preg);
+    } else {
+        AscendC::Reg::RegTensor<T> xFp16;
+        Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, xFp16, addr, preg);
+    }
+}
+
+// AR FullLoad（SoftmaxGradAR<T>）：NormComputeSmallR / NormCompute /
+// NormComputePost
+
+// NormCompute 块的 UB 地址束（11 个指针，由宿主按 tile 布局计算）
+template <typename T>
+struct ArFullLoadNormComputeAddr {
+    __ubuf__ float* sumBase; // reduceSumTemp 基址（块内 dst 每轮外层循环由此重定位）
+    __ubuf__ T* foldSrcX0A;  // 折叠段 X0 A 半基址
+    __ubuf__ T* foldSrcX0B;  // 折叠段 X0 B 半基址
+    __ubuf__ T* tailSrcX0A;  // 尾块折叠段 X0 A 半基址
+    __ubuf__ T* tailSrcX0B;  // 尾块折叠段 X0 B 半基址
+    __ubuf__ T* unFoldX0;    // 非折叠段 X0 基址
+    __ubuf__ T* foldSrcX1A;
+    __ubuf__ T* foldSrcX1B;
+    __ubuf__ T* tailSrcX1A;
+    __ubuf__ T* tailSrcX1B;
+    __ubuf__ T* unFoldX1;
+};
+
+// NormCompute 块的循环形状与步长（宿主按 tiling 一次性算好）
+struct ArFullLoadNormComputeShape {
+    uint16_t outerLoopTimes;     // = aSize
+    uint16_t mainFoldLoopTimes;  // 折叠段内层循环次数
+    uint16_t tailFoldLoopTimes;  // 尾块折叠段内层循环次数
+    uint16_t unFoldLoopTimes;    // 非折叠段内层循环次数
+    uint32_t tailFoldElemCount;  // 尾块折叠段有效元素数
+    uint32_t outerLoopStride;    // 行步长（元素）
+    uint32_t innerLoopStride;    // = VL_FP32
+    uint32_t outerLoopDstStride; // 归约结果在 reduceSumTemp 上的行步长
+};
+
+template <typename T>
+__simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<T> addr,
+                                                const ArFullLoadNormComputeShape shape)
+{
+    __ubuf__ float* sumBase = addr.sumBase;
+    __ubuf__ T* foldSrcX0A = addr.foldSrcX0A;
+    __ubuf__ T* foldSrcX0B = addr.foldSrcX0B;
+    __ubuf__ T* tailSrcX0A = addr.tailSrcX0A;
+    __ubuf__ T* tailSrcX0B = addr.tailSrcX0B;
+    __ubuf__ T* unFoldX0 = addr.unFoldX0;
+    __ubuf__ T* foldSrcX1A = addr.foldSrcX1A;
+    __ubuf__ T* foldSrcX1B = addr.foldSrcX1B;
+    __ubuf__ T* tailSrcX1A = addr.tailSrcX1A;
+    __ubuf__ T* tailSrcX1B = addr.tailSrcX1B;
+    __ubuf__ T* unFoldX1 = addr.unFoldX1;
+    const uint16_t outerLoopTimes = shape.outerLoopTimes;
+    const uint16_t tailFoldLoopTimes = shape.tailFoldLoopTimes;
+    const uint32_t tailFoldElemCount = shape.tailFoldElemCount;
+    const uint16_t mainFoldLoopTimes = shape.mainFoldLoopTimes;
+    const uint16_t unFoldLoopTimes = shape.unFoldLoopTimes;
+    const uint32_t outerLoopStride = shape.outerLoopStride;
+    const uint32_t innerLoopStride = shape.innerLoopStride;
+    const uint32_t outerLoopDstStride = shape.outerLoopDstStride;
+
+    __ubuf__ float* dst;
+
+    AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::UnalignRegForStore UReg;
+
+    for (uint16_t i = 0; i < outerLoopTimes; i++) {
+        dst = sumBase + i * outerLoopDstStride;
+        for (uint16_t j = 0; j < mainFoldLoopTimes; j++) {
+            AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStride, j, innerLoopStride);
+            LoadTensorForDtypeTCallee<T>(foldSrcX0A, reg0, pFull, dataOff);
+            LoadTensorForDtypeTCallee<T>(foldSrcX0B, reg1, pFull, dataOff);
+
+            LoadTensorForDtypeTCallee<T>(foldSrcX1A, reg0_1, pFull, dataOff);
+            LoadTensorForDtypeTCallee<T>(foldSrcX1B, reg1_1, pFull, dataOff);
+
+            Mul(reg2, reg0, reg0_1, pFull);
+            Mul(reg2_1, reg1, reg1_1, pFull);
+
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg2, reg2, reg2_1, pFull);
+            Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
+            AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
+        }
+        for (uint16_t j = 0; j < tailFoldLoopTimes; j++) {
+            uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
+            AscendC::Reg::RegTensor<float> reg0, reg1, reg2, reg0_1, reg1_1, reg2_1;
+            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStride, j, innerLoopStride);
+            LoadTensorForDtypeTCallee<T>(tailSrcX0A, reg0, pFull, dataOff);
+            LoadTensorForDtypeTCallee<T>(tailSrcX0B, reg1, pMask, dataOff);
+
+            LoadTensorForDtypeTCallee<T>(tailSrcX1A, reg0_1, pFull, dataOff);
+            LoadTensorForDtypeTCallee<T>(tailSrcX1B, reg1_1, pMask, dataOff);
+
+            Mul(reg2, reg0, reg0_1, pFull);
+            Mul(reg2_1, reg1, reg1_1, pMask);
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2, reg2_1, pMask);
+#else
+            AscendC::Reg::RegTensor<float> cReg;
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg2, reg2_1, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, cReg, pMask);
+#endif
+            Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
+            AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
+        }
+        for (uint16_t j = 0; j < unFoldLoopTimes; j++) {
+            AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1;
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStride, j, innerLoopStride);
+            LoadTensorForDtypeTCallee<T>(unFoldX0, reg0, pFull, dataOff);
+            LoadTensorForDtypeTCallee<T>(unFoldX1, reg0_1, pFull, dataOff);
+
+            Mul(reg1, reg0, reg0_1, pFull);
+            Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg1, pFull);
+            AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg1, UReg, 1);
+        }
+        AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
+    }
+}
+
+// ArRecompute（SoftmaxGradArRecompute<T>）：MainBlockVF / FoldBlockVF /
+// CalcOutVF
+
+template <typename T>
+__simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
+                                                      uint32_t ubFactor)
+{
+    AscendC::Reg::RegTensor<float> reg0, reg1;
+    AscendC::Reg::MaskReg pregMask;
+
+    uint32_t sreg = ubFactor;
+    uint16_t loopNum = (ubFactor + VL_FP32 - 1) / VL_FP32;
+    for (uint16_t j = 0; j < loopNum; j++) {
+        pregMask = AscendC::Reg::UpdateMask<float>(sreg);
+        AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(j, VL_FP32);
+        AscendC::Reg::AddrReg dstOff = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+        LoadTensorForDtypeTCallee<T>(x0Local, reg0, pregMask, dataOff);
+        LoadTensorForDtypeTCallee<T>(x1Local, reg1, pregMask, dataOff);
+
+        Mul(reg0, reg0, reg1, pregMask);
+
+        AscendC::Reg::StoreAlign(dst, reg0, dstOff, pregMask);
+    }
+}
+
+template <typename T>
+__simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
+                                                      uint32_t ubFactor)
+{
+    AscendC::Reg::RegTensor<float> reg0, reg1;
+    AscendC::Reg::MaskReg pregMask;
+    AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+
+    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
+    uint32_t sreg = ubFactor;
+    for (uint16_t j = 0; j < loopTimes; j++) {
+        pregMask = AscendC::Reg::UpdateMask<float>(sreg);
+        AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(j, VL_FP32);
+        AscendC::Reg::AddrReg dstOff = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+
+        LoadTensorForDtypeTCallee<T>(x0Local, reg0, pregMask, dataOff);
+        LoadTensorForDtypeTCallee<T>(x1Local, reg1, pregMask, dataOff);
+
+        Mul(reg1, reg0, reg1, pregMask);
+
+        AscendC::Reg::LoadAlign(reg0, dst, dstOff);
+
+        AscendC::Reg::Add(reg1, reg0, reg1, pregMask);
+        AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg1, pregMask);
+
+        AscendC::Reg::StoreAlign(dst, reg0, dstOff, maskFull);
+    }
+}
+
+// 块内类成员 xSumTensor_ 由包装取值后经 xSumLocal 传入，
+template <typename T>
+__simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
+                                                    __ubuf__ T* yLocal, uint32_t ubFactor)
+{
+    AscendC::Reg::RegTensor<float> sumReg, x0Reg, x1Reg;
+    AscendC::Reg::MaskReg pregMask;
+
+    uint32_t sreg = ubFactor;
+    uint16_t loopTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
+
+    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
+
+    for (uint16_t j = 0; j < loopTimes; j++) {
+        pregMask = AscendC::Reg::UpdateMask<float>(sreg);
+        AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(j, VL_FP32);
+        LoadTensorForDtypeTCallee<T>(x0Local, x0Reg, pregMask, dataOff);
+        LoadTensorForDtypeTCallee<T>(x1Local, x1Reg, pregMask, dataOff);
+
+        Mul(x1Reg, x0Reg, x1Reg, pregMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+#else
+        Neg(x0Reg, x0Reg, pregMask);
+        MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
+        StoreTensorForDtypeTCallee<T>(yLocal, x1Reg, pregMask, dataOff);
+    }
+}
+
+// ARSmallR（SoftmaxGradARSmallR<T>）：CalcReduceSum / CalcOutput
+
+// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员
+// tilingData_）经参数传入
+template <typename T>
+__simd_vf__ inline void ArSmallRCalcReduceSumComputeVF(__ubuf__ float* tmpAddr, __ubuf__ float* tmpAddr2,
+                                                       __ubuf__ T* x0Local, __ubuf__ T* x1Local, uint32_t tileA0Len,
+                                                       uint16_t curTileRLenVl, uint16_t loopA0Num,
+                                                       uint32_t curTileA0Len)
+{
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(k, VL_FP32, i, tileA0Len);
+            AscendC::Reg::AddrReg dstOff = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32, i, tileA0Len);
+            LoadTensorForDtypeTCallee<T>(x0Local, x0Reg, pregMask, dataOff);
+            LoadTensorForDtypeTCallee<T>(x1Local, x1Reg, pregMask, dataOff);
+
+            Mul(x0Reg, x0Reg, x1Reg, pregMask);
+            StoreAlign(tmpAddr, x0Reg, dstOff, pregMask);
+            StoreAlign(tmpAddr2, x0Reg, dstOff, pregMask);
+        }
+    }
+}
+
+// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员
+// tilingData_）经参数传入， 类内 static constexpr xToFp32_ 等价展开为
+// IsSameType<T, float>::value
+template <typename T>
+__simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, __ubuf__ float* tmpAddr2,
+                                                    __ubuf__ T* tmpAddrTy, __ubuf__ T* x0Local, uint32_t tileA0Len,
+                                                    uint16_t curTileRLenVl, uint16_t loopA0Num, uint32_t curTileA0Len)
+{
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+    RegTensor<float> sumReg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+    uint32_t tileA0LenLocal = tileA0Len;
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal, arOff0);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(k, VL_FP32, i, tileA0LenLocal);
+            AscendC::Reg::AddrReg dstOff = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32, i, tileA0LenLocal);
+            LoadTensorForDtypeTCallee<T>(x0Local, x0Reg, pregMask, dataOff);
+
+            LoadAlign(x1Reg, tmpAddr2, dstOff);
+// 960: FusedMulSubDst 单指令；950: Neg(x0)+MulAddDst，与 master 逐字同构
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+#else
+            Neg(x0Reg, x0Reg, pregMask);
+            MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
+
+            if constexpr (IsSameType<T, float>::value) {
+                Reg::StoreAlign(tmpAddrTy, x1Reg, dataOff, pregMask);
+            } else { // fp16、bf16
+                RegTensor<T> xFp16;
+                Reg::Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
+                Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy, xFp16, dataOff, pregMask);
+            }
+        }
+    }
+}
+
+// ARA FullLoad（SoftmaxGradARA<T>）：CalcReduceSum / CalcOutput
+
+// ARA Recompute（SoftmaxGradARARecompute<T>）：ProcessMainBlock /
+// ProcessFoldBlock / CalcOutput
+
+// 块外宿主局部 outerLoopSrcStride（源自类成员
+// tilingData_->tileA0Len）经参数传入
+template <typename T>
+__simd_vf__ inline void AraRecomputeMainBlockVF(__ubuf__ float* dst, __ubuf__ T* x0, __ubuf__ T* x1, uint16_t loopA0Num,
+                                                uint16_t outerLoopTimes, uint32_t outerLoopSrcStride,
+                                                int64_t curTileA0Len)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+
+    for (uint16_t j = 0; j < loopA0Num; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(i, outerLoopSrcStride, j, VL_FP32);
+            AscendC::Reg::AddrReg dstOff = AscendC::Reg::CreateAddrReg<float>(i, outerLoopSrcStride, j, VL_FP32);
+            LoadTensorForDtypeTCallee<T>(x0, x0Reg, pregMask, dataOff);
+            LoadTensorForDtypeTCallee<T>(x1, x1Reg, pregMask, dataOff);
+            Mul(x0Reg, x0Reg, x1Reg, pregMask);
+            StoreAlign(dst, x0Reg, dstOff, pregMask);
+        }
+    }
+}
+
+// 块外宿主局部 outerLoopSrcStride（源自类成员
+// tilingData_->tileA0Len）经参数传入
+template <typename T>
+__simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T* x0, __ubuf__ T* x1, uint16_t loopA0Num,
+                                                uint16_t outerLoopTimes, uint32_t outerLoopSrcStride,
+                                                int64_t curTileA0Len)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+
+    for (uint16_t j = 0; j < loopA0Num; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            AddrReg x0AddrReg = CreateAddrReg<T>(i, outerLoopSrcStride, j, VL_FP32);
+            AddrReg dstOff = AscendC::Reg::CreateAddrReg<float>(i, outerLoopSrcStride, j, VL_FP32);
+            LoadTensorForDtypeTCallee<T>(x0, x0Reg, pregMask, x0AddrReg);
+            LoadTensorForDtypeTCallee<T>(x1, x1Reg, pregMask, x0AddrReg);
+            Mul(x0Reg, x0Reg, x1Reg, pregMask);
+            LoadAlign(x1Reg, dst, dstOff);
+            Add(x1Reg, x1Reg, x0Reg, pregMask);
+            StoreAlign(dst, x1Reg, dstOff, pregMask);
+        }
+    }
+}
+
+// 块外宿主局部 tileA0Len/curTileRLenVl（源自类成员 tilingData_）经参数传入
+template <typename T>
+__simd_vf__ inline void AraRecomputeCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ float* xSumLocal, __ubuf__ T* x0Local,
+                                                 __ubuf__ T* x1Local, uint32_t tileA0Len, uint16_t curTileRLenVl,
+                                                 uint16_t loopA0Num, uint32_t curTileA0Len)
+{
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+    RegTensor<float> sumReg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal, arOff1);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            AscendC::Reg::AddrReg dataOff = AscendC::Reg::CreateAddrReg<T>(k, VL_FP32, i, tileA0Len);
+            LoadTensorForDtypeTCallee<T>(x0Local, x0Reg, pregMask, dataOff);
+            LoadTensorForDtypeTCallee<T>(x1Local, x1Reg, pregMask, dataOff);
+
+            Mul(x1Reg, x0Reg, x1Reg, pregMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+#else
+            Neg(x0Reg, x0Reg, pregMask);
+            MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
+
+            // copy out
+            if constexpr (IsSameType<T, float>::value) {
+                StoreAlign(((__ubuf__ float*)yLocal), x1Reg, dataOff, pregMask);
+            } else { // fp16、bf16
+                RegTensor<T> xFp16;
+                Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
+                StoreAlign<T, StoreDist::DIST_PACK_B32>(yLocal, xFp16, dataOff, pregMask);
+            }
+        }
+    }
+}
+
+} // namespace SoftmaxGradOps
+
+#endif // ASCENDC_SOFTMAX_GRAD_VF_H_
