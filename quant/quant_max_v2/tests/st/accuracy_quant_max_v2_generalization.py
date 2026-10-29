@@ -61,6 +61,12 @@ def make_cases():
                               torch.bfloat16, [0.125, 0.25], [1, 4])),
         ("dynamic_group", 36, ("dynamic_group_384", (384, 64), torch.bfloat16,
                                None, list(range(1, 385)))),
+        ("static_group", 36, ("static_group_distinct_scales_tail", (19, 257), torch.float32,
+                              [0.125, 0.5, 1.0], [0, 4, 19])),
+        ("dynamic_group", 35, ("dynamic_group_five_tail", (19, 257), torch.float16,
+                               None, [0, 2, 2, 7, 19])),
+        ("static_group", 34, ("static_group_seven_tail", (19, 257), torch.bfloat16,
+                              [0.125, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5], [0, 1, 1, 4, 7, 13, 19])),
     ))
     return cases
 

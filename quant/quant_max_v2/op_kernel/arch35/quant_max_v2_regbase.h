@@ -185,6 +185,12 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x, GM_AD
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    if (tilingData_->hasGroupList) {
+        // Process reads boundaries with scalar GetValue; MTE2_V only orders vector consumers.
+        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -659,6 +665,10 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         const float amax = maxLocal.GetValue(g);
         q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
     }
+    // Compute broadcasts q through the vector pipeline, rather than a scalar GetValue.
+    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
     inQueueGroupMax_.FreeTensor(parts);
 }
 
