@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,136 @@
 #ifndef __BATCH_NORM_GRAD_SPLIT_CORE_R1_H__
 #define __BATCH_NORM_GRAD_SPLIT_CORE_R1_H__
 
+#include "batch_norm_grad_common.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "batch_norm_grad_common.h"
+
+namespace BatchNormGrad {
+using namespace AscendC;
+using namespace AscendC::Reg;
+
+template <typename DY_DTYPE>
+__simd_vf__ inline void RarSplitCoreR1CalcDyAndXVF(__ubuf__ DY_DTYPE* dyLocal, __ubuf__ DY_DTYPE* xLocal,
+                                                   __ubuf__ float* dgammaReduceTmpLocal,
+                                                   __ubuf__ float* dbetaReduceTmpLocal, __ubuf__ float* meanLocal,
+                                                   __ubuf__ float* rstdLocal, uint32_t curR0AlignedLen,
+                                                   uint16_t curAInnerLen, uint16_t curR1Len, uint16_t loopNum)
+{
+    MaskReg pregMask;
+    MaskReg pregMaskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    RegTensor<float> regMean, regRstd, regDy, regX;
+
+    for (uint16_t i = 0; i < curAInnerLen; i++) {
+        uint32_t sreg = curR0AlignedLen;
+        LoadsTensorForDtypeT<float>(meanLocal, regMean, pregMaskAll, i);
+        LoadsTensorForDtypeT<float>(rstdLocal, regRstd, pregMaskAll, i);
+        for (uint16_t j = 0; j < loopNum; j++) {
+            pregMask = UpdateMask<float>(sreg);
+            for (uint16_t k = 0; k < curR1Len; k++) {
+                uint32_t offset = i * curR1Len * curR0AlignedLen + k * curR0AlignedLen + j * VL_FP32;
+                LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
+                LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
+
+                Sub(regX, regX, regMean, pregMask);
+                Mul(regX, regX, regDy, pregMask);
+                Mul(regX, regX, regRstd, pregMask);
+                StoreAlign(dgammaReduceTmpLocal + offset, regX, pregMask);
+
+                if constexpr (!IsSameType<DY_DTYPE, float>::value) {
+                    StoreAlign(dbetaReduceTmpLocal + offset, regDy, pregMask);
+                }
+            }
+        }
+    }
+}
+
+__simd_vf__ inline void RarSplitCoreR1UpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cah, __ubuf__ float* src,
+                                                    uint32_t count, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                    uint32_t outerLoopStride, uint32_t innerLoopStride)
+{
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(sreg);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(aReg, src, arOff0);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            LoadAlign(bReg, dst, bAddr);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        }
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(cah, aReg, arOff1, pMask);
+    }
+}
+
+template <typename WEIGHT_DTYPE>
+__simd_vf__ inline void RarSplitCoreR1CastDbetaDgammaVF(__ubuf__ float* dbetaTmpOutLocal,
+                                                        __ubuf__ float* dgammaTmpOutLocal,
+                                                        __ubuf__ WEIGHT_DTYPE* dbetaOutLocal,
+                                                        __ubuf__ WEIGHT_DTYPE* dgammaOutLocal, uint16_t curAInnerLen,
+                                                        uint16_t loopNum)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curAInnerLen;
+    RegTensor<float> regDbeta, regDgamma;
+
+    for (uint16_t i = 0; i < loopNum; i++) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t offset = i * VL_FP32;
+        LoadOneTensor<float>(dbetaTmpOutLocal, regDbeta, pregMask, offset);
+        LoadOneTensor<float>(dgammaTmpOutLocal, regDgamma, pregMask, offset);
+        StoreOneTensor<WEIGHT_DTYPE>(dbetaOutLocal, regDbeta, pregMask, offset);
+        StoreOneTensor<WEIGHT_DTYPE>(dgammaOutLocal, regDgamma, pregMask, offset);
+    }
+}
+
+template <typename DY_DTYPE, typename WEIGHT_DTYPE>
+__simd_vf__ inline void RarSplitCoreR1CalcDxVF(__ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                               __ubuf__ WEIGHT_DTYPE* gammaAddr, __ubuf__ float* dbetaTmpAddr,
+                                               __ubuf__ float* dgammaTmpAddr, __ubuf__ DY_DTYPE* dyLocal,
+                                               __ubuf__ DY_DTYPE* xLocal, __ubuf__ DY_DTYPE* dxLocal,
+                                               uint16_t curAInnerLen, uint32_t curR0Len, uint32_t curR0AlignedLen,
+                                               uint16_t curR1Len, uint16_t loopNum, float hRecipVal)
+{
+    MaskReg pregMaskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+
+    MaskReg pregMask;
+
+    RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
+
+    for (uint16_t i = 0; i < curAInnerLen; i++) {
+        LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
+        LoadsTensorForDtypeT<float>(rstdAddr, regRstd, pregMaskAll, i);
+        LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
+        LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
+        LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
+
+        uint32_t sreg = curR0Len;
+        for (uint16_t j = 0; j < loopNum; j++) { // r0
+            pregMask = UpdateMask<float>(sreg);
+            for (uint16_t k = 0; k < curR1Len; k++) {
+                uint32_t offset = i * curR1Len * curR0AlignedLen + k * curR0AlignedLen + j * VL_FP32;
+                LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
+                LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
+
+                Sub(regX, regX, regMean, pregMask);
+                Mul(regX, regX, regRstd, pregMask);
+                Mul(regX, regX, regDgammaTmp, pregMask);
+                Add(regX, regX, regDbetaTmp, pregMask);
+                Muls(regX, regX, hRecipVal, pregMask);
+                Sub(regX, regDy, regX, pregMask);
+                Mul(regX, regX, regRstd, pregMask);
+                Mul(regX, regX, regGamma, pregMask);
+
+                StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
+            }
+        }
+    }
+}
+
+} // namespace BatchNormGrad
 
 namespace BatchNormGrad {
 using namespace AscendC;
@@ -245,7 +374,8 @@ public:
             uint32_t resCacheId = isLastCore_ ? tilingData_->lastCoreBinAddResultCacheID :
                                                 tilingData_->binAddResultCacheID;
             DataCopy(dbetaMainTmpTensor_, dbetaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
-                     tilingData_->aInnerAlignedStg0); // curAInnerLen < tilingData_->aInnerAlignedStg0
+                     tilingData_->aInnerAlignedStg0); // curAInnerLen <
+                                                      // tilingData_->aInnerAlignedStg0
             DataCopy(dgammaMainTmpTensor_, dgammaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
                      tilingData_->aInnerAlignedStg0);
         }
@@ -352,35 +482,9 @@ public:
 
         uint16_t loopNum = ops::CeilDiv(curR0AlignedLen, VL_FP32);
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            MaskReg pregMaskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            RegTensor<float> regMean, regRstd, regDy, regX;
-
-            for (uint16_t i = 0; i < curAInnerLen; i++) {
-                uint32_t sreg = curR0AlignedLen;
-                LoadsTensorForDtypeT<float>(meanLocal, regMean, pregMaskAll, i);
-                LoadsTensorForDtypeT<float>(rstdLocal, regRstd, pregMaskAll, i);
-                for (uint16_t j = 0; j < loopNum; j++) {
-                    pregMask = UpdateMask<float>(sreg);
-                    for (uint16_t k = 0; k < curR1Len; k++) {
-                        uint32_t offset = i * curR1Len * curR0AlignedLen + k * curR0AlignedLen + j * VL_FP32;
-                        LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
-                        LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
-
-                        Sub(regX, regX, regMean, pregMask);
-                        Mul(regX, regX, regDy, pregMask);
-                        Mul(regX, regX, regRstd, pregMask);
-                        StoreAlign((__ubuf__ float*)dgammaReduceTmpLocal + offset, regX, pregMask);
-
-                        if constexpr (!IsSameType<DY_DTYPE, float>::value) {
-                            StoreAlign((__ubuf__ float*)dbetaReduceTmpLocal + offset, regDy, pregMask);
-                        }
-                    }
-                }
-            }
-        }
+        asc_vf_call<RarSplitCoreR1CalcDyAndXVF<DY_DTYPE>>(dyLocal, xLocal, dgammaReduceTmpLocal, dbetaReduceTmpLocal,
+                                                          meanLocal, rstdLocal, curR0AlignedLen, curAInnerLen, curR1Len,
+                                                          loopNum);
     }
 
     __aicore__ inline void CopyOutDbetaDgammaTmp(const uint32_t curAInnerLen, const int64_t aOffset)
@@ -418,21 +522,8 @@ public:
         __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
         __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t sreg = static_cast<uint32_t>(count);
-            AscendC::Reg::RegTensor<float> aReg, bReg;
-            AscendC::Reg::MaskReg pMask;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(sreg);
-                LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-                }
-                StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
-            }
-        }
+        asc_vf_call<RarSplitCoreR1UpdateCacheVF>(dst, cah, src, count, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                                 innerLoopStride);
     }
 
     // stage 1
@@ -470,21 +561,8 @@ public:
 
             uint16_t loopNum = ops::CeilDiv(static_cast<uint32_t>(curAInnerLen), VL_FP32);
 
-            __VEC_SCOPE__
-            {
-                MaskReg pregMask;
-                uint32_t sreg = curAInnerLen;
-                RegTensor<float> regDbeta, regDgamma;
-
-                for (uint16_t i = 0; i < loopNum; i++) {
-                    pregMask = UpdateMask<float>(sreg);
-                    uint32_t offset = i * VL_FP32;
-                    LoadOneTensor<float>(dbetaTmpOutLocal, regDbeta, pregMask, offset);
-                    LoadOneTensor<float>(dgammaTmpOutLocal, regDgamma, pregMask, offset);
-                    StoreOneTensor<WEIGHT_DTYPE>(dbetaOutLocal, regDbeta, pregMask, offset);
-                    StoreOneTensor<WEIGHT_DTYPE>(dgammaOutLocal, regDgamma, pregMask, offset);
-                }
-            }
+            asc_vf_call<RarSplitCoreR1CastDbetaDgammaVF<WEIGHT_DTYPE>>(
+                dbetaTmpOutLocal, dgammaTmpOutLocal, dbetaOutLocal, dgammaOutLocal, curAInnerLen, loopNum);
 
             dbetaTmpOutQue_.EnQue(dbetaTmpOutTensor);
             dgammaTmpOutQue_.EnQue(dgammaTmpOutTensor);
@@ -609,44 +687,9 @@ public:
 
                     uint16_t loopNum = ops::CeilDiv(curR0Len, VL_FP32);
 
-                    __VEC_SCOPE__
-                    {
-                        MaskReg pregMaskAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-
-                        MaskReg pregMask;
-
-                        RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
-
-                        for (uint16_t i = 0; i < curAInnerLen; i++) {
-                            LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
-                            LoadsTensorForDtypeT<float>(rstdAddr, regRstd, pregMaskAll, i);
-                            LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
-                            LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
-                            LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
-
-                            uint32_t sreg = curR0Len;
-                            for (uint16_t j = 0; j < loopNum; j++) { // r0
-                                pregMask = UpdateMask<float>(sreg);
-                                for (uint16_t k = 0; k < curR1Len; k++) {
-                                    uint32_t offset = i * curR1Len * curR0AlignedLen + k * curR0AlignedLen +
-                                                      j * VL_FP32;
-                                    LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
-                                    LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
-
-                                    Sub(regX, regX, regMean, pregMask);
-                                    Mul(regX, regX, regRstd, pregMask);
-                                    Mul(regX, regX, regDgammaTmp, pregMask);
-                                    Add(regX, regX, regDbetaTmp, pregMask);
-                                    Muls(regX, regX, hRecipVal_, pregMask);
-                                    Sub(regX, regDy, regX, pregMask);
-                                    Mul(regX, regX, regRstd, pregMask);
-                                    Mul(regX, regX, regGamma, pregMask);
-
-                                    StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
-                                }
-                            }
-                        }
-                    }
+                    asc_vf_call<RarSplitCoreR1CalcDxVF<DY_DTYPE, WEIGHT_DTYPE>>(
+                        meanAddr, rstdAddr, gammaAddr, dbetaTmpAddr, dgammaTmpAddr, dyLocal, xLocal, dxLocal,
+                        curAInnerLen, curR0Len, curR0AlignedLen, curR1Len, loopNum, hRecipVal_);
                     dyInQue_.FreeTensor(dyTensor);
                     xInQue_.FreeTensor(xTensor);
 
