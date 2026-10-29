@@ -225,7 +225,7 @@ aclnnStatus aclnnForeachSign(
 
 ## 约束说明
 
-- x/out中单个Tensor列表的Tensor数量不能超过256，超过时报ACLNN_ERR_INNER_TILING_ERROR(561002)。
+- x/out中单个Tensor列表的Tensor数量不能超过256。
 - x与out数量为0（空列表）时，接口直接返回成功，不执行计算。
 - 确定性计算：
   - aclnnForeachSign默认确定性实现。

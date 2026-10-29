@@ -22,11 +22,11 @@ namespace ge {
  * @par Inputs:
  * One inputs:
  * x: A tensor list containing multiple tensors. The data type can only be float16, float, int32, int8, int64, bfloat16.
- * The format support ND. Shape support 0D ~ 8D.
+ * The format support ND. Shape support 1D ~ 8D.
  * @par Outputs:
  * y: A tensor list which store the tensors whose value are the sign value of the x.
  * The format support ND. The data type can only be float16, float, int32, int8, int64, bfloat16.
- * Shape support 0D ~ 8D. The data type and shape are same as input "x".
+ * Shape support 1D ~ 8D. The data type and shape are same as input "x".
  */
 REG_OP(ForeachSign)
     .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT64, DT_BF16}))

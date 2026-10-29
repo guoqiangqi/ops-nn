@@ -30,6 +30,7 @@ using namespace Ops::NN::OpTiling;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t MAX_TENSOR_COUNT = 256;
+constexpr size_t MAX_DIM_NUM = 8U;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t MIN_PER_CORE_ELEMENTS = 1024;
 
@@ -64,6 +65,16 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
     for (int32_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context->GetDynamicInputDesc(0, i);
         OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        auto inputShape = context->GetDynamicInputShape(0, i);
+        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
+        const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                    OP_LOGE(context, "x[%d] has %zu dims, exceeding the limit of %zu", i, inputStorageShape.GetDimNum(),
+                            MAX_DIM_NUM),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputStorageShape.GetShapeSize() < 0,
+                    OP_LOGE(context, "invalid element count in the x tensor list at x[%d]", i),
+                    return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
                     OP_LOGE(context, "x[%d] has an unsupported dtype: %s", i,
