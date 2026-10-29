@@ -103,6 +103,7 @@ ge::Status FIXPIPEFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassContext& pa
         (void)postCubeUtils.SelectPostCubeNodeList(true);
         if (postCubeUtils.m_matchpasses_.empty()) {
             // equals the NOT_CHANGED of the legacy FusionImpl when no fixpipe node is created
+            postCubeUtils.ResetNotSupportPostCubeFusionAttr();
             OPS_LOG_D(kFixpipePassModule, "No matched post cube pass on node[%s], skip it.",
                       GNodeGetName(headNode).GetString());
             continue;
