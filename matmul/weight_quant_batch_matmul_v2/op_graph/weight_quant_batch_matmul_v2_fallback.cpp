@@ -92,7 +92,7 @@ aclTensor* ConvertMmType(const gert::Tensor* ge_tensor, bool transpose)
 
 static graphStatus WeightQuantBmmV2ExecuteFunc(OpExecuteContext* host_api_ctx)
 {
-    OP_CHECK_IF(host_api_ctx == nullptr, OP_LOGE("aclnnfallback", "host_api_ctx is null"), return GRAPH_FAILED);
+    OP_CHECK_IF(host_api_ctx == nullptr, OP_LOGE("aclnnfallback", "  host_api_ctx is null"), return GRAPH_FAILED);
 
     auto geX = host_api_ctx->GetInputTensor(INPUT_X_IDX);
     OP_CHECK_IF(geX == nullptr, OP_LOGE("aclnnfallback", "input x is null"), return GRAPH_FAILED);
