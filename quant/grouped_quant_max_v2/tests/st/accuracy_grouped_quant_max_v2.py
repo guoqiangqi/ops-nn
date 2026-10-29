@@ -11,7 +11,11 @@ from pathlib import Path
 
 import torch
 import torch_npu  # noqa: F401 - registers the NPU backend
-from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
+try:
+    from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import quant_max
+except RuntimeError:
+    # Source-tree runs register once through the canonical package scan.
+    from cann_ops_nn.ops.quant.grouped_quant_max_v2 import quant_max
 
 
 MIN_ERR = 1e-7
@@ -21,17 +25,23 @@ CV_AVER_RE = 1.2
 CV_RMSE = 1.2
 
 
+# 384-group cumulative boundaries on 8192 rows (P0-1 unlock verification).
+_G384_ROWS = [21 * (i + 1) if i < 383 else 8192 for i in range(384)]
+
 CASES = [
-    ("dynamic_tensor_bf16", (128, 256), torch.bfloat16, None, None, True),
-    ("static_tensor_fp16", (128, 256), torch.float16, [0.125], None, False),
-    ("dynamic_group_bf16", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
-    ("dynamic_group_zero_bf16", (12, 256), torch.bfloat16, None, [0, 1, 1, 12], True),
-    ("static_group_fp32", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
-    ("static_group_no_amax", (12, 256), torch.float16, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], False),
-    ("dynamic_tensor_e5m2", (128, 256), torch.bfloat16, None, None, True),
-    ("static_group_e5m2", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
-    ("dynamic_tensor_hifloat8", (128, 256), torch.bfloat16, None, None, True),
-    ("dynamic_group_hifloat8", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
+    ("dynamic_fp16_g2_large", (4096, 2048), torch.float16, None, [2048, 4096]),
+    ("dynamic_fp32_g2_large", (2048, 2048), torch.float32, None, [1024, 2048]),
+    ("dynamic_fp16_g384", (8192, 2048), torch.float16, None, _G384_ROWS),
+    ("dynamic_tensor_bf16", (128, 256), torch.bfloat16, None, None),
+    ("static_tensor_fp16", (128, 256), torch.float16, [0.125], None),
+    ("dynamic_group_bf16", (12, 256), torch.bfloat16, None, [0, 3, 3, 12]),
+    ("dynamic_group_zero_bf16", (12, 256), torch.bfloat16, None, [0, 1, 1, 12]),
+    ("static_group_fp32", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12]),
+    ("static_group_fp16", (12, 256), torch.float16, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12]),
+    ("dynamic_tensor_e5m2", (128, 256), torch.bfloat16, None, None),
+    ("static_group_e5m2", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12]),
+    ("dynamic_tensor_hifloat8", (128, 256), torch.bfloat16, None, None),
+    ("dynamic_group_hifloat8", (12, 256), torch.bfloat16, None, [0, 3, 3, 12]),
 ]
 
 
@@ -123,7 +133,7 @@ def compare_cv(golden, reference, actual):
 
 
 def run_case(case, dst_type):
-    name, shape, dtype, scales, boundaries, emit_amax = case
+    name, shape, dtype, scales, boundaries = case
     generator = torch.Generator().manual_seed(20261015)
     x_cpu = (torch.randn(shape, generator=generator) * 2).to(dtype)
     x_cpu[0] = 0
@@ -135,20 +145,17 @@ def run_case(case, dst_type):
     out_dtype = {35: torch.float8_e5m2, 36: torch.float8_e4m3fn}.get(dst_type)
 
     prequant_cpu, amax_cpu, y_scale_cpu = cpu_golden(x_cpu, scales, boundaries, dst_type_max)
-    y_fused, y_scale_fused, amax_fused = grouped_quant_max_v2(
-        x_npu, scale_npu, group_npu, output_amax=emit_amax,
+    y_fused, y_scale_fused, amax_fused = quant_max(
+        x_npu, scale_npu, group_npu,
         round_mode=round_mode, dst_type=dst_type, dst_type_max=dst_type_max,
     )
     torch.npu.synchronize()
-    result = {"case": name, "dst_type": dst_type, "shape": list(shape),
-              "dtype": str(dtype), "output_amax": emit_amax}
-    if emit_amax:
-        result["amax_fused_vs_cpu"] = errors(amax_fused, amax_cpu)
-        result["amax_abs_pass"] = result["amax_fused_vs_cpu"]["max_abs"] <= (
-            0.03125 if dtype == torch.bfloat16 else 0.001 if dtype == torch.float16 else 1e-6
-        )
-    else:
-        result["amax_pass"] = amax_fused is None
+    result = {"case": name, "dst_type": dst_type, "shape": list(shape), "dtype": str(dtype)}
+    # amax is a mandatory output now.
+    result["amax_fused_vs_cpu"] = errors(amax_fused, amax_cpu)
+    result["amax_abs_pass"] = result["amax_fused_vs_cpu"]["max_abs"] <= (
+        0.03125 if dtype == torch.bfloat16 else 0.001 if dtype == torch.float16 else 1e-6
+    )
 
     if scales is None:
         result["y_scale_fused_vs_cpu"] = errors(y_scale_fused, y_scale_cpu)
@@ -177,9 +184,8 @@ def run_case(case, dst_type):
             result["y_scale_small_vs_cpu"] = errors(y_scale_small, y_scale_cpu)
         result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)
         result["_hifloat8_buffers"] = (y_fused.cpu(), prequant_cpu, prequant_small.cpu())
-    if emit_amax:
-        result["amax_cv"] = compare_cv(amax_cpu, amax_small, amax_fused)
-        result["amax_pass"] = result["amax_abs_pass"] and result["amax_cv"]["pass"]
+    result["amax_cv"] = compare_cv(amax_cpu, amax_small, amax_fused)
+    result["amax_pass"] = result["amax_abs_pass"] and result["amax_cv"]["pass"]
     if scales is None:
         result["y_scale_cv"] = compare_cv(y_scale_cpu, y_scale_small, y_scale_fused)
         result["y_scale_pass"] = result["y_scale_abs_pass"] and result["y_scale_cv"]["pass"]

@@ -7,7 +7,11 @@ from pathlib import Path
 
 import torch
 import torch_npu  # noqa: F401
-from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
+try:
+    from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import quant_max
+except RuntimeError:
+    # Source-tree runs register once through the canonical package scan.
+    from cann_ops_nn.ops.quant.grouped_quant_max_v2 import quant_max
 
 from accuracy_grouped_quant_max_v2 import cpu_golden
 
@@ -24,8 +28,8 @@ def main():
     x_cpu = (torch.randn((args.rows, args.cols), generator=generator) * 2).to(torch.bfloat16)
     x_cpu[0] = 0
     prequant_cpu, amax_cpu, y_scale_cpu = cpu_golden(x_cpu, None, None, 15.0)
-    fused_y, fused_y_scale, fused_amax = grouped_quant_max_v2(
-        x_cpu.npu(), None, None, output_amax=True,
+    fused_y, fused_y_scale, fused_amax = quant_max(
+        x_cpu.npu(), None, None,
         round_mode="round", dst_type=34, dst_type_max=15.0,
     )
     torch.npu.synchronize()
