@@ -75,7 +75,6 @@ private:
     uint32_t sysWorkspaceSize_{0};
     bool hasScale_{false};
     bool hasGroupList_{false};
-    bool outputAmax_{true};
     float dstTypeMax_{15.0f};
     uint64_t tilingKey_{0};
     std::string errorMsg_ = "";
