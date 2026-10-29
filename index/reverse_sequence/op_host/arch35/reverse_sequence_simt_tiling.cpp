@@ -50,6 +50,17 @@ bool ReverseSequenceSimtTiling::IsCapable() { return true; }
 ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling begin");
+    if (inputData.xShapeSize == 0) {
+        perCoreHandleNums_ = 0;
+        usedCoreNums_ = 0;
+        tailCoreHandleNums_ = 0;
+        xUbFactor_ = 0;
+        xUbLoop_ = 0;
+        xTailUbLoopSize_ = 0;
+        xTailCoreLoop_ = 0;
+        xTailCoreTailLoopSize_ = 0;
+        return ge::GRAPH_SUCCESS;
+    }
     perCoreHandleNums_ = Ops::Base::CeilDiv(inputData.xShapeSize, static_cast<int64_t>(coreNum));
     perCoreHandleNums_ = std::max(perCoreHandleNums_, MIN_UB_SIZE);
     if (inputData.xShapeSize < MIN_UB_SIZE) {
@@ -111,7 +122,9 @@ uint64_t ReverseSequenceSimtTiling::GetTilingKey() const
 ge::graphStatus ReverseSequenceSimtTiling::PostTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::PostTiling begin");
-    context_->SetBlockDim(usedCoreNums_);
+    // Keep the launch valid while the kernel exits immediately on an empty
+    // tensor (usedCoreNums remains zero in the tiling data).
+    context_->SetBlockDim(usedCoreNums_ == 0 ? 1 : usedCoreNums_);
     context_->SetScheduleMode(1);
     if (inputData.xShapeSize >= INT32_MAX) {
         addrRange_ = 1;

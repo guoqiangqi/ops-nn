@@ -170,10 +170,11 @@ TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_EmptyInteriorDimension)
     vector<vector<int64_t>> shapes = {{2, 0, 1}, {1}, {2, 0, 1}};
     float input = 0.0F;
     int64_t seq_length = 0;
-    float output = 0.0F;
+    float output = 123.0F;
     vector<void*> datas = {(void*)&input, (void*)&seq_length, (void*)&output};
     CREATE_NODEDEF(shapes, data_types, datas, 0, 2);
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(output, 123.0F);
 }
 
 TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_EmptyBatchDimension)
@@ -182,10 +183,11 @@ TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_EmptyBatchDimension)
     vector<vector<int64_t>> shapes = {{2, 1, 0}, {0}, {2, 1, 0}};
     float input = 0.0F;
     int64_t seq_length = 0;
-    float output = 0.0F;
+    float output = 123.0F;
     vector<void*> datas = {(void*)&input, (void*)&seq_length, (void*)&output};
     CREATE_NODEDEF(shapes, data_types, datas, 0, 2);
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(output, 123.0F);
 }
 
 TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_EmptySequenceDimension)
@@ -194,10 +196,11 @@ TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_EmptySequenceDimension)
     vector<vector<int64_t>> shapes = {{0, 2}, {2}, {0, 2}};
     float input = 0.0F;
     int64_t seq_lengths[2] = {0, 0};
-    float output = 0.0F;
+    float output = 123.0F;
     vector<void*> datas = {(void*)&input, (void*)seq_lengths, (void*)&output};
     CREATE_NODEDEF(shapes, data_types, datas, 0, 1);
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(output, 123.0F);
 }
 
 TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_SeqDimEqualsBatchDim)

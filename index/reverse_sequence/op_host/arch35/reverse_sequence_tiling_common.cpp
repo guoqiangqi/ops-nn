@@ -322,15 +322,15 @@ static ge::graphStatus CheckShapeParams(gert::TilingContext* context, ReverseInp
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(xShape.GetShapeSize() == 0 || seqLenShape.GetShapeSize() == 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                    context->GetNodeName(), "x, seq_lengths",
-                    (std::to_string(xShape.GetShapeSize()) + ", " + std::to_string(seqLenShape.GetShapeSize())).c_str(),
-                    "The shape sizes of x and seq_lengths must be greater than 0."),
-                return ge::GRAPH_FAILED);
-
     if (ValidateOutputShape(context, xShape) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
+    }
+
+    // Empty tensors are valid no-op inputs. Keep the dimensions needed by the
+    // SIMT fallback, but avoid combining zero dimensions into specialized
+    // tiling parameters that assume positive loop counts.
+    if (xShape.GetShapeSize() == 0) {
+        return ge::GRAPH_SUCCESS;
     }
 
     ComputeAfterAxisSize(xShape, rank, inputData);

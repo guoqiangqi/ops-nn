@@ -132,6 +132,10 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype, ger
     if (status == ge::GRAPH_FAILED) {
         return;
     }
+    if (data_shape.GetStorageShape().GetShapeSize() == 0) {
+        EXPECT_EQ(tiling_context->GetBlockDim(), 1);
+        return;
+    }
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
@@ -139,6 +143,13 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype, ger
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
     ASSERT_EQ(tiling_key, tilingKeyValue);
     EXPECT_EQ(tiling_data_result, expectTilingData);
+}
+
+TEST_F(ReverseSequenceTiling, test_tiling_empty_tensor_uses_noop_simt)
+{
+    gert::StorageShape shape1 = {{0, 2}, {0, 2}};
+    gert::StorageShape shape2 = {{2}, {2}};
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, shape1, shape2, 1, 0, 32, "", 0);
 }
 
 TEST_F(ReverseSequenceTiling, test_tiling_ascendc_bfloat16) // ASB
