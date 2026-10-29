@@ -340,7 +340,16 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAma
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-    if (numGroups_ >= FLOAT_ALIGN_ELEM) {
+    if (numGroups_ == 1) {
+        // T-2: single group reuses the contiguous reduce (all padded lanes of
+        // every core's group row are zero), replacing the scalar core loop.
+        asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                                    (__ubuf__ float*)merged.GetPhyAddr(),
+                                                    static_cast<uint32_t>(actualCoreNum_ * groupStride_), VL_);
+        int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+    } else if (numGroups_ >= FLOAT_ALIGN_ELEM) {
         asc_vf_call<GroupedQuantMergeAmaxVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
                                              (__ubuf__ float*)merged.GetPhyAddr(), numGroups_,
                                              static_cast<uint16_t>(actualCoreNum_), groupStride_, VL_);

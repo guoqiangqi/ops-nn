@@ -555,13 +555,18 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
-    for (int64_t g = 0; g < numGroups_; ++g) {
-        const float amax = merged.GetValue(g);
-        yScale.SetValue(g, amax > 0.0f && tilingData_->dstTypeMax > 0.0f ? amax / tilingData_->dstTypeMax : 0.0f);
+    // T-2: the per-group scalar GetValue/SetValue loop became two vector ops.
+    // amax is a max of absolute values, so clamping at zero is the only
+    // special case; dstTypeMax <= 0 means "no scaling" and yields all zeros.
+    if (tilingData_->dstTypeMax > 0.0f) {
+        Maxs(yScale, merged, 0.0f, static_cast<int32_t>(numGroups_));
+        Muls(yScale, yScale, 1.0f / tilingData_->dstTypeMax, static_cast<int32_t>(numGroups_));
+    } else {
+        Duplicate<float>(yScale, 0.0f, static_cast<int32_t>(numGroups_));
     }
-    int32_t scalarToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
-    SetFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
-    WaitFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    int32_t vectorToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
     DataCopyPad(yScaleGm_, yScale, copyParams);
 }
