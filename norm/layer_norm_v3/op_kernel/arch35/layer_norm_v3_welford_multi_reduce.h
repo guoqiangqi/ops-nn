@@ -33,6 +33,106 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
+template <typename T, typename U>
+__simd_vf__ inline void LayerNormV3NormalizeCutR1MainVF(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr,
+                                                        __ubuf__ U* gammaPackedAddr, __ubuf__ U* betaPackedAddr,
+                                                        __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                        uint32_t packedLen, int64_t mainLoops)
+{
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> xReg;
+    RegTensor<float> yReg;
+    MaskReg pregFull;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
+
+    uint32_t fullSreg = packedLen;
+    pregFull = UpdateMask<float>(fullSreg);
+    LoadTensorForDtype<U>(gamma, gammaPackedAddr, pregFull, 0);
+    LoadTensorForDtype<U>(beta, betaPackedAddr, pregFull, 0);
+
+    for (uint16_t outerIdx = 0; outerIdx < static_cast<uint16_t>(mainLoops); outerIdx++) {
+        LoadTensorForDtype<T>(xReg, xAddr, pregFull, outerIdx * packedLen);
+        Sub(yReg, xReg, meanReg, pregFull);
+        Mul(yReg, yReg, rstdReg, pregFull);
+        Mul(yReg, yReg, gamma, pregFull);
+        Add(yReg, yReg, beta, pregFull);
+        StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, outerIdx * packedLen);
+    }
+}
+template <typename T, typename U>
+__simd_vf__ inline void LayerNormV3NormalizeCutR1SingleVF(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr,
+                                                          __ubuf__ U* gammaAddr, __ubuf__ U* betaAddr,
+                                                          __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                          uint32_t r0Num, uint16_t loopCount, int64_t curR1,
+                                                          int64_t r0Aligned)
+{
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> xReg;
+    RegTensor<float> yReg;
+    MaskReg pregLoop;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
+
+    uint32_t sreg = r0Num;
+    for (uint16_t r = 0; r < loopCount; r++) {
+        pregLoop = UpdateMask<float>(sreg);
+
+        LoadTensorForDtype<U>(gamma, gammaAddr, pregLoop, r * VL_B32);
+        LoadTensorForDtype<U>(beta, betaAddr, pregLoop, r * VL_B32);
+
+        for (uint16_t r1Inner = 0; r1Inner < static_cast<uint16_t>(curR1); r1Inner++) {
+            // Load x
+            LoadTensorForDtype<T>(xReg, xAddr, pregLoop, r1Inner * r0Aligned + r * VL_B32);
+
+            // y = (x - mean) * rstd * gamma + beta
+            Sub(yReg, xReg, meanReg, pregLoop);
+            Mul(yReg, yReg, rstdReg, pregLoop);
+            Mul(yReg, yReg, gamma, pregLoop);
+            Add(yReg, yReg, beta, pregLoop);
+
+            // Store y
+            StoreTensorForDtype<T>(yOutAddr, yReg, pregLoop, r1Inner * r0Aligned + r * VL_B32);
+        }
+    }
+}
+template <typename T, typename U>
+__simd_vf__ inline void LayerNormV3NormalizeCutR1TailVF(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr,
+                                                        __ubuf__ U* gammaPackedAddr, __ubuf__ U* betaPackedAddr,
+                                                        __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                        uint32_t tailLen, int64_t tailStart, int64_t r0Aligned)
+{
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> xReg;
+    RegTensor<float> yReg;
+    MaskReg pregTail;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
+
+    uint32_t fullSreg = tailLen;
+    pregTail = UpdateMask<float>(fullSreg);
+    LoadTensorForDtype<U>(gamma, gammaPackedAddr, pregTail, 0);
+    LoadTensorForDtype<U>(beta, betaPackedAddr, pregTail, 0);
+
+    LoadTensorForDtype<T>(xReg, xAddr, pregTail, tailStart * r0Aligned);
+    Sub(yReg, xReg, meanReg, pregTail);
+    Mul(yReg, yReg, rstdReg, pregTail);
+    Mul(yReg, yReg, gamma, pregTail);
+    Add(yReg, yReg, beta, pregTail);
+    StoreTensorForDtype<T>(yOutAddr, yReg, pregTail, tailStart * r0Aligned);
+}
 
 template <typename T, typename U, typename M, bool IsOutRstd>
 class LayerNormV3WelfordMultiReduce {
@@ -251,33 +351,11 @@ private:
             // variance is in varianceTensor_, compute rstd and store to lastoutTensor_ (for GM output)
             __ubuf__ float* varAddr = (__ubuf__ float*)varianceTensor_.GetPhyAddr() + cacheCount_;
             rstdAddr = (__ubuf__ float*)lastoutTensor_.GetPhyAddr() + cacheCount_;
-            {
-                __VEC_SCOPE__
-                {
-                    RegTensor<float> varReg;
-                    RegTensor<float> rstdRegTmp;
-                    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(varReg, varAddr);
-                    NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdRegTmp, pregAll, td_->epsilon);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstdRegTmp, pregOne);
-                }
-            }
+            asc_vf_call<LayerNormV3ComputeRstdBrcVF>(varAddr, rstdAddr, td_->epsilon);
         } else {
             __ubuf__ float* varAddr = (__ubuf__ float*)lastoutTensor_.GetPhyAddr() + cacheCount_;
             rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr() + cacheCount_;
-            {
-                __VEC_SCOPE__
-                {
-                    RegTensor<float> varReg;
-                    RegTensor<float> rstdRegTmp;
-                    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(varReg, varAddr);
-                    NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdRegTmp, pregAll, td_->epsilon);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstdRegTmp, pregOne);
-                }
-            }
+            asc_vf_call<LayerNormV3ComputeRstdBrcVF>(varAddr, rstdAddr, td_->epsilon);
         }
 
         __ubuf__ U* gammaAddr;
@@ -340,7 +418,11 @@ private:
         int64_t r1ComputeFactor = td_->r1ComputeFactor;
 
         if (r1ComputeFactor <= 1) {
-            NormalizeCutR1VFSingle(xAddr, yOutAddr, gammaAddr, betaAddr, meanAddr, rstdAddr, r0Aligned, curR1);
+            uint32_t r0Num = static_cast<uint32_t>(td_->r0);
+            uint16_t loopCount = static_cast<uint16_t>((r0Num + VL_B32 - 1) / VL_B32);
+
+            asc_vf_call<LayerNormV3NormalizeCutR1SingleVF<T, U>>(xAddr, yOutAddr, gammaAddr, betaAddr, meanAddr,
+                                                                 rstdAddr, r0Num, loopCount, curR1, r0Aligned);
             return;
         }
 
@@ -355,132 +437,14 @@ private:
 
         // Main loop: full packed iterations
         if (mainLoops > 0) {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> meanReg;
-                RegTensor<float> rstdReg;
-                RegTensor<float> gamma;
-                RegTensor<float> beta;
-                RegTensor<float> xReg;
-                RegTensor<float> yReg;
-                MaskReg pregFull;
-
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-
-                uint32_t fullSreg = packedLen;
-                pregFull = UpdateMask<float>(fullSreg);
-                LoadTensorForDtype<U>(gamma, gammaPackedAddr, pregFull, 0);
-                LoadTensorForDtype<U>(beta, betaPackedAddr, pregFull, 0);
-
-                for (uint16_t outerIdx = 0; outerIdx < static_cast<uint16_t>(mainLoops); outerIdx++) {
-                    LoadTensorForDtype<T>(xReg, xAddr, pregFull, outerIdx * packedLen);
-                    Sub(yReg, xReg, meanReg, pregFull);
-                    Mul(yReg, yReg, rstdReg, pregFull);
-                    Mul(yReg, yReg, gamma, pregFull);
-                    Add(yReg, yReg, beta, pregFull);
-                    StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, outerIdx * packedLen);
-                }
-            }
+            asc_vf_call<LayerNormV3NormalizeCutR1MainVF<T, U>>(xAddr, yOutAddr, gammaPackedAddr, betaPackedAddr,
+                                                               meanAddr, rstdAddr, packedLen, mainLoops);
         }
 
         // Tail: remaining rows processed one-by-one
         if (tailRows > 0) {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> meanReg;
-                RegTensor<float> rstdReg;
-                RegTensor<float> gamma;
-                RegTensor<float> beta;
-                RegTensor<float> xReg;
-                RegTensor<float> yReg;
-                MaskReg pregTail;
-
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-
-                uint32_t fullSreg = tailLen;
-                pregTail = UpdateMask<float>(fullSreg);
-                LoadTensorForDtype<U>(gamma, gammaPackedAddr, pregTail, 0);
-                LoadTensorForDtype<U>(beta, betaPackedAddr, pregTail, 0);
-
-                LoadTensorForDtype<T>(xReg, xAddr, pregTail, tailStart * r0Aligned);
-                Sub(yReg, xReg, meanReg, pregTail);
-                Mul(yReg, yReg, rstdReg, pregTail);
-                Mul(yReg, yReg, gamma, pregTail);
-                Add(yReg, yReg, beta, pregTail);
-                StoreTensorForDtype<T>(yOutAddr, yReg, pregTail, tailStart * r0Aligned);
-            }
-        }
-    }
-
-    __aicore__ inline void NormalizeCutR1VFSingle(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr, __ubuf__ U* gammaAddr,
-                                                  __ubuf__ U* betaAddr, __ubuf__ float* meanAddr,
-                                                  __ubuf__ float* rstdAddr, int64_t r0Aligned, int64_t curR1)
-    {
-        uint32_t r0Num = static_cast<uint32_t>(td_->r0);
-        uint16_t loopCount = static_cast<uint16_t>((r0Num + VL_B32 - 1) / VL_B32);
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> meanReg;
-            RegTensor<float> rstdReg;
-            RegTensor<float> gamma;
-            RegTensor<float> beta;
-            RegTensor<float> xReg;
-            RegTensor<float> yReg;
-            MaskReg pregLoop;
-
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-
-            uint32_t sreg = r0Num;
-            for (uint16_t r = 0; r < loopCount; r++) {
-                pregLoop = UpdateMask<float>(sreg);
-
-                LoadTensorForDtype<U>(gamma, gammaAddr, pregLoop, r * VL_B32);
-                LoadTensorForDtype<U>(beta, betaAddr, pregLoop, r * VL_B32);
-
-                for (uint16_t r1Inner = 0; r1Inner < static_cast<uint16_t>(curR1); r1Inner++) {
-                    // Load x
-                    LoadTensorForDtype<T>(xReg, xAddr, pregLoop, r1Inner * r0Aligned + r * VL_B32);
-
-                    // y = (x - mean) * rstd * gamma + beta
-                    Sub(yReg, xReg, meanReg, pregLoop);
-                    Mul(yReg, yReg, rstdReg, pregLoop);
-                    Mul(yReg, yReg, gamma, pregLoop);
-                    Add(yReg, yReg, beta, pregLoop);
-
-                    // Store y
-                    StoreTensorForDtype<T>(yOutAddr, yReg, pregLoop, r1Inner * r0Aligned + r * VL_B32);
-                }
-            }
-        }
-    }
-
-    template <typename DType>
-    __aicore__ inline void LoadTensorForDtype(RegTensor<float>& dst, __ubuf__ DType* src, MaskReg& preg,
-                                              uint32_t offset)
-    {
-        if constexpr (IsSameType<DType, float>::value) {
-            LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
-        } else {
-            RegTensor<DType> tmp;
-            LoadAlign<DType, LoadDist::DIST_UNPACK_B16>(tmp, src + offset);
-            Cast<float, DType, castTraitB162B32>(dst, tmp, preg);
-        }
-    }
-
-    template <typename DType>
-    __aicore__ inline void StoreTensorForDtype(__ubuf__ DType* dst, RegTensor<float>& src, MaskReg& preg,
-                                               uint32_t offset)
-    {
-        if constexpr (IsSameType<DType, float>::value) {
-            StoreAlign<DType, StoreDist::DIST_NORM>(dst + offset, src, preg);
-        } else {
-            RegTensor<DType> tmp;
-            Cast<DType, float, castTraitB322B16>(tmp, src, preg);
-            StoreAlign<DType, StoreDist::DIST_PACK_B32>(dst + offset, tmp, preg);
+            asc_vf_call<LayerNormV3NormalizeCutR1TailVF<T, U>>(xAddr, yOutAddr, gammaPackedAddr, betaPackedAddr,
+                                                               meanAddr, rstdAddr, tailLen, tailStart, r0Aligned);
         }
     }
 
@@ -605,6 +569,20 @@ private:
     int64_t cacheCount_ = 0;
     int64_t paramAddr_ = 0;
     int64_t welfordCount_ = 0;
+
+private:
+    // LayerNormV3WelfordMultiReduce::NormalizeCutR1 (IsOutRstd / non-IsOutRstd branches).
+    static __simd_vf__ inline void LayerNormV3ComputeRstdBrcVF(__ubuf__ float* varAddr, __ubuf__ float* rstdAddr,
+                                                               float epsilon)
+    {
+        RegTensor<float> varReg;
+        RegTensor<float> rstdRegTmp;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(varReg, varAddr);
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(varReg, rstdRegTmp, pregAll, epsilon);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstdRegTmp, pregOne);
+    }
 };
 
 } // namespace LayerNormV3
