@@ -47,7 +47,11 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t SIZE_2 = 2;
 constexpr uint32_t SIZE_3 = 3;
 constexpr uint32_t SIZE_8 = 8;
-constexpr uint32_t SIZE_MAX_AIC_NUM = 30;
+#if defined(__DAV_C310__) || defined(__DAV_3510__) || __NPU_ARCH__ == 3510
+constexpr uint32_t SIZE_MAX_AIC_NUM = 36; // 950 variants: up to 36 AIC (950PR_9599/95A1/A2)
+#else
+constexpr uint32_t SIZE_MAX_AIC_NUM = 30; // A2/910b and others: original value
+#endif
 constexpr uint32_t SIZE_32 = 32;
 constexpr uint32_t SIZE_64 = 64;
 constexpr uint32_t SIZE_BASE_TASK_MAX = 65536 * 3;
