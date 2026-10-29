@@ -234,8 +234,11 @@ protected:
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
         SetFixPipeConfig(fixpParams);
-        ascendc_assert((t.reluMode0 == 0 && t.clipMode0 == 0),
-                       "only_l0b_mc: relu/clip need ExtendConv2D (quant supported)");
+        // ReluMode: NORELU(0)/NORMALRELU(1) are hardware-only (max(0,x)), no
+        // tensor needed — always allowed. SCALARRELU(2)/VECTORRELU(3) and clip
+        // require ExtendConv2D tensors (reluWeight0/clipValue0).
+        ascendc_assert((t.reluMode0 <= 1 && t.clipMode0 == 0),
+                       "only_l0b_mc: SCALAR/VECTOR relu and clip need ExtendConv2D; NORELU/NORMALRELU ok");
         // Event priming: B2 halves + BT are free; A1 buffer 1 is free (buffer 0
         // is loaded before the chunk loop and consumed by its own MTE2_M set).
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));

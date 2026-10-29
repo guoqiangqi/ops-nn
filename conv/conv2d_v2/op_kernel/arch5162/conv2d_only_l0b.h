@@ -177,8 +177,11 @@ private:
         // window must contain at least one real row/col (pad >= kernel is rejected
         // host-side, same convention as small_kernel's IsSmallKernelBlocked).
         ascendc_assert((hiLoad_ > 0 && wiLoad_ > 0), "only_l0b: degenerate pad window");
-        ascendc_assert((t.reluMode0 == 0 && t.clipMode0 == 0),
-                       "only_l0b: stage 1 supports bias + quant restore only (relu/clip need ExtendConv2D)");
+        // ReluMode: NORELU(0)/NORMALRELU(1) are hardware-only (max(0,x)), no
+        // tensor needed — always allowed. SCALARRELU(2)/VECTORRELU(3) and clip
+        // require ExtendConv2D tensors (reluWeight0/clipValue0).
+        ascendc_assert((t.reluMode0 <= 1 && t.clipMode0 == 0),
+                       "only_l0b: SCALAR/VECTOR relu and clip need ExtendConv2D; NORELU/NORMALRELU ok");
     }
 
     __aicore__ inline void InitL1Layout()
