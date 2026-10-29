@@ -33,7 +33,7 @@ public:
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
-    template <bool WriteY, bool ComputeMax, bool Reverse = false>
+    template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Process();
     // Derives q = dst_type_max / amax for the groups this core owns, reading only its own
     // column slice of the cross-core amax matrix.
@@ -194,7 +194,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x, GM_AD
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax, bool Reverse>
+template <bool WriteY, bool ComputeMax>
 __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::Process()
 {
     if (coreIdx_ >= actualCoreNum_) {
@@ -245,8 +245,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
     firstGroupForCore_ = firstGroup;
     lastGroupForCore_ = lastGroup;
-    for (int64_t step = firstGroup; step <= lastGroup; ++step) {
-        const int64_t g = Reverse ? firstGroup + lastGroup - step : step;
+    for (int64_t g = firstGroup; g <= lastGroup; ++g) {
         int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
         int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
         int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
@@ -264,37 +263,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor_;
         int64_t loopTail = segLen % ubFactor_;
 
-        if constexpr (Reverse) {
-            static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
-            constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
-            const int64_t tileCount = loopNum + (loopTail != 0);
-            if (tileCount != 0) {
-                const int64_t lastTile = tileCount - 1;
-                for (int64_t revSeed = 0; revSeed < tileCount && revSeed < 3; ++revSeed) {
-                    const int64_t seed = lastTile - revSeed;
-                    const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-                    CopyInX(seedLen, segStart + seed * ubFactor_);
-                }
-                for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
-                    const int64_t i = lastTile - revStep;
-                    if (i > 2) {
-                        CopyInX(ubFactor_, segStart + (i - 3) * ubFactor_);
-                    }
-                    const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-                    Compute<WriteY, ComputeMax>(tileLen, g);
-                    if (revStep >= outputDelay) {
-                        const int64_t previous = i + outputDelay;
-                        const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-                        CopyOutY(previousLen, segStart + previous * ubFactor_);
-                    }
-                }
-                const int64_t remaining = (tileCount < outputDelay) ? tileCount : outputDelay;
-                for (int64_t i = remaining - 1; i >= 0; --i) {
-                    const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-                    CopyOutY(tileLen, segStart + i * ubFactor_);
-                }
-            }
-        } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
+        if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < 3; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor_;
@@ -647,6 +616,29 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::ReduceGroupMax(LocalT
     if (count <= 0) {
         return;
     }
+    if (numGroups_ == 1) {
+        // Every core contributes one maximum followed by seven zero padding lanes.
+        // Reduce contiguous vectors instead of issuing one load per core.
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> maximum;
+            Reg::RegTensor<float> part;
+            Reg::MaskReg all = Reg::CreateMask<float>();
+            Reg::Duplicate<float>(maximum, 0.0f, all);
+            uint32_t remaining = static_cast<uint32_t>(actualCoreNum_ * groupStride_);
+            const uint16_t loops = static_cast<uint16_t>((remaining + VL_ - 1) / VL_);
+            for (uint16_t i = 0; i < loops; ++i) {
+                Reg::MaskReg mask = Reg::UpdateMask<float>(remaining);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(part, partsAddr + i * VL_);
+                Reg::Max<float, Reg::MaskMergeMode::MERGING>(maximum, maximum, part, mask);
+            }
+            Reg::Reduce<Reg::ReduceType::MAX>(maximum, maximum, all);
+            uint32_t one = 1;
+            Reg::MaskReg first = Reg::UpdateMask<float>(one);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mergedAddr, maximum, first);
+        }
+        return;
+    }
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<float> vregMax;
@@ -687,7 +679,11 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                  static_cast<uint32_t>(count * sizeof(float)),
                                  static_cast<uint32_t>((groupStride_ - count) * sizeof(float)), 0, 0};
-    DataCopyPad(parts, coreGroupMaxGm_[firstGroupForCore_], copyParams, {true, 0, pad, 0});
+    if (numGroups_ == 1) {
+        DataCopy<float>(parts, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+    } else {
+        DataCopyPad(parts, coreGroupMaxGm_[firstGroupForCore_], copyParams, {true, 0, pad, 0});
+    }
     inQueueGroupMax_.EnQue(parts);
     parts = inQueueGroupMax_.template DeQue<float>();
 
@@ -725,7 +721,11 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::EmitAmaxAndYScale()
         DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                      static_cast<uint32_t>(numGroups_ * sizeof(float)),
                                      static_cast<uint32_t>((groupStride_ - numGroups_) * sizeof(float)), 0, 0};
-        DataCopyPad(parts, coreGroupMaxGm_, copyParams, {true, 0, pad, 0});
+        if (numGroups_ == 1) {
+            DataCopy<float>(parts, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
+        } else {
+            DataCopyPad(parts, coreGroupMaxGm_, copyParams, {true, 0, pad, 0});
+        }
         inQueueGroupMax_.EnQue(parts);
         parts = inQueueGroupMax_.template DeQue<float>();
 
