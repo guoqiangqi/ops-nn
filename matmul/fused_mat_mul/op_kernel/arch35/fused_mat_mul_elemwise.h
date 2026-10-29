@@ -34,14 +34,8 @@
 // MatMulV3BasicTilingData 与 MAT_MUL_* 模板宏由宿主 fused_mat_mul.cpp 的 include 链提供
 // (对齐 mat_mul_pingpong_basic.h 的薄依赖模式).
 
-// ------------------------- MM add/mul Blaze组装(TENSOR_LEVEL) -------------------------
-// 复用已有Blaze kernel特化 + tensor仓BlockEpilogueMatmulElemwise, 覆盖MM add/mul全部模板模式:
-//   - OTF/1V2(NONE全载): fixpipe_opti; A全载: al1_full_load; B全载: bl1_full_load
-//   - StreamK: kernel_matmul_streamk.h + workspace规约 + fusion
-//   - K=0: 纯AIV拷贝/清零, 直接复用宿主cpp主线FusedMatMulKEqZeroAdd/Mul
-// AIC: BlockMmad(已有) -> UB累加器; AIV: BlockEpilogueMatmulElemwise -> acc ±× x3 -> GM
-// 与PR12394 relu模式的差异: relu由fixpipe硬件激活trait完成(tensor仓), 无x3数据流,
-// 可直接调用mat_mul侧封装; add/mul的x3需独立epilogue数据流, 故独立组装.
+// MM add/mul Blaze assembly: out = matmul(A,B) (+|*) x3, dispatches to fixpipe_opti /
+// al1 / bl1 / streamK kernels with the BlockEpilogueMatmulElemwise epilogue.
 namespace FusedMatMulAdvanced {
 // inner_precise = 0(高精度)累加器保持FP32; 1(高性能)在元素域融合,
 // 对齐legacy MatMulMixWithoutQueActKernel的MmOutTypeSelector语义.
@@ -51,9 +45,7 @@ struct FmmAccTypeSelector {
     using type = AscendC::Std::conditional_t<useFloat, float, CType>;
 };
 
-// basic路径: 按FULL_LOAD选择policy(fixpipe_opti/bl1/al1), 复用已有kernel + elemwise独立epilogue
-// FULL_LOAD/L0C2OUT取主线MAT_MUL_*宏(值与tiling侧MatMulV3FullLoad/MatMulV3L0C2Out枚举一致),
-// add/mul类型由FusedOpType透传至DispatchPolicy, epilogue侧直接读取, 无需单独的IsMul标记.
+// basic路径: 按FULL_LOAD选policy, FusedOpType透传给epilogue.
 template <typename AType, typename BType, typename CType, typename BiasType, bool ATran, bool BTran,
           uint64_t FusedOpType, int8_t InnerPrecise, uint64_t L0C2OutMode, uint64_t FullLoadMode>
 __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM,
@@ -81,16 +73,10 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
 
     // FP32累加器需要两个AIV分M, 使累加镜像+x3/输出staging能放进UB
     const uint8_t splitM = AscendC::IsSameType<AccType, float>::value ? 1U : 0U;
-    // ubPitchGran恒0: UB行距统一走block侧c0_element<AccType>(与epilogue的ACC_ALIGN恒等,
-    // 均为32B粒度换算), 1V2所需的行距差异由AccType自然表达(half=16/float=8).
-    // 不再按1V2传16: 该特判与bl1 block的c0写入错配, 高精度+B全载+1V2尾块(tileN%16<=8)行错位.
+    // ubPitchGran恒0: 行距由AccType自然表达; 按1V2传16与bl1的c0写入错配会行错位.
     constexpr uint32_t ubPitchGran = 0U;
 
-    // BlockMmad::Params布局随policy不同:
-    //   al1_full_load(15): {a,b,c,bias, oriK, mL1,kL1, baseM,baseN,baseK, l1Stages,l0cStages, rowStride, splitM,ubDB}
-    //   bl1_full_load(18): {a,b,c,bias,groupList,workspace, oriK, mL1,nL1,kL1, baseM,baseN,baseK,
-    //                       l1Stages,l0cStages, splitM,ubDB, rowStride}
-    //   fixpipe_opti(19):  bl1布局 + ubPitchGran
+    // BlockMmad::Params布局: al1无workspace; bl1含workspace/splitM; fixpipe_opti再加ubPitchGran.
     typename BlockMmad::Params mmadParams = {};
     if constexpr (FullLoadMode == MAT_MUL_A_FULL_LOAD) {
         mmadParams = {x1GM,
@@ -158,9 +144,7 @@ __aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, float, Layout,
                                                     BiasType, Layout>;
-    // streamK 直连基类: Run()按FUSED_OP_TYPE走ADD/MUL融合分支, 第4参传融合域判断
-    // (高精度AccType=float→FP32域, 高性能AccType=ElementType→元素域), 镜像legacy
-    // MatMulStreamKActKernel语义. basic路径的独立epilogue不参与streamK.
+    // streamK: 直连基类, 第4参传融合域判断.
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulStreamK<
         float, CType, DispatchPolicy, AscendC::IsSameType<AccType, CType>::value>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;

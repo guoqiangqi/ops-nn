@@ -63,9 +63,7 @@ bool FusedMatMulStreamKTiling::IsCapable()
 
 ge::graphStatus FusedMatMulStreamKTiling::DoOpTiling()
 {
-    // add/mul纯SK场景切TENSOR_LEVEL(Blaze通路), 其余opType及splitK场景保持BASIC(主线模板):
-    // - basicApi_基类默认对FusedMatMul钉死BASIC, 此处仅按opType白名单改写;
-    // - splitK场景保持BASIC(TENSOR组未注册SK_SPLIT_K特化), 与主线tiling/模板选择一致.
+    // add/mul纯SK切TENSOR_LEVEL; 其余opType及splitK保持BASIC.
     ge::graphStatus status = MatMulV3BasicStreamKTiling::DoOpTiling();
     auto attrs = context_->GetAttrs();
     std::string opType = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : "";

@@ -271,10 +271,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         AdjustSmallNTiling(opType);
         UpdateBFullLoadDepth();
     }
-    // MM add/mul: Blaze融合epilogue要求AIV进入累加器搬运关键路径; OTF直写模板为AIC-only场景
-    // 设计(l0cDB/ubDB默认1), 融合退化成逐tile锁步, 大M小K等轻计算shape的MAC耗时放大近9倍
-    // (136032x112x3056实测). 对齐sigmoid先例重映射1V2(DUAL_DST双AIV分担融合吞吐);
-    // 高精度FP32累加器超单AIV UB时需splitM对半切分给两个AIV.
+    // add/mul融合需AIV参与, OTF模板无AIV流水: 重映射1V2.
     if (IsAddMulOpType(opType) && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD &&
         l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && !isSplitK_) {
         // 重映射1V2并统一走高精度FP32累加器+splitM双AIV(B16累加器切分存在设备侧缺口):
@@ -294,9 +291,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    // MM add/mul Blaze(Tensor API)仅切换ApiLevel(参考PR12394的apiLevel变量化模式, 改动最小),
-    // fullLoad_/l0C2Out_由主线DoOpTiling(含B全载小N调整)设置后透传, 动态覆盖OTF/1V2 × NONE/A/B全载.
-    // 960 无需平台判断: NpuArchFusedOpSupport(920x) 不含 add/mul, tiling 入口已拒绝.
+    // add/mul切Blaze仅改ApiLevel; fullLoad_/l0C2Out_透传主线DoOpTiling结果.
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if (IsAddMulOpType(opType)) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
