@@ -99,8 +99,9 @@ public:
         // 1. Calc xOut
         LocalTensor<float> rstdLocal = outQueueRstd_.AllocTensor<float>();
         LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-        ReduceSumRstdMulti<T_X, true, true, true>(rstdLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local, reduceLocal, 0,
-                                                  BASE_N_REDUCE_ALIGN_, POWER_SPLIT_, 1, AVG_FACTOR_, EPSILON_);
+        NormCommon::ReduceSumRstdMulti<T_X, true, true, true>(rstdLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local,
+                                                              reduceLocal, 0, BASE_N_REDUCE_ALIGN_, POWER_SPLIT_, 1,
+                                                              AVG_FACTOR_, EPSILON_);
         inQueueX1X2_.FreeTensor(xLocal);
         outQueueX_.EnQue<T_X>(xOutLocal);
         outQueueRstd_.EnQue<float>(rstdLocal);
