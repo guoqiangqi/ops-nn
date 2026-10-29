@@ -20,11 +20,12 @@
 #include <string>
 #include <vector>
 
+#include "arch_utils.h"
 #include "common/inc/error_util.h"
 #include "cube_utils/cube_fp16_t.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
-#include "platform/platform_info.h"
+#include "ge/ge_utils.h"
 
 namespace ops {
 namespace {
@@ -59,7 +60,7 @@ constexpr uint16_t kHalfOneBits = 15360U;
 constexpr size_t kScalarDimNum = 1U;
 constexpr int64_t kScalarDimValue = 1L;
 
-const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 
 enum class ClipForm { kNone, kMaxThenMin, kMinThenMax };
 
@@ -93,28 +94,6 @@ constexpr size_t kCommConfigNum = 32U;
 constexpr size_t kExpectedPatternNum = 96U;
 
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
-
-bool IsSupportedPlatform()
-{
-    fe::PlatFormInfos platform_infos;
-    fe::OptionalInfos optional_infos;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
-        SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "Get platform info failed, Skip.");
-        return false;
-    }
-    std::string arch_str;
-    if (!platform_infos.GetPlatformRes("version", "NpuArch", arch_str)) {
-        OPS_LOG_D(kPassName.c_str(), "Platform NpuArch not found, Skip.");
-        return false;
-    }
-    OPS_LOG_D(kPassName.c_str(), "Platform NpuArch: %s", arch_str.c_str());
-    if (kSupportedNpuArch.count(arch_str) == 0U) {
-        OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported, Skip.", arch_str.c_str());
-        return false;
-    }
-    return true;
-}
 
 std::string TypeOf(const GNode& node)
 {
@@ -635,7 +614,7 @@ bool CreateAffineConst(es::EsGraphBuilder& builder, const Matched& m, es::EsTens
 std::vector<PatternUniqPtr> LayerNormONNXFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for LayerNormONNXFusionPass.");
-    if (!IsSupportedPlatform()) {
+    if (!ops::CheckNpuArch(kPassName, kSupportedNpuArchs)) {
         return {};
     }
     std::vector<PatternUniqPtr> patterns;
@@ -653,7 +632,6 @@ std::vector<PatternUniqPtr> LayerNormONNXFusionPass::Patterns()
 
 bool LayerNormONNXFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "guard_begin.");
     Matched m;
     if (!CollectMatched(match_result, m)) {
         return false;
@@ -698,7 +676,6 @@ bool LayerNormONNXFusionPass::MeetRequirements(const std::unique_ptr<MatchResult
 
 std::unique_ptr<Graph> LayerNormONNXFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "replacement_begin.");
     Matched m;
     if (!CollectMatched(match_result, m) || !GetAxes(m)) {
         return nullptr;
@@ -725,6 +702,7 @@ std::unique_ptr<Graph> LayerNormONNXFusionPass::Replacement(const std::unique_pt
     auto graph_builder = es::EsGraphBuilder("replacement");
     std::vector<es::EsTensorHolder> placeholders;
     std::vector<TensorDesc> boundary_descs;
+    std::vector<Shape> input_shapes;
     placeholders.reserve(layout.total);
     boundary_descs.reserve(layout.total);
     for (size_t i = 0U; i < layout.total; ++i) {
@@ -743,7 +721,14 @@ std::unique_ptr<Graph> LayerNormONNXFusionPass::Replacement(const std::unique_pt
         placeholders.emplace_back(graph_builder.CreateInput(static_cast<int64_t>(i), input_name.c_str(),
                                                             desc.GetDataType(), desc.GetFormat(),
                                                             desc.GetShape().GetDims()));
+        auto* input_node = placeholders.back().GetProducer();
+        if ((input_node == nullptr) || (input_node->UpdateInputDesc(0, desc) != GRAPH_SUCCESS) ||
+            (input_node->UpdateOutputDesc(0, desc) != GRAPH_SUCCESS)) {
+            OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot initialize boundary Data descriptor.");
+            return nullptr;
+        }
         boundary_descs.emplace_back(desc);
+        input_shapes.emplace_back(desc.GetShape());
     }
 
     es::EsTensorHolder gamma;
@@ -799,8 +784,18 @@ std::unique_ptr<Graph> LayerNormONNXFusionPass::Replacement(const std::unique_pt
     }
 
     // axes / eps 折进属性后其 Const 节点变为悬空，交由 GE 后续死代码消除处理。
-    OPS_LOG_D(kPassName.c_str(), "replacement_done.");
-    return graph_builder.BuildAndReset({layer_norm.y});
+    auto graph = graph_builder.BuildAndReset({layer_norm.y});
+    if (graph == nullptr) {
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot build replacement graph.");
+        return nullptr;
+    }
+    const auto status = GeUtils::InferShape(*graph, input_shapes);
+    if (status != SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot infer replacement graph, status=%u.",
+                  static_cast<unsigned int>(status));
+        return nullptr;
+    }
+    return graph;
 }
 
 REG_FUSION_PASS(LayerNormONNXFusionPass).Stage(CustomPassStage::kAfterInferShape);
