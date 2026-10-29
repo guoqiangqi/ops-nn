@@ -143,7 +143,6 @@ void SetEnlargedGroup(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
         data.set_group(Ops::Base::CeilDiv<uint64_t>(runInfo.groups, plan.enlarge));
         data.set_cinG(co);
         data.set_coutG(ci);
-        data.set_cin1G(Ops::Base::CeilDiv<uint64_t>(co, BASIC_BLOCK_SIZE_16));
         data.set_cout1G(Ops::Base::CeilDiv<uint64_t>(ci, BASIC_BLOCK_SIZE_16));
     }
 }
@@ -159,7 +158,6 @@ void SetCoreTiling(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan&
     data.set_batchDim(runInfo.batch_n);
     data.set_groupDim(directDense ? Ops::Base::CeilDiv<uint64_t>(runInfo.groups, plan.enlarge) : 1U);
     data.set_mDim(plan.mDim);
-    data.set_kDim(1U);
     data.set_nDim(plan.nDim);
     data.set_dDim(plan.phaseGroups);
     data.set_coreNum(plan.coreNum);
@@ -212,12 +210,6 @@ void SetComputeTiling(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
     data.set_offsetX(0);
     data.set_kSCoutFullLoad(0U);
     data.set_kSUseWorkSpace(0U);
-    data.set_khDilation(1U);
-    data.set_kwDilation(directDense ? runInfo.dilation_w : q);
-    data.set_hoExpand(1U);
-    data.set_woExpand(directDense ? plan.baseM : runInfo.dedy_w);
-    data.set_dkHkWk(directDense ? runInfo.kernel_w : q);
-    data.set_hkWk(directDense ? runInfo.kernel_w : q);
     data.set_fixedShiftVal(0U);
     data.set_dualOutput(0U);
     data.set_enRelu1(0U);

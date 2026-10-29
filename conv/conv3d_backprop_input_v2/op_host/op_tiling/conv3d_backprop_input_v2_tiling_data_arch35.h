@@ -19,6 +19,11 @@
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(Conv3DBackpropInputArch35TilingData)
+TILING_DATA_FIELD_DEF(uint32_t, batchDim);
+TILING_DATA_FIELD_DEF(uint32_t, groupDim);
+TILING_DATA_FIELD_DEF(uint32_t, mDim);
+TILING_DATA_FIELD_DEF(uint32_t, nDim);
+TILING_DATA_FIELD_DEF(uint32_t, dDim);
 TILING_DATA_FIELD_DEF(uint64_t, coreNum);
 TILING_DATA_FIELD_DEF(uint8_t, al0Pbuffer);
 TILING_DATA_FIELD_DEF(uint8_t, bl0Pbuffer);
@@ -67,6 +72,7 @@ TILING_DATA_FIELD_DEF(int32_t, backpropPadRight);
 TILING_DATA_FIELD_DEF(uint32_t, dilationD);
 TILING_DATA_FIELD_DEF(uint32_t, dilationH);
 TILING_DATA_FIELD_DEF(uint32_t, dilationW);
+TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreCout);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreCin);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreDin);
@@ -81,6 +87,7 @@ TILING_DATA_FIELD_DEF(uint64_t, singleCoreM);
 TILING_DATA_FIELD_DEF(uint64_t, enRelu0);
 TILING_DATA_FIELD_DEF(uint64_t, kSegment);
 TILING_DATA_FIELD_DEF(uint64_t, kSegmentTail);
+TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
 TILING_DATA_FIELD_DEF(bool, enableSplitK);
 TILING_DATA_FIELD_DEF(bool, useUbAccumForSplitK);
 TILING_DATA_FIELD_DEF(int8_t, offsetX);
