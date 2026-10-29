@@ -16,6 +16,12 @@
 current_dir=$(pwd)
 variables_cmake="cmake/variables.cmake"
 pr_file=$(realpath "${1:-pr_filelist.txt}")
+third_party_args=()
+if [[ -n "${ASCEND_3RD_LIB_PATH:-}" ]]; then
+    third_party_args+=("--cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH}")
+elif [[ -d /home/jenkins/opensource ]]; then
+    third_party_args+=("--cann_3rd_lib_path=/home/jenkins/opensource")
+fi
 # 提取 OP_CATEGORY_LIST 的值
 op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
@@ -129,7 +135,7 @@ do
     for soc_version in "${supportedSocVersion[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version"
-        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version "${third_party_args[@]}" -j16
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} kernel ut fail"
@@ -143,7 +149,7 @@ do
     for soc_version in "${supportedSocVersion[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --experimental"
-        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16  --experimental
+        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version "${third_party_args[@]}" -j16  --experimental
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} kernel ut fail"
@@ -187,7 +193,7 @@ if [[ "$found_mirror_update" == "true" ]]; then
     for name in "${operator_list_910b[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --ops=$name --soc=ascend910b"
-        bash build.sh -u --ops=$name --soc=ascend910b --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        bash build.sh -u --ops=$name --soc=ascend910b "${third_party_args[@]}" -j16
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} ascend910b ut fail"
@@ -198,7 +204,7 @@ if [[ "$found_mirror_update" == "true" ]]; then
     for name in "${operator_list_950[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opapi --ophost --ops=$name --soc=ascend950"
-        bash build.sh -u --opapi --ophost --ops=$name --soc=ascend950 --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        bash build.sh -u --opapi --ophost --ops=$name --soc=ascend950 "${third_party_args[@]}" -j16
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} ascend950 api/host ut fail"
