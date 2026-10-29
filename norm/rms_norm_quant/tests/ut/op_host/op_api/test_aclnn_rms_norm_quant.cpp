@@ -249,7 +249,7 @@ TEST_F(l2_rms_norm_quant_test, ascend910b_x_y_front_dim_mismatch_returns_param_i
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_returns_param_invalid)
+TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_is_successful_noop)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     TensorCase testCase;
@@ -259,5 +259,5 @@ TEST_F(l2_rms_norm_quant_test, ascend910b_empty_tensor_returns_param_invalid)
     testCase.shapes[1] = {1, 5};
     testCase.shapes[2] = {1, 5};
     testCase.shapes[5] = {0, 5};
-    EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
 }

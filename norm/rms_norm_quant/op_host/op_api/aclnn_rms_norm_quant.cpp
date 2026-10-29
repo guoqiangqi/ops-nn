@@ -483,13 +483,12 @@ aclnnStatus aclnnRmsNormQuantGetWorkspaceSize(const aclTensor* x, const aclTenso
     if (!isRegbase) {
         const auto paramRet = CheckParams(inputTensorOri, y);
         CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
-        if (x->IsEmpty() || y->IsEmpty()) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnRmsNormQuant", "x,y",
-                                                   (std::string(op::ToString(x->GetViewShape()).GetString()) + ", " +
-                                                    op::ToString(y->GetViewShape()).GetString())
-                                                       .c_str(),
-                                                   "empty tensors are not supported on this platform");
-            return ACLNN_ERR_PARAM_INVALID;
+        if (x->IsEmpty()) {
+            // Shape validation guarantees an empty y. 空Tensor在所有平台均按成功空转处理：
+            // 返回0字节workspace，第二段不执行计算。
+            *workspaceSize = 0;
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
         }
     }
     int32_t yType = y->GetDataType();
