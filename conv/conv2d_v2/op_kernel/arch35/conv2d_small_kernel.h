@@ -1663,6 +1663,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             }
         }
 
+        // Group 0's bias/scale came from the prologue; later groups reload at the
+        // head, between the (already-prefetched) first fmap/weight and the batch-1
+        // prefetch. Without this, ProcessMModeBatch(biasPrefetched=true) never loads
+        // them and the first tile's Wait<EVT_BIAS_DONE> has no pending Set (hang).
+        if (wgtUnit >= 1 && needLoadBias) {
+            LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        }
+
         SetupLoad3DBase();
 
         // M-loop -> K-loop -> Fixpipe. Unit 0's next-unit prefetch already ran in
@@ -1788,6 +1797,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             LoadWeightL1ForGroup(filter, groupIter);
             SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
             WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        }
+
+        // Group 0's bias/scale came from the prologue; later groups reload at the
+        // head (ProcessMModeBatch is called with biasPrefetched=true throughout).
+        if (wgtUnit >= 1 && needLoadBias) {
+            LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         }
 
         SetupLoad3DBase();
