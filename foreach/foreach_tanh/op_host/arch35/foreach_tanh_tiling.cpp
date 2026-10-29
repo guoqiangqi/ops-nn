@@ -31,6 +31,7 @@ using namespace Ops::NN::OpTiling;
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int32_t INPUT_IDX = 0;
+constexpr size_t MAX_DIM_NUM = 8U;
 
 struct ForeachTanhCompileInfo {};
 
@@ -87,6 +88,13 @@ static ge::graphStatus ValidateForeachTanh(gert::TilingContext* context, int32_t
         }
 
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(inputStorageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in the tensor list should be less than or equal to " + std::to_string(MAX_DIM_NUM))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
         int64_t elemCount = inputStorageShape.GetShapeSize();
         OP_CHECK_IF(
             elemCount < 0,

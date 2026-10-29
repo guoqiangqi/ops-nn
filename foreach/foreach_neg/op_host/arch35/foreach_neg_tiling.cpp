@@ -33,6 +33,7 @@ constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM_FOREACH_NEG = 256;
+constexpr size_t MAX_DIM_NUM = 8U;
 
 struct ForeachNegCompileInfo {};
 
@@ -90,6 +91,13 @@ static ge::graphStatus ValidateForeachNeg(gert::TilingContext* context, uint64_t
         }
 
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(inputStorageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in the tensor list should be less than or equal to " + std::to_string(MAX_DIM_NUM))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
         int64_t dataCount = inputStorageShape.GetShapeSize();
         OP_CHECK_IF(dataCount < 0 || totalElements > std::numeric_limits<int64_t>::max() - dataCount,
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
