@@ -276,7 +276,11 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
     workspaces[0] = partialBytes + x2StreamBytes;
 
     context->SetBlockDim(BLOCK_DIM);
-    context->SetTilingKey(0U);
+    if (m == 1) {
+        context->SetTilingKey(1U);
+    } else {
+        context->SetTilingKey(0U);
+    }
     return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling

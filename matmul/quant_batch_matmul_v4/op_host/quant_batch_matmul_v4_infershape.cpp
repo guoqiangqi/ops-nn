@@ -24,18 +24,7 @@ constexpr int64_t B_FRAC_K = 64;
 constexpr int64_t B_FRAC_N = 16;
 constexpr int64_t B4_NUMS_IN_B32 = 8;
 constexpr size_t FRACTAL_Z_DIM_NUM = 4U;
-static constexpr uint32_t QBMV4_VERSION_SIZE = 64;
 
-static bool IsKirinPlatform(const std::string& nodeName)
-{
-    char versionVal[QBMV4_VERSION_SIZE] = {0};
-    if (rtGetSocSpec("version", "Short_Soc_version", versionVal, QBMV4_VERSION_SIZE) != RT_ERROR_NONE) {
-        OP_LOGW(nodeName, "Cannot get Short_Soc_version in infershape, assuming non-Kirin.");
-        return false;
-    }
-    std::string socVersion(versionVal);
-    return (socVersion == "KirinX90" || socVersion == "Kirin9030");
-}
 static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context, const gert::Shape* shape_x1,
                                        const gert::Shape* shape_x2)
 {
@@ -147,7 +136,7 @@ static ge::graphStatus InferFormatForQuantBatchMatmulV4(gert::InferFormatContext
     const bool isFractalZ = (x2Desc != nullptr) && (x2Desc->GetOriginFormat() == ge::FORMAT_FRACTAL_Z ||
                                                     x2Desc->GetStorageFormat() == ge::FORMAT_FRACTAL_Z);
     auto* x2Fmt = context->GetRequiredInputFormat(1);
-    if (isFractalZ && IsKirinPlatform(context->GetNodeName())) {
+    if (isFractalZ) {
         if (x2Fmt != nullptr) {
             x2Fmt->SetOriginFormat(ge::FORMAT_FRACTAL_Z);
             x2Fmt->SetStorageFormat(ge::FORMAT_FRACTAL_Z);
