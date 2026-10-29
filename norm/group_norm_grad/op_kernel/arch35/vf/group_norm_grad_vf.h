@@ -69,106 +69,10 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
 // ======================= Only called inside __simd_vf__ VF bodies (all
 // original call sites moved into VF bodies).
 
-template <typename T>
-__simd_callee__ inline void LoadTwoTensorForDtypeT(__ubuf__ T* src1, __ubuf__ T* src2, RegTensor<float>& dst1,
-                                                   RegTensor<float>& dst2, MaskReg& dst1Preg, MaskReg& dst2Preg,
-                                                   uint32_t src1Offset, uint32_t src2Offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        RegTensor<half> xFp16Q;
-        RegTensor<half> xFp16R;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ half*)(src1) + (src1Offset)));
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ half*)(src2) + (src2Offset)));
-        Cast<float, half, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
-        Cast<float, half, castTraitB162B32>(dst2, xFp16R, dst2Preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        RegTensor<bfloat16_t> xFp16Q;
-        RegTensor<bfloat16_t> xFp16R;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ bfloat16_t*)(src1) + (src1Offset)));
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ bfloat16_t*)(src2) + (src2Offset)));
-        Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
-        Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
-    } else {
-        LoadAlign(dst1, ((__ubuf__ float*)(src1) + (src1Offset)));
-        LoadAlign(dst2, ((__ubuf__ float*)(src2) + (src2Offset)));
-    }
-}
 
-template <typename T>
-__simd_callee__ inline void LoadOneTensorForDtypeT(__ubuf__ T* input, RegTensor<float>& dst, MaskReg& preg,
-                                                   uint32_t offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        RegTensor<half> xFp16;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
-        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        RegTensor<bfloat16_t> xBf16;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
-        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
-    } else {
-        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset)));
-    }
-}
 
-template <typename T>
-__simd_callee__ inline void LoadUnAlignOneTensor(__ubuf__ T*& input, RegTensor<float>& dst, UnalignRegForLoad& uSrc,
-                                                 MaskReg& preg, uint32_t postUpdateStride)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        RegTensor<half> xFp16;
-        RegTensor<half> xFp16UnPack;
-        LoadUnAlign(xFp16, uSrc, input, postUpdateStride);
-        UnPack((RegTensor<uint32_t>&)xFp16UnPack, (RegTensor<uint16_t>&)xFp16);
-        Cast<float, half, castTraitB162B32>(dst, xFp16UnPack, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        RegTensor<bfloat16_t> xBf16;
-        RegTensor<bfloat16_t> xBf16UnPack;
-        LoadUnAlign(xBf16, uSrc, input, postUpdateStride);
-        UnPack((RegTensor<uint32_t>&)xBf16UnPack, (RegTensor<uint16_t>&)xBf16);
-        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16UnPack, preg);
-    } else {
-        LoadUnAlign(dst, uSrc, input, postUpdateStride);
-    }
-}
 
-template <typename T>
-__simd_callee__ inline void StoreOneTensorForDtypeT(__ubuf__ T* output, RegTensor<float>& src, MaskReg& preg,
-                                                    uint32_t offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        RegTensor<half> xFp16;
-        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
-        StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)(output) + offset), xFp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        RegTensor<bfloat16_t> xBf16;
-        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
-        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(output + offset, xBf16, preg);
-    } else {
-        StoreAlign(output + offset, src, preg);
-    }
-}
 
-template <typename T>
-__simd_callee__ inline void StoreUnAlignOneTensor(__ubuf__ T*& output, RegTensor<float>& src,
-                                                  UnalignRegForStore& uValue, MaskReg& preg, uint32_t postUpdateStride)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        RegTensor<half> xFp16;
-        RegTensor<half> xFp16Pack;
-        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
-        Pack((RegTensor<uint16_t>&)xFp16Pack, (RegTensor<uint32_t>&)xFp16);
-        StoreUnAlign(output, xFp16Pack, uValue, postUpdateStride);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        RegTensor<bfloat16_t> xBf16;
-        RegTensor<bfloat16_t> xBf16Pack;
-        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
-        Pack((RegTensor<uint16_t>&)xBf16Pack, (RegTensor<uint32_t>&)xBf16);
-        StoreUnAlign(output, xBf16Pack, uValue, postUpdateStride);
-    } else {
-        StoreUnAlign(output, src, uValue, postUpdateStride);
-    }
-}
 
 // ======================= row helpers moved from GroupNormGradBase
 // ======================= Only called inside __simd_vf__ VF bodies (all
