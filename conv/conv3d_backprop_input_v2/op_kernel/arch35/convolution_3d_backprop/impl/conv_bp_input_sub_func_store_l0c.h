@@ -19,6 +19,9 @@
 #include "conv_bp_input_sub_func_utils.h"
 #include "conv_bp_input_sub_func_store_l0c_fixpipe.h"
 #include "../../../../inc/macro.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#include "../../../arch51/conv3d_bp_store_arch51.h"
+#endif
 
 namespace Convolution3DBackpropFunc {
 

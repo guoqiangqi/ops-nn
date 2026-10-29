@@ -18,7 +18,9 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
+#endif
 
 using namespace AscendC;
 
@@ -44,7 +46,7 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
 {
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CUBE_VECTOR_FUSION_ONLY__
+#if __CUBE_VECTOR_FUSION_ONLY__ || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 #else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
@@ -71,6 +73,11 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
     }
 #endif
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
+                                                  DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
+                                                  groupConvMode, loadB1Condition, false, DTYPE_SCALE, FORMAT_SCALE>);
+#else
     if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
                   isBasicBlockTiling == true && loadB1Condition == TPL_SMALL_KERNEL) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(
@@ -94,4 +101,5 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
                              loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE,
                              FORMAT_SCALE>);
     }
+#endif
 }

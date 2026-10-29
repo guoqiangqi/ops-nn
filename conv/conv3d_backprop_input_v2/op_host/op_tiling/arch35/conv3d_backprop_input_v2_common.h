@@ -40,6 +40,9 @@ constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t BASIC_BLOCK_SIZE_32 = 32;
 
 constexpr uint32_t BASIC_BLOCK_SIZE_16 = 16;
+constexpr uint32_t V516_M0 = 4;
+constexpr uint64_t V516_FBUF_PRE_QUANT_BLOCK_BYTES = 128;
+constexpr uint64_t V516_L1_MISC_RESERVED_BYTES = 8 * 1024;
 constexpr uint32_t TOTAL_CNT_LOWER_RATIO = 10;
 constexpr uint32_t TOTAL_CNT_UPPER_RATIO = 45;
 

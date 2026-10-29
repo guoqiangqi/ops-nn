@@ -848,6 +848,14 @@ bool CheckBiasParams(gert::TilingContext* context, const OtherParams& otherParam
                                                    ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
                                           .c_str()),
             return false);
+    } else if (IsSocVersionV516(context)) {
+        OP_CHECK_IF(
+            biasDtype != ge::DT_FLOAT16,
+            OP_LOGE_FOR_INVALID_DTYPE(op_name, "biasDtype", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+                                      FormatString("bias dtype has incorrect value %s, should be FP16",
+                                                   ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
+                                          .c_str()),
+            return false);
     } else {
         OP_CHECK_IF(
             biasDtype != ge::DT_FLOAT,
