@@ -275,22 +275,27 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
     return true;
 }
 
-static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out,
-                                       bool& isA8W4)
+static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out)
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     // 必选参数
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(x2Scale, return false);
     OP_CHECK_NULL(out, return false);
+    return true;
+}
+
+static inline bool CheckInputValid(TupleInput& inputTensors, TupleQuant& quantTensors, bool& isA8W4)
+{
+    auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
 
     // 不支持参数
@@ -381,17 +386,20 @@ static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4I
         }
     } else {
         size_t expectDimNum = IsMicroScaling(x1Scale, x2Scale) ? MAX_MX_SCALE_DIM : MAX_SCALE_DIM;
+        std::string quantMode = IsMicroScaling(x1Scale, x2Scale) ? "MxA8W4" : "A8W4 T-CG";
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 kOpName, "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
-                ("When the quant mode is A8W4, the shape dim of x1Scale must be " + std::to_string(expectDimNum) + "D")
+                ("When the quant mode is " + quantMode + ", the shape dim of x1Scale must be " +
+                 std::to_string(expectDimNum) + "D")
                     .c_str());
             return false;
         }
         if (x2Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 kOpName, "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
-                ("When the quant mode is A8W4, the shape dim of x2Scale must be " + std::to_string(expectDimNum) + "D")
+                ("When the quant mode is " + quantMode + ", the shape dim of x2Scale must be " +
+                 std::to_string(expectDimNum) + "D")
                     .c_str());
             return false;
         }
@@ -1047,7 +1055,9 @@ static inline bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor*
                                     ", x2Scale=" + op::ToString(x2Scale->GetDataType()).GetString();
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 kOpName, "x1Scale/x2Scale", scaleInfo.c_str(),
-                "A8W4 float scenario only supports MX quantization or TCG quantization");
+                "A8W4 float scenario only supports "
+                "MX quantization (x1Scale and x2Scale are FLOAT8_E8M0) "
+                "or T-CG quantization (x1Scale is null and x2Scale is BF16 or FLOAT16)");
             return false;
         }
     }
@@ -1069,7 +1079,8 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputValid(inputTensors, quantTensors, isA8W4), ACLNN_ERR_PARAM_INVALID);
 
     bool tempTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
@@ -1172,7 +1183,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     bool& transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
-    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputValid(inputTensors, quantTensors, isA8W4), ACLNN_ERR_PARAM_INVALID);
     const bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
     if (isA8W8Perblock) {
         CHECK_RET(CheckA8W8PerblockBiasDtype(bias), ACLNN_ERR_PARAM_INVALID);
@@ -1186,8 +1198,9 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 && isA8W4FloatTCG(x1, x2, x1Scale)) {
         if (groupSize != SUPPORTED_GROUP_SIZE) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupSize", std::to_string(groupSize).c_str(),
-                                                  "when the quant mode is A8W4 TCG, the value of groupSize must be 32");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "groupSize", std::to_string(groupSize).c_str(),
+                "when the quant mode is A8W4 T-CG, the value of groupSize must be 32");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
