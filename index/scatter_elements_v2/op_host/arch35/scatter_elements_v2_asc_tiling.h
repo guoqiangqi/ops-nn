@@ -65,6 +65,7 @@ TILING_DATA_FIELD_DEF(int64_t, preAxis);
 TILING_DATA_FIELD_DEF(int64_t, midAxis);
 TILING_DATA_FIELD_DEF(int64_t, afterAxis);
 TILING_DATA_FIELD_DEF(int64_t, indicesUsedCoreNum);
+// Per-core A lengths normally; per-core S lengths for local 1D INT64 add.
 TILING_DATA_FIELD_DEF(int64_t, indicesNormBlockData);
 TILING_DATA_FIELD_DEF(int64_t, indicesTailBlockData);
 TILING_DATA_FIELD_DEF(int64_t, baseS);
