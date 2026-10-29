@@ -1,7 +1,5 @@
 # aclnnLinalgVectorNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/lp_norm_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -261,7 +259,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 - 确定性计算
 
   <!-- npu="A3,910b,910,310b" id7 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnLinalgVectorNorm默认确定性实现。

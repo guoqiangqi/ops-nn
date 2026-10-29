@@ -15,6 +15,11 @@
 
 #define K_MAX_SHAPE_DIM 0
 
+#include "../inc/macro.h"
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+#include "../conv2d_v2/conv2d_v2_common_tilingdata.h"
+using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
+#endif
 #include "../conv2d_v2/arch35/conv2d_v2.h"
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
@@ -28,6 +33,11 @@ using namespace AscendC;
     defined(FORMAT_Y0) && FORMAT_Y0 == FORMAT_NCHW
 constexpr ConvFormat fmapFormat = ConvFormat::NCHW;
 constexpr ConvFormat weightFormat = ConvFormat::NCHW;
+constexpr ConvFormat outputFormat = ConvFormat::NCHW;
+#elif defined(FORMAT_X) && FORMAT_X == FORMAT_NCHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NHWC && \
+    defined(FORMAT_Y0) && FORMAT_Y0 == FORMAT_NCHW
+constexpr ConvFormat fmapFormat = ConvFormat::NCHW;
+constexpr ConvFormat weightFormat = ConvFormat::NHWC;
 constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 #elif defined(FORMAT_X) && FORMAT_X == FORMAT_NHWC && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_HWCN && \
     defined(FORMAT_Y0) && FORMAT_Y0 == FORMAT_NHWC
@@ -78,21 +88,18 @@ constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 constexpr ConvFormat biasFormat = ConvFormat::ND;
 constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
-#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
-#define SET_KERNEL_TASK_TYPE(key) KERNEL_TASK_TYPE(key, KERNEL_TYPE_AIC_ONLY)
-#else
-#define SET_KERNEL_TASK_TYPE(key) KERNEL_TASK_TYPE(key, KERNEL_TYPE_MIX_AIC_1_2)
-#endif
-
 template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
           int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
           int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight,
-          int8_t SmallKernel>
+          int8_t SmallKernel, int8_t IsASWT>
 __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR scale0,
                                          GM_ADDR relu_weight0, GM_ADDR clip_value0, GM_ADDR scale1,
                                          GM_ADDR relu_weight1, GM_ADDR clip_value1, GM_ADDR y0, GM_ADDR y1,
                                          GM_ADDR workspace, GM_ADDR tiling)
 {
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
+#endif
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y0)
