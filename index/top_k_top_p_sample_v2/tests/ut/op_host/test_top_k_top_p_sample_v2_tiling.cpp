@@ -12,7 +12,9 @@
 #include <vector>
 #include <thread>
 #include <gtest/gtest.h>
-#include "base/err_mgr.h"
+#include <initializer_list>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <nlohmann/json.hpp>
 #include "log/log.h"
 #include "graph/graph.h"
@@ -30,8 +32,48 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
+namespace error_message {
+// Other operator UTs may replace the reporting API with a weak capture implementation.
+void ResetCapture() __attribute__((weak));
+std::string GetLastError() __attribute__((weak));
+int GetReportCount() __attribute__((weak));
+} // namespace error_message
+
 class TopKTopPSampleV2Tiling : public testing::Test {
 protected:
+    static void ResetErrorReports()
+    {
+        (void)ErrorManager::GetInstance().GetRawErrorMessages();
+        if (error_message::ResetCapture != nullptr) {
+            error_message::ResetCapture();
+        }
+    }
+
+    static void ExpectSingleErrorReport(const std::string& expectedCode,
+                                        const std::initializer_list<std::string>& messageParts)
+    {
+        const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+        if (error_message::GetLastError != nullptr && error_message::GetReportCount != nullptr &&
+            error_message::GetReportCount() != 0) {
+            const auto reportCount = error_message::GetReportCount();
+            const auto reportedCode = error_message::GetLastError();
+            if (error_message::ResetCapture != nullptr) {
+                error_message::ResetCapture();
+            }
+            EXPECT_EQ(reportCount, 1);
+            EXPECT_EQ(reportedCode, expectedCode);
+            if (errors.empty()) {
+                // The legacy weak collector exposes the code and count, but no formatted message.
+                return;
+            }
+        }
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, expectedCode);
+        for (const auto& part : messageParts) {
+            EXPECT_NE(errors[0].error_message.find(part), std::string::npos) << errors[0].error_message;
+        }
+    }
+
     static void SetUpTestCase() { std::cout << "TopKTopPSampleV2Tiling SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "TopKTopPSampleV2Tiling TearDown" << std::endl; }
@@ -163,27 +205,15 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
     ASSERT_EQ(tiling_key, 1001);
 
     // The shape validator owns the first error; RunKernelTiling only propagates it.
-    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-    (void)error_message::GetErrMgrErrorMessage();
+    ResetErrorReports();
     *const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0)) = {{8}, {8}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    auto errors = error_message::GetErrMgrErrorMessage();
-    ASSERT_NE(errors, nullptr);
-    std::string errorMsg = errors.get();
-    EXPECT_NE(errorMsg.find("EZ0012"), std::string::npos) << errorMsg;
-    EXPECT_NE(errorMsg.find("logits"), std::string::npos) << errorMsg;
-    EXPECT_NE(errorMsg.find("1D"), std::string::npos) << errorMsg;
-    EXPECT_NE(errorMsg.find("greater than or equal to 2"), std::string::npos) << errorMsg;
+    ExpectSingleErrorReport("EZ0012", {"logits", "1D", "greater than or equal to 2"});
 
     *const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0)) = {{8, 64}, {8, 64}};
     *const_cast<gert::StorageShape*>(tiling_context->GetInputShape(1)) = {{7}, {7}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    errors = error_message::GetErrMgrErrorMessage();
-    ASSERT_NE(errors, nullptr);
-    errorMsg = errors.get();
-    EXPECT_NE(errorMsg.find("EZ0010"), std::string::npos) << errorMsg;
-    EXPECT_NE(errorMsg.find("top_k"), std::string::npos) << errorMsg;
-    EXPECT_NE(errorMsg.find("batch"), std::string::npos) << errorMsg;
+    ExpectSingleErrorReport("EZ0010", {"top_k", "batch"});
 }
 
 TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_002_BFLOAT16)
