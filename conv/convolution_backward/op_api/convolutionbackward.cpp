@@ -71,6 +71,8 @@ constexpr int64_t BATCH_TRANSPOSE_LIMIT = 2;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 256;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
+constexpr uint64_t PRE_TRANSPOSE_MAX_CIN_RATIO = 2;
+constexpr uint64_t PRE_TRANSPOSE_MIN_FILTER_BYTES = 1UL << 20; // filter字节数小于1M,前置transpose无收益
 static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
 
 namespace {
@@ -1220,6 +1222,36 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
     return CheckN2HNativeAttrAvailable(weight, output);
 }
 
+static bool IsSocVersion960()
+{
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+
+static bool CheckPreTransposeGainOn960(uint64_t cout, uint64_t cin, uint64_t dk, uint64_t hk, uint64_t wk,
+                                       op::DataType dataType)
+{
+    const uint64_t dtypeSize = (dataType == op::DataType::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
+    if (cout * cin * dk * hk * wk * dtypeSize < PRE_TRANSPOSE_MIN_FILTER_BYTES) {
+        return false;
+    }
+    return (cout > cin) ? (cout <= PRE_TRANSPOSE_MAX_CIN_RATIO * cin) : (cin <= PRE_TRANSPOSE_MAX_CIN_RATIO * cout);
+}
+
+static bool CheckStrideTransposeConstraint(int64_t strideH, op::DataType dataType, uint64_t dk, uint64_t di,
+                                           uint64_t hi, uint64_t wi, uint64_t batch)
+{
+    if (strideH < STRIDEH_TRANSPOSE_LIMIT) {
+        // 16bit只支持dk>1且di>1
+        bool isTrans16bit = dataType != op::DataType::DT_FLOAT && (dk <= 1 || di <= 1);
+        bool isMmadCoverMte2 = hi * wi >= BASEM_TRANSPOSE_LIMIT && batch <= BATCH_TRANSPOSE_LIMIT;
+        if (isTrans16bit || isMmadCoverMte2) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,
                                    int groups)
 {
@@ -1258,13 +1290,8 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
 
     auto strideData = stride5->GetData();
     auto strideH = strideData[H_DIM_NCDHW_INDEX];
-    if (strideH < STRIDEH_TRANSPOSE_LIMIT) {
-        // 16bit只支持dk>1且di>1
-        bool isTrans16bit = dataType != op::DataType::DT_FLOAT && (dk <= 1 || di <= 1);
-        bool isMmadCoverMte2 = hi * wi >= BASEM_TRANSPOSE_LIMIT && batch <= BATCH_TRANSPOSE_LIMIT;
-        if (isTrans16bit || isMmadCoverMte2) {
-            return false;
-        }
+    if (!CheckStrideTransposeConstraint(strideH, dataType, dk, di, hi, wi, batch)) {
+        return false;
     }
 
     if (dk * hk * wk <= 1) {
@@ -1272,6 +1299,9 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
     }
     if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
         return false;
+    }
+    if (IsSocVersion960()) {
+        return CheckPreTransposeGainOn960(cout, cin, dk, hk, wk, dataType);
     }
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
 }
