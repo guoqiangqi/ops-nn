@@ -178,8 +178,8 @@ aclnnStatus aclnnMseLossOut(
         <td class="tg-0pky">传入的self、target或out是空指针时。</td>
       </tr>
       <tr>
-        <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-        <td class="tg-0pky" rowspan="6">161002</td>
+        <td class="tg-0pky" rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+        <td class="tg-0pky" rowspan="5">161002</td>
         <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
