@@ -577,21 +577,27 @@ class UniqueConsecutiveTorchCompetitor:
 
 
 class UniqueConsecutiveAclnnCompetitor:
-    """Native baseline wrapped to the ACLNN parameter convention."""
+    """Native baseline wrapped to the ACLNN parameter convention.
+
+    Binding contract (xpu-server ``bind_params``): a pool entry named ``self``
+    is never injected by name — the ACLNN input tensor arrives as the first
+    POSITIONAL argument (``*args``), while the flag attributes arrive by name
+    through ``**kwargs``. Local direct calls pass the tensor positionally as
+    well, so both paths share this signature.
+    """
 
     def __init__(self, returnInverse=False, returnCounts=False, **kwargs):
         self.flags = bool(returnInverse), bool(returnCounts)
 
-    def __call__(
-        impl,
-        self,
-        dim=_FLATTEN_AXIS,
-        valueOut=None,
-        inverseOut=None,
-        countsOut=None,
-        **kwargs,
-    ):
-        # The bound signature retains the ACLNN tensor parameter named 'self'.
+    def __call__(impl, *args, dim=_FLATTEN_AXIS, **kwargs):
+        if not args:
+            raise TypeError(
+                "UniqueConsecutiveAclnnCompetitor expects the 'self' tensor "
+                "as the first positional argument"
+            )
+        self = args[0]
+        returnInverse = kwargs.get("returnInverse", impl.flags[0])
+        returnCounts = kwargs.get("returnCounts", impl.flags[1])
         if self.is_complex():
             raise NotImplementedError(
                 "Native torch.unique_consecutive does not implement complex dtypes"
@@ -599,8 +605,8 @@ class UniqueConsecutiveAclnnCompetitor:
         torch_dim = None if dim == _FLATTEN_AXIS else int(dim)
         return _reference_consecutive(
             self,
-            return_inverse=impl.flags[0],
-            return_counts=impl.flags[1],
+            return_inverse=bool(returnInverse),
+            return_counts=bool(returnCounts),
             dim=torch_dim,
         )
 

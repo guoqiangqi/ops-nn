@@ -25,3 +25,5 @@ uc_e2e_dim0_f32,torch.unique_consecutive,"((3, 5),)","('float32',)","('ND',)","{
 uc_e2e_dim1_i64,torch.unique_consecutive,"((4, 9),)","('int64',)","('ND',)","{'return_inverse': True, 'return_counts': True, 'dim': 1}","((-100, 100),)","((0,0),)",0,dim=1 slice dedup
 uc_e2e_dim_neg_f32,torch.unique_consecutive,"((2, 3, 4),)","('float32',)","('ND',)","{'return_inverse': True, 'return_counts': True, 'dim': -1}","((-10, 10),)","((0,0),)",0,negative dim
 uc_e2e_dim1_inv_counts_f32,torch.unique_consecutive,"((4, 9),)","('float32',)","('ND',)","{'return_inverse': True, 'return_counts': True, 'dim': 1}","((-10, 10),)","((0,0),)",0,dim with both flags
+uc_e2e_f32_inv,torch.unique_consecutive,"((41,),)","('float32',)","('ND',)","{'return_inverse': True, 'return_counts': False, 'dim': None}","((-10, 10),)","((0,0),)",0,two-output inverse flag combo (float)
+uc_e2e_f32_inv_counts,torch.unique_consecutive,"((41,),)","('float32',)","('ND',)","{'return_inverse': True, 'return_counts': True, 'dim': None}","((-10, 10),)","((0,0),)",0,three-output both flags (float)
