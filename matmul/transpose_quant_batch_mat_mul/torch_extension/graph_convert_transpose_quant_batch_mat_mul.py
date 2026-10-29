@@ -139,6 +139,15 @@ if _TORCHAIR_AVAILABLE:
         except Exception:
             warnings.warn(text)
 
+    def _debug(message):
+        text = "TQBMM: %s" % message
+        try:
+            from torchair.core.utils import logger as _logger
+
+            _logger.debug(text)
+        except Exception:
+            pass
+
     def _resolve_dtype(tensor, dtype_override):
         if dtype_override is not None:
             try:
@@ -499,7 +508,8 @@ if _TORCHAIR_AVAILABLE:
             def _update_internal_format_from_inputs(graph, runtime_inputs):
                 original(graph, runtime_inputs)
                 try:
-                    _relabel_nz_packed_chains(graph)
+                    if _relabel_nz_packed_chains(graph):
+                        _debug("reconnected injected NZ descriptor to the op input")
                 except Exception as err:
                     _warn("keeping injected NZ descriptor failed: %s" % err)
 

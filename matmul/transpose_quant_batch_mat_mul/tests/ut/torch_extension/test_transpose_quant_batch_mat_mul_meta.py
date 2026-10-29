@@ -55,8 +55,11 @@ def test_meta_accepts_legacy_output_dtype_enum():
     x1 = _meta(m, b, k, dtype=_FP8_E4M3FN)
     x2 = _meta(b, k, n, dtype=_FP8_E4M3FN)
 
-    y_fp16 = _call(x1, x2, dtype=torch.float16)
-    y_bf16 = _call(x1, x2, dtype=torch.bfloat16)
+    # torch.float16/torch.bfloat16 are converted by the dispatcher to the
+    # integer enum values 5/15; use the integers directly so this test only
+    # depends on the dtype alias normalization added by the operator.
+    y_fp16 = _call(x1, x2, dtype=5)
+    y_bf16 = _call(x1, x2, dtype=15)
 
     assert tuple(y_fp16.shape) == (m, b, n)
     assert y_fp16.dtype == torch.float16
