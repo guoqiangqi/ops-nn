@@ -24,7 +24,7 @@
 #define ASCENDC_CONFUSION_SOFTMAX_GRAD_VF_H_
 
 #include "../confusion_softmax_grad_base.h"
-#include "../../../norm_common/reduce_common_regbase.h"
+#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;

@@ -24,7 +24,7 @@
 #define ASCENDC_LOG_SOFTMAX_V2_VF_H_
 
 #include "kernel_operator.h"
-#include "../../../norm_common/reduce_common_regbase.h"
+#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 #include "../../../softmax_v2/arch35/softmax_v2_base.h"
 
 #ifndef INFINITY

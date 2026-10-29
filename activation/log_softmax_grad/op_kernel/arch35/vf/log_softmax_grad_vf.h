@@ -24,7 +24,7 @@
 #define ASCENDC_LOG_SOFTMAX_GRAD_VF_H_
 
 #include "../log_softmax_grad_base.h"
-#include "../../../norm_common/reduce_common_regbase.h"
+#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;
