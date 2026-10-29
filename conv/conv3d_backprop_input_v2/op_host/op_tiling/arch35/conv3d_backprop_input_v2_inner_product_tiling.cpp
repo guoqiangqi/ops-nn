@@ -1993,9 +1993,6 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo.kValue);
 
     uint32_t baseK = maxBaseK < l0Params.baseK ? maxBaseK : l0Params.baseK;
-    if (false && IsSocVersion960()) { // EXP1-DISABLED
-        baseK = maxBaseK < tilingRunInfo_.k0 ? tilingRunInfo_.k0 : maxBaseK;
-    }
 
     // 优先采用大于1个分形且满足KHW搬运对齐的baseK
     while (maxBaseK > static_cast<uint32_t>(tilingRunInfo_.k0)) {
@@ -2035,15 +2032,9 @@ void Conv3DDXV2InnerProductTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
  *   1. 计算搜索上下文（hwI / nVal / batchDepth 等）和自适应 blockLimit
  *   2. 判断是否需要搜索：
  *      - B 矩阵全载时直接返回
- *      - 1×1×1 卷积核（非 preferLargeM）且初始方案已分满核（expectedMaxCnt ≥ coreNum）时直接返回
- *      - 初始方案完美分核（totalIter % coreNum == 0）时直接返回
+ *      - 初始方案完美分核（totalIter % coreNum == 0，按真实任务数）时直接返回
  *   3. 在 BIG_BLOCK_SIZE_LIMIT 约束下遍历 baseM×baseN（按 m0/n0 步长），
  *      通过 IsBetterSearchScheme 选出最优方案
- *
- * 自适应 blockLimit 计算：
- *   - 当 nValue 或 mValue < 256 时，无法切出 256×256 的标准基本块，
- *     需要调整 blockLimit：限制小维度到其实际大小，放大另一维度
- *   - 否则使用 SMALL_BLOCK_SIZE_LIMIT (256×256) 作为 blockLimit
  */
 void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t& baseN, const L0TilingParams& l0Params)
 {
@@ -2070,22 +2061,6 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
         // 真实任务已完美分核时仍触发搜索(sw_0008: 真实384块=6整轮, 虚拟96块=1.5轮被误判不均衡)
         ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h) * runInfo_.stride_w;
     }
-    uint64_t alignedNVal = Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t alignedMVal = Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(tilingRunInfo_.m0));
-    uint64_t adaptiveBlockLimit = SMALL_BLOCK_SIZE_LIMIT;
-    if (alignedNVal < BASIC_BLOCK_SIZE_256 && alignedMVal >= BASIC_BLOCK_SIZE_256) {
-        adaptiveBlockLimit = std::min(alignedMVal, static_cast<uint64_t>(MAX_BASE_MN)) * alignedNVal;
-    } else if (alignedMVal < BASIC_BLOCK_SIZE_256 && alignedNVal >= BASIC_BLOCK_SIZE_256) {
-        adaptiveBlockLimit = alignedMVal * std::min(alignedNVal, static_cast<uint64_t>(MAX_BASE_MN));
-    } else if (alignedMVal < BASIC_BLOCK_SIZE_256 && alignedNVal < BASIC_BLOCK_SIZE_256) {
-        adaptiveBlockLimit = alignedMVal * alignedNVal;
-    }
-    uint64_t expectedMaxCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue * tilingRunInfo_.mValue, adaptiveBlockLimit) *
-                              ctx.batchDepth * ctx.groupCnt;
-    (void)expectedMaxCnt;
-    /* if (!ctx.preferLargeM && expectedMaxCnt >= static_cast<uint64_t>(coreNum_)) {
-        return;
-    } */
     uint64_t initTotalIter = CalcSearchTotalIter(ctx, baseM, baseN);
     uint64_t initTasksPerCore = (initTotalIter + coreNum_ - 1) / coreNum_;
     // 完美分核：totalIter 是 coreNum 的整数倍且无尾块浪费，不进行后续搜索
