@@ -223,7 +223,12 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         NormCommon::LoadRegForDtypeCallee(xInUb + VL_B32, x2, pregTail, (a * aStride));
         Muls(meanSum1, x1, n, pregFull);
         Muls(meanSum2, x2, n, pregTail);
-        NormCommon::AddMergeReduceReg(mean, meanSum1, meanSum, meanSum2, pregTail, pregFull);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(meanSum1, meanSum1, meanSum2, pregTail);
+        Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum1, pregFull);
+        Add(meanSum, meanSum1, meanSum2, pregFull);
+        Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
+#endif
         Muls(mean, mean, nCorrectionFactor, pregOne);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
@@ -236,7 +241,12 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         Mul(square2, xMeanSub2, xMeanSub2, pregTail);
         Muls(varSum1, square1, n, pregFull);
         Muls(varSum2, square2, n, pregTail);
-        NormCommon::AddMergeReduceReg(var, varSum1, varSum, varSum2, pregTail, pregFull);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(varSum1, varSum1, varSum2, pregTail);
+        Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum1, pregFull);
+        Add(varSum, varSum1, varSum2, pregFull);
+        Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
+#endif
         Muls(var, var, nCorrectionFactor, pregOne);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
     }

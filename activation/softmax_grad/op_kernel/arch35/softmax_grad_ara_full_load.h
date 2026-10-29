@@ -55,7 +55,11 @@ __simd_vf__ inline void AraCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ float* xSum
             LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
             Mul(x1Reg, x0Reg, x1Reg, pregMask);
-            NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+            Neg(x0Reg, x0Reg, pregMask);
+            MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
 
             if constexpr (IsSameType<T, float>::value) {
                 StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);

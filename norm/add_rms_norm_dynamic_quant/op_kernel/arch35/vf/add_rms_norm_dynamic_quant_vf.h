@@ -144,8 +144,16 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32One, xRegFp32One, rstdReg1, maskReg);
             if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
-                NormCommon::MulDstAddFusedReg(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
-                NormCommon::MulDstAddFusedReg(xRegFp32One, gammaRegFp32, betaRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32One, gammaRegFp32, betaRegFp32, maskReg);
+                Mul(xRegFp32One, xRegFp32One, gammaRegFp32, maskReg);
+                Add(xRegFp32One, xRegFp32One, betaRegFp32, maskReg);
+#endif
             } else {
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 Mul(xRegFp32One, xRegFp32One, gammaRegFp32, maskReg);
@@ -154,7 +162,7 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
                     AddrReg y3OffOne = CreateAddrReg<float>(curA, strideXM32, idx, V_LENGTH);
                     NormCommon::StoreRegForDtypeAddrRegCallee<float>(y3Addr, xRegFp32, maskReg, y3Off);
                     NormCommon::StoreRegForDtypeAddrRegCallee<float>(y3Addr + m32Stride, xRegFp32One, maskReg,
-                                                                      y3OffOne);
+                                                                     y3OffOne);
                 }
                 if constexpr (Y4_MODE) {
                     AddrReg y4Off = CreateAddrReg<T_X>(curA, strideXM, idx, V_LENGTH);
@@ -228,7 +236,11 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
-                NormCommon::MulDstAddFusedReg(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+#endif
             } else {
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 if constexpr (Y3_MODE) {

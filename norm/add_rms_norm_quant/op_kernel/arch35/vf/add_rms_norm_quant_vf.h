@@ -125,7 +125,6 @@ __simd_callee__ inline void AddRmsNormQuantY2ZeroPoints960Callee(
     }
 }
 
-
 // （if constexpr 分支结构原样保留）：y = round2Int8(x * rstd * gamma * scales + zeropoints)
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, bool HAS_SCALES, bool HAS_ZEROPOINTS,
           bool HAS_BETA, bool DIV_MODE, bool HAS_RESOUT, bool COMPUTE_FP32_SUM_ON_THE_FLY>
@@ -165,7 +164,11 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             }
             Mul(xReg, xReg, rstdReg, maskReg);
             if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
-                NormCommon::MulDstAddFusedReg(xReg, gammaReg, zeroPointsReg, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, gammaReg, zeroPointsReg, maskReg);
+                Mul(xReg, xReg, gammaReg, maskReg);
+                Add(xReg, xReg, zeroPointsReg, maskReg);
+#endif
             } else {
                 Mul(xReg, xReg, gammaReg, maskReg);
                 if constexpr (HAS_RESOUT) {
@@ -175,7 +178,11 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
                     Add(xReg, xReg, betaReg, maskReg);
                 }
                 if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
-                    NormCommon::MulDstAddFusedReg(xReg, scalesReg, zeroPointsReg, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, scalesReg, zeroPointsReg, maskReg);
+                    Mul(xReg, xReg, scalesReg, maskReg);
+                    Add(xReg, xReg, zeroPointsReg, maskReg);
+#endif
                 } else {
                     if constexpr (HAS_SCALES) {
                         if constexpr (DIV_MODE) {
@@ -264,7 +271,12 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
-                NormCommon::MulDstAddFusedReg(xRegFp32, gammaRegFp32, zeroPointsRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, zeroPointsRegFp32,
+                                                                       maskReg);
+                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+#endif
             } else {
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 if constexpr (HAS_RESOUT) {
@@ -277,7 +289,12 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
                     Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                 }
                 if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
-                    NormCommon::MulDstAddFusedReg(xRegFp32, scalesRegFp32, zeroPointsRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, scalesRegFp32, zeroPointsRegFp32,
+                                                                           maskReg);
+                    Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                    Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+#endif
                 } else {
                     if constexpr (HAS_SCALES) {
                         if constexpr (DIV_MODE) {

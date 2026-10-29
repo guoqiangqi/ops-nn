@@ -161,7 +161,11 @@ __simd_vf__ inline void ArFullLoadNormComputePost1VF(__ubuf__ T* dst, __ubuf__ T
             LoadTensorForDtypeTIn(x0, reg0, maskOri, offset);
             LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
             Mul(reg1, reg0, reg1, maskOri);
-            NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, maskOri);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(reg1, reg0, reg2, maskOri);
+            Neg(reg0, reg0, maskOri);
+            MulAddDst(reg1, reg0, reg2, maskOri);
+#endif
             StoreTensorForDtypeTOut(dst, reg1, maskOri, offset);
         }
     }
@@ -199,7 +203,11 @@ __simd_vf__ inline void ArFullLoadNormComputePost2VF(__ubuf__ T* dst, __ubuf__ T
             LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
 
             Mul(reg1, reg0, reg1, maskOri);
-            NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, maskOri);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(reg1, reg0, reg2, maskOri);
+            Neg(reg0, reg0, maskOri);
+            MulAddDst(reg1, reg0, reg2, maskOri);
+#endif
             StoreTensorForDtypeTOut(dst, reg1, maskOri, offset);
         }
     }
@@ -222,7 +230,11 @@ __simd_vf__ inline void ArFullLoadNormComputeSmallR1VF(__ubuf__ T* dst, __ubuf__
         Duplicate(reg2, reg2, pFull);
 
         Mul(reg1, reg0, reg1, pMask);
-        NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        FusedMulSubDst(reg1, reg0, reg2, pMask);
+        Neg(reg0, reg0, pMask);
+        MulAddDst(reg1, reg0, reg2, pMask);
+#endif
 
         StoreTensorForDtypeTOut(dst, reg1, pMask, static_cast<uint32_t>(i * rAligned));
     }
@@ -259,11 +271,19 @@ __simd_vf__ inline void ArFullLoadNormComputeSmallR2VF(__ubuf__ T* dst, __ubuf__
 
         // 950 指令顺序保持 [Mul,Neg,MulAddDst]Store[Mul,Neg,MulAddDst]Store；960 为 [Mul,FMA]Store 同构
         Mul(reg1, reg0, reg1, pFull);
-        NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, pFull);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        FusedMulSubDst(reg1, reg0, reg2, pFull);
+        Neg(reg0, reg0, pFull);
+        MulAddDst(reg1, reg0, reg2, pFull);
+#endif
         StoreTensorForDtypeTOut(dst, reg1, pFull, static_cast<uint32_t>(i * rAligned));
 
         Mul(reg1_1, reg0_1, reg1_1, pMask);
-        NormCommon::FusedMulSubDstReg(reg1_1, reg0_1, reg2, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        FusedMulSubDst(reg1_1, reg0_1, reg2, pMask);
+        Neg(reg0_1, reg0_1, pMask);
+        MulAddDst(reg1_1, reg0_1, reg2, pMask);
+#endif
         AddrReg dstAddrReg = CreateAddrReg<T>(i, rAligned);
         StoreTensorForDtypeTOutAddrRegCallee(dst + VL_FP32, reg1_1, pMask, dstAddrReg);
     }

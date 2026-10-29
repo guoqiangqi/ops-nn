@@ -215,7 +215,11 @@ __simd_callee__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegT
 {
     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
     if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
-        NormCommon::MulDstAddFusedReg(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+#endif
     } else {
         Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
         if constexpr (Y3_MODE) {
