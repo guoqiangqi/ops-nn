@@ -274,12 +274,8 @@ def _fused_grad_torch(
 
 
 
-class FusedLinearCrossEntropyLossGradTestSpec:
-    """TestSpec for cross_check + xpu-perf.
-
-    Default comparison follows the spec tolerance (cross_check, requires GPU third-party server).
-    In environments without GPU, explicitly specify --compare stat_rel_err or --compare close.
-    """
+class FusedLinearCrossEntropyLossGradKernelSpec:
+    """kernel spec → cross_check L1 (三方深度验证, 需 GPU xpu_server)"""
 
     def __call__(self, *args, **kwargs):
         # aclnn 模式 golden 生成路由到本类时，代理到 aclnn golden
@@ -296,6 +292,25 @@ class FusedLinearCrossEntropyLossGradTestSpec:
     tolerance = {
         "bfloat16": {"standard": "cross_check", "level": "L1"},
         "float16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+class FusedLinearCrossEntropyLossGradAclnnSpec:
+    """aclnn spec → stat_rel_err (快速验证, 无需 GPU)"""
+
+    def __call__(self, *args, **kwargs):
+        return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
+
+    def golden(*args, **kwargs):
+        if len(args) >= 9 or "labelSmoothing" in kwargs or "targetMask" in kwargs:
+            return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
+        return fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
+
+    third_party = {"torch": _fused_grad_torch}
+    tolerance = {
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
     }
 
 
@@ -317,13 +332,14 @@ class FusedLinearCrossEntropyLossGradE2eSpec:
 
     third_party = {"torch": _fused_grad_torch}
     tolerance = {
-        "bfloat16": {"standard": "cross_check", "level": "L1"},
-        "float16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
     }
 
 
 __spec__ = {
-    "fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradTestSpec",
-    "aclnnFusedLinearCrossEntropyLossGrad": "FusedLinearCrossEntropyLossGradTestSpec",
+    "fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradKernelSpec",
+    "aclnnFusedLinearCrossEntropyLossGrad": "FusedLinearCrossEntropyLossGradAclnnSpec",
     "torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward": "FusedLinearCrossEntropyLossGradE2eSpec",
 }
