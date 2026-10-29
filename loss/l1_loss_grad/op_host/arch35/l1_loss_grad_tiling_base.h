@@ -23,7 +23,7 @@
 namespace optiling {
 class L1LossGradTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit L1LossGradTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context){};
+    explicit L1LossGradTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {};
 
 protected:
     bool IsCapable() override;
@@ -35,6 +35,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus DoTiling();
+    ge::graphStatus CheckShapeInfo();
     ge::graphStatus CheckGradsIsScalar();
     ge::graphStatus CaluateReduceElts();
 
