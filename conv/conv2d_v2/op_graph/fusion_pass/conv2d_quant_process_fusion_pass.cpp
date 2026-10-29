@@ -419,6 +419,11 @@ void Conv2DQuantProcessFusionPass::PostProcAfterOptimize(const std::vector<ge::G
 bool Conv2DQuantProcessFusionPass::ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode,
                                                          ge::CustomPassContext& passContext)
 {
+    ge::AscendString convNodeName;
+    (void)convNode.GetName(convNodeName);
+    OP_LOGI(convDescInfo.nodeNameStr,
+            "New op_graph fusion pass Conv2DQuantProcessFusionPass execute fusion on node [%s].",
+            convNodeName.GetString() == nullptr ? "" : convNodeName.GetString());
     std::vector<ge::GNode> nodesBeforeFuse = {convNode};
     if (quantNode != nullptr) {
         nodesBeforeFuse.emplace_back(*quantNode);
