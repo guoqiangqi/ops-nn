@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_soft_margin_loss.h"
+#include <cstdint>
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/contiguous.h"
@@ -37,6 +38,37 @@ static const int64_t REDUCTION_SUM_NUM = 2;
 static const std::string REDUCTION_NONE = "none";
 static const std::string REDUCTION_MEAN = "mean";
 static const std::string REDUCTION_SUM = "sum";
+
+// reduction只接受none(0)、mean(1)、sum(2)，非法值必须在进入任何分支前拒绝
+static bool CheckReductionValid(int64_t reduction)
+{
+    if (reduction != REDUCTION_NONE_NUM && reduction != REDUCTION_MEAN_NUM && reduction != REDUCTION_SUM_NUM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected reduction to be 0(none), 1(mean) or 2(sum), but got %ld.",
+                static_cast<long>(reduction));
+        return false;
+    }
+    return true;
+}
+
+// 计算shape的连续元素总数；乘法前判断是否可用int64表示，避免静默溢出
+static bool CheckTotalElements(const op::Shape& shape, int64_t* total)
+{
+    int64_t product = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        int64_t dim = shape[i];
+        if (dim < 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected non-negative dimension, but got %ld.", static_cast<long>(dim));
+            return false;
+        }
+        if (dim != 0 && product > INT64_MAX / dim) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Element count of the broadcast shape overflows int64_t.");
+            return false;
+        }
+        product *= dim;
+    }
+    *total = product;
+    return true;
+}
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
@@ -110,13 +142,16 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, i
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull3Tensor(self, target, out), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 2. 检查reduction取值是否合法
+    CHECK_RET(CheckReductionValid(reduction), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, target, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输出shape
+    // 4. 检查输出shape
     CHECK_RET(CheckShape(self, target, out, reduction), ACLNN_ERR_PARAM_INVALID);
 
-    // Ascend 950 rejects private formats; other devices retain the original behavior.
+    // 5. Ascend 950 rejects private formats; other devices retain the original behavior.
     CHECK_RET(CheckFormat(self, target, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -128,7 +163,7 @@ static aclnnStatus SoftMarginLossEmptyTensorCompute(int64_t reduction, aclTensor
     // 1. reduction='none'，返回空tensor
     // 2. reduction='mean'，返回NAN
     // 3. reduction='sum'，返回0
-    // 4. reduction其他值，返回0
+    // 非法reduction已在CheckParams中拒绝
     if (reduction == REDUCTION_MEAN_NUM) {
         ret = CheckFillScalarLoss(out, NAN, executor);
     } else if (reduction == REDUCTION_SUM_NUM) {
@@ -208,12 +243,8 @@ aclnnStatus aclnnSoftMarginLossGetWorkspaceSize(const aclTensor* self, const acl
 
     // reduction为mean,sum的处理
     if (reduction != REDUCTION_NONE_NUM) {
-        auto inputShape = selfBroadcast->GetViewShape();
-        auto inputDims = inputShape.GetDimNum();
         int64_t shapes = 1;
-        for (size_t i = 0; i < inputDims; i++) {
-            shapes *= inputShape[i];
-        }
+        CHECK_RET(CheckTotalElements(selfBroadcast->GetViewShape(), &shapes), ACLNN_ERR_PARAM_INVALID);
         int64_t newShape[1] = {shapes};
         aclIntArray* shapeArray = uniqueExecutor.get()->AllocIntArray(newShape, 1);
 

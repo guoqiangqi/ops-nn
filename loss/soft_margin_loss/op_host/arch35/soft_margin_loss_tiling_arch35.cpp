@@ -33,6 +33,20 @@ static const std::map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1
 static const std::map<ge::DataType, uint32_t> DTYPE_2_INT_KEY{
     {ge::DT_FLOAT16, 10}, {ge::DT_FLOAT, 20}, {ge::DT_BF16, 30}};
 
+// 非负整数乘法保护：返回false表示乘积无法用int64_t表示
+static bool SafeMulNonNeg(int64_t lhs, int64_t rhs, int64_t* out)
+{
+    if (lhs == 0 || rhs == 0) {
+        *out = 0;
+        return true;
+    }
+    if (lhs > 0 && rhs > 0 && lhs > INT64_MAX / rhs) {
+        return false;
+    }
+    *out = lhs * rhs;
+    return true;
+}
+
 ge::graphStatus SoftMarginLossTiling::CheckShape()
 {
     auto selfStorageShape = tilingContext->GetInputShape(0);
@@ -65,6 +79,15 @@ ge::graphStatus SoftMarginLossTiling::CheckShape()
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "self and target", shapeMsg.c_str(),
                                                "The shapes of input self and input target must be the same");
         return ge::GRAPH_FAILED;
+    }
+    // 元素总数在乘法前校验是否可用int64_t表示，避免下游tiling静默溢出
+    int64_t totalEle = 1;
+    for (size_t i = 0; i < inputSelfShape.GetDimNum(); i++) {
+        OP_CHECK_IF(!SafeMulNonNeg(totalEle, inputSelfShape[i], &totalEle),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "self",
+                                                           ToString(inputSelfShape).c_str(),
+                                                           "The total element count of input self overflows int64_t"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
