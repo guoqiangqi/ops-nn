@@ -38,6 +38,10 @@ constexpr size_t IDX_VAR = 0;
 constexpr size_t IDX_ACCUM = 1;
 constexpr size_t IDX_X1 = 3;
 constexpr size_t IDX_VAR_COPY = 6;
+// 输出索引（与 def.cpp Output 声明顺序一致）
+constexpr size_t IDX_VAR_OUT = 0;
+constexpr size_t IDX_VAR_COPY_OUT = 1;
+constexpr size_t IDX_ACCUM_OUT = 2;
 
 // EleWise 切分常量
 constexpr int64_t MIN_TILING_BITS = 32768; // 每核 ≥4KB
@@ -89,6 +93,22 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                         "FusedMulApplyMomentumExtern: var/accum/x1/var_copy shape size mismatch: "
                         "var=%ld accum=%ld x1=%ld var_copy=%ld",
                         varSize, accumSize, x1Size, varCopySize),
+                return ge::GRAPH_FAILED);
+    // 三输出必须覆盖 dim0，否则 kernel 按 dim0 写入会越过调用方实际分配
+    auto varOutShape = context->GetOutputShape(IDX_VAR_OUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
+    auto varCopyOutShape = context->GetOutputShape(IDX_VAR_COPY_OUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varCopyOutShape);
+    auto accumOutShape = context->GetOutputShape(IDX_ACCUM_OUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
+    int64_t varOutSize = varOutShape->GetStorageShape().GetShapeSize();
+    int64_t varCopyOutSize = varCopyOutShape->GetStorageShape().GetShapeSize();
+    int64_t accumOutSize = accumOutShape->GetStorageShape().GetShapeSize();
+    OP_CHECK_IF(varOutSize != varSize || varCopyOutSize != varSize || accumOutSize != varSize,
+                OP_LOGE(context,
+                        "FusedMulApplyMomentumExtern: output shape size mismatch with var: "
+                        "var=%ld var_out=%ld var_copy_out=%ld accum_out=%ld",
+                        varSize, varOutSize, varCopyOutSize, accumOutSize),
                 return ge::GRAPH_FAILED);
     *dim0 = varSize;
 
