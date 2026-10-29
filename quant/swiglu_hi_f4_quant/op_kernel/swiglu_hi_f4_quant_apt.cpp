@@ -14,8 +14,8 @@
  */
 
 #include "kernel_operator.h"
-#include "arch35/swiglu_hi_f4_quant_regbase.h"
-#include "arch35/swiglu_hi_f4_quant_tiling_data.h"
+#include "arch92/swiglu_hi_f4_quant_regbase.h"
+#include "arch92/swiglu_hi_f4_quant_tiling_data.h"
 
 #define TILING_KEY_HIF4_GROUP_NONE_SWIGLU_NEG1_QUANT_NEG1 1000
 #define TILING_KEY_HIF4_GROUP_NONE_SWIGLU_NEG1_QUANT_NEG2 1001

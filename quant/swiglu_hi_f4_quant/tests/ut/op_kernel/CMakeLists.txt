@@ -8,6 +8,6 @@
 #/
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(swiglu_mx_quant "ascend960dt" "-DDTYPE_X=half -DDTYPE_Y=fp4x2_e1m2_t")
-    AddOpTestCase(swiglu_mx_quant "ascend960pr" "-DDTYPE_X=half -DDTYPE_Y=fp4x2_e1m2_t")
+    AddOpTestCase(swiglu_hi_f4_quant "ascend960dt" "")
+    AddOpTestCase(swiglu_hi_f4_quant "ascend960pr" "")
 endif()

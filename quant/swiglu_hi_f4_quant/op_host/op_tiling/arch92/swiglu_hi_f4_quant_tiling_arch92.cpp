@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swiglu_hi_f4_quant_tiling_arch35.cpp
+ * \file swiglu_hi_f4_quant_tiling_arch92.cpp
  * \brief Tiling implementation for SwiGLU + HiFloat4 quantization
  */
 
@@ -26,9 +26,9 @@
 #include "error_util.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
-#include "../../../../common/inc/op_host/op_const_def_nn.h"
-#include "swiglu_hi_f4_quant_tiling_arch35.h"
-#include "../../op_kernel/arch35/swiglu_hi_f4_quant_tiling_data.h"
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
+#include "../swiglu_hi_f4_quant_tiling.h"
+#include "../../../op_kernel/arch92/swiglu_hi_f4_quant_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -523,49 +523,5 @@ void SwigluHiF4QuantRegbaseTiling::PrintTilingData() const
             tilingData_->swigluMode, tilingData_->activateLeft, tilingData_->clampLimit, tilingData_->gluAlpha,
             tilingData_->gluBias, tilingData_->scaleAlg);
 }
-
-// ==================== 主 Tiling 函数 ====================
-
-ge::graphStatus Tiling4SwigluHiF4Quant(gert::TilingContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Tiling4SwigluHiF4Quant begin.");
-
-    SwigluHiF4QuantRegbaseTiling tilingImpl(context);
-
-    OP_CHECK_IF(tilingImpl.GetNpuInfo() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to get NPU info."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.ValidateInput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Input validation failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.ParseAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to parse attributes."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.ValidateOutput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Output validation failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.PreProcess() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Pre-process failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.CalculateTiling() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Tiling calculation failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.FillTilingData() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingImpl.SetParams() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Failed to set params."),
-                return ge::GRAPH_FAILED);
-
-    tilingImpl.PrintTilingData();
-    OP_LOGI(context->GetNodeName(), "Tiling4SwigluHiF4Quant done.");
-    return ge::GRAPH_SUCCESS;
-}
-
-// ==================== TilingPrepare ====================
-
-ge::graphStatus TilingPrepare4SwigluHiF4Quant(gert::TilingParseContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "TilingPrepare4SwigluHiF4Quant begin.");
-    return ge::GRAPH_SUCCESS;
-}
-
-// ==================== 注册 Tiling 接口 ====================
-
-IMPL_OP_OPTILING(SwigluHiF4Quant)
-    .Tiling(Tiling4SwigluHiF4Quant)
-    .TilingParse<SwigluHiF4QuantCompileInfo>(TilingPrepare4SwigluHiF4Quant);
 
 } // namespace optiling

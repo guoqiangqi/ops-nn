@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_hi_f4_quant_tiling_arch35.h
+ * \file swiglu_hi_f4_quant_tiling.h
  * \brief Tiling data structure and parameters for SwiGLU + HiFloat4 quantization
  */
 
-#ifndef SWIGLU_HI_F4_QUANT_TILING_ARCH35_H
-#define SWIGLU_HI_F4_QUANT_TILING_ARCH35_H
+#ifndef SWIGLU_HI_F4_QUANT_TILING_H
+#define SWIGLU_HI_F4_QUANT_TILING_H
 
 #include <cstdint>
 #include <vector>
@@ -26,7 +26,7 @@
 #include "op_host/tiling_util.h"
 #include "tiling/tiling_api.h"
 #include "util/math_util.h"
-#include "../../op_kernel/arch35/swiglu_hi_f4_quant_tiling_data.h"
+#include "../../op_kernel/arch92/swiglu_hi_f4_quant_tiling_data.h"
 
 namespace optiling {
 
@@ -115,4 +115,4 @@ ge::graphStatus Tiling4SwigluHiF4Quant(gert::TilingContext* context);
 ge::graphStatus TilingPrepare4SwigluHiF4Quant(gert::TilingParseContext* context);
 
 } // namespace optiling
-#endif // SWIGLU_HI_F4_QUANT_TILING_ARCH35_H
+#endif // SWIGLU_HI_F4_QUANT_TILING_H

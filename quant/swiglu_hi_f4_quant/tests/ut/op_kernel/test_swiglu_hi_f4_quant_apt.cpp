@@ -15,7 +15,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "../../../op_kernel/arch35/swiglu_hi_f4_quant_tiling_data.h"
+#include "../../../op_kernel/arch92/swiglu_hi_f4_quant_tiling_data.h"
 
 using namespace std;
 
