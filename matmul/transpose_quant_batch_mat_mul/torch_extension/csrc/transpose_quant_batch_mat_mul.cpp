@@ -16,6 +16,72 @@ constexpr int64_t OFFSET_32_BITS = 32;
 constexpr int64_t OFFSET_16_BITS = 16;
 constexpr uint64_t GROUP_MAX = 65535UL;
 constexpr size_t GROUP_DIM = 3;
+// torch dtype enum values used by torch_npu.npu_transpose_quant_batchmatmul.
+constexpr int64_t TORCH_DTYPE_FLOAT16 = 5;
+constexpr int64_t TORCH_DTYPE_BF16 = 15;
+constexpr int64_t TORCH_DTYPE_HIFLOAT8 = 290;
+constexpr int64_t ITEMSIZE_1_BYTE = 1;
+constexpr int64_t ITEMSIZE_FLOAT32 = 4;
+constexpr int64_t ITEMSIZE_64_BIT = 8;
+
+int64_t normalize_output_dtype(int64_t dtype)
+{
+    switch (dtype) {
+        case TORCH_DTYPE_FLOAT16:
+            return static_cast<int64_t>(ACL_FLOAT16);
+        case TORCH_DTYPE_BF16:
+            return static_cast<int64_t>(ACL_BF16);
+        case TORCH_DTYPE_HIFLOAT8:
+            return static_cast<int64_t>(ACL_HIFLOAT8);
+        default:
+            return dtype;
+    }
+}
+
+void check_perm(at::IntArrayRef perm, const char* name)
+{
+    TORCH_CHECK(perm.size() == GROUP_DIM, name, " must have ", GROUP_DIM, " elements, but got ", perm.size());
+    for (const auto dim : perm) {
+        TORCH_CHECK(dim >= 0 && dim < static_cast<int64_t>(GROUP_DIM),
+                    name, " element ", dim, " is out of range [0, ", GROUP_DIM - 1, "]");
+    }
+}
+
+void check_dtype_override_compat(const at::Tensor& tensor, const c10::optional<int64_t>& dtype_override,
+                                 const char* name)
+{
+    if (!dtype_override.has_value()) {
+        return;
+    }
+    TORCH_CHECK(tensor.defined(), name, " must be provided when ", name, "_dtype is set");
+    const aclDataType acl = GetAclDataType(dtype_override.value());
+    switch (acl) {
+        case ACL_FLOAT:
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_FLOAT32, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a float32 dtype override");
+            break;
+        case ACL_UINT64:
+        case ACL_INT64:
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_64_BIT, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a 64-bit dtype override");
+            break;
+        case ACL_FLOAT4_E2M1:
+            TORCH_CHECK(tensor.scalar_type() == at::ScalarType::Byte || tensor.scalar_type() == at::ScalarType::Char,
+                        name, " must be stored as uint8/int8 when ", name, "_dtype is float4_e2m1");
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_1_BYTE, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a float4_e2m1 override");
+            break;
+        case ACL_FLOAT8_E5M2:
+        case ACL_FLOAT8_E4M3FN:
+        case ACL_HIFLOAT8:
+        case ACL_FLOAT8_E8M0:
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_1_BYTE, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a 1-byte dtype override");
+            break;
+        default:
+            break;
+    }
+}
 
 int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
 {
@@ -51,6 +117,10 @@ at::Tensor transpose_quant_batch_mat_mul(
     const at::Tensor& bias_real = bias.value_or(at::Tensor());
     const at::Tensor& x1_scale_real = x1_scale.value_or(at::Tensor());
     const at::Tensor& x2_scale_real = x2_scale.value_or(at::Tensor());
+    check_dtype_override_compat(x1, x1_dtype, "x1");
+    check_dtype_override_compat(x2, x2_dtype, "x2");
+    check_dtype_override_compat(x1_scale_real, x1_scale_dtype, "x1_scale");
+    check_dtype_override_compat(x2_scale_real, x2_scale_dtype, "x2_scale");
 
     // The torch interface supports MX fp4/fp8 (float4_e2m1/float8_e4m3fn with
     // e8m0 scale), FP8 (float8_e4m3fn with float scale), and HIFP8 (hifloat8
@@ -64,9 +134,11 @@ at::Tensor transpose_quant_batch_mat_mul(
     const bool x2_supported = (x2_acl == ACL_FLOAT4_E2M1) || (x2_acl == ACL_FLOAT8_E4M3FN) ||
                               (x2_acl == ACL_FLOAT8_E5M2) || (x2_acl == ACL_HIFLOAT8);
     TORCH_CHECK(x1_supported,
-                "x1 must be float4_e2m1, float8_e4m3fn, or hifloat8 in the torch interface, got aclDataType ", x1_acl);
+                "x1 must be float4_e2m1, float8_e4m3fn, float8_e5m2, or hifloat8 in the torch interface, "
+                "got aclDataType ", x1_acl);
     TORCH_CHECK(x2_supported,
-                "x2 must be float4_e2m1, float8_e4m3fn, or hifloat8 in the torch interface, got aclDataType ", x2_acl);
+                "x2 must be float4_e2m1, float8_e4m3fn, float8_e5m2, or hifloat8 in the torch interface, "
+                "got aclDataType ", x2_acl);
     const aclDataType x1_scale_acl = x1_scale_dtype.has_value() ?
                                          GetAclDataType(x1_scale_dtype.value()) :
                                          (x1_scale_real.defined() ? ConvertToAclDataType(x1_scale_real.scalar_type()) :
@@ -89,11 +161,16 @@ at::Tensor transpose_quant_batch_mat_mul(
         // HIFP8: x2_scale is a per-channel 64-bit scale. torch uint64 tensors are not
         // available on every backend, so int64 is accepted too and reinterpreted as
         // uint64 when building the aclnn argument (see x2_scale_acltype below).
+        TORCH_CHECK(x1_scale_acl == ACL_UINT64 || x1_scale_acl == ACL_INT64 || x1_scale_acl == ACL_DT_UNDEFINED,
+                    "x1_scale must be undefined or carry the uint64 bit pattern (int64 is reinterpreted bitwise) "
+                    "for HIFP8 input, got aclDataType ", x1_scale_acl);
         TORCH_CHECK(x2_scale_acl == ACL_UINT64 || x2_scale_acl == ACL_INT64 || x2_scale_acl == ACL_DT_UNDEFINED,
                     "x2_scale must carry the uint64 bit pattern (int64 is reinterpreted bitwise) for HIFP8 ",
                     "input, got aclDataType ", x2_scale_acl);
     } else {
-        // FP8: x2_scale must be float (per-channel) or undefined; x1_scale optional (float per-token)
+        // FP8: x1_scale/x2_scale must be float (per-token/per-channel) or undefined
+        TORCH_CHECK(x1_scale_acl == ACL_DT_UNDEFINED || x1_scale_acl == ACL_FLOAT,
+                    "x1_scale must be float (FP8 per-token scale) for FP8 input, got aclDataType ", x1_scale_acl);
         TORCH_CHECK(x2_scale_acl == ACL_DT_UNDEFINED || x2_scale_acl == ACL_FLOAT,
                     "x2_scale must be float (FP8 per-channel scale) for FP8 input, got aclDataType ", x2_scale_acl);
     }
@@ -111,6 +188,9 @@ at::Tensor transpose_quant_batch_mat_mul(
     const auto perm_x1_real = perm_x1.has_value() ? at::IntArrayRef(perm_x1.value()) : at::IntArrayRef(default_perm_x1);
     const auto perm_x2_real = perm_x2.has_value() ? at::IntArrayRef(perm_x2.value()) : at::IntArrayRef(default_perm_x2);
     const auto perm_y_real = perm_y.has_value() ? at::IntArrayRef(perm_y.value()) : at::IntArrayRef(default_perm_y);
+    check_perm(perm_x1_real, "perm_x1");
+    check_perm(perm_x2_real, "perm_x2");
+    check_perm(perm_y_real, "perm_y");
     int64_t group_size_value = check_and_get_group_size(group_sizes.has_value() ? at::IntArrayRef(group_sizes.value()) :
                                                                                   at::IntArrayRef(default_group_sizes));
     int32_t batch_split_factor_value = static_cast<int32_t>(batch_split_factor.value_or(1));
@@ -136,7 +216,8 @@ at::Tensor transpose_quant_batch_mat_mul(
         output_size = {batch_split_factor_value, m_dim, batch_dim * n_dim / batch_split_factor_value};
     }
 
-    aclDataType dtype_value = static_cast<aclDataType>(dtype);
+    const int64_t dtype_code = normalize_output_dtype(dtype);
+    aclDataType dtype_value = static_cast<aclDataType>(dtype_code);
     at::ScalarType scalar_type;
     if (dtype_value == ACL_FLOAT16) {
         scalar_type = at::ScalarType::Half;
@@ -145,7 +226,9 @@ at::Tensor transpose_quant_batch_mat_mul(
     } else if (dtype_value == ACL_HIFLOAT8) {
         scalar_type = at::ScalarType::Byte;
     } else {
-        TORCH_CHECK(false, "unsupported output dtype, only support float16(1), bfloat16(27) and hifloat8(34), got ",
+        TORCH_CHECK(false,
+                    "unsupported output dtype, use ACL code 1(float16)/27(bfloat16)/34(hifloat8) or the "
+                    "equivalent torch dtype enum torch.float16/torch.bfloat16/torch_npu.hifloat8, got ",
                     dtype);
     }
 

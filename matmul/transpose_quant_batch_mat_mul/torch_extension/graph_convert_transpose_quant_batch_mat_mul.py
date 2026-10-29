@@ -21,6 +21,7 @@
 # 由 _relabel_nz_packed_chains 接回算子输入。
 
 try:
+    import warnings
     from typing import List, Optional
 
     import torch
@@ -51,7 +52,10 @@ if _TORCHAIR_AVAILABLE:
     _GROUP_K_SHIFT = 0
     _MX_GROUP_K = 32
 
-    # attr dtype (raw ACL code) -> GE output dtype
+    # Output dtype accepts the ACL code (1/27/34) and the torch dtype enum used
+    # by torch_npu.npu_transpose_quant_batchmatmul (5/15/290).
+    _OUTPUT_DTYPE_ALIASES = {5: 1, 15: 27, 290: 34}
+    # attr dtype (ACL code) -> GE output dtype
     _OUTPUT_DTYPE_MAP = {
         1: DataType.DT_FLOAT16,
         27: DataType.DT_BF16,
@@ -103,23 +107,61 @@ if _TORCHAIR_AVAILABLE:
             + (group_k << _GROUP_K_SHIFT)
         )
 
-    def _normalize_dtype_value(dtype_value):
-        """兼容传入原始ACL dtype编码（<256）的场景，与单算子模式保持一致。"""
-        if isinstance(dtype_value, int) and dtype_value < 256:
-            return dtype_value + 256
-        return dtype_value
+    # torch ScalarType values that torchair's torch_dtype_value_to_ge_type does
+    # not cover yet.
+    _GE_DTYPE_FALLBACKS = {
+        27: DataType.DT_UINT16,
+        28: DataType.DT_UINT32,
+        29: DataType.DT_UINT64,
+        44: DataType.DT_FLOAT8_E8M0,  # torch.float8_e8m0fnu
+    }
+
+    def _normalize_output_dtype(dtype):
+        return _OUTPUT_DTYPE_ALIASES.get(dtype, dtype)
+
+    def _check_perm(perm, name):
+        if len(perm) != 3:
+            raise RuntimeError(
+                "%s must have 3 elements, but got %s" % (name, len(perm))
+            )
+        for value in perm:
+            if value < 0 or value > 2:
+                raise RuntimeError(
+                    "%s element %s is out of range [0, 2]" % (name, value)
+                )
+
+    def _warn(message):
+        text = "TQBMM: %s" % message
+        try:
+            from torchair.core.utils import logger as _logger
+
+            _logger.warning(text)
+        except Exception:
+            warnings.warn(text)
+
+    def _debug(message):
+        text = "TQBMM: %s" % message
+        try:
+            from torchair.core.utils import logger as _logger
+
+            _logger.debug(text)
+        except Exception:
+            pass
 
     def _resolve_dtype(tensor, dtype_override):
         if dtype_override is not None:
             try:
                 return torch_dtype_value_to_ge_type(dtype_override)
             except RuntimeError:
-                try:
-                    return torch_dtype_value_to_ge_type(
-                        _normalize_dtype_value(dtype_override)
-                    )
-                except RuntimeError:
-                    pass
+                pass
+            fallback = _GE_DTYPE_FALLBACKS.get(dtype_override)
+            if fallback is not None:
+                return fallback
+            raise RuntimeError(
+                "unsupported dtype value %s; pass a torch dtype enum "
+                "(e.g. torch.float8_e4m3fn / torch_npu.float4_e2m1fn_x2 / "
+                "torch_npu.hifloat8)" % str(dtype_override)
+            )
         return None if tensor is None else tensor.dtype
 
     def _bitcast_to(tensor, ge_dtype):
@@ -184,11 +226,12 @@ if _TORCHAIR_AVAILABLE:
         x2_scale_dtype: Optional[int] = None,
         meta_outputs: TensorSpec = None,
     ):
+        dtype = _normalize_output_dtype(dtype)
         output_ge_dtype = _OUTPUT_DTYPE_MAP.get(dtype)
         if output_ge_dtype is None:
             raise RuntimeError(
-                "dtype only supports float16(1), bfloat16(27) and hifloat8(34), but got %s"
-                % dtype
+                "dtype only supports ACL code 1/27/34 or the equivalent torch dtype "
+                "enum torch.float16/torch.bfloat16/torch_npu.hifloat8, but got %s" % dtype
             )
 
         group_size = 0
@@ -202,6 +245,14 @@ if _TORCHAIR_AVAILABLE:
         perm_x1 = [1, 0, 2] if perm_x1 is None else [int(v) for v in perm_x1]
         perm_x2 = [0, 1, 2] if perm_x2 is None else [int(v) for v in perm_x2]
         perm_y = [1, 0, 2] if perm_y is None else [int(v) for v in perm_y]
+        if x1.rank != 3 or x2.rank != 3:
+            raise RuntimeError(
+                "x1/x2 must be 3D, but got x1 rank %s and x2 rank %s"
+                % (x1.rank, x2.rank)
+            )
+        _check_perm(perm_x1, "perm_x1")
+        _check_perm(perm_x2, "perm_x2")
+        _check_perm(perm_y, "perm_y")
 
         # MXFP4/HIFP8 的 Tensor 以 uint8 承载，必须通过 x1_dtype/x2_dtype 指定逻辑类型，
         # 这里按 override 做按位重解释；FP8 与 MXFP8 的输入 dtype 已与算子一致，保持原样。
@@ -338,7 +389,24 @@ if _TORCHAIR_AVAILABLE:
                 c for c in consumers.get(op_name, []) if c.type not in ("Shape", "Size")
             ]
 
+        def _reaches_tqbmm(start_name, max_depth=4):
+            frontier = [start_name]
+            seen = set()
+            for _ in range(max_depth):
+                next_frontier = []
+                for name in frontier:
+                    for consumer in _real_consumers(name):
+                        if consumer.type == "TransposeQuantBatchMatMul":
+                            return True
+                        if consumer.name not in seen:
+                            seen.add(consumer.name)
+                            next_frontier.append(consumer.name)
+                frontier = next_frontier
+            return False
+
         dropped = set()
+        nz_packed_data = []
+        relabeled = set()
         for op in graph.op:
             if op.type not in ("Data", "RefData") or len(op.output_desc) == 0:
                 continue
@@ -352,6 +420,7 @@ if _TORCHAIR_AVAILABLE:
             )
             if fmt == _ND_FORMAT:
                 continue
+            nz_packed_data.append(op.name)
             chain = _real_consumers(op.name)
             if len(chain) != 1 or chain[0].type != "Bitcast":
                 continue
@@ -404,9 +473,17 @@ if _TORCHAIR_AVAILABLE:
             if len(op.input_desc) > 0:
                 op.input_desc[0].dtype = new_dtype
             tqbmm.input[target] = "%s:0" % op.name
+            relabeled.add(op.name)
             dropped.add(bitcast.name)
             if reshape is not None:
                 dropped.add(reshape.name)
+
+        for name in nz_packed_data:
+            if name not in relabeled and _reaches_tqbmm(name):
+                _warn(
+                    "packed NZ input %s is still behind a dtype-cast chain; "
+                    "TransposeQuantBatchMatMul may read it as ND" % name
+                )
 
         for idx in range(len(graph.op) - 1, -1, -1):
             if graph.op[idx].name in dropped:
@@ -414,37 +491,34 @@ if _TORCHAIR_AVAILABLE:
         return bool(dropped)
 
     def _keep_injected_nz_format():
-        """让上面的修复挂在 torchair 的格式注入之后执行（torchair 版本不带该钩子时静默跳过）。"""
+        """让上面的修复挂在 torchair 的格式注入之后执行。"""
         try:
             from torchair._ge_concrete_graph import fx2ge_converter as _fx2ge
 
             original = getattr(_fx2ge, "_update_internal_format_from_inputs", None)
-            if original is None or getattr(_fx2ge, "_tqbmm_nz_chain_patched", False):
+            if original is None:
+                _warn(
+                    "torchair does not expose _update_internal_format_from_inputs; "
+                    "NZ inputs of packed dtypes may be read as ND"
+                )
                 return
-            try:
-                from torchair.core.utils import logger as _logger
-            except Exception:
-                _logger = None
+            if getattr(_fx2ge, "_tqbmm_nz_chain_patched", False):
+                return
 
             def _update_internal_format_from_inputs(graph, runtime_inputs):
                 original(graph, runtime_inputs)
                 try:
-                    if _relabel_nz_packed_chains(graph) and _logger is not None:
-                        _logger.debug(
-                            "TQBMM: reconnected injected NZ descriptor to the op input"
-                        )
+                    if _relabel_nz_packed_chains(graph):
+                        _debug("reconnected injected NZ descriptor to the op input")
                 except Exception as err:
-                    if _logger is not None:
-                        _logger.warning(
-                            "TQBMM: keeping injected NZ descriptor failed: %s", err
-                        )
+                    _warn("keeping injected NZ descriptor failed: %s" % err)
 
             _fx2ge._update_internal_format_from_inputs = (
                 _update_internal_format_from_inputs
             )
             _fx2ge._tqbmm_nz_chain_patched = True
-        except Exception:
-            pass
+        except Exception as err:
+            _warn("installing the NZ format hook failed: %s" % err)
 
     _keep_injected_nz_format()
 
