@@ -49,7 +49,7 @@ std::tuple<at::Tensor, at::Tensor, c10::optional<at::Tensor>> quant_max(
         c10::optional<at::Tensor>(at::empty({groups}, x.options().dtype(at::kFloat)));
     TensorWrapper y_wrapper = {y, acl_y_dtype};
     TensorWrapper amax_wrapper = {amax, x.scalar_type() == at::kHalf ? ACL_FLOAT16 :
-                                        x.scalar_type() == at::kBFloat16 ? ACL_BFLOAT16 : ACL_FLOAT};
+                                        x.scalar_type() == at::kBFloat16 ? ACL_BF16 : ACL_FLOAT};
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
     float dst_type_max_f32 = static_cast<float>(dst_type_max);
     ACLNN_CMD(aclnnQuantMaxV2, x, scale, group_list,
