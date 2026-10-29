@@ -177,15 +177,15 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
         // see docs/Conv2dOnlyL0bMChunkPipeline5162.md); N-first -> full-load
         // template. Post-PR the host thin layer sets iterateMNOrder per the
         // G1-G4 guards; test tiling flips it for perf comparison.
-        if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
-            Conv2dOnlyL0bMChunk<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y);
-        } else {
-            Conv2dOnlyL0b<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y);
-        }
+         if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
+             Conv2dOnlyL0bMChunk<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+             op.Init(tilingData);
+             op.Process(x, filter, bias, y, nullptr);
+         } else {
+             Conv2dOnlyL0b<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+             op.Init(tilingData);
+             op.Process(x, filter, bias, y, nullptr);
+         }
     } else
 #endif
     // Weight partload (dedicated key, NZ weight only; not arch-gated — every build that

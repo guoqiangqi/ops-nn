@@ -31,6 +31,8 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../common/arch51/conv_common_func_arch51.h"
 #include "../common/arch51/conv_iterate_impl_arch51.h"
+#include "../conv2d_v2/arch5162/conv2d_only_l0b.h"
+#include "../conv2d_v2/arch5162/conv2d_only_l0b_mchunk.h"
 #endif
 
 using namespace AscendC;
@@ -131,6 +133,20 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    if constexpr (SmallKernel == CONV_ONLY_L0B) {
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+        if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
+            Conv2dOnlyL0bMChunk<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, isNHWCin> op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y0, &extendParams);
+        } else {
+            Conv2dOnlyL0b<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, isNHWCin> op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y0, &extendParams);
+        }
+    } else
+#endif
     // Weight partload (dedicated key, NZ weight only; not arch-gated — every build that
     // can instantiate the key must also compile its dispatch branch).
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {

@@ -200,6 +200,8 @@ if (opInfo_->npuArch == NpuArch::DAV_5162 && <only_l0b 条件>) { return CONV_ON
 
 **范围修正记录**：conv2d_v2 kernel 入口为 `(x, filter, bias, y, nullptr)`，scale/relu 张量仅存在于 extend_conv2d——阶段 1 量化/激活收窄为"bias + 标量复原（deq=1.0）"，VECTOR/SCALAR quant-relu/clip 的 FB 机制随 extend_conv2d 接入时补（原 §4"做"清单对应项移出）。
 
+**阶段更新（ExtendConv2D + scale 适配）**：Process 新增 `const ExtendParams*` 参数（conv2d_v2 传 nullptr，extend_conv2d 传真实张量）。SCALAR_QUANT 读 scale GM 值覆盖 deq 默认 1.0；VECTOR_QUANT 全载 scale 到 L1（新增 scaleOff_/reluOff_ L1 槽位），per-N-tile 从 L1 切片拷 FB（ppbuf，PRE_QUANT 块模式）并重设 SetFixPipeConfig(preQuantAddr)；SCALAR_RELU / VECTOR_RELU / clip 同理。PreQuantMode 升级为支持 Vector/Scalar 两态。所有 BT/FB 拷贝严格排在首块 B2 供给之后（MTE1 顺序队列，B2 长 BT 短）。extend_conv2d.cpp 已接 ONLY_L0B 分发（与 conv2d_v2.cpp 同构，多传 &extendParams）。全载改切分（Cin-split）将作为独立第三模板落地，不与现有模板混编（避免热路径分支增大 scalar bound）。
+
 ## 13. PR #9914 接口/指令参数对照审计记录（真机编译前）
 
 逐项核对 PR 5162 实现与本地模板，**修正 5 处**后通过 stub 编译复验：
