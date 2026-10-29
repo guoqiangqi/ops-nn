@@ -19,6 +19,11 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::Cast;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::Truncate;
+using AscendC::Reg::UpdateMask;
+
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
@@ -38,7 +43,7 @@ public:
                    mLastCore_, epsilon_, avgFactor_, tilingData);
         hasSmoothScale1_ = tilingData->hasSmoothScale1;
         hasSmoothScale2_ = tilingData->hasSmoothScale2;
-        hasBeta_ = false; // multi_add 无 beta
+        hasBeta_ = false;           // multi_add 无 beta
         hasY2Scale2_ = hasSmoothScale2_;
         x1Num_ = tilingData->x1Num; // multi-add TensorList 长度(1~5)
 
@@ -157,8 +162,8 @@ public:
                 xOutTmpLocal, xReduceLocal, xReduceTmpBuf_, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign_), static_cast<uint32_t>(baseN_),
                 static_cast<uint32_t>(powerSplit_), static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
-                                                             V_LENGTH);
+            NormCommonRegbase::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_,
+                                                                    avgFactor_, V_LENGTH);
 
             // y(RmsNorm 结果,量化前)= xOut * rstd * gamma,逐行(batch realM)计算并写回
             LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
@@ -345,8 +350,8 @@ private:
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * V_LENGTH;
                 pregLoop = UpdateMask<float>(sreg);
-                LoadRegForDtype<float>(x1InUb, xSum, pregLoop, offset); // x fp32 直接 load
-                StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
+                NormCommonRegbase::LoadRegForDtype<float>(x1InUb, xSum, pregLoop, offset); // x fp32 直接 load
+                NormCommonRegbase::StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
                 DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
             }
         }
@@ -391,13 +396,13 @@ private:
                 uint32_t sregElewiseNum = calCount;
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
-                    NormCommon::LoadCastRegVF(xRegFp32, xAddr + curA * baseNDtypeAlign, idx, maskReg);
-                    NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+                    NormCommonRegbase::LoadCastRegVF(xRegFp32, xAddr + curA * baseNDtypeAlign, idx, maskReg);
+                    NormCommonRegbase::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
                     if constexpr (HAS_BETA) {
-                        NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+                        NormCommonRegbase::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
                     }
                     if constexpr (HAS_SMOOTH_SCALE) {
-                        NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+                        NormCommonRegbase::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
                     Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);

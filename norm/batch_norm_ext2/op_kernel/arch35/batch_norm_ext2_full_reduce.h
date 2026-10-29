@@ -18,6 +18,14 @@
 #include "batch_norm_ext2_base.h"
 
 namespace BatchNormExt2Ops {
+using AscendC::Reg::Cast;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::Reduce;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::UpdateMask;
+
 constexpr static int64_t FULL_REDUCE_DICHOTOMY_ADD_COEFF = 2;
 
 template <typename T1, typename T2>

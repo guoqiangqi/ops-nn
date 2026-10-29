@@ -199,9 +199,9 @@ private:
         if constexpr (HAS_RESOUT) {
             xOutFp32Local = xOutFp32Buf_.Get<float>();
         }
-        NormCommon::ReduceSumRstd<T_X, true, HAS_RESOUT, true>(rstdLocal, xOutLocal, xOutFp32Local, x1Local, x2Local,
-                                                               reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
-                                                               avgFactor_, epsilon_);
+        NormCommonRegbase::ReduceSumRstd<T_X, true, HAS_RESOUT, true>(
+            rstdLocal, xOutLocal, xOutFp32Local, x1Local, x2Local, reduceLocal, mInnerIdx, baseNReduceAlign_,
+            powerSplit_, avgFactor_, epsilon_);
         outQueueX_.EnQue<T_X>(xOutLocal);
 
         LocalTensor<T_X> resOutLocal;
