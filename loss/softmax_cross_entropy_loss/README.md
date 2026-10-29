@@ -32,23 +32,31 @@ bash build.sh --pkg --ops=softmax_cross_entropy_loss --soc=ascend950
 
 ## 接入方式
 
-本算子目录下的 `CMakeLists.txt` 在 `add_all_modules_sources` 之前调用两行 PyPTO 接入指令：
+本算子目录下的 `CMakeLists.txt` 以 `ASCEND_COMPUTE_UNIT` 平台门控组织（对齐 pdist 等仓内 PyPTO 算子的
+接入方式），仅 ascend950 生效：
 
 ```cmake
-require_pypto_pro(softmax_cross_entropy_loss)
-enable_pypto_kernel(softmax_cross_entropy_loss)
-
-add_all_modules_sources(OPTYPE softmax_cross_entropy_loss ACLNNTYPE aclnn)
+if("${ASCEND_COMPUTE_UNIT}" STREQUAL "ascend950")
+    require_pypto_pro(softmax_cross_entropy_loss)
+    enable_pypto_kernel(softmax_cross_entropy_loss)
+    add_all_modules_sources(OPTYPE softmax_cross_entropy_loss ACLNNTYPE aclnn
+                            COMPUTE_UNIT ascend950 TILING_DIR arch35)
+else()
+    return()  # 非 950 平台本算子无实现，不参与编译
+endif()
 ```
 
 - `require_pypto_pro(<op_name>)`：环境中没有 pypto_pro 时告警并跳过本算子，不会让整个 configure 失败。
 - `enable_pypto_kernel(<op_file>)`：configure 阶段对 `op_kernel/softmax_cross_entropy_loss.py` 做 codegen，
   生成 `SoftmaxCrossEntropyLossTiling_tiling.h`（tiling 结构体）、`SoftmaxCrossEntropyLossTilingKey_tilingkey.h`
   （ASCENDC_TPL tiling key 声明）与 `softmax_cross_entropy_loss_pypto_infer.cpp`（`.i` infer 用自包含源码）。
-  host tiling 源文件**显式 include** 生成的头文件（顺序：tilingkey 在前，tiling 在后），与 kernel 共享同一份
-  tiling 布局与 tiling key 位分配，无需手写副本。
+  host tiling 源文件（位于 `op_host/arch35/`）**显式 include** 生成的头文件（顺序：tilingkey 在前，tiling 在后），
+  与 kernel 共享同一份 tiling 布局与 tiling key 位分配，无需手写副本；kernel 保留在 `op_kernel/` 根目录，
+  `enable_pypto_kernel` 的 codegen 与 opc 交付路径均按根目录定位。
 - `ACLNNTYPE aclnn`：aclnn 两段式接口（`aclnnSoftmaxCrossEntropyLossGetWorkspaceSize` / `aclnnSoftmaxCrossEntropyLoss`）
   由构建系统自动生成，无需手写 `op_api` 目录。
+- `COMPUTE_UNIT ascend950 TILING_DIR arch35`：tiling 按 arch35 子目录布局收集（`op_host/arch35/*_tiling*.cpp`）；
+  平台门控保证非 950 构建不执行 PyPTO codegen、不产生无意义的其它平台产物。
 
 约束：`opFile.value`（def 文件）、`op_kernel/<op_file>.py` 文件名、`enable_pypto_kernel(<op_file>)` 与
 `@pl.jit` 函数名四者保持一致，均为 `softmax_cross_entropy_loss`。

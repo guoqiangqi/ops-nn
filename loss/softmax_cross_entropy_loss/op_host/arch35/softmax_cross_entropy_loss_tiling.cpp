@@ -182,7 +182,8 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
     // get_block_num()写入的范围一致。
     int64_t aivNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
     int64_t aicNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAic());
-    int64_t maxGroups = aicNum < aivNum / AIV_PER_BLOCK ? aicNum : aivNum / AIV_PER_BLOCK;
+    const int64_t aivPerGroup = static_cast<int64_t>(AIV_PER_BLOCK);
+    int64_t maxGroups = aicNum < aivNum / aivPerGroup ? aicNum : aivNum / aivPerGroup;
     if (maxGroups < 1) {
         maxGroups = 1;
     }
