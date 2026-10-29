@@ -251,7 +251,7 @@ aclnnStatus aclnnGroupQuant(
 
 ## 约束说明
 
-- 输入`groupIndex`必须是非递减序列，最小值不能小于0，最大值必须与输入`x`的shape的第0维大小相等；当不满足约束限制时，参数`groupIndex`不校验。
+- 输入`groupIndex`必须是非递减序列，最小值不能小于0，最大值必须与输入`x`的shape的第0维大小相等；该取值约束在device侧kernel执行阶段校验，不满足时将触发AI Core异常（错误码507035），两段式接口不返回该错误。
 - 输入`scale`的第0维大小不支持为0。
 - 输入`offsetOptional`的shape当前仅支持[1, ]或[]。
 - 确定性计算：
