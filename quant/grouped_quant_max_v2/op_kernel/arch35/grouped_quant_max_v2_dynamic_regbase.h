@@ -109,13 +109,6 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
-    // T-3: the last forward-processed group is pass2's first reverse group;
-    // its geometry is captured here so pass1's tail can preseed pass2 tiles.
-    int64_t preseedSegStart_ = -1;
-    int64_t preseedLoopNum_ = 0;
-    int64_t preseedLoopTail_ = 0;
-    int64_t preseedTileCount_ = 0;
-    bool pass2Preseeded_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -287,12 +280,6 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
         int64_t ubFactor = ubFactor_;
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
-        // T-3 capture: every processed group overwrites this; at loop end it
-        // holds the last one, which is exactly pass2's first reverse group.
-        preseedSegStart_ = segStart;
-        preseedLoopNum_ = loopNum;
-        preseedLoopTail_ = loopTail;
-        preseedTileCount_ = loopNum + (loopTail != 0);
 
         if constexpr (Reverse) {
             // Prefetch depth must track the input queue depth: with 2 buffers a
@@ -304,13 +291,10 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
-                if (!pass2Preseeded_) {
-                    // T-3: pass1's tail already seeded these exact tiles.
-                    for (int64_t revSeed = 0; revSeed < tileCount && revSeed < prefetchDepth; ++revSeed) {
-                        const int64_t seed = lastTile - revSeed;
-                        const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                        CopyInX(seedLen, segStart + seed * ubFactor);
-                    }
+                for (int64_t revSeed = 0; revSeed < tileCount && revSeed < prefetchDepth; ++revSeed) {
+                    const int64_t seed = lastTile - revSeed;
+                    const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                    CopyInX(seedLen, segStart + seed * ubFactor);
                 }
                 for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                     const int64_t i = lastTile - revStep;
@@ -374,24 +358,6 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
 
         if constexpr (!Reverse && IsSameType<T, bfloat16_t>::value) {
             FinalizeDynamicBf16GroupMax(g);
-        }
-    }
-
-    if constexpr (!Reverse) {
-        // T-3: seed pass2's first reverse tiles at pass1's tail so the
-        // SyncAll + MergeScale window overlaps MTE2 with otherwise-idle time.
-        // In-flight stays at bufferNum_-1 (P0-1 constraint), and the Reverse
-        // walk skips its own seeding via pass2Preseeded_.
-        if (preseedSegStart_ >= 0) {
-            constexpr int64_t prefetchDepth = bufferNum_ - 1;
-            const int64_t lastTile = preseedTileCount_ - 1;
-            for (int64_t revSeed = 0; revSeed < preseedTileCount_ && revSeed < prefetchDepth; ++revSeed) {
-                const int64_t seed = lastTile - revSeed;
-                const int64_t seedLen =
-                    (seed == preseedLoopNum_ && preseedLoopTail_ != 0) ? preseedLoopTail_ : ubFactor_;
-                CopyInX(seedLen, preseedSegStart_ + seed * ubFactor_);
-            }
-            pass2Preseeded_ = true;
         }
     }
 
