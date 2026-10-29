@@ -306,9 +306,12 @@ aclnnStatus aclnnQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor*
     auto amaxContiguous = l0op::Contiguous(amaxOut, uniqueExecutor.get());
     CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto yScaleContiguous = yScaleOutOptional == nullptr ? nullptr :
-                                                            l0op::Contiguous(yScaleOutOptional, uniqueExecutor.get());
-    CHECK_RET(yScaleOutOptional == nullptr || yScaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // Keep the compiled kernel's output/workspace/tiling argument slots intact. Static callers
+    // still pass nullptr and receive no y_scale; only the internal launcher sees this empty tensor.
+    auto yScaleContiguous = yScaleOutOptional == nullptr
+                                ? uniqueExecutor->AllocTensor(op::Shape({0}), DataType::DT_FLOAT, op::Format::FORMAT_ND)
+                                : l0op::Contiguous(yScaleOutOptional, uniqueExecutor.get());
+    CHECK_RET(yScaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto opResult = l0op::QuantMaxV2(xContiguous, scaleContiguous, groupListContiguous, roundMode, dstType,
                                             dstTypeMax, yContiguous, amaxContiguous, yScaleContiguous,
