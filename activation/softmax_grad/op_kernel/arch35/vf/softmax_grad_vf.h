@@ -203,7 +203,13 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
             Mul(reg2, reg0, reg0_1, pFull);
             Mul(reg2_1, reg1, reg1_1, pMask);
 
-            NormCommon::AddMergeReg(reg2, reg2, reg2_1, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2, reg2_1, pMask);
+#else
+            AscendC::Reg::RegTensor<float> cReg;
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg2, reg2_1, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, cReg, pMask);
+#endif
             Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
         }

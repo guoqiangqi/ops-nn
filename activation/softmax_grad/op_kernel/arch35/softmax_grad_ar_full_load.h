@@ -181,7 +181,13 @@ __simd_vf__ inline void ArFullLoadNormComputePost2VF(__ubuf__ T* dst, __ubuf__ T
     for (uint16_t i = 0; i < loopTimes; i++) {
         LoadAlign(reg0, sumTmpA + i * static_cast<uint32_t>(stride));
         LoadAlign(reg1, sumTmpB + i * static_cast<uint32_t>(stride));
-        NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg1, pMask);
+#else
+        AscendC::Reg::RegTensor<float> cReg;
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg0, reg1, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
         Duplicate(reg2, reg2, pFull);
         uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -240,8 +246,14 @@ __simd_vf__ inline void ArFullLoadNormComputeSmallR2VF(__ubuf__ T* dst, __ubuf__
         Mul(reg2, reg0, reg1, pFull);
         Mul(reg2_1, reg0_1, reg1_1, pMask);
 
-        // 960: Add<MERGING> 融合 Add<ZEROING>+Copy<MERGING>；950: ZEROING 落 reg2_1 + Move
-        NormCommon::AddMergeReg(reg2, reg2, reg2_1, pMask);
+// 960: Add<MERGING> 融合 Add<ZEROING>+Copy<MERGING>；950: ZEROING 落 reg2_1 + Move
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, reg2, reg2_1, pMask);
+#else
+        AscendC::Reg::RegTensor<float> cReg;
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg2, reg2_1, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
         Duplicate(reg2, reg2, pFull);
 

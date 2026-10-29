@@ -31,17 +31,6 @@
 // #if 分支内容与各算子 master 侧原内联 SIMD 块逐字一致；950 路径语义零变化
 
 // dst = src0 + src1（尾掩码场景 960 用 Add<MERGING> 直写，950 用 ZEROING+Move 两步）
-__simd_callee__ inline void AddMergeReg(AscendC::Reg::RegTensor<float>& dst, AscendC::Reg::RegTensor<float>& src0,
-                                        AscendC::Reg::RegTensor<float>& src1, AscendC::Reg::MaskReg& preg)
-{
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(dst, src0, src1, preg);
-#else
-    AscendC::Reg::RegTensor<float> tmpReg;
-    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, src0, src1, preg);
-    AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dst, tmpReg, preg);
-#endif
-}
 
 // 尾块归约：960 用 Add<MERGING>(acc, acc, src2, pregTail) 折叠后 Reduce；
 // 950 用 accAdd 全量累加后 Reduce（acc/accAdd 分别为两架构的累加寄存器）

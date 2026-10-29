@@ -24,7 +24,6 @@
 #define ASCENDC_LOG_SOFTMAX_GRAD_VF_H_
 
 #include "../log_softmax_grad_base.h"
-#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;
@@ -203,7 +202,13 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(__ubuf__ float* sumBase, __ubuf_
             LoadTensorForDtypeTIn(tailGradB, reg1, pMask,
                                   static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
-            NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg1, pMask);
+#else
+            AscendC::Reg::RegTensor<float> cReg;
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg0, reg1, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, cReg, pMask);
+#endif
             Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
         }
@@ -260,7 +265,13 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
         LoadTensorForDtypeTIn(x_1, reg1_1, pMask, static_cast<uint32_t>(i * rAligned));
 
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2_1, reg0, pFull);
-        NormCommon::AddMergeReg(reg0, reg0, reg0_1, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg0_1, pMask);
+#else
+        AscendC::Reg::RegTensor<float> cReg;
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg0, reg0_1, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
         Duplicate(reg2, reg2, pFull);
 
@@ -319,7 +330,13 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* grad,
     for (uint16_t i = 0; i < loopTimes; ++i) {
         LoadAlign(reg0, sumTmpA + static_cast<uint32_t>(i * stride));
         LoadAlign(reg1, sumTmpB + static_cast<uint32_t>(i * stride));
-        NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg1, pMask);
+#else
+        AscendC::Reg::RegTensor<float> cReg;
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, reg0, reg1, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
         Duplicate(reg2, reg2, pFull);
         uint32_t sreg0 = static_cast<uint32_t>(oriR);

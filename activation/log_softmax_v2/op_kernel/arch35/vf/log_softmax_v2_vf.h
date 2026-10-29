@@ -24,7 +24,6 @@
 #define ASCENDC_LOG_SOFTMAX_V2_VF_H_
 
 #include "kernel_operator.h"
-#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 #include "../../../softmax_v2/arch35/softmax_v2_base.h"
 
 #ifndef INFINITY
@@ -346,7 +345,12 @@ __simd_vf__ inline void ArFullLoadSecondNormPostLargeVF(__ubuf__ T_out* dst, __u
     for (uint16_t i = 0; i < loopTimes; ++i) {
         LoadAlign(aReg, src0 + i * static_cast<uint32_t>(stride));
         LoadAlign(bReg, src1 + i * static_cast<uint32_t>(stride));
-        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
         Duplicate(dReg, bReg, pFull);
         Log(dReg, dReg, pFull);
@@ -398,7 +402,12 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
             LoadAlign(bReg, tailSrcB, tailSrcBAddrReg);
             Exp(aReg, aReg, pFull);
             Exp(bReg, bReg, pFull);
-            NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
             Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
         }
@@ -426,7 +435,7 @@ __simd_vf__ inline void ArRecomputeCalculateMaxVF(__ubuf__ float* xMaxPtr, __ubu
 
     uint32_t constOne = 1;
     maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    maskOne = AscendC::Reg::UpdateMask<float>(constOne);       // 用于读写1个元素
+    maskOne = AscendC::Reg::UpdateMask<float>(constOne); // 用于读写1个元素
 
     uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
     uint16_t repeatTimesTmp = repeatTimes - 1;

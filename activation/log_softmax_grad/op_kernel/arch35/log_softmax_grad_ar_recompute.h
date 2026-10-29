@@ -294,8 +294,13 @@ __simd_vf__ inline void ArRecomputeFoldBlockVF(__ubuf__ float* grad1Fp32Ptr, __u
 
         Reg::LoadAlign(vreg1, grad1Addr);
 
-        // 960: Add<MERGING> 直写；950: 默认 ZEROING 落 vreg3 + Move<MERGING>，与 AddMergeReg 同构
-        NormCommon::AddMergeReg(vreg1, vreg1, vreg2, mask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg1, vreg1, vreg2, mask);
+#else
+        AscendC::Reg::RegTensor<float> cReg;
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, vreg1, vreg2, mask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg1, cReg, mask);
+#endif
 
         Reg::StoreAlign(grad1Addr, vreg1, maskFull);
     }

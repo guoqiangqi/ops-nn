@@ -215,7 +215,12 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostLargeVF(__ubuf__ T_out* dst, 
         LoadAlign(bReg, src1 + static_cast<uint32_t>(i * stride));
         Exp(aReg, aReg, pFull);
         Exp(bReg, bReg, pMask);
-        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
         Duplicate(dReg, bReg, pFull);
         Log(dReg, dReg, pFull);

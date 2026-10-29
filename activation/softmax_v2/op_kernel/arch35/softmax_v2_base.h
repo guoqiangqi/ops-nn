@@ -20,7 +20,6 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "op_kernel/platform_util.h"
-#include "../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 using namespace Ops::Base;
 namespace SoftmaxV2Ops {
@@ -334,7 +333,12 @@ __simd_vf__ inline void VectorAddVF(__ubuf__ float* dst, __ubuf__ float* src0, _
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
         LoadAlign(aReg, src0 + static_cast<uint32_t>(i * VL_FP32));
         LoadAlign(bReg, src1 + static_cast<uint32_t>(i * VL_FP32));
-        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
         StoreAlign(dst + static_cast<uint32_t>(i * VL_FP32), aReg, pMask);
     }
 }
@@ -368,7 +372,12 @@ __simd_vf__ inline void VectorAddStrideVF(__ubuf__ float* dst, __ubuf__ float* s
             AddrReg src1AddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
             LoadAlign(aReg, src0, src0AddrReg);
             LoadAlign(bReg, src1, src1AddrReg);
-            NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
             AddrReg dstAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
             StoreAlign(dst, aReg, dstAddrReg, pMask);
         }
@@ -494,7 +503,12 @@ __simd_vf__ inline void LastReduceSumSmallR2VF(__ubuf__ float* dst, __ubuf__ flo
     for (uint16_t i = 0; i < loopTimes; ++i) {
         LoadAlign(aReg, src0 + static_cast<uint32_t>(i * stride));
         LoadAlign(bReg, src1 + static_cast<uint32_t>(i * stride));
-        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
         AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
     }
@@ -561,7 +575,12 @@ __simd_vf__ inline void LastReduceSumVF(__ubuf__ float* reduceSumTempBase, __ubu
             AddrReg tailSrcBAddrReg = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
             LoadAlign(aReg, tailSrcA, tailSrcAAddrReg);
             LoadAlign(bReg, tailSrcB, tailSrcBAddrReg);
-            NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
             Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
         }
