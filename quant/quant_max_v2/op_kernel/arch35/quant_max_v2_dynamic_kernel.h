@@ -27,7 +27,7 @@ __aicore__ inline void RunDynamicKernel(const QuantMaxV2TilingData* tilingData, 
     // Each core resolves q for the groups it owns from its own column slice of the amax matrix.
     op.MergeScale();
     // Pass 2: quantize with the merged q.
-    op.template Process<true, false>();
+    op.template Process<true, false, IsSameType<T, bfloat16_t>::value>();
     // amax is a mandatory output; y_scale is emitted alongside it in dynamic mode.
     op.EmitAmaxAndYScale();
 }
