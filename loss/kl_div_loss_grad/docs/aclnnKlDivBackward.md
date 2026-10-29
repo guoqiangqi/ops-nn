@@ -130,7 +130,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">输出的损失。</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">与self保持一致</td>
+      <td class="tg-0pky">与gradOutput、self、target保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
       <td class="tg-0pky">√</td>
@@ -186,7 +186,7 @@ aclnnStatus aclnnKlDivBackward(
       <td class="tg-0pky">gradOutput、self、target和out的数据类型不在支持的范围内时。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self、out的数据类型不一致。</td>
+      <td class="tg-0pky">gradOutput、self、target和out的数据类型不一致。</td>
     </tr>
     <tr>
       <td class="tg-0pky">gradOutput的shape不能向self或者target做<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>。</td>
@@ -248,6 +248,7 @@ aclnnStatus aclnnKlDivBackward(
 
 ## 约束说明
 
+- gradOutput、self、target和out的数据类型必须相同。
 - 确定性计算：
     - aclnnKlDivBackward默认确定性实现。
 

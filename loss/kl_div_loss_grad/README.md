@@ -31,6 +31,7 @@
 ## 约束说明
 
 - self的shape与out的shape必须相同。
+- gradOutput、self、target和out的数据类型必须相同。
 
 ## 调用说明
 
