@@ -25,8 +25,9 @@ struct IndexPutTilingData {
     uint32_t accumulateMode;  // 0=replace 1=accumulate
     uint64_t inputShape[8];   // self shape
 
-    uint32_t coreNums;  // used core count
-    uint64_t sliceSize; // tail axis element count
-    uint64_t ubSize;    // runtime UB capacity(bytes), host GetCoreMemSize 下传, 0=使用 kernel 默认
+    uint32_t coreNums;          // used core count
+    uint64_t sliceSize;         // tail axis element count
+    uint64_t ubSize;            // runtime UB capacity(bytes), host GetCoreMemSize 下传, 0=使用 kernel 默认
+    uint32_t deterministicMode; // 1=按索引输入顺序串行写回
 };
 #endif // INDEX_PUT_TILING_DATA_H

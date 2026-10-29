@@ -97,10 +97,25 @@ static bool CheckNotNull(const aclTensor* self, const aclTensorList* indices, co
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(values, return false);
     OP_CHECK_NULL(indices, return false);
-    for (uint64_t i = 0; i < indices->Size(); i++) {
-        OP_CHECK_NULL((*indices)[i], return false);
-    }
     return true;
+}
+
+// indices 列表中 nullptr 表示该维为 None；shapeSize==0 的整型张量表示空索引，不选中任何元素。
+static bool IsNoneIndex(const aclTensor* index) { return index == nullptr; }
+
+static bool IsEmptyIndex(const aclTensor* index)
+{
+    return index != nullptr && index->GetViewShape().GetShapeSize() == 0;
+}
+
+static bool HasEmptyIndex(const aclTensorList* indices)
+{
+    for (uint64_t i = 0; i < indices->Size(); i++) {
+        if (IsEmptyIndex((*indices)[i])) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* value)
@@ -115,7 +130,7 @@ static bool CheckIndicesDtypeValid(const aclTensorList* indices)
 {
     // 检查indices的数据类型是否在支持列表内
     for (size_t i = 0; i < indices->Size(); i++) {
-        if ((*indices)[i] && (*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+        if (!IsNoneIndex((*indices)[i])) {
             OP_CHECK_DTYPE_NOT_SUPPORT((*indices)[i], INDICES_DTYPE_SUPPORT_LIST, return false);
         }
     }
@@ -135,9 +150,9 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList* ind
     return true;
 }
 
-// 依据 None(空张量) 标记与索引广播, 推导 value 的目标广播 shape(与 AicoreCompute 构造一致):
+// 依据 None(nullptr) 标记与索引广播, 推导 value 的目标广播 shape(与 AicoreCompute 构造一致):
 // [索引广播维(右对齐逐维 max)] + [None 对应 self 维(升序)] + [self 尾部维]。
-// indicesNum 返回有效(非空)索引个数; 为 0 时表示无需校验(走空/None-only 分支)。
+// indicesNum 返回有效索引个数; 为 0 时表示无需校验(走 None-only 分支)。
 static void ComputeValueTargetShape(const aclTensor* selfRef, const aclTensorList* indices,
                                     std::vector<int64_t>& targetShape, int64_t& indicesNum)
 {
@@ -147,7 +162,7 @@ static void ComputeValueTargetShape(const aclTensor* selfRef, const aclTensorLis
     int64_t maxDim = 0;
     for (int64_t i = 0; i < indicesSize; i++) {
         const aclTensor* idx = (*indices)[i];
-        if (idx == nullptr || idx->GetViewShape().GetShapeSize() == 0) {
+        if (IsNoneIndex(idx)) {
             continue;
         }
         maxDim = std::max(maxDim, static_cast<int64_t>(idx->GetViewShape().GetDimNum()));
@@ -156,7 +171,7 @@ static void ComputeValueTargetShape(const aclTensor* selfRef, const aclTensorLis
     indicesNum = 0;
     for (int64_t i = 0; i < indicesSize; i++) {
         const aclTensor* idx = (*indices)[i];
-        if (idx == nullptr || idx->GetViewShape().GetShapeSize() == 0) {
+        if (IsNoneIndex(idx)) {
             continue;
         }
         indicesNum++;
@@ -175,7 +190,7 @@ static void ComputeValueTargetShape(const aclTensor* selfRef, const aclTensorLis
     targetShape.insert(targetShape.end(), indexBroadShape.begin(), indexBroadShape.end());
     for (int64_t i = 0; i < indicesSize && i < selfDimNum; i++) {
         const aclTensor* idx = (*indices)[i];
-        if (idx == nullptr || idx->GetViewShape().GetShapeSize() == 0) {
+        if (IsNoneIndex(idx)) {
             targetShape.emplace_back(selfShape.GetDim(i)); // None 维: 取 self 对应维
         }
     }
@@ -188,6 +203,9 @@ static void ComputeValueTargetShape(const aclTensor* selfRef, const aclTensorLis
 // 且右对齐后每维为 1 或与目标维相等。indicesNum==0 时跳过校验。
 static bool CheckValueShape(const aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values)
 {
+    if (HasEmptyIndex(indices)) {
+        return true; // 空索引不选中任何元素, 本次写入是 no-op
+    }
     std::vector<int64_t> targetShape;
     int64_t indicesNum = 0;
     ComputeValueTargetShape(selfRef, indices, targetShape, indicesNum);
@@ -343,7 +361,15 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<c
             masksFinal.emplace_back(1);
         }
         auto maskArray = executor->AllocIntArray(masksFinal.data(), indicesNum);
+        if (maskArray == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for masks failed in None path.");
+            return nullptr;
+        }
         auto maskTensorTrans = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
+        if (maskTensorTrans == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor for masks failed in None path.");
+            return nullptr;
+        }
         indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensorTrans, accumulate, out,
                                        executor);
         if (indexPutOpOut == nullptr) {
@@ -456,15 +482,22 @@ aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, 
     CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 1. 索引解析: 收集非空索引(allDefinedIndices)并标记 masks(0/1 表示该位置是否被索引)
-    //    None 约定: 列表中 shapeSize==0 的空张量表示该维为 None(非 null, CheckNotNull 已保证非空指针)。
+    // 空索引不选中任何元素, 按 torch.index_put 语义直接 no-op。
+    if (HasEmptyIndex(indices)) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // 1. 索引解析: 收集已定义索引(allDefinedIndices)并标记 masks(0/1 表示该位置是否被索引)
+    //    None 约定: 列表中 nullptr 表示该维为 None；空张量表示空索引, 已在上面按 no-op 返回。
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     FVector<int64_t, DIMLIMIT> masks;
     FVector<const aclTensor*, DIMLIMIT> allDefinedIndices;
     int64_t indicesNum = 0;
     int64_t masksNum = 0;
     for (int32_t i = 0; i < indicesSize; i++) {
-        if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+        if (!IsNoneIndex((*indices)[i])) {
             auto indicesContiguous = l0op::Contiguous((*indices)[i], uniqueExecutor.get());
             CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
             allDefinedIndices.emplace_back(indicesContiguous);
@@ -486,8 +519,11 @@ aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, 
     auto brRet = IndicesBroadcastUndeter(allDefinedIndices, uniqueExecutor.get());
     CHECK_RET(brRet, ACLNN_ERR_INNER_NULLPTR);
     auto indicesTensorList = uniqueExecutor.get()->AllocTensorList(allDefinedIndices.data(), indicesNum);
+    CHECK_RET(indicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto maskArray = uniqueExecutor.get()->AllocIntArray(masks.data(), masksNum);
+    CHECK_RET(maskArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto maskTensor = uniqueExecutor.get()->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
+    CHECK_RET(maskTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 2.1 越界预校验: unsafe=True 时索引越界直接报错(对齐 v2 语义);
     //     unsafe=False 时不预校验, 越界行为由 kernel 内 -1 兜底跳过/可能出现运行时异常
@@ -502,9 +538,11 @@ aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, 
             }
         }
         aclIntArray* boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
+        CHECK_RET(boundsArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const aclTensor* boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
         CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get()), ACLNN_ERR_PARAM_INVALID);
+        auto indexCheckStatus = l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get());
+        CHECK_RET(indexCheckStatus != l0op::IndexCheckStatus::FAILED, ACLNN_ERR_INNER_NULLPTR);
     }
 
     // 3. 单算子 AICore 计算(values 广播 + 尾轴 permute 后调用 l0op::IndexPut)

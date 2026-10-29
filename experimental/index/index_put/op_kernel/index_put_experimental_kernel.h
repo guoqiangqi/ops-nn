@@ -116,6 +116,7 @@ private:
     uint64_t rowStrideElements_{1}; // 批内 chunk 步长(32B 对齐槽位, 元素单位)
 
     bool accumulateMode_{false};
+    bool deterministicMode_{false};
     __ubuf__ CalcParams<P>* calcParamsPtr_ = nullptr;
     event_t mte2EventId_{}; // MTE2_S 同步事件 ID(InitEventId 分配)
     event_t mte3EventId_{}; // MTE3_S 同步事件 ID(InitEventId 分配)
@@ -178,6 +179,7 @@ __aicore__ inline void KernelIndex<T, F, P>::Init(GM_ADDR output, GM_ADDR inputX
                                                   GM_ADDR value)
 {
     accumulateMode_ = (t->accumulateMode != 0);
+    deterministicMode_ = (t->deterministicMode != 0);
     indexSize_ = t->indexSize;
     inputDimNum_ = t->inputDimNum;
     indexedDimNum_ = t->indexedDimNum;
@@ -349,6 +351,9 @@ __aicore__ inline void KernelIndex<T, F, P>::Process()
                 uint64_t ubRowOffset = (uint64_t)r * rowStrideElements_;
                 LocalTensor<T> rowView = curLocal[ubRowOffset];
                 op(outputGm_, offset, rowView, static_cast<uint32_t>(sliceSize_));
+                if (deterministicMode_) {
+                    PipeSyncMTE3S(); // 确定性模式下逐索引串行写回, 保证重复索引累加顺序
+                }
             }
             PipeSyncMTE3S(); // 当前批写回完成, 缓冲可复用
             if (nextRows > 0) {
@@ -424,6 +429,9 @@ __aicore__ inline void KernelIndex<T, F, P>::Process()
             uint64_t ubChunkOffset = (uint64_t)r * rowStrideElements_;
             LocalTensor<T> rowView = curLocal[ubChunkOffset]; // 批内 chunk 子视图(左值)
             op(outputGm_, offset + (uint64_t)ci * chunkElems_, rowView, cnt);
+            if (deterministicMode_) {
+                PipeSyncMTE3S(); // 确定性模式下逐索引串行写回, 保证重复索引累加顺序
+            }
         }
         PipeSyncMTE3S(); // 当前批写回完成, 缓冲可复用
         if (nextChunks > 0) {

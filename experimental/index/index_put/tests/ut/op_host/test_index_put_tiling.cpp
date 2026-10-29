@@ -59,7 +59,8 @@ void SetPlatformInfoIndexPut(fe::PlatFormInfos* platformInfo, std::map<std::stri
 ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape& valueShape,
                                   gert::StorageShape& indexedSizesShape, gert::StorageShape& indexedStridesShape,
                                   const std::vector<gert::StorageShape>& idxShapes, bool accumulate,
-                                  IndexPutTilingData* outTilingData, size_t* outWorkspaceSize = nullptr)
+                                  IndexPutTilingData* outTilingData, size_t* outWorkspaceSize = nullptr,
+                                  int32_t deterministic = 0)
 {
     std::string opType("IndexPut");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
@@ -100,6 +101,7 @@ ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape
                       .OutputShapes({&xShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .DeterministicInfo(deterministic)
                       .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(accumulate)}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -236,6 +238,24 @@ TEST(IndexPutTiling, EmptyIndex)
     EXPECT_EQ(td.indexSize, 0);
     EXPECT_EQ(td.coreNums, 1);
     EXPECT_EQ(td.sliceSize, 1);
+}
+
+TEST(IndexPutTiling, DeterministicForcesSingleCore)
+{
+    // 确定性模式下即使 K 足以切分多核, 也必须固定单核保证重复索引累加顺序。
+    gert::StorageShape xShape = {{131072}, {131072}};
+    gert::StorageShape valueShape = {{131072}, {131072}};
+    gert::StorageShape sizesShape = {{1}, {1}};
+    gert::StorageShape stridesShape = {{1}, {1}};
+    gert::StorageShape idxShape = {{131072}, {131072}};
+    std::vector<gert::StorageShape> idxShapes{idxShape};
+    IndexPutTilingData td;
+    auto ret = RunIndexPutTiling(xShape, valueShape, sizesShape, stridesShape, idxShapes, true, &td, nullptr, 1);
+    ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.indexSize, 131072);
+    EXPECT_EQ(td.accumulateMode, 1);
+    EXPECT_EQ(td.coreNums, 1);
+    EXPECT_EQ(td.deterministicMode, 1);
 }
 
 } // namespace optiling

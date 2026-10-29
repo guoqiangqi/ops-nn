@@ -71,7 +71,7 @@ uint8_t* BuildListTensorDesc(vector<uint8_t*>& gms, const vector<vector<P>>& idx
 // 通用 kernel 直调运行: self[K 个索引点] 散射写回
 // 1D: elemNum 元素, k 个索引点, sliceSize=1; 2D 行索引: sliceSize>1
 void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, bool accumulate,
-                 const vector<T>& expected, uint32_t blockDim = 1)
+                 const vector<T>& expected, uint32_t blockDim = 1, bool deterministic = false)
 {
     size_t k = idx.size();
     size_t xByteSize = AlignUp(elemNum * sizeof(T), kBlockBytes);
@@ -128,8 +128,9 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     tilingData->indexedSizesNum = 1;
     tilingData->accumulateMode = accumulate ? 1 : 0;
     tilingData->inputShape[0] = elemNum;
-    tilingData->coreNums = (blockDim > 1) ? blockDim : 1;
+    tilingData->coreNums = deterministic ? 1 : ((blockDim > 1) ? blockDim : 1);
     tilingData->sliceSize = 1;
+    tilingData->deterministicMode = deterministic ? 1 : 0;
 
     auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
                      GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
@@ -175,6 +176,16 @@ TEST_F(IndexPutKernelTest, index_put_accumulate)
     const vector<T> values{10, 20, 30};
     const vector<T> expected{10, 1, 2, 23, 4, 5, 6, 37};
     RunKernel1D(8, idx, values, true, expected);
+}
+
+// 确定性模式按输入顺序处理重复索引。非结合加法可检测乱序:
+// ((0 + 1e8) - 1e8) + 1 = 1; 若先执行 -1e8, 1, 再执行 1e8, 结果会变成 0。
+TEST_F(IndexPutKernelTest, index_put_accumulate_duplicate_indices_single_core)
+{
+    const vector<P> idx{0, 0, 0};
+    const vector<T> values{100000000.0f, -100000000.0f, 1.0f};
+    const vector<T> expected{1, 1, 2, 3, 4, 5, 6, 7};
+    RunKernel1D(8, idx, values, true, expected, 1, true);
 }
 
 // 负索引转正: self[-1] = self[7], self[-4] = self[4]

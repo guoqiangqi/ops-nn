@@ -56,7 +56,7 @@
       <tr>
         <td>indices</td>
         <td>输入</td>
-        <td>公式中的indices。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口的索引数据类型为 INT32/INT64。</td>
+        <td>公式中的indices。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口的索引数据类型为 INT32/INT64。列表元素为nullptr表示该维为None；shapeSize为0的非空整型张量表示空索引，本次写入为no-op。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
       </tr>
@@ -91,6 +91,7 @@
   - values的维度需满足以下公式或广播后满足以下公式：
     - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
 - accumulate为True时，FLOAT16/BFLOAT16/INT8 累加为逐元素按自身 dtype 累加，语义与 `torch.index_put` 一致（910B3 上已验证与 CPU 参考逐位对齐）。
+- 默认使用多核原子累加。调用方可通过aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC, 1)开启确定性计算；开启后固定单核按索引输入顺序累加，保证重复索引场景多次运行结果一致。
 - 非连续Tensor支持：selfRef、indices、values均支持非连续Tensor。
 
 ## 调用说明

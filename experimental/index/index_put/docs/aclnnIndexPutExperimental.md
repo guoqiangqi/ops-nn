@@ -118,7 +118,7 @@ aclnnStatus aclnnIndexPutExperimental(
         <td>indices</td>
         <td>输入</td>
         <td>公式中的indices。</td>
-        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。索引数据类型为 INT32/INT64。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口不直接接收 BOOL 索引。列表中元素为该维的 None 时，须传入 shapeSize 为 0 的空张量（aclnnTensorList 元素不得为 nullptr）。</td>
+        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。索引数据类型为 INT32/INT64。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口不直接接收 BOOL 索引。列表中元素为该维的 None 时，传入 nullptr；shapeSize 为 0 的非空整型张量表示空索引，不选中任何元素，本次写入为 no-op。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>1-8</td>
@@ -205,8 +205,8 @@ aclnnStatus aclnnIndexPutExperimental(
       <td>传入的selfRef、indices、values是空指针时。</td>
       </tr>
       <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>selfRef、values、indices的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -217,6 +217,9 @@ aclnnStatus aclnnIndexPutExperimental(
       </tr>
       <tr>
       <td>indices中Tensor个数超过selfRef维度数。</td>
+      </tr>
+      <tr>
+      <td>values的shape无法广播到indices广播维与selfRef剩余维组成的目标shape。</td>
       </tr>
     </tbody>
     </table>
@@ -267,11 +270,12 @@ aclnnStatus aclnnIndexPutExperimental(
 
 - 确定性计算：
 
-  - aclnnIndexPutExperimental默认非确定性实现（accumulate 且存在重复索引时按原子加顺序累加），暂不支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexPutExperimental默认使用多核原子累加。调用方可通过aclrtCtxSetSysParamOpt(ACL_OPT_DETERMINISTIC, 1)开启确定性计算；开启后算子固定使用单核按索引输入顺序累加，保证重复索引场景多次运行结果一致。
 - 输入参数selfRef, indices, values一般有以下约束：
 
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
   - 本接口索引数据类型为 INT32/INT64；BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口不直接接收 BOOL 索引。
+  - indices中的nullptr表示该维为None；shapeSize为0的非空整型索引表示空索引，本次写入为no-op。
   - values的维度需满足以下公式或广播后满足以下公式：
     - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
     - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。

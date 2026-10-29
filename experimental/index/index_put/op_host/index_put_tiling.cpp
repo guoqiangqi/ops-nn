@@ -119,8 +119,10 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext* context)
     // Block-level tiling: 按索引点 K 均衡切分到多核。kernel 内按整除区间
     // (coreStart=blockId*K/cores, coreEnd=(blockId+1)*K/cores) 计算本核索引范围
     // (见 op_kernel/index_put_experimental_kernel.h Init), host 侧仅下传核数 coreNums。
-    // kernel 侧为 DataCopyPad 向量写 + SetAtomicAdd 原子加, 多核安全。
-    if (indexSize == 0) {
+    // 确定性模式固定单核, 保证重复索引严格按输入顺序累加。
+    const bool deterministic = context->GetDeterministic() == 1;
+    tiling->deterministicMode = deterministic ? 1 : 0;
+    if (indexSize == 0 || deterministic) {
         tiling->coreNums = 1;
     } else {
         uint32_t cores = (indexSize + BLOCK_SIZE - 1) / BLOCK_SIZE;

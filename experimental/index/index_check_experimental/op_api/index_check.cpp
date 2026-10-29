@@ -53,38 +53,38 @@ static bool IsAiCoreSupport(const aclTensorList* indices)
     return true;
 }
 
-bool IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
+IndexCheckStatus IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch != NpuArch::DAV_2201) {
         OP_LOGD("IndexCheck only support DAV_2201 (Ascend910B/910_93), skip.");
-        return true;
+        return IndexCheckStatus::SKIPPED;
     }
 
     if (bounds->GetDataType() != op::DataType::DT_INT64) {
         OP_LOGW("bounds dtype should be INT64, got %s, skip IndexCheck.",
                 op::ToString(bounds->GetDataType()).GetString());
-        return true;
+        return IndexCheckStatus::SKIPPED;
     }
 
     if (!IsAiCoreSupport(indices)) {
         OP_LOGD("Unsupported dtype of indices in IndexCheck, skip.");
-        return true;
+        return IndexCheckStatus::SKIPPED;
     }
 
     if (indices->Size() == 0) {
         OP_LOGD("available indices is empty, skip IndexCheck.");
-        return true;
+        return IndexCheckStatus::SKIPPED;
     }
 
     if (static_cast<int64_t>(bounds->Size()) != static_cast<int64_t>(indices->Size())) {
         OP_LOGW("bounds size %zu not equal indices size %zu, skip IndexCheck.", bounds->Size(), indices->Size());
-        return true;
+        return IndexCheckStatus::SKIPPED;
     }
 
     if (indices->Size() > MAX_DIM_LEN) {
         OP_LOGW("indices tensor num %zu exceeds max, skip IndexCheck.", indices->Size());
-        return true;
+        return IndexCheckStatus::SKIPPED;
     }
 
     L0_DFX(IndexCheck, bounds, indices);
@@ -92,9 +92,9 @@ bool IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexCheck, OP_INPUT(bounds, indices));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
-        return false;
+        return IndexCheckStatus::FAILED;
     }
-    return true;
+    return IndexCheckStatus::ENQUEUED;
 }
 
 } // namespace l0op
