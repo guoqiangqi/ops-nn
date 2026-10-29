@@ -40,8 +40,7 @@ IMPLEMT_VERIFIER(SparseApplyAdadelta, VerifySparseApplyAdadelta)
         return GRAPH_FAILED;
     }
     // 任一参与校验的输入秩未知(-2)时透传，与本算子 infershape 的未知秩契约一致
-    if ((varDims.size() == 1 && varDims[0] == UNKNOWN_RANK) ||
-        (gradDims.size() == 1 && gradDims[0] == UNKNOWN_RANK)) {
+    if ((varDims.size() == 1 && varDims[0] == UNKNOWN_RANK) || (gradDims.size() == 1 && gradDims[0] == UNKNOWN_RANK)) {
         return GRAPH_SUCCESS;
     }
     if (varDims.empty() || gradDims.empty()) {
