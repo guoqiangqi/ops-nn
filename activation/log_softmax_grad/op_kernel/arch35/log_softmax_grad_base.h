@@ -25,7 +25,7 @@
 #endif
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
-#include "../../norm_common/reduce_common_regbase.h"
+#include "../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;

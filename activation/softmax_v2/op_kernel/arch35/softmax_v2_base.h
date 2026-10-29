@@ -20,7 +20,7 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "op_kernel/platform_util.h"
-#include "../../norm_common/reduce_common_regbase.h"
+#include "../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 using namespace Ops::Base;
 namespace SoftmaxV2Ops {

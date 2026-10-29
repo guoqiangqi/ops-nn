@@ -24,7 +24,7 @@
 #define ASCENDC_SOFTMAX_V2_VF_H_
 
 #include "../softmax_v2_base.h"
-#include "../../../norm_common/reduce_common_regbase.h"
+#include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
 
 #ifndef INFINITY
 #define INFINITY (__builtin_inff())
