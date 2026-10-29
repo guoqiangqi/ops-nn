@@ -44,8 +44,9 @@ __aicore__ inline void QbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR s
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false>;
-    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout,
-                                                    BiasType, cLayout>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
+                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout, BiasType,
+                                                    cLayout>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
@@ -85,8 +86,9 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
 
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
                                                           Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch>;
-    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout,
-                                                    BiasType, cLayout>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
+                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout, BiasType,
+                                                    cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;

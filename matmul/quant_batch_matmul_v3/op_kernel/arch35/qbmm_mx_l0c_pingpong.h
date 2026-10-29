@@ -38,8 +38,8 @@ __aicore__ inline void QbmmMxL0CPingpongTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM
 
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
-                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout,
-                                                    BiasType, cLayout>;
+                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout, BiasType,
+                                                    cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
@@ -98,8 +98,8 @@ __aicore__ inline void QbmmMxL0CPingpongWithoutBatchTensorApiKernel(GM_ADDR aGM,
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false,
                                                                      Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
-                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout,
-                                                    BiasType, cLayout>;
+                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout, BiasType,
+                                                    cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;

@@ -345,10 +345,11 @@ but x1 dimension: %zu, x2 dimension: %zu",
                     return false);
 
     if (inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPertoken) {
-        OP_TILING_CHECK(x2ShapeLen != A4W4_X2_LEN,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
+        OP_TILING_CHECK(
+            x2ShapeLen != A4W4_X2_LEN,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
 the dimension of x2 must be 2."),
-                        return false);
+            return false);
     }
     return true;
 }
@@ -619,20 +620,20 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
         OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || isTilingOut_ ||
                             compileInfo_.npuArch != NpuArch::DAV_3510 || !IsTensorapiCapable() ||
                             !(fp8Inputs || (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
-                            inputParams_.bDtype == ge::DT_FLOAT4_E2M1)) || !inputParams_.isMxPerGroup ||
-                            inputParams_.groupSizeM != 1 || inputParams_.groupSizeN != 1 ||
-                            inputParams_.groupSizeK != 32,
+                                            inputParams_.bDtype == ge::DT_FLOAT4_E2M1)) ||
+                            !inputParams_.isMxPerGroup || inputParams_.groupSizeM != 1 ||
+                            inputParams_.groupSizeN != 1 || inputParams_.groupSizeK != 32,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                            "ScaleNZ requires WeightNZ, DAV3510 Tensor API E4M3/E4M3 or E2M1/E2M1 "
-                            "and groups 1/1/32."),
+                                              "ScaleNZ requires WeightNZ, DAV3510 Tensor API E4M3/E4M3 or E2M1/E2M1 "
+                                              "and groups 1/1/32."),
                         return false);
         OP_TILING_CHECK(!QuantBatchMatmul::CheckMxScaleNzShape(
-                            scaleShape, context_->GetInputShape(GetScaleIdx())->GetStorageShape(),
-                            inputParams_.nSize, inputParams_.kSize),
+                            scaleShape, context_->GetInputShape(GetScaleIdx())->GetStorageShape(), inputParams_.nSize,
+                            inputParams_.kSize),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                            "ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
-                            "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
-                            "Arrange scale axes before npu_format_cast."),
+                                              "ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
+                                              "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
+                                              "Arrange scale axes before npu_format_cast."),
                         return false);
     }
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !CheckShape4WeightNz()) {

@@ -30,10 +30,8 @@ inline bool CheckMxScaleNzShape(const Shape& view, const Shape& storage, int64_t
     }
     const int64_t kg = k / 64 + (k % 64 != 0);
     const int64_t n1 = n / 16 + (n % 16 != 0);
-    return view.GetDim(batchDims) == kg &&
-           view.GetDim(batchDims + 1) == n &&
-           view.GetDim(batchDims + 2) == 2 && storage.GetDim(batchDims) == n1 &&
-           storage.GetDim(batchDims + 1) == kg && storage.GetDim(batchDims + 2) == 16 &&
-           storage.GetDim(batchDims + 3) == 2;
+    return view.GetDim(batchDims) == kg && view.GetDim(batchDims + 1) == n && view.GetDim(batchDims + 2) == 2 &&
+           storage.GetDim(batchDims) == n1 && storage.GetDim(batchDims + 1) == kg &&
+           storage.GetDim(batchDims + 2) == 16 && storage.GetDim(batchDims + 3) == 2;
 }
 } // namespace QuantBatchMatmul

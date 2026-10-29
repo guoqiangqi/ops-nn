@@ -513,7 +513,7 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     auto x1ScaleKDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 0 : 1);
     // ScaleNZ is packed from canonical [Kg, N, 2]; only ND scales follow B transpose.
     const bool scaleTransposed = transposeX2_ &&
-        ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
+                                 ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
     auto x2ScaleNDimIndex = x2ScaleBatchDimNum + (scaleTransposed ? 0 : 1);
     auto x2ScaleKDimIndex = x2ScaleBatchDimNum + (scaleTransposed ? 1 : 0);
     auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
@@ -778,7 +778,7 @@ bool QuantMatmulChecker::InferGroupSizeN(const aclTensor* x2, const aclTensor* x
     if (IsMicroScaling(x1Scale, x2Scale)) {
         size_t batchDimNum = x2Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
         const bool scaleTransposed = transX2 &&
-            ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
+                                     ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
         scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (scaleTransposed ? 0 : 1));
         auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(batchDimNum);
         auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
@@ -1492,15 +1492,17 @@ bool QuantMatmulChecker::CheckFormat() const
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires NZ x2 (WeightNZ).", apiName_);
             return false;
         }
-        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp4Inputs) &&
-                      x1Scale_ != nullptr &&
+        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp4Inputs) && x1Scale_ != nullptr &&
                       x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
-                      x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0, false);
-        if (!QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(),
-                                                  x2NDim_, x2KDim_)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
-                              "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
-                              "Arrange scale axes before npu_format_cast. K=%ld, N=%ld.", apiName_, x2KDim_, x2NDim_);
+                      x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0,
+                  false);
+        if (!QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(), x2NDim_,
+                                                   x2KDim_)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "%s: ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
+                    "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
+                    "Arrange scale axes before npu_format_cast. K=%ld, N=%ld.",
+                    apiName_, x2KDim_, x2NDim_);
             return false;
         }
         CHECK_RET(x2Scale_->GetViewOffset() == 0, false);
