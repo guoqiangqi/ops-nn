@@ -33,16 +33,16 @@
 set -u
 
 # ==================== 可配置常量(按实际环境修改) ====================
-MIN_VOLT=780                     # 最低待测电压(档位起点, 属于档位之一)
+MIN_VOLT=750                     # 最低待测电压(档位起点, 属于档位之一)
 VOLT_STEP=30                      # 档位间隔
-LEVEL_COUNT=5                     # 档位数(待测电压共 LEVEL_COUNT 档: MIN_VOLT + i*VOLT_STEP)
+LEVEL_COUNT=6                     # 档位数(待测电压共 LEVEL_COUNT 档: MIN_VOLT + i*VOLT_STEP)
 TEST_COUNT=30                     # 随机选档执行的总轮数
 RANDOM_SEED=0                     # 随机种子(0=不固定, 每次运行序列不同; >0 固定种子可复现轮次序列)
 RESTORE_VOLT=840                  # 结束/调压失败/中断时恢复到的正常工作电压
 DEVICE_ID=1                       # run.sh 使用的 device id
 CASE_DIR="/path/to/Conv3Dcase"    # Conv3D 用例目录(run.sh / dvfs.log / err.log 所在)
 TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
-LPTEST_FIXED_ARGS="dvfsaic 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
+LPTEST_FIXED_ARGS="dvfsbus 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
 # ====================================================================
 
 LOG_FILE="${CASE_DIR}/dvfs.log"
