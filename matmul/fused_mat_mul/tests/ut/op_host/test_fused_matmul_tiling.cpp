@@ -93,6 +93,7 @@ struct TilingTestParam {
     float beta = 1.0F;
     bool check_scale = false;
     std::initializer_list<int64_t> bias_shape = {};
+    int64_t inner_precise = 0;
 };
 
 class FusedMatMulTilingRuntime : public testing::TestWithParam<TilingTestParam> {
@@ -194,7 +195,7 @@ static void TestOneParamCase(const TilingTestParam& param)
                              {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.trans_b)},
                              {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(param.enable_hf32)},
                              {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fused_op_type)},
-                             {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                             {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(param.inner_precise)},
                              {"alpha", Ops::NN::AnyValue::CreateFrom<float>(param.alpha)},
                              {"beta", Ops::NN::AnyValue::CreateFrom<float>(param.beta)}})
                  .NodeInputTd(0, param.input_dtype, param.x1_ori_format, param.x1_format)
@@ -3476,6 +3477,49 @@ static TilingTestParam ascend950_cases_params[] = {
      ge::DT_BF16,
      ge::DT_BF16,
      ge::DT_FLOAT16},
+    {"FusedMatMul_950_add_perfreg_136032_112_3056_ip1",
+     "FusedMatMul",
+     "add",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     false,
+     false,
+     {136032, 112},
+     {112, 3056},
+     {136032, 3056},
+     {136032, 112},
+     {112, 3056},
+     {136032, 3056},
+     false,
+     0,
+     0,
+     32,
+     18874370UL,
+     "32 136032 3056 112 256 256 128 256 256 64 112 2 1 1 1 0 0 16843264 0 256 1 112 0 1 1025 ",
+     ge::DT_BF16,
+     ge::DT_BF16,
+     ge::DT_FLOAT16,
+     ge::GRAPH_SUCCESS,
+     static_cast<size_t>(-1),
+     {},
+     {},
+     1.0F,
+     1.0F,
+     false,
+     {},
+     1},
 };
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend950, FusedMatMulTilingRuntime, testing::ValuesIn(ascend950_cases_params));
