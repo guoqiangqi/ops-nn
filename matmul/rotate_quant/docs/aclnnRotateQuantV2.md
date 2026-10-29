@@ -288,7 +288,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>scaleAlg(int64_t)</td>
       <td>输入</td>
       <td>表示scale的计算算法</td>
-      <td>支持取值0、1、2,默认值0。</td>
+      <td>支持取值0、1、2。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>

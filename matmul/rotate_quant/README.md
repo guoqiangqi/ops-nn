@@ -291,6 +291,6 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口（普通模式） | [test_aclnn_rotate_quant](examples/test_aclnn_rotate_quant.cpp) | 通过[aclnnRotateQuant](docs/aclnnRotateQuant.md)接口方式调用RotateQuant算子。 |
-| aclnn接口（V2） | [test_aclnn_rotate_quant_v2](examples/test_aclnn_rotate_quant_v2.cpp) | 通过[aclnnRotateQuantV2](docs/aclnnRotateQuantV2.md)接口方式调用RotateQuant算子。 |
+| aclnn接口（V1） | [test_aclnn_rotate_quant](examples/test_aclnn_rotate_quant.cpp) | 通过[aclnnRotateQuant](docs/aclnnRotateQuant.md)接口方式调用RotateQuant算子。 |
+| aclnn接口（V2） | [test_aclnn_rotate_quant_v2](examples/test_aclnn_rotate_quant_v2.cpp) | 通过[aclnnRotateQuantV2](docs/aclnnRotateQuantV2.md)接口方式调用RotateQuant算子，V2接口支持分组量化特性。 |
 | PyTorch接口 | - | 通过[rotate_quant](docs/torchapi_rotate_quant.md)接口调用RotateQuant算子。|
