@@ -43,7 +43,8 @@ public:
 
     bool Solve(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
                uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
-               qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData, std::string& reason);
+               bool allowWeightL2Bypass, qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData,
+               std::string& reason);
 
 private:
     struct RunInfo {
@@ -101,6 +102,7 @@ private:
     bool allowConservativeFallback_ = false;
     bool hasBias_ = false;
     bool weightNz_ = false;
+    bool allowWeightL2Bypass_ = false;
     uint64_t biasDataSize_ = 0UL;
 };
 } // namespace optiling

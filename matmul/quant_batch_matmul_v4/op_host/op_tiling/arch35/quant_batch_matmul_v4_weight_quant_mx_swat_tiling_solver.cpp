@@ -59,13 +59,14 @@ WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1Bu
 bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& platform,
                                           const WeightQuantMxSwatShapeParam& shape, uint64_t groupSize, bool hasBias,
                                           bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
-                                          SwatTilingData& tilingData, std::string& reason)
+                                          bool allowWeightL2Bypass, SwatTilingData& tilingData, std::string& reason)
 {
     if (!Init(platform, shape, reason)) {
         return false;
     }
     hasBias_ = hasBias;
     weightNz_ = weightNz;
+    allowWeightL2Bypass_ = allowWeightL2Bypass;
     biasDataSize_ = GetBiasDataSize(yDtype);
     bool foundTiling = CalcBasicBlock(reason);
     if (foundTiling) {
@@ -440,6 +441,9 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.weightNz = static_cast<uint32_t>(weightNz);
     tilingData.yDtype = static_cast<uint32_t>(yDtype);
     tilingData.l1BufferNum = static_cast<uint32_t>(targetL1BufferNum_);
+    // One M tile covers the complete M, so this B tile is not reused by another M tile.
+    // The kernel checks each L1 tile's inner-axis alignment before applying the hint.
+    tilingData.disableWeightL2 = static_cast<uint32_t>(allowWeightL2Bypass_ && runInfo_.baseM >= shape_.m);
 }
 
 bool WeightQuantMxSwatTilingSolver::FindBubSize(uint64_t nBl1Size, uint64_t kBl1Size, uint64_t& nBubSize,

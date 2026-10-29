@@ -131,6 +131,7 @@ void QuantBatchMatmulV4TilingBase::Reset()
     inputParams_.hasBias = false;
     inputParams_.hasAntiQuantOffset = false;
     inputParams_.weightNz = false;
+    inputParams_.scaleBNz = false;
     inputParams_.groupSize = 0UL;
     inputParams_.libApiWorkSpaceSize = 0U;
     inputParams_.mSize = 0L;
@@ -168,7 +169,12 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
         inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     inputParams_.weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
-    OP_TILING_CHECK(!AnalyzeQuantType() || !AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
+    OP_TILING_CHECK(!AnalyzeQuantType(), OP_LOGE(inputParams_.opName, "Failed to analyze quant type"),
+                    return ge::GRAPH_FAILED);
+    auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
+    inputParams_.scaleBNz = inputParams_.antiQuantType == QuantType::MX && x2ScaleDesc != nullptr &&
+                            ge::GetPrimaryFormat(x2ScaleDesc->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ_C0_2;
+    OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
                     OP_LOGE(inputParams_.opName, "Failed to analyze context info"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CheckInputParams() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid input parameters"),
                     return ge::GRAPH_FAILED);
@@ -343,6 +349,7 @@ uint64_t QuantBatchMatmulV4TilingBase::GetTilingKey() const
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType),
                               static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
                               static_cast<uint64_t>(inputParams_.weightNz),
+                              static_cast<uint64_t>(inputParams_.scaleBNz),
                               static_cast<uint64_t>(KernelTemplateType::BASIS));
 }
 
@@ -790,14 +797,26 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerGroupShape(const gert::Stora
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleMxPerGroupShape(const gert::StorageShape* x2ScaleShape)
 {
-    auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleShape->GetStorageShape().GetDimNum());
-    auto x2ScaleStorageShape = x2ScaleShape->GetStorageShape();
-
+    auto x2ScaleLogicalShape = inputParams_.scaleBNz ? x2ScaleShape->GetOriginShape() :
+                                                      x2ScaleShape->GetStorageShape();
+    auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleLogicalShape.GetDimNum());
+    auto x2ScaleStorageShape = x2ScaleLogicalShape;
     OP_TILING_CHECK(x2ScaleShapeDimNum != VALID_MX_X2_SCALE_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale",
                                                              std::to_string(x2ScaleShapeDimNum).c_str(),
                                                              "The shape dim of x2Scale must be 3D"),
                     return false);
+    if (inputParams_.scaleBNz) {
+        auto x2ScalePrivateShape = x2ScaleShape->GetStorageShape();
+        OP_TILING_CHECK(x2ScalePrivateShape.GetDimNum() != VALID_WEIGHT_NZ_DIM_NUM ||
+                            x2ScalePrivateShape.GetDim(0) != ops::CeilDiv<int64_t>(inputParams_.nSize, 16) ||
+                            x2ScalePrivateShape.GetDim(1) != x2ScaleStorageShape.GetDim(1) ||
+                            x2ScalePrivateShape.GetDim(2) != 16 || x2ScalePrivateShape.GetDim(3) != 2,
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScalePrivateShape).c_str(),
+                            "The private storage shape of ScaleNZ must be [ceil(N/16), Kg, 16, 2]"),
+                        return false);
+    }
     int64_t groupAlignSize = IsX2Hif4PerGroup() ? HIF4_GROUP_SIZE : GROUP_ALIGN_SIZE;
     int64_t lastSize = IsX2Hif4PerGroup() ? VALID_MXHIF4_SCALE_LAST_DIM : VALID_MX_SCALE_LAST_DIM;
     // x2ScaleStorageShape: (n, k / groupAlignSize / lastSize, lastSize)
