@@ -141,7 +141,7 @@ private:
         uint64_t cur_task_batch, uint64_t cur_task_num)
     {
         uint32_t doub = 2;
-        if (this->cur_core_task_num > this->per_ub_size) {
+        if (this->cur_core_task_num >= this->per_ub_size) {
             uint64_t loop = this->cur_core_task_num / this->per_ub_size;
             for (uint64_t loop_ind = 0; loop_ind < loop; loop_ind++) {
                 cur_task_idx = task_idx + loop_ind * this->per_ub_size;
@@ -267,7 +267,7 @@ private:
         uint64_t cur_task_idx = 0;
         uint64_t cur_task_batch = 0;
         uint64_t cur_task_num = 0;
-        if (this->cur_core_task_num > this->per_ub_size) {
+        if (this->cur_core_task_num >= this->per_ub_size) {
             uint64_t loop = this->cur_core_task_num / this->per_ub_size;
             for (uint64_t loop_ind = 0; loop_ind < loop; loop_ind++) {
                 cur_task_idx = task_idx + loop_ind * this->per_ub_size;
