@@ -54,7 +54,9 @@ ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
         perCoreHandleNums_ = 0;
         usedCoreNums_ = 0;
         tailCoreHandleNums_ = 0;
-        xUbFactor_ = 0;
+        // Keep the no-op kernel's queue allocation valid; usedCoreNums_ == 0
+        // prevents Process() from touching the buffer.
+        xUbFactor_ = 1;
         xUbLoop_ = 0;
         xTailUbLoopSize_ = 0;
         xTailCoreLoop_ = 0;

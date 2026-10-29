@@ -71,6 +71,9 @@ KernelStatus CalReverseSequence(const std::vector<void*>& ioAddrs, std::vector<i
     int64_t totalSize = 1;
     Tlen* seq = static_cast<Tlen*>(ioAddrs[1]);
     KERNEL_CHECK_ERROR(CalcSeqParam(seqStep, batchSize, totalSize, seq, ctx));
+    if (totalSize == 0) {
+        return KERNEL_STATUS_OK;
+    }
     int64_t runLen = seqStep;
 
     T* input = static_cast<T*>(ioAddrs[0]);
