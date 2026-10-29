@@ -41,7 +41,6 @@ constexpr int64_t K_FRACTAL_ALIGN = 64;
 constexpr int64_t N_FRACTAL_ALIGN = 16;
 constexpr int64_t B_FRAC_K = 64;
 constexpr int64_t B_FRAC_N = 16;
-constexpr int32_t INT4_NUMS_IN_INT32 = 8;
 constexpr int32_t BYTES_PER_INT32 = 4;
 constexpr uint32_t BLOCK_DIM = 1U;
 constexpr int64_t UB_SIZE_BYTES = 131072;
@@ -109,10 +108,9 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
                     VECTOR_INNER_ERR_REPORT_TILIING(opName, "arch31 s8s4 requires x1 to be int8 ND, got dtype %d",
                                                     static_cast<int32_t>(x1Desc->GetDataType())),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
-        x2Desc->GetDataType() != ge::DT_INT32 || !IsFractalZ(x2Desc),
-        VECTOR_INNER_ERR_REPORT_TILIING(opName, "arch31 s8s4 requires x2 to be int32 FRACTAL_Z (8x int4 packed)"),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(x2Desc->GetDataType() != ge::DT_INT4 || !IsFractalZ(x2Desc),
+                    VECTOR_INNER_ERR_REPORT_TILIING(opName, "arch31 s8s4 requires x2 to be int4 FRACTAL_Z"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(x1ScaleDesc->GetDataType() != ge::DT_FLOAT || !IsNd(x1ScaleDesc),
                     VECTOR_INNER_ERR_REPORT_TILIING(opName, "arch31 s8s4 requires x1_scale to be float32 ND"),
                     return ge::GRAPH_FAILED);
@@ -152,14 +150,14 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
                                         x1Dims.GetDimNum());
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(
-        x2Dims.GetDimNum() != 4U,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            opName, "arch31 s8s4 requires x2 FRACTAL_Z shape [K/64, N/16, 16, 8], got dim num %zu", x2Dims.GetDimNum()),
-        return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(x2Dims.GetDim(2) != B_FRAC_N || x2Dims.GetDim(3) != INT4_NUMS_IN_INT32,
+    OP_TILING_CHECK(x2Dims.GetDimNum() != 4U,
+                    VECTOR_INNER_ERR_REPORT_TILIING(
+                        opName, "arch31 s8s4 requires x2 FRACTAL_Z shape [K/64, N/16, 16, 64], got dim num %zu",
+                        x2Dims.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(x2Dims.GetDim(2) != B_FRAC_N || x2Dims.GetDim(3) != B_FRAC_K,
                     VECTOR_INNER_ERR_REPORT_TILIING(opName,
-                                                    "arch31 s8s4 requires x2 FRACTAL_Z shape [K/64, N/16, 16, 8], "
+                                                    "arch31 s8s4 requires x2 FRACTAL_Z shape [K/64, N/16, 16, 64], "
                                                     "got dim2=%ld dim3=%ld",
                                                     x2Dims.GetDim(2), x2Dims.GetDim(3)),
                     return ge::GRAPH_FAILED);

@@ -114,7 +114,7 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         return false;
     }
     auto x2Shape = x2Desc.GetOriginShape();
-    if (x2Dtype == DT_INT32 && x2Shape.GetDimNum() == 4 && x2Shape.GetDim(2) == 16 && x2Shape.GetDim(3) == 8) {
+    if (x2Dtype == DT_INT4 && x2Shape.GetDimNum() == 4 && x2Shape.GetDim(2) == 16 && x2Shape.GetDim(3) == 64) {
         OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME,
                   "x2's type is INT32 (S8S4 int4 packed) with FRACTAL_Z shape [K/64, N/16, 16, 8], no V3 equivalent "
                   "kernel, skip fusion");

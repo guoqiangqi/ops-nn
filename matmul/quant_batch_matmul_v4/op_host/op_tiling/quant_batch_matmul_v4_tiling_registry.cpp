@@ -75,7 +75,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
 
     if (socVersion == platform_ascendc::SocVersion::KIRINX90 || socVersion == platform_ascendc::SocVersion::KIRIN9030) {
         auto x2Desc = context->GetInputDesc(1);
-        if (x2Desc != nullptr && x2Desc->GetDataType() == ge::DT_INT32) {
+        if (x2Desc != nullptr && x2Desc->GetDataType() == ge::DT_INT4) {
             return QuantBatchMatmulV4Arch31Tiling(context);
         }
     }

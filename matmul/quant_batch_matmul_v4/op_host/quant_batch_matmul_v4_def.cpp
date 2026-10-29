@@ -1090,7 +1090,7 @@ public:
             .IgnoreContiguous();
         config_kirin.Input("x2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT32})
+            .DataType({ge::DT_INT4})
             .Format({ge::FORMAT_FRACTAL_Z})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_Z})
             .IgnoreContiguous();
