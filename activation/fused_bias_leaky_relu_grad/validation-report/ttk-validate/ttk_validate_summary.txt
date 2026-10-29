@@ -1,0 +1,22 @@
+### ttk kernel --validate fused_bias_leaky_relu_grad_kernel_l0
+2026-10-24 09:35:11,545 [INFO] [1287593 MP MT] [instance_base.py:399]: Validate Complete: 26 total, 26 valid, 0 invalid
+### ttk kernel --validate fused_bias_leaky_relu_grad_kernel_l1
+2026-10-24 09:35:12,405 [INFO] [1287628 MP MT] [instance_base.py:399]: Validate Complete: 143 total, 143 valid, 0 invalid
+### ttk kernel --validate fused_bias_leaky_relu_grad_kernel_l2_exception
+2026-10-24 09:35:13,125 [INFO] [1287663 MP MT] [instance_base.py:399]: Validate Complete: 12 total, 12 valid, 0 invalid
+### ttk list aclnnFusedBiasLeakyReluGrad_l0_functional
+Total: 27 case(s)
+### ttk aclnn --validate aclnnFusedBiasLeakyReluGrad_l0_functional
+2026-10-24 09:35:14,520 [INFO] [1287752 MP MT] [instance_base.py:399]: Validate Complete: 27 total, 0 valid, 27 invalid
+### ttk list aclnnFusedBiasLeakyReluGrad_l1_functional
+Total: 518 case(s)
+### ttk aclnn --validate aclnnFusedBiasLeakyReluGrad_l1_functional
+2026-10-24 09:35:17,163 [INFO] [1287830 MP MT] [instance_base.py:399]: Validate Complete: 518 total, 0 valid, 518 invalid
+### ttk list aclnnFusedBiasLeakyReluGrad_whitebox
+Total: 100 case(s)
+### ttk aclnn --validate aclnnFusedBiasLeakyReluGrad_whitebox
+2026-10-24 09:35:19,349 [INFO] [1287915 MP MT] [instance_base.py:399]: Validate Complete: 100 total, 0 valid, 100 invalid
+### ttk list aclnnFusedBiasLeakyReluGrad_l2_exception
+Total: 12 case(s)
+### ttk aclnn --validate aclnnFusedBiasLeakyReluGrad_l2_exception
+2026-10-24 09:35:20,673 [INFO] [1287997 MP MT] [instance_base.py:399]: Validate Complete: 12 total, 0 valid, 12 invalid
