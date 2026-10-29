@@ -189,7 +189,7 @@ aclnnStatus aclnnSwigluHiF4Quant(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>MoE分组需要的group_index。</td>
-      <td><ul><li>shape支持1维的Tensor，shape为[groupNum]，groupNum大于等于1且小于等于256。</li><li>可选参数，支持传空指针。</li><li>支持INT32和INT64两种数据类型。</li></ul></td>
+      <td><ul><li>shape支持1维的Tensor，shape为[groupNum]，groupNum大于等于1且小于等于512。</li><li>可选参数，支持传空指针。</li><li>支持INT32和INT64两种数据类型。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>

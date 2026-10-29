@@ -138,7 +138,7 @@
     <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td>MoE 分组索引，1 维张量，shape[groupNum]，1 ≤ groupNum ≤ 256</td>
+      <td>MoE 分组索引，1 维张量，shape[groupNum]，1 ≤ groupNum ≤ 512</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>

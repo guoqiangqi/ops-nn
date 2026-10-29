@@ -259,9 +259,9 @@ ge::graphStatus SwigluHiF4QuantRegbaseTiling::ValidateInput()
         inputInfo_.groupIndexNum = groupIndexShape->GetStorageShape().GetDim(0);
         OP_LOGI(context_->GetNodeName(), "group_index exists with shape[0]=%ld", inputInfo_.groupIndexNum);
 
-        // 校验 group_index shape必须满足 0 <shape[0] <= 256
+        // 校验 group_index shape必须满足 0 <shape[0] <= 512
         OP_CHECK_IF(inputInfo_.groupIndexNum > LIMIT_GRPUP_INDEX || inputInfo_.groupIndexNum <= 0,
-                    OP_LOGE(context_->GetNodeName(), "group_index shape[0] must be <= 256 and > 0, but got %ld.",
+                    OP_LOGE(context_->GetNodeName(), "group_index shape[0] must be <= 512 and > 0, but got %ld.",
                             inputInfo_.groupIndexNum),
                     return ge::GRAPH_FAILED);
     } else {

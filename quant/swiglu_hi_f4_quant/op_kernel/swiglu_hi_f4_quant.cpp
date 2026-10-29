@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swiglu_hi_f4_quant_apt.cpp
+ * \file swiglu_hi_f4_quant.cpp
  * \brief swiglu_hi_f4_quant kernel enter
  */
 

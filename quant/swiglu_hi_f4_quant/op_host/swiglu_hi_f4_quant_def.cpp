@@ -58,10 +58,7 @@ public:
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);
 
         OpAICoreConfig regbaseCfg;
-        regbaseCfg.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "swiglu_hi_f4_quant_apt");
+        regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend960dt", regbaseCfg);
         this->AICore().AddConfig("ascend960pr", regbaseCfg);
     }
