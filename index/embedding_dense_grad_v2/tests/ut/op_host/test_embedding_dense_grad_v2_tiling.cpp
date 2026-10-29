@@ -16,6 +16,8 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
+#include "../../../op_host/embedding_dense_grad_v2_tiling.h"
 
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
@@ -966,3 +968,137 @@ TEST_F(EmbeddingDenseGradV2Tiling, embedding_dense_grad_v2_tiling_2)
 //   // workspaces nullptr return failed
 //   EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 // }
+
+namespace {
+struct TilingValidationInput {
+    int64_t gradRows = 4;
+    int64_t embeddingDim = 8;
+    int64_t numWeights = 16;
+    uint64_t totalCoreNum = 8;
+    bool scaleGrad = false;
+    bool hasCompileInfo = true;
+};
+
+void CheckTilingValidation(const TilingValidationInput& input, const char* expectedCode, const char* expectedDetail)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingDenseGradV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    optiling::EmbeddingDenseGradV2CompileInfo compileInfo;
+    compileInfo.totalCoreNum = input.totalCoreNum;
+    compileInfo.ubSizePlatForm = 196608;
+    compileInfo.isRegBase = false;
+    gert::StorageShape grad = {{input.gradRows, input.embeddingDim}, {input.gradRows, input.embeddingDim}};
+    gert::StorageShape indices = {{input.gradRows}, {input.gradRows}};
+    gert::StorageShape positions = indices;
+    gert::StorageShape output = {{input.numWeights, input.embeddingDim}, {input.numWeights, input.embeddingDim}};
+    fe::PlatFormInfos platformInfo;
+    ASSERT_TRUE(platformInfo.Init());
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&grad, &indices, &positions})
+                      .OutputShapes({&output})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platformInfo)
+                      .NodeAttrs({{"num_weights", Ops::NN::AnyValue::CreateFrom<int64_t>(input.numWeights)},
+                                  {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(input.scaleGrad)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tilingData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(context->GetCompileInfo(), &compileInfo);
+    if (!input.hasCompileInfo) {
+        // Build a valid context first, then simulate missing compile metadata at the tiling entry.
+        const auto* nodeInfo = context->GetComputeNodeInfo();
+        auto* kernelContext = reinterpret_cast<gert::KernelContext*>(context);
+        auto* compileInfoSlot = kernelContext->MutableInput(nodeInfo->GetInputsNum() + nodeInfo->GetOutputsNum());
+        ASSERT_NE(compileInfoSlot, nullptr);
+        compileInfoSlot->Set(nullptr, nullptr);
+        ASSERT_EQ(context->GetCompileInfo(), nullptr);
+    }
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    auto status = impl->tiling(context);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    if (expectedCode == nullptr) {
+        EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+        EXPECT_TRUE(errors.empty());
+        return;
+    }
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, expectedCode);
+    EXPECT_NE(errors[0].error_message.find(context->GetNodeName()), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find(expectedDetail), std::string::npos) << errors[0].error_message;
+    if (std::string(expectedCode) == "EZ0026") {
+        EXPECT_NE(errors[0].error_message.find("incorrect value " + std::to_string(input.numWeights)),
+                  std::string::npos);
+    }
+}
+} // namespace
+
+TEST_F(EmbeddingDenseGradV2Tiling, zero_platform_cores_report_tiling_error)
+{
+    for (bool scaleGrad : {false, true}) {
+        TilingValidationInput input;
+        input.totalCoreNum = 0;
+        input.scaleGrad = scaleGrad;
+        CheckTilingValidation(input, "EZ1008", "totalCoreNum=0");
+    }
+}
+
+TEST_F(EmbeddingDenseGradV2Tiling, missing_compile_info_reports_tiling_error)
+{
+    TilingValidationInput input;
+    input.hasCompileInfo = false;
+    CheckTilingValidation(input, "EZ1008", "compile info is null");
+}
+
+TEST_F(EmbeddingDenseGradV2Tiling, empty_grad_rows_report_shape_size_error)
+{
+    for (bool scaleGrad : {false, true}) {
+        TilingValidationInput input;
+        input.gradRows = 0;
+        input.scaleGrad = scaleGrad;
+        CheckTilingValidation(input, "EZ0015", "incorrect shape size 0");
+    }
+}
+
+TEST_F(EmbeddingDenseGradV2Tiling, scaled_zero_num_weights_reports_value_error)
+{
+    TilingValidationInput input;
+    input.numWeights = 0;
+    input.scaleGrad = true;
+    CheckTilingValidation(input, "EZ0026", "num_weights");
+}
+
+TEST_F(EmbeddingDenseGradV2Tiling, zero_embedding_dim_reports_shape_size_error)
+{
+    TilingValidationInput input;
+    input.embeddingDim = 0;
+    CheckTilingValidation(input, "EZ0015", "incorrect shape size 0");
+}
+
+TEST_F(EmbeddingDenseGradV2Tiling, valid_inputs_keep_both_scale_modes)
+{
+    for (bool scaleGrad : {false, true}) {
+        TilingValidationInput input;
+        input.scaleGrad = scaleGrad;
+        CheckTilingValidation(input, nullptr, nullptr);
+    }
+}
+
+TEST_F(EmbeddingDenseGradV2Tiling, unscaled_zero_num_weights_keeps_existing_behavior)
+{
+    TilingValidationInput input;
+    input.numWeights = 0;
+    CheckTilingValidation(input, nullptr, nullptr);
+}
