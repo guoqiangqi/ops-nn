@@ -356,12 +356,12 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
     }
     for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
         auto data = MakeDav920SeriesCase(soc, false, false);
-        data.case_name += "_reject_k256";
+        data.case_name += "_k256_supported";
         data.x_shape = {{17, 768}, {17, 768}};
         data.y_shape = data.x_shape;
         data.rot_shape = {{256, 256}, {256, 256}};
         data.scale_shape = {{17, 12, 2}, {17, 12, 2}};
-        data.expect_status = ge::GRAPH_FAILED;
+        data.expect_status = ge::GRAPH_SUCCESS;
         cases.push_back(data);
 
         data = MakeDav920SeriesCase(soc, true, true);

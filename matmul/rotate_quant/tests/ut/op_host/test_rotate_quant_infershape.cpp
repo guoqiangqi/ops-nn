@@ -168,6 +168,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
 
 static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphStatus expected, int64_t rotSlices = 0)
 {
+    SCOPED_TRACE(::testing::Message() << "soc=" << socVersion << ", rotSlices=" << rotSlices);
     fe::PlatformInfo platform;
     fe::OptionalInfo optional;
     platform.str_info.short_soc_version = socVersion;
@@ -188,7 +189,7 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
     gert::StorageShape scale = {{}, {}};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 2)
-                      .IrInstanceNum({1, 1, 0, 1})
+                      .IrInstanceNum({1, 1, 0, 1}, {1, 1})
                       .InputShapes({&x, &rot, &groups})
                       .OutputShapes({&y, &scale})
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -205,6 +206,10 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
                                   {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(context->GetOptionalInputShape(2), nullptr);
+    ASSERT_NE(context->GetOptionalInputShape(3), nullptr);
+    ASSERT_EQ(*context->GetOptionalInputShape(3), gert::Shape({7}));
     ASSERT_EQ(impl->infer_shape(context), expected);
     if (expected == ge::GRAPH_SUCCESS) {
         EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, 96}));
@@ -221,6 +226,8 @@ TEST_F(RotateQuantInferShape, GroupedRotationRequiresAscend950)
 {
     CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED);
     CheckGroupedInferShapePlatform("Ascend910B", ge::GRAPH_FAILED);
+    CheckGroupedInferShapePlatform("Ascend960DT", ge::GRAPH_FAILED);
+    CheckGroupedInferShapePlatform("Ascend960PR", ge::GRAPH_FAILED);
 }
 
 TEST_F(RotateQuantInferShape, GroupedPerNRotation)
@@ -232,6 +239,8 @@ TEST_F(RotateQuantInferShape, GroupedPerNRotation)
 
 static void CheckOptionalAlphaInferShape(bool hasAlpha, int64_t groupNum, int64_t alphaSize, ge::graphStatus expected)
 {
+    SCOPED_TRACE(::testing::Message() << "hasAlpha=" << hasAlpha << ", groupNum=" << groupNum
+                                    << ", alphaSize=" << alphaSize);
     fe::PlatformInfo platform;
     fe::OptionalInfo optional;
     platform.str_info.short_soc_version = "Ascend950";
@@ -258,7 +267,7 @@ static void CheckOptionalAlphaInferShape(bool hasAlpha, int64_t groupNum, int64_
     }
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(inputs.size(), 2)
-        .IrInstanceNum({1, 1, hasAlpha ? 1U : 0U, grouped ? 1U : 0U})
+        .IrInstanceNum({1, 1, hasAlpha ? 1U : 0U, grouped ? 1U : 0U}, {1, 1})
         .InputShapes(inputs)
         .OutputShapes({&y, &scale})
         .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -280,6 +289,15 @@ static void CheckOptionalAlphaInferShape(bool hasAlpha, int64_t groupNum, int64_
     }
     auto holder = faker.Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(context->GetOptionalInputShape(2) != nullptr, hasAlpha);
+    ASSERT_EQ(context->GetOptionalInputShape(3) != nullptr, grouped);
+    if (hasAlpha) {
+        ASSERT_EQ(*context->GetOptionalInputShape(2), gert::Shape({alphaSize}));
+    }
+    if (grouped) {
+        ASSERT_EQ(*context->GetOptionalInputShape(3), gert::Shape({groupNum}));
+    }
     ASSERT_EQ(impl->infer_shape(context), expected);
     if (expected == ge::GRAPH_SUCCESS) {
         EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, 96}));
