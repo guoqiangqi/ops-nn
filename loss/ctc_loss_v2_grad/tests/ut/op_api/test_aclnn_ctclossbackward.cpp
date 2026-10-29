@@ -57,3 +57,26 @@ TEST_F(l2_ctc_loss_backward_test, test_ctc_loss_backward_float_target_is_bool)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
+TEST_F(l2_ctc_loss_backward_test, test_ctc_loss_backward_empty_targets_need_no_cast)
+{
+    for (auto dtype : {ACL_BOOL, ACL_FLOAT, ACL_FLOAT16}) {
+        for (const auto& shape : {vector<int64_t>{0}, vector<int64_t>{1, 0}}) {
+            SCOPED_TRACE(testing::Message() << "dtype: " << dtype << ", dims: " << shape.size());
+            auto gradOut = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1.0});
+            auto logProbs = TensorDesc({4, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 0);
+            auto targets = TensorDesc(shape, dtype, ACL_FORMAT_ND);
+            auto inputLengths = IntArrayDesc(vector<int64_t>{4});
+            auto targetLengths = IntArrayDesc(vector<int64_t>{0});
+            auto negLogLikelihood = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 0);
+            auto logAlpha = TensorDesc({1, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 0);
+            auto out = TensorDesc({4, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto ut = OP_API_UT(
+                aclnnCtcLossBackward,
+                INPUT(gradOut, logProbs, targets, inputLengths, targetLengths, negLogLikelihood, logAlpha, 0, true),
+                OUTPUT(out));
+            uint64_t workspaceSize = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        }
+    }
+}

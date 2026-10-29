@@ -360,7 +360,13 @@ aclnnStatus aclnnCtcLossBackwardGetWorkspaceSize(const aclTensor* gradOut, const
     auto gradTargetsContiguousCasted = targetsContiguous;
     if (targetsContiguous->GetDataType() != op::DataType::DT_INT32 &&
         targetsContiguous->GetDataType() != op::DataType::DT_INT64) {
-        gradTargetsContiguousCasted = l0op::Cast(targetsContiguous, op::DataType::DT_INT64, uniqueExecutor.get());
+        if (targetsContiguous->IsEmpty()) {
+            // 空标签只需转换描述符，Cast 内核不支持空 Tensor。
+            gradTargetsContiguousCasted = uniqueExecutor->AllocTensor(targetsContiguous->GetViewShape(),
+                                                                      op::DataType::DT_INT64, op::Format::FORMAT_ND);
+        } else {
+            gradTargetsContiguousCasted = l0op::Cast(targetsContiguous, op::DataType::DT_INT64, uniqueExecutor.get());
+        }
         CHECK_RET(gradTargetsContiguousCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
