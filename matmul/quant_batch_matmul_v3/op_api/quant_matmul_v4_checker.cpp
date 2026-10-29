@@ -748,15 +748,15 @@ bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor* x2, const acl
 {
     if (isA8W4Float(x1, x2)) {
         if (!IsMicroScaling(perTokenScale, x2Scale) && !IsTCG(perTokenScale, x2Scale)) {
-            std::string scaleInfo = std::string("perTokenScale=") +
+            std::string scaleInfo = std::string("x1Scale=") +
                                     op::ToString(perTokenScale != nullptr ? perTokenScale->GetDataType() :
                                                                             op::DataType::DT_UNDEFINED)
                                         .GetString() +
-                                    ", scale=" + op::ToString(x2Scale->GetDataType()).GetString();
+                                    ", x2Scale=" + op::ToString(x2Scale->GetDataType()).GetString();
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                "aclnnQuantMatmulV4", "perTokenScale/scale", scaleInfo.c_str(),
-                "A8W4 float scenario only supports MX quantization (perTokenScale and scale are FLOAT8_E8M0) "
-                "or TCG quantization (perTokenScale is null and scale is BF16 or FLOAT16)");
+                "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale/x2Scale", scaleInfo.c_str(),
+                "A8W4 float scenario only supports MX quantization (x1Scale and x2Scale are FLOAT8_E8M0) "
+                "or T-CG quantization (x1Scale is null and x2Scale is BF16 or FLOAT16)");
             return false;
         }
     }
