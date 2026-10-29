@@ -30,8 +30,8 @@ using namespace aicpu;
 class TEST_SOFTMAXV2_AICPU_UT : public testing::Test {};
 
 auto CreateSoftmaxV2NodeDef(const vector<vector<int64_t>>& shapes, const vector<DataType>& data_types,
-                            const vector<void*>& datas, const vector<int64_t>& axes)
-    -> decltype(CpuKernelUtils::CreateNodeDef())
+                            const vector<void*>& datas,
+                            const vector<int64_t>& axes) -> decltype(CpuKernelUtils::CreateNodeDef())
 {
     auto node_def = CpuKernelUtils::CreateNodeDef();
     NodeDefBuilder(node_def.get(), "SoftmaxV2", "SoftmaxV2")
