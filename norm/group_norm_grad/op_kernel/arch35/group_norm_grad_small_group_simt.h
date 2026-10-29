@@ -760,6 +760,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                     (__ubuf__ T*)dyU.GetPhyAddr(), pDb, pXd, meanUb, rstdUb, static_cast<int32_t>(g0),
                     static_cast<int32_t>(g0t), bTile, 0, cpg, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite,
                     dgammaPtr, dbetaPtr);
+                asc_sync_pipe(PIPE_V); // VF异步完成屏障（async_invoke挂V流水，pipe_barrier排水）
                 asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                 sgsInQueX.FreeTensor(xU);
                 sgsInQueDy.FreeTensor(dyU);
@@ -785,6 +786,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                         (__ubuf__ T*)dyU.GetPhyAddr(), pDb, pXd, meanUb, rstdUb, static_cast<int32_t>(g0),
                         static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite,
                         dgammaPtr, dbetaPtr);
+                    asc_sync_pipe(PIPE_V); // VF异步完成屏障
                     asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                     sgsInQueX.FreeTensor(xU);
                     sgsInQueDy.FreeTensor(dyU);
@@ -796,6 +798,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
             Simt::VF_CALL<GroupNormGradSgsVfStage2<T, U>>(
                 Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), pDb, pXd, gammaUb, meanUb, rstdUb, c2Ub, k3Ub, rgUb,
                 b, cpg, sInv, dgammaReq, dxReq);
+            asc_sync_pipe(PIPE_V); // VF2异步完成屏障（flush/EnQue前）
             asc_sync_data_barrier(mem_dsb_t::DSB_UB);
         }
         // ---------- partials flush：out队列（EnQue→DeQue→CopyOut落workspace→Free） ----------
@@ -833,6 +836,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                         Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)xU.GetPhyAddr(),
                         (__ubuf__ T*)dyU.GetPhyAddr(), (__ubuf__ T*)dxT.GetPhyAddr(), rgUb, c2Ub, k3Ub,
                         static_cast<int32_t>(g0), static_cast<int32_t>(g0t), bTile, 0, cpg, cpg, hw);
+                    asc_sync_pipe(PIPE_V); // VF3异步完成屏障（EnQue前）
                     asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                     sgsInQueX.FreeTensor(xU);
                     sgsInQueDy.FreeTensor(dyU);
@@ -861,6 +865,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                             Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)xU.GetPhyAddr(),
                             (__ubuf__ T*)dyU.GetPhyAddr(), (__ubuf__ T*)dxT.GetPhyAddr(), rgUb, c2Ub, k3Ub,
                             static_cast<int32_t>(g0), static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw);
+                        asc_sync_pipe(PIPE_V); // VF3异步完成屏障
                         asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                         sgsInQueX.FreeTensor(xU);
                         sgsInQueDy.FreeTensor(dyU);
