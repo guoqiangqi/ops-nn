@@ -151,6 +151,11 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     const int64_t indicesMaxNum = indicesMaxShape->GetDim(0);
     const int64_t indicesRankDim = indicesMaxShape->GetDim(1);
     const int64_t denseRows = denseShape.GetDim(0);
+    if (elementsNum == 0 && (indicesMinNum > 0 || indicesMaxNum > 0)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "non-empty",
+                                              "indices must be empty when dense_shape contains a zero dimension");
+        return ge::GRAPH_FAILED;
+    }
     if (elementsNum != 0 && indicesMaxNum >= 0 && indicesMaxNum > (std::numeric_limits<int64_t>::max() - denseRows)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "overflow",
                                               "the maximum output element count overflows int64");
