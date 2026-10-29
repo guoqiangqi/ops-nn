@@ -32,6 +32,13 @@
 using namespace std;
 using namespace ge;
 
+namespace error_message {
+// Other operator UTs may replace the reporting API with a weak capture implementation.
+void ResetCapture() __attribute__((weak));
+std::string GetLastError() __attribute__((weak));
+int GetReportCount() __attribute__((weak));
+} // namespace error_message
+
 class EmbeddingDenseGradV2Tiling : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "EmbeddingDenseGradV2Tiling SetUp" << std::endl; }
@@ -1026,14 +1033,31 @@ void CheckTilingValidation(const TilingValidationInput& input, const char* expec
         ASSERT_EQ(context->GetCompileInfo(), nullptr);
     }
     (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    if (error_message::ResetCapture != nullptr) {
+        error_message::ResetCapture();
+    }
     auto status = impl->tiling(context);
     const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    const auto weakReportCount = error_message::GetReportCount != nullptr ? error_message::GetReportCount() : 0;
+    const auto weakReportedCode = error_message::GetLastError != nullptr ? error_message::GetLastError() : "";
+    if (error_message::ResetCapture != nullptr) {
+        error_message::ResetCapture();
+    }
     if (expectedCode == nullptr) {
         EXPECT_EQ(status, ge::GRAPH_SUCCESS);
         EXPECT_TRUE(errors.empty());
+        EXPECT_EQ(weakReportCount, 0);
         return;
     }
     EXPECT_EQ(status, ge::GRAPH_FAILED);
+    if (weakReportCount != 0) {
+        EXPECT_EQ(weakReportCount, 1);
+        EXPECT_EQ(weakReportedCode, expectedCode);
+        if (errors.empty()) {
+            // The legacy weak collector exposes the code and count, but no formatted message.
+            return;
+        }
+    }
     ASSERT_EQ(errors.size(), 1U);
     EXPECT_EQ(errors[0].error_id, expectedCode);
     EXPECT_NE(errors[0].error_message.find(context->GetNodeName()), std::string::npos);
