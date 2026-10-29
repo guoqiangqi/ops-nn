@@ -21,6 +21,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <chrono>
 #include <random>
 #include <vector>
 
@@ -53,6 +55,20 @@ static const char* kErrLogPath = "err.log";      // FAIL 时所有不一致条�
     } while (0)
 
 /* ------------------------- fp16 工具(使用 CANN 官方 op::fp16_t 标准实现) ------------------------- */
+/* 打印毫秒级时间戳前缀, 格式与 aximrd_monitor.sh 对齐: [YYYY-MM-DD HH:MM:SS.mmm] */
+static inline void PrintTimestamp()
+{
+    auto now = std::chrono::system_clock::now();
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    time_t sec = static_cast<time_t>(ms / 1000);
+    int msec = static_cast<int>(ms % 1000);
+    struct tm tmBuf;
+    (void)localtime_r(&sec, &tmBuf);
+    char timeStr[24];
+    (void)strftime(timeStr, sizeof(timeStr), "%F %T", &tmBuf);
+    printf("[%s.%03d] ", timeStr, msec);
+}
+
 /* uint16 位模式 -> 16 位二进制串, 如 0x3C00 -> "0011110000000000" */
 static inline void U16ToBitStr(uint16_t v, char out[17])
 {
@@ -162,6 +178,7 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
         (void)std::fclose(errFile);
     }
     printf("  all %ld inconsistent elements written to %s\n", static_cast<long>(diffCount), kErrLogPath);
+    PrintTimestamp();
     printf("iter %03ld: FAIL, inconsistent element count = %ld\n", static_cast<long>(iter),
            static_cast<long>(diffCount));
     return false;
@@ -315,10 +332,12 @@ int main(int argc, char* argv[])
         /* 6.5 首轮保存基线; 后续轮次与基线比对 */
         if (iter == 0) {
             baseline = current;
+            PrintTimestamp();
             printf("iter %03ld: baseline dumped (first execution result)\n", static_cast<long>(iter));
             continue;
         }
         if (CompareWithBaseline(iter, current, baseline)) {
+            PrintTimestamp();
             printf("iter %03ld: PASS\n", static_cast<long>(iter));
         } else {
             allPass = false;
