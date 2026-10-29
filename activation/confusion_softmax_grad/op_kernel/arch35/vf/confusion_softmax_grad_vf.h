@@ -36,19 +36,6 @@ using namespace AscendC::Reg;
 // __simd_callee__ helpers：dtype 自适应 Load/Store，仅被本文件 VF 体内调用。
 
 template <typename T>
-__simd_callee__ inline void LoadTensorForDtypeT(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
-                                                AscendC::Reg::MaskReg& pregMask, uint32_t offset)
-{
-    if constexpr (IsSameType<T, float>::value) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
-    } else { // fp16、bf16
-        AscendC::Reg::RegTensor<T> xFp16;
-        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
-        Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, pregMask);
-    }
-}
-
-template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
                                                   AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
@@ -101,8 +88,8 @@ __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubu
     for (uint16_t j = 0; j < loopNum; j++) {
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
         uint32_t offset = j * VL_FP32;
-        LoadTensorForDtypeT(x0Local, reg0, pregMask, offset);
-        LoadTensorForDtypeT(x1Local, reg1, pregMask, offset);
+        LoadTensorForDtypeTIn(x0Local, reg0, pregMask, offset);
+        LoadTensorForDtypeTIn(x1Local, reg1, pregMask, offset);
 
         Mul(reg0, reg0, reg1, pregMask);
 
@@ -124,8 +111,8 @@ __simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubu
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
         uint32_t offset = j * VL_FP32;
 
-        LoadTensorForDtypeT(x0Local, reg0, pregMask, offset);
-        LoadTensorForDtypeT(x1Local, reg1, pregMask, offset);
+        LoadTensorForDtypeTIn(x0Local, reg0, pregMask, offset);
+        LoadTensorForDtypeTIn(x1Local, reg1, pregMask, offset);
 
         Mul(reg1, reg0, reg1, pregMask);
 
@@ -156,7 +143,7 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
     for (uint16_t j = 0; j < loopTimes; j++) {
         pregMask = AscendC::Reg::UpdateMask<float>(sreg);
         uint32_t offset = j * VL_FP32;
-        LoadTensorForDtypeT(x0Local, x0Reg, pregMask, offset);
+        LoadTensorForDtypeTIn(x0Local, x0Reg, pregMask, offset);
         Sub(x0Reg, x0Reg, sumReg, pregMask);
         StoreTensorForDtypeTOut(yLocal, x0Reg, pregMask, offset);
     }
@@ -420,8 +407,8 @@ __simd_vf__ inline void ArSmallRCalcReduceSumComputeVF(__ubuf__ float* tmpAddr, 
         pregMask = UpdateMask<float>(sreg);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0Len + k * VL_FP32;
-            LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
-            LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
+            LoadTensorForDtypeTIn(x0Local, x0Reg, pregMask, xOffset);
+            LoadTensorForDtypeTIn(x1Local, x1Reg, pregMask, xOffset);
 
             Mul(x0Reg, x0Reg, x1Reg, pregMask);
             StoreAlign(tmpAddr + xOffset, x0Reg, pregMask);
@@ -448,7 +435,7 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
         LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal, arOff3);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
-            LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
+            LoadTensorForDtypeTIn(x0Local, x0Reg, pregMask, xOffset);
 
             Sub(x0Reg, x0Reg, sumReg, pregMask);
 
