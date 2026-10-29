@@ -64,6 +64,40 @@ static constexpr Reg::CastTrait castTraitB322B16 = {Reg::RegLayout::ZERO, Reg::S
                                                     Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
+__simd_callee__ inline void LoadOneTensorAddrRegCallee(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
+                                                       Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), addr);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), addr);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, (__ubuf__ float*)(input), addr);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreOneTensorAddrRegCallee(const __ubuf__ void* output, Reg::RegTensor<float>& src,
+                                                        Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        StoreAlign<half, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ half*)(output), xFp16, addr, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)(output), xBf16, addr, preg);
+    } else {
+        StoreAlign((__ubuf__ float*)(output), src, addr, preg);
+    }
+}
+
+template <typename T>
 __simd_callee__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
                                           uint32_t offset)
 {

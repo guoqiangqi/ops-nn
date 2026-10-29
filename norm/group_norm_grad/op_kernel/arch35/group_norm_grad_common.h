@@ -226,6 +226,65 @@ __aicore__ inline void VFCastT2Float(const __ubuf__ float* ubAddrOut, const __ub
 }
 
 template <typename T>
+__simd_callee__ inline void LoadUnAlignOneTensorCallee(__ubuf__ T*& input, RegTensor<float>& dst,
+                                                       UnalignRegForLoad& uSrc, MaskReg& preg, uint32_t count)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        RegTensor<half> xFp16UnPack;
+        LoadUnAlign(xFp16, uSrc, input, count);
+        UnPack((RegTensor<uint32_t>&)xFp16UnPack, (RegTensor<uint16_t>&)xFp16);
+        Cast<float, half, castTraitB162B32>(dst, xFp16UnPack, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        RegTensor<bfloat16_t> xBf16UnPack;
+        LoadUnAlign(xBf16, uSrc, input, count);
+        UnPack((RegTensor<uint32_t>&)xBf16UnPack, (RegTensor<uint16_t>&)xBf16);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16UnPack, preg);
+    } else {
+        LoadUnAlign(dst, uSrc, input, count);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreUnAlignOneTensorCallee(__ubuf__ T*& output, RegTensor<float>& src,
+                                                        UnalignRegForStore& uDst, MaskReg& preg, uint32_t count)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        RegTensor<half> xFp16Pack;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        Pack((RegTensor<uint16_t>&)xFp16Pack, (RegTensor<uint32_t>&)xFp16);
+        StoreUnAlign(output, xFp16Pack, uDst, count);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        RegTensor<bfloat16_t> xBf16Pack;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        Pack((RegTensor<uint16_t>&)xBf16Pack, (RegTensor<uint32_t>&)xBf16);
+        StoreUnAlign(output, xBf16Pack, uDst, count);
+    } else {
+        StoreUnAlign(output, src, uDst, count);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void LoadOneTensorForDtypeTCallee(__ubuf__ T* input, RegTensor<float>& dst, MaskReg& preg,
+                                                         uint32_t offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset)));
+    }
+}
+
+template <typename T>
 __simd_vf__ inline void GroupNormGradComputeDbetaDsVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ float* ubDbeta,
                                                       __ubuf__ float* ubDgamma, uint32_t eleNumPerC, uint32_t vecLen,
                                                       uint32_t storeBaseOffset, uint16_t loopCount,
@@ -254,8 +313,8 @@ __simd_vf__ inline void GroupNormGradComputeDbetaDsVF(__ubuf__ T* ubX, __ubuf__ 
         LoadUnAlignPre(uSrcDy, curUbDy);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
             preg = UpdateMask<float>(sreg);
-            LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
-            LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+            LoadUnAlignOneTensorCallee<T>(curUbX, vregX, uSrcX, preg, sregvl);
+            LoadUnAlignOneTensorCallee<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
             MulDstAdd(vregX, vregDy, vregDgamma, preg);
             Add(tempDbeta, vregDbeta, vregDy, preg);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);

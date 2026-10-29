@@ -198,28 +198,28 @@ __simd_vf__ inline void GroupNormGradComputeMode0DxOneHwVF(__ubuf__ T* ubX, __ub
     for (uint16_t i = 0; i < loopCnt; ++i) {
         uint32_t dataLen = (uint32_t)loopCnt * sregvl;
         MaskReg preg = UpdateMask<float>(dataLen);
-        LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
-        LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
-        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(i * sregvl));
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, sregvl);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
+        LoadOneTensorForDtypeTCallee<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(i * sregvl));
         Muls(vregGamma, vregGamma, rstdScalar, preg);
         Muls(vregX, vregX, C2, preg);
         MulAddDst(vregX, vregDy, vregGamma, preg);
         Adds(vregX, vregX, C3, preg);
-        StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, sregvl);
+        StoreUnAlignOneTensorCallee<T>(ubDst, vregX, uValue, preg, sregvl);
     }
     {
         uint32_t tail = tailNum;
         MaskReg preg = UpdateMask<float>(tail);
         LoadUnAlignPre(uSrcX, ubX);
         LoadUnAlignPre(uSrcDy, ubDy);
-        LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
-        LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
-        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(loopCnt * sregvl));
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
+        LoadOneTensorForDtypeTCallee<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(loopCnt * sregvl));
         Muls(vregGamma, vregGamma, rstdScalar, preg);
         Muls(vregX, vregX, C2, preg);
         MulAddDst(vregX, vregDy, vregGamma, preg);
         Adds(vregX, vregX, C3, preg);
-        StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, tailNum);
+        StoreUnAlignOneTensorCallee<T>(ubDst, vregX, uValue, preg, tailNum);
     }
     StoreUnAlignPost(ubDst, uValue, 0);
 }
@@ -252,24 +252,24 @@ __simd_vf__ inline void GroupNormGradComputeMode0DxVF(__ubuf__ T* ubX, __ubuf__ 
         Muls(vregGamma, vregGamma, rstdScalar, pregAll);
         for (uint16_t i = 0; i < (uint16_t)loopCnt; ++i) {
             preg = UpdateMask<float>(dataLen);
-            LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
-            LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+            LoadUnAlignOneTensorCallee<T>(curUbX, vregX, uSrcX, preg, sregvl);
+            LoadUnAlignOneTensorCallee<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
             Muls(vregX, vregX, C2, preg);
             MulAddDst(vregX, vregDy, vregGamma, preg);
             Adds(vregX, vregX, C3, preg);
-            StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
+            StoreUnAlignOneTensorCallee<T>(curUbDst, vregX, uValue, preg, sregvl);
         }
         {
             uint32_t tail = tailNum;
             preg = UpdateMask<float>(tail);
             LoadUnAlignPre(uSrcX, curUbX);
             LoadUnAlignPre(uSrcDy, curUbDy);
-            LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
-            LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
+            LoadUnAlignOneTensorCallee<T>(curUbX, vregX, uSrcX, preg, tailNum);
+            LoadUnAlignOneTensorCallee<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
             Muls(vregX, vregX, C2, preg);
             MulAddDst(vregX, vregDy, vregGamma, preg);
             Adds(vregX, vregX, C3, preg);
-            StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
+            StoreUnAlignOneTensorCallee<T>(curUbDst, vregX, uValue, preg, tailNum);
         }
         StoreUnAlignPost(curUbDst, uValue, 0);
     }
@@ -290,22 +290,22 @@ __simd_vf__ inline void GroupNormGradMode0DbetaDsOneHwVF(__ubuf__ T* ubX, __ubuf
     uint32_t sreg = (uint32_t)cGCount;
     for (uint16_t i = 0; i < loopCnt; i++) {
         MaskReg preg = UpdateMask<float>(sreg);
-        LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
-        LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, sregvl);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
         Mul(vregX, vregX, vregDy, preg);
-        StoreUnAlignOneTensor(ubDbeta, vregDy, uDbeta, preg, sregvl);
-        StoreUnAlignOneTensor(ubDgamma, vregX, uDgamma, preg, sregvl);
+        StoreUnAlignOneTensorCallee<float>(ubDbeta, vregDy, uDbeta, preg, sregvl);
+        StoreUnAlignOneTensorCallee<float>(ubDgamma, vregX, uDgamma, preg, sregvl);
     }
     {
         uint32_t tail = tailNum;
         MaskReg preg = UpdateMask<float>(tail);
         LoadUnAlignPre(uSrcX, ubX);
         LoadUnAlignPre(uSrcDy, ubDy);
-        LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, tailNum);
-        LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, tailNum);
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, tailNum);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, tailNum);
         Mul(vregX, vregX, vregDy, preg);
-        StoreUnAlignOneTensor(ubDbeta, vregDy, uDbeta, preg, tailNum);
-        StoreUnAlignOneTensor(ubDgamma, vregX, uDgamma, preg, tailNum);
+        StoreUnAlignOneTensorCallee<float>(ubDbeta, vregDy, uDbeta, preg, tailNum);
+        StoreUnAlignOneTensorCallee<float>(ubDgamma, vregX, uDgamma, preg, tailNum);
     }
     StoreUnAlignPost(ubDbeta, uDbeta, 0);
     StoreUnAlignPost(ubDgamma, uDgamma, 0);
