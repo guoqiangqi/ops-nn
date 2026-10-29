@@ -127,9 +127,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckDtype()
         return ge::GRAPH_FAILED);
 
     auto yScaleOutputDesc = context_->GetOutputDesc(OUTPUT_Y_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleOutputDesc);
-    OP_CHECK_IF(yScaleOutputDesc->GetDataType() != ge::DT_FLOAT,
-                OP_LOGE(context_->GetNodeName(), "y_scale must be FLOAT"), return ge::GRAPH_FAILED);
+    // y_scale is optional: absent for static quantization, FLOAT when present.
+    if (yScaleOutputDesc != nullptr) {
+        OP_CHECK_IF(yScaleOutputDesc->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "y_scale must be FLOAT"), return ge::GRAPH_FAILED);
+    }
 
     dtypeSizeX_ = ge::GetSizeByDataType(xDtype_);
     dtypeSizeY_ = ge::GetSizeByDataType(yDtype_);
@@ -201,7 +203,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
 
 ge::graphStatus GroupedQuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                                      const gert::Shape* groupListShape, const gert::Shape& yShape,
-                                                     const gert::Shape& amaxShape, const gert::Shape& yScaleShape) const
+                                                     const gert::Shape& amaxShape, const gert::Shape* yScaleShape) const
 {
     OP_CHECK_IF(xShape.GetDimNum() < 2 || xShape.GetDimNum() > 8 || xShape != yShape,
                 OP_LOGE(context_->GetNodeName(), "Invalid x/y shape."), return ge::GRAPH_FAILED);
@@ -210,8 +212,12 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, 
     const int64_t groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     OP_CHECK_IF(groups < 1 || groups > 384 ||
                     (scaleShape != nullptr && (scaleShape->GetDimNum() != 1 || scaleShape->GetDim(0) != groups)) ||
-                    amaxShape.GetDimNum() != 1 || amaxShape.GetDim(0) != groups ||
-                    yScaleShape.GetDimNum() != 1 || yScaleShape.GetDim(0) != (hasScale_ ? 0 : groups),
+                    amaxShape.GetDimNum() != 1 || amaxShape.GetDim(0) != groups,
+                OP_LOGE(context_->GetNodeName(), "Invalid group/scale/amax/y_scale shape."), return ge::GRAPH_FAILED);
+    // y_scale is optional (absent for static quantization) but mandatory in
+    // dynamic mode: reject a missing y_scale when no x scale is provided.
+    OP_CHECK_IF(yScaleShape == nullptr ? !hasScale_ : (yScaleShape->GetDimNum() != 1 ||
+                    yScaleShape->GetDim(0) != (hasScale_ ? 0 : groups)),
                 OP_LOGE(context_->GetNodeName(), "Invalid group/scale/amax/y_scale shape."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -255,8 +261,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutput);
     const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
     auto yScaleOutput = context_->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleOutput);
-    const gert::Shape& yScaleOutputShape = Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
+    const gert::Shape* yScaleOutputShape = yScaleOutput == nullptr ?
+        nullptr : &Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
 
     int64_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {

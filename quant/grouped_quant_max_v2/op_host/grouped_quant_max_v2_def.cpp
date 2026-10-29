@@ -70,7 +70,7 @@ public:
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
         this->Output("y_scale")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
