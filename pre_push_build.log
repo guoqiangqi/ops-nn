@@ -1,0 +1,80 @@
+====================================================================
+  Pre-Push Build & UT Gate
+  Mode: FAST (incremental)
+  Workspace: /home/chenjingxiang/workspace/ops-nn
+  Time: 2026-10-22 20:13:05
+====================================================================
+[pre-push] Remote: origin (https://gitcode.com/cann/ops-nn.git)
+[pre-push] Fetching latest from origin...
+[pre-push] Changed files: 4
+[pre-push] --- Changed File List ---
+  index/scatter_list/op_host/scatter_list_tiling.cpp
+  index/scatter_max/op_host/scatter_max_infershape.cpp
+  index/scatter_min/op_host/scatter_min_infershape.cpp
+  index/scatter_mul/op_host/scatter_mul_infershape.cpp
+[pre-push] ---------------------------
+[pre-push] --- Change Identification ---
+[pre-push]   op_kernel   : false
+[pre-push]   op_host     : true
+[pre-push]   op_api      : false
+[pre-push]   op_graph    : false
+[pre-push]   experimental: false
+[pre-push]   md_only     : false
+[pre-push]   need_jit_build: true
+[pre-push]   arch        : default (affects all SOC)
+[pre-push] -----------------------------
+
+====================================================================
+  Pipeline Preview (mode: FAST)
+====================================================================
+  [1] JIT build        : bash build.sh --pkg --jit -j256
+  [2] ophost UT        : bash build.sh -u --ophost -f pr_filelist.txt -j256
+  [--] opapi UT           : SKIP (op_api not changed)
+  [--] opgraph UT         : SKIP (op_graph not changed)
+  [--] opkernel UT        : SKIP (op_kernel not changed)
+  [--] ascend950 pkg      : SKIP (arch35 not changed)
+  [--] single-op pkg      : SKIP (fast mode)
+  [--] A2 smoke           : SKIP (fast mode)
+  [--] experimental pkg   : SKIP (experimental not changed)
+====================================================================
+
+[pre-push] >>> FAST MODE: incremental build (default)
+[pre-push] NOTE: Fast mode has known coverage gaps vs CI. Run full mode before merge.
+
+[pre-push] >>> JIT build  (log: pre_push_build.log)
+[2026-10-22 20:13:07] CMAKE_ARGS: -DBUILD_PATH=/home/chenjingxiang/workspace/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=FALSE -DENABLE_STATIC=FALSE -DMODULE_EXT= -UASCEND_OP_NAME -UVENDOR_NAME -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=TRUE -DENABLE_OP_KERNEL=FALSE -DPACKAGE_TYPE=run -DENABLE_EXPERIMENTAL=FALSE -DNO_FORCE=FALSE -DBUILD_MODE= -DENABLE_CCACHE=TRUE -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DENABLE_UT_SYMBOLIZE=TRUE -DUT_CASE_TIMEOUT=120 -DUT_DEBUG_FLAG=-g -UASCEND_COMPUTE_UNIT -DCANN_3RD_LIB_PATH=/home/chenjingxiang/workspace/ops-nn/third_party
+[2026-10-22 20:13:08] -- The C compiler identification is GNU 13.3.0
+[2026-10-22 20:13:08] -- The CXX compiler identification is GNU 13.3.0
+[2026-10-22 20:13:08] -- Detecting C compiler ABI info
+[2026-10-22 20:13:08] -- Detecting C compiler ABI info - done
+[2026-10-22 20:13:08] -- Check for working C compiler: /usr/bin/cc - skipped
+[2026-10-22 20:13:08] -- Detecting C compile features
+[2026-10-22 20:13:08] -- Detecting C compile features - done
+[2026-10-22 20:13:08] -- Detecting CXX compiler ABI info
+[2026-10-22 20:13:08] -- Detecting CXX compiler ABI info - done
+[2026-10-22 20:13:08] -- Check for working CXX compiler: /usr/bin/c++ - skipped
+[2026-10-22 20:13:08] -- Detecting CXX compile features
+[2026-10-22 20:13:08] -- Detecting CXX compile features - done
+[2026-10-22 20:13:08] -- Enable ccache TRUE
+[2026-10-22 20:13:08] -- Enable ccache
+[2026-10-22 20:13:08] -- compile project with library
+[2026-10-22 20:13:08] -- Find opbase source dir: /home/chenjingxiang/workspace/ops-nn/third_party/opbase
+[2026-10-22 20:13:08] -- Search libs under install path /home/chenjingxiang/Ascend/latest
+CMake Error at cmake/dependencies.cmake:78 (find_package):
+  Could not find a package configuration file provided by "ASC" with any of
+  the following names:
+
+    ASCConfig.cmake
+    asc-config.cmake
+
+  Add the installation prefix of "ASC" to CMAKE_PREFIX_PATH or set "ASC_DIR"
+  to a directory containing one of the above files.  If "ASC" provides a
+  separate development package or SDK, be sure it has been installed.
+Call Stack (most recent call first):
+  CMakeLists.txt:120 (include)
+
+
+[2026-10-22 20:13:08] -- CMAKE_MODULE_PATH            :/home/chenjingxiang/workspace/ops-nn/cmake/modules
+[2026-10-22 20:13:08] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wno-error=deprecated-declarations -Wformat-signedness
+[2026-10-22 20:13:08] -- Configuring incomplete, errors occurred!
+[pre-push][FAILED] JIT build (exit 1), check log: pre_push_build.log
