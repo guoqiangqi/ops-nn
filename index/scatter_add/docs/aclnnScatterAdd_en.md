@@ -298,12 +298,12 @@ do {                               \
     return_expr;                   \
       }                                \
     } while (0)
-  
+
 #define LOG_PRINT(message, ...)     \
 do {                              \
   printf(message, ##__VA_ARGS__); \
     } while (0)
-  
+
 int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 int64_t shapeSize = 1;
   for (auto i : shape) {
@@ -333,13 +333,13 @@ aclDataType dataType, aclTensor** tensor) {
   // Call aclrtMemcpy to copy host data to the device memory.
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
 // Calculate the strides of the contiguous tensor.
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
   strides[i] = shape[i + 1] * strides[i + 1];
     }
-  
+
 // Call the aclCreateTensor API to create an aclTensor.
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
   shape.data(), shape.size(), *deviceAddr);
@@ -353,7 +353,7 @@ int main() {
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
 // 2. Construct the input and output. Perform custom construction based on the API definition.
   std::vector<int64_t> selfShape = {4, 4};
   std::vector<int64_t> indexShape = {3, 4};
@@ -384,7 +384,7 @@ int main() {
   // Create the out aclTensor.
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
+
 // 3. Call the CANN operator library API. Replace it with the actual API name.
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -400,11 +400,11 @@ int main() {
   // Call the second-phase API of aclnnScatterAdd.
   ret = aclnnScatterAdd(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterAdd failed. ERROR: %d\n", ret); return ret);
-  
+
 // 4. (Boilerplate) Synchronize and wait until the task execution is complete.
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
 // 5. Obtain the output values. Copy the result from device memory to host memory. Modify it as required by the API definition.
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);
@@ -414,7 +414,7 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
   LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
-  
+
 // 6. Release the aclTensor and aclScalar. Modify it as required by the API definition.
   aclDestroyTensor(self);
   aclDestroyTensor(index);

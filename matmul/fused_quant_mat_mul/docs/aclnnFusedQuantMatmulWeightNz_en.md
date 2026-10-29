@@ -135,7 +135,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>Input</td>
         <td>Input x2 in the formula.</td>
         <td>          <ul>
-            <li>Supports data arrangement formats affinitized to the AI processor.</li>
+            <li>Supports data arrangement formats affinity to the AI processor.</li>
             <li>The last dimension size cannot exceed 65535.</li>
           </ul>
         </td>

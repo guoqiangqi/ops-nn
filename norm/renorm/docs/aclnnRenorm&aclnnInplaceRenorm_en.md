@@ -493,7 +493,7 @@
 - Deterministic computation:
   - aclnnRenorm defaults to a deterministic implementation.
   - aclnnInplaceRenorm defaults to a deterministic implementation.
-- If input parameter `p` is 0, see "Formula" in [aclnnEmbeddingRenorm](aclnnEmbeddingRenorm.md#function) for the formula.
+- If input parameter `p` is 0, see "Formula" in [aclnnEmbeddingRenorm](aclnnEmbeddingRenorm_en.md#function) for the formula.
 
 ## Example
 

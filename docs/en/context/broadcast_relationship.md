@@ -15,7 +15,7 @@ When performing broadcast computation, the following rules generally apply:
 - Rule 1: If the number of dimensions differs between arrays, all arrays are aligned to the array with the longest shape. Dimensions that are insufficient are padded with 1 on the **left** until the number of dimensions is equal.
 
   > NOTE
-  > - Example 1: The number of dimensions refers to the dimensionality of the shape of a tensor (or array). For instance, if x.shape = (1, 1, 2, 4), the number of dimensions is 4.  
+  > - Example 1: The number of dimensions refers to the dimensionality of the shape of a tensor (or array). For instance, if x.shape = (1, 1, 2, 4), the number of dimensions is 4.
   > - Example 2: For computing a + b, where a.shape = (2, 2, 3) and b.shape = (2, 3), array b will be broadcast to b.shape = (1, 2, 3).
 
 - Rule 2: If the number of dimensions is equal between arrays and a certain dimension of one array is 1, that array with the dimension of 1 will be stretched to match the corresponding dimension shape of the other array.

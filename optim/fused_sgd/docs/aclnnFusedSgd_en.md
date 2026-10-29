@@ -324,7 +324,7 @@ aclnnStatus aclnnFusedSgd(
         <td>Stream for task execution.</td>
       </tr>
     </tbody></table>
-    
+    </div>
 
 * **Return value**:
   Returns an aclnnStatus status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).

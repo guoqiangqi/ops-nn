@@ -490,7 +490,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
     - **Constraints**
 
-      In addition to [common constraints](#common-constraints), the other constraints are as follows:
+      In addition to [common constraints](#constraints), the other constraints are as follows:
       - If the data type of `weight` is INT4 or FLOAT4_E2M1, the last dimension of weight must be 2-aligned. If the data type of `weight` is INT32 or FLOAT, the last dimension of weight must be 8-aligned.
       - When the `weight` data type is INT32/FLOAT, use the `aclnnConvertWeightToINT4Pack` API to complete the conversion from INT32/FLOAT to tightly packed INT4/FLOAT4_E2M1. For details, see [Sample](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md).
 
