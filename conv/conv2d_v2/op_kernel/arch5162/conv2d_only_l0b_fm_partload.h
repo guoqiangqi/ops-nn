@@ -119,7 +119,6 @@ private:
     // range [cinOff, cinOff + curCin) differs from the full-load load.
     __aicore__ inline void LoadFmapCinBlock(GM_ADDR x, uint32_t chunkIdx, uint32_t cinBlock, uint32_t buf)
     {
-        const Conv2DTilingData& t = *tiling_;
         const uint32_t grid = hChunks_ * wChunks_;
         const uint32_t batchIdx = chunkIdx / grid;
         const uint32_t rem = chunkIdx % grid;
@@ -134,31 +133,31 @@ private:
         LocalTensor<FmapT> al1(TPosition::A1, buf * a1BufBytes_, winElems * curCin);
         GlobalTensor<FmapT> fmapGm;
         if constexpr (IsNHWCin) {
-            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * t.hin * t.win * t.cin +
-                                   static_cast<uint64_t>(w.hiStart) * t.win * t.cin +
-                                   static_cast<uint64_t>(w.wiStart) * t.cin + cinOff;
+            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * tiling_->hin * tiling_->win * tiling_->cin +
+                                   static_cast<uint64_t>(w.hiStart) * tiling_->win * tiling_->cin +
+                                   static_cast<uint64_t>(w.wiStart) * tiling_->cin + cinOff;
             fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + gmOff);
             Nd2NzParams p;
             p.ndNum = 1;
             p.nValue = winElems;
             p.dValue = curCin;
             p.srcNdMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(t.cin); // NHWC: channel stride is 1 within row
+            p.srcDValue = static_cast<uint32_t>(tiling_->cin); // NHWC: channel stride is 1 within row
             p.dstNzMatrixStride = 0;
             p.dstNzNStride = 1;
             p.dstNzC0Stride = winElems;
             DataCopy<FmapT>(al1, fmapGm[0], p);
         } else {
-            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * t.cin * t.hin * t.win +
-                                   static_cast<uint64_t>(cinOff) * t.hin * t.win +
-                                   static_cast<uint64_t>(w.hiStart) * t.win + w.wiStart;
+            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * tiling_->cin * tiling_->hin * tiling_->win +
+                                   static_cast<uint64_t>(cinOff) * tiling_->hin * tiling_->win +
+                                   static_cast<uint64_t>(w.hiStart) * tiling_->win + w.wiStart;
             fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + gmOff);
             Dn2NzParams p;
             p.dnNum = 1;
             p.nValue = winElems;
             p.dValue = curCin;
             p.srcDnMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(t.hin * t.win); // NCHW: channel-plane stride
+            p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win); // NCHW: channel-plane stride
             p.dstNzMatrixStride = 0;
             p.dstNzNStride = 1;
             p.dstNzC0Stride = winElems;
@@ -171,7 +170,6 @@ private:
     __aicore__ inline void ComputeChunkCinSplit(GM_ADDR y, GM_ADDR x, uint32_t chunkIdx, uint32_t buf,
                                                 const ExtendParams* extendParams)
     {
-        const Conv2DTilingData& t = *tiling_;
         const uint32_t grid = hChunks_ * wChunks_;
         const uint32_t batchIdx = chunkIdx / grid;
         const uint32_t rem = chunkIdx % grid;
@@ -195,8 +193,8 @@ private:
         ConvFMatrixStepPosBitModeParams stepPosParams;
         stepPosParams.SetHStartPos(0);
         stepPosParams.SetWStartPos(0);
-        stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * t.strideH + 1));
-        stepPosParams.SetWStep(static_cast<uint16_t>((curWo - 1) * t.strideW + 1));
+        stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * tiling_->strideH + 1));
+        stepPosParams.SetWStep(static_cast<uint16_t>((curWo - 1) * tiling_->strideW + 1));
         SetConvFMatrixStepPos(stepPosParams);
 
         for (uint32_t nOff = 0; nOff < co_; nOff += nL0_) {
@@ -208,7 +206,7 @@ private:
 
             // B2 first, then BT, then FB (user requirement: L0 moves after LoadBL0)
             LocalTensor<WeightT> bl0First = Base::PrepareBL0First(nOff, curNAlign);
-            if (t.hasBias != 0) {
+            if (tiling_->hasBias != 0) {
                 Base::LoadBiasToBT(nOff, curNAlign);
             }
             Base::LoadScaleReluFB(nOff, curNAlign, extendParams);
@@ -271,7 +269,7 @@ private:
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(resFlag_ & 1));
 
             // Per-tile releases
-            if (t.hasBias != 0) {
+            if (tiling_->hasBias != 0) {
                 SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
             }
             if (slabFullLoad_) {
