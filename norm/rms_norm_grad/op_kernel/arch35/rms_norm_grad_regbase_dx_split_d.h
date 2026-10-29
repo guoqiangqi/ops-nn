@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,8 +18,8 @@
 #ifndef RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
 #define RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_regbase_common.h"
 
 namespace RmsNormGrad {
@@ -44,11 +46,13 @@ __simd_vf__ inline void RmsNormGradDxSplitDComputeLatterVF(__ubuf__ T_GAMMA* gam
         AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
         Mul(dxReg, mulReg2, rstdReg, maskReg);
         if constexpr (IsSameType<T_X, float>::value) {
-            StoreAlign(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<T_X>(i, oneRepeat);
+            StoreAlign(dxAddr, dxReg, arOff0, maskReg);
         } else {
             RegTensor<T_X> dxRegB16;
             Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-            StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16, maskReg);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T_X>(i, oneRepeat);
+            StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr, dxRegB16, arOff1, maskReg);
         }
     }
 }
@@ -70,7 +74,8 @@ __simd_vf__ inline void RmsNormGradDxSplitDComputeMulVF(__ubuf__ T_GAMMA* gammaA
         Mul(mulReg0, xReg, rstdReg, maskReg);
         Mul(mulReg3, mulReg2, mulReg0, maskReg);
         if constexpr (IsBody) {
-            StoreAlign(reduceAddr + static_cast<uint32_t>(i * oneRepeat), mulReg3, maskReg);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, oneRepeat);
+            StoreAlign(reduceAddr, mulReg3, arOff2, maskReg);
         } else {
             StoreAlign(reduceAddr + static_cast<uint32_t>(ubFactorD + i * oneRepeat), mulReg3,
                        maskReg); // 注意补零
@@ -406,8 +411,8 @@ private:
             Add(mainBReg, mainBReg, tailBReg, pregLoop);
             Add(mainAReg, mainAReg, mainBReg, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMeanReg,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMeanReg, arOff3, pregMerge);
         }
         for (uint16_t i = 0; i < masterRepeats; ++i) {
             pregLoop = UpdateMask<float>(masterSreg);
@@ -425,8 +430,8 @@ private:
             LoadAlign(mainBReg, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainAReg, mainAReg, mainBReg, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMeanReg,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMeanReg, arOff4, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {

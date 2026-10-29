@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,11 +18,11 @@
 #ifndef __SYNC_BATCH_NORM_GATHER_STATS_N_NOT_FULL_LOAD__
 #define __SYNC_BATCH_NORM_GATHER_STATS_N_NOT_FULL_LOAD__
 
-#include "sync_batch_norm_gather_stats_struct.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
-#include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "../inc/platform.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "sync_batch_norm_gather_stats_struct.h"
 #include "vf/sync_batch_norm_gather_stats_vf.h"
 
 namespace SyncBatchNormGatherStats {
@@ -510,12 +512,14 @@ private:
         MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             pMask = UpdateMask<U>(sreg);
-            LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<U>(i, outerLoopStride);
+            LoadAlign(aReg, src, arOff0);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                 LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
                 Add<U, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<U>(i, outerLoopStride);
+            StoreAlign(cache, aReg, arOff1, pMask);
         }
     }
 };

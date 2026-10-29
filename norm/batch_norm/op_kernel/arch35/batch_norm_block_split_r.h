@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -15,8 +17,8 @@
 #ifndef NORM_BATCH_NORM_BLOCK_SPLIT_R_H
 #define NORM_BATCH_NORM_BLOCK_SPLIT_R_H
 
-#include "batch_norm_base.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "batch_norm_base.h"
 #include "vf/batch_norm_vf_common.h"
 
 namespace BatchNormOps {
@@ -26,7 +28,8 @@ using namespace AscendC;
 static constexpr int64_t SCALE_COEF_FOUR = 4;
 
 /* !
- * \brief VF body of BatchNormBlockSplitR::CaculateCountBuf：count 缓冲按段填充。
+ * \brief VF body of BatchNormBlockSplitR::CaculateCountBuf：count
+ * 缓冲按段填充。
  */
 
 /* !
@@ -45,7 +48,8 @@ static constexpr int64_t SCALE_COEF_FOUR = 4;
  */
 
 /* !
- * \brief VF body of BatchNormBlockSplitR::CalcY：y = (x - mean) * rstd * gamma + beta。
+ * \brief VF body of BatchNormBlockSplitR::CalcY：y = (x - mean) * rstd * gamma
+ * + beta。
  */
 template <typename T1, typename T2>
 __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, __ubuf__ float* batchRstdTensorAddr,
@@ -63,8 +67,10 @@ __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, 
     uint32_t sreg0 = currentA;
     for (uint16_t i = 0; i < numLoop; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
-        LoadAlign(rstd, batchRstdTensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(mean, batchMeanTensorAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(rstd, batchRstdTensorAddr, arOff1);
         LoadTensorForDtypeT<T2>(gamma, gammaTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
         LoadTensorForDtypeT<T2>(beta, betaTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
         for (uint16_t j = 0; j < lineLoop; j++) {
@@ -122,22 +128,26 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanT
     for (uint16_t i = 0; i < loopCount; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
         LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
-        LoadAlign(tmpMean, meanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
-        LoadAlign(tmpM2, m2TensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(tmpMean, meanTensorAddr, arOff2);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(tmpM2, m2TensorAddr, arOff3);
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, mask0);
         // delta2 = delta1 * scale
         Muls(delta2, delta1, scale, mask0);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, mask0);
-        StoreAlign(meanTensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpMean, mask0);
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(meanTensorAddr, tmpMean, arOff4, mask0);
         // delta3 = x1 - mean
         Sub(delta3, x1, tmpMean, mask0);
         // delta4 = delta1 * delta3
         Mul(delat4, delta1, delta3, mask0);
         // M2 = M2 + delta4
         Add(tmpM2, tmpM2, delat4, mask0);
-        StoreAlign(m2TensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpM2, mask0);
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(m2TensorAddr, tmpM2, arOff5, mask0);
     }
 }
 
@@ -733,31 +743,36 @@ private:
         Duplicate(tmpCount, baseAddCount, pregMain);
         for (uint16_t i = 0; i < baseLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-            StoreAlign((tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal1, tmpCount, arOff6, pregLoop);
         }
         uint32_t sreg2 = tailNum;
         Duplicate(tmpCount, tailAddCount, pregMain);
         for (uint16_t i = 0; i < tailLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-            StoreAlign((tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal1, tmpCount, arOff7, pregLoop);
         }
         uint32_t sreg3 = firstNum;
         Duplicate(tmpCount, lastCoreAddCount, pregMain);
         for (uint16_t i = 0; i < fisrstLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
-            StoreAlign((tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal2, tmpCount, arOff8, pregLoop);
         }
         uint32_t sreg4 = secondNum;
         Duplicate(tmpCount, tailCoreAddCount, pregMain);
         for (uint16_t i = 0; i < secondLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
-            StoreAlign((tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal2, tmpCount, arOff9, pregLoop);
         }
         uint32_t sreg5 = thirdNum;
         Duplicate(tmpCount, formerCoreAddCount, pregMain);
         for (uint16_t i = 0; i < thirdLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg5);
-            StoreAlign((tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal2, tmpCount, arOff10, pregLoop);
         }
     }
 

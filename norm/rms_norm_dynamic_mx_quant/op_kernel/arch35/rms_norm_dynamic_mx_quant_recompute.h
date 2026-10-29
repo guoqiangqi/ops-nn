@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -34,7 +36,8 @@ __simd_vf__ inline void RmsNormDynMxQuantCastSquareVF(__ubuf__ T_X* xAddr, __ubu
         pregMask = UpdateMask<float>(sreg);
         LoadTensorForDtypeT(xAddr, xReg, pregMask, static_cast<uint32_t>(i * VL_FP32));
         Mul(xReg, xReg, xReg, pregMask);
-        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstAddr + static_cast<uint32_t>(i * VL_FP32), xReg, pregMask);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstAddr, xReg, arOff0, pregMask);
     }
 }
 template <typename T_X>
@@ -405,7 +408,8 @@ private:
         xLocal = xInQueue_.DeQue<T_X>();
 
         // 计算 norm：y = x * rstd * gamma [+ beta]，结果放入 normOutBuffer_
-        // ComputeYOneRow 内部使用 ZEROING + full mask store，最后分块可自动补0到对齐长度
+        // ComputeYOneRow 内部使用 ZEROING + full mask
+        // store，最后分块可自动补0到对齐长度
         LocalTensor<T_X> normOutLocal = normOutBuffer_.Get<T_X>();
         int64_t normCount = ops::CeilAlign(curN, static_cast<int64_t>(VL_FP32));
         ClearLastPhysicalTile(normOutLocal, normCount, VL_B16 * NUM_TWO);
@@ -603,7 +607,8 @@ private:
 
         LoadAlign(aReg, src);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, dst + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(bReg, dst, arOff1);
             Add(aReg, aReg, bReg, pregOne);
         }
         StoreAlign(cache, aReg, pregOne);

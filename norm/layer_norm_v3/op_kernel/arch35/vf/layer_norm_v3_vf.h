@@ -1,34 +1,38 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
  * \file layer_norm_v3_vf.h
  * \brief SIMD VF bodies (__simd_vf__) for the kernels of
- *        layer_norm_v3_common.h / _two_pass.h / _no_reduce.h / _norm_not_equal_params.h /
- *        _two_pass_perf.h / _welford_multi_reduce.h.
+ *        layer_norm_v3_common.h / _two_pass.h / _no_reduce.h /
+ * _norm_not_equal_params.h / _two_pass_perf.h / _welford_multi_reduce.h.
  *
  * Internal implementation section of layer_norm_v3_common.h: include only from
- * layer_norm_v3_common.h (inside namespace LayerNormV3, after the shared constants
- * VL_B32 / VL_B16 / NUM_TWO / castTraitB162B32 / castTraitB322B16 are defined), so the
- * VF bodies below can reference them directly.
+ * layer_norm_v3_common.h (inside namespace LayerNormV3, after the shared
+ * constants VL_B32 / VL_B16 / NUM_TWO / castTraitB162B32 / castTraitB322B16 are
+ * defined), so the VF bodies below can reference them directly.
  *
- * Naming: "LayerNormV3<Entry>VF" is the VF body launched by the __aicore__ wrapper
- * "<Entry>" in the host files; "__simd_callee__" free functions are the VF-callable
- * variants of the __aicore__ helpers / class members, called only from VF bodies.
+ * Naming: "LayerNormV3<Entry>VF" is the VF body launched by the __aicore__
+ * wrapper
+ * "<Entry>" in the host files; "__simd_callee__" free functions are the
+ * VF-callable variants of the __aicore__ helpers / class members, called only
+ * from VF bodies.
  */
 
 #ifndef LAYER_NORM_V3_VF_H
 #define LAYER_NORM_V3_VF_H
 
-#include "kernel_operator.h"
 #include "../../../norm_common/reduce_common_regbase.h"
+#include "kernel_operator.h"
 
 using namespace AscendC;
 using AscendC::Reg::CreateMask;
@@ -47,7 +51,8 @@ using AscendC::Reg::UpdateMask;
 // ======================= __simd_callee__ helpers (called only from
 // the VF bodies below) =======================
 
-// __simd_callee__ variant of the layer_norm_v3_common.h free template; only called from VF bodies.
+// __simd_callee__ variant of the layer_norm_v3_common.h free template; only
+// called from VF bodies.
 template <typename T_IN>
 __simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, AscendC::Reg::RegTensor<float>& dst,
                                                   AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
@@ -61,7 +66,8 @@ __simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, AscendC::R
     }
 }
 
-// __simd_callee__ variant of the layer_norm_v3_common.h free template; only called from VF bodies.
+// __simd_callee__ variant of the layer_norm_v3_common.h free template; only
+// called from VF bodies.
 template <typename T_OUT>
 __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, AscendC::Reg::RegTensor<float>& src,
                                                     AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
@@ -75,7 +81,8 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, AscendC
     }
 }
 
-// __simd_callee__ variant of the LayerNormV3RegbaseNoReduce member template; only called from VF bodies.
+// __simd_callee__ variant of the LayerNormV3RegbaseNoReduce member template;
+// only called from VF bodies.
 template <typename H>
 __simd_callee__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTensor<float>& dst,
                                                  Reg::MaskReg& preg, uint32_t offset)
@@ -89,7 +96,8 @@ __simd_callee__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::
     }
 }
 
-// __simd_callee__ variant of the LayerNormV3WelfordMultiReduce member template; only called from VF bodies.
+// __simd_callee__ variant of the LayerNormV3WelfordMultiReduce member template;
+// only called from VF bodies.
 template <typename DType>
 __simd_callee__ inline void LoadTensorForDtype(RegTensor<float>& dst, __ubuf__ DType* src, MaskReg& preg,
                                                uint32_t offset)
@@ -103,7 +111,8 @@ __simd_callee__ inline void LoadTensorForDtype(RegTensor<float>& dst, __ubuf__ D
     }
 }
 
-// __simd_callee__ variant of the LayerNormV3WelfordMultiReduce member template; only called from VF bodies.
+// __simd_callee__ variant of the LayerNormV3WelfordMultiReduce member template;
+// only called from VF bodies.
 template <typename DType>
 __simd_callee__ inline void StoreTensorForDtype(__ubuf__ DType* dst, RegTensor<float>& src, MaskReg& preg,
                                                 uint32_t offset)
@@ -141,15 +150,18 @@ __simd_vf__ inline void LayerNormV3CastBatchMeanLastoutVF(__ubuf__ float* batchM
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout, batchLastoutInAddr + vlF32 * i);
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
-        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchMeanOutAddr + i * vlMean), output_mean, pregLoop);
-        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchLastoutOutAddr + i * vlMean), output_lastout, pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<M>(i, vlMean);
+        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr, output_mean, arOff0, pregLoop);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<M>(i, vlMean);
+        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(batchLastoutOutAddr, output_lastout, arOff1, pregLoop);
     }
 }
 
 // ======================= layer_norm_v3_no_reduce.h =======================
 
 // ======================= layer_norm_v3_norm_not_equal_params.h /
-// layer_norm_v3_two_pass_perf.h (identical shared bodies) =======================
+// layer_norm_v3_two_pass_perf.h (identical shared bodies)
+// =======================
 
 // LayerNormV3RegbaseNormNotEqualParams and LayerNormV3RegbaseTwoPassPerf).
 template <typename T>
@@ -176,7 +188,8 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         Muls(meanSum, x, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
         Muls(mean, mean, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb, mean, arOff2, pregOne);
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub, x, meanDup, pregLoop);
@@ -185,7 +198,8 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         Muls(varSum, square, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
         Muls(var, var, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb, var, arOff3, pregOne);
     }
 }
 
@@ -226,11 +240,13 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         Add<float, AscendC::Reg::MaskMergeMode::MERGING>(meanSum1, meanSum1, meanSum2, pregTail);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum1, pregFull);
+#else
         Add(meanSum, meanSum1, meanSum2, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
 #endif
         Muls(mean, mean, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb, mean, arOff4, pregOne);
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub1, x1, meanDup, pregFull);
@@ -244,15 +260,18 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         Add<float, AscendC::Reg::MaskMergeMode::MERGING>(varSum1, varSum1, varSum2, pregTail);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum1, pregFull);
+#else
         Add(varSum, varSum1, varSum2, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
 #endif
         Muls(var, var, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb, var, arOff5, pregOne);
     }
 }
 
-// ======================= layer_norm_v3_norm_not_equal_params.h =======================
+// ======================= layer_norm_v3_norm_not_equal_params.h
+// =======================
 
 // LayerNormV3RegbaseTwoPassPerf).
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
@@ -283,8 +302,10 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(a, NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb, arOff6);
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(a, NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair, arOff7);
         uint32_t sreg0 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
@@ -361,11 +382,14 @@ __simd_vf__ inline void LayerNormV3CastMeanRstdVF(__ubuf__ float* meanInAddr, __
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, rstdInAddr + VL_B32 * i);
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-        StoreAlign<M, StoreDist::DIST_PACK_B32>((meanOutAddr + i * VL_B16), output_mean, pregLoop);
-        StoreAlign<M, StoreDist::DIST_PACK_B32>((rstdOutAddr + i * VL_B16), output_rstd, pregLoop);
+        AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<M>(i, VL_B16);
+        StoreAlign<M, StoreDist::DIST_PACK_B32>(meanOutAddr, output_mean, arOff8, pregLoop);
+        AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<M>(i, VL_B16);
+        StoreAlign<M, StoreDist::DIST_PACK_B32>(rstdOutAddr, output_rstd, arOff9, pregLoop);
     }
 }
 
-// ======================= layer_norm_v3_welford_multi_reduce.h =======================
+// ======================= layer_norm_v3_welford_multi_reduce.h
+// =======================
 
 #endif // LAYER_NORM_V3_VF_H

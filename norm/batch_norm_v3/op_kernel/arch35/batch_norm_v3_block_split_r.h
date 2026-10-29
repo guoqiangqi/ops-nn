@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -15,10 +17,10 @@
 #ifndef BATCH_NORM_V3_BLOCK_SPLITR_REGBASE_H
 #define BATCH_NORM_V3_BLOCK_SPLITR_REGBASE_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "batch_norm_v3_regbase_common.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
@@ -36,7 +38,8 @@ using AscendC::Reg::UpdateMask;
 /* !
  * \brief __simd_callee__ helpers called only from the WelfordFinalizeVF body.
  */
-// 读 4 个相邻行(meanPtr 自增 stride)+ 4 个广播 count(cntPtr 自增 1),mean 加权: a = mean*count*n
+// 读 4 个相邻行(meanPtr 自增 stride)+ 4 个广播 count(cntPtr 自增 1),mean 加权:
+// a = mean*count*n
 __simd_callee__ inline void LoadWeightMean4Callee(__ubuf__ float*& meanPtr, __ubuf__ float*& cntPtr, int32_t stride,
                                                   float n, MaskReg& preg, RegTensor<float>& a, RegTensor<float>& b,
                                                   RegTensor<float>& c, RegTensor<float>& d)
@@ -64,7 +67,8 @@ __simd_callee__ inline void LoadWeightMean4Callee(__ubuf__ float*& meanPtr, __ub
     Muls(d, d, n, preg);
 }
 
-// 读 4 行 mean + 4 行 M2 + 4 个 count,var 加权: a = (M2 + count*(mean-saveMean)^2)*n
+// 读 4 行 mean + 4 行 M2 + 4 个 count,var 加权: a = (M2 +
+// count*(mean-saveMean)^2)*n
 __simd_callee__ inline void LoadWeightVar4Callee(__ubuf__ float*& meanPtr, __ubuf__ float*& m2Ptr,
                                                  __ubuf__ float*& cntPtr, int32_t stride, RegTensor<float>& saveMean,
                                                  float n, MaskReg& preg, RegTensor<float>& a, RegTensor<float>& b,
@@ -141,8 +145,9 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateBody(__ubuf__ T* xTensor
     uint32_t sreg0 = len;
     for (uint16_t i = 0; i < loopCount; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        // x 读 / mean 读写 / M2 读写 五处访存共用同一个偏移 i*VL_F32(单层循环 → 一维地址寄存器)。
-        // stride 单位是各自元素数,x 是 T、mean/M2 是 float,故按元素宽度分别建。
+        // x 读 / mean 读写 / M2 读写 五处访存共用同一个偏移 i*VL_F32(单层循环 →
+        // 一维地址寄存器)。 stride 单位是各自元素数,x 是 T、mean/M2 是
+        // float,故按元素宽度分别建。
         AscendC::Reg::AddrReg fAddr = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
         if constexpr (IsSameType<T, half>::value) {
             RegTensor<half> xFp16;
@@ -161,7 +166,8 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateBody(__ubuf__ T* xTensor
         AscendC::Reg::LoadAlign(tmpM2, m2TensorAddr, fAddr);
         // delta1 = x1 - mean
         Sub(delta1, x1, tmpMean, mask0);
-        // mean = mean + delta1 * scale (FMA: 乘加单次舍入,省 Muls+Add 两条为一条 Axpy)
+        // mean = mean + delta1 * scale (FMA: 乘加单次舍入,省 Muls+Add 两条为一条
+        // Axpy)
         Axpy(tmpMean, delta1, scale, mask0);
         AscendC::Reg::StoreAlign(meanTensorAddr, tmpMean, fAddr, mask0);
         // delta3 = x1 - mean(new)
@@ -198,17 +204,23 @@ __simd_vf__ inline void BlockSplitRCalcYBody(__ubuf__ float* batchMeanTensorAddr
     uint32_t sreg0 = currentA;
     for (uint16_t i = 0; i < numLoop; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(i * VL_F32));
-        LoadAlign(rstd, batchRstdTensorAddr + static_cast<uint32_t>(i * VL_F32));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        LoadAlign(mean, batchMeanTensorAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        LoadAlign(rstd, batchRstdTensorAddr, arOff1);
         LoadOneTensorForDtypeT(gammaTensorAddr, gamma, mask0, static_cast<uint32_t>(i * VL_F32));
         LoadOneTensorForDtypeT(betaTensorAddr, beta, mask0, static_cast<uint32_t>(i * VL_F32));
         for (uint16_t j = 0; j < lineLoop; j++) {
-            // x 读 / y 写共用同一个二维偏移 i*VL_F32 + j*currentAAlign,交给地址寄存器(VAG)按硬件循环
+            // x 读 / y 写共用同一个二维偏移 i*VL_F32 +
+            // j*currentAAlign,交给地址寄存器(VAG)按硬件循环
             // 计数器直接生成,循环内不再有标量地址计算。三点约束:
-            //   1) CreateAddrReg 的 stride 个数必须与所在循环嵌套深度一致(此处 i/j 两层给两个 stride),
-            //      少给会编译报 "arguments of VAG intrinsic exceeds the loop nesting depth";
+            //   1) CreateAddrReg 的 stride 个数必须与所在循环嵌套深度一致(此处 i/j
+            //   两层给两个 stride),
+            //      少给会编译报 "arguments of VAG intrinsic exceeds the loop nesting
+            //      depth";
             //   2) stride 单位是 T 的元素数,不是字节;
-            //   3) index 参数按位置与由外到内的循环计数器绑定,顺序不能与实际嵌套顺序对调。
+            //   3) index
+            //   参数按位置与由外到内的循环计数器绑定,顺序不能与实际嵌套顺序对调。
             AscendC::Reg::AddrReg xyAddr = AscendC::Reg::CreateAddrReg<T>(i, VL_F32, j, currentAAlign);
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> xFp16;
@@ -224,8 +236,9 @@ __simd_vf__ inline void BlockSplitRCalcYBody(__ubuf__ float* batchMeanTensorAddr
             }
             Sub(x1, x1, mean, mask0);
             Mul(x1, x1, rstd, mask0);
-            // 保持原分组 ((x-mean)*rstd)*gamma+beta,仅把最后的乘加融成一条 MulDstAdd(dst=dst*gamma+beta):
-            // gamma 仍乘在 (x-mean)*rstd 上,gamma=0 且该值为 inf 时融合乘内部 0*inf 照样得 nan,inf/nan 行为不变
+            // 保持原分组 ((x-mean)*rstd)*gamma+beta,仅把最后的乘加融成一条
+            // MulDstAdd(dst=dst*gamma+beta): gamma 仍乘在 (x-mean)*rstd 上,gamma=0
+            // 且该值为 inf 时融合乘内部 0*inf 照样得 nan,inf/nan 行为不变
             MulDstAdd(x1, gamma, beta, mask0);
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
@@ -313,13 +326,16 @@ public:
         workspaceGm.SetGlobalBuffer((__gm__ float*)workspace);
         pipe.InitBuffer(xQueue, DOUBLE_BUFFER, tilingData->rUbFactor * tilingData->aUbFactor * sizeof(T));
         pipe.InitBuffer(yQueue, DOUBLE_BUFFER, tilingData->rUbFactor * tilingData->aUbFactor * sizeof(T));
-        // gamma/beta 同生命周期,合并为一个 que:一次 alloc,beta 在 gamma 之上按 32B 对齐偏移
+        // gamma/beta 同生命周期,合并为一个 que:一次 alloc,beta 在 gamma 之上按 32B
+        // 对齐偏移
         gammaBetaHalf = CEIL_ALIGN(tilingData->aUbFactor, BLOCK_SIZE / sizeof(T_GAMMA));
         pipe.InitBuffer(gammaBetaQueue, 1, MERGED_QUE_NODE_NUM * gammaBetaHalf * sizeof(T_GAMMA));
-        // batchMean/batchRstd 同生命周期(stage1 finalize 与 stage2 输出),合并为一个 VECOUT que
+        // batchMean/batchRstd 同生命周期(stage1 finalize 与 stage2 输出),合并为一个
+        // VECOUT que
         batchMeanRstdHalf = CEIL_ALIGN(tilingData->aUbFactor, FP32_BLOCK_ALIGN_SIZE);
         pipe.InitBuffer(batchMeanRstdQueue, 1, MERGED_QUE_NODE_NUM * batchMeanRstdHalf * sizeof(float));
-        // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que;var 在 mean 之上对齐偏移
+        // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que;var 在
+        // mean 之上对齐偏移
         runningHalf = CEIL_ALIGN(tilingData->aUbFactor, BLOCK_SIZE / sizeof(T_RUNNING_MEAN));
         pipe.InitBuffer(runningMeanVarInQueue, 1, MERGED_QUE_NODE_NUM * runningHalf * sizeof(T_RUNNING_MEAN));
         pipe.InitBuffer(runningMeanVarOutQueue, 1, MERGED_QUE_NODE_NUM * runningHalf * sizeof(T_RUNNING_MEAN));
@@ -330,7 +346,8 @@ public:
         int64_t usedCoreNumAlign = CEIL_ALIGN(usedCoreNum, FP32_BLOCK_ALIGN_SIZE);
         pipe.InitBuffer(countTbuf1, rUbFactorAlign * sizeof(float));
         pipe.InitBuffer(countTbuf2, usedCoreNumAlign * sizeof(float));
-        // 跨核 partial mean/var 同生命周期,合并为一个 VECIN 队列,DOUBLE_BUFFER 做跨块预取;var 在 mean 之上偏移
+        // 跨核 partial mean/var 同生命周期,合并为一个 VECIN 队列,DOUBLE_BUFFER
+        // 做跨块预取;var 在 mean 之上偏移
         allMeanVarHalf = usedCoreNumAlign * tilingData->aUbFactor; // usedCoreNumAlign 为 8 倍数,*4B 天然 32B 对齐
         pipe.InitBuffer(allMeanVarQueue, DOUBLE_BUFFER, MERGED_QUE_NODE_NUM * allMeanVarHalf * sizeof(float));
     }
@@ -389,8 +406,8 @@ public:
                 currentAAlign = CEIL_ALIGN(tilingData->aUbTail, T_BLOCK_ALIGN_SIZE);
             }
             aLoopOffset = aUbLoopIdx * tilingData->aUbFactor;
-            // 跨核 partial mean/var 同生命周期合并为一个 VECIN 队列,EnQue/DeQue 自动管 MTE2->V 同步;var 在 mean
-            // 之上偏移
+            // 跨核 partial mean/var 同生命周期合并为一个 VECIN 队列,EnQue/DeQue
+            // 自动管 MTE2->V 同步;var 在 mean 之上偏移
             LocalTensor<float> allMeanVarTensor = allMeanVarQueue.AllocTensor<float>();
             LocalTensor<float> allMeanTensor = allMeanVarTensor;
             LocalTensor<float> allVarTensor = allMeanVarTensor[allMeanVarHalf];
@@ -543,14 +560,18 @@ private:
                                 tmpUbAddr);
     }
 
-    // Mean 与 Var 两趟的骨架完全相同:aIndex 外层 + "尾折组/纯主行组"两段加权归约 + BinaryAddVF 二分树 +
-    // 尾部乘 nCorrection 写出。差异只有三处 —— Var 需先载入上一步算出的 batchMean 作 saveMean、每行的加权
-    // 公式不同、结果写向不同的输出。故按 CALC_VAR 编译期分叉合并为一个函数(与本仓 CalculateRLessThanVF
-    // <CALC_VAR, SCALE_COEF> 的惯例一致),两个实例化各自生成的代码与合并前逐条对应。
+    // Mean 与 Var 两趟的骨架完全相同:aIndex 外层 + "尾折组/纯主行组"两段加权归约
+    // + BinaryAddVF 二分树 + 尾部乘 nCorrection 写出。差异只有三处 —— Var
+    // 需先载入上一步算出的 batchMean 作 saveMean、每行的加权
+    // 公式不同、结果写向不同的输出。故按 CALC_VAR 编译期分叉合并为一个函数(与本仓
+    // CalculateRLessThanVF <CALC_VAR, SCALE_COEF>
+    // 的惯例一致),两个实例化各自生成的代码与合并前逐条对应。
     //   CALC_VAR=false: batchMean = nCorrection * Σ_r mean[r]*count[r]*nFactor
-    //   CALC_VAR=true : batchVar  = nCorrection * Σ_r (M2[r] + count[r]*(mean[r]-saveMean)^2)*nFactor
-    // 寻址分工:行/count 的载入维持 post-increment(一个自增指针要连推 4/8 次访存,自增把地址推进折进
-    // load 里最划算);只有每组产出一行的 bin 输出、以及 BinaryAddVF 内部,用地址寄存器(VAG)按循环计数器生成。
+    //   CALC_VAR=true : batchVar  = nCorrection * Σ_r (M2[r] +
+    //   count[r]*(mean[r]-saveMean)^2)*nFactor
+    // 寻址分工:行/count 的载入维持 post-increment(一个自增指针要连推 4/8
+    // 次访存,自增把地址推进折进 load 里最划算);只有每组产出一行的 bin 输出、以及
+    // BinaryAddVF 内部,用地址寄存器(VAG)按循环计数器生成。
     template <bool CALC_VAR>
     __aicore__ inline void WelfordFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
                                              __ubuf__ float* tmpCountLocal, __ubuf__ float* batchMeanInUbAddr,

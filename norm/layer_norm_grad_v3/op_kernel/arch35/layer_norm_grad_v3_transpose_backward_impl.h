@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -287,16 +289,19 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulGammaXNormOneVF(__ubuf__ floa
     LoadAlign(meanReg, mean);
     LoadAlign(rstdReg, rstd);
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr, arOff0);
         LoadTensorForDtypeTVf<T>(dy, dyReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dygReg, dyReg, gammaReg, pMask);
         LoadTensorForDtypeTVf<T>(x, xReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
-        StoreAlign(xNormAddr + static_cast<uint32_t>(i * outerLoopStride), xNormReg, pMask);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(xNormAddr, xNormReg, arOff1, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, dygReg, tmpReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
-        StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride), xMainReg, pMask);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(xMainAddr, xMainReg, arOff2, pMask);
     }
 }
 template <typename T>
@@ -314,12 +319,15 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulGammaXNormVF(
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, tmpReg;
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr, arOff3);
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(meanReg, meanAddr, arOff4);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(rstdReg, rstdAddr, arOff5);
             AscendC::Reg::AddrReg dyAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStrideDtypeT, j,
                                                                              innerLoopStride);
             LoadTensorForDtypeTAddrRegVf<T>(dy, dyReg, pMask, dyAddrReg);
@@ -347,7 +355,8 @@ __simd_vf__ inline void LayerNormGradV3ComputeSum1TermsVF(__ubuf__ float* dstAdd
     AscendC::Reg::RegTensor<float> dyReg, gammaReg, productReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t row = 0; row < rowCount; ++row) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr + static_cast<uint32_t>(row));
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(row, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr, arOff6);
         uint32_t remaining = static_cast<uint32_t>(colSize);
         for (uint16_t vec = 0; vec < vectorCount; ++vec) {
             mask = AscendC::Reg::UpdateMask<float>(remaining);
@@ -382,8 +391,10 @@ __simd_vf__ inline void LayerNormGradV3TransposeComputeDxOneVF(
         LoadAlign(sum1Reg, sum1);
         LoadAlign(sum2Reg, sum2);
         LoadAlign(rstdReg, rstd);
-        LoadAlign(xReg, xnAddr + static_cast<uint32_t>(i * outerLoopStride));
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(xReg, xnAddr, arOff7);
+        AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr, arOff8);
         Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, gammaReg, floatN, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
         Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg1, pMask);
@@ -409,15 +420,19 @@ __simd_vf__ inline void LayerNormGradV3TransposeComputeDxVF(
     AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg4, Reg5;
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, gammaAddr, arOff9);
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
             AscendC::Reg::AddrReg dyAddrReg = AscendC::Reg::CreateAddrReg<T>(i, dyStride, j, innerLoopStride);
             LoadTensorForDtypeTAddrRegVf<T>(dy, dyReg, pMask, dyAddrReg);
-            LoadAlign(sum1Reg, sum1Addr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(sum2Reg, sum2Addr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(sum1Reg, sum1Addr, arOff10);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(sum2Reg, sum2Addr, arOff11);
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(rstdReg, rstdAddr, arOff12);
             AscendC::Reg::AddrReg xnAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
                                                                                  innerLoopStride);
             LoadAlign(xReg, xnAddr, xnAddrReg);

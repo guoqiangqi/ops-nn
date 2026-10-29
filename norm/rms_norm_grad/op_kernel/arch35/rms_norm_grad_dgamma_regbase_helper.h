@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -15,8 +17,8 @@
 #ifndef RMS_NORM_GRAD_DGAMMA_REGBASE_HELPER_H
 #define RMS_NORM_GRAD_DGAMMA_REGBASE_HELPER_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_regbase_common.h"
 namespace RmsNormGrad {
 using namespace AscendC;
@@ -29,10 +31,11 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
-// 二分累加档位常量 REDUCEBY8ELENUM / REDUCEBY4ELENUM / REDUCEBY2ELENUM / REDUCEBY1ELENUM /
-// COMPRESSBY8ELENUM 与被 VF 体调用的 CalcMulRes / reduceSumCompressedBy1/2/4/8 /
-// reduceSumCompressedBy8WithOutPad / reduceSumCompressedBy8WithPad
-// 已分别迁至 rms_norm_grad_regbase_common.h 与 vf/rms_norm_grad_vf.h（__simd_callee__）。
+// 二分累加档位常量 REDUCEBY8ELENUM / REDUCEBY4ELENUM / REDUCEBY2ELENUM /
+// REDUCEBY1ELENUM / COMPRESSBY8ELENUM 与被 VF 体调用的 CalcMulRes /
+// reduceSumCompressedBy1/2/4/8 / reduceSumCompressedBy8WithOutPad /
+// reduceSumCompressedBy8WithPad 已分别迁至 rms_norm_grad_regbase_common.h 与
+// vf/rms_norm_grad_vf.h（__simd_callee__）。
 
 constexpr int32_t RESERVESIZE = 32;
 
@@ -53,7 +56,8 @@ __simd_vf__ inline void RmsNormGradUpdateCacheVF(__ubuf__ float* dstBase, __ubuf
     pMask = AscendC::Reg::UpdateMask<float>(sreg);
     LoadAlign(aReg, srcAddr);
     for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-        LoadAlign(bReg, dstBase + static_cast<uint32_t>(j * innerLoopStride));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+        LoadAlign(bReg, dstBase, arOff0);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
     }
     StoreAlign((__ubuf__ float*)cah, aReg, pMask);

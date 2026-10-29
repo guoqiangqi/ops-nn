@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -399,14 +401,18 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormFoldOneVF(__ubuf__ float
     LoadAlign(meanReg, mean);
     LoadAlign(rstdReg, rstd);
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadAlign(xReg, xAddr + static_cast<uint32_t>(i * outerLoopStride));
-        LoadAlign(dyReg, dyAddr + static_cast<uint32_t>(i * outerLoopStride));
-        LoadAlign(xMainReg, xMainAddr + static_cast<uint32_t>(i * outerLoopStride));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(xReg, xAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(dyReg, dyAddr, arOff1);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(xMainReg, xMainAddr, arOff2);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, dyReg, tmpReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, rstdReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
-        StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(xMainAddr, resultReg, arOff3, pMask);
     }
 }
 __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormFoldVF(__ubuf__ float* xAddr, __ubuf__ float* meanAddr,
@@ -421,8 +427,10 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormFoldVF(__ubuf__ float* x
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(meanReg, meanAddr, arOff4);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(rstdReg, rstdAddr, arOff5);
             AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
                                                                                   innerLoopStride);
             LoadAlign(xReg, xAddr, srcAddrReg);
@@ -450,12 +458,15 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormMainOneVF(__ubuf__ float
     LoadAlign(meanReg, mean);
     LoadAlign(rstdReg, rstd);
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadAlign(xReg, xAddr + static_cast<uint32_t>(i * outerLoopStride));
-        LoadAlign(dyReg, dyAddr + static_cast<uint32_t>(i * outerLoopStride));
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(xReg, xAddr, arOff6);
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(dyReg, dyAddr, arOff7);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, dyReg, tmpReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, rstdReg, pMask);
-        StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
+        AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(xAddr, resultReg, arOff8, pMask);
     }
 }
 __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormMainVF(__ubuf__ float* xAddr, __ubuf__ float* meanAddr,
@@ -470,8 +481,10 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormMainVF(__ubuf__ float* x
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(meanReg, meanAddr, arOff9);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(rstdReg, rstdAddr, arOff10);
             AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
                                                                                   innerLoopStride);
             LoadAlign(xReg, xAddr, srcAddrReg);

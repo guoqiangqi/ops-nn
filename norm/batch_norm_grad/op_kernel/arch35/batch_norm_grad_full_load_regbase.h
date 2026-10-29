@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,14 +18,15 @@
 #ifndef __BATCH_NORM_GRAD_FULL_LOAD_REGBASE_H__
 #define __BATCH_NORM_GRAD_FULL_LOAD_REGBASE_H__
 
+#include "batch_norm_grad_common.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "batch_norm_grad_common.h"
 
 namespace BatchNormGrad {
 using namespace AscendC;
 
-// 供本文件与 batch_norm_grad_ra_full_load_regbase.h（同 namespace、同 TU、后包含）共用。
+// 供本文件与 batch_norm_grad_ra_full_load_regbase.h（同 namespace、同
+// TU、后包含）共用。
 template <typename T>
 __simd_callee__ inline void LoadOneTensorAddrRegCallee(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
                                                        Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
@@ -87,8 +90,9 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
                                    static_cast<uint32_t>(aOffset + i * VL_FP32 + binaryAddQuotientOffset));
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd, vlSum, arOff0,
+                                                                      pregMerge);
         }
 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -113,11 +117,13 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoop = curBinaryAddLoop / 2;
             for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+                AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd), arOff1);
                 LoadAlign(binaryAddR,
                           ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
+                AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+                StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ, arOff2, pregMain);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -125,8 +131,9 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
         Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
         LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
         Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + static_cast<uint32_t>(k),
-                                                                  dbeta, pregMerge);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out), dbeta, arOff3, pregMerge);
+
         Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
     }
 }
@@ -145,8 +152,8 @@ __simd_vf__ inline void FullLoadCalcDbetaLessThanVL64VF(const __ubuf__ DY_TYPE* 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         LoadOneTensor<DY_TYPE>(data, x, pregLoop, aOffset);
         Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + static_cast<uint32_t>(k),
-                                                                  sum, pregMerge);
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out), sum, arOff4, pregMerge);
     }
 }
 
@@ -162,8 +169,9 @@ __simd_vf__ inline void FullLoadCalcXhatVF(const __ubuf__ DY_TYPE* xSrcAddr, con
     uint32_t sregMask;
 
     for (uint16_t i = 0; i < (uint16_t)a; i++) {
-        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue,
-                                                      (__ubuf__ float*)(meanAddr) + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr), arOff5);
+
         sregMask = (uint32_t)r;
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregR = Reg::UpdateMask<float>(sregMask);
@@ -201,8 +209,9 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
     for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
         uint32_t aOffset = k * rAlign;
         uint32_t sreg0 = binaryAddRemainder;
-        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue,
-                                                      (__ubuf__ float*)(rstdAddr) + static_cast<uint32_t>(k));
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr), arOff6);
+
         for (uint16_t i = 0; i < remainderGeneral; i++) {
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
             LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, static_cast<uint32_t>(aOffset + i * VL_FP32));
@@ -218,8 +227,9 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
             Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
             Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd, vlSum, arOff7,
+                                                                      pregMerge);
         }
 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -259,11 +269,13 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoop = curBinaryAddLoop / 2;
             for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+                AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+                LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd), arOff8);
                 LoadAlign(binaryAddR1,
                           (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
                 Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
+                AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+                StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ1, arOff9, pregMain);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -271,8 +283,10 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
         Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
         LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
         Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__ubuf__ float*)dgammaAddr) + static_cast<uint32_t>(k), dgamma, pregMerge);
+        AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr), dgamma, arOff10,
+                                                                  pregMerge);
+
         Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
     }
 }
@@ -295,13 +309,15 @@ __simd_vf__ inline void FullLoadCalcDgammaLessThanVL64VF(const __ubuf__ DY_TYPE*
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, aOffset);
         LoadAlign(x, (__ubuf__ float*)(xhatAddr) + aOffset);
-        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue,
-                                                      (__ubuf__ float*)(rstdAddr) + static_cast<uint32_t>(k));
+        AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr), arOff11);
+
         Mul(x, y, x, pregLoop);
         Mul(x, x, rstdValue, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__ubuf__ float*)dgammaAddr) + static_cast<uint32_t>(k), sum, pregMerge);
+        AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr), sum, arOff12,
+                                                                  pregMerge);
     }
 }
 
@@ -327,12 +343,15 @@ __simd_vf__ inline void FullLoadCalcDxVF(__ubuf__ DY_TYPE* xhatAddr, __ubuf__ DY
     Reg::MaskReg preg = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
     Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
     for (uint16_t i = 0; i < (uint16_t)a; i++) {
-        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue,
-                                                      (__ubuf__ float*)(rstdAddr) + static_cast<uint32_t>(i));
-        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue,
-                                                      (__ubuf__ float*)(dgammaAddr) + static_cast<uint32_t>(i));
-        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue,
-                                                      (__ubuf__ float*)(dbetaAddr) + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr), arOff13);
+
+        AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr), arOff14);
+
+        AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr), arOff15);
+
         LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, i);
         uint32_t sregMask = (uint32_t)r;
         for (uint16_t j = 0; j < loopTimes; j++) {

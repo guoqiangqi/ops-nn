@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,8 +18,8 @@
 #ifndef LAYER_NORM_V3_NORM_NOT_EQUAL_PARAMS_H
 #define LAYER_NORM_V3_NORM_NOT_EQUAL_PARAMS_H
 
-#include "layer_norm_v3_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "layer_norm_v3_common.h"
 
 namespace LayerNormV3 {
 using namespace AscendC;
@@ -35,8 +37,9 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
-// second / third, disjoint y regions) are braced sections of one VF body; baseOffset
-// (GetBlockIdx() dependent) is evaluated by the wrapper and passed in.
+// second / third, disjoint y regions) are braced sections of one VF body;
+// baseOffset (GetBlockIdx() dependent) is evaluated by the wrapper and passed
+// in.
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
 __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* xSubMeanUb, __ubuf__ U* betaInUb,
                                                                __ubuf__ U* gammaInUb, __ubuf__ T* yOutUb,
@@ -124,8 +127,10 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* x
         MaskReg pregLoop;
 
         for (uint16_t a = 0; a < firstPairLoopNum; a++) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(a, NUM_TWO);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb, arOff0);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(a, NUM_TWO);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair, arOff1);
             uint32_t sreg0 = reduceNum;
             for (uint16_t r = 0; r < loopCount; r++) {
                 pregLoop = UpdateMask<float>(sreg0);
@@ -427,8 +432,10 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFNotFullBVF(__ubuf__ float
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < pairLoopNum; a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(a, NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb, arOff2);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(a, NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair, arOff3);
         uint32_t sreg0 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
@@ -1028,8 +1035,8 @@ private:
                     Muls(x2, x2, n, pregFull);
                     Add(meanSum, x1, x2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), mean, pregOne);
+                    AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + r, mean, arOff4, pregOne);
                 }
                 for (uint16_t r = 0;
                      r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
@@ -1042,9 +1049,9 @@ private:
                     Muls(x2, x2, n, pregLoop);
                     Add(meanSum, x1, x2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), mean,
-                        pregOne);
+                    AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderFloorLoop, mean,
+                                                                         arOff5, pregOne);
                 }
                 for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
                      r++) {
@@ -1061,24 +1068,29 @@ private:
             if constexpr (LAST_LOOP_NUMS == 1) {
                 MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
                 for (uint16_t a = 0; a < currentANum; a++) {
-                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
+                    AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x1, tmpUb, arOff6);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregLast);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+                    AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb, mean, arOff7, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
                 uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
                 MaskReg pregLast = UpdateMask<float>(lastTailNum);
                 RegTensor<float> shlReg;
                 for (uint16_t a = 0; a < currentANum; a++) {
-                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
+                    AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x1, tmpUb, arOff8);
+                    AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x2, tmpUb + VL_B32, arOff9);
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                     Muls(mean, mean, nCorrectionFactor, pregOne);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+                    AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb, mean, arOff10, pregOne);
                 }
             }
         }
@@ -1098,7 +1110,8 @@ private:
             MaskReg pregLoop;
 
             for (uint16_t a = 0; a < currentANum; a++) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb + a);
+                AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb, arOff11);
                 uint32_t sregRemainder = binaryAddRemainder;
                 for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
                     pregLoop = UpdateMask<float>(sregRemainder);
@@ -1114,8 +1127,8 @@ private:
                     Muls(square2, square2, n, pregFull);
                     Add(varSum, square1, square2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + r), var, pregOne);
+                    AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + r, var, arOff12, pregOne);
                 }
                 for (uint16_t r = 0;
                      r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
@@ -1136,9 +1149,9 @@ private:
                     Muls(square2, square2, n, pregLoop);
                     Add(varSum, square1, square2, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), var,
-                        pregOne);
+                    AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpUb + binaryAddRemainderFloorLoop, var,
+                                                                         arOff13, pregOne);
                 }
                 for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
                      r++) {
@@ -1159,24 +1172,29 @@ private:
             if constexpr (LAST_LOOP_NUMS == 1) {
                 MaskReg pregLast = UpdateMask<float>(lastBinaryAddNumTmp);
                 for (uint16_t a = 0; a < currentANum; a++) {
-                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
+                    AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x1, tmpUb, arOff14);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregLast);
                     Muls(var, var, nCorrectionFactor, pregOne);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+                    AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb, var, arOff15, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
                 uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
                 MaskReg pregLast = UpdateMask<float>(lastTailNum);
                 RegTensor<float> shlReg;
                 for (uint16_t a = 0; a < currentANum; a++) {
-                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
-                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign + VL_B32));
+                    AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x1, tmpUb, arOff16);
+                    AscendC::Reg::AddrReg arOff17 = AscendC::Reg::CreateAddrReg<float>(a, lastBinaryAddNumAlign);
+                    LoadAlign(x2, tmpUb + VL_B32, arOff17);
                     ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
                                pregLast);
                     Add(x1, x1, shlReg, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
                     Muls(var, var, nCorrectionFactor, pregOne);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+                    AscendC::Reg::AddrReg arOff18 = AscendC::Reg::CreateAddrReg<float>(a, 1);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb, var, arOff18, pregOne);
                 }
             }
         }
@@ -1273,15 +1291,18 @@ private:
         MaskReg pregLoop;
 
         for (uint16_t a = 0; a < aLoop; a++) {
-            LoadAlign<float, LoadDist::DIST_NORM>(varReg, rstdOutUb + a * VL_B32);
+            AscendC::Reg::AddrReg arOff19 = AscendC::Reg::CreateAddrReg<float>(a, VL_B32);
+            LoadAlign<float, LoadDist::DIST_NORM>(varReg, rstdOutUb, arOff19);
             pregLoop = UpdateMask<float>(sreg);
             NormCommon::ComputeRstdNewtonRaphsonRegCallee<false>(varReg, rstdReg, pregLoop, epsilon);
             if constexpr (!IS_OUT_RSTD) {
                 // variance stays in rstdOutUb for output, compute rstd to tmpUb
-                StoreAlign<float, StoreDist::DIST_NORM>(tmpUb + a * VL_B32, rstdReg, pregLoop);
+                AscendC::Reg::AddrReg arOff20 = AscendC::Reg::CreateAddrReg<float>(a, VL_B32);
+                StoreAlign<float, StoreDist::DIST_NORM>(tmpUb, rstdReg, arOff20, pregLoop);
             } else {
                 // compute rstd in-place to rstdOutUb for output
-                StoreAlign<float, StoreDist::DIST_NORM>(rstdOutUb + a * VL_B32, rstdReg, pregLoop);
+                AscendC::Reg::AddrReg arOff21 = AscendC::Reg::CreateAddrReg<float>(a, VL_B32);
+                StoreAlign<float, StoreDist::DIST_NORM>(rstdOutUb, rstdReg, arOff21, pregLoop);
             }
         }
     }

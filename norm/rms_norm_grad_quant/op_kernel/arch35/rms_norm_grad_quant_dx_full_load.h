@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,8 +18,8 @@
 #ifndef RMS_NORM_GRAD_Quant_DX_FULL_LOAD_H
 #define RMS_NORM_GRAD_Quant_DX_FULL_LOAD_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_quant_common.h"
 
 namespace RmsNormGradQuant {
@@ -39,8 +41,10 @@ __simd_vf__ inline void RmsNormGradQuantDxFullLoadComputeDxVF(
         int64_t cols = colsAlignBlock;
         int64_t colsAlignHiFP8 = colsAlignHiFP8In;
         MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr, arOff1);
         Muls(meanReg, meanReg, avgFactor1, maskReg);
         for (uint16_t i = 0; i < repeatCount; i++) {
             maskReg = UpdateMask<float>(sreg);
@@ -98,7 +102,8 @@ __simd_vf__ inline void RmsNormGradQuantDxFullLoadComputeMulVF(__ubuf__ T_GAMMA*
     for (uint16_t r = 0; r < loopRow; r++) {
         uint32_t sreg = colsVal;
         MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, arOff2);
         for (uint16_t i = 0; i < repeatCount; i++) {
             maskReg = UpdateMask<float>(sreg);
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
@@ -353,7 +358,8 @@ public:
         __ubuf__ float* srcAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
         uint32_t colsTail = colsAlign2VL_ - cols_;
         if (colsTail > V_LENGTH) {
-            // 当要补的个数大于64时，需要两个寄存器进行填充（一个完整的全0 regtensor 加上 利用shiftleft将非对齐位置补0）
+            // 当要补的个数大于64时，需要两个寄存器进行填充（一个完整的全0 regtensor
+            // 加上 利用shiftleft将非对齐位置补0）
             uint32_t colsStartLastTwoVL = colsAlign2VL_ - V_LENGTH * NUM_TWO;
             uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
             uint32_t colsValidLastTwoVL = V_LENGTH * NUM_TWO - colsTail;

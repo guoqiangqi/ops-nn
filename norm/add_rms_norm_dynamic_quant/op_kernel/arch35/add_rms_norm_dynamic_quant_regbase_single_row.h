@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,17 +18,18 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SINGLE_ROW_KERNEL_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SINGLE_ROW_KERNEL_H_
 
-#include <cstdint>
-#include "add_rms_norm_dynamic_quant_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "add_rms_norm_dynamic_quant_regbase_common.h"
+#include <cstdint>
 namespace AddRmsNormDynamicQuant {
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr int32_t ROW_FACTOR = 128;
 // Elements of one full fp32 repeat, and the number of UB blocks it spans.
 constexpr uint32_t ELEM_PER_REP_FP32 = static_cast<uint32_t>(V_LENGTH);
 constexpr uint8_t BLOCK_PER_REP = static_cast<uint8_t>(VL_SIZE / Ops::Base::GetUbBlockSize());
-// ELEM_PER_REP_FP32 is a power of two, so div/mod by it stay as one shift / one and on the
-// scalar unit. Keep the shift and mask form explicitly instead of relying on the compiler.
+// ELEM_PER_REP_FP32 is a power of two, so div/mod by it stay as one shift / one
+// and on the scalar unit. Keep the shift and mask form explicitly instead of
+// relying on the compiler.
 constexpr uint32_t ConstLog2(uint32_t value) { return value <= 1U ? 0U : 1U + ConstLog2(value >> 1U); }
 constexpr uint32_t ELEM_PER_REP_FP32_SHIFT = ConstLog2(ELEM_PER_REP_FP32);
 constexpr uint32_t ELEM_PER_REP_FP32_MASK = ELEM_PER_REP_FP32 - 1U;
@@ -48,22 +51,26 @@ __simd_vf__ inline void AddRmsNormDynQuantRoundQuantVF(__ubuf__ YCopyDtype<T_Y>*
 
     for (uint16_t idx = 0; idx < repeatTimes; idx++) {
         maskReg = UpdateMask<float>(count);
-        LoadAlign<float>(srcReg, srcAddr + static_cast<uint32_t>(idx * V_LENGTH));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(idx, V_LENGTH);
+        LoadAlign<float>(srcReg, srcAddr, arOff0);
 
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Truncate<float, RoundMode::CAST_RINT>(tmpReg, srcReg, maskReg);
             Cast<half, float, castTraitFp322Fp16>(yRegHalf, tmpReg, maskReg);
             Cast<T_Y, half, castTraitFp162Int8>(dstReg, yRegHalf, maskReg);
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + static_cast<uint32_t>(idx * V_LENGTH), dstReg,
-                                                       maskReg);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<yCopyDtype>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr, dstReg, arOff1, maskReg);
+
         } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
             Cast<T_Y, float, castTraitFp322Fp8>(dstReg, srcReg, maskReg);
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + static_cast<uint32_t>(idx * V_LENGTH), dstReg,
-                                                       maskReg);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<yCopyDtype>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr, dstReg, arOff2, maskReg);
+
         } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
             Cast<T_Y, float, castTraitFp322Hifp8>(dstReg, srcReg, maskReg);
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + static_cast<uint32_t>(idx * V_LENGTH), dstReg,
-                                                       maskReg);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<yCopyDtype>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr, dstReg, arOff3, maskReg);
+
         } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
             RegTensor<int16_t> vregInt16Y;
             RegTensor<uint16_t> vregTmp1Y;
@@ -94,11 +101,16 @@ public:
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2, beta);
         this->InitOutGlobalTensors(y1, y2, y3, y4, x, outScale1, outScale2);
-        Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, IN_ROW_CNT * this->numLastDimAligned * sizeof(T_X)); // x1/x2
-        Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T_X));                   // D * 2
-        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float));                         // D * 4
-        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float));                         // D * 4
-        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T_X));                          // D * 2
+        Ppipe->InitBuffer(inRowsQue, BUFFER_NUM,
+                          IN_ROW_CNT * this->numLastDimAligned * sizeof(T_X)); // x1/x2
+        Ppipe->InitBuffer(yQue, BUFFER_NUM,
+                          this->numLastDimAligned * sizeof(T_X));              // D * 2
+        Ppipe->InitBuffer(xBufFp32,
+                          this->numLastDimAligned * sizeof(float));            // D * 4
+        Ppipe->InitBuffer(yBufFp32,
+                          this->numLastDimAligned * sizeof(float));            // D * 4
+        Ppipe->InitBuffer(smoothBuf,
+                          this->numLastDimAligned * sizeof(T_X));              // D * 2
         // 2 dynamic quant operator required 2 scale buffer.
         Ppipe->InitBuffer(scalesQue, BUFFER_NUM, SCALE_BUF_CNT * ROW_FACTOR * sizeof(float));
     }
@@ -273,7 +285,8 @@ private:
     __aicore__ inline void ScaleTensor(AscendC::LocalTensor<float>& srcTensor, AscendC::LocalTensor<float>& tmpTensor1,
                                        AscendC::LocalTensor<float>& scaleTensor, int32_t idx)
     {
-        AscendC::Abs(tmpTensor1, srcTensor, this->numLastDim); // tmpLocal <-- |y * smooth|
+        AscendC::Abs(tmpTensor1, srcTensor,
+                     this->numLastDim); // tmpLocal <-- |y * smooth|
         PipeBarrier<PIPE_V>();
         ReduceMaxInplace(tmpTensor1, this->numLastDim);
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -304,7 +317,8 @@ private:
                 AscendC::Cast(yLocalFp32, smooth2Local, RoundMode::CAST_NONE,
                               this->numLastDim); // yLocalFp32 <-- smooth2
                 PipeBarrier<PIPE_V>();
-                AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth2
+                AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32,
+                             this->numLastDim); // yLocalFp32 <-- y * smooth2
                 PipeBarrier<PIPE_V>();
                 ScaleTensor(yLocalFp32, tmpTensor, scalesLocalOut,
                             idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
@@ -329,10 +343,12 @@ private:
                 AscendC::Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE,
                               this->numLastDim); // yLocalFp32 <-- smooth1
                 PipeBarrier<PIPE_V>();
-                AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
+                AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32,
+                             this->numLastDim); // yLocalFp32 <-- y * smooth1
                 PipeBarrier<PIPE_V>();
             } else {
-                Muls(yLocalFp32, xLocalFp32, (float)1.0, this->numLastDim); // yLocalFp32 <-- y * smooth1
+                Muls(yLocalFp32, xLocalFp32, (float)1.0,
+                     this->numLastDim); // yLocalFp32 <-- y * smooth1
                 PipeBarrier<PIPE_V>();
             }
             ScaleTensor(yLocalFp32, xLocalFp32, scalesLocalOut,
@@ -393,7 +409,8 @@ private:
         AscendC::LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         AscendC::LocalTensor<float> yLocalFp32V1 = yBufFp32.Get<float>();
 
-        AscendC::Mul(yLocalFp32V1, xLocalFp32, xLocalFp32, this->numLastDim); // yLocalFp32 <- x ** 2
+        AscendC::Mul(yLocalFp32V1, xLocalFp32, xLocalFp32,
+                     this->numLastDim); // yLocalFp32 <- x ** 2
         PipeBarrier<PIPE_V>();
 
         float squareSumTemp = ReduceSumHalfInterval(yLocalFp32V1, this->numLastDim);
@@ -401,19 +418,23 @@ private:
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
-        Muls(xLocalFp32, xLocalFp32, rstdLocalTemp, this->numLastDim); // xLocalFp32 <- x * rstd
+        Muls(xLocalFp32, xLocalFp32, rstdLocalTemp,
+             this->numLastDim); // xLocalFp32 <- x * rstd
         PipeBarrier<PIPE_V>();
         LocalTensor<T_X> gammaLocal = inRowsQue.template DeQue<T_X>();
 
-        AscendC::Cast(yLocalFp32V1, gammaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(gamma)
+        AscendC::Cast(yLocalFp32V1, gammaLocal, RoundMode::CAST_NONE,
+                      this->numLastDim); // yLocalB16 <- Cast(gamma)
         inRowsQue.FreeTensor(gammaLocal);
-        AscendC::Mul(xLocalFp32, xLocalFp32, yLocalFp32V1, this->numLastDim); // xLocalFp32 <- x * rstd * gamma
+        AscendC::Mul(xLocalFp32, xLocalFp32, yLocalFp32V1,
+                     this->numLastDim); // xLocalFp32 <- x * rstd * gamma
         PipeBarrier<PIPE_V>();
         DataCopyY3AndY4(xLocalFp32, gmOffset);
         if (this->betaExist) {
             CopyInBeta();
             LocalTensor<T_X> betaLocal = inRowsQue.template DeQue<T_X>();
-            AscendC::Cast(yLocalFp32V1, betaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(beta)
+            AscendC::Cast(yLocalFp32V1, betaLocal, RoundMode::CAST_NONE,
+                          this->numLastDim); // yLocalB16 <- Cast(beta)
             PipeBarrier<PIPE_V>();
             AscendC::Add(xLocalFp32, xLocalFp32, yLocalFp32V1, this->numLastDim);
             PipeBarrier<PIPE_V>();

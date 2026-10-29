@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
@@ -17,14 +19,13 @@
 #ifndef ADD_RMS_NORM_VF_H_
 #define ADD_RMS_NORM_VF_H_
 
-#include "kernel_operator.h"
 #include "../add_rms_norm_regbase_common.h"
+#include "kernel_operator.h"
 
 namespace AddRmsNorm {
 using namespace AscendC;
 using namespace AscendC::Reg;
 using namespace NormCommon;
-
 
 // （if constexpr 分支结构原样保留）：yLocal = xFp32 * rstd * gammaLocal，单行
 template <typename T>
@@ -45,10 +46,14 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign(xB32Reg1, xAddr1 + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(xB32Reg2, xAddr2 + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + static_cast<uint32_t>(i * V_LENGTH));
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+            LoadAlign(xB32Reg1, xAddr1, arOff0);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+            LoadAlign(xB32Reg2, xAddr2, arOff1);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1, arOff2);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2, arOff3);
             Cast<float, T, castTraitB162B32>(gammaFp32Reg1, gammaReg1, maskReg);
             Cast<float, T, castTraitB162B32>(gammaFp32Reg2, gammaReg2, maskReg);
             Mul(dst1Reg, xB32Reg1, rstdReg, maskReg);
@@ -57,15 +62,18 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
             Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
             Cast<T, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
             Cast<T, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg1, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg2, maskReg);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr1, yB16Reg1, arOff4, maskReg);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr2, yB16Reg2, arOff5, maskReg);
             // outX
             Cast<T, float, castTraitB322B16>(xout16Reg1, xB32Reg1, maskReg);
             Cast<T, float, castTraitB322B16>(xout16Reg2, xB32Reg2, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr1 + static_cast<uint32_t>(i * V_LENGTH), xout16Reg1,
-                                                    maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr2 + static_cast<uint32_t>(i * V_LENGTH), xout16Reg2,
-                                                    maskReg);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr1, xout16Reg1, arOff6, maskReg);
+
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr2, xout16Reg2, arOff7, maskReg);
         }
     } else if constexpr (IsSameType<T, float>::value) {
         RegTensor<float> rstdReg;
@@ -75,19 +83,27 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign(xReg1, xAddr1 + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(xReg2, xAddr2 + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(gammaReg1, gammaAddr1 + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(gammaReg2, gammaAddr2 + static_cast<uint32_t>(i * V_LENGTH));
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+            LoadAlign(xReg1, xAddr1, arOff8);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+            LoadAlign(xReg2, xAddr2, arOff9);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            LoadAlign(gammaReg1, gammaAddr1, arOff10);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            LoadAlign(gammaReg2, gammaAddr2, arOff11);
             Mul(vRegTmp1, xReg1, rstdReg, maskReg);
             Mul(vRegTmp2, xReg2, rstdReg, maskReg);
             Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
             Mul(yReg2, vRegTmp2, gammaReg2, maskReg);
-            StoreAlign(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yReg1, maskReg);
-            StoreAlign(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yReg2, maskReg);
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign(yAddr1, yReg1, arOff12, maskReg);
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign(yAddr2, yReg2, arOff13, maskReg);
             // outX
-            StoreAlign(xOutAddr1 + static_cast<uint32_t>(i * V_LENGTH), xReg1, maskReg);
-            StoreAlign(xOutAddr2 + static_cast<uint32_t>(i * V_LENGTH), xReg2, maskReg);
+            AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign(xOutAddr1, xReg1, arOff14, maskReg);
+            AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<T>(i, V_LENGTH);
+            StoreAlign(xOutAddr2, xReg2, arOff15, maskReg);
         }
     }
 }

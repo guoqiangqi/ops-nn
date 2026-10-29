@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,9 +18,9 @@
 #ifndef LAYER_NORM_V4_REGBASE_COMMON_H
 #define LAYER_NORM_V4_REGBASE_COMMON_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../../inc/platform.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace LayerNormV4 {
 using namespace AscendC;
@@ -51,8 +53,8 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
 };
 
 // __simd_vf__ bodies of this directory's kernels.
-// Internal section file: included here (after the shared constants above are defined)
-// so every layer_norm_v4 kernel that includes this file compiles them.
+// Internal section file: included here (after the shared constants above are
+// defined) so every layer_norm_v4 kernel that includes this file compiles them.
 #include "vf/layer_norm_v4_vf.h"
 
 template <typename M>
@@ -78,10 +80,11 @@ __simd_vf__ inline void LayerNormV4CastBatchMeanRstdToDtypeVF(__ubuf__ float* ba
             input_rstd, batchRstdInAddr + static_cast<uint32_t>(vlF32 * i));
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr + static_cast<uint32_t>(i * vlMean),
-                                                              output_mean, pregLoop);
-        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr + static_cast<uint32_t>(i * vlMean),
-                                                              output_rstd, pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<M>(i, vlMean);
+        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr, output_mean, arOff0, pregLoop);
+
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<M>(i, vlMean);
+        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr, output_rstd, arOff1, pregLoop);
     }
 }
 

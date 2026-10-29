@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #ifndef __BATCH_NORM_GRAD_SPLIT_CORE_R0_H__
 #define __BATCH_NORM_GRAD_SPLIT_CORE_R0_H__
 
+#include "batch_norm_grad_common.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "batch_norm_grad_common.h"
 
 namespace BatchNormGrad {
 using namespace AscendC;
@@ -335,7 +337,8 @@ public:
             uint32_t resCacheId = isLastCore_ ? tilingData_->lastCoreBinAddResultCacheID :
                                                 tilingData_->binAddResultCacheID;
             DataCopy(dbetaMainTmpTensor_, dbetaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
-                     tilingData_->aInnerAlignedStg0); // curAInnerLen < tilingData_->aInnerAlignedStg0
+                     tilingData_->aInnerAlignedStg0); // curAInnerLen <
+                                                      // tilingData_->aInnerAlignedStg0
             DataCopy(dgammaMainTmpTensor_, dgammaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
                      tilingData_->aInnerAlignedStg0);
         }
@@ -854,14 +857,16 @@ private:
         AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            LoadAlign(aReg, src, arOff0);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                AscendC::Reg::AddrReg bAddr =
-                    AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                 innerLoopStride);
                 LoadAlign(bReg, dst, bAddr);
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            StoreAlign(cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            StoreAlign(cah, aReg, arOff1, pMask);
         }
     }
 };

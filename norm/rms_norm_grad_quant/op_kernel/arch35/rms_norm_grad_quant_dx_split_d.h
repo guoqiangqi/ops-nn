@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,8 +18,8 @@
 #ifndef RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
 #define RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_quant_common.h"
 
 namespace RmsNormGradQuant {
@@ -62,8 +64,9 @@ __simd_vf__ inline void RmsNormGradQuantDxSplitDComputeLatterVF(__ubuf__ T_GAMMA
         if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
             RegTensor<T_DX> dxRegHif8;
             Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
-            StoreAlign<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegHif8,
-                                                        maskReg);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<T_DX>(i, oneRepeat);
+            StoreAlign<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr, dxRegHif8, arOff0, maskReg);
+
         } else if constexpr (IsSameType<T_DX, int8_t>::value) {
             RegTensor<T_DX> dxRegInt8;
             RegTensor<half> dxRegFp16;
@@ -72,8 +75,8 @@ __simd_vf__ inline void RmsNormGradQuantDxSplitDComputeLatterVF(__ubuf__ T_GAMMA
             Cast<float, int32_t, castTraitInt322Fp32>(scalesXResultReg, dxRegInt32, maskReg);
             Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
             Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
-            StoreAlign<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegInt8,
-                                                        maskReg);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T_DX>(i, oneRepeat);
+            StoreAlign<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr, dxRegInt8, arOff1, maskReg);
         }
     }
 }
@@ -95,7 +98,8 @@ __simd_vf__ inline void RmsNormGradQuantDxSplitDComputeMulVF(__ubuf__ T_GAMMA* g
         Mul(mulReg0, xReg, rstdReg, maskReg);
         Mul(mulReg3, mulReg2, mulReg0, maskReg);
         if constexpr (IsBody) {
-            StoreAlign(reduceAddr + static_cast<uint32_t>(i * oneRepeat), mulReg3, maskReg);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, oneRepeat);
+            StoreAlign(reduceAddr, mulReg3, arOff2, maskReg);
         } else {
             StoreAlign(reduceAddr + static_cast<uint32_t>(ubFactorD + i * oneRepeat), mulReg3,
                        maskReg); // 注意补零
@@ -508,7 +512,8 @@ private:
             Add(mainB, mainB, tailB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff3, pregMerge);
         }
         for (uint16_t i = 0; i < masterRepeats; ++i) {
             pregLoop = UpdateMask<float>(masterSreg);
@@ -526,7 +531,8 @@ private:
             LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff4, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {

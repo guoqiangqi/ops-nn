@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -15,8 +17,8 @@
 #ifndef INSTANCE_NORM_AR_FULL_REDUCE_H_
 #define INSTANCE_NORM_AR_FULL_REDUCE_H_
 
-#include "instance_norm_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "instance_norm_common.h"
 
 namespace InstanceNormOps {
 using namespace AscendC;
@@ -33,21 +35,29 @@ using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateY 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateY 的向量计算块（SIMD VF 体）。
+ */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanLessThanVL 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanLessThanVL
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanVL 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanVL
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanLessThanTwoVL 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanLessThanTwoVL
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanTwoVL 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanTwoVL
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanSumCommon 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanSumCommon
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumCommon 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumCommon
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARFullReduce::CalculateRstd 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARFullReduce::CalculateRstd 的向量计算块（SIMD VF
+ * 体）。 */
 
 } // namespace InstanceNormOps
 
@@ -97,7 +107,8 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanTwoVLVF(__ubuf__ T_X* x
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregFull);
         Muls(mean, mean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), mean, pregOne);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub, mean, arOff0, pregOne);
     }
 }
 template <typename T_X, typename T_MEAN>
@@ -117,7 +128,8 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanVLVF(__ubuf__ T_X* xInU
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregLoop);
         Muls(mean, mean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), mean, pregOne);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub, mean, arOff1, pregOne);
     }
 }
 template <typename T_X, typename T_MEAN, int32_t LAST_LOOP_NUMS>
@@ -181,17 +193,20 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
     if constexpr (LAST_LOOP_NUMS == 1) {
         MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
         for (uint16_t i = 0; i < curRows; ++i) {
-            LoadAlign(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, lastBinaryAddNumAlign);
+            LoadAlign(x, tmpUb, arOff2);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLast);
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(meanUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub, vMean, arOff3, pregOne);
         }
     } else if constexpr (LAST_LOOP_NUMS == 2) {
         lastBinaryAddNum -= VL_FP32;
         MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
         for (uint16_t i = 0; i < curRows; ++i) {
-            LoadAlign(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, lastBinaryAddNumAlign);
+            LoadAlign(x, tmpUb, arOff4);
             AddrReg tmpFoldOff = CreateAddrReg<float>(i, lastBinaryAddNumAlign);
             LoadAlign(xFold, tmpUb + VL_FP32, tmpFoldOff);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -204,7 +219,8 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
 #endif
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(meanUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub, vMean, arOff5, pregOne);
         }
     }
 }
@@ -283,17 +299,20 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
     if constexpr (LAST_LOOP_NUMS == 1) {
         MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
         for (uint16_t i = 0; i < curRows; ++i) {
-            LoadAlign(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, lastBinaryAddNumAlign);
+            LoadAlign(x, tmpUb, arOff6);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLast);
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub, vMean, arOff7, pregOne);
         }
     } else if constexpr (LAST_LOOP_NUMS == 2) {
         lastBinaryAddNum -= VL_FP32;
         MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
         for (uint16_t i = 0; i < curRows; ++i) {
-            LoadAlign(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, lastBinaryAddNumAlign);
+            LoadAlign(x, tmpUb, arOff8);
             AddrReg tmpFoldOff = CreateAddrReg<float>(i, lastBinaryAddNumAlign);
             LoadAlign(xFold, tmpUb + VL_FP32, tmpFoldOff);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -306,7 +325,8 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
 #endif
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub, vMean, arOff9, pregOne);
         }
     }
 }
@@ -337,7 +357,8 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanTwoVLVF(
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregFull);
         Muls(vMean, vMean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
+        AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub, vMean, arOff10, pregOne);
     }
 }
 template <typename T_X, typename T_MEAN>
@@ -361,7 +382,8 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanVLVF(
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLoop);
         Muls(vMean, vMean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
+        AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub, vMean, arOff11, pregOne);
     }
 }
 template <typename T_X, typename T_BETA>
@@ -741,7 +763,8 @@ private:
             Duplicate(t1, SCALAR2, pregLoop);
             Duplicate(s, float(1.0), pregLoop);
             // rstd
-            LoadAlign(var, varUb + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(var, varUb, arOff12);
             Adds(var, var, epsilon, pregLoop);
             Maxs(var, var, SCALAR0, pregLoop);
             Div(r, one, var, pregLoop);
@@ -761,7 +784,8 @@ private:
             Select(rstd, scalarZero, rstd, cmpRegZero);
             Compares(cmpRegInf, var, float(0.0), pregLoop);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            StoreAlign(rstdInUb + static_cast<uint32_t>(i * VL_FP32), rstd, pregLoop);
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(rstdInUb, rstd, arOff13, pregLoop);
         }
     }
 };

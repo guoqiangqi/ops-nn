@@ -1,16 +1,19 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
  * \file softmax_grad_vf.h
- * \brief Register-level vector functions (__simd_vf__) for SoftmaxGrad on Ascend 950.
+ * \brief Register-level vector functions (__simd_vf__) for SoftmaxGrad on
+ * Ascend 950.
  *
  * These __simd_vf__ functions operate on UB addresses and scalar arguments.
  * GM transfers, queue management, and dispatch are handled by the caller.
@@ -23,8 +26,8 @@
 #ifndef ASCENDC_SOFTMAX_GRAD_VF_H_
 #define ASCENDC_SOFTMAX_GRAD_VF_H_
 
-#include "../softmax_grad_base.h"
 #include "../../../../../norm/norm_common/op_kernel/reduce_common_regbase.h"
+#include "../softmax_grad_base.h"
 
 namespace SoftmaxGradOps {
 using namespace AscendC;
@@ -36,7 +39,8 @@ using namespace AscendC::Reg;
 // （softmax_v2、confusion_softmax_grad 等）的同名函数为其各自命名空间下的
 // 自由函数或类的私有成员，与本文件互不影响。
 
-// SoftmaxGradARSmallR<T>::LoadTensorForDtypeT / SoftmaxGradARA<T>::LoadTensorForDtypeT /
+// SoftmaxGradARSmallR<T>::LoadTensorForDtypeT /
+// SoftmaxGradARA<T>::LoadTensorForDtypeT /
 // SoftmaxGradARARecompute<T>::LoadTensorForDtypeT（四者逻辑一致，
 // ARSmallR 版的 xToFp32_ == IsSameType<T, float>::value）
 template <typename T>
@@ -105,7 +109,8 @@ __simd_callee__ inline void StoreTensorForDtypeTOutAddrRegCallee(__ubuf__ T* dst
     }
 }
 
-// AR FullLoad（SoftmaxGradAR<T>）：NormComputeSmallR / NormCompute / NormComputePost
+// AR FullLoad（SoftmaxGradAR<T>）：NormComputeSmallR / NormCompute /
+// NormComputePost
 
 // NormCompute 块的 UB 地址束（11 个指针，由宿主按 tile 布局计算）
 template <typename T>
@@ -228,7 +233,8 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
     }
 }
 
-// ArRecompute（SoftmaxGradArRecompute<T>）：MainBlockVF / FoldBlockVF / CalcOutVF
+// ArRecompute（SoftmaxGradArRecompute<T>）：MainBlockVF / FoldBlockVF /
+// CalcOutVF
 
 template <typename T>
 __simd_vf__ inline void ArRecomputeMainBlockComputeVF(__ubuf__ float* dst, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
@@ -310,7 +316,8 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
 
 // ARSmallR（SoftmaxGradARSmallR<T>）：CalcReduceSum / CalcOutput
 
-// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员 tilingData_）经参数传入
+// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员
+// tilingData_）经参数传入
 template <typename T>
 __simd_vf__ inline void ArSmallRCalcReduceSumComputeVF(__ubuf__ float* tmpAddr, __ubuf__ float* tmpAddr2,
                                                        __ubuf__ T* x0Local, __ubuf__ T* x1Local, uint32_t tileA0Len,
@@ -337,8 +344,9 @@ __simd_vf__ inline void ArSmallRCalcReduceSumComputeVF(__ubuf__ float* tmpAddr, 
     }
 }
 
-// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员 tilingData_）经参数传入，
-// 类内 static constexpr xToFp32_ 等价展开为 IsSameType<T, float>::value
+// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员
+// tilingData_）经参数传入， 类内 static constexpr xToFp32_ 等价展开为
+// IsSameType<T, float>::value
 template <typename T>
 __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, __ubuf__ float* tmpAddr2,
                                                     __ubuf__ T* tmpAddrTy, __ubuf__ T* x0Local, uint32_t tileA0Len,
@@ -353,7 +361,8 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
     uint32_t tileA0LenLocal = tileA0Len;
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + static_cast<uint32_t>(k * VL_FP32));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal, arOff0);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
@@ -379,9 +388,11 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
 
 // ARA FullLoad（SoftmaxGradARA<T>）：CalcReduceSum / CalcOutput
 
-// ARA Recompute（SoftmaxGradARARecompute<T>）：ProcessMainBlock / ProcessFoldBlock / CalcOutput
+// ARA Recompute（SoftmaxGradARARecompute<T>）：ProcessMainBlock /
+// ProcessFoldBlock / CalcOutput
 
-// 块外宿主局部 outerLoopSrcStride（源自类成员 tilingData_->tileA0Len）经参数传入
+// 块外宿主局部 outerLoopSrcStride（源自类成员
+// tilingData_->tileA0Len）经参数传入
 template <typename T>
 __simd_vf__ inline void AraRecomputeMainBlockVF(__ubuf__ float* dst, __ubuf__ T* x0, __ubuf__ T* x1, uint16_t loopA0Num,
                                                 uint16_t outerLoopTimes, uint32_t outerLoopSrcStride,
@@ -405,7 +416,8 @@ __simd_vf__ inline void AraRecomputeMainBlockVF(__ubuf__ float* dst, __ubuf__ T*
     }
 }
 
-// 块外宿主局部 outerLoopSrcStride（源自类成员 tilingData_->tileA0Len）经参数传入
+// 块外宿主局部 outerLoopSrcStride（源自类成员
+// tilingData_->tileA0Len）经参数传入
 template <typename T>
 __simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T* x0, __ubuf__ T* x1, uint16_t loopA0Num,
                                                 uint16_t outerLoopTimes, uint32_t outerLoopSrcStride,
@@ -448,7 +460,8 @@ __simd_vf__ inline void AraRecomputeCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ fl
 
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + static_cast<uint32_t>(k * VL_FP32));
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal, arOff1);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0Len + k * VL_FP32;
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);

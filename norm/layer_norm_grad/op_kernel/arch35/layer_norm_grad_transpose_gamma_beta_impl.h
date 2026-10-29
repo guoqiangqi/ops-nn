@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -216,7 +218,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE>::Stage1
             LocalTensor<float> foldRstd;
             CopyInData(foldIdx, foldMfactor, foldDy, foldX, foldMean, foldRstd);
 
-            // 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast foldDy并累加到dyMain
+            // 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast
+            // foldDy并累加到dyMain
             ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, dyMain_, NAlign, foldMfactor, MAlign);
 
             inQueueMean.FreeTensor(foldMean);
@@ -331,7 +334,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE>::CopyIn
     ComputeRstdFromVar(rstdOut, td_->epsilon, mfactor);
 
     // dy/x 用 NDDMA 转置搬运
-    // 非float: T数据落在[MAlign]偏移处, cast延迟到ComputeDyMulXNormMain/Fold中用LoadTensorForDtypeT
+    // 非float: T数据落在[MAlign]偏移处,
+    // cast延迟到ComputeDyMulXNormMain/Fold中用LoadTensorForDtypeT
     LocalTensor<float> dyMain = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyInTranspose<T>(dyMain.ReinterpretCast<T>(), dyInTensorGM[gmOffset], mfactor, N, MAlign);
@@ -390,15 +394,19 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldOneVF(
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
         LoadTensorForDtypeTVf<T>(xT, xReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
-        LoadAlign(xMainReg, xMainAddr + static_cast<uint32_t>(i * outerLoopStride));
-        LoadAlign(dyMainReg, dyMainAddr + static_cast<uint32_t>(i * outerLoopStride));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(xMainReg, xMainAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(dyMainReg, dyMainAddr, arOff1);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyMainReg, dyReg, pMask);
-        StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
-        StoreAlign(dyMainAddr + static_cast<uint32_t>(i * outerLoopStride), dyReg, pMask);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(xMainAddr, resultReg, arOff2, pMask);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(dyMainAddr, dyReg, arOff3, pMask);
     }
 }
 template <typename T>
@@ -416,8 +424,10 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldVF(
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(meanReg, meanAddr, arOff4);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(rstdReg, rstdAddr, arOff5);
             AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStrideDtypeT, j,
                                                                               innerLoopStride);
             LoadTensorForDtypeTAddrRegVf<T>(dyT, dyReg, pMask, srcAddrReg);
@@ -460,8 +470,10 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainOneVF(__ubuf__ float* 
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
-        StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
-        StoreAlign(dyAddr + static_cast<uint32_t>(i * outerLoopStride), dyReg, pMask);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(xAddr, resultReg, arOff6, pMask);
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        StoreAlign(dyAddr, dyReg, arOff7, pMask);
     }
 }
 template <typename T>
@@ -478,8 +490,10 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainVF(
         uint32_t count = static_cast<uint32_t>(colSize);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(meanReg, meanAddr, arOff8);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(rstdReg, rstdAddr, arOff9);
             AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopStrideDtypeT, j,
                                                                               innerLoopStride);
             LoadTensorForDtypeTAddrRegVf<T>(dyT, dyReg, pMask, srcAddrReg);
@@ -540,7 +554,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE>::Comput
     const LocalTensor<float>& meanTensor, LocalTensor<float>& xMainTensor, LocalTensor<float>& dyMainTensor,
     const int64_t rowSize, const int64_t colSize, const int64_t stride)
 {
-    // 融合: result = (x - mean) * rstd * dy, xMain += result; 同时 dyMain += dy(cast to fp32)
+    // 融合: result = (x - mean) * rstd * dy, xMain += result; 同时 dyMain +=
+    // dy(cast to fp32)
     if (rowSize <= 0 || colSize <= 0) {
         return;
     }

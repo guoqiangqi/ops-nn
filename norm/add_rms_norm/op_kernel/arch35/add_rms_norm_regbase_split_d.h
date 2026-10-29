@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -15,8 +17,8 @@
 #ifndef ADD_RMS_NORM_REGBASE_SPLIT_D_H
 #define ADD_RMS_NORM_REGBASE_SPLIT_D_H
 
-#include "add_rms_norm_regbase_common.h"
 #include "../../rms_norm/rms_norm_base.h"
+#include "add_rms_norm_regbase_common.h"
 namespace AddRmsNorm {
 using namespace AscendC;
 using AddRmsNorm::ALIGN_32_FACTOR;
@@ -52,7 +54,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
         Add(mainB, mainB, tailB, pregMask);
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff0, pregMerge);
     }
     for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
         pregMask = UpdateMask<float>(masterSreg);
@@ -70,7 +73,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
         LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff1, pregMerge);
     }
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     {

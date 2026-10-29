@@ -1,21 +1,23 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 #ifndef ADD_RMS_NORM_REGBASE_SPLIT_AR_H
 #define ADD_RMS_NORM_REGBASE_SPLIT_AR_H
-#include <limits>
-#include "add_rms_norm_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/rms_norm_base.h"
 #include "../inc/platform.h"
+#include "add_rms_norm_regbase_common.h"
 #include "kernel_operator.h"
-#include "../../norm_common/reduce_common_regbase.h"
+#include <limits>
 
 namespace AddRmsNorm {
 using namespace AscendC;
@@ -61,10 +63,12 @@ __simd_vf__ inline void AddRmsNormSplitARClearPartialVectorVF(__ubuf__ float* ds
     for (uint16_t i = 0; i < loopCount; ++i) {
         pregLoop = UpdateMask<float>(maskCount);
         Duplicate(zeroReg, 0.0f, pregLoop);
-        StoreAlign(dstPtr + static_cast<uint32_t>(i * arVectorLen), zeroReg, pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, arVectorLen);
+        StoreAlign(dstPtr, zeroReg, arOff0, pregLoop);
     }
 }
-// 在线合并被进位覆盖的低层 partial（recomputeSumLen 为 AR_RECOMPUTE_SUM_LEN，宿主取值传参）
+// 在线合并被进位覆盖的低层 partial（recomputeSumLen 为
+// AR_RECOMPUTE_SUM_LEN，宿主取值传参）
 __simd_vf__ inline void AddRmsNormSplitARUpdateCacheVF(__ubuf__ float* cachePtr, __ubuf__ float* srcPtr,
                                                        uint16_t cacheId, int64_t recomputeSumLen)
 {
@@ -73,7 +77,8 @@ __simd_vf__ inline void AddRmsNormSplitARUpdateCacheVF(__ubuf__ float* cachePtr,
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
     LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
     for (uint16_t j = 0; j < cacheId; ++j) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + static_cast<uint32_t>(j * recomputeSumLen));
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(j, recomputeSumLen);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr, arOff1);
         AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
     }
     StoreAlign(cachePtr + static_cast<uint32_t>(cacheId * recomputeSumLen), aReg, pregOne);
@@ -167,8 +172,9 @@ __simd_vf__ inline void AddRmsNormSplitARComputeOutputFromXOutVF(__ubuf__ T* xPt
 }
 
 /**
- * SplitAR 每核固定一个 R 分块并遍历全部 A 行。Pass1 写 [核,A] partial，SyncAll 后
- * 每核归并得到全部 rstd；Pass2 按 R tile 复用 gamma。ubFactor 循环支持任意大 R。
+ * SplitAR 每核固定一个 R 分块并遍历全部 A 行。Pass1 写 [核,A] partial，SyncAll
+ * 后 每核归并得到全部 rstd；Pass2 按 R tile 复用 gamma。ubFactor 循环支持任意大
+ * R。
  */
 template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
@@ -266,7 +272,8 @@ private:
                 ProcessPass1Tile(row, tileOffset, curTileLen, foldPoint, xFp32, tilePart, workLocal);
                 UpdateCache(cachePtr, tilePartPtr, GetCacheId(tileIdx));
             }
-            // 追加零 partial 到下一次幂，直接形成唯一根节点，避免额外的 cache 扫描归并。
+            // 追加零 partial 到下一次幂，直接形成唯一根节点，避免额外的 cache
+            // 扫描归并。
             if (paddedTileCount != tileCount) {
                 ClearPartialVector(tilePartPtr, static_cast<uint32_t>(AR_RECOMPUTE_SUM_LEN));
                 for (uint64_t tileIdx = tileCount; tileIdx < paddedTileCount; ++tileIdx) {

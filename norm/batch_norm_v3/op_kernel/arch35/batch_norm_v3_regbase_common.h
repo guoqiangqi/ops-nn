@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -81,16 +83,19 @@ __aicore__ inline RLessThanParams GetRLessThanParams(uint32_t scaleCoef, uint32_
     return params;
 }
 
-/* Internal implementation section of batch_norm_v3_regbase_common.h. Lives inside
- * namespace BatchNormV3Ops, after the shared constants / RLessThanParams have been defined.
+/* Internal implementation section of batch_norm_v3_regbase_common.h. Lives
+ * inside namespace BatchNormV3Ops, after the shared constants / RLessThanParams
+ * have been defined.
  *
- * Naming: "<Entry>Body" is the __simd_vf__ body of entry "<Entry>" (the __aicore__ entries in
- * batch_norm_v3_regbase_common.h launch the bodies via asc_vf_call). Helpers called only from
- * VF bodies are marked __simd_callee__ and keep their own names; helpers that mirror an
- * __aicore__ function of norm_common (left untouched for its other dependent operators) carry
- * a "Callee" suffix. */
+ * Naming: "<Entry>Body" is the __simd_vf__ body of entry "<Entry>" (the
+ * __aicore__ entries in batch_norm_v3_regbase_common.h launch the bodies via
+ * asc_vf_call). Helpers called only from VF bodies are marked __simd_callee__
+ * and keep their own names; helpers that mirror an
+ * __aicore__ function of norm_common (left untouched for its other dependent
+ * operators) carry a "Callee" suffix. */
 
-/* ================================ __simd_callee__ helpers ================================ */
+/* ================================ __simd_callee__ helpers
+ * ================================ */
 /* The following __simd_callee__ helpers are called only from VF bodies. */
 
 template <typename T_SRC>
@@ -111,8 +116,9 @@ __simd_callee__ inline void LoadOneTensorForDtypeT(__ubuf__ T_SRC* input, RegTen
 }
 
 /* !
- * \brief dtype 向量加载 + 转 float（AddrReg 寻址版，offset 由 CreateAddrReg 生成）。
- *        dtype 分支与 LoadOneTensorForDtypeT 逐字同构，供 ra_welford 的 NormalizeVF 体内调用。
+ * \brief dtype 向量加载 + 转 float（AddrReg 寻址版，offset 由 CreateAddrReg
+ * 生成）。 dtype 分支与 LoadOneTensorForDtypeT 逐字同构，供 ra_welford 的
+ * NormalizeVF 体内调用。
  */
 template <typename T_SRC>
 __simd_callee__ inline void LoadOneTensorForDtypeTAddrRegCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst,
@@ -218,9 +224,11 @@ __simd_callee__ inline void LoadTwoTensorForDtypeTBrc(__ubuf__ T_SRC* src1, __ub
     }
 }
 
-// USE_ADDR_REG=false(默认): 仅 load 维持原始仿射寻址(复合项 (j*4+C)*rLoopStride+offset 不在本次转换范围);
-// USE_ADDR_REG=true : 仅 BlockSplitR 启用,load/store 均走地址寄存器。本函数被调用者的 aIndex 循环包住,
-//                     同一 base 重新起算,i 维 stride 取 0(地址寄存器只能用循环索引变量,不能用算好的 offset)。
+// USE_ADDR_REG=false(默认): 仅 load 维持原始仿射寻址(复合项
+// (j*4+C)*rLoopStride+offset 不在本次转换范围); USE_ADDR_REG=true : 仅
+// BlockSplitR 启用,load/store 均走地址寄存器。本函数被调用者的 aIndex 循环包住,
+//                     同一 base 重新起算,i 维 stride 取
+//                     0(地址寄存器只能用循环索引变量,不能用算好的 offset)。
 template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
                                         uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop,
@@ -286,7 +294,8 @@ __simd_callee__ inline void FillCountBlock(__ubuf__ float* dst, RegTensor<float>
     Duplicate(tmpCount, addCount, pregMain);
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg);
-        StoreAlign(dst + static_cast<uint32_t>(i * vl), tmpCount, pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, vl);
+        StoreAlign(dst, tmpCount, arOff0, pregLoop);
     }
 }
 
@@ -435,13 +444,14 @@ __simd_callee__ inline void TwoRowAddPartialVarWithTail(
     Add(dst, dst, nextRow, preg);
 }
 
-/* ---- __simd_callee__ variants of norm_common __aicore__ helpers --------------------------
- * The __aicore__ originals in norm_common stay untouched (they still serve non-VF callers in
- * other dependent operators); these local replicas keep the bodies verbatim for the VF
- * bodies of batch_norm_v3. */
+/* ---- __simd_callee__ variants of norm_common __aicore__ helpers
+ * -------------------------- The __aicore__ originals in norm_common stay
+ * untouched (they still serve non-VF callers in other dependent operators);
+ * these local replicas keep the bodies verbatim for the VF bodies of
+ * batch_norm_v3. */
 
-// Replica of NormCommon::DichotomyAdd (reduce_common_regbase.h), whose __aicore__ original
-// is kept for the non-VF callers in other operators.
+// Replica of NormCommon::DichotomyAdd (reduce_common_regbase.h), whose
+// __aicore__ original is kept for the non-VF callers in other operators.
 __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
 {
@@ -466,9 +476,9 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf_
     ReduceSum(dstReg, tmpReg3, pregLoop);
 }
 
-// Replica of NormCommon::NormalizeWithScaleBiasReg (reduce_common_regbase_part1.h).
-// NOTE: x is overwritten in place (x = (x - mean) * scale * rstd); only y is the
-// downstream-usable result.
+// Replica of NormCommon::NormalizeWithScaleBiasReg
+// (reduce_common_regbase_part1.h). NOTE: x is overwritten in place (x = (x -
+// mean) * scale * rstd); only y is the downstream-usable result.
 __simd_callee__ inline void NormalizeWithScaleBiasRegCallee(RegTensor<float>& x, RegTensor<float>& scale,
                                                             RegTensor<float>& bias, RegTensor<float>& mean,
                                                             RegTensor<float>& rstd, RegTensor<float>& y, MaskReg& preg)
@@ -479,7 +489,8 @@ __simd_callee__ inline void NormalizeWithScaleBiasRegCallee(RegTensor<float>& x,
     Add(y, x, bias, preg);
 }
 
-// Replica of NormCommon::LoadTensorUnAlignForDtypeT 5-arg overload (reduce_common_regbase_part1.h).
+// Replica of NormCommon::LoadTensorUnAlignForDtypeT 5-arg overload
+// (reduce_common_regbase_part1.h).
 template <typename T>
 __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T*& src, RegTensor<float>& dst,
                                                              AscendC::Reg::UnalignReg& uSrc, MaskReg& preg,
@@ -498,7 +509,8 @@ __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T*& src, R
     }
 }
 
-// Replica of NormCommon::LoadTensorUnAlignForDtypeT 4-arg overload (reduce_common_regbase_part1.h).
+// Replica of NormCommon::LoadTensorUnAlignForDtypeT 4-arg overload
+// (reduce_common_regbase_part1.h).
 template <typename T>
 __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                              uint32_t postUpdateStride)
@@ -509,7 +521,8 @@ __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T* src, Re
     LoadTensorUnAlignForDtypeTCallee(srcTmp, dst, uSrc, preg, postUpdateStride);
 }
 
-// Replica of NormCommon::StoreTensorUnAlignForDtypeT 5-arg overload (reduce_common_regbase_part1.h).
+// Replica of NormCommon::StoreTensorUnAlignForDtypeT 5-arg overload
+// (reduce_common_regbase_part1.h).
 template <typename T>
 __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T*& dst, RegTensor<float>& src,
                                                               AscendC::Reg::UnalignReg& uDst, MaskReg& preg,
@@ -528,7 +541,8 @@ __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T*& dst, 
     }
 }
 
-// Replica of NormCommon::StoreTensorUnAlignForDtypeT 4-arg overload (reduce_common_regbase_part1.h).
+// Replica of NormCommon::StoreTensorUnAlignForDtypeT 4-arg overload
+// (reduce_common_regbase_part1.h).
 template <typename T>
 __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
                                                               uint32_t postUpdateStride)
@@ -539,9 +553,10 @@ __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T* dst, R
     AscendC::Reg::DataCopyUnAlignPost(dstTmp, uDst, 0);
 }
 
-// Shared dtype load used by the infer kernels: 2-way branch keyed on T_SRC, non-float path
-// loads through T_ELEM (T_ELEM is the class template parameter of the host kernels;
-// call sites pass T_SRC == T_ELEM unless stated otherwise).
+// Shared dtype load used by the infer kernels: 2-way branch keyed on T_SRC,
+// non-float path loads through T_ELEM (T_ELEM is the class template parameter
+// of the host kernels; call sites pass T_SRC == T_ELEM unless stated
+// otherwise).
 template <typename T_ELEM, typename T_SRC>
 __simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* src, RegTensor<float>& dst, MaskReg& preg,
                                                       uint32_t offset)
@@ -555,7 +570,8 @@ __simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* src, RegTe
     }
 }
 
-/* ================================ __simd_vf__ bodies ================================ */
+/* ================================ __simd_vf__ bodies
+ * ================================ */
 
 /**
  * @brief VF body of WelfordParallelUpdateVF (batch_norm_v3_regbase_common.h).
@@ -601,7 +617,8 @@ __simd_vf__ inline void WelfordParallelUpdateVFBody(__ubuf__ T_SRC* x1Local, __u
 }
 
 /**
- * @brief VF body of BatchNormV3MeanM2TensorInit (batch_norm_v3_regbase_common.h).
+ * @brief VF body of BatchNormV3MeanM2TensorInit
+ * (batch_norm_v3_regbase_common.h).
  */
 __simd_vf__ inline void BatchNormV3MeanM2TensorInitBody(__ubuf__ float* meanTensorAddr, __ubuf__ float* m2TensorAddr,
                                                         uint32_t len, uint16_t loopCount, uint32_t vectorLen)
@@ -623,7 +640,8 @@ __simd_vf__ inline void BatchNormV3MeanM2TensorInitBody(__ubuf__ float* meanTens
 
 /**
  * @brief VF body of CalculateRLessThanVF (batch_norm_v3_regbase_common.h).
- *        params / aLoopCount are precomputed by the wrapper (GetRLessThanParams stays on host).
+ *        params / aLoopCount are precomputed by the wrapper (GetRLessThanParams
+ * stays on host).
  */
 template <bool CALC_VAR, uint32_t SCALE_COEF>
 __simd_vf__ inline void CalculateRLessThanVFBody(__ubuf__ float* xInUb, __ubuf__ float* batchMeanInUbAddr,
@@ -687,8 +705,9 @@ __simd_vf__ inline void CalculateRLessThanVFBody(__ubuf__ float* xInUb, __ubuf__
 
 /**
  * @brief VF body of LastFinalizeVF (batch_norm_v3_regbase_common.h).
- *        All scalars (rLoopStride / loop counts / binary-add parameters / scales) are
- *        precomputed by the wrapper, including the GetVRegSize()-based vectorLen fallback.
+ *        All scalars (rLoopStride / loop counts / binary-add parameters /
+ * scales) are precomputed by the wrapper, including the GetVRegSize()-based
+ * vectorLen fallback.
  */
 template <bool USE_ADDR_REG>
 __simd_vf__ inline void LastFinalizeVFBody(__ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpCountLocal,
@@ -800,7 +819,8 @@ __simd_vf__ inline void LastFinalizeVFBody(__ubuf__ float* tmpMeanLocal, __ubuf_
 }
 
 /**
- * @brief VF body of CalculateRunningMeanVarWithRstdVF (batch_norm_v3_regbase_common.h).
+ * @brief VF body of CalculateRunningMeanVarWithRstdVF
+ * (batch_norm_v3_regbase_common.h).
  */
 template <typename T_RUNNING_MEAN>
 __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
@@ -843,13 +863,16 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
         Duplicate(s, float(1.0), pregLoop);
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningVarTmp;
-            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningVarTmp, (runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(runningVarTmp, runningVarInUbAddr, arOff1);
+
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningVar, runningVarTmp, pregLoop);
         } else {
-            LoadAlign(runningVar, ((__ubuf__ float*)runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            LoadAlign(runningVar, (__ubuf__ float*)runningVarInUbAddr, arOff2);
         }
-        LoadAlign(var, (batchRstdInUb + static_cast<uint32_t>(k * vectorLen)));
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+        LoadAlign(var, batchRstdInUb, arOff3);
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, momentum, pregLoop);
         Muls(runningVar, runningVar, oneSubMomentum, pregLoop);
@@ -857,11 +880,12 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> saveVarTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
-            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                (runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveVarTmp, pregLoop);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(runningVarOutUbAddr, saveVarTmp, arOff4, pregLoop);
+
         } else {
-            StoreAlign(((__ubuf__ float*)runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveVar,
-                       pregLoop);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            StoreAlign((__ubuf__ float*)runningVarOutUbAddr, saveVar, arOff5, pregLoop);
         }
 
         Adds(var, var, epsilon, pregLoop);
@@ -882,16 +906,20 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
         Select(rstd, scalarZero, rstd, cmpRegZero);
         Compares(cmpRegInf, var, float(0.0), pregLoop);
         Select(rstd, scalarInf, rstd, cmpRegInf);
-        StoreAlign((batchRstdInUb + static_cast<uint32_t>(k * vectorLen)), rstd, pregLoop);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+        StoreAlign(batchRstdInUb, rstd, arOff6, pregLoop);
 
-        LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * vectorLen)));
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+        LoadAlign(mean, batchMeanInUb, arOff7);
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningMeanTmp;
-            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningMeanTmp, (runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(runningMeanTmp, runningMeanInUbAddr, arOff8);
+
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningMean, runningMeanTmp, pregLoop);
         } else {
-            LoadAlign(runningMean, ((__ubuf__ float*)runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            LoadAlign(runningMean, (__ubuf__ float*)runningMeanInUbAddr, arOff9);
         }
         Muls(saveMean, mean, momentum, pregLoop);
         Muls(runningMean, runningMean, oneSubMomentum, pregLoop);
@@ -899,11 +927,12 @@ __simd_vf__ inline void CalculateRunningMeanVarWithRstdVFBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> saveMeanTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
-            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                (runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveMeanTmp, pregLoop);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(runningMeanOutUbAddr, saveMeanTmp, arOff10, pregLoop);
+
         } else {
-            StoreAlign(((__ubuf__ float*)runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveMean,
-                       pregLoop);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            StoreAlign((__ubuf__ float*)runningMeanOutUbAddr, saveMean, arOff11, pregLoop);
         }
     }
 }
@@ -930,13 +959,16 @@ __simd_vf__ inline void CalculateRunningMeanVarVFBody(
         pregLoop = UpdateMask<float>(sreg2);
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningVarTmp;
-            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningVarTmp, (runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(runningVarTmp, runningVarInUbAddr, arOff12);
+
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningVar, runningVarTmp, pregLoop);
         } else {
-            LoadAlign(runningVar, ((__ubuf__ float*)runningVarInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            LoadAlign(runningVar, (__ubuf__ float*)runningVarInUbAddr, arOff13);
         }
-        LoadAlign(var, (batchVarInUb + static_cast<uint32_t>(k * vectorLen)));
+        AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+        LoadAlign(var, batchVarInUb, arOff14);
         Muls(saveVar, var, unbiasedEstimationCoeff, pregLoop);
         Muls(saveVar, saveVar, momentum, pregLoop);
         Muls(runningVar, runningVar, momentumReverse, pregLoop);
@@ -944,21 +976,25 @@ __simd_vf__ inline void CalculateRunningMeanVarVFBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> saveVarTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
-            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                (runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveVarTmp, pregLoop);
+            AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(runningVarOutUbAddr, saveVarTmp, arOff15, pregLoop);
+
         } else {
-            StoreAlign(((__ubuf__ float*)runningVarOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveVar,
-                       pregLoop);
+            AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            StoreAlign((__ubuf__ float*)runningVarOutUbAddr, saveVar, arOff16, pregLoop);
         }
 
-        LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * vectorLen)));
+        AscendC::Reg::AddrReg arOff17 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+        LoadAlign(mean, batchMeanInUb, arOff17);
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> runningMeanTmp;
-            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(
-                runningMeanTmp, (runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff18 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            LoadAlign<T_RUNNING_MEAN, LoadDist::DIST_UNPACK_B16>(runningMeanTmp, runningMeanInUbAddr, arOff18);
+
             Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(runningMean, runningMeanTmp, pregLoop);
         } else {
-            LoadAlign(runningMean, ((__ubuf__ float*)runningMeanInUbAddr + static_cast<uint32_t>(k * vectorLen)));
+            AscendC::Reg::AddrReg arOff19 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            LoadAlign(runningMean, (__ubuf__ float*)runningMeanInUbAddr, arOff19);
         }
         Muls(saveMean, mean, momentum, pregLoop);
         Muls(runningMean, runningMean, momentumReverse, pregLoop);
@@ -966,11 +1002,12 @@ __simd_vf__ inline void CalculateRunningMeanVarVFBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             RegTensor<T_RUNNING_MEAN> saveMeanTmp;
             Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
-            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(
-                (runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveMeanTmp, pregLoop);
+            AscendC::Reg::AddrReg arOff20 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(k, vectorLen);
+            StoreAlign<T_RUNNING_MEAN, StoreDist::DIST_PACK_B32>(runningMeanOutUbAddr, saveMeanTmp, arOff20, pregLoop);
+
         } else {
-            StoreAlign(((__ubuf__ float*)runningMeanOutUbAddr + static_cast<uint32_t>(k * vectorLen)), saveMean,
-                       pregLoop);
+            AscendC::Reg::AddrReg arOff21 = AscendC::Reg::CreateAddrReg<float>(k, vectorLen);
+            StoreAlign((__ubuf__ float*)runningMeanOutUbAddr, saveMean, arOff21, pregLoop);
         }
     }
 }
@@ -1196,7 +1233,8 @@ __aicore__ inline void UpdateRunningMeanVarCommon(
     uint32_t currentA, uint16_t aLoop, uint32_t vectorLen, float unbiasedEstimationCoeff, float momentum,
     float momentumReverse, int64_t runningHalf)
 {
-    // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que:一次 alloc,var 在 mean 之上按对齐偏移
+    // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que:一次
+    // alloc,var 在 mean 之上按对齐偏移
     LocalTensor<T_RUNNING_MEAN> runningMeanVarInTensor = runningMeanVarInQueue.AllocTensor<T_RUNNING_MEAN>();
     LocalTensor<T_RUNNING_MEAN> runningMeanInTensor = runningMeanVarInTensor;
     LocalTensor<T_RUNNING_MEAN> runningVarInTensor = runningMeanVarInTensor[runningHalf];
@@ -1304,8 +1342,10 @@ __aicore__ inline void CalculateRLessThanVF(__ubuf__ float* xInUb, __ubuf__ floa
 }
 
 // USE_ADDR_REG=false(默认): 原始仿射寻址,rar_block_split_r 调用点保持不变。
-// USE_ADDR_REG=true : 仅 BlockSplitR 启用,把 SyncAll 之后这一阶段的 BinaryAddVF 也切到地址寄存器。
-//                     此处 aIndex 循环 + BinaryAddVF 内层 i/j 恰好三层,满足三维 CreateAddrReg 的深度要求。
+// USE_ADDR_REG=true : 仅 BlockSplitR 启用,把 SyncAll 之后这一阶段的 BinaryAddVF
+// 也切到地址寄存器。
+//                     此处 aIndex 循环 + BinaryAddVF 内层 i/j 恰好三层,满足三维
+//                     CreateAddrReg 的深度要求。
 template <bool USE_ADDR_REG = false>
 __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, LocalTensor<float>& batchRstdTensor,
                                       LocalTensor<float>& meanTensor, LocalTensor<float>& varTensor,

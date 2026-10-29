@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,8 +18,8 @@
 #ifndef RMS_NORM_GRAD_REGBASE_DX_FULL_LOAD_H
 #define RMS_NORM_GRAD_REGBASE_DX_FULL_LOAD_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_regbase_common.h"
 
 namespace RmsNormGrad {
@@ -35,8 +37,10 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeDxVF(__ubuf__ T_GAMMA* gamma
         uint32_t sreg = colsVal;
         int64_t cols = colsAlignBlock;
         MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr + static_cast<uint32_t>(r));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr, arOff1);
         Muls(negMeanReg, negMeanReg, -avgFactor1, maskReg);
         for (uint16_t i = 0; i < repeatCount; i++) {
             maskReg = UpdateMask<float>(sreg);
@@ -74,7 +78,8 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeMulVF(__ubuf__ T_GAMMA* gamm
     RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
     for (uint16_t r = 0; r < loopRow; r++) {
         MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, arOff2);
         for (uint16_t i = 0; i < repeatCount; i++) {
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
             AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(cols), i, oneRepeat);

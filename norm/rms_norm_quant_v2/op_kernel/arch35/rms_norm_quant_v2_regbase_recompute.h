@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -15,8 +17,8 @@
 #ifndef RMS_NORM_QUANT_V2_REBASE_REDUCE_H_
 #define RMS_NORM_QUANT_V2_REBASE_REDUCE_H_
 
-#include "rms_norm_quant_v2_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "rms_norm_quant_v2_regbase_common.h"
 
 namespace RmsNormQuantV2 {
 template <typename T_X>
@@ -398,7 +400,8 @@ public:
                 }
             }
             NormCommon::NormCommonRegbase::CalculateReduceSum(
-                xFp32Tmp, xFp32Tmp, binaryAddBuf_, baseN_, static_cast<uint32_t>(binAddQuotient_)); // 整块 ub 二分累加
+                xFp32Tmp, xFp32Tmp, binaryAddBuf_, baseN_,
+                static_cast<uint32_t>(binAddQuotient_)); // 整块 ub 二分累加
             int64_t cacheId = GetCacheId(r);
             uint16_t innerLoopTimes = cacheId;
             uint32_t innerLoopStride = AR_RECOMPUTE_SUM_LEN;
@@ -599,8 +602,9 @@ private:
 
     TBuf<TPosition::VECCALC> rstdBuf_;
     TBuf<TPosition::VECCALC> binaryAddBuf_; // 整块 ub 二分累加
-    TBuf<TPosition::VECCALC> cacheBuf_; // ub间 二分累加 需要的 cache buff, 最大值为 32B * log2(powerSplit)
-    TBuf<TPosition::VECCALC> xFp32TmpBuf_; // 长度 baseN_ , float
+    TBuf<TPosition::VECCALC> cacheBuf_;     // ub间 二分累加 需要的 cache buff,
+                                            // 最大值为 32B * log2(powerSplit)
+    TBuf<TPosition::VECCALC> xFp32TmpBuf_;  // 长度 baseN_ , float
 
     // Tiling data
     int64_t numN_{0};
@@ -652,12 +656,14 @@ private:
         AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            AscendC::Reg::LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            AscendC::Reg::LoadAlign(aReg, src, arOff0);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                 AscendC::Reg::LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
                 AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            AscendC::Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            AscendC::Reg::StoreAlign(cache, aReg, arOff1, pMask);
         }
     }
 
@@ -670,7 +676,8 @@ private:
 
         LoadAlign(aReg, src);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, dst + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign(bReg, dst, arOff2);
             Add(aReg, aReg, bReg, pregOne);
         }
         StoreAlign(cache, aReg, pregOne);

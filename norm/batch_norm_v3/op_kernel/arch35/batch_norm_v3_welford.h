@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -15,10 +17,10 @@
 #ifndef BATCH_NORM_V3_WELFORD_REGBASE_H
 #define BATCH_NORM_V3_WELFORD_REGBASE_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "batch_norm_v3_regbase_common.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
@@ -31,7 +33,8 @@ using AscendC::Reg::StoreDist;
 
 /**
  * @brief VF body of BatchNormV3Welford::CalculateRunningMeanAndVar.
- *        momentum / oneSubMomentum / momentumForVar are the member values passed in by the entry wrapper.
+ *        momentum / oneSubMomentum / momentumForVar are the member values
+ * passed in by the entry wrapper.
  */
 
 /**
@@ -40,18 +43,21 @@ using AscendC::Reg::StoreDist;
  */
 
 /**
- * @brief VF body of BatchNormV3Welford::VFWelfordParallelFinalizeNonAlignSituation1
- *        (welford整块大于等于二分累加整块). All split offsets / loop counts / scales are
- *        precomputed by the wrapper.
+ * @brief VF body of
+ * BatchNormV3Welford::VFWelfordParallelFinalizeNonAlignSituation1
+ *        (welford整块大于等于二分累加整块). All split offsets / loop counts /
+ * scales are precomputed by the wrapper.
  */
 
 /**
- * @brief VF body of BatchNormV3Welford::VFWelfordParallelFinalizeNonAlignSituation2
+ * @brief VF body of
+ * BatchNormV3Welford::VFWelfordParallelFinalizeNonAlignSituation2
  *        (welford整块小于二分累加整块，并且小于等于二分累加尾块向上对齐).
  */
 
 /**
- * @brief VF body of BatchNormV3Welford::VFWelfordParallelFinalizeNonAlignSituation3
+ * @brief VF body of
+ * BatchNormV3Welford::VFWelfordParallelFinalizeNonAlignSituation3
  *        (场景3：welford整块小于二分累加整块，并且大于二分累加尾块向上对齐).
  */
 
@@ -91,15 +97,18 @@ __simd_vf__ inline void WelfordVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_BE
         if constexpr (IsSameType<T, half>::value) {
             RegTensor<half> yFp16;
             Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y, pregLoop);
-            StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yLocal) + static_cast<uint32_t>(j * VL_FP32),
-                                                       yFp16, pregLoop);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<half>(j, VL_FP32);
+            StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yLocal), yFp16, arOff0, pregLoop);
+
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xBf16;
             Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y, pregLoop);
-            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                ((__ubuf__ bfloat16_t*)yLocal) + static_cast<uint32_t>(j * VL_FP32), xBf16, pregLoop);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<bfloat16_t>(j, VL_FP32);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(((__ubuf__ bfloat16_t*)yLocal), xBf16, arOff1, pregLoop);
+
         } else {
-            StoreAlign(((__ubuf__ float*)yLocal) + static_cast<uint32_t>(j * VL_FP32), y, pregLoop);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            StoreAlign(((__ubuf__ float*)yLocal), y, arOff2, pregLoop);
         }
     }
 }
@@ -133,13 +142,17 @@ __simd_vf__ inline void WelfordCalculateRunningMeanAndVarBody(
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> meanTmp;
-            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                meanTmp, (meanLocal + static_cast<uint32_t>(i * VL_FP32)));
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(i, VL_FP32);
+            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(meanTmp, meanLocal,
+                                                                                             arOff3);
+
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, meanTmp, pregLoop);
         } else {
-            AscendC::Reg::LoadAlign(mean, ((__ubuf__ float*)meanLocal + static_cast<uint32_t>(i * VL_FP32)));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            AscendC::Reg::LoadAlign(mean, (__ubuf__ float*)meanLocal, arOff4);
         }
-        LoadAlign(batchMean, (batchMeanLocal + static_cast<uint32_t>(i * VL_FP32)));
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(batchMean, batchMeanLocal, arOff5);
         Muls(batchMean, batchMean, momentum, pregLoop);
         Muls(mean, mean, oneSubMomentum, pregLoop);
         Add(mean, mean, batchMean, pregLoop);
@@ -147,23 +160,28 @@ __simd_vf__ inline void WelfordCalculateRunningMeanAndVarBody(
             // 需要把float的结果cast回T_RUNNING_MEAN
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> outMeanTmp;
             AscendC::Reg::Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(outMeanTmp, mean, pregLoop);
-            AscendC::Reg::StoreAlign<T_RUNNING_MEAN, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-                (outMeanLocal + static_cast<uint32_t>(i * VL_FP32)), outMeanTmp, pregLoop);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(i, VL_FP32);
+            AscendC::Reg::StoreAlign<T_RUNNING_MEAN, AscendC::Reg::StoreDist::DIST_PACK_B32>(outMeanLocal, outMeanTmp,
+                                                                                             arOff6, pregLoop);
+
         } else {
-            AscendC::Reg::StoreAlign(((__ubuf__ float*)outMeanLocal + static_cast<uint32_t>(i * VL_FP32)), mean,
-                                     pregLoop);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            AscendC::Reg::StoreAlign((__ubuf__ float*)outMeanLocal, mean, arOff7, pregLoop);
         }
 
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> varTmp;
-            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                varTmp, (varLocal + static_cast<uint32_t>(i * VL_FP32)));
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(i, VL_FP32);
+            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(varTmp, varLocal, arOff8);
+
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, varTmp, pregLoop);
         } else {
-            AscendC::Reg::LoadAlign(var, ((__ubuf__ float*)varLocal + static_cast<uint32_t>(i * VL_FP32)));
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            AscendC::Reg::LoadAlign(var, (__ubuf__ float*)varLocal, arOff9);
         }
-        LoadAlign(batchVar, batchVarLocal + static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(batchVar, batchVarLocal, arOff10);
         Muls(batchVar, batchVar, momentumForVar, pregLoop);
         Muls(var, var, oneSubMomentum, pregLoop);
         Add(var, var, batchVar, pregLoop);
@@ -171,11 +189,13 @@ __simd_vf__ inline void WelfordCalculateRunningMeanAndVarBody(
             // 需要把float的结果cast回T_RUNNING_MEAN
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> outVarTmp;
             AscendC::Reg::Cast<T_RUNNING_MEAN, float, NormCommon::castTraitB322B16>(outVarTmp, var, pregLoop);
-            AscendC::Reg::StoreAlign<T_RUNNING_MEAN, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-                (outVarLocal + static_cast<uint32_t>(i * VL_FP32)), outVarTmp, pregLoop);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(i, VL_FP32);
+            AscendC::Reg::StoreAlign<T_RUNNING_MEAN, AscendC::Reg::StoreDist::DIST_PACK_B32>(outVarLocal, outVarTmp,
+                                                                                             arOff11, pregLoop);
+
         } else {
-            AscendC::Reg::StoreAlign(((__ubuf__ float*)outVarLocal + static_cast<uint32_t>(i * VL_FP32)), var,
-                                     pregLoop);
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            AscendC::Reg::StoreAlign((__ubuf__ float*)outVarLocal, var, arOff12, pregLoop);
         }
     }
 }
@@ -644,13 +664,17 @@ private:
 
       // Welford Finalize非对齐场景下，二分累加存在如下几种场景:
       首先,非对齐场景下存在两种尾块类型
-      1. welford自身的整块和尾块，需要注意的是，welford自身的整块也可能非对齐，整块+尾块=并行度
+      1.
+      welford自身的整块和尾块，需要注意的是，welford自身的整块也可能非对齐，整块+尾块=并行度
       2. 二分累加的整块和尾块
       3.
       3.1 welford整块小于二分累加整块，这种场景下，可以进一步细分为两种场景
-      3.1.1 welford整块小于二分累加尾块向上对齐，那么welford整块处理逻辑就需要体现在二分累加整尾块折叠逻辑中
-      3.1.2 welford整块大于等于二分累加尾块向上对齐，那么welford整块处理逻辑就需要体现剩余整块回刷UB逻辑中
-      3.2 welford整块大于等于二分累加整块，那么welford整块处理逻辑就需要体现在二分累加整尾块折叠逻辑中
+      3.1.1
+      welford整块小于二分累加尾块向上对齐，那么welford整块处理逻辑就需要体现在二分累加整尾块折叠逻辑中
+      3.1.2
+      welford整块大于等于二分累加尾块向上对齐，那么welford整块处理逻辑就需要体现剩余整块回刷UB逻辑中
+      3.2
+      welford整块大于等于二分累加整块，那么welford整块处理逻辑就需要体现在二分累加整尾块折叠逻辑中
     */
 
     __aicore__ inline void VFWelfordParallelFinalizeNonAlign(
@@ -659,7 +683,8 @@ private:
         uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
         uint32_t tailSize, float reduceScale0, float reduceScale1, float cnt, float tailCnt, float eps)
     {
-        // 非对齐Welford finalize阶段由于自身存在整尾块，二分折叠存在整尾块，会出现多种不同的场景，每个场景都有独立的VF
+        // 非对齐Welford
+        // finalize阶段由于自身存在整尾块，二分折叠存在整尾块，会出现多种不同的场景，每个场景都有独立的VF
         uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
         uint32_t dichotomyAddReminderRoundUp = CeilDiv(dichotomyAddReminder, VL_FP32) * VL_FP32;
         if (tailSize >= dichotomyAddPower) {
@@ -850,7 +875,7 @@ private:
     uint32_t binaryAddQuotient;
     int64_t cutR1OrR0;
 
-    int64_t parallelN; // welford每个分组的元素
+    int64_t parallelN;       // welford每个分组的元素
 
     bool isLastCore = false; // judge if process last core currently.
     int32_t blockIdx = 0;
@@ -910,14 +935,16 @@ private:
         // PART1: 整尾块合并
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff13);
+            AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff14);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale0, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale0, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), mean,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, mean, arOff15, pregMerge);
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
@@ -941,26 +968,30 @@ private:
         // PART1: 整尾块合并
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff16);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
             Muls(deltaL, deltaL, cnt, pregMain);
-            LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff17 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarL, tmpVarLocal, arOff17);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
 
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff18 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff18);
             Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
             Mul(deltaR, deltaR, deltaR, pregLoop);
             Muls(deltaR, deltaR, cnt, pregLoop);
-            LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff19 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarR, tmpVarLocal + dichotomyAddPower, arOff19);
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale0, pregLoop);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), var,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff20 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, var, arOff20, pregMerge);
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
@@ -1021,17 +1052,20 @@ private:
 
         // 整块使用tailCountScale,尾块使用tailCountScale
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff21 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff21);
+            AscendC::Reg::AddrReg arOff22 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff22);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, tailCountScale, pregMain);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), mean,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff23 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, mean, arOff23, pregMerge);
         }
 
-        // 处理welford第一次非对齐点, 整块使用tailCountScale,尾块部分使用tailCountScale, 部分使用countScale
+        // 处理welford第一次非对齐点,
+        // 整块使用tailCountScale,尾块部分使用tailCountScale, 部分使用countScale
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         uint32_t sreg1 = welfordDiffReminder;
         for (uint16_t i = 0; i < welfordReminderLoopCount; i++) {
@@ -1046,8 +1080,9 @@ private:
             Move<float, MaskMergeMode::MERGING>(dichotomyAddMeanR, tmp, pregLoop1);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddLocal + static_cast<uint32_t>(i + welfordDiffLoopCount), mean, pregMerge);
+            AscendC::Reg::AddrReg arOff24 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + welfordDiffLoopCount, mean,
+                                                                 arOff24, pregMerge);
         }
 
         // 整块使用tailCountScale,尾块使用countScale
@@ -1084,26 +1119,30 @@ private:
         Duplicate(one, float(1.0), pregMain);
         Duplicate<float, AscendC::Reg::HighLowPart::LOWEST, MaskMergeMode::ZEROING>(mean, mean, pregMain);
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff25 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff25);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
             Muls(deltaL, deltaL, tailCnt, pregMain);
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff26 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff26);
             Sub(deltaR, dichotomyAddMeanR, mean, pregMain);
             Mul(deltaR, deltaR, deltaR, pregMain);
             Muls(deltaR, deltaR, tailCnt, pregMain);
 
-            LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff27 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarL, tmpVarLocal, arOff27);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
-            LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff28 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarR, tmpVarLocal + dichotomyAddPower, arOff28);
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregMain);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale0, pregMain);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), var,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff29 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, var, arOff29, pregMerge);
         }
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
@@ -1132,8 +1171,9 @@ private:
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddLocal + static_cast<uint32_t>(i + welfordDiffLoopCount), var, pregMerge);
+            AscendC::Reg::AddrReg arOff30 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + welfordDiffLoopCount, var, arOff30,
+                                                                 pregMerge);
         }
 
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
@@ -1222,17 +1262,20 @@ private:
 
         // 整块使用tailCountScale,尾块使用countScale
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff31 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff31);
+            AscendC::Reg::AddrReg arOff32 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff32);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregMain);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), mean,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff33 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, mean, arOff33, pregMerge);
         }
 
-        // 处理welford第一次非对齐点, 尾块使用countScale,整块部分使用tailCountScale, 部分使用countScale
+        // 处理welford第一次非对齐点, 尾块使用countScale,整块部分使用tailCountScale,
+        // 部分使用countScale
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
         for (uint16_t i = 0; i < welfordReminderLoopCount; i++) {
@@ -1247,8 +1290,9 @@ private:
             Move<float, MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop1);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddLocal + static_cast<uint32_t>(i + welfordDiffLoopCount), mean, pregMerge);
+            AscendC::Reg::AddrReg arOff34 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + welfordDiffLoopCount, mean,
+                                                                 arOff34, pregMerge);
         }
 
         // 整块使用countScale,尾块使用countScale
@@ -1285,26 +1329,30 @@ private:
         Duplicate(one, float(1.0), pregMain);
         Duplicate<float, AscendC::Reg::HighLowPart::LOWEST, MaskMergeMode::ZEROING>(mean, mean, pregMain);
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff35 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff35);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
             Muls(deltaL, deltaL, tailCnt, pregMain);
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff36 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff36);
             Sub(deltaR, dichotomyAddMeanR, mean, pregMain);
             Mul(deltaR, deltaR, deltaR, pregMain);
             Muls(deltaR, deltaR, cnt, pregMain);
 
-            LoadAlign(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff37 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarL, tmpVarLocal, arOff37);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
-            LoadAlign(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff38 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarR, tmpVarLocal + dichotomyAddPower, arOff38);
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregMain);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale0, pregMain);
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), var,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff39 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, var, arOff39, pregMerge);
         }
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
@@ -1333,8 +1381,9 @@ private:
 
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddLocal + static_cast<uint32_t>(i + welfordDiffLoopCount), var, pregMerge);
+            AscendC::Reg::AddrReg arOff40 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + welfordDiffLoopCount, var, arOff40,
+                                                                 pregMerge);
         }
 
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
@@ -1423,21 +1472,24 @@ private:
         // 整块使用tailCountScale, 尾块使用CountScale
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff41 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff41);
+            AscendC::Reg::AddrReg arOff42 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff42);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), mean,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff43 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, mean, arOff43, pregMerge);
         }
 
         // 剩余整块需要拆分成多部分
         // 整块剩余部分回刷UB，整块使用tailCountScale
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL,
-                      tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddReminderRoundUp));
+            AscendC::Reg::AddrReg arOff44 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + dichotomyAddReminderRoundUp, arOff44);
+
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -1459,7 +1511,8 @@ private:
         }
 
         for (uint16_t i = 0; i < dichotomyAddPowerRemainLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPowerOffset));
+            AscendC::Reg::AddrReg arOff45 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + dichotomyAddPowerOffset, arOff45);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -1479,37 +1532,43 @@ private:
         sreg0 = dichotomyAddReminder;
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff46 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal, arOff46);
             Sub(deltaLReg, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaLReg, deltaLReg, deltaLReg, pregMain);
             Muls(deltaLReg, deltaLReg, tailCnt, pregMain);
-            LoadAlign(dichotomyAddVarLReg, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+            AscendC::Reg::AddrReg arOff47 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarLReg, tmpVarLocal, arOff47);
             Add(dichotomyAddVarLReg, dichotomyAddVarLReg, deltaLReg, pregMain);
             Muls(dichotomyAddVarLReg, dichotomyAddVarLReg, reduceScale0, pregMain);
 
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff48 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + dichotomyAddPower, arOff48);
             Sub(deltaRReg, dichotomyAddMeanR, mean, pregLoop);
             Mul(deltaRReg, deltaRReg, deltaRReg, pregLoop);
             Muls(deltaRReg, deltaRReg, cnt, pregLoop);
-            LoadAlign(dichotomyAddVarRReg, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+            AscendC::Reg::AddrReg arOff49 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarRReg, tmpVarLocal + dichotomyAddPower, arOff49);
             Add(dichotomyAddVarRReg, dichotomyAddVarRReg, deltaRReg, pregLoop);
             Muls(dichotomyAddVarRReg, dichotomyAddVarRReg, reduceScale0, pregLoop);
 
             Add(sumVarReg, dichotomyAddVarLReg, dichotomyAddVarRReg, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(varReg, sumVarReg, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i), varReg,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff50 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal, varReg, arOff50, pregMerge);
         }
 
         // 整块剩余部分回刷UB，整块使用tailCountScale
         for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL,
-                      tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddReminderRoundUp));
+            AscendC::Reg::AddrReg arOff51 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + dichotomyAddReminderRoundUp, arOff51);
+
             Sub(deltaLReg, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaLReg, deltaLReg, deltaLReg, pregMain);
             Muls(deltaLReg, deltaLReg, tailCnt, pregMain);
-            LoadAlign(dichotomyAddVarLReg,
-                      tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddReminderRoundUp));
+            AscendC::Reg::AddrReg arOff52 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarLReg, tmpVarLocal + dichotomyAddReminderRoundUp, arOff52);
+
             Add(dichotomyAddVarLReg, dichotomyAddVarLReg, deltaLReg, pregMain);
             Muls(dichotomyAddVarLReg, dichotomyAddVarLReg, reduceScale0, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(varReg, dichotomyAddVarLReg, pregMain);
@@ -1538,11 +1597,13 @@ private:
         }
 
         for (uint16_t i = 0; i < dichotomyAddPowerRemainLoopCount; i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPowerOffset));
+            AscendC::Reg::AddrReg arOff53 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + dichotomyAddPowerOffset, arOff53);
             Sub(deltaLReg, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaLReg, deltaLReg, deltaLReg, pregMain);
             Muls(deltaLReg, deltaLReg, cnt, pregMain);
-            LoadAlign(dichotomyAddVarLReg, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPowerOffset));
+            AscendC::Reg::AddrReg arOff54 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            LoadAlign(dichotomyAddVarLReg, tmpVarLocal + dichotomyAddPowerOffset, arOff54);
             Add(dichotomyAddVarLReg, dichotomyAddVarLReg, deltaLReg, pregMain);
             Muls(dichotomyAddVarLReg, dichotomyAddVarLReg, reduceScale0, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(varReg, dichotomyAddVarLReg, pregMain);

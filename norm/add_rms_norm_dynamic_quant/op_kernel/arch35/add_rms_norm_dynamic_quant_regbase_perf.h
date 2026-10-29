@@ -1,11 +1,13 @@
 /*
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -15,8 +17,8 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_PERF_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_PERF_H_
 
-#include "add_rms_norm_dynamic_quant_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "add_rms_norm_dynamic_quant_regbase_common.h"
 
 namespace AddRmsNormDynamicQuant {
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
@@ -36,7 +38,8 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiYVF(__ubuf__ YCopyDtype<T_Y>* yAd
         uint32_t sregElewiseNum = calCount;
         uint32_t strideB32 = static_cast<uint32_t>(baseNB32Align_);
         uint32_t strideB8 = static_cast<uint32_t>(baseNB8Align_);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + static_cast<uint32_t>(curA));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(curA, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr, arOff0);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(sregElewiseNum);
             AddrReg yTmpOff = CreateAddrReg<float>(curA, strideB32, idx, V_LENGTH);

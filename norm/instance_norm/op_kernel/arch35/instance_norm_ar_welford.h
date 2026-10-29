@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -34,13 +36,17 @@ using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
-/* ! \brief 原 InstanceNormARWelford::CaculateCountBuf 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARWelford::CaculateCountBuf 的向量计算块（SIMD VF
+ * 体）。 */
 
-/* ! \brief 原 InstanceNormARWelford::CastBatchMeanVariance 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARWelford::CastBatchMeanVariance 的向量计算块（SIMD
+ * VF 体）。 */
 
-/* ! \brief 原 InstanceNormARWelford::WelfordInitialize 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARWelford::WelfordInitialize 的向量计算块（SIMD VF
+ * 体）。 */
 
-/* ! \brief 原 InstanceNormARWelford::CalculateBatchRstd 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARWelford::CalculateBatchRstd 的向量计算块（SIMD VF
+ * 体）。 */
 
 /* ! \brief 原 InstanceNormARWelford::CalY 的向量计算块（SIMD VF 体）。 */
 template <typename T, typename T_BETA>
@@ -73,14 +79,17 @@ __simd_vf__ inline void ArWelfordCalYVF(__ubuf__ float* batchMeanTensorAddr, __u
         if constexpr (IsSameType<T, half>::value) {
             RegTensor<half> yFp16;
             Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-            StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + static_cast<uint32_t>(i * VL_F32), yFp16, mask0);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<T>(i, VL_F32);
+            StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr, yFp16, arOff0, mask0);
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xBf16;
             Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + static_cast<uint32_t>(i * VL_F32), xBf16,
-                                                             mask0);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T>(i, VL_F32);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr, xBf16, arOff1, mask0);
+
         } else {
-            StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_F32), y, mask0);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<T>(i, VL_F32);
+            StoreAlign(yTensorAddr, y, arOff2, mask0);
         }
     }
 }
@@ -143,10 +152,11 @@ __simd_vf__ inline void ArWelfordCastBatchMeanVarianceVF(__ubuf__ float* batchMe
                                                         batchVarianceInAddr + static_cast<uint32_t>(VL_F32 * i));
         Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchMeanOutAddr + static_cast<uint32_t>(i * VL_MEAN)),
-                                                     output_mean, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchVarianceOutAddr + static_cast<uint32_t>(i * VL_MEAN)),
-                                                     output_variance, pregLoop);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T_MEAN>(i, VL_MEAN);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(batchMeanOutAddr, output_mean, arOff3, pregLoop);
+
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<T_MEAN>(i, VL_MEAN);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(batchVarianceOutAddr, output_variance, arOff4, pregLoop);
     }
 }
 
@@ -335,7 +345,8 @@ private:
     __aicore__ inline void CopyoutMeanVarience(const int64_t elemCnt)
     {
         if constexpr (!IsSameType<T_MEAN, float>::value) {
-            // float to bfloat16 or float16, input continue and output each repeat have only half value
+            // float to bfloat16 or float16, input continue and output each repeat
+            // have only half value
             __ubuf__ float* batchMeanInAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
             __ubuf__ float* batchVarianceInAddr = (__ubuf__ float*)varianceTensor.GetPhyAddr();
             __ubuf__ T_MEAN* batchMeanOutAddr = (__ubuf__ T_MEAN*)meanTensor.GetPhyAddr();
@@ -542,13 +553,15 @@ private:
         Duplicate(tmpCount, tailCoreAddCount, pregMain);
         for (uint16_t i = 0; i < fisrstLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg3);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<int32_t>(i, VL_F32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff5, pregLoop);
         }
         uint32_t sreg4 = secondNum;
         Duplicate(tmpCount, formerCoreAddCount, pregMain);
         for (uint16_t i = 0; i < secondLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg4);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<int32_t>(i, VL_F32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff6, pregLoop);
         }
     }
 
@@ -612,8 +625,10 @@ private:
         Duplicate(xReg, 0.0f);
         for (uint16_t i = 0; i < loopTimes; ++i) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            StoreAlign(meamPtr + static_cast<uint32_t>(i * VL_B32), xReg, pMask);
-            StoreAlign(variancePtr + static_cast<uint32_t>(i * VL_B32), xReg, pMask);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, VL_B32);
+            StoreAlign(meamPtr, xReg, arOff7, pMask);
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, VL_B32);
+            StoreAlign(variancePtr, xReg, arOff8, pMask);
         }
     }
 };

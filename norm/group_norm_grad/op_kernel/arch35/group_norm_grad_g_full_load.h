@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #define GROUP_NORM_GRAD_G_FULL_LOAD_H
 #pragma once
 
-#include "kernel_operator.h"
-#include "group_norm_grad_mix_base.h"
 #include "group_norm_grad_common.h"
+#include "group_norm_grad_mix_base.h"
+#include "kernel_operator.h"
 
 namespace GroupNormGrad {
 template <typename T, typename U>
@@ -246,7 +248,8 @@ __simd_vf__ inline void GroupNormGradComputeMode0DxVF(__ubuf__ T* ubX, __ubuf__ 
         curUbDy = ubDy + ubOffSet;
         curUbDst = ubDst + ubOffSet;
         uint32_t dataLen = (uint32_t)loopCnt * sregvl;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + static_cast<uint32_t>(cgIdx));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(cgIdx, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma, arOff0);
         LoadUnAlignPre(uSrcX, curUbX);
         LoadUnAlignPre(uSrcDy, curUbDy);
         Muls(vregGamma, vregGamma, rstdScalar, pregAll);

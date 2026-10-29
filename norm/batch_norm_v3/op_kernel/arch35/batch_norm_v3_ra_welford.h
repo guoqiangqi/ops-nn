@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -177,7 +179,8 @@ public:
         pipe.InitBuffer(xQueue, DOUBLE_BUFFER, this->rFactor * this->aFactor * sizeof(T));
         pipe.InitBuffer(yQueue, DOUBLE_BUFFER, this->rFactor * this->aFactor * sizeof(T));
 
-        // 可能T为fp16, T_BETA为float的场景，aFactor对齐值为fp16的对齐值，betaQueue按照fp16的对齐值申请block对齐的ub
+        // 可能T为fp16,
+        // T_BETA为float的场景，aFactor对齐值为fp16的对齐值，betaQueue按照fp16的对齐值申请block对齐的ub
         pipe.InitBuffer(betaQueue, 1, this->aFactor * sizeof(T_BETA));
         pipe.InitBuffer(gammaQueue, 1, this->aFactor * sizeof(T_BETA));
 
@@ -581,13 +584,15 @@ private:
         Duplicate(tmpCount, quotientAddCount, pregMain);
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff0, pregLoop);
         }
         uint32_t sreg2 = remainderNum;
         Duplicate(tmpCount, remaninderAddCount, pregMain);
         for (uint16_t i = 0; i < remainderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff1, pregLoop);
         }
     }
 
@@ -639,8 +644,8 @@ private:
                     remCountOffset + ROW_THREE_OFFSET, raRem, raNextRow, raRemNextRow, raRowCount, raNextRowCount,
                     raRemCount, raNextRemCount, numScale);
                 Add(raMeanAcc0, raMeanAcc0, raMeanAcc1, pregLoop);
-                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), raMeanAcc0,
-                           pregLoop);
+                AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, rLoopStride);
+                StoreAlign(binaryAddTmpAddr + aLoopOffset, raMeanAcc0, arOff2, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -726,8 +731,8 @@ private:
                     raVarNextRow, raVarRemNextRow, raVarRowCount, raVarNextRowCount, raVarRemCount, raVarNextRemCount,
                     rowM2, nextRowM2, remM2, nextRemM2, numScale);
                 Add(raVarAcc0, raVarAcc0, raVarAcc1, pregLoop);
-                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), raVarAcc0,
-                           pregLoop);
+                AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, rLoopStride);
+                StoreAlign(binaryAddTmpAddr + aLoopOffset, raVarAcc0, arOff3, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {

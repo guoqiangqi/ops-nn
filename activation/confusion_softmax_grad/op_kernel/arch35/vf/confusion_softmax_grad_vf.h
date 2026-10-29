@@ -1,23 +1,27 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
  * \file confusion_softmax_grad_vf.h
- * \brief Register-level vector functions (__simd_vf__) for ConfusionSoftmaxGrad on Ascend 950.
+ * \brief Register-level vector functions (__simd_vf__) for ConfusionSoftmaxGrad
+ * on Ascend 950.
  *
  * These __simd_vf__ functions operate on UB addresses and scalar arguments.
  * GM transfers, queue management, and dispatch are handled by the caller.
  *
- * Note: VF 体内禁止调用 __aicore__ 标记的宿主函数（如 CeilDivision/ops::CeilDiv），
- * 块内此类循环次数计算已展开为等价算术 (num + VL - 1) / VL（分母为非零常量，与
- * CeilDivision 的 (num1 + num2 - 1) / num2 分支完全等价）。
+ * Note: VF 体内禁止调用 __aicore__ 标记的宿主函数（如
+ * CeilDivision/ops::CeilDiv）， 块内此类循环次数计算已展开为等价算术 (num + VL
+ * - 1) / VL（分母为非零常量，与 CeilDivision 的 (num1 + num2 - 1) / num2
+ * 分支完全等价）。
  */
 
 #ifndef ASCENDC_CONFUSION_SOFTMAX_GRAD_VF_H_
@@ -349,7 +353,8 @@ __simd_vf__ inline void ArFullLoadPostSmallVF(__ubuf__ T* dst, __ubuf__ T* x0, _
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(reg0, sumTmp + static_cast<uint32_t>(i * stride));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(reg0, sumTmp, arOff0);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pMask);
         Duplicate(reg2, reg1, pFull);
         uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -374,8 +379,10 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* x0, _
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(reg0, sumTmpA + static_cast<uint32_t>(i * stride));
-        LoadAlign(reg1, sumTmpB + static_cast<uint32_t>(i * stride));
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(reg0, sumTmpA, arOff1);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(reg1, sumTmpB, arOff2);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         Add<float, AscendC::Reg::MaskMergeMode::MERGING>(reg0, reg0, reg1, pMask);
@@ -437,7 +444,8 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
     uint32_t tileA0LenLocal = tileA0Len;
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + static_cast<uint32_t>(k * VL_FP32));
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal, arOff3);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);

@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,8 +18,8 @@
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_GRAD_QUANT_COMMON_H
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
-#include "kernel_operator.h"
 #include "../inc/platform.h"
+#include "kernel_operator.h"
 #include "rms_norm_grad_quant_tiling_data.h"
 
 namespace RmsNormGradQuant {
@@ -133,7 +135,8 @@ __simd_callee__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* sr
         LoadAlign(dstReg, srcAddr + srcOffset);
     } else {
         RegTensor<T> dstRegB16;
-        // LoadAlign<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr + ubFactorD_ + srcOffset);  // 后续不做偏移
+        // LoadAlign<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr + ubFactorD_ +
+        // srcOffset);  // 后续不做偏移
         LoadAlign<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr + srcOffset); // 后续不做偏移
         Cast<float, T, castTraitB162B32>(dstReg, dstRegB16, maskReg);
     }
@@ -152,7 +155,8 @@ __simd_callee__ inline void LoadAndCastAddrReg(RegTensor<float>& dstReg, __ubuf_
     }
 }
 
-// 二分累加档位常量（自 rms_norm_grad_quant_dgamma_helper.h 迁入，VF 体内与宿主包装共用）
+// 二分累加档位常量（自 rms_norm_grad_quant_dgamma_helper.h 迁入，VF
+// 体内与宿主包装共用）
 constexpr int32_t REDUCEBY8ELENUM = 16;
 constexpr int32_t REDUCEBY4ELENUM = 8;
 constexpr int32_t REDUCEBY2ELENUM = 4;
@@ -175,10 +179,14 @@ __simd_vf__ inline void RmsNormGradQuantLevelMergeVF(__ubuf__ float* src1Addr, _
     MaskReg pregLoop;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         pregLoop = UpdateMask<float>(sreg);
-        LoadAlign(vRegA, src1Addr + static_cast<uint32_t>(i * V_LENGTH));
-        LoadAlign(vRegB, src2Addr + static_cast<uint32_t>(i * V_LENGTH));
-        LoadAlign(vRegC, src3Addr + static_cast<uint32_t>(i * V_LENGTH));
-        LoadAlign(vRegD, src4Addr + static_cast<uint32_t>(i * V_LENGTH));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+        LoadAlign(vRegA, src1Addr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+        LoadAlign(vRegB, src2Addr, arOff1);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+        LoadAlign(vRegC, src3Addr, arOff2);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+        LoadAlign(vRegD, src4Addr, arOff3);
         Add(vRegA, vRegA, vRegB, pregLoop);
         Add(vRegC, vRegC, vRegD, pregLoop);
         Add(dstReg, vRegA, vRegC, pregLoop);
@@ -218,7 +226,8 @@ __simd_vf__ inline void RmsNormGradQuantMultiReduceSumImplVF(
             Add(mainB, mainB, tailB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff4, pregMerge);
         }
         for (uint16_t i = 0; i < masterRepeats; ++i) {
             pregLoop = UpdateMask<float>(masterSreg);
@@ -236,14 +245,16 @@ __simd_vf__ inline void RmsNormGradQuantMultiReduceSumImplVF(
             LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff5, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {
             pregLoop = UpdateMask<float>(meanSreg);
             LoadAlign(mainA, workAddr + 0);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + static_cast<uint32_t>(r), vMean, pregMerge);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr, vMean, arOff6, pregMerge);
         }
     }
 }
@@ -276,7 +287,8 @@ __aicore__ inline void LevelMerge(LocalTensor<float>& dstLocal, LocalTensor<floa
 }
 
 /*!
- * The num of each level elements is 256, ReduceSum these elements and store to the next level.
+ * The num of each level elements is 256, ReduceSum these elements and store to
+ * the next level.
  * @param level1Local level1Tensor
  * @param level2Local level2Tensor
  * @param level3Local level3Tensor

@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #ifndef RMS_NORM_GRAD_DGAMMA_BIG_M_
 #define RMS_NORM_GRAD_DGAMMA_BIG_M_
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_dgamma_regbase_helper.h"
 #include "rms_norm_grad_regbase_common.h"
 
@@ -32,7 +34,8 @@ __simd_vf__ inline void RmsNormGradDgammaTmpFoldVF(__ubuf__ float* dst, __ubuf__
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         AscendC::Reg::RegTensor<float> rstdReg;
         uint32_t count = static_cast<uint32_t>(colSize);
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd, arOff0);
 
         AscendC::Reg::RegTensor<float> xReg;
         AscendC::Reg::RegTensor<float> dyReg;
@@ -59,7 +62,8 @@ __simd_vf__ inline void RmsNormGradDgammaTmpMainVF(__ubuf__ float* dst, __ubuf__
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         uint32_t count = static_cast<uint32_t>(colSize);
         AscendC::Reg::RegTensor<float> rstdReg;
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd, arOff1);
 
         AscendC::Reg::RegTensor<float> xReg;
         AscendC::Reg::RegTensor<float> dyReg;
@@ -463,13 +467,15 @@ private:
         AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            LoadAlign(aReg, srcBase + static_cast<uint32_t>(i * outerLoopStride));
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            LoadAlign(aReg, srcBase, arOff2);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                 AddrReg bOff = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
                 LoadAlign(bReg, dstBase, bOff);
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            StoreAlign((__ubuf__ float*)cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            StoreAlign((__ubuf__ float*)cah, aReg, arOff3, pMask);
         }
     }
 }; // RmsNormGradDgammaBigM

@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #ifndef INSTANCE_NORM_ARA_FULL_REDUCE_REGBASE_H
 #define INSTANCE_NORM_ARA_FULL_REDUCE_REGBASE_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "instance_norm_common.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "vf/instance_norm_vf_common.h"
 
 namespace InstanceNormOps {
@@ -43,9 +45,9 @@ static constexpr float RMS_POS_INF = 3.40282366920938E+38;
 static constexpr float RMS_ZERO = 0.0f;
 
 /* !
- * \brief 以下 5 个 __simd_callee__ 由原 InstanceNormARAFullReduce 的类成员 helper 移出
- * （调用点全部位于 VF 体内，逻辑原样保留；与 instance_norm_ara_welford.h 中的同名函数
- * 参数列表不同，构成合法重载）。
+ * \brief 以下 5 个 __simd_callee__ 由原 InstanceNormARAFullReduce 的类成员
+ * helper 移出 （调用点全部位于 VF 体内，逻辑原样保留；与
+ * instance_norm_ara_welford.h 中的同名函数 参数列表不同，构成合法重载）。
  */
 
 /* ! \brief 原 InstanceNormARAFullReduce::TwoRowAddForMeanWithTail。 */
@@ -159,30 +161,42 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
 }
 
 /* !
- * \brief 以下 12 个 __simd_vf__ 为原 InstanceNormARAFullReduce 各成员函数向量计算块的 VF 体。
+ * \brief 以下 12 个 __simd_vf__ 为原 InstanceNormARAFullReduce
+ * 各成员函数向量计算块的 VF 体。
  */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CastToFp32 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CastToFp32 的向量计算块（SIMD VF
+ * 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan2 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan2
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan4 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan4
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan8 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan8
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRMoreThan8 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRMoreThan8
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan2 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan2
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan4 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan4
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan8 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan8
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRMoreThan8 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRMoreThan8
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::ComputeRstd 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::ComputeRstd 的向量计算块（SIMD VF
+ * 体）。 */
 
-/* ! \brief 原 InstanceNormARAFullReduce::CalculateY 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateY 的向量计算块（SIMD VF
+ * 体）。 */
 template <typename T_X, typename T_B>
 __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ T_B* betaInUb,
                                                   __ubuf__ T_B* gammaInUb, __ubuf__ float* meanOutUbAddr,
@@ -204,8 +218,10 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
         pregLoop = UpdateMask<float>(sreg2);
         LoadTwoTensorForDtypeTCallee<T_B>(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop,
                                           static_cast<uint32_t>(k * VL_FP32), static_cast<uint32_t>(k * VL_FP32));
-        LoadAlign(mean, (meanOutUbAddr + static_cast<uint32_t>(k * VL_FP32)));
-        LoadAlign(rsqrtVar, (rstdUbAddr + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(mean, meanOutUbAddr, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(rsqrtVar, rstdUbAddr, arOff1);
         for (uint16_t r = 0; r < rLoopCount; r++) {
             AddrReg x2Off = CreateAddrReg<float>(r, rStride, k, VL_FP32);
             LoadAlign(x2, xInUb, x2Off);
@@ -232,7 +248,8 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
     }
 }
 
-/* ! \brief 原 InstanceNormARAFullReduce::CastMeanRstd 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAFullReduce::CastMeanRstd 的向量计算块（SIMD VF
+ * 体）。 */
 
 } // namespace InstanceNormOps
 
@@ -481,10 +498,11 @@ __simd_vf__ inline void AraFullReduceCastMeanRstdVF(__ubuf__ float* meanInAddr, 
                                                         varianceInAddr + static_cast<uint32_t>(VL_FP32 * i));
         Cast<T_M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<T_M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-        StoreAlign<T_M, StoreDist::DIST_PACK_B32>((meanOutAddr + static_cast<uint32_t>(i * VL_MEAN)), output_mean,
-                                                  pregLoop);
-        StoreAlign<T_M, StoreDist::DIST_PACK_B32>((varianceOutAddr + static_cast<uint32_t>(i * VL_MEAN)), output_rstd,
-                                                  pregLoop);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<T_M>(i, VL_MEAN);
+        StoreAlign<T_M, StoreDist::DIST_PACK_B32>(meanOutAddr, output_mean, arOff2, pregLoop);
+
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T_M>(i, VL_MEAN);
+        StoreAlign<T_M, StoreDist::DIST_PACK_B32>(varianceOutAddr, output_rstd, arOff3, pregLoop);
     }
 }
 template <typename T_X>
@@ -699,7 +717,8 @@ public:
         gammaQueue_.EnQue(gammaInUb);
     }
 
-    // TwoRowAddForMean(WithTail) / TwoRowAddForVar(WithTail) / BinaryAddVF：调用点全部位于 VF 体内，
+    // TwoRowAddForMean(WithTail) / TwoRowAddForVar(WithTail) /
+    // BinaryAddVF：调用点全部位于 VF 体内，
 
     __aicore__ inline void CalculateMean(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ float* meanOutUbAddr,
                                          int64_t curTileA0Len)
@@ -902,7 +921,8 @@ public:
     __aicore__ inline void CopyOutMeanVar(int64_t offset, int64_t curTileA0Len)
     {
         if constexpr (!IsSameType<T_M, float>::value) {
-            // float to bfloat16 or float16, input continue and output each repeat have only half value
+            // float to bfloat16 or float16, input continue and output each repeat
+            // have only half value
             LocalTensor<float> MeanInUb = meanQueue_.template DeQue<float>();
             LocalTensor<float> varianceUb = varianceQueue_.template DeQue<float>();
             // VL_FP32
@@ -1021,7 +1041,8 @@ private:
                 Muls(xmuls, xld, n, pregLoop);
                 Add(sum, sum, xmuls, pregLoop);
             }
-            StoreAlign((meanOutUbAddr + static_cast<uint32_t>(k * VL_FP32)), sum, pregLoop);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+            StoreAlign(meanOutUbAddr, sum, arOff4, pregLoop);
         }
     }
 
@@ -1104,7 +1125,8 @@ private:
         for (uint16_t k = 0; k < aLoopCount; k++) {
             pregLoop = UpdateMask<float>(sreg0);
             Duplicate(sum, 0.0, pregLoop);
-            LoadAlign(mean, (meanOutUbAddr + static_cast<uint32_t>(k * VL_FP32)));
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+            LoadAlign(mean, meanOutUbAddr, arOff5);
             for (uint16_t i = 0; i < rLoopCount; i++) {
                 LoadAlign(xld, (xInUb + static_cast<uint32_t>(i * rStride + k * VL_FP32)));
                 Sub(xsub, xld, mean, pregLoop);
@@ -1112,7 +1134,8 @@ private:
                 Muls(xmuls, xpow, n, pregLoop);
                 Add(sum, sum, xmuls, pregLoop);
             }
-            StoreAlign((varianceOutUbAddr + static_cast<uint32_t>(k * VL_FP32)), sum, pregLoop);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+            StoreAlign(varianceOutUbAddr, sum, arOff6, pregLoop);
         }
     }
 
@@ -1210,7 +1233,8 @@ private:
             Duplicate(s, float(1.0), pregLoop);
 
             // rstd
-            LoadAlign(var, varianceOutUbAddr + static_cast<uint32_t>(a * VL_FP32));
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(a, VL_FP32);
+            LoadAlign(var, varianceOutUbAddr, arOff7);
             Adds(var, var, epsilon, pregLoop);
             Div(r, one, var, pregLoop);
             Sqrt(y, r, pregLoop);
@@ -1229,7 +1253,8 @@ private:
             Select(rstd, scalarZero, rstd, cmpRegZero);
             Compares(cmpRegInf, var, RMS_ZERO, pregLoop);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            StoreAlign(rstdUbAddr + static_cast<uint32_t>(a * VL_FP32), rstd, pregLoop);
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(a, VL_FP32);
+            StoreAlign(rstdUbAddr, rstd, arOff8, pregLoop);
         }
     }
 };

@@ -1,21 +1,25 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
  * \file sync_batch_norm_gather_stats_vf.h
- * \brief Register-level vector functions (__simd_vf__) for SyncBatchNormGatherStats on Ascend 950.
+ * \brief Register-level vector functions (__simd_vf__) for
+ * SyncBatchNormGatherStats on Ascend 950.
  *
  * These __simd_vf__ functions operate on UB addresses and scalar arguments.
  * GM transfers, queue management, and dispatch are handled by the caller.
  *
- * Note: VF 体内禁止调用 __aicore__ 标记的宿主函数（如 CeilDivision/ops::CeilDiv），
+ * Note: VF 体内禁止调用 __aicore__ 标记的宿主函数（如
+ * CeilDivision/ops::CeilDiv），
  * 块内此类循环次数计算已展开为等价算术（分母为非零常量，与 CeilDivision /
  * ops::CeilDiv 的 (num1 + num2 - 1) / num2 分支完全等价）。
  */
@@ -83,7 +87,8 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
     float reciCountAll = float(1.0) / float32CountAll;
     float invCountAllMom = float32CountAll / (float32CountAll - 1) * momentum;
     float oneSubMomentum = float(1.0) - momentum;
-    // ops::CeilDiv(currentCNum, static_cast<int64_t>(VL_FP32)) 等价展开（分母非零）
+    // ops::CeilDiv(currentCNum, static_cast<int64_t>(VL_FP32))
+    // 等价展开（分母非零）
     uint16_t cLoopCount = static_cast<uint16_t>((currentCNum + static_cast<int64_t>(VL_FP32) - 1) /
                                                 static_cast<int64_t>(VL_FP32));
     uint32_t sreg = currentCNum;
@@ -97,7 +102,8 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
 
     for (uint16_t cIndex = 0; cIndex < cLoopCount; cIndex++) {
         pregLoop = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumAll, sumAllLocal + static_cast<uint32_t>(cIndex * VL_FP32));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(cIndex, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumAll, sumAllLocal, arOff0);
         Muls(sumAll, sumAll, reciCountAll, pregLoop);
         StoreTensorForDtypeT(batchMeanLocal + static_cast<uint32_t>(cIndex * VL_FP32), sumAll, pregLoop);
         Mul(runningVar, sumAll, sumAll, pregLoop);
@@ -106,7 +112,8 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
         Muls(runningMean, runningMean, oneSubMomentum, pregLoop);
         Add(runningMean, runningMean, sumAll, pregLoop);
         StoreTensorForDtypeT(runningMeanOutLocal + static_cast<uint32_t>(cIndex * VL_FP32), runningMean, pregLoop);
-        LoadAlign<float, LoadDist::DIST_NORM>(squareSum, squareSumAllLocal + static_cast<uint32_t>(cIndex * VL_FP32));
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(cIndex, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(squareSum, squareSumAllLocal, arOff1);
         Muls(squareSum, squareSum, reciCountAll, pregLoop);
         Sub(runningVar, squareSum, runningVar, pregLoop);
         Adds(sumAll, runningVar, eps, pregLoop);

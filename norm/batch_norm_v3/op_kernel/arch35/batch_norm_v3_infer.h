@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #ifndef BATCH_NORM_V3_INFER_H
 #define BATCH_NORM_V3_INFER_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "batch_norm_v3.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
@@ -29,8 +31,8 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
 
 /* !
- * \brief Broadcast load __simd_callee__ helper called only from the VFNormalize body
- *        (T_ELEM is the class template parameter T of the host class).
+ * \brief Broadcast load __simd_callee__ helper called only from the VFNormalize
+ * body (T_ELEM is the class template parameter T of the host class).
  */
 template <typename T_ELEM, typename T_SRC>
 __simd_callee__ inline void LoadsTensorForDtypeTCallee(__ubuf__ T_SRC* src, RegTensor<float>& dst, MaskReg& preg,
@@ -47,7 +49,8 @@ __simd_callee__ inline void LoadsTensorForDtypeTCallee(__ubuf__ T_SRC* src, RegT
 
 /**
  * @brief VF body of BatchNormV3Infer::VFNormalize.
- *        epsilon / tileBlockALen / tileBlockB1Len are the tiling values passed in by the entry wrapper.
+ *        epsilon / tileBlockALen / tileBlockB1Len are the tiling values passed
+ * in by the entry wrapper.
  */
 
 } // namespace BatchNormV3Ops
@@ -86,26 +89,31 @@ __simd_vf__ inline void InferVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_GAMM
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningVarTmp;
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(i, 1);
             AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_BRC_B16>(
-                runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)(varLocal) + static_cast<uint32_t>(i)));
+                runningVarTmp, (__ubuf__ T_RUNNING_MEAN*)(varLocal), arOff0);
+
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp, pregMask);
         } else {
-            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(
-                var, ((__ubuf__ float*)(varLocal) + static_cast<uint32_t>(i)));
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(var, (__ubuf__ float*)(varLocal), arOff1);
         }
         AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, pregRstdAll1, epsilon);
         // load mean
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + static_cast<uint32_t>(i)));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (__ubuf__ float*)(meanLocal), arOff2);
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T_RUNNING_MEAN>(i, 1);
             AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_BRC_B16>(
-                runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)(meanLocal) + static_cast<uint32_t>(i)));
+                runningMeanTmp, (__ubuf__ T_RUNNING_MEAN*)(meanLocal), arOff3);
+
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp, pregMask);
         } else {
-            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(
-                mean, ((__ubuf__ float*)(meanLocal) + static_cast<uint32_t>(i)));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (__ubuf__ float*)(meanLocal), arOff4);
         }
         // load gamma、beta  1->64
         LoadsTensorForDtypeTCallee<T, T_GAMMA>(gammaLocal, gamma, pregMask, i);
@@ -190,7 +198,8 @@ public:
             int64_t curB0Idx = (curIdx / tilingData_->b1Outer) % tilingData_->b0Outer;
 
             // ping、pang搬运首次或者tile块沿B轴换列时需要拷贝mean、var、beta、gamma
-            // curIdx 整数倍(tilingData_->b0Outer * tilingData_->b1Outer) 表示一轮循环, 出现换行
+            // curIdx 整数倍(tilingData_->b0Outer * tilingData_->b1Outer)
+            // 表示一轮循环, 出现换行
             bool needCopy = (curIdx <= beginIdx + 1) || (curIdx % (tilingData_->b0Outer * tilingData_->b1Outer) <= 1);
 
             // Tile整尾块

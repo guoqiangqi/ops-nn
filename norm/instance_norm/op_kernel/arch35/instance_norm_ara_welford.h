@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #ifndef INSTANCE_NORM_ARA_WELFORD_REGBASE_H
 #define INSTANCE_NORM_ARA_WELFORD_REGBASE_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "instance_norm_common.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "vf/instance_norm_vf_common.h"
 
 namespace InstanceNormOps {
@@ -38,8 +40,9 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
 /* !
- * \brief 以下 5 个 __simd_callee__ 由原 InstanceNormARAWelford 的类成员 helper 移出
- * （调用点全部位于 VF 体内，逻辑原样保留；原类内常量改为函数内 constexpr）。
+ * \brief 以下 5 个 __simd_callee__ 由原 InstanceNormARAWelford 的类成员 helper
+ * 移出 （调用点全部位于 VF 体内，逻辑原样保留；原类内常量改为函数内
+ * constexpr）。
  */
 
 /* ! \brief 原 InstanceNormARAWelford::BinaryAddVF。 */
@@ -206,22 +209,30 @@ __simd_callee__ inline void TwoRowAddForVar(RegTensor<float>& dst, __ubuf__ floa
 }
 
 /* !
- * \brief 以下 8 个 __simd_vf__ 为原 InstanceNormARAWelford 各成员函数向量计算块的 VF 体。
+ * \brief 以下 8 个 __simd_vf__ 为原 InstanceNormARAWelford
+ * 各成员函数向量计算块的 VF 体。
  */
 
-/* ! \brief 原 InstanceNormARAWelford::CalculateCountBuf 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::CalculateCountBuf 的向量计算块（SIMD VF
+ * 体）。 */
 
-/* ! \brief 原 InstanceNormARAWelford::WelfordParallelUpdateWithInitVF 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::WelfordParallelUpdateWithInitVF
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAWelford::WelfordParallelUpdateVF 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::WelfordParallelUpdateVF
+ * 的向量计算块（SIMD VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAWelford::WelfordFinalizeMeanVF 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::WelfordFinalizeMeanVF 的向量计算块（SIMD
+ * VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAWelford::WelfordFinalizeVarVF 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::WelfordFinalizeVarVF 的向量计算块（SIMD
+ * VF 体）。 */
 
-/* ! \brief 原 InstanceNormARAWelford::ComputeRstd 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::ComputeRstd 的向量计算块（SIMD VF 体）。
+ */
 
-/* ! \brief 原 InstanceNormARAWelford::NormalizeVF 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::NormalizeVF 的向量计算块（SIMD VF 体）。
+ */
 template <typename T, typename T_BETA>
 __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __ubuf__ T_BETA* gammaInUbAddr,
                                               __ubuf__ T* xInUbAddr, __ubuf__ T* yInUbAddr,
@@ -275,7 +286,8 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
     }
 }
 
-/* ! \brief 原 InstanceNormARAWelford::CastMeanVar 的向量计算块（SIMD VF 体）。 */
+/* ! \brief 原 InstanceNormARAWelford::CastMeanVar 的向量计算块（SIMD VF 体）。
+ */
 
 } // namespace InstanceNormOps
 
@@ -312,10 +324,11 @@ __simd_vf__ inline void AraWelfordCastMeanVarVF(__ubuf__ float* batchMeanInAddr,
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_var, batchVarInAddr + static_cast<uint32_t>(VL_F32 * i));
         Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<T_MEAN, float, castTraitB322B16>(output_var, input_var, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchMeanOutAddr + static_cast<uint32_t>(i * VL_MEAN)),
-                                                     output_mean, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchVarOutAddr + static_cast<uint32_t>(i * VL_MEAN)), output_var,
-                                                     pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<T_MEAN>(i, VL_MEAN);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(batchMeanOutAddr, output_mean, arOff0, pregLoop);
+
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T_MEAN>(i, VL_MEAN);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(batchVarOutAddr, output_var, arOff1, pregLoop);
     }
 }
 template <typename T>
@@ -337,23 +350,27 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateVF(__ubuf__ T* x1Local, _
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
         LoadTensorForDtypeTCallee<T>(x1Local, x1, pregLoop, static_cast<uint32_t>(i * VL_F32));
 
-        LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_F32));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        LoadAlign(tmpMean, tmpMeanLocal, arOff2);
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, pregLoop);
         // delta2 = delta1 * scale
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_F32), tmpMean, pregLoop);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        StoreAlign(tmpMeanLocal, tmpMean, arOff3, pregLoop);
 
-        LoadAlign(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_F32));
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        LoadAlign(tmpVar, tmpVarLocal, arOff4);
         // delta3 = x1 - mean
         Sub(delta3, x1, tmpMean, pregLoop);
         // delta4 = delta1 * delta3
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_F32), tmpVar, pregLoop);
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        StoreAlign(tmpVarLocal, tmpVar, arOff5, pregLoop);
     }
 }
 template <typename T>
@@ -381,7 +398,8 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateWithInitVF(__ubuf__ T* x1
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_F32), tmpMean, pregLoop);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        StoreAlign(tmpMeanLocal, tmpMean, arOff6, pregLoop);
 
         Duplicate(tmpVar, 0.0, pregLoop);
         // delta3 = x1 - mean
@@ -390,7 +408,8 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateWithInitVF(__ubuf__ T* x1
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_F32), tmpVar, pregLoop);
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+        StoreAlign(tmpVarLocal, tmpVar, arOff7, pregLoop);
     }
 }
 
@@ -446,7 +465,8 @@ public:
         pipe.InitBuffer(xQueue, DOUBLE_BUFFER, this->rFactor * this->tileA0Len * sizeof(T));
         pipe.InitBuffer(yQueue, DOUBLE_BUFFER, this->rFactor * this->tileA0Len * sizeof(T));
 
-        // 可能T为fp16, T_BETA为float的场景，tileA0Len对齐值为fp16的对齐值，betaQueue按照fp16的对齐值申请block对齐的ub
+        // 可能T为fp16,
+        // T_BETA为float的场景，tileA0Len对齐值为fp16的对齐值，betaQueue按照fp16的对齐值申请block对齐的ub
         pipe.InitBuffer(betaQueue, 1, this->tileA0Len * sizeof(T_BETA));
         pipe.InitBuffer(gammaQueue, 1, this->tileA0Len * sizeof(T_BETA));
 
@@ -513,7 +533,8 @@ private:
         __ubuf__ float* batchVarInUbAddr = (__ubuf__ float*)batchVarOutUb.GetPhyAddr();
         ProcessWelfordFinalize(currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
                                batchVarInUbAddr);
-        // 此时batchMean 和 batchVar都是累加计算结果，大小是aFactor，输出的mean和var应该是这个，后面开始计算rstd
+        // 此时batchMean 和
+        // batchVar都是累加计算结果，大小是aFactor，输出的mean和var应该是这个，后面开始计算rstd
         uint16_t aLoop = currentALoopCount;
         asc_vf_call<AraWelfordComputeRstdVF>(rstdLocal, batchVarInUbAddr, currentANum, aLoop, this->epsilon);
         batchMeanQueue.EnQue(batchMeanOutUb);
@@ -666,7 +687,8 @@ private:
             threeRLoopSize);
     }
 
-    // BinaryAddVF / TwoRowAddForMean(WithTail) / TwoRowAddForVar(WithTail)：调用点全部位于 VF 体内，
+    // BinaryAddVF / TwoRowAddForMean(WithTail) /
+    // TwoRowAddForVar(WithTail)：调用点全部位于 VF 体内，
 
     __aicore__ inline void Normalize(int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum,
                                      __ubuf__ float* batchMeanInUbAddr, __ubuf__ float* rstdLocal)
@@ -862,13 +884,15 @@ private:
         Duplicate(tmpCount, quotientAddCount, pregMain);
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff8, pregLoop);
         }
         uint32_t sreg2 = remainderNum;
         Duplicate(tmpCount, remaninderAddCount, pregMain);
         for (uint16_t i = 0; i < remainderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff9, pregLoop);
         }
     }
 
@@ -907,7 +931,8 @@ private:
             Duplicate(s, float(1.0), pregLoop);
 
             // rstd
-            LoadAlign(var, (batchVarInUbAddr + static_cast<uint32_t>(a * VL_F32)));
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(a, VL_F32);
+            LoadAlign(var, batchVarInUbAddr, arOff10);
             Adds(var, var, epsilon, pregLoop);
             Div(r, one, var, pregLoop);
             Sqrt(y, r, pregLoop);
@@ -926,7 +951,8 @@ private:
             Select(rstd, scalarZero, rstd, cmpRegZero);
             Compares(cmpRegInf, var, float(0.0), pregLoop);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            StoreAlign((rstdLocal + static_cast<uint32_t>(a * VL_F32)), rstd, pregLoop);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(a, VL_F32);
+            StoreAlign(rstdLocal, rstd, arOff11, pregLoop);
         }
     }
 

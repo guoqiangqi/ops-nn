@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -15,9 +17,9 @@
 #ifndef BATCH_NORM_V3_RA_FULL_REDUCE_REGBASE_H
 #define BATCH_NORM_V3_RA_FULL_REDUCE_REGBASE_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "batch_norm_v3_regbase_common.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
@@ -81,8 +83,10 @@ __simd_vf__ inline void RaFullReduceCalculateNormalizeVFBody(__ubuf__ float* xIn
         pregLoop = UpdateMask<float>(sreg2);
         LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, static_cast<uint32_t>(k * VL_F32),
                                static_cast<uint32_t>(k * VL_F32));
-        LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * VL_F32)));
-        LoadAlign(rsqrtVar, (batchRstdInUb + static_cast<uint32_t>(k * VL_F32)));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(k, VL_F32);
+        LoadAlign(mean, batchMeanInUb, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(k, VL_F32);
+        LoadAlign(rsqrtVar, batchRstdInUb, arOff1);
         for (uint16_t r = 0; r < rLoopCount; r++) {
             AscendC::Reg::AddrReg xAddr = AscendC::Reg::CreateAddrReg<float>(k, VL_F32, r, rStride);
             AscendC::Reg::AddrReg yAddr = AscendC::Reg::CreateAddrReg<T>(k, VL_F32, r, rStride);
@@ -94,8 +98,7 @@ __simd_vf__ inline void RaFullReduceCalculateNormalizeVFBody(__ubuf__ float* xIn
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
-                AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yInUb, yFp16, yAddr,
-                                                                         pregLoop);
+                AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yInUb, yFp16, yAddr, pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
@@ -143,7 +146,8 @@ __simd_vf__ inline void RaFullReduceCalculateMeanRLessThan2Body(__ubuf__ float* 
             Muls(xmuls, xld, n, pregLoop);
             Add(sum, sum, xmuls, pregLoop);
         }
-        StoreAlign((batchMeanInUbAddr + static_cast<uint32_t>(k * VL_F32)), sum, pregLoop);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(k, VL_F32);
+        StoreAlign(batchMeanInUbAddr, sum, arOff2, pregLoop);
     }
 }
 template <typename T>
@@ -277,7 +281,8 @@ __simd_vf__ inline void RaFullReduceCalculateVarRLessThan2Body(__ubuf__ float* x
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
         Duplicate(sum, 0.0, pregLoop);
-        LoadAlign(mean, (batchMeanInUbAddr + static_cast<uint32_t>(k * VL_F32)));
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(k, VL_F32);
+        LoadAlign(mean, batchMeanInUbAddr, arOff3);
         for (uint16_t i = 0; i < rLoopCount; i++) {
             LoadAlign(xld, (xInUb + static_cast<uint32_t>(i * rStride + k * VL_F32)));
             Sub(xsub, xld, mean, pregLoop);
@@ -285,7 +290,8 @@ __simd_vf__ inline void RaFullReduceCalculateVarRLessThan2Body(__ubuf__ float* x
             Muls(xmuls, xpow, n, pregLoop);
             Add(sum, sum, xmuls, pregLoop);
         }
-        StoreAlign((batchRstdOutUbAddr + static_cast<uint32_t>(k * VL_F32)), sum, pregLoop);
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(k, VL_F32);
+        StoreAlign(batchRstdOutUbAddr, sum, arOff4, pregLoop);
     }
 }
 template <typename T>
@@ -407,7 +413,8 @@ __simd_vf__ inline void RaFullReduceCastToFp32Body(__ubuf__ T* xInUb, __ubuf__ f
     for (uint16_t k = 0; k < loopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
         LoadOneTensorForDtypeT(xInUb, tmp, pregLoop, static_cast<uint32_t>(k * VL_F32));
-        StoreAlign((castInUb + static_cast<uint32_t>(k * VL_F32)), tmp, pregLoop);
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(k, VL_F32);
+        StoreAlign(castInUb, tmp, arOff5, pregLoop);
     }
 }
 

@@ -1,29 +1,32 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
  * \file add_rms_norm_quant_vf.h
- * \brief AddRmsNormQuant 的 SIMD VF 计算段（__simd_vf__）与 VF 体内专用的 __simd_callee__ 辅助函数。
+ * \brief AddRmsNormQuant 的 SIMD VF 计算段（__simd_vf__）与 VF 体内专用的
+ * __simd_callee__ 辅助函数。
  *
  */
 
 #ifndef ADD_RMS_NORM_QUANT_VF_H_
 #define ADD_RMS_NORM_QUANT_VF_H_
 
-#include "kernel_operator.h"
 #include "../add_rms_norm_quant_regbase_common.h"
+#include "kernel_operator.h"
 
 namespace AddRmsNormQuant {
 
-// __simd_callee__ 辅助函数（自 KernelAddRmsNormQuantRegbasePerf 的私有成员迁出为自由函数，
-// 仅被下方 VF 体内调用）
+// __simd_callee__ 辅助函数（自 KernelAddRmsNormQuantRegbasePerf
+// 的私有成员迁出为自由函数， 仅被下方 VF 体内调用）
 
 template <typename T_IN>
 __simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
@@ -76,8 +79,8 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTens
 // 以下 callee 函数体 = master 原 960 分支内容逐字搬入；
 // 调用点保留 #if/#else 结构，950（A5）路径逐字不变
 
-// 960 HAS_ZEROPOINTS1：y1 量化级联（!divMode 用 MulDstAdd<ZEROING> 融合 mul2*scales1+zp1，
-// divMode 用 QuantDiv+Add）
+// 960 HAS_ZEROPOINTS1：y1 量化级联（!divMode 用 MulDstAdd<ZEROING> 融合
+// mul2*scales1+zp1， divMode 用 QuantDiv+Add）
 template <typename T_ZEROPOINTS, typename T_Y>
 __simd_callee__ inline void AddRmsNormQuantY1ZeroPoints960Callee(
     __ubuf__ T_ZEROPOINTS* zeroPoints1Addr, __ubuf__ T_Y* y1Addr, RegTensor<float>& zeroPoints1Reg,
@@ -97,7 +100,8 @@ __simd_callee__ inline void AddRmsNormQuantY1ZeroPoints960Callee(
     }
 }
 
-// 960 HAS_ZEROPOINTS2：y2 量化级联（HAS_SCALE2 时 MulDstAdd/QuantDiv+Add，否则 Axpy(mul2,1.0) 直存 zp2）
+// 960 HAS_ZEROPOINTS2：y2 量化级联（HAS_SCALE2 时 MulDstAdd/QuantDiv+Add，否则
+// Axpy(mul2,1.0) 直存 zp2）
 template <bool HAS_SCALE2, typename T_ZEROPOINTS, typename T_SCALES, typename T_Y>
 __simd_callee__ inline void AddRmsNormQuantY2ZeroPoints960Callee(
     __ubuf__ T_ZEROPOINTS* zeroPoints2Addr, __ubuf__ T_SCALES* scales2Addr, __ubuf__ T_Y* y2Addr,
@@ -125,7 +129,8 @@ __simd_callee__ inline void AddRmsNormQuantY2ZeroPoints960Callee(
     }
 }
 
-// （if constexpr 分支结构原样保留）：y = round2Int8(x * rstd * gamma * scales + zeropoints)
+// （if constexpr 分支结构原样保留）：y = round2Int8(x * rstd * gamma * scales +
+// zeropoints)
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, bool HAS_SCALES, bool HAS_ZEROPOINTS,
           bool HAS_BETA, bool DIV_MODE, bool HAS_RESOUT, bool COMPUTE_FP32_SUM_ON_THE_FLY>
 __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ float* rstdAddr,
@@ -146,44 +151,50 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             maskReg = UpdateMask<float>(sreg);
             if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
                 RegTensor<float> x1Fp32Reg, x2Fp32Reg;
-                LoadAlign(x1Fp32Reg, xAddr + static_cast<uint32_t>(i * V_LENGTH));
-                LoadAlign(x2Fp32Reg, x2Addr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+                LoadAlign(x1Fp32Reg, xAddr, arOff0);
+                AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                LoadAlign(x2Fp32Reg, x2Addr, arOff1);
                 Add(xReg, x1Fp32Reg, x2Fp32Reg, maskReg);
             } else {
-                LoadAlign(xReg, xOutFp32Addr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+                LoadAlign(xReg, xOutFp32Addr, arOff2);
             }
-            LoadAlign(gammaReg, gammaAddr + static_cast<uint32_t>(i * V_LENGTH));
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+            LoadAlign(gammaReg, gammaAddr, arOff3);
             if constexpr (HAS_BETA) {
-                LoadAlign(betaReg, betaAddr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                LoadAlign(betaReg, betaAddr, arOff4);
             }
             if constexpr (HAS_SCALES) {
-                LoadAlign(scalesReg, scalesAddr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<T_SCALES>(i, V_LENGTH);
+                LoadAlign(scalesReg, scalesAddr, arOff5);
             }
             if constexpr (HAS_ZEROPOINTS) {
-                LoadAlign(zeroPointsReg, zeroPointsAddr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<T_ZEROPOINTS>(i, V_LENGTH);
+                LoadAlign(zeroPointsReg, zeroPointsAddr, arOff6);
             }
             Mul(xReg, xReg, rstdReg, maskReg);
-            if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, gammaReg, zeroPointsReg, maskReg);
-                Mul(xReg, xReg, gammaReg, maskReg);
-                Add(xReg, xReg, zeroPointsReg, maskReg);
+            } else
 #endif
-            } else {
+            {
                 Mul(xReg, xReg, gammaReg, maskReg);
                 if constexpr (HAS_RESOUT) {
-                    StoreAlign<float>(resOutAddr + static_cast<uint32_t>(i * V_LENGTH), xReg, maskReg);
+                    AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                    StoreAlign<float>(resOutAddr, xReg, arOff7, maskReg);
                 }
                 if constexpr (HAS_BETA) {
                     Add(xReg, xReg, betaReg, maskReg);
                 }
-                if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
                     MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, scalesReg, zeroPointsReg, maskReg);
-                    Mul(xReg, xReg, scalesReg, maskReg);
-                    Add(xReg, xReg, zeroPointsReg, maskReg);
+                } else
 #endif
-                } else {
+                {
                     if constexpr (HAS_SCALES) {
                         if constexpr (DIV_MODE) {
                             QuantDiv(xReg, xReg, scalesReg, maskReg);
@@ -207,7 +218,8 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xReg, maskReg);
             }
 
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + static_cast<uint32_t>(i * V_LENGTH), yReg, maskReg);
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<T_Y>(i, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff8, maskReg);
         }
     } else {
         RegTensor<T_X> gammaReg, betaReg;
@@ -222,26 +234,31 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr + static_cast<uint32_t>(i * V_LENGTH));
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+            LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr, arOff9);
             if constexpr (HAS_BETA) {
-                LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(betaReg, betaAddr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(betaReg, betaAddr, arOff10);
             }
             if constexpr (HAS_SCALES) {
                 if constexpr (IsSameType<T_SCALES, float>::value) {
-                    LoadAlign(scalesRegFp32, scalesAddr + static_cast<uint32_t>(i * V_LENGTH));
+                    AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<T_SCALES>(i, V_LENGTH);
+                    LoadAlign(scalesRegFp32, scalesAddr, arOff11);
                 } else {
-                    LoadAlign<T_SCALES, LoadDist::DIST_UNPACK_B16>(scalesReg,
-                                                                   scalesAddr + static_cast<uint32_t>(i * V_LENGTH));
+                    AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<T_SCALES>(i, V_LENGTH);
+                    LoadAlign<T_SCALES, LoadDist::DIST_UNPACK_B16>(scalesReg, scalesAddr, arOff12);
                 }
             }
             if constexpr (HAS_ZEROPOINTS) {
                 if constexpr (IsSameType<T_ZEROPOINTS, float>::value) {
-                    LoadAlign(zeroPointsRegFp32, zeroPointsAddr + static_cast<uint32_t>(i * V_LENGTH));
+                    AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<T_ZEROPOINTS>(i, V_LENGTH);
+                    LoadAlign(zeroPointsRegFp32, zeroPointsAddr, arOff13);
                 } else if constexpr (IsSameType<T_ZEROPOINTS, int32_t>::value) {
-                    LoadAlign(zeroPointsReg, zeroPointsAddr + static_cast<uint32_t>(i * V_LENGTH));
+                    AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<T_ZEROPOINTS>(i, V_LENGTH);
+                    LoadAlign(zeroPointsReg, zeroPointsAddr, arOff14);
                 } else {
-                    LoadAlign<T_ZEROPOINTS, LoadDist::DIST_UNPACK_B16>(
-                        zeroPointsReg, zeroPointsAddr + static_cast<uint32_t>(i * V_LENGTH));
+                    AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<T_ZEROPOINTS>(i, V_LENGTH);
+                    LoadAlign<T_ZEROPOINTS, LoadDist::DIST_UNPACK_B16>(zeroPointsReg, zeroPointsAddr, arOff15);
                 }
             }
             Cast<float, T_X, NormCommon::castTraitB162B32>(gammaRegFp32, gammaReg, maskReg);
@@ -261,41 +278,42 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
                 RegTensor<T_X> x1Reg, x2Reg;
                 RegTensor<float> x1Fp32Reg, x2Fp32Reg;
-                LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x1Reg, xAddr + static_cast<uint32_t>(i * V_LENGTH));
-                LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x2Reg, x2Addr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x1Reg, xAddr, arOff16);
+                AscendC::Reg::AddrReg arOff17 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x2Reg, x2Addr, arOff17);
                 Cast<float, T_X, NormCommon::castTraitB162B32>(x1Fp32Reg, x1Reg, maskReg);
                 Cast<float, T_X, NormCommon::castTraitB162B32>(x2Fp32Reg, x2Reg, maskReg);
                 Add(xRegFp32, x1Fp32Reg, x2Fp32Reg, maskReg);
             } else {
-                LoadAlign<float>(xRegFp32, xOutFp32Addr + static_cast<uint32_t>(i * V_LENGTH));
+                AscendC::Reg::AddrReg arOff18 = AscendC::Reg::CreateAddrReg<float>(i, V_LENGTH);
+                LoadAlign<float>(xRegFp32, xOutFp32Addr, arOff18);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-            if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, zeroPointsRegFp32,
                                                                        maskReg);
-                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+            } else
 #endif
-            } else {
+            {
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 if constexpr (HAS_RESOUT) {
                     RegTensor<T_X> resOutReg;
                     Cast<T_X, float, NormCommon::castTraitB322B16>(resOutReg, xRegFp32, maskReg);
-                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(resOutAddr + static_cast<uint32_t>(i * V_LENGTH),
-                                                              resOutReg, maskReg);
+                    AscendC::Reg::AddrReg arOff19 = AscendC::Reg::CreateAddrReg<T_X>(i, V_LENGTH);
+                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(resOutAddr, resOutReg, arOff19, maskReg);
                 }
                 if constexpr (HAS_BETA) {
                     Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                 }
-                if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
                     MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, scalesRegFp32, zeroPointsRegFp32,
                                                                            maskReg);
-                    Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
-                    Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+                } else
 #endif
-                } else {
+                {
                     if constexpr (HAS_SCALES) {
                         if constexpr (DIV_MODE) {
                             QuantDiv(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
@@ -318,7 +336,8 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xRegFp32, maskReg);
             }
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + static_cast<uint32_t>(i * V_LENGTH), yReg, maskReg);
+            AscendC::Reg::AddrReg arOff20 = AscendC::Reg::CreateAddrReg<T_Y>(i, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff20, maskReg);
         }
     }
 }
@@ -348,7 +367,8 @@ __simd_vf__ inline void AddRmsNormQuantCalculateQuantVF(
     for (uint16_t i = 0; i < loopsA; i++) {
         // ld rstd
         uint32_t sregElewiseNum = baseN;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg arOff21 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, arOff21);
         for (uint16_t j = 0; j < loopsR; j++) {
             MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
             LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop,

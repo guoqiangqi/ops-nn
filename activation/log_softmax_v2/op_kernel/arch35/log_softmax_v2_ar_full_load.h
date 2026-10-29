@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License")
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License") Please refer to the License for details. You may not use this
+ * file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON AN
+ * "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,12 +18,12 @@
 #ifndef LOG_SOFTMAX_V2_AR_FULL_LOAD_H
 #define LOG_SOFTMAX_V2_AR_FULL_LOAD_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
-#include "op_kernel/platform_util.h"
-#include "op_kernel/math_util.h"
-#include "../inc/kernel_utils.h"
 #include "../../softmax_v2/arch35/softmax_v2_base.h"
+#include "../inc/kernel_utils.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "op_kernel/math_util.h"
+#include "op_kernel/platform_util.h"
 #include "vf/log_softmax_v2_vf.h"
 
 #ifndef INFINITY
@@ -211,14 +213,16 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostLargeVF(__ubuf__ T_out* dst, 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(aReg, src0 + static_cast<uint32_t>(i * stride));
-        LoadAlign(bReg, src1 + static_cast<uint32_t>(i * stride));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(aReg, src0, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(bReg, src1, arOff1);
         Exp(aReg, aReg, pFull);
         Exp(bReg, bReg, pMask);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
 #else
-            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
 #endif
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
@@ -246,7 +250,8 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostSmallVF(__ubuf__ T_out* dst, 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(aReg, src + static_cast<uint32_t>(i * stride));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(aReg, src, arOff2);
         Exp(aReg, aReg, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
         Duplicate(cReg, bReg, pFull);

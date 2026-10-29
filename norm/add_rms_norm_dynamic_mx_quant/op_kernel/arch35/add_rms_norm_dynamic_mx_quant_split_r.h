@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
@@ -129,7 +131,8 @@ public:
         } else {
             quantYBufSize = CeilAlign(baseN_ * sizeof(T_Y), UB_BLOCK_SIZE);
         }
-        // OCP LoadAlign reads VL_B16 elements even when its arithmetic mask is shorter.
+        // OCP LoadAlign reads VL_B16 elements even when its arithmetic mask is
+        // shorter.
         constexpr uint64_t scaleVectorBytes = static_cast<uint64_t>(VL_B16) * sizeof(uint16_t);
         uint64_t maxExpBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint16_t), scaleVectorBytes);
         uint64_t halfScaleBufSize = maxExpBufSize;
@@ -644,7 +647,8 @@ private:
         // Each cache slot contains one scalar, not a complete vector register.
         LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, src);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst + static_cast<uint32_t>(j * innerLoopStride));
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst, arOff0);
             AscendC::Reg::Add(aReg, aReg, bReg, pregOne);
         }
         StoreAlign(cache, aReg, pregOne);

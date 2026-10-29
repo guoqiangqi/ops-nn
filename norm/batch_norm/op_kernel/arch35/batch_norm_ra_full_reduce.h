@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -21,8 +23,9 @@
 namespace BatchNormOps {
 using namespace AscendC;
 
-// ---- 本文件私有的 __simd_callee__ 行合并 helper（仅被 VF 体内调用）。与 vf common 中的
-// 同名函数签名不同（无 count 广播 / BinaryAddVF 参数顺序不同），以 RaFullReduce 前缀区分。 ----
+// ---- 本文件私有的 __simd_callee__ 行合并 helper（仅被 VF 体内调用）。与 vf
+// common 中的 同名函数签名不同（无 count 广播 / BinaryAddVF 参数顺序不同），以
+// RaFullReduce 前缀区分。 ----
 
 __simd_callee__ inline void RaFullReduceTwoRowAddForMeanWithTail(RegTensor<float>& dst, __ubuf__ float* input,
                                                                  MaskReg& preg, uint32_t offset1, uint32_t offset2,
@@ -97,8 +100,9 @@ __simd_callee__ inline void RaFullReduceTwoRowAddForVar(RegTensor<float>& dst, _
     Add(dst, dst, nextRow, preg);
 }
 
-// aIndex/aStride 由被 aIndex(外层 k) 循环包住的调用方传入（地址寄存器只能用循环索引变量，
-// 每个 k 轮都从同一 base 重新起算，i 维 stride 取 0。
+// aIndex/aStride 由被 aIndex(外层 k)
+// 循环包住的调用方传入（地址寄存器只能用循环索引变量， 每个 k 轮都从同一 base
+// 重新起算，i 维 stride 取 0。
 __simd_callee__ inline void RaFullReduceBinaryAdd(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride,
                                                   uint32_t offset, uint16_t binaryAddKLoop, uint16_t binaryAddInnerLoop,
                                                   uint16_t binaryAddLastLoop, MaskReg& pregLoop, RegTensor<float>& x1,
@@ -139,35 +143,43 @@ __simd_callee__ inline void RaFullReduceBinaryAdd(__ubuf__ float* binaryAddTmpAd
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateMeanRLessThan2：r1 <= 2 逐行累加求 mean。
+ * \brief VF body of BatchNormRAFullReduce::CalculateMeanRLessThan2：r1 <= 2
+ * 逐行累加求 mean。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateMeanRLessThan4：r1 <= 4 两行折叠求 mean。
+ * \brief VF body of BatchNormRAFullReduce::CalculateMeanRLessThan4：r1 <= 4
+ * 两行折叠求 mean。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateMeanRLessThan8：r1 <= 8 四行折叠求 mean。
+ * \brief VF body of BatchNormRAFullReduce::CalculateMeanRLessThan8：r1 <= 8
+ * 四行折叠求 mean。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateMeanRMoreThan8：r1 > 8 八行折叠 + 二分累加求 mean。
+ * \brief VF body of BatchNormRAFullReduce::CalculateMeanRMoreThan8：r1 > 8
+ * 八行折叠 + 二分累加求 mean。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateVarRLessThan2：r1 <= 2 逐行累加求 var。
+ * \brief VF body of BatchNormRAFullReduce::CalculateVarRLessThan2：r1 <= 2
+ * 逐行累加求 var。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateVarRLessThan4：r1 <= 4 两行折叠求 var。
+ * \brief VF body of BatchNormRAFullReduce::CalculateVarRLessThan4：r1 <= 4
+ * 两行折叠求 var。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateVarRLessThan8：r1 <= 8 四行折叠求 var。
+ * \brief VF body of BatchNormRAFullReduce::CalculateVarRLessThan8：r1 <= 8
+ * 四行折叠求 var。
  */
 
 /* !
- * \brief VF body of BatchNormRAFullReduce::CalculateVarRMoreThan8：r1 > 8 八行折叠 + 二分累加求 var。
+ * \brief VF body of BatchNormRAFullReduce::CalculateVarRMoreThan8：r1 > 8
+ * 八行折叠 + 二分累加求 var。
  */
 
 /* !
@@ -195,8 +207,10 @@ __simd_vf__ inline void RaFullReduceNormalizeVF(__ubuf__ float* xInUb, __ubuf__ 
         pregLoop = UpdateMask<float>(sreg2);
         LoadTwoTensorForDtypeT<T2>(beta, gamma, betaInUb, gammaInUb, pregLoop, pregLoop,
                                    static_cast<uint32_t>(k * VL_FP32), static_cast<uint32_t>(k * VL_FP32));
-        LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * VL_FP32)));
-        LoadAlign(rsqrtVar, (batchRstdInUb + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(mean, batchMeanInUb, arOff0);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(rsqrtVar, batchRstdInUb, arOff1);
         for (uint16_t r = 0; r < rLoopCount; r++) {
             AscendC::Reg::AddrReg xAddr = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32, r, rStride);
             AscendC::Reg::AddrReg yAddr = AscendC::Reg::CreateAddrReg<T1>(k, VL_FP32, r, rStride);
@@ -208,8 +222,7 @@ __simd_vf__ inline void RaFullReduceNormalizeVF(__ubuf__ float* xInUb, __ubuf__ 
             if constexpr (IsSameType<T1, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yInUb, yFp16, yAddr,
-                                                                         pregLoop);
+                AscendC::Reg::StoreAlign<half, StoreDist::DIST_PACK_B32>((__ubuf__ half*)yInUb, yFp16, yAddr, pregLoop);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
@@ -247,7 +260,8 @@ __simd_vf__ inline void RaFullReduceCastToFp32VF(__ubuf__ T1* xInUb, __ubuf__ fl
     for (uint16_t k = 0; k < loopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
         LoadTensorForDtypeT<T1>(tmp, xInUb, pregLoop, static_cast<uint32_t>(k * VL_FP32));
-        StoreAlign((castInUb + static_cast<uint32_t>(k * VL_FP32)), tmp, pregLoop);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        StoreAlign(castInUb, tmp, arOff2, pregLoop);
     }
 }
 template <typename T1>
@@ -1069,7 +1083,8 @@ private:
                 Muls(xmuls, xld, n, pregLoop);
                 Add(sum, sum, xmuls, pregLoop);
             }
-            StoreAlign((batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32)), sum, pregLoop);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+            StoreAlign(batchMeanInUbAddr, sum, arOff3, pregLoop);
         }
     }
 
@@ -1155,7 +1170,8 @@ private:
         for (uint16_t k = 0; k < aLoopCount; k++) {
             pregLoop = UpdateMask<float>(sreg0);
             Duplicate(sum, 0.0, pregLoop);
-            LoadAlign(mean, (batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32)));
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+            LoadAlign(mean, batchMeanInUbAddr, arOff4);
             for (uint16_t i = 0; i < rLoopCount; i++) {
                 LoadAlign(xld, (xInUb + static_cast<uint32_t>(i * rStride + k * VL_FP32)));
                 Sub(xsub, xld, mean, pregLoop);
@@ -1163,7 +1179,8 @@ private:
                 Muls(xmuls, xpow, n, pregLoop);
                 Add(sum, sum, xmuls, pregLoop);
             }
-            StoreAlign((batchRstdOutUbAddr + static_cast<uint32_t>(k * VL_FP32)), sum, pregLoop);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+            StoreAlign(batchRstdOutUbAddr, sum, arOff5, pregLoop);
         }
     }
 

@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,11 +18,11 @@
 #ifndef BATCH_NORM_GRAD_INFER_H
 #define BATCH_NORM_GRAD_INFER_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "../inc/platform.h"
-#include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
+#include "../inc/platform.h"
 #include "batch_norm_grad_common.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "vf/batch_norm_grad_vf_common.h"
 
 namespace BatchNormGrad {
@@ -105,8 +107,9 @@ __simd_vf__ inline void InferSplitR0CalcDbetaPreVF(const __ubuf__ DY_TYPE* dyAdd
         Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr, vlSum, arOff0,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -158,8 +161,9 @@ __simd_vf__ inline void InferSplitR0CalcDbetaTailPreVF(
         Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr, vlSum, arOff1,
+                                                                       pregMerge);
     }
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
         Reg::MaskReg pregQ = Reg::UpdateMask<float>(sreg1);
@@ -221,8 +225,9 @@ __simd_vf__ inline void InferSplitR0CalcDgammaPreVF(const __ubuf__ DY_TYPE* xAdd
         Reg::Add(tmp, binaryAddQ2, binaryAddR2, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr, vlSum, arOff2,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -315,8 +320,9 @@ __simd_vf__ inline void InferSplitR0CalcDgammaTailPreVF(
         Reg::Add(tmp, binaryAddDyQ1, binaryAddDyR1, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddDyQ1, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddDyQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr, vlSum, arOff3,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -950,8 +956,9 @@ private:
             Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
             Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)outAddr + static_cast<uint32_t>(srcOffset + j * VL_FP32)));
             Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, binaryAddQ, pregLoop);
-            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(j)), rst, pregMerge);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(j, 1);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr, rst, arOff4,
+                                                                           pregMerge);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         uint32_t sreg1 = binaryAddLoop;
@@ -1005,8 +1012,9 @@ __simd_vf__ inline void InferSplitR1CalcDbetaFoldVF(
         Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd, vlSum, arOff5,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1025,11 +1033,13 @@ __simd_vf__ inline void InferSplitR1CalcDbetaFoldVF(
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd), arOff6);
             Reg::LoadAlign(binaryAddR,
                            ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ, arOff7, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -1105,8 +1115,9 @@ __simd_vf__ inline void InferSplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, co
         Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd, vlSum, arOff8,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1120,11 +1131,13 @@ __simd_vf__ inline void InferSplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, co
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd), arOff9);
             Reg::LoadAlign(binaryAddR,
                            ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign((__ubuf__ float*)binaryAdd + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::StoreAlign((__ubuf__ float*)binaryAdd, binaryAddQ, arOff10, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -1217,8 +1230,9 @@ __simd_vf__ inline void InferSplitR1CalcDgammaFoldVF(
         Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd, vlSum, arOff11,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1250,11 +1264,13 @@ __simd_vf__ inline void InferSplitR1CalcDgammaFoldVF(
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd), arOff12);
             Reg::LoadAlign(binaryAddR1,
                            (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ1, arOff13, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -1396,8 +1412,9 @@ __simd_vf__ inline void InferSplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr,
         Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
+        AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd, vlSum, arOff14,
+                                                                       pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -1417,11 +1434,13 @@ __simd_vf__ inline void InferSplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr,
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd), arOff15);
             Reg::LoadAlign(binaryAddR1,
                            (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
+            AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ1, arOff16, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -2147,7 +2166,8 @@ public:
             int64_t curB0Idx = (curIdx / tilingData_->r0Outer) % tilingData_->r1Outer;
 
             // ping、pang搬运首次或者tile块沿B轴换列时需要拷贝gamma、invstd
-            // curIdx 整数倍(tilingData_->r1Outer * tilingData_->r0Outer) 表示一轮循环, 出现换行
+            // curIdx 整数倍(tilingData_->r1Outer * tilingData_->r0Outer)
+            // 表示一轮循环, 出现换行
             bool needCopy = (curIdx <= beginIdx + 1) || (curIdx % (tilingData_->r1Outer * tilingData_->r0Outer) <= 1);
 
             // Tile整尾块

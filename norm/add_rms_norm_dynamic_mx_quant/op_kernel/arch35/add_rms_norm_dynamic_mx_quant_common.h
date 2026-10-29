@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,14 +18,14 @@
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_COMMON_H
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
-#include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator_utils_intf.h"
-#include "../inc/platform.h"
-#include "op_kernel/platform_util.h"
-#include "add_rms_norm_dynamic_mx_quant_tiling_data.h"
-#include "../../norm_common/reduce_common_regbase.h"
 #include "../../norm_common/mx_quant_cast_traits.h"
+#include "../../norm_common/reduce_common_regbase.h"
+#include "../inc/platform.h"
+#include "add_rms_norm_dynamic_mx_quant_tiling_data.h"
+#include "kernel_operator.h"
+#include "kernel_operator_utils_intf.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "op_kernel/platform_util.h"
 
 namespace AddRmsNormDynamicMxQuant {
 using namespace AscendC;
@@ -51,7 +53,8 @@ struct IsSame : public falseType {};
 template <typename Tp>
 struct IsSame<Tp, Tp> : public trueType {};
 
-// Derives IS_FP4 from T_Y at compile-time — no manual bool template param needed.
+// Derives IS_FP4 from T_Y at compile-time — no manual bool template param
+// needed.
 template <typename T_Y>
 struct IsFP4Type : public falseType {};
 template <>
@@ -64,7 +67,8 @@ constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 constexpr static int64_t VECTOR_LENGTH = static_cast<int64_t>(platform::GetVRegSize());
-// FP4 output of one step is stored in two halves, each packing a B16 vreg worth of 4-bit elements into bytes.
+// FP4 output of one step is stored in two halves, each packing a B16 vreg worth
+// of 4-bit elements into bytes.
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = VECTOR_LENGTH / static_cast<int64_t>(sizeof(half)) / DIGIT_TWO;
 constexpr int64_t OUT_ALL = VECTOR_LENGTH;
 constexpr int64_t MX_STEP_PROCESS_NUM = VECTOR_LENGTH;
@@ -107,7 +111,8 @@ constexpr static uint16_t ELEMENT_AFTER_REDUCE = platform::GetVRegSize() / Ops::
 constexpr static uint32_t BLOCK_F32_ALIGN_NUM = Ops::Base::GetUbBlockSize() / sizeof(float);            // 8
 constexpr static uint32_t UB_BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
-// Each recompute cache slot is one UB block wide so that slots stay block aligned.
+// Each recompute cache slot is one UB block wide so that slots stay block
+// aligned.
 constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BYTES = static_cast<int64_t>(UB_BLOCK_SIZE);
 constexpr int64_t AR_RECOMPUTE_SUM_LEN = AR_RECOMPUTE_SUM_BUFFER_BYTES / sizeof(float);
 
@@ -213,7 +218,8 @@ namespace AddRmsNormDynamicMxQuant {
 
 // ===================== Split-R Common Free Functions =====================
 
-// Fused: accumulate (x3+x1+x2)² to xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
+// Fused: accumulate (x3+x1+x2)² to xFp32Tmp AND write x_out = x3+x1+x2 to GM in
+// one VEC pass
 template <typename T_X, bool HAS_X3>
 __simd_vf__ inline void AddRmsNormDynMxQuantFoldBlockSquareVF(__ubuf__ T_X* x1FoldInUb, __ubuf__ T_X* x2FoldInUb,
                                                               __ubuf__ float* xFp32TmpBuf, __ubuf__ T_X* xOutInUb,
@@ -238,13 +244,15 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFoldBlockSquareVF(__ubuf__ T_X* x1Fo
         AscendC::MicroAPI::Mul(foldSquare, x1FoldReg, x1FoldReg, pregLoop);
         AscendC::MicroAPI::LoadAlign(mainReg, xFp32TmpBuf + offset);
         AscendC::MicroAPI::Add(sum, mainReg, foldSquare, pregLoop);
-        // Select preserves mainReg for inactive (tail) lanes: StoreAlign writes a full VL_F32
-        // vector, so inactive lanes must carry the existing buffer value to avoid corruption.
+        // Select preserves mainReg for inactive (tail) lanes: StoreAlign writes a
+        // full VL_F32 vector, so inactive lanes must carry the existing buffer
+        // value to avoid corruption.
         AscendC::MicroAPI::Select(sum, sum, mainReg, pregLoop);
         AscendC::MicroAPI::StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, sum, pregLoop);
     }
 }
-// Fused: compute (x3+x1+x2)² → xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
+// Fused: compute (x3+x1+x2)² → xFp32Tmp AND write x_out = x3+x1+x2 to GM in one
+// VEC pass
 template <typename T_X, bool HAS_X3>
 __simd_vf__ inline void AddRmsNormDynMxQuantMainBlockSquareVF(__ubuf__ T_X* x1InUb, __ubuf__ T_X* x2InUb,
                                                               __ubuf__ float* xFp32TmpBuf, __ubuf__ T_X* xOutInUb,
@@ -362,14 +370,17 @@ __simd_vf__ inline void AddRmsNormDynMxQuantScaleCuBLASVF(__ubuf__ uint16_t* max
         AscendC::Reg::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
         AscendC::Reg::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
         AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(expOut, extractExp);
-        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(
-            mxScaleLocalAddr + static_cast<uint32_t>(i * mxScaleStride), expOut, maskHalf);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<uint16_t>(i, mxScaleStride);
+        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, expOut, arOff0,
+                                                                                   maskHalf);
+
         AscendC::Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
         AscendC::Reg::Sub(halfScale, scaleBias, extractExp, preMaskScale);
         AscendC::Reg::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
         AscendC::Reg::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
         AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(recExpOut, halfScale);
-        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr + static_cast<uint32_t>(i * VL_F32), recExpOut, maskHalf);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<uint16_t>(i, VL_F32);
+        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr, recExpOut, arOff1, maskHalf);
     }
 }
 template <typename T_Y>
@@ -456,8 +467,9 @@ __simd_vf__ inline void AddRmsNormDynMxQuantXAddVF(__ubuf__ T_X* x1InUb, __ubuf_
     }
 }
 
-// Fused: compute (x3+x1+x2)² → xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
-// Addition order: (x3+x1)+x2 — x3 is the residual, added to x1 first, then x2.
+// Fused: compute (x3+x1+x2)² → xFp32Tmp AND write x_out = x3+x1+x2 to GM in one
+// VEC pass Addition order: (x3+x1)+x2 — x3 is the residual, added to x1 first,
+// then x2.
 template <typename T_X, bool HAS_X3>
 __aicore__ inline void MainBlockSquareAndWriteXOutVF(LocalTensor<T_X>& x1Local, LocalTensor<T_X>& x2Local,
                                                      LocalTensor<float>& xFp32Tmp, LocalTensor<T_X>& xOutLocal,
@@ -478,8 +490,9 @@ __aicore__ inline void MainBlockSquareAndWriteXOutVF(LocalTensor<T_X>& x1Local, 
                                                                     loops, sreg);
 }
 
-// Fused: accumulate (x3+x1+x2)² to xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
-// Addition order: (x3+x1)+x2 — must match golden's fp32 accumulation order.
+// Fused: accumulate (x3+x1+x2)² to xFp32Tmp AND write x_out = x3+x1+x2 to GM in
+// one VEC pass Addition order: (x3+x1)+x2 — must match golden's fp32
+// accumulation order.
 template <typename T_X, bool HAS_X3>
 __aicore__ inline void FoldBlockSquareAddAndWriteXOutVF(LocalTensor<T_X>& x1FoldLocal, LocalTensor<T_X>& x2FoldLocal,
                                                         LocalTensor<float>& xFp32Tmp, LocalTensor<T_X>& xOutLocal,

@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,10 +18,10 @@
 #ifndef LAYER_NORM_V4_WELFORD_H
 #define LAYER_NORM_V4_WELFORD_H
 
-#include "layer_norm_v4_regbase_common.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../../inc/platform.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "layer_norm_v4_regbase_common.h"
 
 namespace LayerNormV4 {
 using namespace AscendC;
@@ -189,7 +191,8 @@ private:
     __aicore__ inline void RefreshCache()
     {
         if constexpr (!IsSameType<M, float>::value) {
-            // float to bfloat16 or float16, input continue and output each repeat have only half value
+            // float to bfloat16 or float16, input continue and output each repeat
+            // have only half value
             CastBatchMeanRstdToDtype<M>((__ubuf__ float*)meanTensor.GetPhyAddr(),
                                         (__ubuf__ float*)rstdTensor.GetPhyAddr(), (__ubuf__ M*)meanTensor.GetPhyAddr(),
                                         (__ubuf__ M*)rstdTensor.GetPhyAddr(), cacheCount);
@@ -376,8 +379,8 @@ private:
     int64_t welfordCount = 0;
 
 private:
-    // LayerNormV4Regbase::GetVRegSize() / sizeof(float), following the "GetVRegSize is
-    // evaluated in the wrapper" rule).
+    // LayerNormV4Regbase::GetVRegSize() / sizeof(float), following the
+    // "GetVRegSize is evaluated in the wrapper" rule).
     static __simd_vf__ inline void LayerNormV4WelfordInitializeVF(__ubuf__ float* meamPtr, __ubuf__ float* variancePtr,
                                                                   uint32_t count, uint16_t loopTimes, uint32_t vlB32)
     {
@@ -386,8 +389,10 @@ private:
         Duplicate(xReg, 0.0f);
         for (uint16_t i = 0; i < loopTimes; ++i) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            StoreAlign(meamPtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
-            StoreAlign(variancePtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, vlB32);
+            StoreAlign(meamPtr, xReg, arOff0, pMask);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, vlB32);
+            StoreAlign(variancePtr, xReg, arOff1, pMask);
         }
     }
 };

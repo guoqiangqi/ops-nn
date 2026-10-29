@@ -1,20 +1,22 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 #ifndef ADD_RMS_NORM_REGBASE_TRANS_H
 #define ADD_RMS_NORM_REGBASE_TRANS_H
-#include "add_rms_norm_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/rms_norm_base.h"
 #include "../inc/platform.h"
+#include "add_rms_norm_regbase_common.h"
 #include "kernel_operator.h"
-#include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddRmsNorm {
 using namespace AscendC;
@@ -24,11 +26,13 @@ using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
 constexpr int32_t TRANS_INPUT_NUM = 2; // 算法固定处理 x1、x2 两路输入，不是硬件对齐参数。
 constexpr int32_t TRANS_B16_PER_B32 = sizeof(float) / sizeof(uint16_t);
-// TransDataTo5HD 的 src/dst 地址表长度由接口规定；FP32 每个元素占两个 B16 地址槽。
+// TransDataTo5HD 的 src/dst 地址表长度由接口规定；FP32 每个元素占两个 B16
+// 地址槽。
 constexpr int32_t TRANS_ADDR_LIST_SIZE = NCHW_CONV_ADDR_LIST_SIZE;
 constexpr int32_t TRANS_FP32_ADDR_GROUP_SIZE = TRANS_ADDR_LIST_SIZE / TRANS_B16_PER_B32;
 
-// 保存 FP32 x1+x2 并计算 rstd（vlFp32 / tileALen 为类内常量与成员，宿主取值传参）
+// 保存 FP32 x1+x2 并计算 rstd（vlFp32 / tileALen
+// 为类内常量与成员，宿主取值传参）
 template <typename T>
 __simd_vf__ inline void AddRmsNormTransComputeAddRstdVF(__ubuf__ T* x1InUb, __ubuf__ T* x2InUb,
                                                         __ubuf__ float* xAddInUb, __ubuf__ T* xOutInUb,
@@ -80,7 +84,8 @@ __simd_vf__ inline void AddRmsNormTransComputeYVF(__ubuf__ float* xAddInUb, __ub
         for (uint16_t r = 0; r < numRows; ++r) {
             uint32_t rowOff = r * tileALen + aOff;
             LoadAlign(xSumReg, xAddInUb + rowOff);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + static_cast<uint32_t>(r));
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(r, 1);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp, arOff0);
             Mul(yReg, xSumReg, rstdReg, pregLoop);
             Mul(yReg, yReg, gammaReg, pregLoop);
             NormCommon::StoreRegForDtypeCallee<T>(yInUb, yReg, pregLoop, rowOff);

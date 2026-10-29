@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -34,7 +36,8 @@ static constexpr int64_t SCALE_COEF_EIGHT = 4;
  */
 
 /* !
- * \brief VF body of BatchNormRAWelford::WelfordParallelUpdateVF：Welford 并行更新。
+ * \brief VF body of BatchNormRAWelford::WelfordParallelUpdateVF：Welford
+ * 并行更新。
  */
 
 /* !
@@ -44,12 +47,14 @@ static constexpr int64_t SCALE_COEF_EIGHT = 4;
 
 /* !
  * \brief VF body of BatchNormRAWelford::WelfordFinalizeVarVF：
- *        Welford 最终 var 归并（相对 batchMean 的偏差平方 + M2 折叠，无 scaleCorrection）。
+ *        Welford 最终 var 归并（相对 batchMean 的偏差平方 + M2 折叠，无
+ * scaleCorrection）。
  */
 
 /* !
  * \brief VF body of BatchNormRAWelford::CalculateRunningMeanVar：
- *        running mean/var 动量更新 + rstd 就地牛顿迭代。epsilonTmp 由包装函数取值传入。
+ *        running mean/var 动量更新 + rstd 就地牛顿迭代。epsilonTmp
+ * 由包装函数取值传入。
  */
 
 /* !
@@ -117,7 +122,8 @@ __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
         Duplicate(t1, float(1.5), pregLoop);
         Duplicate(s, float(1.0), pregLoop);
         // running var
-        LoadAlign(var, (batchRstdInUbAddr + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(var, batchRstdInUbAddr, arOff0);
         Muls(saveVar, var, besselCorrectionFactorVf, pregLoop);
         Muls(saveVar, saveVar, momentumVf, pregLoop);
         if (vfUseRunningMeanVar) {
@@ -147,10 +153,12 @@ __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
         Select(rstd, scalarZero, rstd, cmpRegZero);
         Compares(cmpRegInf, var, float(0.0), pregLoop);
         Select(rstd, scalarInf, rstd, cmpRegInf);
-        StoreAlign((batchRstdInUbAddr + static_cast<uint32_t>(k * VL_FP32)), rstd, pregLoop);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        StoreAlign(batchRstdInUbAddr, rstd, arOff1, pregLoop);
 
         // running mean
-        LoadAlign(mean, (batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(mean, batchMeanInUbAddr, arOff2);
         Muls(saveMean, mean, momentumVf, pregLoop);
         if (vfUseRunningMeanVar) {
             LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
@@ -217,23 +225,27 @@ __simd_vf__ inline void RaWelfordParallelUpdateVF(__ubuf__ T1* x1Local, __ubuf__
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
         LoadTensorForDtypeT<T1>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
 
-        LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(tmpMean, tmpMeanLocal, arOff3);
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, pregLoop);
         // delta2 = delta1 * scale
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(tmpMeanLocal, tmpMean, arOff4, pregLoop);
 
-        LoadAlign(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        LoadAlign(tmpVar, tmpVarLocal, arOff5);
         // delta3 = x1 - mean
         Sub(delta3, x1, tmpMean, pregLoop);
         // delta4 = delta1 * delta3
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(tmpVarLocal, tmpVar, arOff6, pregLoop);
     }
 }
 template <typename T1>
@@ -261,7 +273,8 @@ __simd_vf__ inline void RaWelfordParallelUpdateWithInitVF(__ubuf__ T1* x1Local, 
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(tmpMeanLocal, tmpMean, arOff7, pregLoop);
 
         Duplicate(tmpVar, 0.0, pregLoop);
         // delta3 = x1 - mean
@@ -270,7 +283,8 @@ __simd_vf__ inline void RaWelfordParallelUpdateWithInitVF(__ubuf__ T1* x1Local, 
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
+        AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(tmpVarLocal, tmpVar, arOff8, pregLoop);
     }
 }
 
@@ -746,13 +760,15 @@ private:
         Duplicate(tmpCount, quotientAddCount, pregMain);
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff9, pregLoop);
         }
         uint32_t sreg2 = remainderNum;
         Duplicate(tmpCount, remaninderAddCount, pregMain);
         for (uint16_t i = 0; i < remainderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+            StoreAlign(tmpCountLocal, tmpCount, arOff10, pregLoop);
         }
     }
 

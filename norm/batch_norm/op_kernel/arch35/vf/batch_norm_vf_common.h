@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /* !
@@ -16,15 +18,16 @@
 #ifndef BATCH_NORM_VF_COMMON_H_
 #define BATCH_NORM_VF_COMMON_H_
 
-#include "kernel_operator.h"
-#include "../batch_norm_base.h"
 #include "../../../norm_common/reduce_common_regbase.h"
+#include "../batch_norm_base.h"
+#include "kernel_operator.h"
 
 namespace BatchNormOps {
 using namespace AscendC;
 
-// Row-offset constants used inside the welford / block-split VF bodies below. They mirror the
-// class-scope constants of the host classes (class members shadow these inside host code; the
+// Row-offset constants used inside the welford / block-split VF bodies below.
+// They mirror the class-scope constants of the host classes (class members
+// shadow these inside host code; the
 static constexpr uint32_t ROW_TWO_OFFSET = 2;
 static constexpr uint32_t ROW_THREE_OFFSET = 3;
 static constexpr uint32_t ROW_FOUR_OFFSET = 4;
@@ -39,9 +42,11 @@ static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
  * __simd_callee__ 自由函数，仅被 VF 体内调用。
  */
 // USE_ADDR_REG=false(默认): 原始仿射寻址，无 aIndex 上下文的调用点保持不变。
-// USE_ADDR_REG=true : 仅被 aIndex 循环包住的调用点启用（BlockSplitR/RAWelford Finalize、LastFinalizeVF）。
-//                     本函数被调用者的 aIndex 循环包住，内层再有 i/j 两层 ⇒ 嵌套深度 3，
-//                     （地址寄存器只能用循环索引变量，不能用算好的 offset，需由调用方把 aIndex 与其步长传入）。
+// USE_ADDR_REG=true : 仅被 aIndex 循环包住的调用点启用（BlockSplitR/RAWelford
+// Finalize、LastFinalizeVF）。
+//                     本函数被调用者的 aIndex 循环包住，内层再有 i/j 两层 ⇒
+//                     嵌套深度 3， （地址寄存器只能用循环索引变量，不能用算好的
+//                     offset，需由调用方把 aIndex 与其步长传入）。
 template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
                                         uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop,
@@ -65,12 +70,12 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
             if constexpr (USE_ADDR_REG) {
-                AscendC::Reg::AddrReg wrAddr =
-                    AscendC::Reg::CreateAddrReg<float>(aIndex, aStride, i, 0, j, rLoopStride);
+                AscendC::Reg::AddrReg wrAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, aStride, i, 0, j,
+                                                                                  rLoopStride);
                 AscendC::Reg::StoreAlign(((__ubuf__ float*)binaryAddTmpAddr), x1, wrAddr, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset)), x1,
-                           pregLoop);
+                AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(j, rLoopStride);
+                StoreAlign((__ubuf__ float*)binaryAddTmpAddr + offset, x1, arOff0, pregLoop);
             }
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -85,8 +90,9 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
 }
 
 /* !
- * \brief 两行（带尾块计数）加权求和：dst = (dst*cnt1 + rem*cnt2) * n + (nextRow*cnt3 + remNext*cnt4) * n。
- *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__ 自由函数，仅被 VF 体内调用。
+ * \brief 两行（带尾块计数）加权求和：dst = (dst*cnt1 + rem*cnt2) * n +
+ * (nextRow*cnt3 + remNext*cnt4) * n。 被 BatchNormBlockSplitR /
+ * BatchNormRAWelford 共用的 __simd_callee__ 自由函数，仅被 VF 体内调用。
  */
 __simd_callee__ inline void TwoRowAddForMeanWithTail(RegTensor<float>& dst, __ubuf__ float* input,
                                                      __ubuf__ float* tCount, MaskReg& preg, uint32_t offset1,
@@ -120,7 +126,8 @@ __simd_callee__ inline void TwoRowAddForMeanWithTail(RegTensor<float>& dst, __ub
 
 /* !
  * \brief 两行加权求和：dst = (dst + rem) * n（计数广播加载）。
- *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__ 自由函数。
+ *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__
+ * 自由函数。
  */
 __simd_callee__ inline void TwoRowAddForMean(RegTensor<float>& dst, __ubuf__ float* input, __ubuf__ float* tCount,
                                              MaskReg& preg, uint32_t offset1, uint32_t offset2, uint32_t offset5,
@@ -140,7 +147,8 @@ __simd_callee__ inline void TwoRowAddForMean(RegTensor<float>& dst, __ubuf__ flo
 
 /* !
  * \brief 方差两行（带尾块计数）合并：((mean-cnt)^2*cnt + M2) * n 两份相加。
- *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__ 自由函数。
+ *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__
+ * 自由函数。
  */
 __simd_callee__ inline void TwoRowAddForVarWithTail(
     RegTensor<float>& dst, __ubuf__ float* tmpMean, __ubuf__ float* tmpM2, __ubuf__ float* tCount, MaskReg& preg,
@@ -191,7 +199,8 @@ __simd_callee__ inline void TwoRowAddForVarWithTail(
 
 /* !
  * \brief 方差两行合并：((mean-cnt)^2 + M2) * n 两行相加。
- *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__ 自由函数。
+ *        被 BatchNormBlockSplitR / BatchNormRAWelford 共用的 __simd_callee__
+ * 自由函数。
  */
 __simd_callee__ inline void TwoRowAddForVar(RegTensor<float>& dst, __ubuf__ float* tmpMean, __ubuf__ float* tmpM2,
                                             __ubuf__ float* tCount, MaskReg& preg, uint32_t offset1, uint32_t offset2,
@@ -221,8 +230,9 @@ __simd_callee__ inline void TwoRowAddForVar(RegTensor<float>& dst, __ubuf__ floa
 
 /* !
  * \brief Gather 加载 scale/offset 参数并转 fp32（按 paramOffset 索引 Gather）。
- *        原 BatchNormInferLastChannelSmallA / BatchNormInferSmallAB1 中完全相同的成员
- *        helper（T_SRC 为类模板参数，移出后变为函数模板），调用点全部位于 VF 体内。
+ *        原 BatchNormInferLastChannelSmallA / BatchNormInferSmallAB1
+ * 中完全相同的成员 helper（T_SRC
+ * 为类模板参数，移出后变为函数模板），调用点全部位于 VF 体内。
  */
 template <typename T_SRC>
 __simd_callee__ inline void GatherParamForDtypeT(__ubuf__ T_SRC* src, RegTensor<float>& dst,
@@ -244,7 +254,8 @@ __simd_callee__ inline void GatherParamForDtypeT(__ubuf__ T_SRC* src, RegTensor<
 
 /* !
  * \brief Gather 加载 running mean/var 参数并转 fp32。
- *        被 BatchNormInferLastChannelSmallA / BatchNormInferSmallAB1 共用的 __simd_callee__ 函数模板。
+ *        被 BatchNormInferLastChannelSmallA / BatchNormInferSmallAB1 共用的
+ * __simd_callee__ 函数模板。
  */
 template <typename T_RUNNING_MEAN>
 __simd_callee__ inline void GatherRunningParamForDtypeT(__ubuf__ T_RUNNING_MEAN* src, RegTensor<float>& dst,
@@ -266,10 +277,11 @@ __simd_callee__ inline void GatherRunningParamForDtypeT(__ubuf__ T_RUNNING_MEAN*
 }
 
 /* !
- * \brief 本仓私有 __simd_callee__ 变体：NormCommon::DichotomyAdd（reduce_common_regbase.h）
- *        的等价副本（V_LENGTH / DICHOTOMY_ADD_COEFF 以 NormCommon:: 限定引用）。
- *        原版为 __aicore__，仅供非 VF 上下文调用；norm_common 为共享文件，
- *        在算子内建 Callee 变体供 VF 体内调用。
+ * \brief 本仓私有 __simd_callee__
+ * 变体：NormCommon::DichotomyAdd（reduce_common_regbase.h）
+ *        的等价副本（V_LENGTH / DICHOTOMY_ADD_COEFF 以 NormCommon::
+ * 限定引用）。 原版为 __aicore__，仅供非 VF 上下文调用；norm_common
+ * 为共享文件， 在算子内建 Callee 变体供 VF 体内调用。
  */
 __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
@@ -296,8 +308,8 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf_
 }
 
 /* !
- * \brief 本仓私有 __simd_callee__ 变体：NormCommon::LoadTensorUnAlignForDtypeT 引用重载
- *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
+ * \brief 本仓私有 __simd_callee__ 变体：NormCommon::LoadTensorUnAlignForDtypeT
+ * 引用重载 （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
 __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T*& src, RegTensor<float>& dst,
@@ -318,8 +330,8 @@ __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T*& src, R
 }
 
 /* !
- * \brief 本仓私有 __simd_callee__ 变体：NormCommon::LoadTensorUnAlignForDtypeT 指针重载
- *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
+ * \brief 本仓私有 __simd_callee__ 变体：NormCommon::LoadTensorUnAlignForDtypeT
+ * 指针重载 （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
 __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
@@ -332,8 +344,8 @@ __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T* src, Re
 }
 
 /* !
- * \brief 本仓私有 __simd_callee__ 变体：NormCommon::StoreTensorUnAlignForDtypeT 引用重载
- *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
+ * \brief 本仓私有 __simd_callee__ 变体：NormCommon::StoreTensorUnAlignForDtypeT
+ * 引用重载 （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
 __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T*& dst, RegTensor<float>& src,
@@ -354,12 +366,12 @@ __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T*& dst, 
 }
 
 /* !
- * \brief 本仓私有 __simd_callee__ 变体：NormCommon::StoreTensorUnAlignForDtypeT 指针重载
- *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
+ * \brief 本仓私有 __simd_callee__ 变体：NormCommon::StoreTensorUnAlignForDtypeT
+ * 指针重载 （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
-__simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T* dst, RegTensor<float>& src,
-                                                              MaskReg& preg, uint32_t postUpdateStride)
+__simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
+                                                              uint32_t postUpdateStride)
 {
     AscendC::Reg::UnalignReg uDst;
     __ubuf__ T* dstTmp = dst;
@@ -370,7 +382,8 @@ __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T* dst, R
 /* !
  * \brief 本仓私有 __simd_callee__ 变体：NormCommon::NormalizeWithScaleBiasReg
  *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
- *        NOTE: x 被原地覆写（x = (x - mean) * scale * rstd）；仅 y 是下游可用结果。
+ *        NOTE: x 被原地覆写（x = (x - mean) * scale * rstd）；仅 y
+ * 是下游可用结果。
  */
 __simd_callee__ inline void NormalizeWithScaleBiasRegCallee(RegTensor<float>& x, RegTensor<float>& scale,
                                                             RegTensor<float>& bias, RegTensor<float>& mean,
@@ -399,8 +412,10 @@ __simd_vf__ inline void MeanM2TensorInitVF(__ubuf__ float* meanTensorAddr, __ubu
     uint32_t sreg0 = len;
     for (uint16_t i = 0; i < loopCount; i++) {
         mask1 = AscendC::Reg::UpdateMask<float>(sreg0);
-        StoreAlign(meanTensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpMean, mask1);
-        StoreAlign(m2TensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpM2, mask1);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(meanTensorAddr, tmpMean, arOff1, mask1);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, VL_FP32);
+        StoreAlign(m2TensorAddr, tmpM2, arOff2, mask1);
     }
 }
 
@@ -544,7 +559,8 @@ __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAdd
     for (uint16_t k = 0; k < aLoop; k++) {
         pregLoop = UpdateMask<float>(sreg2);
         // running var
-        LoadAlign(var, (batchRstdTensorTensorAddr + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(var, batchRstdTensorTensorAddr, arOff3);
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, m, pregLoop);
         if (vfUseRunningMeanVar) {
@@ -556,7 +572,8 @@ __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAdd
         StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, static_cast<uint32_t>(k * VL_FP32));
 
         // running mean
-        LoadAlign(mean, (batchMeanTensorAddr + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(mean, batchMeanTensorAddr, arOff4);
         Muls(saveMean, mean, m, pregLoop);
         if (vfUseRunningMeanVar) {
             LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
@@ -618,7 +635,8 @@ __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ub
         Duplicate(t1, float(1.5), pregLoop);
         Duplicate(s, float(1.0), pregLoop);
         // running var
-        LoadAlign(var, (batchRstdInUb + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(var, batchRstdInUb, arOff5);
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, m, pregLoop);
         if (vfUseRunningMeanVar) {
@@ -647,10 +665,12 @@ __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ub
         Select(rstd, scalarZero, rstd, cmpRegZero);
         Compares(cmpRegInf, var, float(0.0), pregLoop);
         Select(rstd, scalarInf, rstd, cmpRegInf);
-        StoreAlign((batchRstdInUb + static_cast<uint32_t>(k * VL_FP32)), rstd, pregLoop);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        StoreAlign(batchRstdInUb, rstd, arOff6, pregLoop);
 
         // running mean
-        LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * VL_FP32)));
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign(mean, batchMeanInUb, arOff7);
         Muls(saveMean, mean, m, pregLoop);
         if (vfUseRunningMeanVar) {
             LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));

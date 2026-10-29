@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
@@ -17,8 +19,8 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_VF_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_VF_H_
 
-#include "kernel_operator.h"
 #include "../add_rms_norm_dynamic_quant_regbase_common.h"
+#include "kernel_operator.h"
 
 namespace AddRmsNormDynamicQuant {
 
@@ -37,7 +39,8 @@ __simd_vf__ inline void AddRmsNormDynQuantYScaleVF(__ubuf__ T_X* xAddr, __ubuf__
     MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
     MaskReg maskReg;
 
-    Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
+    Duplicate(scaleReg, static_cast<float>(-INFINITY),
+              maskRegFull); // Abs before reducemax, scaleReg >= 0
     LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
     for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
         maskReg = UpdateMask<float>(calCount);
@@ -83,7 +86,8 @@ __simd_vf__ inline void AddRmsNormDynQuantReduceMaxVF(__ubuf__ T_X* xAddr, __ubu
     MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
     MaskReg maskReg;
 
-    Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
+    Duplicate(scaleReg, static_cast<float>(-INFINITY),
+              maskRegFull); // Abs before reducemax, scaleReg >= 0
     LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
     LoadAlign<float>(scaleLastReg, scaleAddr + rstdScaleOffset);
     for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
@@ -121,9 +125,12 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
     MaskReg maskReg;
 
     for (uint16_t curA = 0; curA < headLoops; curA++) {
-        Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull);  // Abs before reducemax, scaleReg >= 0
-        Duplicate(scaleReg1, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA * NUM_TWO));
+        Duplicate(scaleReg, static_cast<float>(-INFINITY),
+                  maskRegFull); // Abs before reducemax, scaleReg >= 0
+        Duplicate(scaleReg1, static_cast<float>(-INFINITY),
+                  maskRegFull); // Abs before reducemax, scaleReg >= 0
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(curA, NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, arOff0);
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg1, rstdAddr + static_cast<uint32_t>(NUM_ONE + curA * NUM_TWO));
         uint32_t sregElewiseNum = calCount;
         uint32_t strideXM = NUM_TWO * mStride;
@@ -146,11 +153,13 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+#else
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
 #endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32One, gammaRegFp32, betaRegFp32, maskReg);
+#else
                 Mul(xRegFp32One, xRegFp32One, gammaRegFp32, maskReg);
                 Add(xRegFp32One, xRegFp32One, betaRegFp32, maskReg);
 #endif
@@ -215,13 +224,15 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             Muls(scaleReg, scaleReg, DIV_FACTOR_INT4, maskRegOne);
             Muls(scaleReg1, scaleReg1, DIV_FACTOR_INT4, maskRegOne);
         }
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + static_cast<uint32_t>(curA * NUM_TWO),
-                                                             scaleReg, maskRegOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-            scaleAddr + static_cast<uint32_t>(curA * NUM_TWO + NUM_ONE), scaleReg1, maskRegOne);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(curA, NUM_TWO);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr, scaleReg, arOff1, maskRegOne);
+
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(curA, NUM_TWO);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + NUM_ONE, scaleReg1, arOff2, maskRegOne);
     }
     for (uint16_t curA = 0; curA < remainderLoop; curA++) {
-        Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
+        Duplicate(scaleReg, static_cast<float>(-INFINITY),
+                  maskRegFull); // Abs before reducemax, scaleReg >= 0
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + remainderM);
         uint32_t sregElewiseNum = calCount;
         for (uint16_t idx = 0; idx < repeatTimes; idx++) {
@@ -235,13 +246,12 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
                 NormCommon::LoadCastRegVFCallee(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-            if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
-                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+            } else
 #endif
-            } else {
+            {
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 if constexpr (Y3_MODE) {
                     NormCommon::StoreRegForDtypeCallee<float>(y3Addr + remainderM * m32Stride, xRegFp32, maskReg,

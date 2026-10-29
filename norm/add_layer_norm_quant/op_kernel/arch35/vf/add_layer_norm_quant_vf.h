@@ -1,29 +1,33 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
  * \file add_layer_norm_quant_vf.h
- * \brief AddLayerNormQuant 的 SIMD VF 计算段（__simd_vf__）与 VF 体内专用的 __simd_callee__ 辅助函数。
+ * \brief AddLayerNormQuant 的 SIMD VF 计算段（__simd_vf__）与 VF 体内专用的
+ * __simd_callee__ 辅助函数。
  *
  *
- * LoadGammaBeta / LoadInputsToReg / StoreRegToOutput 的 __simd_callee__ 变体复制自
- * add_layer_norm_regbase_common.h（AddLayerNorm 命名空间）：其 __aicore__ 原版仍被
- * add_layer_norm 等算子的非 VF 上下文调用，必须保持不动，故在此为本算子 VF 另建变体。
- * DichotomyAddCallee 复制自 norm_common 的 NormCommon::DichotomyAdd（同理，原版保留）。
+ * LoadGammaBeta / LoadInputsToReg / StoreRegToOutput 的 __simd_callee__
+ * 变体复制自 add_layer_norm_regbase_common.h（AddLayerNorm 命名空间）：其
+ * __aicore__ 原版仍被 add_layer_norm 等算子的非 VF
+ * 上下文调用，必须保持不动，故在此为本算子 VF 另建变体。 DichotomyAddCallee
+ * 复制自 norm_common 的 NormCommon::DichotomyAdd（同理，原版保留）。
  */
 
 #ifndef ADD_LAYER_NORM_QUANT_VF_H_
 #define ADD_LAYER_NORM_QUANT_VF_H_
 
-#include "kernel_operator.h"
 #include "../add_layer_norm_quant_regbase_helper.h"
+#include "kernel_operator.h"
 
 namespace AddLayerNormQuantRegbase {
 
@@ -32,7 +36,8 @@ using AscendC::Reg::CreateAddrReg;
 
 // __simd_callee__ 辅助函数（仅被下方 VF 体内调用）
 
-// LoadInputsToRegWithBias 的 __simd_callee__ 变体（原版在 AddLayerNorm 命名空间，供非 VF 上下文调用）
+// LoadInputsToRegWithBias 的 __simd_callee__ 变体（原版在 AddLayerNorm
+// 命名空间，供非 VF 上下文调用）
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
 __simd_callee__ inline void LoadInputsToRegWithBiasCallee(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
                                                           __ubuf__ BIAS_TYPE* biasAddr, RegTensor<float>& dst,
@@ -180,7 +185,8 @@ __simd_callee__ inline void LoadInputsToRegAddrRegCallee(__ubuf__ X1_TYPE* x1Add
     }
 }
 
-// LoadGammaBeta 的 __simd_callee__ 变体（原版在 AddLayerNorm 命名空间，供非 VF 上下文调用）
+// LoadGammaBeta 的 __simd_callee__ 变体（原版在 AddLayerNorm 命名空间，供非 VF
+// 上下文调用）
 template <typename T>
 __simd_callee__ inline void LoadGammaBetaCallee(__ubuf__ T* gammaAddr, __ubuf__ T* betaAddr, RegTensor<float>& gamma,
                                                 RegTensor<float>& beta, MaskReg& preg, uint32_t offset)
@@ -205,7 +211,8 @@ __simd_callee__ inline void LoadGammaBetaCallee(__ubuf__ T* gammaAddr, __ubuf__ 
     }
 }
 
-// StoreRegToOutput 的 __simd_callee__ 变体（原版在 AddLayerNorm 命名空间，供非 VF 上下文调用）
+// StoreRegToOutput 的 __simd_callee__ 变体（原版在 AddLayerNorm 命名空间，供非
+// VF 上下文调用）
 template <typename T>
 __simd_callee__ inline void StoreRegToOutputCallee(__ubuf__ T* dstAddr, RegTensor<float>& src, MaskReg& preg,
                                                    uint32_t offset)
@@ -240,7 +247,8 @@ __simd_callee__ inline void StoreRegToOutputAddrRegCallee(__ubuf__ T* dstAddr, R
     }
 }
 
-// NormCommon::DichotomyAdd 的 __simd_callee__ 变体（原版在 norm_common 共享文件，供非 VF 上下文调用）
+// NormCommon::DichotomyAdd 的 __simd_callee__ 变体（原版在 norm_common
+// 共享文件，供非 VF 上下文调用）
 __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
 {
@@ -264,7 +272,6 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf_
     DataCopy(tmpReg3, src);
     ReduceSum(dstReg, tmpReg3, pregLoop);
 }
-
 
 template <typename X1_TYPE, int32_t TILING_KEY>
 __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE> localAddr, float colsNumFp,
@@ -301,7 +308,8 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         // save xOut
         StoreRegToOutputCallee(localAddr.xOutAddr, x, pregLoop, static_cast<uint32_t>(i * colsPerLoopAlign));
         // save x32
-        StoreAlign((__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * colsPerLoopAlign), x, pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, colsPerLoopAlign);
+        StoreAlign((__ubuf__ float*)localAddr.x32Addr, x, arOff0, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         Mul(xFactor, x, colsNum, pregLoop);
 #else
@@ -310,8 +318,9 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
 
         // save mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)localAddr.meanAddr + static_cast<uint32_t>(i), mean, pregMerge);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr, mean, arOff1,
+                                                             pregMerge);
 
         Duplicate(mean, mean, pregMain);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -328,12 +337,14 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
 #endif
         Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)localAddr.varAddr + static_cast<uint32_t>(i), var, pregMerge);
+        AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr, var, arOff2,
+                                                             pregMerge);
     }
 }
 
-// （块外导出的标量由宿主计算后传参；Load/Store helper 改用 __simd_callee__ 变体）
+// （块外导出的标量由宿主计算后传参；Load/Store helper 改用 __simd_callee__
+// 变体）
 template <typename X1_TYPE, int32_t TILING_KEY>
 __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> localAddr, __ubuf__ float* binaryAddAddr,
                                                    float colsNumFp, uint16_t rowsCount, uint32_t colsPerLoopAlign,
@@ -406,8 +417,8 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
 
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddAddr + static_cast<uint32_t>(i)), vlMean,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(binaryAddAddr, vlMean, arOff3, pregMerge);
         }
         {
             pregLoop = UpdateMask<float>(sreg0);
@@ -473,10 +484,12 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoopMean = curBinaryAddLoopMean / 2;
             for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
-                LoadAlign(binaryAddQ, (binaryAddAddr + static_cast<uint32_t>(j * vlFp32)));
+                AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(j, vlFp32);
+                LoadAlign(binaryAddQ, binaryAddAddr, arOff4);
                 LoadAlign(binaryAddR, (binaryAddAddr + static_cast<uint32_t>((j + curBinaryAddLoopMean) * vlFp32)));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign((binaryAddAddr + static_cast<uint32_t>(j * vlFp32)), binaryAddQ, pregMain);
+                AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(j, vlFp32);
+                StoreAlign(binaryAddAddr, binaryAddQ, arOff5, pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
@@ -488,8 +501,10 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         }
 
         // batch mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__ubuf__ float*)localAddr.meanAddr + static_cast<uint32_t>(k)), mean, pregMerge);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr, mean, arOff6,
+                                                             pregMerge);
+
         Duplicate(mean, mean, pregMain);
         LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
 
@@ -509,8 +524,8 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
 
             Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddAddr + static_cast<uint32_t>(i)), vlVar,
-                                                                 pregMerge);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(binaryAddAddr, vlVar, arOff7, pregMerge);
         }
         {
             pregLoop = UpdateMask<float>(sreg1);
@@ -547,10 +562,12 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoopVar = curBinaryAddLoopVar / 2;
             for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
-                LoadAlign(binaryAddQ, (binaryAddAddr + static_cast<uint32_t>(j * vlFp32)));
+                AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(j, vlFp32);
+                LoadAlign(binaryAddQ, binaryAddAddr, arOff8);
                 LoadAlign(binaryAddR, (binaryAddAddr + static_cast<uint32_t>((j + curBinaryAddLoopVar) * vlFp32)));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign((binaryAddAddr + static_cast<uint32_t>(j * vlFp32)), binaryAddQ, pregMain);
+                AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(j, vlFp32);
+                StoreAlign(binaryAddAddr, binaryAddQ, arOff9, pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
@@ -559,8 +576,9 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             pregLoop = UpdateMask<float>(varLastMaskLen);
             LoadAlign(varTemp, (binaryAddAddr));
             Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)localAddr.varAddr + static_cast<uint32_t>(k)), var, pregMerge);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr, var, arOff10,
+                                                                 pregMerge);
         }
         LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
     }
@@ -604,8 +622,10 @@ __simd_vf__ inline void AddLayerNormQuantStaticQuantYVF(
 
             AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
             LoadAlign(x, x32Addr, x32Off);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanAddr, arOff11);
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, rstdAddr, arOff12);
             Sub(x, x, mean, pregLoop);
             Mul(y, x, rstd, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -686,8 +706,10 @@ __simd_vf__ inline void AddLayerNormQuantNormScaleVF(__ubuf__ float* x32Addr, __
 
             AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
             LoadAlign(x, x32Addr, x32Off);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanAddr, arOff13);
+            AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, rstdAddr, arOff14);
             Sub(x, x, mean, pregLoop);
             Mul(y, x, rstd, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -719,8 +741,9 @@ __simd_vf__ inline void AddLayerNormQuantNormScaleVF(__ubuf__ float* x32Addr, __
         Muls(outScale1, outScale1, quantConst, pregOne);
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Muls(outScale2, outScale2, quantConst, pregOne));
 
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(outScale1Addr + static_cast<uint32_t>(k), outScale1,
-                                                             pregOne);
+        AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(outScale1Addr, outScale1, arOff15, pregOne);
+
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                                                     outScale2Addr + static_cast<uint32_t>(k), outScale2, pregOne)));
     }
@@ -751,7 +774,8 @@ __simd_vf__ inline void AddLayerNormQuantDynamicQuantYVF(__ubuf__ float* x32Addr
             pregLoop = UpdateMask<float>(sreg0);
             AddrReg x32Off = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
             LoadAlign(x, x32Addr, x32Off);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(outScale1, (outScale1Addr + static_cast<uint32_t>(k)));
+            AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<float>(k, 1);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(outScale1, outScale1Addr, arOff16);
 
             CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (LoadAlign<float, LoadDist::DIST_BRC_B32>(
                                                         outScale2, (outScale2Addr + static_cast<uint32_t>(k)))));
@@ -833,8 +857,9 @@ __simd_vf__ inline void AddLayerNormQuantWelfordStaticYVF(
         Round2Int8(quantOut1, x, pregLoop);
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Round2Int8(quantOut2, y, pregLoop));
 
-        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant1OutAddr + static_cast<uint32_t>(i * vlFp32), quantOut1,
-                                                      pregLoop);
+        AscendC::Reg::AddrReg arOff17 = AscendC::Reg::CreateAddrReg<int8_t>(i, vlFp32);
+        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant1OutAddr, quantOut1, arOff17, pregLoop);
+
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
                                (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
                                    quant2OutAddr + static_cast<uint32_t>(i * vlFp32), quantOut2, pregLoop)));
@@ -910,13 +935,16 @@ __simd_vf__ inline void AddLayerNormQuantWelfordNormVF(__ubuf__ X1_TYPE* x1Addr,
             Abs(tmp2, outNorm2, pregLoop);
             Max(tmpMax1, tmp1, tmpMax1, pregAll);
             Max(tmpMax2, tmp2, tmpMax2, pregAll);
-            StoreAlign((smoothedNorm1Addr + static_cast<uint32_t>(i * vlFp32)), outNorm1, pregLoop);
-            StoreAlign((smoothedNorm2Addr + static_cast<uint32_t>(i * vlFp32)), outNorm2, pregLoop);
+            AscendC::Reg::AddrReg arOff18 = AscendC::Reg::CreateAddrReg<float>(i, vlFp32);
+            StoreAlign(smoothedNorm1Addr, outNorm1, arOff18, pregLoop);
+            AscendC::Reg::AddrReg arOff19 = AscendC::Reg::CreateAddrReg<float>(i, vlFp32);
+            StoreAlign(smoothedNorm2Addr, outNorm2, arOff19, pregLoop);
         } else {
             CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, Mul(y, y, smooth1, pregLoop));
             Abs(outNorm1, y, pregLoop);
             Max(tmpMax1, tmpMax1, outNorm1, pregAll);
-            StoreAlign((smoothedNorm1Addr + static_cast<uint32_t>(i * vlFp32)), y, pregLoop);
+            AscendC::Reg::AddrReg arOff20 = AscendC::Reg::CreateAddrReg<float>(i, vlFp32);
+            StoreAlign(smoothedNorm1Addr, y, arOff20, pregLoop);
         }
     }
     Reduce<AscendC::Reg::ReduceType::MAX>(tmpMax1, tmpMax1, pregAll);
@@ -984,9 +1012,11 @@ __simd_vf__ inline void AddLayerNormQuantWelfordQuantYVF(__ubuf__ float* smoothe
     for (uint16_t i = 0; i < colsLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
 
-        LoadAlign(smoothedNorm1, (smoothedNorm1Addr + static_cast<uint32_t>(i * vlFp32)));
+        AscendC::Reg::AddrReg arOff21 = AscendC::Reg::CreateAddrReg<float>(i, vlFp32);
+        LoadAlign(smoothedNorm1, smoothedNorm1Addr, arOff21);
         if constexpr (IS_SCALE2_EXIST) {
-            LoadAlign(smoothedNorm2, (smoothedNorm2Addr + static_cast<uint32_t>(i * vlFp32)));
+            AscendC::Reg::AddrReg arOff22 = AscendC::Reg::CreateAddrReg<float>(i, vlFp32);
+            LoadAlign(smoothedNorm2, smoothedNorm2Addr, arOff22);
         }
 
         ComputeDynamicQuantWithOutSmooth(y1, smoothedNorm1, scale1, pregLoop);
@@ -994,7 +1024,8 @@ __simd_vf__ inline void AddLayerNormQuantWelfordQuantYVF(__ubuf__ float* smoothe
             ComputeDynamicQuantWithOutSmooth(y2, smoothedNorm2, scale2, pregLoop);
         }
 
-        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(y1Addr + static_cast<uint32_t>(i * vlFp32), y1, pregLoop);
+        AscendC::Reg::AddrReg arOff23 = AscendC::Reg::CreateAddrReg<int8_t>(i, vlFp32);
+        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(y1Addr, y1, arOff23, pregLoop);
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
                                                     y2Addr + static_cast<uint32_t>(i * vlFp32), y2, pregLoop)));
     }
