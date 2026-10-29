@@ -378,10 +378,7 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
 bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
 {
     // Ascend950转置卷积准入
-    constexpr uint32_t vectorRatio = 2U;
-    const auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2 || !IsSocVersion950() ||
-        platform.GetCoreNumAiv() != vectorRatio * platform.GetCoreNumAic()) {
+    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2 || !IsSocVersion950()) {
         return false;
     }
     if (!IsPolyphaseInput(context_, runInfo_) || !BuildPlan()) {

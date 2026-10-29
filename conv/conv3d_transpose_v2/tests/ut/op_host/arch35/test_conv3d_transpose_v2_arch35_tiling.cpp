@@ -302,10 +302,13 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
 
     gert::StorageShape bias_shape;
     std::vector<void*> input_shapes = {tensor, &x_shape, &filter_shape};
+    gert::TilingContextFaker tiling_faker;
+    tiling_faker.NodeIoNum(param.has_bias ? 4 : 3, 1);
     if (param.has_bias) {
         const int64_t channels = *(param.y_ori_shape.begin() + 1);
         bias_shape = {{channels}, {channels}};
         input_shapes.push_back(&bias_shape);
+        tiling_faker.NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
@@ -315,33 +318,29 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     } else if (param.input_size_dtype == "float16") {
         input_size_dtype_val = ge::DT_FLOAT16;
     }
-    gert::TilingContextFaker tiling_faker;
-    tiling_faker.SetOpType(op_type)
-        .NodeIoNum(param.has_bias ? 4 : 3, 1)
-        .IrInstanceNum({1, 1, 1, param.has_bias ? 1 : 0, 0})
-        .InputShapes(input_shapes)
-        .OutputShapes(output_shapes_ref)
-        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-        .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                    {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                    {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                    {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                    {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                    {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
-                    {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
-        .NodeInputTd(0, input_size_dtype_val, param.input_size_format, param.input_size_format)
-        .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
-        .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
-        .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
-        .CompileInfo(&compile_info)
-        .Workspace(workspace)
-        .TilingData(tiling_data.get());
-    if (param.has_bias) {
-        tiling_faker.NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
-    auto holder = tiling_faker.Build();
+    auto holder = tiling_faker.SetOpType(op_type)
+                      .IrInstanceNum({1, 1, 1, param.has_bias ? 1 : 0, 0})
+                      .InputShapes(input_shapes)
+                      .OutputShapes(output_shapes_ref)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                                  {"output_padding",
+                                   Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
+                      .NodeInputTd(0, input_size_dtype_val, param.input_size_format, param.input_size_format)
+                      .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
+                      .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
+                      .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
+                      .CompileInfo(&compile_info)
+                      .Workspace(workspace)
+                      .TilingData(tiling_data.get())
+                      .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
