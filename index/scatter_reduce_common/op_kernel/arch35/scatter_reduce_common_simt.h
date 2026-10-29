@@ -91,7 +91,10 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
 
 // sliceSize==1 的 MAX/MIN 硬件原子路径(同款 FRAGMENT 约定)。放在 scalar.h 之后, 供 Process() 在
 // 落到 sort 行折叠之前优先路由。
-#include "scatter_reduce_common_atomic.h"
+#include "scatter_reduce_common_atomic_common.h" // 共用件: 判据/单位元/翻转/命中压缩/UbBufSpec
+#include "scatter_reduce_common_atomic.h"        // AtomicReduceRow1D (ss==1)
+#include "scatter_reduce_common_ubresident.h"    // UbResidentReduceRow1D (ss==1 与 ss>=2)
+#include "scatter_reduce_common_atomic_slicen.h" // AtomicReduceSliceN (ss>=2)
 
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 class ScatterReduceSimt {
@@ -102,6 +105,17 @@ public:
     // workspace defaults to nullptr: only the MUL sort path consumes it; DIV/MAX/MIN call Init(var,idx,upd).
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR workspace = nullptr);
     __aicore__ inline void Process();
+    // Process 的选路链: 每条候选路径一个 TryXxx, 返回"本核已处理"。原先全挤在 Process 里,
+    // 圈复杂度 55(全仓 16650 个 arch35 内核函数里排第 29)。拆法同 sort.h 的 SortIndices。
+    __aicore__ inline UbBufSpec MakeUbSpec() const;
+    __aicore__ inline bool ProcessReduceModes(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool ProcessDivMode(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TryScalarReduce1D(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TryUbResident(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TryAtomicSliceN(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TryAtomicRow1D(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TrySortSliceN(ADDR_T sliceSize, ADDR_T varFirstDim);
+    __aicore__ inline bool TrySortScalar1D(ADDR_T sliceSize, ADDR_T varFirstDim);
     // ACC: float for fp16, native for fp32/int32, int32 for int8/uint8 (forced by hardware -- vmul has no
     // 8-bit form). Used by the sort-based product and the cross-core partial-combine. Declared before the
     // sort-phase helper declarations below, which take LocalTensor<AccT>& parameters.
@@ -334,171 +348,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
 // it is not SIMT. Defines ScatterReduceSimt::SortReduceProcess and its helpers.
 #include "scatter_reduce_common_sort.h"
 
-template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Process()
-{
-    if (tiling_.sliceSize == 0 || blockIdx_ >= tiling_.blockNum) {
-        return;
-    }
-    const ADDR_T sliceSize = static_cast<ADDR_T>(tiling_.sliceSize);
-    const ADDR_T varFirstDim = static_cast<ADDR_T>(tiling_.varFirstDim);
-    if constexpr (Mode == MODE_MUL || Mode == MODE_MAX || Mode == MODE_MIN) {
-        // Product/max/min are order-independent (assoc.+comm.), so MUL/MAX/MIN share ONE path: global sort (core 0) +
-        // count-balanced segment split (all cores), no atomics. Its only ceiling is fitting core 0's UB --
-        // the M-index sort plus a single column chunk of the per-segment product -- both derived from the
-        // buffer layout and UB size (no magic thresholds). sliceSize is column-tiled so it never limits; M
-        // is bounded only by the single-core sort capacity.
-        // sliceSize==1, small (M + varFirstDim fit single-core UB): 1D scalar reduce (product/max/min). One core
-        // stages it all in UB and scalar-folds in fp32 -- crisply bounded, beats the multi-core sort's setup for
-        // the tiny work. Cap is UB capacity (not a magic 256), so all realistic 1-D cases land here.
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 && tiling_.scalarPath != 0) {
-            if (blockIdx_ == 0) {
-                ScalarReduce1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_,
-                                                                  varFirstDim);
-            }
-            return; // single core owns the whole 1D reduction (separate file: scatter_reduce_common_scalar.h)
-        }
-        // 🔴 本块必须排在所有其它路径**之前**(含 ss>=2 的原子切片与排序): 它是最快的一条,
-        // 且入口是纯容量判定, 装不下自然回落。曾把它放在 ss>=2 分支之后, 结果 ss>=2
-        // 永远到不了这里(ss>=2 的排序分支无条件 return)。
-        // MAX/MIN + dtype 有硬件原子(或 uint8 走 workspace 合并) + **触达行区间装得进 UB**: 每核持私有 UB 副本,
-        // 命中全部在 UB 内折叠, 收尾只做一次整份 var 的原子写。每命中成本从 42.8ns(一次 32B GM
-        // 原子事务)降到约 2~4ns(UB 内一次标量比较)。入口是纯容量判定, 装不下返回 false 回落下面
-        // 的逐命中原子写, 不拒收。详见 atomic.h 中 UbResidentReduceRow1D 的头注(含为何这条路成立
-        // 而分桶/每核重扫不成立: 不多扫一趟 M、不落盘、搬运不乘核数、无集合性 SyncAll)。
-        // uint8 无硬件原子, 但本路径的跨核合并有 workspace 变体(不需要 x^0x80 变换), 故判据用
-        // UsableRow1D 把 uint8 一并纳入 —— 实测 uint8 的 4 例(L1_337/L1_291/L1_187/L1_233)
-        // 在 v1 只接硬件原子时是 1.0x 未生效, 接上 workspace 合并后才能吃到这条路。
-        if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinUsableRow1D<PARAMS_T>()) {
-            if (totalIdxn_ > 0 && varFirstDim > 0 && sliceSize > 0) {
-                const uint32_t tileU = (tiling_.atomicTile < ATOMIC_TILE_MAX) ?
-                                           static_cast<uint32_t>(tiling_.atomicTile) :
-                                           ATOMIC_TILE_MAX;
-                if (UbResidentReduceRow1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(
-                        pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim, sliceSize,
-                        static_cast<ADDR_T>(blockIdx_), static_cast<ADDR_T>(tiling_.blockNum),
-                        (tileU == 0U) ? 1U : tileU, static_cast<ADDR_T>(tiling_.ubUsable), userWsBase_, wsUserBytes_)) {
-                    return;
-                }
-            }
-        }
-        // 🔴 分桶路径第二次实测否决(2026-10-28), 调用已摘除, bucket.h 保留不 include。
-        //   第一次否决后定位到"桶号用 64 位整除"并改成移位, 实测**只快 0.2%**(L1_332
-        //   3517704->3509850us) —— 那个假设是错的, 除法不是瓶颈。
-        //   修正接线位置(放到 UB 驻留之后 + 限定 ss==1)后分桶确实有净收益: B 类 1.23~1.62x,
-        //   每命中 27~35ns(折叠本身只 0.81ns, 其余全在分区的逐命中标量操作)。但仍不够:
-        //   B 类预算是 26.3ns/命中(中位), L1_332 做到 G/N=0.091 仍差判据 0.1 的 10%。
-        //   而且 93 例全范围实测显示它是**净负面**: 达标 16->18(+2) 但 13/32 例变慢,
-        //   L1_171 直接掉出达标(G/N 1.244->0.068), 稀疏档 L0_001/L1_135 仍慢 26x。
-        //   根因: 入口只有 M 规模门(pipeFloor), **没有命中密度门** —— 稀疏档照样全额付
-        //   分区的固定开销。要再接必须先有运行期命中密度估计(抽样), 并把分区的逐命中标量
-        //   操作降到 ~5ns 以下(AscendC 有 Scatter 向量散射 API 可用于阶段3暂存,
-        //   见 asc/include/basic_api/kernel_operator_vec_scatter_intf.h —— 设计稿说
-        //   "没查到 scatter API"那句是错的)。
-        // MAX/MIN 任意 sliceSize、任意 dtype: 先试按行归属分桶。把"同一 var 行窗口的所有命中"聚到一个桶,
-        // 由单核顺序折叠后整段写回, 取代"每命中一次 32B 原子写"(实测 42.8ns 固定事务开销, 与载荷字节
-        // 无关 ⇒ 写次数就是天花板)。折叠是普通写而非原子写, uint8/int64 等无硬件原子的 dtype 也能走。
-        // 入口是纯容量判定(桶数/暂存深度/tile/workspace 都要装得下), 装不下返回 false 回落老路, 不拒收。
-        //
-        // 为什么分桶优先于原子与排序(2026-10-28 实测依据):
-        //   不达标集 202 例里 69 例未过, **全部是写主导**; 其带宽地板合计仅 47.6ms 而实测 108147ms,
-        //   即 2274x 余量, 而判据只要中位 1.8x。原子与排序互选只能拿到中位 1.235x(用纯排序版
-        //   out_substd_max_base.csv 实测比对), 且两者差距 1.1~1.9x 而 c_sort 模型误差达 ±2.5x
-        //   ⇒ **按代价模型在两条老路之间仲裁是抛硬币, 已否决**。分桶直接消掉写事务数这个天花板。
-        //
-        // ⚠️ 仅在"每核至少拿到一个完整 tile"时才走分桶。这是结构条件而非经验阈值: 三阶段之间有 4 次
-        //    集合性 SyncAll 与一次 counts/lcnt 清零, 若每核连一个 tile 都填不满, 这些固定开销无从摊薄,
-        //    反而会把本已达标的小用例拖慢。tile 上限 BUCKET_TILE_MAX, 故门槛 = blockNum * 该上限。
-        // 🔴 分桶接线已实测否决(2026-10-28), 调用已摘除, bucket.h 保留但不 include。
-        //   L0 证伪集 5 例实测(分桶/原子): L0_001 0.039x、L1_135 0.038x、L1_086 0.408x、
-        //   L1_263 1.065x、L1_332 1.215x —— 最好只 1.215x(判据需中位 1.8x), 且把主靶子
-        //   L1_086 拖慢 2.45x、零命中的稀疏档拖慢 26x。
-        //   设计稿"命中为 0 时开销退化成扫描一遍, 与原子路径等价"这句**是错的**: 分桶要对 M
-        //   走两趟(计数 + 落 (row,value) 对), 外加 counts/lcnt 清零与 4 次集合性 SyncAll,
-        //   而原子路径只走一趟向量化筛选。零命中时前者全额付费、后者几乎免费。
-        //   接线本身没问题(本次 .o 指纹变更已证实 bucket.h 之前从未被编译进去), 问题在
-        //   阶段3 把 M*(4+rowBytes) 字节落 GM 再读回这笔开销没有被收益抵掉。要再试必须先
-        //   消掉"两趟扫 M"和"中间落盘"这两项, 不是调参能解决的。
-        // sliceSize>=2 + MAX/MIN + dtype 有硬件原子: 先试原子切片写回(每命中搬 sliceSize 个连续元素,
-        // DMA 粒度比 ss==1 更大更划算)。切片过宽装不下槽缓冲时返回 false, 回落下面的排序路径, 不拒收。
-        // uint8 经 x^0x80 借 int8 原子, XFORM 现已在 SliceN 里接完整, 故 ss>=2 同样用 UsableRow1D 判据。
-        if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinUsableRow1D<PARAMS_T>()) {
-            if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
-                // 规格与 ss==1 同源: host 按实测 UB 反解(含 uint8 XFORM 的额外缓冲)后下发。
-                const uint32_t tileSn = static_cast<uint32_t>(tiling_.atomicTile);
-                const uint32_t slotsSn = static_cast<uint32_t>(tiling_.atomicSlots);
-                if (AtomicReduceSliceN<Mode, PARAMS_T, INDICES_T, ADDR_T>(
-                        pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim, sliceSize,
-                        static_cast<ADDR_T>(blockIdx_), static_cast<ADDR_T>(tiling_.blockNum), tileSn, slotsSn)) {
-                    return;
-                }
-            }
-        }
-        // sliceSize>=2 -> sort with the column-tiled VECTOR fold (any M).
-        if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
-            return;
-        }
-        // 🔴 分桶路径最终否决(2026-10-28, 三轮实测 + 逐阶段截断定位)。bucket.h 保留不 include。
-        //   逐阶段耗时(L1_332, 完整 2641370us): 阶段1 2.6% / 阶段2+3 5.2% / **阶段4 92.1%**,
-        //   而阶段4 里 DMA 只占 0.1%, 92% 全在标量折叠循环体。
-        //   真因: 该例索引数据范围是 (0,1) —— 9782 万个索引全指向第 0/1 行, 全部命中落进
-        //   **1 个桶**(共 280 个), 那个桶归 1 个核 ⇒ 1 核串行折叠 9782 万命中, 55 核空转。
-        //   实测单核 24.9ns/命中, 比 A 类的 45ns/命中/核 还快 —— 折叠本身没问题, 是并行度坍塌。
-        //   **分桶按行分并行, 而不达标集全是热点行分布, 所以它结构性不适用。**
-        //   正解是 UbResidentReduceRow1D 的按 M 分并行 + 把判据放宽到"触达行区间装得下"
-        //   (44/44 例的触达区间只有 1~101 行)。被否决的尝试留痕见 git 历史与本会话记录:
-        //   桶号整除改移位(0.2%)、阶段4 整桶连续读(1.00x)、桶窗口压 32KB(未生效)。
-        // sliceSize==1 + MAX/MIN + dtype 有硬件原子: 按 M 均分各核原子写回, 跳过全局排序。
-        // 排序存在的理由是"把同一行的更新聚到一起再折叠", 而硬件原子归约在写回时就完成了这件事,
-        // 于是 54MB 排序 workspace 与多趟归并一并省掉。MAX/MIN 可结合可交换且结果恒为某个输入
-        // (scalar.h: "MAX/MIN never overflow"), 所以乱序归约与参考实现一致, 不引入不确定性。
-        // 不支持原子的 dtype(uint8/int64)照旧落到下面的 sort 行折叠。
-        // uint8 经 x^0x80 保序映射借 int8 原子(XFORM, 仅 Row1D 接完整), 故此处用 UsableRow1D 判据。
-        if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinUsableRow1D<PARAMS_T>()) {
-            if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
-                // 规格取 min(tiling 下发值, 编译期上限): 下发值来自 host 按实测 UB 的反解,
-                // 上限只因批内元数据数组开在标量栈上、尺寸必须是编译期常量。
-                const uint32_t tileN = (tiling_.atomicTile < ATOMIC_TILE_MAX) ?
-                                           static_cast<uint32_t>(tiling_.atomicTile) :
-                                           ATOMIC_TILE_MAX;
-                const uint32_t slotsN = (tiling_.atomicSlots < SLOT_NUM_MAX) ?
-                                            static_cast<uint32_t>(tiling_.atomicSlots) :
-                                            SLOT_NUM_MAX;
-                AtomicReduceRow1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(
-                    pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim, static_cast<ADDR_T>(blockIdx_),
-                    static_cast<ADDR_T>(tiling_.blockNum), (tileN == 0U) ? 1U : tileN, (slotsN == 0U) ? 1U : slotsN);
-                return;
-            }
-        }
-        // sliceSize==1 too big for the scalar UB cap -> sort + SCALAR row-fold. The vector fold crashes at
-        // width 1, but a scalar product per sorted row segment does not -- so sort handles sliceSize==1 here,
-        // no UB limit and no SIMT atomic CAS storm. Replaces the old fp16-overflowing SIMT-atomic fallback.
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortScalarSliceSize1(totalIdxn_, varFirstDim);
-            return;
-        }
-    }
-    if constexpr (Mode == MODE_DIV) {
-        // sliceSize==1 small -> single-core scalar sequential divide (ScalarDiv1D: /0 keeps var for int, ->inf
-        // for float, reference-exact). Large -> sort + scalar row-fold (sequential divide, same /0 rule).
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 && tiling_.scalarPath != 0) {
-            if (blockIdx_ == 0) {
-                ScalarDiv1D<PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim);
-            }
-            return;
-        }
-        if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortDivRowProcess(totalIdxn_, sliceSize, varFirstDim); // sliceSize>=2: row-split in-place divide
-            return;
-        }
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
-            SortScalarSliceSize1(totalIdxn_, varFirstDim); // sliceSize==1 large: sort + scalar divide
-            return;
-        }
-    }
-    // Empty (M==0 or varFirstDim==0): nothing to reduce -> fall through and return (no-op). No SIMT path remains.
-}
+#include "scatter_reduce_common_dispatch.h" // Process 与各 TryXxx 选路候选
 } // namespace ScatterReduceCommon
 
 #endif // SCATTER_REDUCE_COMMON_SIMT_H

@@ -234,13 +234,20 @@ static bool ResolveScalarPath(const gert::TilingContext* context, uint64_t indic
 struct AtomicUbSpec {
     uint64_t tile;
     uint64_t slots;
+    // ↓ 与上面两项同源算出的每块缓冲字节数, 原样下发给内核的 InitBuffer。
+    // 内核不得再自己乘一遍 —— 那就是"一笔账两套算式"(G2-kernel-initbuffer-selfsized)。
+    uint64_t idxBytes;
+    uint64_t updBytes;
+    uint64_t posBytes;
+    uint64_t slotSpan;
 };
 
 static AtomicUbSpec ResolveAtomicUbSpec(const gert::TilingContext* context, uint64_t sliceSize, uint64_t keyBytes,
                                         uint64_t varBytes, bool xform)
 {
     constexpr uint64_t BLK = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
-    constexpr uint64_t XF_FLIP_RESERVE = 3UL * 16UL * 1024UL; // FlipVarInPlace 的三块 XF_TILE
+    // 三块 XF_FLIP_TILE_BYTES: 与内核共用 struct.h 的那个常量, 不再各写一份字面量
+    constexpr uint64_t XF_FLIP_RESERVE = 3UL * static_cast<uint64_t>(ScatterReduceCommon::XF_FLIP_TILE_BYTES);
     uint64_t ubSize = 0;
     platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
         .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
@@ -276,9 +283,12 @@ static AtomicUbSpec ResolveAtomicUbSpec(const gert::TilingContext* context, uint
     // 内核见 slots==0 即返回 false 回落排序。判定留在 host 是因为只有这里知道真实 UB,
     // 内核侧原先那个写死的 SLOT_BUDGET 门槛(32KB)既不是真 UB 也不含上面两项, 已删除。
     if (tile * perTile + slots * slotBytes + reserve > ubSize) {
-        return AtomicUbSpec{tile, 0UL};
+        return AtomicUbSpec{tile, 0UL, tile * keyBytes, tile * sliceSize * varBytes, tile * sizeof(int32_t), slotSpan};
     }
-    return AtomicUbSpec{tile, slots};
+    // 每块缓冲的字节数由与预算同一组中间量算出: idx=tile*keyBytes、upd=tile*sliceSize*varBytes、
+    // pos=tile*sizeof(int32_t)。uint8 的 xfA/xfB 与 upd 等宽(预算里体现为 updCopies=3), 内核按
+    // updBytes 开那两块即可, 不必另发字段。
+    return AtomicUbSpec{tile, slots, tile * keyBytes, tile * sliceSize * varBytes, tile * sizeof(int32_t), slotSpan};
 }
 
 // 分桶路径的桶内行数反解: 阶段3 要把"一个桶覆盖的 var 行窗口"整段读进 UB 折叠后连续写回,
@@ -404,6 +414,10 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     const AtomicUbSpec aspec = ResolveAtomicUbSpec(context, sliceSize, keySz, varBytes, varIsU8);
     td->atomicTile = aspec.tile;
     td->atomicSlots = aspec.slots;
+    td->atomicIdxBytes = aspec.idxBytes;
+    td->atomicUpdBytes = aspec.updBytes;
+    td->atomicPosBytes = aspec.posBytes;
+    td->atomicSlotSpan = aspec.slotSpan;
     td->bucketRows = ResolveBucketRows(context, sliceSize, varBytes);
     td->ubUsable = ResolveUbUsable(context);
     td->pathId = ResolvePathId(context, td->scalarPath != 0UL, sliceSize, varBytes, td->bucketRows);

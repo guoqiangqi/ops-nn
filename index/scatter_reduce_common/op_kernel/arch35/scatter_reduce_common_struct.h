@@ -31,6 +31,11 @@ constexpr uint64_t MODE_DIV = 3;
 constexpr uint32_t UB_BLOCK_BYTES = 32;
 // 位掩码 1 bit/元素, 故一个 block 覆盖 UB_BLOCK_BYTES * 8 个元素。
 
+// uint8 的 x^0x80 翻转每轮搬这么多字节, 需要 x/a/b 三块等宽暂存(共 3 倍)。
+// host/kernel 共用这一个常量: host 的 UB 账本按 3 * 该值预留, 内核按该值开缓冲 ——
+// 从前 host 写 3UL*16UL*1024UL、内核写自己的 XF_TILE, 是两份字面量, 改一边就对不上账。
+constexpr uint32_t XF_FLIP_TILE_BYTES = 16U * 1024U;
+
 constexpr uint64_t TPL_ADDR_32 = 0; // index address fits in uint32
 constexpr uint64_t TPL_ADDR_64 = 1; // index address needs uint64
 
@@ -55,6 +60,18 @@ struct ScatterReduceSimtTilingData {
     // bucketRows 被向下取到 2 的幂(为了让"行号→桶号"退化成一次移位), 反推会把预算算小最多一半,
     // 于是暂存深度被压到门槛以下、该进分桶的用例被挡回老路(L1_086 实测 D 算成 3 而真值是 7)。
     uint64_t ubUsable;
+    // ↓ 原子路径每块 UB 缓冲的**字节数**, 由 host 一次算准下发, 内核只透传给 InitBuffer。
+    // 从前内核按 tile*sizeof(INDICES_T) / tile*sliceBytes / tile*sizeof(int32_t) 自己乘,
+    // 而 host 的预算用 perTile = keyBytes + updCopies*sliceSize*varBytes + sizeof(int32_t)
+    // 另算一遍 —— 同一笔账两套算式, 少算一个通道就 UB 越界(G2-kernel-initbuffer-selfsized)。
+    // 现在 host 用同一组中间量既算预算又填这几个字段, 二者按构造一致。
+    uint64_t atomicIdxBytes; // 索引缓冲: atomicTile * sizeof(索引 dtype)
+    uint64_t atomicUpdBytes; // updates 缓冲: atomicTile * sliceSize * sizeof(var dtype)
+    uint64_t atomicPosBytes; // 命中位置缓冲: atomicTile * sizeof(int32_t)
+    // granule 槽宽(元素数)。内核此前自己算 (sliceSize + 2*GRAN + GRAN-1)/GRAN*GRAN,
+    // 与 host ResolveAtomicUbSpec 的 slotSpan 是同一算式的两份拷贝(原注释明写"必须逐字一致")。
+    // 改由 host 下发, 内核不再复刻该算式。
+    uint64_t atomicSlotSpan;
     // 选路由 host 判定并下发, 内核只照此执行 —— 入口条件集中在一处、可审计, 且结果随 tiling data
     // 出现在跑批输出里, 可以逐例证明"这条用例确实走了那条路"(此前只能靠耗时反推, 曾因此漏掉
     // uint8 门控没放行、优化代码全是死代码的问题)。
