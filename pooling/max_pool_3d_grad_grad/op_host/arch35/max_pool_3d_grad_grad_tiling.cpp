@@ -39,6 +39,10 @@ constexpr size_t PADS_NUM = 6;
 constexpr int32_t INPUT_NUM = 3;
 constexpr const char* INPUT_NAMES[INPUT_NUM] = {"orig_x", "orig_y", "grads"};
 
+// The op is logically NDHWC. Accept both the plain ND declaration and the legacy NDHWC
+// format code that the canndev baseline accepted, so migrating callers keep working.
+bool IsSupportedFormat(ge::Format format) { return format == ge::FORMAT_ND || format == ge::FORMAT_NDHWC; }
+
 struct Spatial3D {
     int64_t d = 0;
     int64_t h = 0;
@@ -127,15 +131,16 @@ ge::graphStatus ValidateDtype(gert::TilingContext* context)
                     OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), INPUT_NAMES[i],
                                               std::to_string(desc->GetDataType()).c_str(), "DT_FLOAT16"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(desc->GetOriginFormat() != ge::FORMAT_ND,
-                    OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), INPUT_NAMES[i],
-                                               std::to_string(desc->GetOriginFormat()).c_str(), "FORMAT_ND"),
-                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            desc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+            !IsSupportedFormat(desc->GetOriginFormat()),
             OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), INPUT_NAMES[i],
-                                       std::to_string(desc->GetFormat().GetStorageFormat()).c_str(), "FORMAT_ND"),
+                                       std::to_string(desc->GetOriginFormat()).c_str(), "FORMAT_ND/FORMAT_NDHWC"),
             return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsSupportedFormat(desc->GetFormat().GetStorageFormat()),
+                    OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), INPUT_NAMES[i],
+                                               std::to_string(desc->GetFormat().GetStorageFormat()).c_str(),
+                                               "FORMAT_ND/FORMAT_NDHWC"),
+                    return ge::GRAPH_FAILED);
     }
     auto outputDesc = context->GetOutputDesc(Y_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
@@ -143,15 +148,16 @@ ge::graphStatus ValidateDtype(gert::TilingContext* context)
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y",
                                           std::to_string(outputDesc->GetDataType()).c_str(), "DT_FLOAT16"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outputDesc->GetOriginFormat() != ge::FORMAT_ND,
-                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y",
-                                           std::to_string(outputDesc->GetOriginFormat()).c_str(), "FORMAT_ND"),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        outputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y",
-                                   std::to_string(outputDesc->GetFormat().GetStorageFormat()).c_str(), "FORMAT_ND"),
+        !IsSupportedFormat(outputDesc->GetOriginFormat()),
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y", std::to_string(outputDesc->GetOriginFormat()).c_str(),
+                                   "FORMAT_ND/FORMAT_NDHWC"),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!IsSupportedFormat(outputDesc->GetFormat().GetStorageFormat()),
+                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y",
+                                           std::to_string(outputDesc->GetFormat().GetStorageFormat()).c_str(),
+                                           "FORMAT_ND/FORMAT_NDHWC"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
