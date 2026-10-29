@@ -87,7 +87,7 @@ aclnnStatus aclnnShrink(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示待转换的目标张量，公式中的self。</td>
-      <td><ul><li>支持空Tensor。</li><li>ND 秩范围 0（标量）至 8，秩越界返回161002。</li><li>支持动态 shape（-1 未知维）与动态秩（-2）标记，图模式下按输入透传，运行期按最终具体形状校验。</li><li>元素总数受 int64 与设备内存约束。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>ND 秩范围 0（标量）至 8，秩越界返回161002。</li><li>支持动态 shape（-1 未知维）与动态秩（-2）标记，图模式下按输入透传，运行期按最终具体形状校验。</li><li>元素总数受 int64 与设备内存约束。</li><li>NaN 输入按死区输出 0（不传播 NaN）；±inf 输入分别按正区/负区处理，输出为 x∓bias 的 IEEE 算术结果（与 bias=±inf 组合时为 inf∓inf=NaN）。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>-</td>
@@ -96,7 +96,7 @@ aclnnStatus aclnnShrink(
      <tr>
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
-      <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。dtype须为FLOAT（非FLOAT返回161002）。</td>
+      <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。dtype须为FLOAT（非FLOAT返回161002）。取值为非负数（负数含 -inf 返回161002）；lambd=+inf 时全部输入按死区输出 0（含 ±inf 输入，严格比较 inf>inf 为假）。</td>
       <td>取值为非负数。</td>
       <td>FLOAT</td>
       <td>-</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnShrink(
      <tr>
       <td>bias（aclScalar*）</td>
       <td>输入</td>
-      <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。dtype须为FLOAT（非FLOAT返回161002）。</td>
+      <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。dtype须为FLOAT（非FLOAT返回161002）。bias=±inf 时活跃区按 IEEE 算术计算：有限输入输出相应 ±inf，±inf 输入构成 inf∓inf 时输出 NaN；死区仍输出 0。</td>
       <td>取值为任意实数。</td>
       <td>FLOAT</td>
       <td>-</td>
