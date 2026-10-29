@@ -118,7 +118,7 @@ int RunReduceCase(const ReduceCase& reduceCase, aclrtStream stream)
 {
     const std::vector<int64_t> selfShape = {4, 4};
     const std::vector<int64_t> indexShape = {3, 4};
-    const std::vector<int64_t> srcShape = {4, 4};
+    const std::vector<int64_t> srcShape = {3, 4};
     const std::vector<int64_t> outShape = {4, 4};
     const int64_t dim = 0;
 
@@ -220,7 +220,7 @@ int main()
          true,
          std::vector<float>(16, 3),
          indexHostData,
-         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
+         {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},
     };
 
     for (const auto& reduceCase : cases) {
