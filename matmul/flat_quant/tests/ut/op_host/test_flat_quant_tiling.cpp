@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstring>
 #include <iostream>
 #include <fstream>
 #include <map>
@@ -1687,10 +1688,9 @@ static void MirrorToErrorManager(const char* error_code, const std::vector<const
         args[key[i] != nullptr ? key[i] : ""] = value[i] != nullptr ? value[i] : "";
     }
     const char* code = error_code != nullptr ? error_code : "";
-    if (ErrorManager::GetInstance().ReportErrMessage(code, args) == 0) {
-        return;
-    }
-    // Fallback when the code has no registered template in this UT process.
+    (void)ErrorManager::GetInstance().ReportErrMessage(code, args);
+    // Always keep the code token visible for GetErrMgrErrorMessage()-based assertions,
+    // even if a later report demotes the templated primary message.
     std::ostringstream oss;
     oss << code;
     for (size_t i = 0; i < n; ++i) {
@@ -1703,6 +1703,12 @@ static void MirrorToErrorManager(const char* error_code, const std::vector<const
         oss << ' ' << (value[i] != nullptr ? value[i] : "");
     }
     (void)ErrorManager::GetInstance().ReportErrMsgWithoutTpl(code, oss.str());
+}
+
+static bool IsCatchAllInnerCode(const char* ec)
+{
+    return ec != nullptr && (std::strcmp(ec, "EZ9999") == 0 || std::strcmp(ec, "E69999") == 0 ||
+                             std::strcmp(ec, "E89999") == 0);
 }
 
 __attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
@@ -1745,6 +1751,10 @@ __attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, u
         g_all_codes.push_back(ec);
     }
     g_report_count++;
+    // Catch-all inner codes bury the first predefined error in ErrorManager; capture only.
+    if (IsCatchAllInnerCode(ec)) {
+        return 0;
+    }
     const std::vector<const char*> empty;
     MirrorToErrorManager(ec, empty, empty);
     return 0;
