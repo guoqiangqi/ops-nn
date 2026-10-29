@@ -26,6 +26,12 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
+    if not golden_file_lists or not output_file_lists:
+        print("FAILED! No golden or output bin files found.")
+        return False
+    if len(golden_file_lists) != len(output_file_lists):
+        print(f"FAILED! golden file count {len(golden_file_lists)} != output file count {len(output_file_lists)}")
+        return False
     dtype_map = {
         "float16": np.float16,
         "float32": np.float32,
@@ -43,6 +49,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        if os.path.getsize(gold) == 0 or os.path.getsize(out) == 0:
+            print(f"FAILED! empty bin file: golden={gold}, output={out}")
+            data_same = False
+            continue
         tmp_out = np.fromfile(out, np_dtype).astype(np.float32)
         tmp_gold = np.fromfile(gold, np_dtype).astype(np.float32)
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)

@@ -63,19 +63,6 @@ __simt_callee__ inline CalcT LerpCompute(CalcT startVal, CalcT endVal, CalcT wei
 {
     CalcT oneCalc = static_cast<CalcT>(1.0);
     CalcT diffVal = endVal - startVal;
-    constexpr CalcT kFloatMax = static_cast<CalcT>(3.402823466e+38F);
-    // end-start overflows to +/-inf for opposite-sign near-max finite inputs; the two
-    // subtraction-based forms below then yield inf or 0*inf=NaN. (1-w)*start+w*end
-    // is algebraically identical and never overflows for |w|<=1, so it is used only
-    // for those overflow elements to keep path1/path2's accuracy elsewhere.
-    // The fallback is gated on "both start and end finite AND the difference overflows":
-    // non-finite inputs (inf/nan) must not take it, otherwise inf-inf would be rewritten
-    // from NaN to inf and x2=+inf would diverge from torch; inf/nan semantics are kept
-    // identical to the original two-path reference implementation.
-    if ((FabsCalc<CalcT>(startVal) <= kFloatMax) && (FabsCalc<CalcT>(endVal) <= kFloatMax) &&
-        (FabsCalc<CalcT>(diffVal) > kFloatMax)) {
-        return (oneCalc - weightVal) * startVal + weightVal * endVal;
-    }
     CalcT path1 = startVal + weightVal * diffVal;
     CalcT path2 = endVal + (weightVal - oneCalc) * diffVal;
     return (FabsCalc<CalcT>(weightVal) < oneCalc * static_cast<CalcT>(0.5)) ? path1 : path2;
