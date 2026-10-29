@@ -2569,6 +2569,11 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
     dxt.set_hkWk(static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w);
 }
 
+bool Conv3DDXV2InnerProductTiling::IsSocVersion950() const
+{
+    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
+}
+
 bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 {
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
