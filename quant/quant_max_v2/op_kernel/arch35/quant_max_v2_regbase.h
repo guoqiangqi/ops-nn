@@ -620,10 +620,13 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::ReduceGroupMax(LocalT
     {
         AscendC::Reg::RegTensor<float> vregMax;
         AscendC::Reg::RegTensor<float> vregPart;
+        AscendC::Reg::UnalignReg outputUnalign;
+        __local_mem__ float* outputCursor = mergedAddr + firstGroup;
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
         uint32_t remaining = static_cast<uint32_t>(count);
         const uint16_t loops = static_cast<uint16_t>((count + VL_ - 1) / VL_);
         for (uint16_t i = 0; i < loops; ++i) {
+            const uint32_t before = remaining;
             mask = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::Duplicate<float>(vregMax, 0.0f, mask);
             for (uint16_t core = 0; core < static_cast<uint16_t>(actualCoreNum_); ++core) {
@@ -631,8 +634,11 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::ReduceGroupMax(LocalT
                                                                                   partsAddr + core * width + i * VL_);
                 AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
             }
-            AscendC::Reg::StoreAlign<float>(mergedAddr + firstGroup + i * VL_, vregMax, mask);
+            // A core's first owned group can start at any float offset, not just a 32B boundary.
+            AscendC::Reg::StoreUnAlign<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                outputCursor, vregMax, outputUnalign, before - remaining);
         }
+        AscendC::Reg::StoreUnAlignPost(outputCursor, outputUnalign, 0);
     }
 }
 
