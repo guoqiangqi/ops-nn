@@ -1190,3 +1190,315 @@ TEST_F(l2_matmul_test, ascend910B_sc_splitk_al1_fullload_bf16_b_trans_hit)
     TensorDesc out_desc = TensorDesc({64, 20480}, ACL_BF16, ACL_FORMAT_ND);
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
 }
+
+#include <cstdint>
+#include <dlfcn.h>
+
+#include "gtest/gtest.h"
+#include "opdev/platform.h"
+#include "opdev/common_types.h"
+#include "opdev/format_utils.h"
+#include "opdev/op_executor.h"
+
+// 仅预包含 CANN/opdev 头文件；matmul 工程头文件统一放到下方隔离命名空间内，
+// 避免与其它 UT TU（如 test_aclnn_batch_matmul.cpp）重复编译 matmul_util.cpp 时产生符号冲突。
+#include "aclnn/aclnn_base.h"
+#include "aclnn_kernels/cast.h"
+#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/reshape.h"
+#include "aclnn_kernels/transdata.h"
+#include "aclnn_kernels/transpose.h"
+#include "level0/fill.h"
+#include "level0/mul.h"
+#include "level0/padv3.h"
+#include "op_api/op_api_def_nn.h"
+#include "opdev/data_type_utils.h"
+#include "opdev/make_op_executor.h"
+#include "opdev/op_def.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_log.h"
+#include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h"
+
+namespace matmul_util_whitebox {
+
+namespace l0op {
+__attribute__((visibility("hidden"))) const aclTensor* Cast(const aclTensor* self, op::DataType dstDtype,
+                                                            aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* Contiguous(const aclTensor* x, aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* Fill(const aclTensor* dims, const aclTensor* value,
+                                                            const aclIntArray* outShape, aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* Mul(const aclTensor* self, const aclTensor* other,
+                                                           aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* ReFormat(const aclTensor* x, const op::Format& format,
+                                                                aclOpExecutor* executor = nullptr);
+__attribute__((visibility("hidden"))) const aclTensor* Reshape(const aclTensor* x, const op::Shape& shape,
+                                                               aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* Reshape(const aclTensor* x, const aclIntArray* shape,
+                                                               aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* TransData(const aclTensor* x, op::Format dstPrimaryFormat,
+                                                                 int64_t groups, aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* Transpose(const aclTensor* x, const aclIntArray* perm,
+                                                                 aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) const aclTensor* ViewCopy(const aclTensor* x, const aclTensor* y,
+                                                                aclOpExecutor* executor);
+__attribute__((visibility("hidden"))) bool MmCheckHitV3Shape(const aclTensor* x1, const aclTensor* x2,
+                                                             const aclTensor* bias, const bool transposeX1,
+                                                             const bool transposeX2, op::Format mat2_format,
+                                                             bool supportSplitK);
+} // namespace l0op
+
+#include "../../../../common/op_host/op_api/cube_util.cpp"
+#include "../../../../common/op_host/op_api/matmul.cpp"
+#include "../../../../common/op_host/op_api/matmul_util.cpp"
+
+namespace l0op {
+const aclTensor* Cast(const aclTensor* self, op::DataType, aclOpExecutor*) { return self; }
+const aclTensor* Contiguous(const aclTensor* x, aclOpExecutor*) { return x; }
+const aclTensor* Fill(const aclTensor*, const aclTensor*, const aclIntArray*, aclOpExecutor*) { return nullptr; }
+const aclTensor* Mul(const aclTensor*, const aclTensor*, aclOpExecutor*) { return nullptr; }
+const aclTensor* ReFormat(const aclTensor* x, const op::Format& format, aclOpExecutor*)
+{
+    return (x != nullptr && x->GetStorageFormat() == format) ? x : nullptr;
+}
+const aclTensor* Reshape(const aclTensor* x, const op::Shape& shape, aclOpExecutor* executor)
+{
+    op::Shape out = shape;
+    int64_t known = 1;
+    int64_t inferIdx = -1;
+    for (size_t i = 0; i < out.GetDimNum(); i++) {
+        if (out.GetDim(i) == -1) {
+            inferIdx = static_cast<int64_t>(i);
+        } else {
+            known *= out.GetDim(i);
+        }
+    }
+    if (inferIdx >= 0) {
+        out.SetDim(inferIdx, x->GetViewShape().GetShapeSize() / known);
+    }
+    return executor->CreateView(x, out, 0);
+}
+const aclTensor* Reshape(const aclTensor* x, const aclIntArray* shape, aclOpExecutor* executor)
+{
+    using ReshapeFn = const aclTensor* (*)(const aclTensor*, const aclIntArray*, aclOpExecutor*);
+    static ReshapeFn realReshape = reinterpret_cast<ReshapeFn>(
+        dlsym(RTLD_DEFAULT, "_ZN4l0op7ReshapeEPK9aclTensorPK11aclIntArrayP13aclOpExecutor"));
+    if (realReshape == nullptr) {
+        return nullptr;
+    }
+    return realReshape(x, shape, executor);
+}
+const aclTensor* TransData(const aclTensor*, op::Format, int64_t, aclOpExecutor*) { return nullptr; }
+const aclTensor* Transpose(const aclTensor* x, const aclIntArray*, aclOpExecutor*) { return x; }
+const aclTensor* ViewCopy(const aclTensor*, const aclTensor*, aclOpExecutor*) { return nullptr; }
+bool MmCheckHitV3Shape(const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, op::Format, bool)
+{
+    return false;
+}
+} // namespace l0op
+
+} // namespace matmul_util_whitebox
+
+namespace matmul_util_whitebox {
+// CheckAscendCScenario2 定义在 matmul_util.cpp 的匿名命名空间，wrapper 提供直调入口。
+bool CallCheckAscendCScenario2(const aclTensor* x1, const aclTensor* x2, const Ops::NN::MmOpInfo& mmOpInfo,
+                               bool transposeX1, bool transposeX2)
+{
+    return CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2);
+}
+} // namespace matmul_util_whitebox
+
+using namespace op;
+
+namespace {
+
+constexpr int8_t kCubeMathKeepDtype = 0;
+
+aclTensor* MakeTensor(aclOpExecutor* executor, const std::initializer_list<int64_t>& dims, op::DataType dtype,
+                      op::Format format)
+{
+    return executor->AllocTensor(op::Shape(dims), dtype, format);
+}
+
+const aclTensor* MakeViewTensor(aclOpExecutor* executor, op::DataType dtype, const op::Shape& storageShape,
+                                const op::Shape& viewShape, const op::Strides& strides)
+{
+    auto* storage = executor->AllocTensor(storageShape, dtype, op::Format::FORMAT_ND);
+    if (storage == nullptr) {
+        return nullptr;
+    }
+    return executor->CreateView(storage, viewShape, storageShape, strides, 0);
+}
+
+bool CheckAscendCScenario2Case(
+    const std::initializer_list<int64_t>& x1Dims, const std::initializer_list<int64_t>& x2Dims,
+    op::DataType x1Dtype = op::DataType::DT_FLOAT16, op::DataType x2Dtype = op::DataType::DT_FLOAT16,
+    op::Format selfFormat = op::Format::FORMAT_ND, op::Format mat2Format = op::Format::FORMAT_FRACTAL_NZ,
+    op::Format outFormat = op::Format::FORMAT_ND, bool transposeX1 = false, bool transposeX2 = false)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    if (uniqueExecutor.get() == nullptr) {
+        ADD_FAILURE() << "CREATE_EXECUTOR failed";
+        return false;
+    }
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* x1 = MakeTensor(executor, x1Dims, x1Dtype, op::Format::FORMAT_ND);
+    const aclTensor* x2 = MakeTensor(executor, x2Dims, x2Dtype, op::Format::FORMAT_ND);
+    if (x1 == nullptr || x2 == nullptr) {
+        ADD_FAILURE() << "AllocTensor failed";
+        return false;
+    }
+    matmul_util_whitebox::Ops::NN::MmOpInfo mmOpInfo{};
+    mmOpInfo.support_info.self_format = selfFormat;
+    mmOpInfo.support_info.mat2_format = mat2Format;
+    mmOpInfo.support_info.output_format = outFormat;
+    return matmul_util_whitebox::CallCheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2);
+}
+
+} // namespace
+
+class MatmulUtilWhiteboxTest : public testing::Test {};
+
+// matmul_util.cpp L1631~1660 MultiMulTranspose：仅由 MatmulCommonProcess 在 IsCapableForMultiMul
+// （3510 + USE_FP32_ADD + fp32/2D/ND/无 bias 且 m/n/k!=1）命中时调用，公开路径依赖平台与参数组合，
+// 此处直接白盒覆盖三个分支。
+TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_NoTransposeNeeded)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {4, 8}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+    bool transposeX2 = false;
+
+    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
+    EXPECT_FALSE(transposeX2);
+}
+
+TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_ATransposeOnly)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
+    const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+    bool transposeX2 = false;
+
+    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
+    EXPECT_FALSE(transposeX2);
+}
+
+TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    const aclTensor* self = MakeTensor(executor, {4, 8}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    const aclTensor* mat2 = MakeTensor(executor, {8, 4}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    ASSERT_NE(self, nullptr);
+    ASSERT_NE(mat2, nullptr);
+    bool transposeX2 = false;
+
+    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
+    EXPECT_TRUE(transposeX2);
+}
+
+// ===================== matmul_util.cpp CheckAscendCScenario2 =====================
+// CheckAscendCScenario2 L450~478：入口为 CheckMatmulV3Support -> GetMatMulOp，
+// 分支依赖 DAV_2201 ScSplitK AL1 全载场景与 DAV_2002(310P) 的 dtype/format/shape 约束。
+// 现有公开用例难以稳定构造 310P ND/NZ 组合，此处白盒覆盖各返回分支。
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_ScSplitKAl1FullLoad_Hit)
+{
+    NpuArchManager archManager(NpuArch::DAV_2201);
+    // DAV_2201 + fp16 + 全 ND + m=128/k=9216/n=9472，命中 ScSplitK AL1 全载分支
+    EXPECT_TRUE(CheckAscendCScenario2Case({128, 9216}, {9216, 9472}, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT16,
+                                          op::Format::FORMAT_ND, op::Format::FORMAT_ND, op::Format::FORMAT_ND));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_ArchNotDav2002)
+{
+    NpuArchManager archManager(NpuArch::DAV_2201);
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}, op::DataType::DT_FLOAT16,
+                                           op::DataType::DT_FLOAT16, op::Format::FORMAT_ND, op::Format::FORMAT_ND,
+                                           op::Format::FORMAT_ND));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_DtypeX1NotFp16)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(
+        CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}, op::DataType::DT_BF16, op::DataType::DT_FLOAT16));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_DtypeX2NotFp16)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(
+        CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}, op::DataType::DT_FLOAT16, op::DataType::DT_BF16));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_FormatSelfNotNd)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}, op::DataType::DT_FLOAT16,
+                                           op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ,
+                                           op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_FormatMat2NotNz)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}, op::DataType::DT_FLOAT16,
+                                           op::DataType::DT_FLOAT16, op::Format::FORMAT_ND, op::Format::FORMAT_ND,
+                                           op::Format::FORMAT_ND));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_FormatOutNotNd)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}, op::DataType::DT_FLOAT16,
+                                           op::DataType::DT_FLOAT16, op::Format::FORMAT_ND,
+                                           op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_FRACTAL_NZ));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_BoundsM)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(CheckAscendCScenario2Case({5505, 4096}, {4096, 4096}));
+    EXPECT_FALSE(CheckAscendCScenario2Case({2047, 4096}, {4096, 4096}));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_BoundsK)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 5505}, {4096, 4096}));
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 2047}, {4096, 4096}));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_BoundsN)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 4096}, {4096, 5505}));
+    EXPECT_FALSE(CheckAscendCScenario2Case({4096, 4096}, {4096, 2047}));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_InRange_True)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    EXPECT_TRUE(CheckAscendCScenario2Case({4096, 4096}, {4096, 4096}));
+}
+
+TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_TransposeTrue_True)
+{
+    NpuArchManager archManager(NpuArch::DAV_2002);
+    // transposeX1/X2 均为 true 的取值分支：x1 {k,m}、x2 {n,k}
+    EXPECT_TRUE(CheckAscendCScenario2Case({3000, 4000}, {4000, 3000}, op::DataType::DT_FLOAT16,
+                                          op::DataType::DT_FLOAT16, op::Format::FORMAT_ND,
+                                          op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND, true, true));
+}
