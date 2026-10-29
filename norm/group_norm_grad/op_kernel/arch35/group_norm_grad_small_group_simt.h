@@ -52,11 +52,12 @@ constexpr uint32_t SMALL_GROUP_SIMT_THREAD_NUM = 512;
 constexpr uint32_t SMALL_GROUP_SIMT_PHASED_THREAD_NUM = 1024;
 constexpr int32_t SMALL_GROUP_SIMT_WARP_SIZE = 32;
 // Phased批容量：partials/rg位置数（B×cpg）与组数上限
-constexpr int32_t SGS_PARTIAL_FLOATS = 4096;
+constexpr int32_t SGS_PARTIAL_FLOATS = 2048;
 constexpr int32_t SGS_GROUP_CAP = 512;
-// __ubuf__静态缓冲字节预算（总计208KB：DC=253952-212992=40KB≥32K下限）
-constexpr int32_t SGS_IN_BUF_BYTES = 20 * 1024;  // x/dy tile输入缓冲（ping/pong各一，共4块）
-constexpr int32_t SGS_OUT_BUF_BYTES = 28 * 1024; // dx tile输出缓冲（ping/pong共2块）
+// __ubuf__静态缓冲字节预算（launch校验为和模型：静态区+SetLocalMemorySize声明值+DC下限32K
+// 三者之和不得超过平台UB 253952；本静态区共83968B，tiling侧声明137216B，32K DC，恰占满）
+constexpr int32_t SGS_IN_BUF_BYTES = 7 * 1024;  // x/dy tile输入缓冲（ping/pong各一，共4块）
+constexpr int32_t SGS_OUT_BUF_BYTES = 7 * 1024; // dx tile输出缓冲（ping/pong共2块）
 
 /* !
  * Phased文件作用域__ubuf__静态共享区（host发MTE拷贝与VF访问共用同一符号）：
@@ -316,15 +317,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_PHASED_THREAD_NUM) inline v
             pDb[biBatch * cpg + c] = dv;
             pXd[biBatch * cpg + c] = xv * dv;
             if (directWrite != 0) {
-                // N==1：gInN==G且批内biBatch<gInN（NG=G<=bCap），输出行=biBatch
+                // N==1直写：输出行=gi%G的gamma行（gi=g0t+bi），批内biBatch仅用于mean/rstd索引
+                const int64_t goBase = (static_cast<int64_t>(g0t + bi) % gInN) * cpg;
                 if (dbetaReq != 0) {
-                    dbetaGm[static_cast<int64_t>(biBatch) * cpg + c] = static_cast<U>(dv);
+                    dbetaGm[goBase + c] = static_cast<U>(dv);
                 }
                 if (dgammaReq != 0) {
                     const float m = static_cast<float>(meanUb[biBatch]);
                     const float r = static_cast<float>(rstdUb[biBatch]);
-                    dgammaGm[static_cast<int64_t>(biBatch) * cpg + c] =
-                        static_cast<U>(r * (xv * dv - m * dv));
+                    dgammaGm[goBase + c] = static_cast<U>(r * (xv * dv - m * dv));
                 }
             }
         }
@@ -355,14 +356,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_PHASED_THREAD_NUM) inline v
             pDb[biBatch * cpg + c] = vd[0];
             pXd[biBatch * cpg + c] = vp[0];
             if (directWrite != 0) {
+                const int64_t goBase = (static_cast<int64_t>(g0t + bi) % gInN) * cpg;
                 if (dbetaReq != 0) {
-                    dbetaGm[static_cast<int64_t>(biBatch) * cpg + c] = static_cast<U>(vd[0]);
+                    dbetaGm[goBase + c] = static_cast<U>(vd[0]);
                 }
                 if (dgammaReq != 0) {
                     const float m = static_cast<float>(meanUb[biBatch]);
                     const float r = static_cast<float>(rstdUb[biBatch]);
-                    dgammaGm[static_cast<int64_t>(biBatch) * cpg + c] =
-                        static_cast<U>(r * (vp[0] - m * vd[0]));
+                    dgammaGm[goBase + c] = static_cast<U>(r * (vp[0] - m * vd[0]));
                 }
             }
         }
@@ -401,14 +402,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_GROUP_SIMT_PHASED_THREAD_NUM) inline v
                 pDb[biBatch * cpg + c] = db;
                 pXd[biBatch * cpg + c] = xdy;
                 if (directWrite != 0) {
+                    const int64_t goBase = (static_cast<int64_t>(g0t + bi) % gInN) * cpg;
                     if (dbetaReq != 0) {
-                        dbetaGm[static_cast<int64_t>(biBatch) * cpg + c] = static_cast<U>(db);
+                        dbetaGm[goBase + c] = static_cast<U>(db);
                     }
                     if (dgammaReq != 0) {
                         const float m = static_cast<float>(meanUb[biBatch]);
                         const float r = static_cast<float>(rstdUb[biBatch]);
-                        dgammaGm[static_cast<int64_t>(biBatch) * cpg + c] =
-                            static_cast<U>(r * (xdy - m * db));
+                        dgammaGm[goBase + c] = static_cast<U>(r * (xdy - m * db));
                     }
                 }
             }
