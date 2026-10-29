@@ -48,7 +48,7 @@ TEST_F(DynamicQuant, DynamicQuant_infershape_rank_guard_and_unknown_rank)
     gert::Shape outputScale;
     auto nullInputHolder = gert::InferShapeContextFaker()
                                .NodeIoNum(1, 2)
-                               .InputShapes({nullptr})
+                               .InputShapes({static_cast<gert::Shape*>(nullptr)})
                                .OutputShapes({&outputY, &outputScale})
                                .Build();
     EXPECT_EQ(impl->infer_shape(nullInputHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
