@@ -28,12 +28,16 @@
  *   - workspace = 0（inplace 逐元素）
  *   - 空 Tensor（dim0=0）早退，仍选定合法 TilingKey（标准/Nesterov 各一）
  *   - var/accum shape size 不一致 → GRAPH_FAILED
+ *   - 三输出（var_out/var_copy_out/accum_out）shape size 与 dim0 不一致 → GRAPH_FAILED，
+ *     且错误信息可辨（逐个输出单独偏小；三者与 dim0 一致时放行）
  */
 
 #include <cstdint>
 #include <iostream>
+#include <string>
 #include <gtest/gtest.h>
 #include "tiling_case_executor.h"
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "../../../../op_kernel/arch35/fused_mul_apply_momentum_extern_tiling_data.h"
 
 namespace FusedMulApplyMomentumExternUT {
@@ -112,6 +116,23 @@ static std::vector<TilingContextPara::TensorDescription> MakeOutputs(const std::
         {s, ge::DT_FLOAT, ge::FORMAT_ND}, // var_out       恒 FP32
         {s, vc, ge::FORMAT_ND},           // var_copy_out  FP16
         {s, d, ge::FORMAT_ND},            // accum_out     通路 dtype
+    };
+}
+
+// 三输出可分别指定 shape 的构造（用于输出 shape 一致性校验分支：仅一个输出与变元不一致）
+static std::vector<TilingContextPara::TensorDescription> MakeOutputsFull(
+    const std::initializer_list<int64_t>& varOutShape, const std::initializer_list<int64_t>& varCopyOutShape,
+    const std::initializer_list<int64_t>& accumOutShape, DtypePath path = DtypePath::FP32)
+{
+    gert::StorageShape vo = {varOutShape, varOutShape};
+    gert::StorageShape vco = {varCopyOutShape, varCopyOutShape};
+    gert::StorageShape ao = {accumOutShape, accumOutShape};
+    ge::DataType d = PathAccumDtype(path);
+    ge::DataType vc = PathVarCopyDtype(path);
+    return {
+        {vo, ge::DT_FLOAT, ge::FORMAT_ND}, // var_out       恒 FP32
+        {vco, vc, ge::FORMAT_ND},          // var_copy_out  FP16
+        {ao, d, ge::FORMAT_ND},            // accum_out     通路 dtype
     };
 }
 
@@ -402,6 +423,104 @@ TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_var_copy_shape_mismatch_fai
     TilingContextPara para(OP_NAME, MakeInputsFull({8}, {8}, {8}, {4}), MakeOutputs({8}), MakeAttrs(false, false),
                            &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0UL, EMPTY_EXPECT_TILING_DATA, {});
+}
+
+// ============================================================================
+// 输出 shape 一致性校验看护（host tiling：三输出 var_out/var_copy_out/accum_out
+// 的 shape size 均须等于 dim0(var)，否则显式 tiling 失败而不是让 kernel 按 dim0 静默越界写）
+//
+// 存量用例的 MakeOutputs 恒与输入同 shape，从不进入该失败分支；以下用例逐个输出
+// 单独偏小，覆盖失败分支本身与三个输出索引（var_out=0 / var_copy_out=1 / accum_out=2）
+// 的映射正确性，并以 ErrorManager 上报的错误信息区分失败原因。
+// ============================================================================
+
+// 清空本线程已上报的错误条目，避免用例间串扰
+static void ClearReportedErrors() { (void)ErrorManager::GetInstance().GetRawErrorMessages(); }
+
+// 在已上报条目中查找输出 shape 校验错误，并返回其错误信息（未命中返回空串）
+static std::string FindOutputShapeMismatchMsg()
+{
+    for (const auto& item : ErrorManager::GetInstance().GetRawErrorMessages()) {
+        if (item.error_message.find("output shape size mismatch with var") != std::string::npos) {
+            return item.error_message;
+        }
+    }
+    return "";
+}
+
+// 三输出中仅 var_out 偏小（4 < dim0=8）→ GRAPH_FAILED，错误信息须给出各输出实际 size
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_out_var_out_shape_mismatch_failed)
+{
+    ClearReportedErrors();
+    TilingContextPara para(OP_NAME, MakeInputs({8}, {8}), MakeOutputsFull({4}, {8}, {8}), MakeAttrs(false, false),
+                           &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0UL, EMPTY_EXPECT_TILING_DATA, {});
+
+    const std::string msg = FindOutputShapeMismatchMsg();
+    ASSERT_FALSE(msg.empty()) << "未上报输出 shape 校验错误，失败原因不可辨";
+    EXPECT_NE(msg.find("var=8"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("var_out=4"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("var_copy_out=8"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("accum_out=8"), std::string::npos) << msg;
+}
+
+// 三输出中仅 var_copy_out 偏小 → GRAPH_FAILED（索引 1 未被误当作索引 0）
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_out_var_copy_out_shape_mismatch_failed)
+{
+    ClearReportedErrors();
+    TilingContextPara para(OP_NAME, MakeInputs({8}, {8}), MakeOutputsFull({8}, {2}, {8}), MakeAttrs(false, false),
+                           &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0UL, EMPTY_EXPECT_TILING_DATA, {});
+
+    const std::string msg = FindOutputShapeMismatchMsg();
+    ASSERT_FALSE(msg.empty()) << "未上报输出 shape 校验错误，失败原因不可辨";
+    EXPECT_NE(msg.find("var_out=8"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("var_copy_out=2"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("accum_out=8"), std::string::npos) << msg;
+}
+
+// 三输出中仅 accum_out 偏小 → GRAPH_FAILED（索引 2 未被误当作索引 0/1）
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_out_accum_out_shape_mismatch_failed)
+{
+    ClearReportedErrors();
+    TilingContextPara para(OP_NAME, MakeInputs({8}, {8}), MakeOutputsFull({8}, {8}, {1}), MakeAttrs(false, false),
+                           &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
+    ExecuteTestCase(para, ge::GRAPH_FAILED, 0UL, EMPTY_EXPECT_TILING_DATA, {});
+
+    const std::string msg = FindOutputShapeMismatchMsg();
+    ASSERT_FALSE(msg.empty()) << "未上报输出 shape 校验错误，失败原因不可辨";
+    EXPECT_NE(msg.find("var_out=8"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("var_copy_out=8"), std::string::npos) << msg;
+    EXPECT_NE(msg.find("accum_out=1"), std::string::npos) << msg;
+}
+
+// 三输出均与 dim0 一致 → 放行，切分字段/tilingKey 与存量核心路径等价（校验不误伤正常调用）
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_out_shape_all_match_passed)
+{
+    ClearReportedErrors();
+    TilingInfo info;
+    TilingContextPara para(OP_NAME, MakeInputs({64}, {64}), MakeOutputsFull({64}, {64}, {64}), MakeAttrs(false, false),
+                           &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    EXPECT_EQ(info.tilingKey, 0);
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(64, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM));
+    // 正常路径不得上报任何错误
+    EXPECT_TRUE(FindOutputShapeMismatchMsg().empty());
+}
+
+// 输出 shape size 与 dim0 相等但维度不同（var={8}，输出={2,4}）→ 放行：
+// 校验口径是 shape size（kernel 按 dim0 线性写），不是逐维相同
+TEST_F(FusedMulApplyMomentumExternTilingTest, tiling_out_shape_same_size_diff_rank_passed)
+{
+    ClearReportedErrors();
+    TilingInfo info;
+    TilingContextPara para(OP_NAME, MakeInputs({8}, {8}), MakeOutputsFull({2, 4}, {2, 4}, {2, 4}),
+                           MakeAttrs(false, false), &compileInfo, DEFAULT_CORE_NUM, DEFAULT_UB_SIZE, TILING_DATA_MAX);
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    const auto* got = reinterpret_cast<const FusedMulApplyMomentumExternTilingData*>(info.tilingData.get());
+    ExpectTilingEq(*got, ExpectTiling(8, DEFAULT_UB_SIZE, DEFAULT_CORE_NUM));
+    EXPECT_TRUE(FindOutputShapeMismatchMsg().empty());
 }
 
 } // namespace FusedMulApplyMomentumExternUT
