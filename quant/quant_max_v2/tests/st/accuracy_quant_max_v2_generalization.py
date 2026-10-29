@@ -68,10 +68,14 @@ def make_cases():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--scenario", action="append", choices=[s[0] for s in SCENARIOS],
+                        help="Run selected scenarios in isolation; defaults to all four.")
     args = parser.parse_args()
 
     results = []
     for scenario, dst_type, case in make_cases():
+        if args.scenario and scenario not in args.scenario:
+            continue
         name, shape, dtype, scales, boundaries = case
         try:
             result = run_case(case, dst_type)

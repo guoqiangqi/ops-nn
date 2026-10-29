@@ -85,11 +85,12 @@ static ge::graphStatus InferShape4QuantMaxV2(gert::InferShapeContext* context)
 
     // y_scale is emitted only in dynamic mode, keyed off the absence of the scale input.
     gert::Shape* outputYScaleShape = context->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
+    const bool isDynamic = context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr;
     if (outputYScaleShape == nullptr) {
-        return ge::GRAPH_FAILED;
+        return isDynamic ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS;
     }
     outputYScaleShape->SetDimNum(1);
-    outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr ? numGroups : 0);
+    outputYScaleShape->SetDim(0, isDynamic ? numGroups : 0);
 
     return ge::GRAPH_SUCCESS;
 }

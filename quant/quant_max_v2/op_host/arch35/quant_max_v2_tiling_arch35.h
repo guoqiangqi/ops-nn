@@ -43,7 +43,7 @@ protected:
     ge::graphStatus CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                const gert::Shape* groupListShape, const gert::Shape& yShape,
                                const gert::Shape& amaxShape,
-                               const gert::Shape& yScaleShape) const;
+                               const gert::Shape* yScaleShape) const;
     RoundMode GetRoundMode(const std::string& roundMode);
     void MergeInputShape(const gert::Shape& input);
     ge::graphStatus CalcTiling();
