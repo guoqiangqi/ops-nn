@@ -143,6 +143,12 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
     if (context_->GetDeterministicLevel() > 1) {
         return false;
     }
+    // CV自动融合场景（GE强制offset_x=0x80，isAvoidTensorApi）下融合kernel的STREAM_K分支
+    // 未接入向量epilogue，不支持该组合，回落BASIC_ASWT模板
+    if (args_.isAvoidTensorApi) {
+        OP_LOGD(args_.opName, "avoid tensor api (cv fusion) does not support StreamK");
+        return false;
+    }
     if (args_.aFormat != ge::FORMAT_ND) {
         OP_LOGD(args_.opName, "ND is the only supported format for tensor_a in basic api");
         return false;
