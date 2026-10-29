@@ -27,6 +27,8 @@
  *   - case_num_bits_16:     边界 num_bits=16
  *   - case_narrow_range:    narrow_range=true
  *   - case_min_max_zero:    min==max==0 兜底，输出应为 0
+ *   - case_min_max_equal_nonzero: min==max!=0 退化通道，输出应为 0
+ *   - case_nan_passthrough: x 含 NaN 时 NaN 传播到 y
  *
  * Golden: numpy-style 等价实现（与 tests/ttk/fake_quant_with_min_max_vars_per_channel_golden.py 一致），
  *         在 fp32 上跑，atol=1e-4 (与 ttk 标杆一致)。
@@ -200,22 +202,67 @@ void GoldenFakeQuant(const float* x, const float* minV, const float* maxV, float
     for (int64_t c = 0; c < N; ++c) {
         float mn = minV[c];
         float mx = maxV[c];
-        float scale = (mx - mn) * invRange;
+        // CODE.11 ①量程溢出防护：min/max 异号且 |min|+|max|>fp32 上限时 (mx-mn)=+inf，
+        // 改用防溢出分解 scale = max/qRange - min/qRange（数学等价且有限）
+        // 溢出判定与 kernel 2.1b 一致：不经过 (mx-mn)（溢出点），用等价无溢出条件
+        float diff = mx - mn;
+        bool ovf = mx > (3.4028234663852886e38f + mn);
+        float qRange = quantMax - quantMin;
+        float scale = ovf ? (mx / qRange - mn / qRange) : (mx - mn) * invRange;
         float scaleSafe = (scale == 0.0f) ? 1.0f : scale;
         float zpFromMin = quantMin - mn / scaleSafe;
         float zpClipped = std::min(std::max(zpFromMin, quantMin), quantMax);
         float nudgedZp = std::floor(zpClipped + 0.5f);
         float nudgedMin = (quantMin - nudgedZp) * scaleSafe;
         float nudgedMax = (quantMax - nudgedZp) * scaleSafe;
-        float bothZero = (std::fabs(mn) + std::fabs(mx) > 0.0f) ? 1.0f : 0.0f;
+        // P1-02：仅当计算值越过 ±FLT_MAX（∓inf）时按原 min/max 收边；有限值保持原值
+        //（zp 舍入可使有限 nudgedMin 低于 min 达 0.5 步长，无条件收边会平移网格）
+        if (nudgedMin < -3.4028234663852886e38f) {
+            nudgedMin = mn;
+        }
+        if (nudgedMax > 3.4028234663852886e38f) {
+            nudgedMax = mx;
+        }
+        // P1-01：scale > 1/FLT_MIN ⟺ 倒数落入次正规区（设备 FTZ 清零），改除法先行
+        // 并纳入双侧重建
+        bool invSub = scaleSafe > 8.507059173023462e37f;
+        bool recon = ovf || invSub;
+        // 退化规则（README 约束说明）：min==max 的通道为退化通道，输出全零；
+        // 量化步长 0 <= scale < FLT_MIN_NORMAL(1.17549435e-38f)（含下溢为 0 与次正规区）的
+        // 通道同样按退化清零（与 kernel keep 判定一致）；负 scale（min>max 反向区间）不判退化
+        float keep = (scale >= 0.0f && scale < 1.17549435e-38f) ? 0.0f : 1.0f;
 
         for (int64_t r = 0; r < M; ++r) {
             float v = x[r * N + c];
-            float clamped = std::min(std::max(v, nudgedMin), nudgedMax);
+            // clamp 链与 kernel 一致：先 Min(x, nudgedMax) 再 Max(·, nudgedMin)；
+            // min>max 反向通道（README 不支持域）回退到 nudgedMin，与 kernel/TF 一致
+            float clamped = std::max(std::min(v, nudgedMax), nudgedMin);
             float shift = clamped - nudgedMin;
-            float scaled = shift / scaleSafe + 0.5f;
+            // CODE.11 ③溢出通道 scaled 分解：shift 可达约 2×|nudgedMin| 超过 fp32
+            float scaled = ovf ? (clamped / scaleSafe - nudgedMin / scaleSafe + 0.5f) : (shift / scaleSafe + 0.5f);
+            // P1-01 倒数次正规通道：除法先行（scaleSafe 为正常数，不经过次正规倒数）
+            if (invSub) {
+                scaled = clamped / scaleSafe - nudgedMin / scaleSafe + 0.5f;
+            }
             float floored = std::floor(scaled);
-            float out = (floored * scaleSafe + nudgedMin) * bothZero;
+            // CODE.11 ④双侧重建（P1-03 分界 qRange/2；适用=溢出∪倒数次正规）：
+            // i<=half 用 nMin+i*scale、i>half 用 nMax-(qMax-i)*scale
+            float outRaw = floored * scaleSafe + nudgedMin;
+            if (recon) {
+                float half = (quantMax - quantMin) * 0.5f;
+                outRaw = (floored > half) ? (nudgedMax - (quantMax - quantMin - floored) * scaleSafe)
+                                           : (nudgedMin + floored * scaleSafe);
+                // P1-06 兜底：|outRaw|>FLT_MAX（±inf）→ 另一分支；仍越界 → clamped
+                float other = (floored > half) ? (nudgedMin + floored * scaleSafe)
+                                                : (nudgedMax - (quantMax - quantMin - floored) * scaleSafe);
+                if (outRaw > 3.4028234663852886e38f || outRaw < -3.4028234663852886e38f) {
+                    outRaw = other;
+                }
+                if (outRaw > 3.4028234663852886e38f || outRaw < -3.4028234663852886e38f) {
+                    outRaw = clamped;
+                }
+            }
+            float out = outRaw * keep;
             y[r * N + c] = out;
         }
     }
@@ -261,7 +308,7 @@ void FillLinspace(float* p, int64_t n, float lo, float hi)
 // 通用执行函数：构造数据 → 调 kernel → 校验
 void RunCase(int64_t M, int64_t N, int32_t numBits, bool narrowRange, const std::vector<float>& minVec,
              const std::vector<float>& maxVec, float xLo = -1.0f, float xHi = 1.0f, bool zeroOut = false,
-             float atol = 1e-4f)
+             float atol = 1e-4f, int64_t nanIndex = -1)
 {
     ASSERT_EQ(static_cast<int64_t>(minVec.size()), N);
     ASSERT_EQ(static_cast<int64_t>(maxVec.size()), N);
@@ -281,6 +328,9 @@ void RunCase(int64_t M, int64_t N, int32_t numBits, bool narrowRange, const std:
     // 1) 准备输入
     float* xF = reinterpret_cast<float*>(x);
     FillLinspace(xF, M * N, xLo, xHi);
+    if (nanIndex >= 0 && nanIndex < M * N) {
+        xF[nanIndex] = std::nanf(""); // 注入 NaN，验证 NaN 传播契约
+    }
     std::memcpy(mi, minVec.data(), mBytes);
     std::memcpy(ma, maxVec.data(), mBytes);
     std::memset(y, 0, yBytes);
@@ -388,7 +438,97 @@ TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_min_max_zero)
     int64_t M = 2;
     int64_t N = 8;
     std::vector<float> mn(N, 0.0f), mx(N, 0.0f);
-    // 这里 zeroOut=true：golden 全 0（bothZero=0 → out=0）
+    // 这里 zeroOut=true：golden 全 0（keep=0 → out=0）
     RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
             /*xLo=*/-1.0f, /*xHi=*/1.0f, /*zeroOut=*/true);
+}
+
+// case 7: min==max!=0 退化通道 → 输出全零（README 约束说明；与 per-tensor 版一致）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_min_max_equal_nonzero)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, 0.5f), mx(N, 0.5f);
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx);
+}
+
+// case 8: x 含 NaN → NaN 传播到 y（README 功能说明）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_nan_passthrough)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, -1.0f), mx(N, 1.0f);
+    // index=3 注入 NaN：该位置 y 必须为 NaN，其余位置仍与 golden 一致
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/-1.0f, /*xHi=*/1.0f, /*zeroOut=*/false, /*atol=*/1e-4f, /*nanIndex=*/3);
+}
+
+// case 9: scale 下溢退化（FR-10）——量程 2e-44 非零但 (max-min)/(qMax-qMin) 在 fp32
+// 下溢为 0，x 远超界；kernel 与 golden 均应按退化通道输出全零（keep 判定 = scale!=0）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_scale_underflow_degenerate)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, -1e-44f), mx(N, 1e-44f);
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/1.0f, /*xHi=*/5.0f, /*zeroOut=*/false, /*atol=*/1e-6f);
+}
+
+// case 10: 次正规带退化（FR-08）——量程为 FLT_MIN 正常数（非下溢），量化步长
+// scale≈4.6e-41 落入 (0, FLT_MIN) 次正规区；kernel（设备 FTZ 视为 0）与 golden
+// （阈值判定）均应清零
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_subnormal_scale_degenerate)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, 0.0f), mx(N, 1.17549435e-38f);
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/1.0f, /*xHi=*/5.0f, /*zeroOut=*/false, /*atol=*/1e-6f);
+}
+
+// case 11: 反向区间（min>max，README 不支持域）——不判退化，与 kernel/TF 一致
+// 回退到 nudgedMin；golden 参考模型同链路应与 kernel 输出一致
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_inverted_range_fallback)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, 5.0f), mx(N, -5.0f);
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/1.0f, /*xHi=*/5.0f, /*zeroOut=*/false, /*atol=*/1e-6f);
+}
+
+// case 12: 量程溢出防护（CODE.11）——min/max=±FLT_MAX（diff 溢出为 +inf），
+// x 幅值大（覆盖 scaled 分解 + 大索引双侧重建）；防护后应输出有限量化值而非
+// NaN/Inf，kernel 与参考模型同链路一致
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_range_overflow_guard)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, -3.402823466e38f), mx(N, 3.402823466e38f);
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/-1e38f, /*xHi=*/1e38f, /*zeroOut=*/false, /*atol=*/3.0e36f);
+}
+
+// case 14: nudge 端点整数边界（L1_bound_118 复测根因）——min=-3.51、max=FLT_MIN
+// 使 zp 恰为 qMax=255（nudge 端点），x 在量化网格上扫描；kernel 与参考模型应
+// 在所有网格点上一致（排除设备侧 scaled 链的 1 级偏差归因）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_nudge_endpoint_boundary)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, -3.5108721f), mx(N, 1.1754944e-38f);
+    RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/-1.0f, /*xHi=*/-0.01f, /*zeroOut=*/false, /*atol=*/1e-4f);
+}
+
+// case 13: 倒数次正规防护（P1-01）——min/max 同为负大量程（步长约 1.13e38 正常，
+// 倒数约 8.8e-39 落入次正规区被设备 FTZ 清零，整通道坍缩到 nudgedMin）；
+// 防护后应输出正常量化网格值
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_inv_subnormal_guard)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, -3.402823466e38f), mx(N, -1.0f);
+    RunCase(M, N, /*num_bits=*/2, /*narrow_range=*/false, mn, mx,
+            /*xLo=*/-3.4e38f, /*xHi=*/-1.0f, /*zeroOut=*/false, /*atol=*/1.2e38f);
 }
