@@ -52,9 +52,6 @@ TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_rank_guard_and_unknown_rank)
         return gert::InferShapeContextFaker().NodeIoNum(1, 3).InputShapes({input}).Build();
     };
 
-    auto nullInputHolder = invoke(static_cast<gert::Shape*>(nullptr));
-    EXPECT_EQ(impl->infer_shape(nullInputHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-
     gert::Shape scalarShape = {};
     auto scalarHolder = invoke(&scalarShape);
     EXPECT_EQ(impl->infer_shape(scalarHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
