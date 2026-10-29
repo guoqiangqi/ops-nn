@@ -1,23 +1,30 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 #ifndef ADD_RMS_NORM_REGBASE_SPLIT_AR_H
 #define ADD_RMS_NORM_REGBASE_SPLIT_AR_H
-#include <limits>
-#include "add_rms_norm_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/rms_norm_base.h"
 #include "../inc/platform.h"
+#include "add_rms_norm_regbase_common.h"
 #include "kernel_operator.h"
-#include "../../norm_common/reduce_common_regbase.h"
+#include <limits>
 
 namespace AddRmsNorm {
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::UpdateMask;
+
 using namespace AscendC;
 
 // 每层 cache 占一个 UB block，层数覆盖 uint64_t 计数范围。
@@ -52,65 +59,129 @@ __aicore__ inline uint16_t GetCacheId(uint64_t idx)
     return static_cast<uint16_t>(AscendC::ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1);
 }
 
+// （loopCount 由宿主算好传参；arVectorLen 为 AR_VECTOR_LEN，宿主取值传参）
+__simd_vf__ inline void AddRmsNormSplitARClearPartialVectorVF(__ubuf__ float* dstPtr, uint16_t loopCount,
+                                                              uint32_t maskCount, int64_t arVectorLen)
+{
+    RegTensor<float> zeroReg;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        pregLoop = UpdateMask<float>(maskCount);
+        Duplicate(zeroReg, 0.0f, pregLoop);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, arVectorLen);
+        StoreAlign(dstPtr, zeroReg, arOff0, pregLoop);
+    }
+}
+// 在线合并被进位覆盖的低层 partial（recomputeSumLen 为
+// AR_RECOMPUTE_SUM_LEN，宿主取值传参）
+__simd_vf__ inline void AddRmsNormSplitARUpdateCacheVF(__ubuf__ float* cachePtr, __ubuf__ float* srcPtr,
+                                                       uint16_t cacheId, int64_t recomputeSumLen)
+{
+    RegTensor<float> aReg;
+    RegTensor<float> bReg;
+    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
+    for (uint16_t j = 0; j < cacheId; ++j) {
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(j, recomputeSumLen);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr, arOff1);
+        AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
+    }
+    StoreAlign(cachePtr + static_cast<uint32_t>(cacheId * recomputeSumLen), aReg, pregOne);
+}
+
 // 在线合并被进位覆盖的低层 partial。
 __aicore__ inline void UpdateCache(__ubuf__ float* cachePtr, __ubuf__ float* srcPtr, uint16_t cacheId)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<float> aReg;
-        RegTensor<float> bReg;
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
-        for (uint16_t j = 0; j < cacheId; ++j) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + j * AR_RECOMPUTE_SUM_LEN);
-            AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
-        }
-        StoreAlign(cachePtr + cacheId * AR_RECOMPUTE_SUM_LEN, aReg, pregOne);
-    }
-}
-
-__aicore__ inline void CopyPartial(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
-{
-    __VEC_SCOPE__
-    {
-        RegTensor<float> srcReg;
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
-        StoreAlign(dstPtr, srcReg, pregOne);
-    }
+    asc_vf_call<AddRmsNormSplitARUpdateCacheVF>(cachePtr, srcPtr, cacheId, AR_RECOMPUTE_SUM_LEN);
 }
 
 __aicore__ inline void ClearPartialVector(__ubuf__ float* dstPtr, uint32_t count)
 {
     uint16_t loopCount = static_cast<uint16_t>(SplitARCeilDiv(count, AR_VECTOR_LEN));
     uint32_t maskCount = count;
-    __VEC_SCOPE__
-    {
-        RegTensor<float> zeroReg;
-        MaskReg pregLoop;
-        for (uint16_t i = 0; i < loopCount; ++i) {
-            pregLoop = UpdateMask<float>(maskCount);
-            Duplicate(zeroReg, 0.0f, pregLoop);
-            StoreAlign(dstPtr + i * AR_VECTOR_LEN, zeroReg, pregLoop);
+    asc_vf_call<AddRmsNormSplitARClearPartialVectorVF>(dstPtr, loopCount, maskCount, AR_VECTOR_LEN);
+}
+
+// xFp32 = x1 + x2（vlFp32 为类内 VL_FP32，宿主取值传参）
+template <typename T>
+__simd_vf__ inline void AddRmsNormSplitARComputeAddVF(__ubuf__ T* x1Ptr, __ubuf__ T* x2Ptr, __ubuf__ float* xFp32Ptr,
+                                                      __ubuf__ T* xOutPtr, uint16_t loopCount, uint32_t maskCount,
+                                                      uint32_t vlFp32)
+{
+    RegTensor<float> x1Reg;
+    RegTensor<float> x2Reg;
+    RegTensor<float> xSumReg;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        pregLoop = UpdateMask<float>(maskCount);
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(x1Ptr, x1Reg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(x2Ptr, x2Reg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        Add(xSumReg, x1Reg, x2Reg, pregLoop);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Ptr, xSumReg, AscendC::Reg::CreateAddrReg<float>(i, vlFp32),
+                                                    pregLoop);
+        if constexpr (IsSameType<T, float>::value) {
+            NormCommon::StoreRegForDtypeAddrRegCallee<T>(xOutPtr, xSumReg, pregLoop,
+                                                         AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
         }
     }
 }
-
-// srcPtr 按 block 对齐，dstPtr 允许只偏移一个 float。
-__aicore__ inline void StorePartialElement(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
+template <typename T>
+__simd_vf__ inline void AddRmsNormSplitARComputeOutputFromInputsVF(__ubuf__ T* x1Ptr, __ubuf__ T* x2Ptr,
+                                                                   __ubuf__ T* gammaPtr, __ubuf__ T* yPtr,
+                                                                   __ubuf__ T* xOutPtr, __ubuf__ float* rstdPtr,
+                                                                   uint16_t loopCount, uint32_t maskCount,
+                                                                   uint32_t vlFp32)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<float> srcReg;
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, srcReg, pregOne);
+    RegTensor<float> x1Reg;
+    RegTensor<float> x2Reg;
+    RegTensor<float> xSumReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> yReg;
+    RegTensor<float> rstdReg;
+    MaskReg pregLoop;
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        pregLoop = UpdateMask<float>(maskCount);
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(x1Ptr, x1Reg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(x2Ptr, x2Reg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        Add(xSumReg, x1Reg, x2Reg, pregLoop);
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(gammaPtr, gammaReg, pregLoop,
+                                                    AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        Mul(yReg, xSumReg, rstdReg, pregLoop);
+        Mul(yReg, yReg, gammaReg, pregLoop);
+        NormCommon::StoreRegForDtypeAddrRegCallee<T>(yPtr, yReg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        NormCommon::StoreRegForDtypeAddrRegCallee<T>(xOutPtr, xSumReg, pregLoop,
+                                                     AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+    }
+}
+// 将本核 rstd 广播后，以 FP32 计算并按 T 写回
+template <typename T>
+__simd_vf__ inline void AddRmsNormSplitARComputeOutputFromXOutVF(__ubuf__ T* xPtr, __ubuf__ T* gammaPtr,
+                                                                 __ubuf__ T* yPtr, __ubuf__ float* rstdPtr,
+                                                                 uint16_t loopCount, uint32_t maskCount,
+                                                                 uint32_t vlFp32)
+{
+    RegTensor<float> xSumReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> yReg;
+    RegTensor<float> rstdReg;
+    MaskReg pregLoop;
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        pregLoop = UpdateMask<float>(maskCount);
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(xPtr, xSumReg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        NormCommon::LoadRegForDtypeAddrRegCallee<T>(gammaPtr, gammaReg, pregLoop,
+                                                    AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
+        Mul(yReg, xSumReg, rstdReg, pregLoop);
+        Mul(yReg, yReg, gammaReg, pregLoop);
+        NormCommon::StoreRegForDtypeAddrRegCallee<T>(yPtr, yReg, pregLoop, AscendC::Reg::CreateAddrReg<T>(i, vlFp32));
     }
 }
 
 /**
- * SplitAR 每核固定一个 R 分块并遍历全部 A 行。Pass1 写 [核,A] partial，SyncAll 后
- * 每核归并得到全部 rstd；Pass2 按 R tile 复用 gamma。ubFactor 循环支持任意大 R。
+ * SplitAR 每核固定一个 R 分块并遍历全部 A 行。Pass1 写 [核,A] partial，SyncAll
+ * 后 每核归并得到全部 rstd；Pass2 按 R tile 复用 gamma。ubFactor 循环支持任意大
+ * R。
  */
 template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
@@ -208,7 +279,8 @@ private:
                 ProcessPass1Tile(row, tileOffset, curTileLen, foldPoint, xFp32, tilePart, workLocal);
                 UpdateCache(cachePtr, tilePartPtr, GetCacheId(tileIdx));
             }
-            // 追加零 partial 到下一次幂，直接形成唯一根节点，避免额外的 cache 扫描归并。
+            // 追加零 partial 到下一次幂，直接形成唯一根节点，避免额外的 cache
+            // 扫描归并。
             if (paddedTileCount != tileCount) {
                 ClearPartialVector(tilePartPtr, static_cast<uint32_t>(AR_RECOMPUTE_SUM_LEN));
                 for (uint64_t tileIdx = tileCount; tileIdx < paddedTileCount; ++tileIdx) {
@@ -216,8 +288,8 @@ private:
                 }
             }
             uint64_t resultCacheOffset = GetCacheId(paddedTileCount - 1) * AR_RECOMPUTE_SUM_LEN;
-            CopyPartial(tilePartPtr, cachePtr + resultCacheOffset);
-            StorePartialElement(partPtr + row, tilePartPtr);
+            asc_vf_call<AddRmsNormSplitARCopyPartialVF>(tilePartPtr, cachePtr + resultCacheOffset);
+            asc_vf_call<AddRmsNormSplitARStorePartialElementVF>(partPtr + row, tilePartPtr);
         }
         partQueue.EnQue(part);
     }
@@ -272,24 +344,7 @@ private:
         // UpdateMask 会递减 maskCount，必须在 VL 循环外持久保存。
         uint32_t maskCount = curTileLen;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1Reg;
-            RegTensor<float> x2Reg;
-            RegTensor<float> xSumReg;
-            MaskReg pregLoop;
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_FP32;
-                pregLoop = UpdateMask<float>(maskCount);
-                LoadRegForDtype<T>(x1Ptr, x1Reg, pregLoop, offset);
-                LoadRegForDtype<T>(x2Ptr, x2Reg, pregLoop, offset);
-                Add(xSumReg, x1Reg, x2Reg, pregLoop);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Ptr + offset, xSumReg, pregLoop);
-                if constexpr (IsSameType<T, float>::value) {
-                    StoreRegForDtype<T>(xOutPtr, xSumReg, pregLoop, offset);
-                }
-            }
-        }
+        asc_vf_call<AddRmsNormSplitARComputeAddVF<T>>(x1Ptr, x2Ptr, xFp32Ptr, xOutPtr, loopCount, maskCount, VL_FP32);
         x1Queue.FreeTensor(x1Local);
         x2Queue.FreeTensor(x2Local);
         if constexpr (IsSameType<T, float>::value) {
@@ -353,11 +408,28 @@ private:
                 LocalTensor<T> x1Local = x1Queue.DeQue<T>();
                 LocalTensor<T> yLocal = yQueue.AllocTensor<T>();
                 if constexpr (IsSameType<T, float>::value) {
-                    ComputeOutputFromXOut(x1Local, gammaLocal, yLocal, rstdPtr + row, curTileLen);
+                    __ubuf__ T* xPtr = (__ubuf__ T*)x1Local.GetPhyAddr();
+                    __ubuf__ T* gammaPtr = (__ubuf__ T*)gammaLocal.GetPhyAddr();
+                    __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
+                    uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
+                    // 将本核 rstd 广播后，以 FP32 计算并按 T 写回。
+                    uint32_t maskCount = curTileLen;
+
+                    asc_vf_call<AddRmsNormSplitARComputeOutputFromXOutVF<T>>(xPtr, gammaPtr, yPtr, rstdPtr + row,
+                                                                             loopCount, maskCount, VL_FP32);
                 } else {
                     LocalTensor<T> x2Local = x2Queue.DeQue<T>();
                     LocalTensor<T> xOutLocal = xOutQueue.AllocTensor<T>();
-                    ComputeOutputFromInputs(x1Local, x2Local, gammaLocal, yLocal, xOutLocal, rstdPtr + row, curTileLen);
+                    __ubuf__ T* x1Ptr = (__ubuf__ T*)x1Local.GetPhyAddr();
+                    __ubuf__ T* x2Ptr = (__ubuf__ T*)x2Local.GetPhyAddr();
+                    __ubuf__ T* gammaPtr = (__ubuf__ T*)gammaLocal.GetPhyAddr();
+                    __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
+                    __ubuf__ T* xOutPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+                    uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
+                    uint32_t maskCount = curTileLen;
+
+                    asc_vf_call<AddRmsNormSplitARComputeOutputFromInputsVF<T>>(
+                        x1Ptr, x2Ptr, gammaPtr, yPtr, xOutPtr, rstdPtr + row, loopCount, maskCount, VL_FP32);
                     x2Queue.FreeTensor(x2Local);
                     xOutQueue.EnQue(xOutLocal);
                 }
@@ -394,74 +466,6 @@ private:
         DataCopyPadExtParams<T> pad{false, 0, 0, 0};
         DataCopyPad(gammaLocal, gammaGm[tileOffset], params, pad);
         gammaQueue.EnQue(gammaLocal);
-    }
-
-    __aicore__ inline void ComputeOutputFromXOut(const LocalTensor<T>& xLocal, const LocalTensor<T>& gammaLocal,
-                                                 LocalTensor<T>& yLocal, __ubuf__ float* rstdPtr, uint32_t curTileLen)
-    {
-        __ubuf__ T* xPtr = (__ubuf__ T*)xLocal.GetPhyAddr();
-        __ubuf__ T* gammaPtr = (__ubuf__ T*)gammaLocal.GetPhyAddr();
-        __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
-        uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
-        // 将本核 rstd 广播后，以 FP32 计算并按 T 写回。
-        uint32_t maskCount = curTileLen;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xSumReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> yReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_FP32;
-                pregLoop = UpdateMask<float>(maskCount);
-                LoadRegForDtype<T>(xPtr, xSumReg, pregLoop, offset);
-                LoadRegForDtype<T>(gammaPtr, gammaReg, pregLoop, offset);
-                Mul(yReg, xSumReg, rstdReg, pregLoop);
-                Mul(yReg, yReg, gammaReg, pregLoop);
-                StoreRegForDtype<T>(yPtr, yReg, pregLoop, offset);
-            }
-        }
-    }
-
-    __aicore__ inline void ComputeOutputFromInputs(const LocalTensor<T>& x1Local, const LocalTensor<T>& x2Local,
-                                                   const LocalTensor<T>& gammaLocal, LocalTensor<T>& yLocal,
-                                                   LocalTensor<T>& xOutLocal, __ubuf__ float* rstdPtr,
-                                                   uint32_t curTileLen)
-    {
-        __ubuf__ T* x1Ptr = (__ubuf__ T*)x1Local.GetPhyAddr();
-        __ubuf__ T* x2Ptr = (__ubuf__ T*)x2Local.GetPhyAddr();
-        __ubuf__ T* gammaPtr = (__ubuf__ T*)gammaLocal.GetPhyAddr();
-        __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
-        __ubuf__ T* xOutPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
-        uint16_t loopCount = static_cast<uint16_t>((curTileLen + VL_FP32 - 1) / VL_FP32);
-        uint32_t maskCount = curTileLen;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1Reg;
-            RegTensor<float> x2Reg;
-            RegTensor<float> xSumReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> yReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_FP32;
-                pregLoop = UpdateMask<float>(maskCount);
-                LoadRegForDtype<T>(x1Ptr, x1Reg, pregLoop, offset);
-                LoadRegForDtype<T>(x2Ptr, x2Reg, pregLoop, offset);
-                Add(xSumReg, x1Reg, x2Reg, pregLoop);
-                LoadRegForDtype<T>(gammaPtr, gammaReg, pregLoop, offset);
-                Mul(yReg, xSumReg, rstdReg, pregLoop);
-                Mul(yReg, yReg, gammaReg, pregLoop);
-                StoreRegForDtype<T>(yPtr, yReg, pregLoop, offset);
-                StoreRegForDtype<T>(xOutPtr, xSumReg, pregLoop, offset);
-            }
-        }
     }
 
     __aicore__ inline void CopyOutY(uint64_t row, uint64_t tileOffset, uint32_t curTileLen)
@@ -509,6 +513,25 @@ private:
     uint64_t rBlockIdx;
     uint64_t curRStart;
     uint64_t curRLen;
+
+private:
+    static __simd_vf__ inline void AddRmsNormSplitARCopyPartialVF(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
+    {
+        RegTensor<float> srcReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        StoreAlign(dstPtr, srcReg, pregOne);
+    }
+
+    // srcPtr 按 block 对齐，dstPtr 允许只偏移一个 float
+    static __simd_vf__ inline void AddRmsNormSplitARStorePartialElementVF(__ubuf__ float* dstPtr,
+                                                                          __ubuf__ float* srcPtr)
+    {
+        RegTensor<float> srcReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, srcReg, pregOne);
+    }
 };
 } // namespace AddRmsNorm
 #endif // ADD_RMS_NORM_REGBASE_SPLIT_AR_H
