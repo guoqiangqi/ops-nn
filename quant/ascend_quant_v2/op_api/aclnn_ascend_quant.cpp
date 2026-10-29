@@ -88,11 +88,16 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
     }
 }
 
-static inline bool CheckNotNull(const aclTensor* self, const aclTensor* scale, const aclTensor* out)
+static inline bool CheckNotNull(const aclTensor* self, const aclTensor* scale, const char* roundMode,
+                                const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(scale, return false);
     OP_CHECK_NULL(out, return false);
+    if (roundMode == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "roundMode cannot be nullptr");
+        return false;
+    }
     return true;
 }
 
@@ -152,9 +157,6 @@ static bool CheckDim(const aclTensor* self, const aclTensor* scale, const aclTen
     }
 
     int64_t dimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
-    if (dimNum == 0) {
-        dimNum = 1;
-    }
     int64_t lastDim = self->GetViewShape().GetDim(dimNum - 1);
     if (scaleDim != lastDim && scaleDim != 1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the last dim size(%ld) of x must be same as scale and offset(%ld).", lastDim,
@@ -247,7 +249,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
         return false;
     }
 
-    // self的数据维度不能超过8
+    // self的数据维度范围为1-8
+    OP_CHECK_MIN_DIM(x, 1, return false);
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
 
     // check x scale offset last dim size
@@ -273,10 +276,6 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 
 static bool CheckRoundMode(const char* roundMode)
 {
-    if (roundMode == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be empty");
-        return false;
-    }
     const std::string mode = std::string(roundMode);
     if (mode != "round" && mode != "floor" && mode != "ceil" && mode != "trunc") {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -310,7 +309,7 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* out, const aclTensor*
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* scale, const aclTensor* offset,
                                const char* roundMode, int32_t dstType, const aclTensor* out)
 {
-    CHECK_RET(CheckNotNull(self, scale, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(self, scale, roundMode, out), ACLNN_ERR_PARAM_NULLPTR);
 
     CHECK_RET(CheckDtypeValid(self, scale, offset, out, dstType), ACLNN_ERR_PARAM_INVALID);
 

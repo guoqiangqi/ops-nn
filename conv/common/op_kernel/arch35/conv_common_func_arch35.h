@@ -208,6 +208,8 @@ struct ConvPreProcess {
                 if (self->ctx.convTilingData->biasFullLoadFlag && self->ctx.enableBias) {
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
                     uint64_t biasLoadNum = self->ctx.singleCoreCo;
+                    self->ctx.biasL1BlockStride = static_cast<uint32_t>(
+                        AlignB(biasLoadNum * Intf::sizeOfBias, PADDING_ALIGN_SIZE) / Intf::sizeOfBias);
                     self->ctx.loadBiasL1Ins.LoadChannelWiseL1FullLoad(self->ctx.biasL1, self->ctx.biasgm, biasLoadNum,
                                                                       0);
                     self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
@@ -422,8 +424,8 @@ struct End {
 template <class Intf>
 __aicore__ inline void InitBufferWithDoubleBuf(Intf* self)
 {
-    self->ctx.pipe.InitBuffer(self->ctx.al0Buf, L0A_SIZE);
-    self->ctx.pipe.InitBuffer(self->ctx.bl0Buf, L0B_SIZE);
+    self->ctx.pipe.InitBuffer(self->ctx.al0Buf, ASC_L0A_SIZE);
+    self->ctx.pipe.InitBuffer(self->ctx.bl0Buf, ASC_L0B_SIZE);
     self->ctx.wholeAl0Tensor = self->ctx.al0Buf.template Get<typename Intf::FmapT>();
     self->ctx.wholeBl0Tensor = self->ctx.bl0Buf.template Get<typename Intf::WeightT>();
 
@@ -439,7 +441,7 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf* self)
             self->ctx.pipe.InitBuffer(self->ctx.queueCL0, DOUBLE_BUF, cl0Spacesize * Intf::sizeOfL0c);
         }
     } else {
-        self->ctx.pipe.InitBuffer(self->ctx.l0cBuf, L0C_SIZE);
+        self->ctx.pipe.InitBuffer(self->ctx.l0cBuf, ASC_L0C_SIZE);
         self->ctx.wholeCl0Tensor = self->ctx.l0cBuf.template Get<typename Intf::L0cT>();
     }
 

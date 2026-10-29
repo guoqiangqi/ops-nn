@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | × |
-|  <term>Kirin 9030 处理器系列产品</term> | × |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Kirin X90处理器系列产品</term> | × |
+|  <term>Kirin 9030处理器系列产品</term> | × |
 
 ## 功能说明
 
@@ -23,10 +23,10 @@
   $$
 
   当scale_alg为0时：
-  
+
    - 将RmsNorm输出y在尾轴维度上按k = 32个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale,\{P_i\}_{i=1}^{k}\}$
     $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax 
+    shared\_exp = floor(log_2(max_i(|V_i|))) - emax
     $$
 
     $$
@@ -48,13 +48,13 @@
   当scale_alg为1时，只涉及FP8类型：
     - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。
     - 找到该块中数值的最大绝对值：
-      
+
       $$
       Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
       $$
 
     - 将FP32映射到目标数据类型FP8可表示的范围内：
-      
+
       $$
       S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
       $$
@@ -62,23 +62,23 @@
     - 转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
     - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
     - 为保证量化时不溢出，对指数进行向上取整：
-      
+
       $$
       E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
       $$
-      
+
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
     - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$
-    
+
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 910px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 352px">
-  <col style="width: 213px">
-  <col style="width: 100px">
+  <col style="width: 200px">
+  <col style="width: 200px">
+  <col style="width: 170px">
   </colgroup>
   <thead>
     <tr>
@@ -162,7 +162,7 @@
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>shape为与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度。</li></ul></td>
+      <td><ul><li>表示归一化分母的倒数，对应公式中Rms(x)的倒数。</li><li>当output_rstd为True时，rank与x相同，shape为x.shape[:-1] + (1,)。例如x为(2,3,4,8)时，rstd为(2,3,4,1)。当output_rstd为False时，rstd为无效占位输出。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -170,11 +170,16 @@
 
 ## 约束说明
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
-  
+- x和y的rank为1–7；gamma和可选beta为一维，长度等于x的尾轴长度，beta的shape及数据类型与gamma相同。
+- 有效rstd的rank与x相同，仅最后一维为1；mxscale的rank为rank(x)+1。
+- 支持空Tensor。x尾轴之外存在空维时不产生有效数据；尾轴为空时，y和mxscale为空，启用的rstd为NaN。
+- 图推导支持未知维（-1）和未知rank（-2）；执行前须具体化为满足上述rank、轴长及数据类型约束的Tensor。
+
+- <term>Ascend 950PR&950DT系列产品</term>：
+
   mxscale的shape约束说明如下：
   - rank(mxscale) = rank(x) + 1。
-  - mxscale.shape[-2] = (ceil(x.shape[-1] / 32) + 2 - 1) / 2。
+  - mxscale.shape[-2] = ceil(ceil(x.shape[-1] / 32) / 2)。
   - mxscale.shape[-1] = 2。
   - 其他维度与输入x一致。
 
@@ -186,5 +191,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_rms_norm_dynamic_mx_quant](examples/test_aclnn_rms_norm_dynamic_mx_quant.cpp) | 通过[aclnnRmsNormDynamicMxQuant](docs/aclnnRmsNormDynamicMxQuant.md)接口方式调用RmsNormDynamicMxQuant算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/rms_norm_dynamic_mx_quant_proto.h)构图方式调用RmsNormDynamicMxQuant算子。         |
+| aclnn API  | [test_aclnn_rms_norm_dynamic_mx_quant](examples/test_aclnn_rms_norm_dynamic_mx_quant.cpp) | 通过[aclnnRmsNormDynamicMxQuant](docs/aclnnRmsNormDynamicMxQuant.md)接口方式调用RmsNormDynamicMxQuant算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/rms_norm_dynamic_mx_quant_proto.h)构图方式调用RmsNormDynamicMxQuant算子。         |
