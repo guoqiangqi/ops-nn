@@ -30,7 +30,7 @@ namespace Conv {
 
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
-    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_) || IsSocVersionV516(context_)) {
         return false;
     }
 

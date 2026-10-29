@@ -311,6 +311,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         return ge::GRAPH_SUCCESS;
     }
 
+    if (IsSocVersionV516(context_)) {
+        OP_LOGE(context_->GetNodeName(),
+                "Conv3DBackpropInputV2 is not supported on Ascend5162: whole kernel window does not fit in L1 "
+                "(lenHkWkC0 = %lu, minB1Size = %lu, minA1Size = %lu, l1Size = %lu) or pads/dilation exceed limits; "
+                "kernel split tiling is not supported on the CONV_TO_L1 path.",
+                tilingRunInfo_.lenHkWkC0, minB1Size, minA1Size, platformInfo_.l1_size);
+        return ge::GRAPH_FAILED;
+    }
     runInfo_.initOutputFlag = 1; // 存在跳过场景，默认开启清零
     minB1Size /= runInfo_.kernel_h;
     curHo = CalFmapH(minBaseM, true);
@@ -438,6 +446,10 @@ void Conv3DDXV2InnerProductTiling::SetSplitKRunInfo(uint32_t hkWk, uint32_t cout
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment()
 {
+    if (IsSocVersionV516(context_)) {
+        tilingRunInfo_.enableSplitK = 0;
+        return ge::GRAPH_FAILED;
+    }
     if (!CheckBasicSplitKCondition()) {
         return ge::GRAPH_FAILED;
     }
@@ -489,10 +501,21 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, platformInfo_.l0_c_size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
+    ForceV516BufferSize();
 
     OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d", platformInfo_.l0_ab_size,
             platformInfo_.l0_c_size, platformInfo_.l1_size, platformInfo_.ub_size);
     return ge::GRAPH_SUCCESS;
+}
+
+void Conv3DDXV2InnerProductTiling::ForceV516BufferSize()
+{
+    if (!IsSocVersionV516(context_)) {
+        return;
+    }
+    platformInfo_.l1_size = V516_L1_SIZE;
+    platformInfo_.l0_ab_size = V516_L0B_SIZE;
+    platformInfo_.l0_c_size = V516_L0C_RESERVED_SIZE;
 }
 
 bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
@@ -659,7 +682,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    tilingRunInfo_.m0 = BLOCK_CUBE;
+    tilingRunInfo_.m0 = IsSocVersionV516(context_) ? V516_M0 : BLOCK_CUBE;
     tilingRunInfo_.n0 = BLOCK_CUBE;
     tilingRunInfo_.k0 = static_cast<uint32_t>(blockSize_);
     tilingRunInfo_.mValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w,
@@ -771,6 +794,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
 
 bool Conv3DDXV2InnerProductTiling::CheckC04Enable()
 {
+    if (IsSocVersionV516(context_)) {
+        return false; // v516 不支持 C04
+    }
     if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.filterFormat != ge::FORMAT_NCDHW ||
         runInfo_.yFormat != ge::FORMAT_NCDHW || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK ||
         static_cast<int32_t>(dtypeByteL0b_) != ge::GetSizeByDataType(ge::DT_BF16) ||
@@ -1153,6 +1179,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTrans16bitPlus(const CoreTilingParams
 bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& coreParams,
                                                        const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
+    if (IsSocVersionV516(context_)) {
+        return false; // v516 关闭前置转置
+    }
     if ((unlikely(runInfo_.groups) > 1) || (runInfo_.filterFormat != ge::FORMAT_NCDHW) ||
         (runInfo_.dedx_cin > MAX_UINT16)) { // cin太大会导致超datacopy指令限制
         return false;
@@ -1379,6 +1408,9 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 
 std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::GetKnowledgeTiling()
 {
+    if (IsSocVersionV516(context_)) {
+        return nullptr;
+    }
     std::shared_ptr<void> inputArgs = nullptr;
     std::size_t inputArgsSize = 0;
     if (!GetTilingInputArgs(inputArgs, inputArgsSize)) {
@@ -1863,7 +1895,7 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     l0Params.al0Pbuffer = DB_ON;
     l0Params.bl0Pbuffer = DB_ON;
     l0Params.cl0Pbuffer = DB_OFF;
-    if (IsSocVersionFuse(context_)) {
+    if (IsSocVersionFuse(context_) && !IsSocVersionV516(context_)) {
         CloseL0PingPong(l0Params); // 耦合架构scalar bound严重，pingpong性能无收益，关闭pingpong可以掩盖scalar时间
     }
 
@@ -1877,9 +1909,63 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     uint32_t bestBaseM = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseN = BASIC_BLOCK_SIZE_256;
     uint32_t bestBaseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
-    if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 &&
-        (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK ||
-         (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w > 1))) {
+    if (IsSocVersionV516(context_)) {
+        bestBaseN = BASIC_BLOCK_SIZE_16;
+        bestBaseK = tilingRunInfo_.lenHkWkC0;
+        uint64_t dbBaseKBudget = platformInfo_.l0_ab_size / DB_ON / dtypeByteL0b_ / bestBaseN / tilingRunInfo_.k0 *
+                                 tilingRunInfo_.k0;
+        if (bestBaseK > dbBaseKBudget) {
+            l0Params.bl0Pbuffer = DB_OFF;
+        }
+        bestBaseM = BASIC_BLOCK_SIZE_128;
+        if (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK && !tilingRunInfo_.enableC04Flag) {
+            const uint64_t resUnitBytes = std::max(static_cast<uint64_t>(dtypeByteL0c_), sizeof(uint16_t));
+            uint64_t maxBaseM = platformInfo_.l0_c_size / TWO / resUnitBytes / bestBaseN;
+            if (runInfo_.dedx_w > 1 && maxBaseM >= runInfo_.dedx_w) {
+                maxBaseM = std::min(maxBaseM, maxBaseM / runInfo_.dedx_w * runInfo_.dedx_w - (runInfo_.dedx_w - 1));
+            }
+            const uint64_t alignedMValue = Ops::Base::CeilAlign(tilingRunInfo_.mValue,
+                                                                static_cast<uint64_t>(tilingRunInfo_.m0));
+            maxBaseM = std::min(maxBaseM, alignedMValue);
+            maxBaseM = Ops::Base::FloorAlign(maxBaseM, static_cast<uint64_t>(tilingRunInfo_.m0));
+            const uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+            const uint64_t kBl1Max = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(bestBaseK)) *
+                                     bestBaseK;
+            const uint64_t coutNumMax = std::max(kBl1Max / kernelHW, ONE_U64);
+            const uint64_t copyLineMax = std::max(TWO, kBl1Max / tilingRunInfo_.lenHkWkC0 + TWO);
+            const uint64_t b1PbufBudget = (!tilingRunInfo_.enableSplitK && tilingRunInfo_.kValue <= bestBaseK) ? 1U :
+                                                                                                                 DB_ON;
+            const uint64_t b1SizeMax = b1PbufBudget * dtypeByteL0b_ * bestBaseN * copyLineMax *
+                                       tilingRunInfo_.lenHkWkC0;
+            uint64_t biasSize = 0;
+            if (hasBiasFlag_) {
+                uint64_t dtypeByteBt = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+                                           ge::GetSizeByDataType(ge::DT_INT32) :
+                                           ge::GetSizeByDataType(ge::DT_FLOAT);
+                biasSize = Ops::Base::CeilAlign(dtypeByteBt * bestBaseN, BYTE_64);
+            }
+            uint64_t scaleSize = 0;
+            const uint32_t vectorScaleCount = GetVectorScaleCount();
+            if (vectorScaleCount != 0U) {
+                scaleSize = Ops::Base::CeilAlign(static_cast<uint64_t>(ge::GetSizeByDataType(ge::DT_INT64)) * bestBaseN,
+                                                 V516_FBUF_PRE_QUANT_BLOCK_BYTES) *
+                            vectorScaleCount;
+            }
+            const uint32_t minBaseM = std::max(static_cast<uint32_t>(runInfo_.dedx_w), tilingRunInfo_.m0);
+            while (maxBaseM >= minBaseM) {
+                const uint64_t a1SizeMax = static_cast<uint64_t>(CalFmapH(static_cast<int32_t>(maxBaseM), false)) *
+                                           runInfo_.dedy_w * runInfo_.stride_w * coutNumMax * dtypeByteL0a_ * DB_ON;
+                if (a1SizeMax + b1SizeMax + biasSize + scaleSize + V516_L1_MISC_RESERVED_BYTES <
+                    platformInfo_.l1_size) {
+                    bestBaseM = static_cast<uint32_t>(maxBaseM);
+                    break;
+                }
+                maxBaseM -= tilingRunInfo_.m0;
+            }
+        }
+    } else if (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1 &&
+               (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK ||
+                (tilingRunInfo_.tilingHkWkMode == TILING_HK && runInfo_.dedx_w > 1))) {
         // 切hk时，wi=1特殊场景
         bestBaseM = BASIC_BLOCK_SIZE_512;
         bestBaseN = BASIC_BLOCK_SIZE_128;
@@ -1967,24 +2053,35 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
                                                              const TilingRunInfo& tilingRunInfo)
 {
     // only support al0Pbuffer == bl0Pbuffer = 2
-    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
-    uint32_t maxBaseK = std::max(l0abMaxNum / std::max(baseM, baseN) / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
+    const bool isV516 = IsSocVersionV516(context_);
+    uint32_t l0abMaxNum;
+    uint32_t baseKnumerator;
+    if (isV516) {
+        // v516无L0A，baseK预算只按L0B侧（l0_ab_size在ForceV516BufferSize已设为真实L0B=16K）
+        l0abMaxNum = platformInfo_.l0_ab_size / l0Params.bl0Pbuffer / dtypeByteL0b_;
+        baseKnumerator = baseN;
+    } else {
+        l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
+        baseKnumerator = std::max(baseM, baseN);
+    }
+    uint32_t maxBaseK = std::max(l0abMaxNum / baseKnumerator / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo.kValue);
 
     uint32_t baseK = maxBaseK < l0Params.baseK ? maxBaseK : l0Params.baseK;
 
     // 优先采用大于1个分形且满足KHW搬运对齐的baseK
     while (maxBaseK > static_cast<uint32_t>(tilingRunInfo_.k0)) {
-        if (runInfo_.kernel_w > ONE_S32 && maxBaseK % (runInfo_.kernel_w * tilingRunInfo_.k0) == 0U) {
+        if (!isV516 && runInfo_.kernel_w > ONE_S32 && maxBaseK % (runInfo_.kernel_w * tilingRunInfo_.k0) == 0U) {
             baseK = maxBaseK;
             break;
         }
-        if (runInfo_.kernel_h > ONE_S32 && maxBaseK % (runInfo_.kernel_h * tilingRunInfo_.k0) == 0U) {
+        if (!isV516 && runInfo_.kernel_h > ONE_S32 && maxBaseK % (runInfo_.kernel_h * tilingRunInfo_.k0) == 0U) {
             baseK = maxBaseK;
             break;
         }
         if (tilingRunInfo.lenHkWkC0 > 0 && maxBaseK > 0) {
-            if (maxBaseK % tilingRunInfo.lenHkWkC0 == 0U || tilingRunInfo.lenHkWkC0 % maxBaseK == 0U) {
+            if ((isV516 && maxBaseK % tilingRunInfo.lenHkWkC0 == 0U) ||
+                (!isV516 && (maxBaseK % tilingRunInfo.lenHkWkC0 == 0U || tilingRunInfo.lenHkWkC0 % maxBaseK == 0U))) {
                 baseK = maxBaseK;
                 break;
             }
@@ -2008,8 +2105,10 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNCommon(L0TilingParams& l0Params, 
                                                       uint32_t& baseM, uint32_t& baseN, uint32_t& baseK)
 {
     // 重新检查L0约束，确保baseM/baseN仍然合法
-    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
-    baseM = std::min(baseM, maxL0ABaseM); // L0A_SIZE的上界保护
+    if (!IsSocVersionV516(context_)) {
+        uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
+        baseM = std::min(baseM, maxL0ABaseM); // L0A_SIZE的上界保护
+    }
     uint64_t alingedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
     // K对齐约束大，优先做调整, 从最优基本块往下找到能满足搬运对齐的块
     baseN = std::min(static_cast<uint64_t>(baseN), tilingRunInfo.nValue);
@@ -2022,7 +2121,8 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNCommon(L0TilingParams& l0Params, 
     }
 
     // M和K方向如果都比较小，N方向优化满足搬运对齐，而且做边界保护
-    if (baseM < l0Params.baseM) {
+    // 5162 跳过：baseN 固定 16（L0B 经济点），3510 的 L0C 再平衡会把 baseN 抬到非 16 对齐并破坏整 tap 装载
+    if (baseM < l0Params.baseM && !IsSocVersionV516(context_)) {
         AdjustBaseNWhenSmallM(baseN, baseM, l0Params, tilingRunInfo);
     }
 }
@@ -2099,8 +2199,9 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
     uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                      ge::GetSizeByDataType(ge::DT_INT32) :
                                      ge::GetSizeByDataType(ge::DT_FLOAT);
+    uint64_t btSize = IsSocVersionV516(context_) ? V516_BT_BUFFER_SIZE : BT_BUFFER_SIZE;
     uint64_t biasSize = l0Params.baseN * dtypeByteBtBuffer;
-    if (biasSize > BT_BUFFER_SIZE) {
+    if (biasSize > btSize) {
         l1Params.isBiasFullLoad = 0U;
         OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
         if (hasBiasFlag_ && IsArchAfter35(context_)) {
@@ -2109,7 +2210,7 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
         }
     } else {
         l1Params.isBiasFullLoad = 1U;
-        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: true", biasSize, BT_BUFFER_SIZE);
+        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: true", biasSize, btSize);
     }
     return true;
 }
@@ -2235,6 +2336,10 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
 {
     l1Params.al1Pbuffer = DB_ON;
     l1Params.bl1Pbuffer = DB_ON;
+    if (IsSocVersionV516(context_) && !tilingRunInfo_.enableSplitK &&
+        tilingRunInfo_.kValue <= static_cast<uint64_t>(l0Params.baseK)) {
+        l1Params.bl1Pbuffer = DB_OFF;
+    }
 
     L1TilingParams params1 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
     EqualL1MatchStepMNK(params1, l0Params);
