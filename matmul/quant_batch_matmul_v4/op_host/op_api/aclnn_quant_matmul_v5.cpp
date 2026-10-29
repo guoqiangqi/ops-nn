@@ -381,17 +381,20 @@ static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4I
         }
     } else {
         size_t expectDimNum = IsMicroScaling(x1Scale, x2Scale) ? MAX_MX_SCALE_DIM : MAX_SCALE_DIM;
+        string quantMode = IsMicroScaling(x1Scale, x2Scale) ? "MxA8W4" : "A8W4 T-CG";
         if (x1Scale != nullptr && x1Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 kOpName, "x1Scale", std::to_string(x1Scale->GetViewShape().GetDimNum()).c_str(),
-                ("When the quant mode is A8W4, the shape dim of x1Scale must be " + std::to_string(expectDimNum) + "D")
+                ("When the quant mode is " + quantMode.c_str() + ", the shape dim of x1Scale must be " +
+                 std::to_string(expectDimNum) + "D")
                     .c_str());
             return false;
         }
         if (x2Scale->GetViewShape().GetDimNum() != expectDimNum) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 kOpName, "x2Scale", std::to_string(x2Scale->GetViewShape().GetDimNum()).c_str(),
-                ("When the quant mode is A8W4, the shape dim of x2Scale must be " + std::to_string(expectDimNum) + "D")
+                ("When the quant mode is " + quantMode.c_str() + ", the shape dim of x2Scale must be " +
+                 std::to_string(expectDimNum) + "D")
                     .c_str());
             return false;
         }
@@ -1047,7 +1050,9 @@ static inline bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor*
                                     ", x2Scale=" + op::ToString(x2Scale->GetDataType()).GetString();
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 kOpName, "x1Scale/x2Scale", scaleInfo.c_str(),
-                "A8W4 float scenario only supports MX quantization or TCG quantization");
+                "A8W4 float scenario only supports "
+                "MX quantization (x1Scale is FLOAT8_E8M0 and x2Scale is FLOAT8_E8M0 or HIFLOAT4_SCALE) "
+                "or T-CG quantization (x1Scale is null and x2Scale is BF16 or FLOAT16)");
             return false;
         }
     }
@@ -1186,8 +1191,9 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 && isA8W4FloatTCG(x1, x2, x1Scale)) {
         if (groupSize != SUPPORTED_GROUP_SIZE) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupSize", std::to_string(groupSize).c_str(),
-                                                  "when the quant mode is A8W4 TCG, the value of groupSize must be 32");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "groupSize", std::to_string(groupSize).c_str(),
+                "when the quant mode is A8W4 T-CG, the value of groupSize must be 32");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
