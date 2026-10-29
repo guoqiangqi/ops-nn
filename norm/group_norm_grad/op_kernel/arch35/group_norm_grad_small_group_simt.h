@@ -710,8 +710,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
     if (segStart >= segEnd) {
         return;
     }
-    for (int64_t g0 = static_cast<int64_t>(segStart); g0 < static_cast<int64_t>(segEnd);
-         g0 += static_cast<int64_t>(bCap)) {
+    for (int64_t g0 = static_cast<int64_t>(segStart); g0 < static_cast<int64_t>(segEnd);) {
         const int32_t gBase = static_cast<int32_t>(g0 % gInN_);
         int32_t b = static_cast<int32_t>((segEnd - g0 < static_cast<int64_t>(bCap)) ?
                                             (segEnd - g0) : static_cast<int64_t>(bCap));
@@ -881,6 +880,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
         sgsInQueMean.FreeTensor(meanU);
         sgsInQueRstd.FreeTensor(rstdU);
         sgsInQueGamma.FreeTensor(gammaU);
+        g0 += b; // 按实际批大小推进（b可能被无跨界约束缩小，步进bCap会跳组）
     }
 }
 
