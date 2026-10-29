@@ -5,8 +5,8 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                     |     √    |
-| <term>Atlas A3系列产品</term>   |    √     |
-| <term>Atlas A2系列产品</term>    |    √     |
+| <term>Atlas A3系列产品</term>   |    ×     |
+| <term>Atlas A2系列产品</term>    |    ×     |
 | <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
 | <term>Atlas推理系列产品</term>                               |    ×     |
 | <term>Atlas训练系列产品</term>                               |    ×     |
@@ -109,7 +109,7 @@ $$
 
 ## 约束说明
 
-- `orig_x`、`orig_y`、`grads`和`y`仅支持FLOAT16、ND物理格式和逻辑NDHWC。
+- `orig_x`、`orig_y`、`grads`和`y`仅支持FLOAT16；图模式接受ND与NDHWC两种格式声明（逻辑均为NDHWC），`data_format`仅支持`NDHWC`。
 - 所有输入输出均为非空rank=5张量，且各维必须大于0；不支持标量、1D、空张量或8D张量。
 - `orig_x`与`grads`的shape必须完全相同；`orig_y`与`y`的shape必须完全相同。
 - `orig_x`与`orig_y`的N、C维必须相同，`orig_y`的D、H、W维必须与`ksize`、`strides`及`pads`推导的池化输出一致。
@@ -118,6 +118,7 @@ $$
 - `data_format`仅支持NDHWC。
 - 多个`orig_x`值与目标相等时，固定选择D→H→W扫描顺序中的首个位置。无匹配或目标为NaN时输出FP16零；K1路径同样先比较`orig_x`与`orig_y`，不匹配时输出零。
 - SAME边界只扫描有效输入位置；padding不构造可见哨兵，也不参与`orig_x == orig_y`匹配。
+- TensorFlow图模式适配会把TF的`padding`属性映射为`pads`：`SAME`写非零占位（实际边界由SAME公式重算），`VALID`或未设置写全零。
 
 ## 调用说明
 
@@ -131,7 +132,7 @@ $$
   <tr>
     <td>图模式调用</td>
     <td><a href="./examples/test_geir_max_pool_3d_grad_grad.cpp">test_geir_max_pool_3d_grad_grad</a></td>
-    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
+    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证；算子 IR 定义见<a href="./op_graph/max_pool_3d_grad_grad_proto.h">max_pool_3d_grad_grad_proto.h</a>。</td>
   </tr>
 </tbody>
 </table>
