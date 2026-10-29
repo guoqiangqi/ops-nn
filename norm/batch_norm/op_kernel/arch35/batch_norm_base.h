@@ -23,6 +23,7 @@
 
 namespace BatchNormOps {
 using namespace AscendC;
+using AscendC::Reg::Cast;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -63,8 +64,8 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
 };
 
 template <typename T>
-__aicore__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src,
-                                           AscendC::Reg::MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src,
+                                                AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
@@ -76,7 +77,8 @@ __aicore__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& dst, 
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorForDtypeTBrc(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadTensorForDtypeTBrc(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& preg,
+                                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__ubuf__ float*)src + offset);
@@ -88,9 +90,9 @@ __aicore__ inline void LoadTensorForDtypeTBrc(RegTensor<float>& dst, __ubuf__ T*
 }
 
 template <typename T>
-__aicore__ inline void LoadTwoTensorForDtypeT(RegTensor<float>& dst1, RegTensor<float>& dst2, __ubuf__ T* src1,
-                                              __ubuf__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
-                                              uint32_t src1Offset, uint32_t src2Offset)
+__simd_callee__ inline void LoadTwoTensorForDtypeT(RegTensor<float>& dst1, RegTensor<float>& dst2, __ubuf__ T* src1,
+                                                   __ubuf__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
+                                                   uint32_t src1Offset, uint32_t src2Offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         RegTensor<half> xFp16R;
@@ -113,9 +115,9 @@ __aicore__ inline void LoadTwoTensorForDtypeT(RegTensor<float>& dst1, RegTensor<
 }
 
 template <typename T>
-__aicore__ inline void LoadTwoTensorForDtypeTBrc(RegTensor<float>& dst1, RegTensor<float>& dst2, __ubuf__ T* src1,
-                                                 __ubuf__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
-                                                 uint32_t src1Offset, uint32_t src2Offset)
+__simd_callee__ inline void LoadTwoTensorForDtypeTBrc(RegTensor<float>& dst1, RegTensor<float>& dst2, __ubuf__ T* src1,
+                                                      __ubuf__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
+                                                      uint32_t src1Offset, uint32_t src2Offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         RegTensor<half> xFp16Q;
@@ -138,8 +140,8 @@ __aicore__ inline void LoadTwoTensorForDtypeTBrc(RegTensor<float>& dst1, RegTens
 }
 
 template <typename T>
-__aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
-                                            AscendC::Reg::MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                                 AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst + offset, src, preg);
