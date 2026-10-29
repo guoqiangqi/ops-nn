@@ -245,7 +245,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>groupListOptional（aclTensor*）</td>
+      <td>groupList（aclTensor*）</td>
       <td>可选输入</td>
       <td>代表输入`x`的量化分组大小分布。</td>
       <td>不支持空Tensor。</td>

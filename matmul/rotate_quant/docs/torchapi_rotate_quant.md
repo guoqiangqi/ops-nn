@@ -39,7 +39,7 @@ $$
 
 rotation 为 (E,K,K) 时，组内所有段共享 rotation[e]；为 (E,B,K,K) 时使用 rotation[e,b]。各组的旋转结果按原 M 轴位置组成输出。
 
-Ascend 950 支持可选的 alpha 裁剪和 MX 量化，沿最后一维每 32 个元素计算一个缩放因子。Atlas A2/A3 支持按行进行 INT8/INT4 动态量化。完整数学语义分别见 [aclnnRotateQuant](aclnnRotateQuant.md) 和 [aclnnRotateQuantV2](aclnnRotateQuantV2.md)。
+完整数学语义分别见 [aclnnRotateQuant](aclnnRotateQuant.md) 和 [aclnnRotateQuantV2](aclnnRotateQuantV2.md)。
 
 ## 函数原型
 
