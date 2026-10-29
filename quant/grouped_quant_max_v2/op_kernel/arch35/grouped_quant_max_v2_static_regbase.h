@@ -215,13 +215,16 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Process(
         }
         lastGroup = (low == numGroups_) ? -1 : low;
     }
+    // T-4: group boundaries are cumulative, so the next group's start is this
+    // group's end — carry it instead of a second scalar GetValue per group.
+    int64_t groupStart = (firstGroup == 0) ? 0 : groupListLocal.GetValue(firstGroup - 1) * dim1_;
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = groupStep;
-        int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
         int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
         int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
         int64_t segEnd = (coreEnd < groupEnd) ? coreEnd : groupEnd;
         int64_t segLen = segEnd - segStart;
+        groupStart = groupEnd;
 
         if (segLen <= 0) {
             continue;

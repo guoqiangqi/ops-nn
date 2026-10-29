@@ -241,11 +241,28 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
     }
     firstGroupForCore_ = firstGroup;
     lastGroupForCore_ = lastGroup;
+    // T-4: cumulative boundaries — the forward walk carries each group's end
+    // as the next start; the reverse walk carries each group's start as the
+    // next (lower) end. Exactly one scalar GetValue per group remains.
+    int64_t groupStart = (firstGroup == 0) ? 0 : groupListLocal.GetValue(firstGroup - 1) * dim1_;
+    int64_t groupEndReverse = (lastGroup >= 0) ? groupListLocal.GetValue(lastGroup) * dim1_ : 0;
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = Reverse ? firstGroup + lastGroup - groupStep : groupStep;
-        int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
-        int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
-        int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
+        int64_t groupEnd = 0;
+        if constexpr (Reverse) {
+            groupEnd = groupEndReverse; // carried: this group ends where the previous (higher) one started
+        } else {
+            groupEnd = groupListLocal.GetValue(g) * dim1_;
+        }
+        int64_t groupStartCur = 0;
+        if constexpr (Reverse) {
+            groupStartCur = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
+            groupEndReverse = groupStartCur; // next lower group ends where this one starts
+        } else {
+            groupStartCur = groupStart;
+            groupStart = groupEnd;
+        }
+        int64_t segStart = (coreStart > groupStartCur) ? coreStart : groupStartCur;
         int64_t segEnd = (coreEnd < groupEnd) ? coreEnd : groupEnd;
         int64_t segLen = segEnd - segStart;
 
