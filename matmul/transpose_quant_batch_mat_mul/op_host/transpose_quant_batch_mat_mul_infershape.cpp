@@ -17,6 +17,7 @@
 
 #include "error_util.h"
 #include "common/op_host/matmul_common_infershape.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 using namespace gert;
 namespace {
 #define CHECK(cond, log_func, return_expr) \
@@ -36,10 +37,11 @@ const size_t DIM_0 = 0;
 const size_t VALID_K = 512;
 const size_t VALID_N = 128;
 const size_t VALID_BATCH_SPLIT_FACTOR = 1;
+constexpr static int64_t UNKNOWN_DIM = static_cast<int64_t>(-1);
 constexpr static int64_t UNKNOWN_DIM_NUM = static_cast<int64_t>(-2);
 constexpr static int64_t N_DIM_NUM = 2;
 constexpr static size_t PERM_DIM_NUM = 3;
-const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {ge::DT_FLOAT16, ge::DT_BF16};
+const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_HIFLOAT8};
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr int64_t Y_INDEX = 0;
 
@@ -53,6 +55,11 @@ static inline bool IsHIFP8(const ge::DataType& dtypeX1, const ge::DataType& dtyp
     return dtypeX1 == ge::DT_HIFLOAT8 && dtypeX2 == ge::DT_HIFLOAT8;
 }
 
+static inline bool IsHIFP4(const ge::DataType& dtypeX1, const ge::DataType& dtypeX2)
+{
+    return dtypeX1 == Ops::NN::DT_HIFLOAT4 && dtypeX2 == Ops::NN::DT_HIFLOAT4;
+}
+
 static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dtypeX2, const ge::DataType& dtypeX1Scale,
                             const ge::DataType& dtypeX2Scale)
 {
@@ -64,15 +71,22 @@ static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dty
               CUBE_INNER_ERR_REPORT("TQBMM",
                                     "the dtype of input is only supported FLOAT8_E4M3FN or FLOAT4_E2M1 in MX mode."),
               return false);
-        // FP8
+        // HIFP4：数据 dtype 已由 IsHIFP4 判定，scale dtype 在下方的 scale 分支校验
+    } else if (IsHIFP4(dtypeX1, dtypeX2)) {
+        // HIFP4
     } else if (!IsHIFP8(dtypeX1, dtypeX2)) {
+        // FP8
         CHECK((dtypeX1 != ge::DT_FLOAT8_E4M3FN && dtypeX1 != ge::DT_FLOAT8_E5M2) ||
                   (dtypeX2 != ge::DT_FLOAT8_E4M3FN && dtypeX2 != ge::DT_FLOAT8_E5M2),
               CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of input only supports FLOAT8_E4M3FN or FLOAT8_E5M2."),
               return false);
     }
-    // MXFP8/FP8 scale dtype check
-    if (!IsHIFP8(dtypeX1, dtypeX2)) {
+    // MXFP8/FP8/HIFP4 scale dtype check
+    if (IsHIFP4(dtypeX1, dtypeX2)) {
+        CHECK(dtypeX1Scale != Ops::NN::DT_HIFLOAT4_SCALE || dtypeX2Scale != Ops::NN::DT_HIFLOAT4_SCALE,
+              CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of scale only supports HIFLOAT4_SCALE in HIFP4 mode."),
+              return false);
+    } else if (!IsHIFP8(dtypeX1, dtypeX2)) {
         CHECK((dtypeX1Scale != ge::DT_FLOAT && dtypeX1Scale != ge::DT_FLOAT8_E8M0) ||
                   (dtypeX2Scale != ge::DT_FLOAT && dtypeX2Scale != ge::DT_FLOAT8_E8M0),
               CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of scale only supports FLOAT or FLOAT8_E8M0."), return false);
@@ -206,10 +220,14 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
                                 shapeX1Transposed.GetDimNum(), shapeX2Transposed.GetDimNum()),
           return ge::GRAPH_FAILED);
     // check x1 and x2 k-axis
-    CHECK(shapeX1Transposed.GetDim(DIM_2) != shapeX2Transposed.GetDim(DIM_1),
+    const int64_t kX1 = shapeX1Transposed.GetDim(DIM_2);
+    const int64_t kX2 = shapeX2Transposed.GetDim(DIM_1);
+    CHECK(kX1 != UNKNOWN_DIM && kX2 != UNKNOWN_DIM && kX1 != kX2,
           CUBE_INNER_ERR_REPORT(nameOp, "The k-axis of the two inputs are different."), return ge::GRAPH_FAILED);
     // check x1 and x2 batch-axis
-    CHECK(shapeX1Transposed.GetDim(DIM_0) != shapeX2Transposed.GetDim(DIM_0),
+    const int64_t batchX1 = shapeX1Transposed.GetDim(DIM_0);
+    const int64_t batchX2 = shapeX2Transposed.GetDim(DIM_0);
+    CHECK(batchX1 != UNKNOWN_DIM && batchX2 != UNKNOWN_DIM && batchX1 != batchX2,
           CUBE_INNER_ERR_REPORT(nameOp, "The batch-axis must be equal, transposed shape of x1 and x2 is %s, %s.",
                                 Ops::Base::ToString(shapeX1Transposed).c_str(),
                                 Ops::Base::ToString(shapeX2Transposed).c_str()),

@@ -12,10 +12,11 @@
  * \file quant_matmul_checker.cpp
  * \brief
  */
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_matmul_checker.h"
+#include "../op_host/mx_scale_nz_shape.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
-#include "version/metadef_version.h"
 
 using namespace op;
 using namespace ge;
@@ -201,7 +202,7 @@ static inline bool IsHif8Input(const aclTensor* x1, const aclTensor* x2)
 
 static inline bool IsHif4Input(const aclTensor* x1, const aclTensor* x2)
 {
-    return x1->GetDataType() == op::DataType::DT_HIFLOAT4 && x2->GetDataType() == op::DataType::DT_HIFLOAT4;
+    return x1->GetDataType() == Ops::NN::DT_HIFLOAT4 && x2->GetDataType() == Ops::NN::DT_HIFLOAT4;
 }
 
 static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
@@ -238,6 +239,8 @@ static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK& group
 {
     if (groupSizeMnk.k != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeMnk.m != 1ULL ||
         groupSizeMnk.n != 1ULL) {
+        // 4295032864: assembled by groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32,
+        // i.e. groupSizeK = 32, groupSizeN = 1, groupSizeM = 1
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName, "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("%ld, %lu, %lu, %lu", groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
@@ -251,6 +254,8 @@ static inline bool CheckMxGroupSize(int64_t groupSize, const GroupSizeMNK& group
 static inline bool CheckHif4GroupSize(int64_t groupSize, const GroupSizeMNK& groupSizeMnk, const char* apiName)
 {
     if (groupSizeMnk.k != static_cast<uint64_t>(HIFP4_GROUP_SIZE) || groupSizeMnk.m != 1ULL || groupSizeMnk.n != 1ULL) {
+        // 4295032896: assembled by groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32,
+        // i.e. groupSizeK = 64, groupSizeN = 1, groupSizeM = 1
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName, "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("%ld, %lu, %lu, %lu", groupSize, groupSizeMnk.m, groupSizeMnk.n, groupSizeMnk.k).c_str(),
@@ -506,8 +511,11 @@ bool QuantMatmulChecker::CheckDimValueMicroScaling() const
     size_t x2ScaleBatchDimNum = x2Scale_->GetViewShape().GetDimNum() - MX_SCALE_DIM;
     auto x1ScaleMDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 1 : 0);
     auto x1ScaleKDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 0 : 1);
-    auto x2ScaleNDimIndex = x2ScaleBatchDimNum + (transposeX2_ ? 0 : 1);
-    auto x2ScaleKDimIndex = x2ScaleBatchDimNum + (transposeX2_ ? 1 : 0);
+    // ScaleNZ is packed from canonical [Kg, N, 2]; only ND scales follow B transpose.
+    const bool scaleTransposed = transposeX2_ &&
+                                 ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
+    auto x2ScaleNDimIndex = x2ScaleBatchDimNum + (scaleTransposed ? 0 : 1);
+    auto x2ScaleKDimIndex = x2ScaleBatchDimNum + (scaleTransposed ? 1 : 0);
     auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
     auto x1ScaleKDim = x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex);
     auto x2ScaleNDim = x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex);
@@ -769,7 +777,9 @@ bool QuantMatmulChecker::InferGroupSizeN(const aclTensor* x2, const aclTensor* x
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         size_t batchDimNum = x2Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
-        scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (transX2 ? 0 : 1));
+        const bool scaleTransposed = transX2 &&
+                                     ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ;
+        scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (scaleTransposed ? 0 : 1));
         auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(batchDimNum);
         auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
         if ((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN) ||
@@ -1473,7 +1483,39 @@ bool QuantMatmulChecker::CheckFormat() const
     if (x1Scale_ != nullptr) {
         CHECK_RET(x1Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    CHECK_RET(x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    if (ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ) {
+        const bool fp8Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+                               x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN;
+        const bool fp4Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
+                               x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
+        if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires NZ x2 (WeightNZ).", apiName_);
+            return false;
+        }
+        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && (fp8Inputs || fp4Inputs) && x1Scale_ != nullptr &&
+                      x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+                      x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0,
+                  false);
+        if (!QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(), x2NDim_,
+                                                   x2KDim_)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "%s: ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
+                    "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
+                    "Arrange scale axes before npu_format_cast. K=%ld, N=%ld.",
+                    apiName_, x2KDim_, x2NDim_);
+            return false;
+        }
+        CHECK_RET(x2Scale_->GetViewOffset() == 0, false);
+        int64_t stride = 1;
+        for (int64_t i = static_cast<int64_t>(x2Scale_->GetViewShape().GetDimNum()) - 1; i >= 0; --i) {
+            CHECK_RET(x2Scale_->GetViewStrides()[i] == stride, false);
+            const int64_t dim = x2Scale_->GetViewShape().GetDim(i);
+            CHECK_RET(dim > 0 && stride <= INT64_MAX / dim, false);
+            stride *= dim;
+        }
+    } else {
+        CHECK_RET(x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    }
     if (x2Offset_ != nullptr) {
         CHECK_RET(x2Offset_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
@@ -1940,14 +1982,7 @@ bool QuantMatmulChecker::IsHif4Scale(const aclTensor* x1Scale, const aclTensor* 
     if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-    return x1Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE &&
-           x2Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE;
-#else
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR,
-            "DT_HIFLOAT4_SCALE is only supported in CANN 9.3.0 and later, please install the corresponding version.");
-    return false;
-#endif
+    return x1Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE && x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE;
 }
 
 bool QuantMatmulChecker::CheckHif4Scaling() const
