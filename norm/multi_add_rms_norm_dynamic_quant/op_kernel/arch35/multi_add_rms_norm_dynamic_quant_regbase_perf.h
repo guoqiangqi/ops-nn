@@ -19,6 +19,11 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::Cast;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::Truncate;
+using AscendC::Reg::UpdateMask;
+
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
@@ -157,7 +162,7 @@ public:
                 xOutTmpLocal, xReduceLocal, xReduceTmpBuf_, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign_), static_cast<uint32_t>(baseN_),
                 static_cast<uint32_t>(powerSplit_), static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
+            NormCommonRegbase::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
                                                              V_LENGTH);
 
             // y(RmsNorm 结果,量化前)= xOut * rstd * gamma,逐行(batch realM)计算并写回

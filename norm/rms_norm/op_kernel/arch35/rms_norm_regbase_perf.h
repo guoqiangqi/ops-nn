@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -14,13 +16,51 @@
  */
 #ifndef OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_PERF_H
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_PERF_H
-#include "rms_norm_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+#include "rms_norm_regbase_common.h"
 
 namespace RmsNorm {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
+template <typename DX, typename DG, bool IS_GEMMA>
+__simd_vf__ inline void RmsNormPerfComputeYVF(__ubuf__ DX* xLocalAddr, __ubuf__ DG* gammaLocalUbAddr,
+                                              __ubuf__ float* rstdLocalUbAddr, __ubuf__ DX* yLocalUbAddr,
+                                              uint32_t numCol, uint32_t colNumAlign, uint32_t VectorLenB32,
+                                              uint16_t curAloops, uint16_t colLoops)
+{
+    RegTensor<float> RstdReg;
+    RegTensor<float> gammaReg;
+
+    RegTensor<float> xReg;
+    RegTensor<float> mul1Reg;
+    RegTensor<float> mul2Reg;
+
+    for (uint16_t i = 0; i < curAloops; i++) {
+        uint32_t sregElewiseNum = numCol;
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr, arOff0);
+        for (uint16_t j = 0; j < colLoops; j++) {
+            MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
+            AddrReg xyOff = CreateAddrReg<DX>(i, colNumAlign, j, VectorLenB32);
+            NormCommon::LoadRegForDtypeAddrRegCallee(xLocalAddr, xReg, pregCurLoop, xyOff);
+            Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
+            NormCommon::LoadRegForDtypeCallee(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
+            if constexpr (IS_GEMMA) {
+                RegTensor<float> gammaAddReg;
+                Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
+                Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
+            } else {
+                Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
+            }
+            NormCommon::StoreRegForDtypeAddrRegCallee(yLocalUbAddr, mul2Reg, pregCurLoop, xyOff);
+        }
+    }
+}
 
 template <typename DX, typename DG, bool IS_GEMMA>
 class KernelRmsNormRegBasePerf {
@@ -124,7 +164,7 @@ public:
                 xLocal, xReduceTmpLocal, xTmpLocal, static_cast<uint16_t>(curUbFactor),
                 static_cast<uint32_t>(numColAlign), static_cast<uint32_t>(numCol), static_cast<uint32_t>(colFlodFactor),
                 static_cast<uint32_t>(blockSizeB32), static_cast<uint32_t>(numColAlign));
-            NormCommon::ComputeRstdNewtonRaphson<false, true>(
+            NormCommonRegbase::ComputeRstdNewtonRaphson<false, true>(
                 xReduceTmpLocal, rstdLocal, static_cast<uint32_t>(curUbFactor), epsilon, avgFactor, VectorLenB32);
 
             outQueueRstd.EnQue(rstdLocal);
@@ -138,7 +178,18 @@ public:
             DataCopyPad(rstdGm[i * ubFactor], rstdLocal, copyInParamsRstd);
 
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
-            ComputeY(xLocal, gammaLocal, rstdLocal, yLocal, curUbFactor);
+            __ubuf__ DX* xLocalAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
+            __ubuf__ DG* gammaLocalUbAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+            __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+            __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
+
+            uint32_t colNum = static_cast<uint32_t>(numCol);
+            uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
+            uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
+            uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+            asc_vf_call<RmsNormPerfComputeYVF<DX, DG, IS_GEMMA>>(xLocalAddr, gammaLocalUbAddr, rstdLocalUbAddr,
+                                                                 yLocalUbAddr, colNum, colNumAlign, VectorLenB32,
+                                                                 curAloops, colLoops);
             inQueueX.FreeTensor(xLocal);
             outQueueRstd.FreeTensor(rstdLocal);
             outQueueY.EnQue(yLocal);
@@ -153,49 +204,6 @@ public:
             outQueueY.FreeTensor(yLocal);
         }
         inQueueGamma.FreeTensor(gammaLocal);
-    }
-
-private:
-    __aicore__ inline void ComputeY(LocalTensor<DX> xLocal, LocalTensor<DG> gammaLocal, LocalTensor<float> rstdLocal,
-                                    LocalTensor<DX> yLocal, uint64_t curUbFactor)
-    {
-        __ubuf__ DX* xLocalAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
-        __ubuf__ DG* gammaLocalUbAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
-        __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
-
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> RstdReg;
-            RegTensor<float> gammaReg;
-
-            RegTensor<float> xReg;
-            RegTensor<float> mul1Reg;
-            RegTensor<float> mul2Reg;
-
-            for (uint16_t i = 0; i < curAloops; i++) {
-                uint32_t sregElewiseNum = numCol;
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
-                for (uint16_t j = 0; j < colLoops; j++) {
-                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                    LoadRegForDtype(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
-                    Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
-                    LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
-                    if constexpr (IS_GEMMA) {
-                        RegTensor<float> gammaAddReg;
-                        Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
-                        Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
-                    } else {
-                        Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
-                    }
-                    StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
-                }
-            }
-        }
     }
 
 private:
