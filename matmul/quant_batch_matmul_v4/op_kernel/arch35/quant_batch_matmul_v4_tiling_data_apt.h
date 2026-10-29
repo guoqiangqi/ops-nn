@@ -188,6 +188,10 @@ struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
     uint32_t baseM = 0;
     uint32_t baseN = 0;
     uint32_t baseK = 0;
+    // L1/L0 tile sizes. K is split as tileShapeKL1/baseK; l0BaseM/l0BaseN
+    // describe the MMAD fragment inside one L1 tile.
+    uint32_t l0BaseM = 0;
+    uint32_t l0BaseN = 0;
     uint32_t tileShapeKL1 = 0;
     uint32_t tileShapeScaleKL1 = 0;
 
@@ -211,6 +215,7 @@ struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
     uint32_t weightNz = 0;
     uint32_t yDtype = 0;
     uint32_t l1BufferNum = 0;
+    uint32_t ubBufferNum = 0;
     uint32_t disableWeightL2 = 0;
 };
 #pragma pack(pop)

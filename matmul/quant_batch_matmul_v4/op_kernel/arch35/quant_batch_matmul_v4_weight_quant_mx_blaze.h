@@ -63,10 +63,11 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
          asc::te::make_shape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
                              static_cast<int64_t>(tilingData.tileShapeKL1),
                              static_cast<int64_t>(tilingData.tileShapeScaleKL1)),
-         asc::te::make_shape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
+         asc::te::make_shape(static_cast<int64_t>(tilingData.l0BaseM), static_cast<int64_t>(tilingData.l0BaseN),
                              static_cast<int64_t>(tilingData.baseK)),
          tilingData.l1BufferNum, tilingData.hasBias != 0U},
-        {x2, bias, tilingData.kBubSize, tilingData.nBubSize, tilingData.disableWeightL2 != 0U},
+        {x2, bias, tilingData.kBubSize, tilingData.nBubSize, tilingData.ubBufferNum,
+         tilingData.disableWeightL2 != 0U},
         {tilingData.baseM, tilingData.baseN, tilingData.mTailTile, tilingData.nTailTile, tilingData.mBaseTailSplitCnt,
          tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain}};
     KernelImpl kernel;
