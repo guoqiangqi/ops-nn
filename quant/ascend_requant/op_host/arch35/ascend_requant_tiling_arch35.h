@@ -33,6 +33,7 @@ constexpr int64_t kErrDtypeNotSupported = -2;
 constexpr int64_t kErrFormatNotSupported = -3;
 constexpr int64_t kErrDimOutOfRange = -4;
 constexpr int64_t kErrRankExceedsX = -5;
+constexpr int64_t kErrShapeOverflow = -6;
 constexpr int64_t kOk = 0;
 
 int64_t PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
@@ -42,6 +43,14 @@ int64_t PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
 
 int64_t CheckBroadcastShape(const std::vector<std::vector<int64_t>>& paddedIn,
                             const std::vector<std::vector<int64_t>>& paddedOut, int64_t maxRank);
+
+// req_scale 每维须为 1 或等于 x 对应维（广播结果等于 x 的 shape），
+// 且每个输出 shape 逐维等于 x 的 shape；违反返回 kErrShapeMismatch。
+int64_t ValidateBroadcastShape(const std::vector<int64_t>& xShape, const std::vector<int64_t>& scaleShape,
+                               const std::vector<std::vector<int64_t>>& outputShapes);
+
+// 以 __int128 计算全部维度乘积，超出 int64 可表示范围返回 kErrShapeOverflow。
+int64_t ValidateTotalElements(const std::vector<int64_t>& maxBroShape);
 
 int64_t FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t maxDtypeSize, int64_t ubPerCore,
                       int64_t physNodes, SplitResult& out);
