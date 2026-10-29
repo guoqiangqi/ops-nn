@@ -29,7 +29,7 @@ public:
                                 GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR rstd,
                                 const AddRmsNormDynamicMxQuantSplitRTilingData* tiling)
     {
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202 || __CCE_AICORE__ == 920)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -95,13 +95,9 @@ public:
         } else {
             quantYBufSize = CeilAlign(baseN_ * sizeof(T_Y), UB_BLOCK_SIZE);
         }
-        // MxQuantComputeScaleOCP loads VL_F32 uint16_t elements (128 bytes) via LoadAlign per iteration.
-        // Ensure buffer can accommodate at least one such load even when baseNBlockSize is small.
-        constexpr uint64_t minScaleBufSize = static_cast<uint64_t>(VL_F32) * sizeof(uint16_t);
-        uint64_t maxExpBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint16_t), UB_BLOCK_SIZE);
-        if (maxExpBufSize < minScaleBufSize) {
-            maxExpBufSize = minScaleBufSize;
-        }
+        // OCP LoadAlign reads VL_B16 elements even when its arithmetic mask is shorter.
+        constexpr uint64_t scaleVectorBytes = static_cast<uint64_t>(VL_B16) * sizeof(uint16_t);
+        uint64_t maxExpBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint16_t), scaleVectorBytes);
         uint64_t halfScaleBufSize = maxExpBufSize;
         uint64_t scaleBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint8_t), UB_BLOCK_SIZE);
 
@@ -359,7 +355,7 @@ private:
         {
             RegTensor<float> a;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            LoadAlign<float, LoadDist::DIST_NORM>(a, cachePtr);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(a, cachePtr);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
         }
     }
@@ -397,22 +393,37 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            RegTensor<float> yRegFp32;
+#endif
             MaskReg maskReg;
 
-            AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + rowIdx);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + rowIdx);
             uint32_t sregCount = curN;
             for (uint16_t r = 0; r < loopCols; ++r) {
                 uint32_t offset = r * VL_F32;
                 maskReg = UpdateMask<float>(sregCount);
                 LoadTensorForDtypeTIn<float>(xFp32Tmp, xRegFp32, maskReg, offset);
                 LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaRegFp32, maskReg, offset);
-                AscendC::MicroAPI::Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-                AscendC::MicroAPI::Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                AscendC::Reg::Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 if constexpr (hasBeta) {
                     LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaRegFp32, maskReg, offset);
-                    AscendC::MicroAPI::Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+                    AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaRegFp32, xRegFp32,
+                                                                                         gammaRegFp32, maskReg);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, betaRegFp32, maskReg, offset);
+                } else {
+                    AscendC::Reg::Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                    StoreTensorForDtypeTOut<T_X>(yInUb, xRegFp32, maskReg, offset);
+                }
+#else
+                AscendC::Reg::Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                if constexpr (hasBeta) {
+                    LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaRegFp32, maskReg, offset);
+                    AscendC::Reg::Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                 }
                 StoreTensorForDtypeTOut<T_X>(yInUb, xRegFp32, maskReg, offset);
+#endif
             }
         }
     }

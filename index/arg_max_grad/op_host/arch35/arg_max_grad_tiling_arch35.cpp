@@ -48,6 +48,8 @@ constexpr int64_t INT8_SEL_BUF_NUM = 3;
 constexpr int64_t MASK_BYTES_PER_POINT = 1;
 // 与 op_kernel/arch35/arg_max_grad_nd.h 的 BUFFER_NUM 一致
 constexpr int64_t BUFFER_NUM = 2;
+// 内核 varQue_ / outQue_ 各自使用一个TQue
+constexpr int64_t VAR_AND_OUT_TQUE_NUM = 2;
 // UB / GM 的搬运块大小: DataCopyPad 写不足一块时按块读-改-写
 constexpr int64_t BITS_PER_BYTE = 8;
 constexpr int64_t UB_BLOCK_BYTES = 32;
@@ -79,7 +81,7 @@ struct UbLayout {
 
     int64_t Total() const
     {
-        return BUFFER_NUM * (2 * tBufBytes) + i32BufBytes + maskBufBytes + selBufBytes +
+        return BUFFER_NUM * VAR_AND_OUT_TQUE_NUM * tBufBytes + i32BufBytes + maskBufBytes + selBufBytes +
                BUFFER_NUM * (idxBufBytes + updBufBytes);
     }
 };
@@ -99,9 +101,9 @@ private:
     ge::graphStatus CalUbSplit();
     UbLayout MakeUbLayout(int64_t cols, bool rowDirect) const;
     int64_t SolveColsPerChunk(bool rowDirect, int64_t upperCols) const;
-    void CalMergeParams(int64_t cols);
+    void CalMergeParams(int64_t cols) const;
     void CalCoreSplit();
-    void PrintTilingData();
+    void PrintTilingData() const;
 
     gert::TilingContext* context_ = nullptr;
     ArgMaxGradArch35TilingData* tilingData_{nullptr};
@@ -113,7 +115,6 @@ private:
     int64_t vlMax_ = 0; // max(VRegSize/sizeof(var dtype), VRegSize/4): 各域公共的整宽车道数
     int64_t varDtypeLen_ = DTYPE_LEN_INT32;
     bool isInt8_ = false;
-    size_t sysWorkspaceSize_ = 0;
 };
 
 ge::graphStatus ArgMaxGradTiling::CheckDtype()
@@ -290,7 +291,7 @@ int64_t ArgMaxGradTiling::SolveColsPerChunk(bool rowDirect, int64_t upperCols) c
 }
 
 // ── 多行合并的 UB 布局参数: host 一次算准, 内核直接取用 ──────────────────────────────
-void ArgMaxGradTiling::CalMergeParams(int64_t cols)
+void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
 {
     int64_t alignElems = UB_BLOCK_BYTES / DTYPE_LEN_INT32;
     if (UB_BLOCK_BYTES / varDtypeLen_ > alignElems) {
@@ -393,7 +394,7 @@ ge::graphStatus ArgMaxGradTiling::CalUbSplit()
     return ge::GRAPH_SUCCESS;
 }
 
-void ArgMaxGradTiling::PrintTilingData()
+void ArgMaxGradTiling::PrintTilingData() const
 {
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "ArgMaxGrad tiling: outer=%ld dimSize=%ld inner=%ld totalElems=%ld", tilingData_->outer,
@@ -413,7 +414,6 @@ ge::graphStatus ArgMaxGradTiling::Init()
                 OP_LOGE(context_->GetNodeName(), "GetHardwareInfo failed, ubSize %lu", ubSize_),
                 return ge::GRAPH_FAILED);
     ubSize_ -= SIMD_SIMT_DCACHE_SIZE;
-    sysWorkspaceSize_ = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     vlInt32_ = static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) / DTYPE_LEN_INT32;
     // T 域车道数: var dtype 窄于 int32 时它更大。buffer 字节数必须同时是 T 域与 int32 域整宽的
     // 整数倍, 否则 TPipe 顺序铺出来的后续 buffer 起点会偏离向量寄存器边界(errcode 340)。
@@ -458,10 +458,10 @@ ge::graphStatus ArgMaxGradTiling::DoTiling()
     // 空 tensor 时不进核, 但 blockDim 必须合法
     context_->SetBlockDim(realCoreNum_ > 0 ? realCoreNum_ : 1);
     context_->SetLocalMemorySize(ubSize_);
-    // 本算子无跨核同步、无中间落盘, 只按平台要求预留框架自用部分
+    // 本算子无跨核同步、无中间落盘, kernel 不使用 workspace
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = sysWorkspaceSize_;
+    workspaces[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

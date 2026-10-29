@@ -25,6 +25,14 @@
 #include "lib/matmul_intf.h"
 namespace Cmct {
 namespace Gemm {
+// hifloat4x2_t/hif4_scale 仅在 9201/9202 编译目标下引用，
+// 其余平台按 false 处理，保证旧工具链编译既有 dtype 不受影响。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#define CMCT_HIF4_SUPPORT 1
+#else
+#define CMCT_HIF4_SUPPORT 0
+#endif
+
 constexpr int64_t MATRIX_INNER_DIM_LIMIT_SIZE = 65536LL;
 constexpr int32_t MATMUL_MNK_ALIGN = 16;
 constexpr int32_t MATMUL_MNK_ALIGN_INT8 = 32;
@@ -56,6 +64,13 @@ constexpr uint32_t C0_SIZE_B8 = 32UL;
 constexpr uint32_t C0_SIZE_B4 = 64UL;
 constexpr uint64_t CUBE_OUT_VECTOR_IN = 1;
 constexpr uint64_t ONLY_VECTOR_IN = 2;
+// DAV_9201/9202(960DT/960PR) UB 按地址交错划分为 4 个 bank（每 bank 256B 起始间隔），
+// 4-bank 布局的跨 bank 访问 stride 为 1KB，供 pertile 9201 专用 epilogue 使用。
+constexpr uint64_t UB_BANK0_START_ADRR = 0UL;
+constexpr uint64_t UB_BANK1_START_ADRR = 256UL;
+constexpr uint64_t UB_BANK2_START_ADRR = 512UL;
+constexpr uint64_t UB_BANK3_START_ADRR = 768UL;
+constexpr uint64_t UB_FOUR_BANK_STRIDE = 1024UL;
 // FusedMatMul OpType
 constexpr static uint64_t OP_TYPE_EMPTY = 0UL;
 constexpr static uint64_t OP_TYPE_ADD = 1UL;
@@ -71,6 +86,18 @@ struct MatmulShape {
     int64_t n;
     int64_t k;
     int64_t b;
+};
+
+struct TileL1L0Param {
+    uint64_t curM = 0;
+    uint64_t curN = 0;
+    uint64_t curAlignM = 0;
+    uint64_t curAlignN = 0;
+    uint64_t curGmAKL1 = 0;
+    uint64_t curGmBKL1 = 0;
+    uint64_t curPadAKL1 = 0; // pad to 64 align
+    uint64_t curPadBKL1 = 0; // pad to 64 align
+    uint64_t curKL0 = 0;
 };
 
 __aicore__ inline uint64_t LoadQuantScalarFromGm(GM_ADDR x3GmAddr)
@@ -163,7 +190,7 @@ __aicore__ inline constexpr static bool IsQuantSenario()
 
 __aicore__ inline void SetHf32Mode(bool hf32Flag, int32_t mode_flag)
 {
-#if __NPU_ARCH__ != 5102
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     if ASCEND_IS_AIC {
         if (hf32Flag) {
             AscendC::SetHF32Mode(mode_flag);

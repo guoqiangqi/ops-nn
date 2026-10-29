@@ -20,7 +20,7 @@
 #include "foreach_regbase_tiling.h"
 
 namespace optiling {
-static constexpr uint64_t WORK_SPACE_SIZE = 32;
+constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 0;
 static constexpr uint64_t TPL_REGISTER_PRIORITY = 30000;
 static constexpr uint64_t SIZE_2 = 2;
 
@@ -38,6 +38,7 @@ static constexpr uint64_t TILING_KEY_FLOAT = 10002;
 static constexpr uint64_t TILING_KEY_INT = 10003;
 static constexpr uint64_t TILING_KEY_BF16 = 10004;
 static constexpr int64_t SINGLE_CORE_PROCESS_DATA = 4096;
+static constexpr int64_t MIN_SINGLE_CORE_PROCESS_DATA = 256;
 static constexpr int64_t FIRST_INPUT_IDX = 0;
 static constexpr int64_t SECOND_INPUT_IDX = 1;
 static constexpr int64_t THIRD_INPUT_IDX = 2;
@@ -235,12 +236,20 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalarListSameDtype(int64_t scalarIdx
     return ge::GRAPH_SUCCESS;
 }
 
+int64_t ForeachRegbaseTiling::GetSingleCoreProcessData()
+{
+    if (isAscend960) {
+        return MIN_SINGLE_CORE_PROCESS_DATA;
+    }
+    return SINGLE_CORE_PROCESS_DATA;
+}
+
 ge::graphStatus ForeachRegbaseTiling::DoOpTiling()
 {
     int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
     OP_CHECK_IF(sizePerElem <= 0, OP_LOGE(context_, "The datatype size is neg: %ld.", sizePerElem),
                 return ge::GRAPH_FAILED);
-    int64_t elementsPerBlock = SINGLE_CORE_PROCESS_DATA / sizePerElem;
+    int64_t elementsPerBlock = GetSingleCoreProcessData() / sizePerElem;
 
     numBlocks_ = std::min<uint64_t>(aicoreParams_.numBlocks, MAX_CORE_CONT_950);
     uint32_t tempCoreNum = Ops::Base::CeilDiv(totalDataCount_, elementsPerBlock);
@@ -324,7 +333,7 @@ ge::graphStatus ForeachRegbaseTiling::PostTiling()
     context_->SetBlockDim(numBlocks_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = WORK_SPACE_SIZE;
+    currentWorkspace[0] = DEFAULT_WORKSPACE_SIZE;
     auto tilingData = context_->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     foreachSoloTilingData_.SaveToBuffer(tilingData->GetData(), tilingData->GetCapacity());

@@ -30,6 +30,7 @@ const ge::AscendString SHAPE_ATTR = "shape";
 const std::string FUSION_NAME = "ADepthwiseFusionPass";
 
 constexpr int32_t FILTER_INPUT_INDEX = 1;
+constexpr int32_t WEIGHT_INPUT_INDEX = 0;
 constexpr int32_t RESHAPE_INPUT_INDEX = 0;
 constexpr int32_t RESHAPE_OUTPUT_INDEX = 0;
 constexpr int32_t FILTER_SHAPE_SIZE = 4;
@@ -78,10 +79,10 @@ protected:
 private:
     bool DealQuantNodeCase(ge::Graph& graph, ge::GNode& quantNode, ge::GNode& depthwiseNode);
     bool UpdateQuantAndDepthwiseFilterDesc(ge::GNode& quantNode, ge::GNode& depthwiseNode) const;
-    bool InsertReshapeForConsumers(ge::Graph& graph, ge::GNode& producer,
-                                   const std::set<ge::AscendString>& targetTypes);
-    bool ResolveReshapeShapes(ge::GNode& producer, int32_t outIdx, bool& resolved, std::vector<int64_t>& curPreShape,
-                              std::vector<int64_t>& curNewShape);
+    bool InsertReshapeForConsumers(ge::Graph& graph, ge::GNode& producer, const std::set<ge::AscendString>& targetTypes,
+                                   bool isQuantCase);
+    bool ResolveReshapeShapes(ge::GNode& producer, int32_t outIdx, const ge::TensorDesc& consumerInDesc, bool& resolved,
+                              ADepthwiseFusion::FilterShapeResult& shapeResult);
     ADepthwiseFusion::ReshapeDescInfo BuildReshapeDescInfo(const ge::TensorDesc& consumerInDesc,
                                                            const std::vector<int64_t>& curPreShape,
                                                            const std::vector<int64_t>& curNewShape) const;

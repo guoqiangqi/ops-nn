@@ -55,6 +55,7 @@ protected:
     [[nodiscard]] uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    ge::graphStatus SetStrideWriteParams();
 
     ge::graphStatus GetAndCheckInfo();
     ge::graphStatus ParseAndCheckInfo();
@@ -192,6 +193,7 @@ private:
     ge::graphStatus GetPlatformInfoInner();
     ge::graphStatus InitConv2dApiTiling();
     ge::graphStatus SetTilingKey();
+    void CalcASWTStrategy();
 
     // get tiilingKey params value
     uint64_t GetL0PingPongVal();

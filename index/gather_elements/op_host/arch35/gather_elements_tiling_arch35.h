@@ -88,7 +88,6 @@ protected:
     void Reset();
 
 private:
-    static constexpr uint64_t DEFAULT_WORKSPACE_SIZE = static_cast<uint64_t>(16) * 1024 * 1024;
     static constexpr int64_t SMALL_CASE_THREAD_NUM = 512;
     static constexpr int64_t MAX_DIM_LEN_EIGHT = 8;
     static constexpr int64_t NUM_TWO = 2;
@@ -131,6 +130,7 @@ private:
     int64_t xAfterAxis_ = 0;
     int64_t idxAfterAxis_ = 0;
     int64_t isFullLoad_ = 0;
+    bool isDav920x_ = false;
 
     std::vector<int64_t> xShapeArr_;
     std::vector<int64_t> indexShapeArr_;

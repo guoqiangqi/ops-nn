@@ -6,11 +6,11 @@
 
 融合前：
 
-![](../../../docs/zh/figures/DepthwiseDwMulFusionPass_1.png)
+![](../../../docs/zh/figures/depthwise_dw_mul_fusion_pass_1.png)
 
 融合后：
 
-![](../../../docs/zh/figures/DepthwiseDwMulFusionPass_2.png)
+![](../../../docs/zh/figures/depthwise_dw_mul_fusion_pass_2.png)
 
 ## 使用约束
 
@@ -21,5 +21,5 @@
 ## 支持的型号
 
 <!-- npu="950" id1 -->
-Ascend 950PR/Ascend 950DT
+Ascend 950PR&950DT系列产品
 <!-- end id1 -->

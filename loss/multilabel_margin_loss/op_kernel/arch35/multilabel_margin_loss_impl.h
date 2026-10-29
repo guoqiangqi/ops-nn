@@ -39,6 +39,7 @@ public:
         this->ubFactor = tilingData->ubFactor;
         this->wsCoreStride = tilingData->wsCoreStride;
         this->partialUbElems = tilingData->partialUbElems;
+        this->labelBlock = tilingData->labelBlock;
         this->cFactor = (tilingData->cFactor == 0u) ? this->C : tilingData->cFactor;
         this->splitC = (this->cFactor < this->C);
         this->rowElems = this->splitC ? this->cFactor : this->C;
@@ -68,6 +69,8 @@ public:
         if (this->programId == 0u && wsElems > 0u) {
             InitGlobalMemory(this->workspaceGm, wsElems, 0.0f);
         }
+        // 过栅栏前排空 MTE3: 上面的清零是异步写, 不排空则别核可能在它落地前读 workspace
+        AscendC::PipeBarrier<PIPE_MTE3>();
         SyncAll();
 
         if (this->reduction == RED_NONE) {
@@ -76,6 +79,8 @@ public:
             StageCorePartial();
         }
 
+        // 同理: 上面落 workspace 的 DataCopyPad 是异步写, 不排空则 0 号核可能读到未落地的 partial。
+        AscendC::PipeBarrier<PIPE_MTE3>();
         SyncAll();
 
         if (this->programId == 0u) {
@@ -130,15 +135,26 @@ private:
             }
             coreSum = t;
         }
-        // 只写本核原始 partial,不再各自先除 N:sum(coreSum_c / N) 每核都舍一次,
-        // 改由 FinalizeReduced 合并后统一除一次。独占槽位 -> 不用原子加。
+        // 独占槽位 -> 不用原子加。
         // 写整槽(coreSum + 其余补 0): 跨核 GM 写本就是 32B 粒度, 补零后 FinalizeReduced 能
         // 一次连续读入直接矢量累加(补零车道加 0 不改变结果), 不必逐核 GetValue。
         LocalTensor<float> one = this->rowLossBuf.template Get<float>();
         for (uint32_t k = 0; k < this->wsCoreStride; k++) {
             one.SetValue(k, 0.0f);
         }
-        one.SetValue(0, coreSum);
+        // 补偿量必须补回再写: comp 是最后一轮丢掉的零头, 只写 coreSum 会让本核 partial
+        // 带着约 1 ULP 的欠账进 workspace(跨核合并侧同样是 (mmlSum - mmlComp) 才写回)。
+        // comp 非有限时不补: inf - inf = NaN 会把本该 inf 的和污染成 NaN。
+        float coreOut = coreSum;
+        if (!__isinf(comp) && !__isnan(comp)) {
+            coreOut = coreSum - comp;
+        }
+        // ── reduction 除数在写回 workspace 前施加(不等 FinalizeReduced 统一除) ──
+        // 单个 fp32 表示不了未除 C 的总和: 该总和量级 = 结果 x C, 越过 2^23 后 ULP 从 0.125
+        // 跳到 1.0, 除 C 之后粒度是 1.0/C, 形成系统性精度地板, 补偿量在该 binade 内无法表示。
+        // 各核先除可把累加器量级降回原量级, 粒度随之回到 0.125。
+        // 且只引入 usedCoreNum(<=64) 次除法舍入, 不是逐行 36 万次。
+        one.SetValue(0, ApplyReductionDivisor(coreOut));
         PipeBarrier<HardEvent::S_MTE3>();
         DataCopyExtParams cpWs{1, static_cast<uint32_t>(this->wsCoreStride * sizeof(float)), 0, 0, 0};
         DataCopyPad(this->workspaceGm[this->programId * this->wsCoreStride], one, cpWs);
@@ -208,7 +224,7 @@ private:
             }
         }
         // 收尾: 只对 MML_VL_FP32/this->wsCoreStride 条有效车道做标量 Kahan(核数 64 时是 8 步, 不是原来的 64 步)。
-        // 车道内已补偿过各自的顺序累加, 这里再补偿车道之间 —— 实测(同一批 partial 配对比较)
+        // 车道内已补偿过各自的顺序累加, 这里再补偿车道之间 —— )
         // 与原标量 Kahan 6 例中 5 例逐位相同; 若这里改用无补偿的树形规约, 会有 3/6 变差。
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -225,7 +241,13 @@ private:
         }
         this->partialsInQueue.FreeTensor(partials);
 
-        WriteScalarOutput(ApplyReductionDivisor(mmlTotal));
+        // 同上: 车道间标量 Kahan 的 mmlCarry 也要补回, 否则收尾这一步又丢一次零头。
+        float mmlOut = mmlTotal;
+        if (!__isinf(mmlCarry) && !__isnan(mmlCarry)) {
+            mmlOut = mmlTotal - mmlCarry;
+        }
+        // 除数已在 StageCorePartial 施加到每个核的 partial 上, 此处**不可再除**。
+        WriteScalarOutput(mmlOut);
     }
 
     // 对合并后的总和施加 reduction 除数。loss = Σ_all margin / C(sum) 或 /(C·N)(mean)。

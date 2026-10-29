@@ -16,8 +16,6 @@
  */
 #include "inplace_add_layer_norm_fusion_pass.h"
 
-#include <dlfcn.h>
-
 #include <cstdlib>
 #include <set>
 #include <string>
@@ -28,33 +26,12 @@
 #include "common/inc/error_util.h"
 #include "graph/operator_factory.h"
 #include "platform/platform_info.h"
-#include "securec.h"
 #include "version/ge-compiler_version.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
 namespace {
-// GetOptionValue @since 9.0.0，按 D4 走 dlsym。
-const char* const kGetOptionValueSymbol = "_ZNK2ge17CustomPassContext14GetOptionValueERKNS_12AscendStringERS1_";
-using GetOptionValueFn = graphStatus (*)(const void*, const AscendString&, AscendString&);
-
-// GE 库以 RTLD_GLOBAL 加载，故查全局符号表；
-GetOptionValueFn ResolveGetOptionValue()
-{
-    static GetOptionValueFn fn = []() -> GetOptionValueFn {
-        void* symbol = dlsym(RTLD_DEFAULT, kGetOptionValueSymbol);
-        GetOptionValueFn resolved = nullptr;
-        if (symbol != nullptr) {
-            auto memRet = memcpy_s(&resolved, sizeof(GetOptionValueFn), &symbol, sizeof(GetOptionValueFn));
-            if (memRet != EOK) {
-                return nullptr;
-            }
-        }
-        return resolved;
-    }();
-    return fn;
-}
-
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
 const std::string kPassName = "ZInplaceAddLayerNormFusionPass";
 
 const char* const kAddLayerNormType = "AddLayerNorm";
@@ -109,25 +86,19 @@ enum class SceneCheckResult {
     API_UNAVAILABLE // 运行时 < 9.0.0
 };
 
-// 守卫 G1：训练场景不做原地改写；读不到 option 则返回 API_UNAVAILABLE 保持静默。
+// 守卫 G1：训练场景不做原地改写；接口不可用时保持静默。
 SceneCheckResult CheckScene(CustomPassContext& passContext)
 {
-    // 运行期check
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
+    // 高编低跑依赖构建后的公共符号弱化，调用前仍须确认运行时支持。
     int32_t runtimeVersion = 0;
     char geCompilerName[] = "ge_compiler";
-    (void)aclsysGetVersionNum(geCompilerName, &runtimeVersion);
-    if (runtimeVersion > 0 && runtimeVersion < kMinGeCompilerVersion) {
-        return SceneCheckResult::API_UNAVAILABLE;
-    }
-
-    // 符号可达性
-    const GetOptionValueFn getOptionValue = ResolveGetOptionValue();
-    if (getOptionValue == nullptr) {
+    if (aclsysGetVersionNum(geCompilerName, &runtimeVersion) != ACL_SUCCESS || runtimeVersion < kMinGeCompilerVersion) {
         return SceneCheckResult::API_UNAVAILABLE;
     }
 
     AscendString value;
-    if (getOptionValue(&passContext, AscendString(kOptionGraphRunMode), value) != GRAPH_SUCCESS) {
+    if (passContext.GetOptionValue(AscendString(kOptionGraphRunMode), value) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Option %s is not set, treat as inference scene.", kOptionGraphRunMode);
         return SceneCheckResult::INFERENCE;
     }
@@ -139,27 +110,34 @@ SceneCheckResult CheckScene(CustomPassContext& passContext)
         return SceneCheckResult::TRAIN;
     }
     return SceneCheckResult::INFERENCE;
+#else
+    (void)passContext;
+    return SceneCheckResult::API_UNAVAILABLE;
+#endif
 }
 
-// 守卫 G2：平台check。
-bool IsSupportedPlatform(int64_t& l2Size)
+// 检查平台架构并获取 L2 大小。
+bool CheckPlatform(int64_t& l2Size)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-        ge::SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "Get platform info failed, skip.");
+    fe::PlatFormInfos platformInfos;
+    fe::OptionalInfos optionalInfos;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
         return false;
     }
-
-    const std::string curSoc = platformInfo.str_info.short_soc_version;
-    static const std::set<std::string> kSupportSoc = {"Ascend910B", "Ascend910_93", "Ascend950"};
-    if (kSupportSoc.count(curSoc) == 0U) {
-        OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported, skip.", curSoc.c_str());
+    std::string arch;
+    if (!platformInfos.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
         return false;
     }
-
-    l2Size = static_cast<int64_t>(platformInfo.soc_info.l2_size);
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    uint64_t size = 0U;
+    platformInfos.GetLocalMemSize(fe::LocalMemType::L2, size);
+    l2Size = static_cast<int64_t>(size);
     return true;
 }
 
@@ -174,6 +152,16 @@ bool IsInplaceSafe(const GNode& node)
         const GNodePtr producer = peer.first;
         if (producer == nullptr) {
             OPS_LOG_D(kPassName.c_str(), "Input %d has no producer, skip.", inputIdx);
+            return false;
+        }
+
+        AscendString producerType;
+        if (producer->GetType(producerType) != GRAPH_SUCCESS) {
+            OPS_LOG_D(kPassName.c_str(), "Failed to get producer type for input %d.", inputIdx);
+            return false;
+        }
+        if (producerType == AscendString("Data")) {
+            OPS_LOG_D(kPassName.c_str(), "Input %d comes directly from Data, skip.", inputIdx);
             return false;
         }
 
@@ -431,6 +419,10 @@ Status ZInplaceAddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& p
     if (graph == nullptr) {
         return GRAPH_NOT_CHANGED;
     }
+    int64_t l2Size = 0L;
+    if (!CheckPlatform(l2Size)) {
+        return GRAPH_NOT_CHANGED;
+    }
 
     // 全局守卫：与具体节点无关，只判一次
     const SceneCheckResult scene = CheckScene(passContext);
@@ -441,11 +433,6 @@ Status ZInplaceAddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& p
     }
     if (scene == SceneCheckResult::TRAIN) {
         OPS_LOG_D(kPassName.c_str(), "Train mode is not supported, skip.");
-        return GRAPH_NOT_CHANGED;
-    }
-
-    int64_t l2Size = 0L;
-    if (!IsSupportedPlatform(l2Size)) {
         return GRAPH_NOT_CHANGED;
     }
 

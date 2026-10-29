@@ -10,6 +10,7 @@
 #include "aclnn_threshold_backward.h"
 #include "../../relu_grad/op_api/relu_grad.h"
 #include "threshold_grad.h"
+#include "../../threshold_grad_v2/op_api/threshold_grad_v2.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
@@ -145,12 +146,16 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
 
     // 调用 ReluGrad or ThresholdGradV2D 算子kernel
     const aclTensor* opOut;
+
     if (IsFloatEqual(thresholdVal_, 0.0)) {
         opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
+    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto thresholdTensor = uniqueExecutor->ConvertToTensor(threshold, selfContiguous->GetDataType());
+        CHECK_RET(thresholdTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        opOut = l0op::ThresholdGradV2(gradOutputContiguous, selfContiguous, thresholdTensor, uniqueExecutor.get());
     } else {
         opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal_, uniqueExecutor.get());
     }
-
     CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
     auto viewCopyResult = l0op::ViewCopy(opOut, out, uniqueExecutor.get());

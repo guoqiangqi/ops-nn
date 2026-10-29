@@ -4,12 +4,12 @@
 
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                   |    ×     |
-| <term>Atlas 推理系列产品</term> |    ×     |
-| <term>Atlas 训练系列产品</term> |    ×     |
+| <term>Ascend 950PR&950DT系列产品</term>                   |    √     |
+| <term>Atlas A3系列产品</term>|    √     |
+| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                   |    ×     |
+| <term>Atlas推理系列产品</term> |    ×     |
+| <term>Atlas训练系列产品</term> |    ×     |
 
 ## 功能说明
 
@@ -17,7 +17,7 @@
 
 - 计算公式：
 
-  假定输入的shape为($N,C_{in},D_{in},H_{in},W_{in}$)、输出的shape为($N,C_{out},D_{out},H_{out},W_{out}$)，那么他们与卷积步长($stride$)、卷积核大小($kernel\_size，kD,kH,kW$)、膨胀参数($dilation$)的关系是：
+  假定输入的shape为($N,C_{in},D_{in},H_{in},W_{in}$)、输出的shape为($N,C_{out},D_{out},H_{out},W_{out}$)，那么它们与卷积步长($stride$)、卷积核大小($kernel\_size，kD,kH,kW$)、膨胀参数($dilation$)的关系是：
 
   $$
     D_{out}=(D_{in} - 1) * stride[0] - 2*padding[0] + dilation[0] * (kernel\_size[0] - 1) + output\_padding[0] + 1
@@ -83,16 +83,16 @@
     - H、W维度的取值范围必须在 [1,511] 之间。
 * strides
     - N和C的维度必须为1。
-    - Ascend 950PR/Ascend 950DT：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
-    - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：H和W维度的取值范围必须在 [1,63] 之间，D维度的取值范围必须在 [1,255] 之间。
+    - Ascend 950PR&950DT系列产品：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
+    - Atlas A2系列产品、Atlas A3系列产品：H和W维度的取值范围必须在 [1,63] 之间，D维度的取值范围必须在 [1,255] 之间。
 * pads
     - 填充顺序为：[front, back, top, bottom, left, right]。
-    - Ascend 950PR/Ascend 950DT：D、H和W维度的取值范围必须在 [0,2147483647] 之间。
-    - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：D、H和W维度的取值范围必须在 [0,255] 之间。
+    - Ascend 950PR&950DT系列产品：D、H和W维度的取值范围必须在 [0,2147483647] 之间。
+    - Atlas A2系列产品、Atlas A3系列产品：D、H和W维度的取值范围必须在 [0,255] 之间。
 * dilations
     - N与C的维度必须为1。
-    - Ascend 950PR/Ascend 950DT：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
-    - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：D、H和W维度的取值范围必须在 [1,255] 之间。
+    - Ascend 950PR&950DT系列产品：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
+    - Atlas A2系列产品、Atlas A3系列产品：D、H和W维度的取值范围必须在 [1,255] 之间。
 * output_padding
     - N和C维度必须为0，仅允许在深度、高度、宽度方向上添加。
     - D、H和W维度的取值范围必须在 [0,2147483647] 之间。
