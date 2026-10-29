@@ -110,21 +110,36 @@ ge::graphStatus L1LossGradTiling::CaluateReduceElts()
                 return ge::GRAPH_FAILED);
 
     if (strcmp(reduction, "mean") == 0) {
+        // label 空张量校验：任一维为 0 视为非法输入（与修复前行为一致）
         auto labelStorageShape = context_->GetInputShape(INPUT_LABEL_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, labelStorageShape);
         const gert::Shape& inputLabelShape = EnsureNotScalar(labelStorageShape->GetStorageShape());
-        const size_t dimLen = inputLabelShape.GetDimNum();
-        for (uint32_t i = 0; i < dimLen; i++) {
-            if (inputLabelShape.GetDim(i) != 0) {
-                reduceEltsTemp = reduceEltsTemp / inputLabelShape.GetDim(i);
-                this->reduceElts_ = reduceEltsTemp;
-            } else {
+        const size_t labelDimLen = inputLabelShape.GetDimNum();
+        for (uint32_t i = 0; i < labelDimLen; i++) {
+            if (inputLabelShape.GetDim(i) == 0) {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "label",
                                                       ToString(inputLabelShape).c_str(),
                                                       "Input label cannot be an empty tensor");
                 return ge::GRAPH_FAILED;
             }
         }
+
+        // mean 的除数为输出（broadcast 后）元素数：reduceElts_ = 1 / numel(output)
+        auto outputStorageShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, outputStorageShape);
+        const gert::Shape& outputShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
+        const size_t outputDimLen = outputShape.GetDimNum();
+        for (uint32_t i = 0; i < outputDimLen; i++) {
+            if (outputShape.GetDim(i) != 0) {
+                reduceEltsTemp = reduceEltsTemp / outputShape.GetDim(i);
+            } else {
+                // 输出元素数为 0 时除数无意义，reduceElts_ 置 1.0 静默通过（空输出无元素写出，
+                // 该值不参与实际计算，与修复前静默通过的行为等价；修复前该值误取 1/numel(label)）
+                reduceEltsTemp = 1.0;
+                break;
+            }
+        }
+        this->reduceElts_ = reduceEltsTemp;
     }
     OP_LOGD(context_->GetNodeName(), "[TilingData] : reduceElts=%f", reduceEltsTemp);
     return ge::GRAPH_SUCCESS;
