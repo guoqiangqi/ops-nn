@@ -27,7 +27,9 @@ using AscendC::LoadData3DParamsV2;
 using AscendC::MmadParams;
 using AscendC::TPipe;
 using AscendC::TQue;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
+#if defined(__NPU_ARCH__) &&                                                                              \
+        (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202 || __NPU_ARCH__ == 5162) || \
+    __DAV_35_FAMILY__
 using AscendC::LoadData2DParamsV2;
 #endif
 
@@ -75,16 +77,18 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1A_, TPosition::A1, 2); // 有Preload, 队列深度2
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1B_, TPosition::B1, 2);
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
-        DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::A1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, scale0L1Que_, TPosition::A1, 1);
 #ifdef DTYPE_Y1
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, scale1L1Que_, TPosition::A1, 1);
 #endif
+#endif
+        DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
         DEFINE_STUCT_FIELD(uint32_t, curNIdx_);
@@ -231,6 +235,43 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, localPadLeft_);
         DEFINE_STUCT_FIELD(uint32_t, localPadRight_);
         DEFINE_STUCT_FIELD(bool, isLocalW_);
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162 结果区：256K 裸缓冲，wholeL1ResTensor_（DstT 视角）/wholeCl0Tensor_（L0cT 视角）
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);
+        DEFINE_STUCT_FIELD(LocalTensor<float>, castVecTensor_);
+        DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::B1, 1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TQue, scale0L1Que_, TPosition::B1, 1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cBuf_, TPosition::CO1);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::DstT>, wholeL1ResTensor_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::L0cT>, wholeCl0Tensor_);
+        DEFINE_STUCT_FIELD(uint8_t, l1ResPingPongFlag_);
+        DEFINE_STUCT_ARRAY_FIELD(bool, fixmEventSeen_, 2);
+        DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
+        DEFINE_STUCT_FIELD(uint32_t, kSCoutFullLoad_);
+        DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
+        DEFINE_STUCT_FIELD(uint64_t, curStepKa_);
+        DEFINE_STUCT_FIELD(uint64_t, curStepKb_);
+        DEFINE_STUCT_FIELD(uint64_t, hiWi_);
+        DEFINE_STUCT_FIELD(uint64_t, diHiWi_);
+        DEFINE_STUCT_FIELD(uint64_t, hoWo_);
+        DEFINE_STUCT_FIELD(uint64_t, doHoWo_);
+        DEFINE_STUCT_FIELD(uint32_t, dstB2Stride_);
+        DEFINE_STUCT_FIELD(uint64_t, startAddrOffset_);
+        DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
+        DEFINE_STUCT_FIELD(uint32_t, localWoStart_);
+        DEFINE_STUCT_FIELD(uint32_t, localL1W_);
+        DEFINE_STUCT_FIELD(uint32_t, localPadLeft_);
+        DEFINE_STUCT_FIELD(uint32_t, localPadRight_);
+        DEFINE_STUCT_FIELD(bool, isLocalW_);
+        DEFINE_STUCT_FIELD(uint32_t, curKIdx_);
+        DEFINE_STUCT_FIELD(ConvFixBitModeParams, convFixParams_);
+        DEFINE_STUCT_FIELD(int32_t, scaleL1StagedCin_); // SetDequantScale 的 GM→L1 scale 装载标记
+        DEFINE_STUCT_FIELD(int32_t, scaleFbStagedCin_); // LoadScalePPBV5162 的 L1→FB 装载标记
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, scaleFBTBuf_, TPosition::C2PIPE2GM);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::ScaleT0>, scaleFB_);
 #endif
     };
 };
