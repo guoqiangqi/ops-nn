@@ -1,0 +1,6 @@
+PASS V9[perturb_values]: case=uc_aclnn_i64_counts final=FAIL (expect FAIL)
+PASS V9[perturb_counts]: case=uc_aclnn_i64_counts final=FAIL (expect FAIL)
+PASS V9[swap_outputs]: case=uc_aclnn_i64_counts final=FAIL (expect FAIL)
+PASS V9[drop_counts]: case=uc_aclnn_i64_counts final=PASS (expect PASS)
+
+=== V9 COMPARATOR SELF-CHECK: 4 scenarios, 0 unexpected ===

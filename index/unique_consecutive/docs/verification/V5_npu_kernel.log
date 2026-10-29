@@ -1,0 +1,858 @@
+2026-10-29 12:47:36,395 [INFO] [704526 MP MT] [bridge.py:392]: Command: ttk op -i /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/docs/verification/tmp/kernel_sample.csv 
+2026-10-29 12:47:36,395 [INFO] [704526 MP MT] [instance_base.py:119]: TTK Profiling Start! 
+2026-10-29 12:47:36,395 [INFO] [704526 MP MT] [instance_base.py:120]: Mode: ASCEND_ONBOARD 
+2026-10-29 12:47:36,399 [INFO] [704526 MP MT] [instance_base.py:123]: Device Platform: Ascend950PR_9579 
+2026-10-29 12:47:36,399 [INFO] [704526 MP MT] [instance_base.py:130]: Device Count: 1 
+2026-10-29 12:47:36,399 [INFO] [704526 MP MT] [instance_base.py:362]: Preparing testcases ... 
+2026-10-29 12:47:36,399 [INFO] [704526 MP MT] [instance_base.py:364]: Reading testcase file /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/docs/verification/tmp/kernel_sample.csv ... 
+2026-10-29 12:47:36,399 [INFO] [704526 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-10-29 12:47:36,399 [INFO] [704526 MP MT] [instance_base.py:709]: Reading testcases from /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/docs/verification/tmp/kernel_sample.csv ... 
+2026-10-29 12:47:36,457 [INFO] [704526 MP MT] [instance_base.py:368]: Checking testcase name... 
+2026-10-29 12:47:36,457 [INFO] [704526 MP MT] [instance_base.py:371]: Case number: 12 
+2026-10-29 12:47:37,599 [INFO] [704526 MP MT] [object.py:137]: Launching knowledge base Server process 
+2026-10-29 12:47:37,625 [INFO] [704526 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-10-29 12:47:38,626 [INFO] [704526 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-10-29 12:47:39,626 [INFO] [704526 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-10-29 12:47:40,279 [INFO] [704682 KBS MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:47:40,626 [INFO] [704526 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-10-29 12:47:40,632 [INFO] [704682 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/tools/simulator/Ascend910B1/lib:/home/developer/Ascend/cann-9.2.0-beta.1/lib64:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/opskernel:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/nnengine:/home/developer/Ascend/cann-9.2.0-beta.1/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-10-29 12:47:40,632 [INFO] [704682 KBS MT] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:47:40,861 [INFO] [704682 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:47:41,105 [INFO] [704682 KBS MT] [patch_getenv.py:15]: get env LOGNAME = hq_claude 
+2026-10-29 12:47:41,159 [INFO] [704682 KBS MT] [knowledge_base.py:34]: KnowledgeBaseInterface init success. 
+2026-10-29 12:47:41,159 [INFO] [704682 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-10-29 12:47:41,212 [INFO] [704682 KBS MT] [patch_getenv.py:15]: get env HOME = /workspace/huangqiang/hq_claude 
+2026-10-29 12:47:41,627 [INFO] [704526 MP MT] [object.py:142]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-10-29 12:47:42,627 [INFO] [704526 MP MT] [object.py:149]: Knowledge base Server Pid: 704682 
+2026-10-29 12:47:42,628 [INFO] [704526 MP MT] [instance_base.py:445]: Initialize output csv file... 
+2026-10-29 12:47:42,628 [INFO] [704526 MP MT] [instance_base.py:456]: Output csv file is not specified. It will be set as /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/docs/verification/tmp/kernel_sample_result.csv 
+2026-10-29 12:47:42,647 [INFO] [704526 MP MT] [instance_base.py:168]: Process per device: 4 
+2026-10-29 12:47:42,647 [INFO] [704526 MP MT] [instance_base.py:170]: Preparing Task Executors... 
+2026-10-29 12:47:45,329 [INFO] [704923 D0P0 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:47:45,381 [INFO] [704925 D0P2 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:47:45,424 [INFO] [704926 D0P3 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:47:45,514 [INFO] [704924 D0P1 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:47:46,076 [INFO] [704526 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 12 ET: 9s Rev: 202675b                     |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 704923 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 704924 D0P1             UNKNOWN              IDLE     0s  |
+| VEC   0  % ???? Mhz                      | 704925 D0P2             UNKNOWN              IDLE     0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 704926 D0P3             UNKNOWN              IDLE     0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:47:46,092 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/tools/simulator/Ascend910B1/lib:/home/developer/Ascend/cann-9.2.0-beta.1/lib64:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/opskernel:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/nnengine:/home/developer/Ascend/cann-9.2.0-beta.1/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-10-29 12:47:46,092 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 DynEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:47:46,092 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/tools/simulator/Ascend910B1/lib:/home/developer/Ascend/cann-9.2.0-beta.1/lib64:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/opskernel:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/nnengine:/home/developer/Ascend/cann-9.2.0-beta.1/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-10-29 12:47:46,093 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 DynEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:47:46,093 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/tools/simulator/Ascend910B1/lib:/home/developer/Ascend/cann-9.2.0-beta.1/lib64:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/opskernel:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/nnengine:/home/developer/Ascend/cann-9.2.0-beta.1/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-10-29 12:47:46,093 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 DynEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:47:46,095 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/tools/simulator/Ascend910B1/lib:/home/developer/Ascend/cann-9.2.0-beta.1/lib64:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/opskernel:/home/developer/Ascend/cann-9.2.0-beta.1/lib64/plugin/nnengine:/home/developer/Ascend/cann-9.2.0-beta.1/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-10-29 12:47:46,095 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 DynEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:47:46,314 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:47:46,314 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:47:46,318 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:47:46,321 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:47:46,566 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 DynEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = hq_claude 
+2026-10-29 12:47:46,581 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 DynEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = hq_claude 
+2026-10-29 12:47:46,594 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 DynEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = hq_claude 
+2026-10-29 12:47:46,596 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 DynEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = hq_claude 
+2026-10-29 12:47:46,643 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-10-29 12:47:46,653 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-10-29 12:47:46,663 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-10-29 12:47:46,673 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-10-29 12:47:46,919 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnDynCompilation] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_EmptyTensor_000002
+2026-10-29 12:47:46,919 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-10-29 12:47:46,920 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-10-29 12:47:46,920 [INFO] [704925 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:47:46,922 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 OnDynCompilation] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_bf16_nd_random_000022
+2026-10-29 12:47:46,922 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-10-29 12:47:46,923 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-10-29 12:47:46,923 [INFO] [704924 UniqueConsecutive_bf16_nd_random_000022 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:47:46,950 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 OnDynCompilation] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000051
+2026-10-29 12:47:46,951 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-10-29 12:47:46,951 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-10-29 12:47:46,951 [INFO] [704923 UniqueConsecutive_int64_nd_net_000051 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:47:46,958 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnDynCompilation] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_bf16_nd_EmptyTensor_000021
+2026-10-29 12:47:46,959 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-10-29 12:47:46,959 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-10-29 12:47:46,959 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:47:50,519 [WARNING] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnGenGolden] [output_generation.py:356]: Golden shape (0,) not match with testcase shape (0, 2, 2, 2, 1256, 2, 2), replacing... 
+2026-10-29 12:47:50,519 [WARNING] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnGenGolden] [output_generation.py:356]: Golden shape (0,) not match with testcase shape (0, 2, 2, 2, 1256, 2, 2), replacing... 
+2026-10-29 12:47:50,519 [WARNING] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnGenGolden] [output_generation.py:356]: Golden shape (0,) not match with testcase shape (0, 2, 2, 2, 1256, 2, 2), replacing... 
+2026-10-29 12:47:50,544 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((0, -1, -1, -1, -1, -1, -1),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((0, 2, 2, 2, 1256, 2, 2),)
+Kernel Name: dyn_op_UniqueConsecutive_bf16_nd_EmptyTensor_000021
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (0, 0, 0, 0, 1, 0, 1, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (0, 0, 0, 0, 1, 0, 1, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 666 (0x000000000000029a)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((0,), (0,), (0,), (27,))
+Golden Dtype: ('bfloat16', 'int64', 'int64', 'uint64')
+Output Shape: ((0, 2, 2, 2, 1256, 2, 2), (0, 2, 2, 2, 1256, 2, 2), (0, 2, 2, 2, 1256, 2, 2), (27,))
+Output Dtype: ('bfloat16', 'int64', 'int64', 'uint64')
+Input Data Range: ((-3.38e+38, 3.38e+38),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704926
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:47:50,545 [WARNING] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:47:54,409 [INFO] [704926 UniqueConsecutive_bf16_nd_EmptyTensor_000021 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 1.361                    DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:47:54,807 [WARNING] [704926 UniqueConsecutive_bf16_nd_random_000022 OnGenGolden] [output_generation.py:356]: Golden shape (231237,) not match with testcase shape (2815, 85), replacing... 
+2026-10-29 12:47:54,807 [WARNING] [704926 UniqueConsecutive_bf16_nd_random_000022 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (2815, 85), replacing... 
+2026-10-29 12:47:54,807 [WARNING] [704926 UniqueConsecutive_bf16_nd_random_000022 OnGenGolden] [output_generation.py:356]: Golden shape (231237,) not match with testcase shape (2815, 85), replacing... 
+2026-10-29 12:47:54,828 [INFO] [704926 UniqueConsecutive_bf16_nd_random_000022 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((2815, 85),)
+Kernel Name: dyn_op_UniqueConsecutive_bf16_nd_random_000022
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (239275, 0, 56, 0, 4273, 0, 4260, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (239275, 0, 56, 0, 4273, 0, 4260, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((231237,), (1,), (231237,), (27,))
+Golden Dtype: ('bfloat16', 'int64', 'int64', 'uint64')
+Output Shape: ((2815, 85), (2815, 85), (2815, 85), (27,))
+Output Dtype: ('bfloat16', 'int64', 'int64', 'uint64')
+Input Data Range: ((0.01, 1),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704926
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:47:54,828 [WARNING] [704926 UniqueConsecutive_bf16_nd_random_000022 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:47:55,999 [INFO] [704526 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 8% 1 / 12 ET: 19s Rev: 202675b                    |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 704923 64_nd_net_000007 OnDynCompilation     RUNNING  2s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 704924 64_nd_net_000008 OnDynCompilation     RUNNING  2s  |
+| VEC   0  % ???? Mhz                      | 704925 64_nd_net_000013 OnDynCompilation     RUNNING  2s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 704926 nd_random_000022 OnComparison         RUNNING  0s  |
++------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000043
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000007
+2026-10-29 12:47:57,057 [WARNING] [704923 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnGenGolden] [output_generation.py:356]: Golden shape (0,) not match with testcase shape (345, 7, 7, 0, 10, 15, 8), replacing... 
+2026-10-29 12:47:57,057 [WARNING] [704923 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnGenGolden] [output_generation.py:356]: Golden shape (0,) not match with testcase shape (345, 7, 7, 0, 10, 15, 8), replacing... 
+2026-10-29 12:47:57,057 [WARNING] [704923 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnGenGolden] [output_generation.py:356]: Golden shape (0,) not match with testcase shape (345, 7, 7, 0, 10, 15, 8), replacing... 
+2026-10-29 12:47:57,083 [INFO] [704923 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, 0, -1, -1, -1),)
+Input Dtype: ('int16',)
+Input Actual Shape: ((345, 7, 7, 0, 10, 15, 8),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_EmptyTensor_000002
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (0, 0, 0, 0, 1, 0, 1, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (0, 0, 0, 0, 1, 0, 1, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 666 (0x000000000000029a)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((0,), (0,), (0,), (27,))
+Golden Dtype: ('int16', 'int64', 'int64', 'uint64')
+Output Shape: ((345, 7, 7, 0, 10, 15, 8), (345, 7, 7, 0, 10, 15, 8), (345, 7, 7, 0, 10, 15, 8), (27,))
+Output Dtype: ('int16', 'int64', 'int64', 'uint64')
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704923
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:47:57,083 [WARNING] [704923 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:47:57,250 [INFO] [704926 UniqueConsecutive_bf16_nd_random_000022 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 9.866                    DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000037
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000008
+2026-10-29 12:47:57,541 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000051 OnGenGolden] [output_generation.py:356]: Golden shape (1825740,) not match with testcase shape (23, 9, 21, 3, 28, 5), replacing... 
+2026-10-29 12:47:57,542 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000051 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (23, 9, 21, 3, 28, 5), replacing... 
+2026-10-29 12:47:57,542 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000051 OnGenGolden] [output_generation.py:356]: Golden shape (1825740,) not match with testcase shape (23, 9, 21, 3, 28, 5), replacing... 
+2026-10-29 12:47:57,653 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000044 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (23, 9, 21, 3, 28, 5), replacing... 
+2026-10-29 12:47:57,653 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000044 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (23, 9, 21, 3, 28, 5), replacing... 
+2026-10-29 12:47:57,653 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000044 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (23, 9, 21, 3, 28, 5), replacing... 
+2026-10-29 12:47:59,665 [INFO] [704924 UniqueConsecutive_int64_nd_net_000051 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((23, 9, 21, 3, 28, 5),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000051
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (1825740, 0, 56, 0, 32603, 0, 32575, 0, 10528, 0, 42112, 0, 84256, 0, 84224, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (1825740, 0, 56, 0, 32603, 0, 32575, 0, 10528, 0, 42112, 0, 84256, 0, 84224, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1825740,), (1,), (1825740,), (27,))
+Golden Dtype: ('float32', 'int64', 'int64', 'uint64')
+Output Shape: ((23, 9, 21, 3, 28, 5), (23, 9, 21, 3, 28, 5), (23, 9, 21, 3, 28, 5), (27,))
+Output Dtype: ('float32', 'int64', 'int64', 'uint64')
+Input Data Range: ((nan, nan),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704924
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:47:59,666 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000051 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000044
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000013
+start compile Ascend C operator UniqueConsecutive. kernel name is dyn_op_UniqueConsecutive_int64_nd_net_000001
+2026-10-29 12:48:00,014 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000037 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (3258, 11, 8), replacing... 
+2026-10-29 12:48:00,014 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000037 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (3258, 11, 8), replacing... 
+2026-10-29 12:48:00,014 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000037 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (3258, 11, 8), replacing... 
+2026-10-29 12:48:01,070 [INFO] [704923 UniqueConsecutive_int64_nd_EmptyTensor_000002 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 1.77                     DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:01,143 [INFO] [704926 UniqueConsecutive_int64_nd_net_000044 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1),)
+Input Dtype: ('uint64',)
+Input Actual Shape: ((23, 9, 21, 3, 28, 5),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000044
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (1825740, 0, 56, 0, 32603, 0, 32575, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (1825740, 0, 56, 0, 32603, 0, 32575, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,), (1,), (1,), (27,))
+Golden Dtype: ('uint64', 'int64', 'int64', 'uint64')
+Output Shape: ((23, 9, 21, 3, 28, 5), (23, 9, 21, 3, 28, 5), (23, 9, 21, 3, 28, 5), (27,))
+Output Dtype: ('uint64', 'int64', 'int64', 'uint64')
+Input Data Range: ((nan, nan),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704926
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:01,143 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000044 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:01,517 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000043 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (165, 36, 15, 42, 10), replacing... 
+2026-10-29 12:48:01,518 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000043 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (165, 36, 15, 42, 10), replacing... 
+2026-10-29 12:48:01,518 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000043 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (165, 36, 15, 42, 10), replacing... 
+2026-10-29 12:48:02,189 [INFO] [704925 UniqueConsecutive_int64_nd_net_000037 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('uint8',)
+Input Actual Shape: ((3258, 11, 8),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000037
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (286704, 0, 56, 0, 5120, 0, 5104, 0, 14016, 0, 14016, 0, 112352, 0, 112320, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (286704, 0, 56, 0, 5120, 0, 5104, 0, 14016, 0, 14016, 0, 112352, 0, 112320, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,), (1,), (1,), (27,))
+Golden Dtype: ('uint8', 'int64', 'int64', 'uint64')
+Output Shape: ((3258, 11, 8), (3258, 11, 8), (3258, 11, 8), (27,))
+Output Dtype: ('uint8', 'int64', 'int64', 'uint64')
+Input Data Range: ((3.38e+38, 3.38e+38),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704925
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:02,189 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000037 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:02,449 [INFO] [704924 UniqueConsecutive_int64_nd_net_000051 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 31.794                   DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:02,811 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000013 OnGenGolden] [output_generation.py:356]: Golden shape (102,) not match with testcase shape (106,), replacing... 
+2026-10-29 12:48:02,811 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000013 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (106,), replacing... 
+2026-10-29 12:48:02,811 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000013 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (106,), replacing... 
+2026-10-29 12:48:03,531 [INFO] [704926 UniqueConsecutive_int64_nd_net_000044 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 34.544                   DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:03,750 [INFO] [704923 UniqueConsecutive_int64_nd_net_000043 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1),)
+Input Dtype: ('uint64',)
+Input Actual Shape: ((165, 36, 15, 42, 10),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000043
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (37422000, 0, 56, 0, 668250, 0, 668250, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (37422000, 0, 56, 0, 668250, 0, 668250, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1,), (1,), (1,), (27,))
+Golden Dtype: ('uint64', 'int64', 'int64', 'uint64')
+Output Shape: ((165, 36, 15, 42, 10), (165, 36, 15, 42, 10), (165, 36, 15, 42, 10), (27,))
+Output Dtype: ('uint64', 'int64', 'int64', 'uint64')
+Input Data Range: ((nan, nan),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704923
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:03,750 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000043 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:04,981 [INFO] [704924 UniqueConsecutive_int64_nd_net_000013 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((106,),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000013
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (106, 0, 1, 0, 512, 0, 106, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (106, 0, 1, 0, 512, 0, 106, 0, 12640, 0, 25280, 0, 101120, 0, 101120, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 10 (0x000000000000000a)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((102,), (1,), (1,), (27,))
+Golden Dtype: ('bfloat16', 'int64', 'int64', 'uint64')
+Output Shape: ((106,), (106,), (106,), (27,))
+Output Dtype: ('bfloat16', 'int64', 'int64', 'uint64')
+Input Data Range: ((-20, 20),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704924
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:04,981 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000013 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:05,093 [INFO] [704925 UniqueConsecutive_int64_nd_net_000037 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 6.783                    DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:05,509 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000008 OnGenGolden] [output_generation.py:356]: Golden shape (906257,) not match with testcase shape (938536,), replacing... 
+2026-10-29 12:48:05,509 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000008 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (938536,), replacing... 
+2026-10-29 12:48:05,509 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000008 OnGenGolden] [output_generation.py:356]: Golden shape (906257,) not match with testcase shape (938536,), replacing... 
+2026-10-29 12:48:05,578 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000007 OnGenGolden] [output_generation.py:356]: Golden shape (120913849,) not match with testcase shape (36, 80, 12, 31, 6, 19), replacing... 
+2026-10-29 12:48:05,722 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000007 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (36, 80, 12, 31, 6, 19), replacing... 
+2026-10-29 12:48:05,722 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000007 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (36, 80, 12, 31, 6, 19), replacing... 
+2026-10-29 12:48:06,009 [INFO] [704526 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 6 / 12 ET: 29s Rev: 202675b                   |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 704923 64_nd_net_000043 OnComparison         RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 704924 64_nd_net_000013 OnDynProfiling       RUNNING  1s  |
+| VEC   0  % ???? Mhz                      | 704925 64_nd_net_000008 OnAcquireLock        RUNNING  0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 704926 64_nd_net_000007 OnAcquireLock        RUNNING  0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:48:06,020 [INFO] [704925 UniqueConsecutive_int64_nd_net_000008 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,),)
+Input Dtype: ('int64',)
+Input Actual Shape: ((938536,),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000008
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (938536, 0, 56, 0, 16760, 0, 16736, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (938536, 0, 56, 0, 16760, 0, 16736, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((906257,), (1,), (906257,), (27,))
+Golden Dtype: ('int64', 'int64', 'int64', 'uint64')
+Output Shape: ((938536,), (938536,), (938536,), (27,))
+Output Dtype: ('int64', 'int64', 'int64', 'uint64')
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704925
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:06,021 [WARNING] [704925 UniqueConsecutive_int64_nd_net_000008 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:06,312 [INFO] [704923 UniqueConsecutive_int64_nd_net_000043 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 582.086                  DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:06,940 [INFO] [704926 UniqueConsecutive_int64_nd_net_000007 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1, -1),)
+Input Dtype: ('int64',)
+Input Actual Shape: ((36, 80, 12, 31, 6, 19),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000007
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (122135040, 0, 56, 0, 2180983, 0, 2180975, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (122135040, 0, 56, 0, 2180983, 0, 2180975, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 20 (0x0000000000000014)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((120913849,), (1,), (1,), (27,))
+Golden Dtype: ('int64', 'int64', 'int64', 'uint64')
+Output Shape: ((36, 80, 12, 31, 6, 19), (36, 80, 12, 31, 6, 19), (36, 80, 12, 31, 6, 19), (27,))
+Output Dtype: ('int64', 'int64', 'int64', 'uint64')
+Input Data Range: ((0, 100),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704926
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:06,940 [WARNING] [704926 UniqueConsecutive_int64_nd_net_000007 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:07,298 [INFO] [704924 UniqueConsecutive_int64_nd_net_000013 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 1.976                    DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:07,691 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000001 OnGenGolden] [output_generation.py:356]: Golden shape (2415,) not match with testcase shape (2509,), replacing... 
+2026-10-29 12:48:07,691 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000001 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (2509,), replacing... 
+2026-10-29 12:48:07,691 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000001 OnGenGolden] [output_generation.py:356]: Golden shape (2415,) not match with testcase shape (2509,), replacing... 
+2026-10-29 12:48:07,844 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000021 OnGenGolden] [output_generation.py:356]: Golden shape (77602044,) not match with testcase shape (621, 25, 17, 9, 33), replacing... 
+2026-10-29 12:48:07,942 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000021 OnGenGolden] [output_generation.py:356]: Golden shape (1,) not match with testcase shape (621, 25, 17, 9, 33), replacing... 
+2026-10-29 12:48:07,942 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000021 OnGenGolden] [output_generation.py:356]: Golden shape (77602044,) not match with testcase shape (621, 25, 17, 9, 33), replacing... 
+2026-10-29 12:48:08,344 [INFO] [704925 UniqueConsecutive_int64_nd_net_000008 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 36.34                    DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:10,615 [INFO] [704924 UniqueConsecutive_int64_nd_net_000001 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,),)
+Input Dtype: ('int8',)
+Input Actual Shape: ((2509,),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000001
+Compilation Result: SUCC
+BlockDim: 3
+Workspace Bytes: (16777600,)
+Tiling Data Parsed Dict: (2509, 0, 3, 0, 1024, 0, 461, 0, 14016, 0, 14016, 0, 112352, 0, 112320, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (2509, 0, 3, 0, 1024, 0, 461, 0, 14016, 0, 14016, 0, 112352, 0, 112320, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2415,), (1,), (2415,), (27,))
+Golden Dtype: ('int8', 'int64', 'int64', 'uint64')
+Output Shape: ((2509,), (2509,), (2509,), (27,))
+Output Dtype: ('int8', 'int64', 'int64', 'uint64')
+Input Data Range: ((0, 100),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704924
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:10,615 [WARNING] [704924 UniqueConsecutive_int64_nd_net_000001 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:12,466 [INFO] [704926 UniqueConsecutive_int64_nd_net_000007 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2636.447                 DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:14,512 [INFO] [704924 UniqueConsecutive_int64_nd_net_000001 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 4.341                    DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:16,321 [INFO] [704526 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 83% 10 / 12 ET: 39s Rev: 202675b                  |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 704923 64_nd_net_000021 OnAcquireLock        RUNNING  8s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 704924 64_nd_net_000001 OnDynProfiling       RUNNING  5s  |
+| VEC   0  % ???? Mhz                      |                                                           |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                           |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:48:16,332 [INFO] [704923 UniqueConsecutive_int64_nd_net_000021 OnProfilingPrint] [profiling.py:671]: 
+====================================================================
+=======================================================
+==================================
+Op Name: unique_consecutive
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1),)
+Input Dtype: ('uint64',)
+Input Actual Shape: ((621, 25, 17, 9, 33),)
+Kernel Name: dyn_op_UniqueConsecutive_int64_nd_net_000043
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16784384,)
+Tiling Data Parsed Dict: (78385725, 0, 56, 0, 1399746, 0, 1399695, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Data Parsed Tuple(int32): (78385725, 0, 56, 0, 1399746, 0, 1399695, 0, 7900, 0, 63200, 0, 63200, 0, 63168, 0, 448, 0, 448, 0, 32, 0, 224, 0)
+Tiling Key: 21 (0x0000000000000015)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((77602044,), (1,), (77602044,), (27,))
+Golden Dtype: ('uint64', 'int64', 'int64', 'uint64')
+Output Shape: ((621, 25, 17, 9, 33), (621, 25, 17, 9, 33), (621, 25, 17, 9, 33), (27,))
+Output Dtype: ('uint64', 'int64', 'int64', 'uint64')
+Input Data Range: ((100, 200),)
+Precision Tolerance: ((0.0001, 0), (0.0001, 0), (0.0001, 0), (0, 0))
+Mode: ASCEND_ONBOARD
+PID: 704923
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:48:16,333 [WARNING] [704923 UniqueConsecutive_int64_nd_net_000021 OnDynProfiling] [profiling_structure.py:176]: CCE Expects 5 arguments, received 7 
+2026-10-29 12:48:23,157 [INFO] [704923 UniqueConsecutive_int64_nd_net_000021 OnReturning] [profiling.py:531]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2540.645                 DYN_GOLD: 100%,100%,100%,100%      DYN_MEM: OK,OK,OK,OK,OK          
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:48:23,166 [INFO] [704526 MP MT] [instance_base.py:147]: ttk Profiling complete 
+2026-10-29 12:48:28,681 [INFO] [704526 MP MT] [instance_base.py:329]: 
+==================== TTK Test Summary ===================
+  Total    : 12
+  PASS     : 12
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (12/12)
+========================================================= 

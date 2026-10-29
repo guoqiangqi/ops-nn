@@ -1,0 +1,120 @@
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1 owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1/x86_64-linux/ascend_ops_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1 owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1/x86_64-linux/ascend_ops_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+PASS basic values: got=[1, 2, 1] expect=[1, 2, 1]
+PASS basic inverse: got=[0, 0, 1, 1, 2] expect=[0, 0, 1, 1, 2]
+PASS basic counts: got=[2, 2, 1] expect=[2, 2, 1]
+PASS nan adjacent distinct groups: got=([1, 1, 2, 1], 4) expect=([1, 1, 2, 1], 4)
+PASS signed zero same group: got=[3, 1] expect=[3, 1]
+PASS signed zero head signbit: got=True expect=True
+PASS int64 boundary values: got=[9223372036854775807, -9223372036854775808, 9007199254740993] expect=[9223372036854775807, -9223372036854775808, 9007199254740993]
+PASS int64 boundary counts: got=[2, 1, 2] expect=[2, 1, 2]
+PASS uint64 boundary values: got=[18446744073709551615, 0, 18446744073709551614] expect=[18446744073709551615, 0, 18446744073709551614]
+PASS uint64 boundary counts: got=[2, 1, 1] expect=[2, 1, 1]
+PASS dim0 values(slices): got=[[1, 1, 2], [3, 3, 3], [1, 1, 2]] expect=[[1, 1, 2], [3, 3, 3], [1, 1, 2]]
+PASS dim0 inverse: got=[0, 1, 2] expect=[0, 1, 2]
+PASS dim0 counts: got=[1, 1, 1] expect=[1, 1, 1]
+PASS dim1 values(slices): got=[[1, 2], [3, 3], [1, 2]] expect=[[1, 2], [3, 3], [1, 2]]
+PASS dim1 counts(slices): got=[2, 1] expect=[2, 1]
+PASS empty shapes: got=((0,), (0,), (0,)) expect=((0,), (0,), (0,))
+PASS complex manual: got=([(1+2j), (1-2j), (3+4j)], [0, 0, 1, 2, 2], [2, 1, 2]) expect=([(1+2j), (1-2j), (3+4j)], [0, 0, 1, 2, 2], [2, 1, 2])
+PASS complex dtype preserved: got=torch.complex64 expect=torch.complex64
+PASS complex nan components distinct: got=[1, 1, 1] expect=[1, 1, 1]
+PASS complex128 counts: got=[2, 1] expect=[2, 1]
+PASS complex128 dtype: got=torch.complex128 expect=torch.complex128
+PASS complex empty: got=((0,), (0,), (0,)) expect=((0,), (0,), (0,))
+PASS bool values: got=[True, False, True] expect=[True, False, True]
+PASS bool counts: got=[2, 2, 1] expect=[2, 2, 1]
+PASS official cross int8 inv=False cnt=False: got=True expect=True
+PASS official cross int8 inv=True cnt=False: got=True expect=True
+PASS official cross int8 inv=False cnt=True: got=True expect=True
+PASS official cross int8 inv=True cnt=True: got=True expect=True
+PASS official cross int16 inv=False cnt=False: got=True expect=True
+PASS official cross int16 inv=True cnt=False: got=True expect=True
+PASS official cross int16 inv=False cnt=True: got=True expect=True
+PASS official cross int16 inv=True cnt=True: got=True expect=True
+PASS official cross int32 inv=False cnt=False: got=True expect=True
+PASS official cross int32 inv=True cnt=False: got=True expect=True
+PASS official cross int32 inv=False cnt=True: got=True expect=True
+PASS official cross int32 inv=True cnt=True: got=True expect=True
+PASS official cross int64 inv=False cnt=False: got=True expect=True
+PASS official cross int64 inv=True cnt=False: got=True expect=True
+PASS official cross int64 inv=False cnt=True: got=True expect=True
+PASS official cross int64 inv=True cnt=True: got=True expect=True
+PASS official cross uint8 inv=False cnt=False: got=True expect=True
+PASS official cross uint8 inv=True cnt=False: got=True expect=True
+PASS official cross uint8 inv=False cnt=True: got=True expect=True
+PASS official cross uint8 inv=True cnt=True: got=True expect=True
+PASS official cross uint16 inv=False cnt=False: got=True expect=True
+PASS official cross uint16 inv=True cnt=False: got=True expect=True
+PASS official cross uint16 inv=False cnt=True: got=True expect=True
+PASS official cross uint16 inv=True cnt=True: got=True expect=True
+PASS official cross uint32 inv=False cnt=False: got=True expect=True
+PASS official cross uint32 inv=True cnt=False: got=True expect=True
+PASS official cross uint32 inv=False cnt=True: got=True expect=True
+PASS official cross uint32 inv=True cnt=True: got=True expect=True
+PASS official cross uint64 inv=False cnt=False: got=True expect=True
+PASS official cross uint64 inv=True cnt=False: got=True expect=True
+PASS official cross uint64 inv=False cnt=True: got=True expect=True
+PASS official cross uint64 inv=True cnt=True: got=True expect=True
+PASS official cross float16 inv=False cnt=False: got=True expect=True
+PASS official cross float16 inv=True cnt=False: got=True expect=True
+PASS official cross float16 inv=False cnt=True: got=True expect=True
+PASS official cross float16 inv=True cnt=True: got=True expect=True
+PASS official cross bfloat16 inv=False cnt=False: got=True expect=True
+PASS official cross bfloat16 inv=True cnt=False: got=True expect=True
+PASS official cross bfloat16 inv=False cnt=True: got=True expect=True
+PASS official cross bfloat16 inv=True cnt=True: got=True expect=True
+PASS official cross float32 inv=False cnt=False: got=True expect=True
+PASS official cross float32 inv=True cnt=False: got=True expect=True
+PASS official cross float32 inv=False cnt=True: got=True expect=True
+PASS official cross float32 inv=True cnt=True: got=True expect=True
+PASS official cross float64 inv=False cnt=False: got=True expect=True
+PASS official cross float64 inv=True cnt=False: got=True expect=True
+PASS official cross float64 inv=False cnt=True: got=True expect=True
+PASS official cross float64 inv=True cnt=True: got=True expect=True
+PASS official cross bool inv=False cnt=False: got=True expect=True
+PASS official cross bool inv=True cnt=False: got=True expect=True
+PASS official cross bool inv=False cnt=True: got=True expect=True
+PASS official cross bool inv=True cnt=True: got=True expect=True
+PASS kernel y: got=[5, 3, 5] expect=[5, 3, 5]
+PASS kernel idx placeholder (1,)/i64: got=((1,), dtype('int64')) expect=((1,), dtype('int64'))
+PASS kernel count: got=[2, 3, 1] expect=[2, 3, 1]
+PASS kernel count int32 via out_idx=3: got=int32 expect=int32
+PASS kernel count placeholder when off: got=(1,) expect=(1,)
+PASS kernel y values when count off: got=[5, 3] expect=[5, 3]
+PASS kernel empty: got=((0,), (0,), (0,)) expect=((0,), (0,), (0,))
+PASS kernel axis reject: got=ValueError expect=ValueError
+PASS kernel return_idx reject: got=ValueError expect=ValueError
+PASS kernel bf16 dtype preserved: got=bfloat16 expect=bfloat16
+PASS kernel bf16 y: got=[1.5, 2.5] expect=[1.5, 2.5]
+PASS kernel bf16 count: got=[2, 1] expect=[2, 1]
+PASS aclnn values: got=[7, 8, 7] expect=[7, 8, 7]
+PASS aclnn inverse: got=[0, 0, 1, 1, 2] expect=[0, 0, 1, 1, 2]
+PASS aclnn counts: got=[2, 2, 1] expect=[2, 2, 1]
+PASS aclnn all-off slots: got=(3, True, True) expect=(3, True, True)
+PASS aclnn counts-only: got=(3, [7, 8], [2, 1]) expect=(3, [7, 8], [2, 1])
+PASS aclnn dim=-2 values: got=[[1, 1, 2], [3, 3, 3]] expect=[[1, 1, 2], [3, 3, 3]]
+PASS aclnn counts int32 adaptation: got=torch.int32 expect=torch.int32
+PASS e2e values-only: got=[1, 2, 1] expect=[1, 2, 1]
+PASS e2e values+inv: got=(2, [1, 2, 1], [0, 0, 1, 1, 2]) expect=(2, [1, 2, 1], [0, 0, 1, 1, 2])
+PASS e2e triple: got=(3, [2, 2, 1]) expect=(3, [2, 2, 1])
+PASS e2e dim0: got=(2, [[1, 1, 2]], [2]) expect=(2, [[1, 1, 2]], [2])
+PASS competitor e2e: got=(3, [0, 0, 1, 1, 2]) expect=(3, [0, 0, 1, 1, 2])
+PASS competitor aclnn: got=(3, [2, 2, 1]) expect=(3, [2, 2, 1])
+PASS competitor kernel: got=(3, None, [2, 2, 1]) expect=(3, None, [2, 2, 1])
+PASS competitor kernel int32 counts: got=torch.int32 expect=torch.int32
+PASS competitor kernel return_idx reject: got=NotImplementedError expect=NotImplementedError
+PASS kernel customize order: got=[3, 1, 3, 2, 1, -1] expect=[3, 1, 3, 2, 1, -1]
+PASS kernel customize signed_zero: got=[-0.0, 0.0, -2.0, 1.0, 1.0] expect=[-0.0, 0.0, -2.0, 1.0, 1.0]
+PASS kernel customize signbit: got=True expect=True
+PASS aclnn customize largeint: got=[9223372036854775807, 9223372036854775807, -9223372036854775808, 9007199254740993, 9007199254740993, 9223372036854775807] expect=[9223372036854775807, 9223372036854775807, -9223372036854775808, 9007199254740993, 9007199254740993, 9223372036854775807]
+PASS e2e customize u64 largeint: got=[18446744073709551615, 18446744073709551615, 0, 18446744073709551614] expect=[18446744073709551615, 18446744073709551615, 0, 18446744073709551614]
+PASS e2e customize nan: got=5 expect=5
+
+=== V1 CPU MATH VERIFICATION: 110 checks, 0 failed ===

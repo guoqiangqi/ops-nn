@@ -1,0 +1,1447 @@
+2026-10-29 12:44:12,270 [INFO] [691555 MP MT] [bridge.py:392]: Command: ttk framework-api -i /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_torch_eager_unique_consecutive.csv 
+2026-10-29 12:44:16,364 [INFO] [691555 MP MT] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:44:16,673 [INFO] [691555 MP MT] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,674 [INFO] [691555 MP MT] [instance.py:38]: Framework API mode: backend=npu, framework=torch 
+2026-10-29 12:44:16,674 [INFO] [691555 MP MT] [instance_base.py:119]: TTK Profiling Start! 
+2026-10-29 12:44:16,674 [INFO] [691555 MP MT] [instance_base.py:120]: Mode: ASCEND_ONBOARD 
+2026-10-29 12:44:16,679 [INFO] [691555 MP MT] [instance.py:555]: Registered 15 mc2 torch_npu APIs 
+2026-10-29 12:44:16,683 [INFO] [691555 MP MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:44:16,684 [INFO] [691555 MP MT] [instance.py:568]: Device platform: Ascend950PR_9579 
+2026-10-29 12:44:16,684 [INFO] [691555 MP MT] [instance_base.py:123]: Device Platform: Ascend950PR_9579 
+2026-10-29 12:44:16,684 [INFO] [691555 MP MT] [instance.py:561]: Device count: 1 
+2026-10-29 12:44:16,684 [INFO] [691555 MP MT] [instance_base.py:130]: Device Count: 1 
+2026-10-29 12:44:16,685 [INFO] [691555 MP MT] [instance_base.py:362]: Preparing testcases ... 
+2026-10-29 12:44:16,685 [INFO] [691555 MP MT] [instance_base.py:364]: Reading testcase file /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_torch_eager_unique_consecutive.csv ... 
+2026-10-29 12:44:16,685 [INFO] [691555 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-10-29 12:44:16,685 [INFO] [691555 MP MT] [instance_base.py:709]: Reading testcases from /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_torch_eager_unique_consecutive.csv ... 
+2026-10-29 12:44:16,694 [INFO] [691555 MP MT] [instance_base.py:368]: Checking testcase name... 
+2026-10-29 12:44:16,694 [INFO] [691555 MP MT] [instance_base.py:371]: Case number: 26 
+2026-10-29 12:44:16,694 [INFO] [691555 MP MT] [instance_base.py:445]: Initialize output csv file... 
+2026-10-29 12:44:16,694 [INFO] [691555 MP MT] [instance_base.py:456]: Output csv file is not specified. It will be set as /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_torch_eager_unique_consecutive_result.csv 
+2026-10-29 12:44:16,715 [INFO] [691555 MP MT] [instance_base.py:168]: Process per device: 4 
+2026-10-29 12:44:16,715 [INFO] [691555 MP MT] [instance_base.py:170]: Preparing Task Executors... 
+2026-10-29 12:44:16,795 [INFO] [691555 MP MT] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:16,798 [INFO] [691555 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 26 ET: 4s Rev: 202675b                     |
++------------------------------------------------------------------------------------------------------+
+| npu:0                                    | 691738 D0P0             UNKNOWN              IDLE     0s  |
+|                                          | 691742 D0P1             UNKNOWN              IDLE     0s  |
+|                                          | 691746 D0P2             UNKNOWN              IDLE     0s  |
+|                                          | 691750 D0P3             UNKNOWN              IDLE     0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:44:16,812 [INFO] [691738 uc_e2e_i8_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691738 uc_e2e_i8_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691738 uc_e2e_i8_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691738 uc_e2e_i8_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691738 uc_e2e_i8_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691738 uc_e2e_i8_all OnWaitingForMemory] [profiling.py:363]: NPU deterministic level set (e2e batch consistency for uc_e2e_i8_all) 
+2026-10-29 12:44:16,812 [INFO] [691750 uc_e2e_i64_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691750 uc_e2e_i64_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691750 uc_e2e_i64_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691746 uc_e2e_i32_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691750 uc_e2e_i64_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691746 uc_e2e_i32_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,812 [INFO] [691750 uc_e2e_i64_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691746 uc_e2e_i32_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691746 uc_e2e_i32_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691746 uc_e2e_i32_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691742 uc_e2e_i16_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691742 uc_e2e_i16_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691742 uc_e2e_i16_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691750 uc_e2e_i64_all OnWaitingForMemory] [profiling.py:363]: NPU deterministic level set (e2e batch consistency for uc_e2e_i64_all) 
+2026-10-29 12:44:16,813 [INFO] [691742 uc_e2e_i16_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691742 uc_e2e_i16_all OnWaitingForMemory] [__init__.py:157]: Active hardware: npu (torch_lib=npu) 
+2026-10-29 12:44:16,813 [INFO] [691746 uc_e2e_i32_all OnWaitingForMemory] [profiling.py:363]: NPU deterministic level set (e2e batch consistency for uc_e2e_i32_all) 
+2026-10-29 12:44:16,813 [INFO] [691742 uc_e2e_i16_all OnWaitingForMemory] [profiling.py:363]: NPU deterministic level set (e2e batch consistency for uc_e2e_i16_all) 
+2026-10-29 12:44:16,824 [INFO] [691750 uc_e2e_i64_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((65,),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:44:19,377 [INFO] [691750 uc_e2e_i64_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:19,377 [INFO] [691750 uc_e2e_i64_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:19,377 [INFO] [691750 uc_e2e_i64_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+[2026-10-29 12:44:19] [INFO] [691827] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_all/f35205a42440_691750_20261029124418771_ascend_pt
+2026-10-29 12:44:19,437 [INFO] [691827 ForkProcess-5:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:19,437 [INFO] [691827 ForkProcess-5:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:19,437 [INFO] [691827 ForkProcess-5:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/-[2026-10-29 12:44:21] [INFO] [691840] profiler.py: CANN profiling data parsed in a total time of 0:00:02.037744
+[2026-10-29 12:44:22] [INFO] [691827] profiler.py: All profiling data parsed in a total time of 0:00:03.058846
+2026-10-29 12:44:22,512 [INFO] [691738 uc_e2e_i8_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((37,),)
+Input Dtypes: ('int8',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-8, 8),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:44:24,328 [INFO] [691750 uc_e2e_i64_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..36.360         49.946        27.971        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 36.360 us
+  CPU:    1123.637 us
+STATUS: PASS
+Golden Shapes: ((65,), (65,), (65,))
+Golden Dtypes: ('int64', 'int64', 'int64')
+####################################################################################################### 
+2026-10-29 12:44:25,064 [INFO] [691738 uc_e2e_i8_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:25,064 [INFO] [691738 uc_e2e_i8_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:25,064 [INFO] [691738 uc_e2e_i8_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+[2026-10-29 12:44:25] [INFO] [692427] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i8_all/f35205a42440_691738_20261029124424476_ascend_pt
+2026-10-29 12:44:25,101 [INFO] [692427 ForkProcess-2:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:25,101 [INFO] [692427 ForkProcess-2:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:25,101 [INFO] [692427 ForkProcess-2:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/2026-10-29 12:44:26,800 [INFO] [691555 MP MT] [instance_base.py:305]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 3% 1 / 26 ET: 14s Rev: 202675b                     |
++-------------------------------------------------------------------------------------------------------+
+| npu:0                                     | 691738 uc_e2e_i8_all    OnEagerProfiling     RUNNING  4s  |
+|                                           | 691742 uc_e2e_i16_all   OnAcquireLock        RUNNING  9s  |
+|                                           | 691746 uc_e2e_i32_all   OnAcquireLock        RUNNING  9s  |
+|                                           | 691750 e2e_i64_largeint OnAcquireLock        RUNNING  2s  |
++-------------------------------------------------------------------------------------------------------+ 
+-[2026-10-29 12:44:27] [INFO] [692440] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016167
+[2026-10-29 12:44:28] [INFO] [692427] profiler.py: All profiling data parsed in a total time of 0:00:03.069804
+2026-10-29 12:44:28,191 [INFO] [691742 uc_e2e_i16_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((513,),)
+Input Dtypes: ('int16',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691742
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:44:29,907 [INFO] [691738 uc_e2e_i8_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..33.972         45.457        26.137        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 33.972 us
+  CPU:    1477.786 us
+STATUS: PASS
+Golden Shapes: ((36,), (37,), (36,))
+Golden Dtypes: ('int8', 'int64', 'int64')
+####################################################################################################### 
+2026-10-29 12:44:30,814 [INFO] [691742 uc_e2e_i16_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:30,814 [INFO] [691742 uc_e2e_i16_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:30,814 [INFO] [691742 uc_e2e_i16_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+[2026-10-29 12:44:30] [INFO] [692809] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i16_all/f35205a42440_691742_20261029124430204_ascend_pt
+2026-10-29 12:44:30,868 [INFO] [692809 ForkProcess-3:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:30,868 [INFO] [692809 ForkProcess-3:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:30,868 [INFO] [692809 ForkProcess-3:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/-[2026-10-29 12:44:33] [INFO] [692823] profiler.py: CANN profiling data parsed in a total time of 0:00:02.040263
+\[2026-10-29 12:44:33] [INFO] [692809] profiler.py: All profiling data parsed in a total time of 0:00:03.095483
+2026-10-29 12:44:35,029 [INFO] [691746 uc_e2e_i32_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((1025,),)
+Input Dtypes: ('int32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-1000, 1000),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691746
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:44:36,809 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 7% 2 / 26 ET: 24s Rev: 202675b                      |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                     | 691738 uc_e2e_u8_all    OnAcquireLock        RUNNING  6s   |
+|                                           | 691742 uc_e2e_i16_all   OnEagerComparison    RUNNING  1s   |
+|                                           | 691746 uc_e2e_i32_all   OnEagerProfiling     RUNNING  1s   |
+|                                           | 691750 e2e_i64_largeint OnAcquireLock        RUNNING  12s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:44:38,951 [INFO] [691742 uc_e2e_i16_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..47.797         63.091        37.966        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 47.797 us
+  CPU:    727.562 us
+STATUS: PASS
+Golden Shapes: ((495,), (513,), (495,))
+Golden Dtypes: ('int16', 'int64', 'int64')
+####################################################################################################### 
+2026-10-29 12:44:39,056 [INFO] [691746 uc_e2e_i32_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:39,056 [INFO] [691746 uc_e2e_i32_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-10-29 12:44:39,056 [INFO] [691746 uc_e2e_i32_all OnEagerProfiling] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+[2026-10-29 12:44:39] [INFO] [693231] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i32_all/f35205a42440_691746_20261029124438166_ascend_pt
+2026-10-29 12:44:39,098 [INFO] [693231 ForkProcess-4:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:39,098 [INFO] [693231 ForkProcess-4:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:39,098 [INFO] [693231 ForkProcess-4:1 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/-[2026-10-29 12:44:41] [INFO] [693244] profiler.py: CANN profiling data parsed in a total time of 0:00:02.036932
+[2026-10-29 12:44:42] [INFO] [693231] profiler.py: All profiling data parsed in a total time of 0:00:03.146421
+2026-10-29 12:44:42,286 [INFO] [691750 uc_e2e_i64_largeint OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((8,),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((0, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:44:43] [INFO] [693586] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_largeint/f35205a42440_691750_20261029124442287_ascend_pt
+2026-10-29 12:44:43,291 [INFO] [693586 ForkProcess-5:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:43,291 [INFO] [693586 ForkProcess-5:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:43,291 [INFO] [693586 ForkProcess-5:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:44:44,073 [INFO] [691746 uc_e2e_i32_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..56.941         73.543        47.045        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 56.941 us
+  CPU:    1842.563 us
+STATUS: PASS
+Golden Shapes: ((992,), (1025,), (992,))
+Golden Dtypes: ('int32', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:44:45] [INFO] [693599] profiler.py: CANN profiling data parsed in a total time of 0:00:02.038566
+[2026-10-29 12:44:46] [INFO] [693586] profiler.py: All profiling data parsed in a total time of 0:00:03.087719
+2026-10-29 12:44:46,379 [INFO] [691738 uc_e2e_u8_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((255,),)
+Input Dtypes: ('uint8',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((0, 31),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:44:46,813 [INFO] [691555 MP MT] [instance_base.py:305]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 15% 4 / 26 ET: 34s Rev: 202675b                    |
++-------------------------------------------------------------------------------------------------------+
+| npu:0                                     | 691738 uc_e2e_u8_all    OnEagerProfiling     RUNNING  0s  |
+|                                           | 691742 uc_e2e_u16_all   OnAcquireLock        RUNNING  7s  |
+|                                           | 691746 uc_e2e_u32_all   OnAcquireLock        RUNNING  2s  |
+|                                           | 691750 e2e_i64_largeint OnEagerComparison    RUNNING  0s  |
++-------------------------------------------------------------------------------------------------------+ 
+[2026-10-29 12:44:46] [INFO] [694099] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u8_all/f35205a42440_691738_20261029124446381_ascend_pt
+2026-10-29 12:44:47,001 [INFO] [694099 ForkProcess-2:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:47,001 [INFO] [694099 ForkProcess-2:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:47,001 [INFO] [694099 ForkProcess-2:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:44:47,631 [INFO] [691750 uc_e2e_i64_largeint OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutiveAiCore_U..1.637          1.637         1.637         1
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: 0.546 us
+  CPU:    451.367 us
+STATUS: FAIL
+Golden Shapes: ((5,), (5,))
+Golden Dtypes: ('int64', 'int64')
+####################################################################################################### 
+/-\[2026-10-29 12:44:50] [INFO] [694112] profiler.py: CANN profiling data parsed in a total time of 0:00:03.021172
+|[2026-10-29 12:44:51] [INFO] [694099] profiler.py: All profiling data parsed in a total time of 0:00:04.651233
+2026-10-29 12:44:52,074 [INFO] [691742 uc_e2e_u16_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((513,),)
+Input Dtypes: ('uint16',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((0, 1024),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691742
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:44:52] [INFO] [694671] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u16_all/f35205a42440_691742_20261029124452076_ascend_pt
+2026-10-29 12:44:52,686 [INFO] [694671 ForkProcess-3:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:52,686 [INFO] [694671 ForkProcess-3:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:52,686 [INFO] [694671 ForkProcess-3:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:44:52,991 [INFO] [691738 uc_e2e_u8_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..32.737         33.597        31.878        2
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 21.825 us
+  CPU:    866.128 us
+STATUS: PASS
+Golden Shapes: ((237,), (255,), (237,))
+Golden Dtypes: ('uint8', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:44:55] [ERROR] [694671] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u16_all/f35205a42440_691742_20261029124452076_ascend_pt/logs
+\[2026-10-29 12:44:55] [INFO] [694684] profiler.py: CANN profiling data parsed in a total time of 0:00:03.016141
+|2026-10-29 12:44:56,816 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 6 / 26 ET: 44s Rev: 202675b                     |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                     | 691738 e2e_u64_largeint OnAcquireLock        RUNNING  3s   |
+|                                           | 691742 uc_e2e_u16_all   OnEagerProfiling     RUNNING  4s   |
+|                                           | 691746 uc_e2e_u32_all   OnAcquireLock        RUNNING  12s  |
+|                                           | 691750 uc_e2e_u64_all   OnAcquireLock        RUNNING  8s   |
++--------------------------------------------------------------------------------------------------------+ 
+[2026-10-29 12:44:57] [INFO] [694671] profiler.py: All profiling data parsed in a total time of 0:00:04.648608
+2026-10-29 12:44:57,756 [INFO] [691746 uc_e2e_u32_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((1025,),)
+Input Dtypes: ('uint32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((0, 1000),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691746
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:44:58] [INFO] [695064] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u32_all/f35205a42440_691746_20261029124457757_ascend_pt
+2026-10-29 12:44:58,360 [INFO] [695064 ForkProcess-4:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:58,360 [INFO] [695064 ForkProcess-4:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:44:58,360 [INFO] [695064 ForkProcess-4:2 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:44:58,642 [INFO] [691742 uc_e2e_u16_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..41.852         51.521        36.673        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 41.852 us
+  CPU:    517.106 us
+STATUS: PASS
+Golden Shapes: ((501,), (513,), (501,))
+Golden Dtypes: ('uint16', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:45:00] [ERROR] [695064] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u32_all/f35205a42440_691746_20261029124457757_ascend_pt/logs
+\[2026-10-29 12:45:01] [INFO] [695077] profiler.py: CANN profiling data parsed in a total time of 0:00:03.018244
+|[2026-10-29 12:45:02] [INFO] [695064] profiler.py: All profiling data parsed in a total time of 0:00:04.382958
+2026-10-29 12:45:03,449 [INFO] [691750 uc_e2e_u64_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((65,),)
+Input Dtypes: ('uint64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((0, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:04] [INFO] [695445] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u64_all/f35205a42440_691750_20261029124503450_ascend_pt
+2026-10-29 12:45:04,048 [INFO] [695445 ForkProcess-5:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:04,048 [INFO] [695445 ForkProcess-5:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:04,048 [INFO] [695445 ForkProcess-5:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:04,326 [INFO] [691746 uc_e2e_u32_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..52.728         65.603        44.852        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 52.728 us
+  CPU:    476.084 us
+STATUS: PASS
+Golden Shapes: ((1001,), (1025,), (1001,))
+Golden Dtypes: ('uint32', 'int64', 'int64')
+####################################################################################################### 
+/-2026-10-29 12:45:06,825 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 8 / 26 ET: 54s Rev: 202675b                     |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                     | 691738 e2e_u64_largeint OnAcquireLock        RUNNING  13s  |
+|                                           | 691742 uc_e2e_f16_all   OnAcquireLock        RUNNING  8s   |
+|                                           | 691746 uc_e2e_f16_nan   OnAcquireLock        RUNNING  2s   |
+|                                           | 691750 uc_e2e_u64_all   OnEagerProfiling     RUNNING  3s   |
++--------------------------------------------------------------------------------------------------------+ 
+\[2026-10-29 12:45:07] [INFO] [695458] profiler.py: CANN profiling data parsed in a total time of 0:00:03.016738
+[2026-10-29 12:45:07] [INFO] [695445] profiler.py: All profiling data parsed in a total time of 0:00:03.937972
+2026-10-29 12:45:08,116 [INFO] [691738 uc_e2e_u64_largeint OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((8,),)
+Input Dtypes: ('uint64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((0, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:45:08,913 [INFO] [691750 uc_e2e_u64_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..25.712         25.712        25.712        1
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 8.571 us
+  CPU:    514.041 us
+STATUS: PASS
+Golden Shapes: ((63,), (65,), (63,))
+Golden Dtypes: ('uint64', 'int64', 'int64')
+####################################################################################################### 
+[2026-10-29 12:45:08] [INFO] [695798] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_u64_largeint/f35205a42440_691738_20261029124508118_ascend_pt
+2026-10-29 12:45:08,935 [INFO] [695798 ForkProcess-2:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:08,935 [INFO] [695798 ForkProcess-2:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:08,935 [INFO] [695798 ForkProcess-2:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/-\[2026-10-29 12:45:12] [INFO] [695815] profiler.py: CANN profiling data parsed in a total time of 0:00:03.037493
+|[2026-10-29 12:45:13] [INFO] [695798] profiler.py: All profiling data parsed in a total time of 0:00:04.734700
+2026-10-29 12:45:14,013 [INFO] [691742 uc_e2e_f16_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((129,),)
+Input Dtypes: ('float16',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691742
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:14] [INFO] [696197] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f16_all/f35205a42440_691742_20261029124514014_ascend_pt
+2026-10-29 12:45:14,624 [INFO] [696197 ForkProcess-3:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:14,624 [INFO] [696197 ForkProcess-3:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:14,624 [INFO] [696197 ForkProcess-3:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:14,706 [INFO] [691738 uc_e2e_u64_largeint OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutiveAiCore_U..1.643          1.709         1.578         2
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: 1.096 us
+  CPU:    505.238 us
+STATUS: FAIL
+Golden Shapes: ((6,), (6,))
+Golden Dtypes: ('uint64', 'int64')
+####################################################################################################### 
+/-2026-10-29 12:45:16,828 [INFO] [691555 MP MT] [instance_base.py:305]: 
++---------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 10 / 26 ET: 64s Rev: 202675b                     |
++---------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 uc_e2e_bf16_zero OnAcquireLock        RUNNING  1s   |
+|                                            | 691742 uc_e2e_f16_all   OnEagerProfiling     RUNNING  2s   |
+|                                            | 691746 uc_e2e_f16_nan   OnAcquireLock        RUNNING  12s  |
+|                                            | 691750 uc_e2e_bf16_all  OnAcquireLock        RUNNING  7s   |
++---------------------------------------------------------------------------------------------------------+ 
+\[2026-10-29 12:45:17] [INFO] [696210] profiler.py: CANN profiling data parsed in a total time of 0:00:03.018023
+[2026-10-29 12:45:18] [INFO] [696197] profiler.py: All profiling data parsed in a total time of 0:00:03.941170
+2026-10-29 12:45:18,696 [INFO] [691746 uc_e2e_f16_nan OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((12,),)
+Input Dtypes: ('float16',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691746
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:19] [INFO] [696550] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f16_nan/f35205a42440_691746_20261029124518698_ascend_pt
+2026-10-29 12:45:19,507 [INFO] [696550 ForkProcess-4:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:19,507 [INFO] [696550 ForkProcess-4:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:19,507 [INFO] [696550 ForkProcess-4:3 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:19,635 [INFO] [691742 uc_e2e_f16_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..29.072         29.072        29.072        1
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 9.691 us
+  CPU:    599.330 us
+STATUS: PASS
+Golden Shapes: ((127,), (129,), (127,))
+Golden Dtypes: ('float16', 'int64', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:20] [ERROR] [696550] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f16_nan/f35205a42440_691746_20261029124518698_ascend_pt/logs
+-[2026-10-29 12:45:21] [INFO] [696563] profiler.py: CANN profiling data parsed in a total time of 0:00:02.033960
+[2026-10-29 12:45:22] [INFO] [696550] profiler.py: All profiling data parsed in a total time of 0:00:02.960259
+2026-10-29 12:45:22,604 [INFO] [691750 uc_e2e_bf16_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((33,),)
+Input Dtypes: ('bfloat16',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:23] [INFO] [696989] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_bf16_all/f35205a42440_691750_20261029124522605_ascend_pt
+2026-10-29 12:45:23,214 [INFO] [696989 ForkProcess-5:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:23,214 [INFO] [696989 ForkProcess-5:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:23,214 [INFO] [696989 ForkProcess-5:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:23,260 [INFO] [691746 uc_e2e_f16_nan OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutiveAiCore_U..1.756          1.934         1.598         3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: 1.756 us
+  CPU:    367.502 us
+STATUS: FAIL
+Golden Shapes: ((11,), (11,))
+Golden Dtypes: ('float16', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:24] [ERROR] [696989] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_bf16_all/f35205a42440_691750_20261029124522605_ascend_pt/logs
+-[2026-10-29 12:45:25] [INFO] [697002] profiler.py: CANN profiling data parsed in a total time of 0:00:02.035015
+[2026-10-29 12:45:26] [INFO] [696989] profiler.py: All profiling data parsed in a total time of 0:00:02.937263
+2026-10-29 12:45:26,294 [INFO] [691738 uc_e2e_bf16_zero OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((10,),)
+Input Dtypes: ('bfloat16',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:45:26,838 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 46% 12 / 26 ET: 74s Rev: 202675b                    |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 uc_e2e_bf16_zero OnEagerProfiling     RUNNING  0s  |
+|                                            | 691742 uc_e2e_f32_all   OnAcquireLock        RUNNING  7s  |
+|                                            | 691746 uc_e2e_f32_nan   OnAcquireLock        RUNNING  3s  |
+|                                            | 691750 uc_e2e_bf16_all  OnEagerComparison    RUNNING  0s  |
++--------------------------------------------------------------------------------------------------------+ 
+[2026-10-29 12:45:26] [INFO] [697348] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_bf16_zero/f35205a42440_691738_20261029124526296_ascend_pt
+2026-10-29 12:45:26,888 [INFO] [697348 ForkProcess-2:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:26,888 [INFO] [697348 ForkProcess-2:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:26,888 [INFO] [697348 ForkProcess-2:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:27,318 [INFO] [691750 uc_e2e_bf16_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..32.840         42.126        27.019        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 32.840 us
+  CPU:    512.649 us
+STATUS: PASS
+Golden Shapes: ((30,), (33,), (30,))
+Golden Dtypes: ('bfloat16', 'int64', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:28] [ERROR] [697348] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_bf16_zero/f35205a42440_691738_20261029124526296_ascend_pt/logs
+-[2026-10-29 12:45:29] [INFO] [697361] profiler.py: CANN profiling data parsed in a total time of 0:00:02.034081
+[2026-10-29 12:45:29] [INFO] [697348] profiler.py: All profiling data parsed in a total time of 0:00:02.960907
+2026-10-29 12:45:29,958 [INFO] [691742 uc_e2e_f32_all OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((517,),)
+Input Dtypes: ('float32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691742
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:30] [INFO] [697728] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f32_all/f35205a42440_691742_20261029124529959_ascend_pt
+2026-10-29 12:45:30,552 [INFO] [697728 ForkProcess-3:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:30,552 [INFO] [697728 ForkProcess-3:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:30,552 [INFO] [697728 ForkProcess-3:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:30,819 [INFO] [691738 uc_e2e_bf16_zero OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutiveAiCore_U..1.685          1.760         1.643         3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: 1.685 us
+  CPU:    288.053 us
+STATUS: FAIL
+Golden Shapes: ((10,), (10,))
+Golden Dtypes: ('bfloat16', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:31] [ERROR] [697728] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f32_all/f35205a42440_691742_20261029124529959_ascend_pt/logs
+-[2026-10-29 12:45:32] [INFO] [697741] profiler.py: CANN profiling data parsed in a total time of 0:00:02.035427
+[2026-10-29 12:45:33] [INFO] [697728] profiler.py: All profiling data parsed in a total time of 0:00:03.017453
+2026-10-29 12:45:33,620 [INFO] [691746 uc_e2e_f32_nan OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((12,),)
+Input Dtypes: ('float32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691746
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:34] [INFO] [698081] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f32_nan/f35205a42440_691746_20261029124533621_ascend_pt
+2026-10-29 12:45:34,242 [INFO] [698081 ForkProcess-4:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:34,242 [INFO] [698081 ForkProcess-4:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:34,242 [INFO] [698081 ForkProcess-4:4 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:34,506 [INFO] [691742 uc_e2e_f32_all OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..41.930         52.450        35.496        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 41.930 us
+  CPU:    508.984 us
+STATUS: PASS
+Golden Shapes: ((501,), (517,), (501,))
+Golden Dtypes: ('float32', 'int64', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:35] [ERROR] [698081] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f32_nan/f35205a42440_691746_20261029124533621_ascend_pt/logs
+-[2026-10-29 12:45:36] [INFO] [698094] profiler.py: CANN profiling data parsed in a total time of 0:00:02.034850
+2026-10-29 12:45:36,847 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 57% 15 / 26 ET: 84s Rev: 202675b                    |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 c_e2e_i64_values OnAcquireLock        RUNNING  5s  |
+|                                            | 691742 uc_e2e_i64_inv   OnAcquireLock        RUNNING  2s  |
+|                                            | 691746 uc_e2e_f32_nan   OnEagerProfiling     RUNNING  3s  |
+|                                            | 691750 uc_e2e_f32_zero  OnAcquireLock        RUNNING  9s  |
++--------------------------------------------------------------------------------------------------------+ 
+[2026-10-29 12:45:37] [INFO] [698081] profiler.py: All profiling data parsed in a total time of 0:00:03.040650
+2026-10-29 12:45:37,332 [INFO] [691750 uc_e2e_f32_zero OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((10,),)
+Input Dtypes: ('float32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:45:37,972 [INFO] [691746 uc_e2e_f32_nan OnEagerComparison] [profiling.py:204]: 
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: ---- us
+  CPU:    337.937 us
+STATUS: FAIL
+Golden Shapes: ((11,), (11,))
+Golden Dtypes: ('float32', 'int64')
+####################################################################################################### 
+[2026-10-29 12:45:37] [INFO] [698433] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f32_zero/f35205a42440_691750_20261029124537334_ascend_pt
+2026-10-29 12:45:37,993 [INFO] [698433 ForkProcess-5:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:37,993 [INFO] [698433 ForkProcess-5:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:37,993 [INFO] [698433 ForkProcess-5:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/[2026-10-29 12:45:39] [ERROR] [698433] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_f32_zero/f35205a42440_691750_20261029124537334_ascend_pt/logs
+-[2026-10-29 12:45:40] [INFO] [698446] profiler.py: CANN profiling data parsed in a total time of 0:00:02.033933
+[2026-10-29 12:45:40] [INFO] [698433] profiler.py: All profiling data parsed in a total time of 0:00:02.963077
+2026-10-29 12:45:41,067 [INFO] [691738 uc_e2e_i64_values OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((65,),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: False
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:41] [INFO] [698791] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_values/f35205a42440_691738_20261029124541068_ascend_pt
+2026-10-29 12:45:41,675 [INFO] [698791 ForkProcess-2:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:41,675 [INFO] [698791 ForkProcess-2:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:41,675 [INFO] [698791 ForkProcess-2:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:41,715 [INFO] [691750 uc_e2e_f32_zero OnEagerComparison] [profiling.py:204]: 
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: ---- us
+  CPU:    423.926 us
+STATUS: FAIL
+Golden Shapes: ((10,), (10,))
+Golden Dtypes: ('float32', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:43] [ERROR] [698791] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_values/f35205a42440_691738_20261029124541068_ascend_pt/logs
+-[2026-10-29 12:45:43] [INFO] [698804] profiler.py: CANN profiling data parsed in a total time of 0:00:02.014463
+[2026-10-29 12:45:44] [INFO] [698791] profiler.py: All profiling data parsed in a total time of 0:00:03.008229
+2026-10-29 12:45:44,758 [INFO] [691742 uc_e2e_i64_inv OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((65,),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: False
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691742
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:45:45,169 [INFO] [691738 uc_e2e_i64_values OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutiveAiCore_U..1.650          1.874         1.483         3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%
+  DEVICE: 1.650 us
+  CPU:    302.634 us
+STATUS: PASS
+Golden Shapes: ((65,),)
+Golden Dtypes: ('int64',)
+####################################################################################################### 
+[2026-10-29 12:45:45] [INFO] [699159] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_inv/f35205a42440_691742_20261029124544759_ascend_pt
+2026-10-29 12:45:45,365 [INFO] [699159 ForkProcess-3:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:45,365 [INFO] [699159 ForkProcess-3:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:45,365 [INFO] [699159 ForkProcess-3:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|/[2026-10-29 12:45:46] [ERROR] [699159] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_inv/f35205a42440_691742_20261029124544759_ascend_pt/logs
+2026-10-29 12:45:46,856 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 69% 18 / 26 ET: 94s Rev: 202675b                    |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 uc_e2e_order_i32 OnAcquireLock        RUNNING  1s  |
+|                                            | 691742 uc_e2e_i64_inv   OnEagerProfiling     RUNNING  2s  |
+|                                            | 691746 c_e2e_i64_counts OnAcquireLock        RUNNING  8s  |
+|                                            | 691750 uc_e2e_empty_i64 OnAcquireLock        RUNNING  4s  |
++--------------------------------------------------------------------------------------------------------+ 
+-[2026-10-29 12:45:47] [INFO] [699172] profiler.py: CANN profiling data parsed in a total time of 0:00:02.034245
+[2026-10-29 12:45:48] [INFO] [699159] profiler.py: All profiling data parsed in a total time of 0:00:02.950747
+2026-10-29 12:45:48,441 [INFO] [691746 uc_e2e_i64_counts OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((65,),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: False
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691746
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:48] [INFO] [699527] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_counts/f35205a42440_691746_20261029124548442_ascend_pt
+2026-10-29 12:45:48,948 [INFO] [699527 ForkProcess-4:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:48,948 [INFO] [699527 ForkProcess-4:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:48,948 [INFO] [699527 ForkProcess-4:5 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:49,120 [INFO] [691742 uc_e2e_i64_inv OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..30.277         36.253        25.777        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: 30.277 us
+  CPU:    445.128 us
+STATUS: FAIL
+Golden Shapes: ((64,), (65,))
+Golden Dtypes: ('int64', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:45:50] [ERROR] [699527] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_i64_counts/f35205a42440_691746_20261029124548442_ascend_pt/logs
+-[2026-10-29 12:45:51] [INFO] [699540] profiler.py: CANN profiling data parsed in a total time of 0:00:02.014457
+[2026-10-29 12:45:51] [INFO] [699527] profiler.py: All profiling data parsed in a total time of 0:00:02.982303
+2026-10-29 12:45:52,080 [INFO] [691750 uc_e2e_empty_i64 OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((0,),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:45:52] [INFO] [699880] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_empty_i64/f35205a42440_691750_20261029124552081_ascend_pt
+2026-10-29 12:45:52,689 [INFO] [699880 ForkProcess-5:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:52,689 [INFO] [699880 ForkProcess-5:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:52,689 [INFO] [699880 ForkProcess-5:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:52,712 [INFO] [691746 uc_e2e_i64_counts OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutiveAiCore_U..1.824          1.954         1.690         3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,0%
+  DEVICE: 1.824 us
+  CPU:    239.660 us
+STATUS: FAIL
+Golden Shapes: ((64,), (64,))
+Golden Dtypes: ('int64', 'int64')
+####################################################################################################### 
+|/[2026-10-29 12:45:53] [ERROR] [699880] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_empty_i64/f35205a42440_691750_20261029124552081_ascend_pt/logs
+-[2026-10-29 12:45:54] [INFO] [699893] profiler.py: CANN profiling data parsed in a total time of 0:00:02.034582
+\[2026-10-29 12:45:55] [INFO] [699880] profiler.py: All profiling data parsed in a total time of 0:00:03.278182
+2026-10-29 12:45:56,761 [INFO] [691738 uc_e2e_order_i32 OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((6,),)
+Input Dtypes: ('int32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: None
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:45:56,861 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 76% 20 / 26 ET: 104s Rev: 202675b                   |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 uc_e2e_order_i32 OnEagerProfiling     RUNNING  0s  |
+|                                            | 691742 uc_e2e_dim0_f32  OnAcquireLock        RUNNING  7s  |
+|                                            | 691746 uc_e2e_dim1_i64  OnAcquireLock        RUNNING  3s  |
+|                                            | 691750 uc_e2e_empty_i64 OnEagerProfiling     RUNNING  4s  |
++--------------------------------------------------------------------------------------------------------+ 
+[2026-10-29 12:45:57] [INFO] [700258] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_order_i32/f35205a42440_691738_20261029124556762_ascend_pt
+2026-10-29 12:45:57,373 [INFO] [700258 ForkProcess-2:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:57,373 [INFO] [700258 ForkProcess-2:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:45:57,373 [INFO] [700258 ForkProcess-2:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:45:57,548 [INFO] [691750 uc_e2e_empty_i64 OnEagerComparison] [profiling.py:204]: 
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: ---- us
+  CPU:    129.924 us
+STATUS: PASS
+Golden Shapes: ((0,), (0,), (0,))
+Golden Dtypes: ('int64', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:45:59] [ERROR] [700258] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_order_i32/f35205a42440_691738_20261029124556762_ascend_pt/logs
+\[2026-10-29 12:46:00] [INFO] [700271] profiler.py: CANN profiling data parsed in a total time of 0:00:03.017040
+|[2026-10-29 12:46:01] [INFO] [700258] profiler.py: All profiling data parsed in a total time of 0:00:04.652520
+2026-10-29 12:46:02,441 [INFO] [691742 uc_e2e_dim0_f32 OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((3, 5),)
+Input Dtypes: ('float32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: 0
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691742
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:46:03] [INFO] [700619] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_dim0_f32/f35205a42440_691742_20261029124602442_ascend_pt
+2026-10-29 12:46:03,041 [INFO] [700619 ForkProcess-3:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:03,041 [INFO] [700619 ForkProcess-3:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:03,041 [INFO] [700619 ForkProcess-3:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:46:03,375 [INFO] [691738 uc_e2e_order_i32 OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..30.482         36.839        26.059        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 30.482 us
+  CPU:    370.765 us
+STATUS: PASS
+Golden Shapes: ((6,), (6,), (6,))
+Golden Dtypes: ('int32', 'int64', 'int64')
+####################################################################################################### 
+/[2026-10-29 12:46:04] [ERROR] [700619] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_dim0_f32/f35205a42440_691742_20261029124602442_ascend_pt/logs
+-[2026-10-29 12:46:05] [INFO] [700632] profiler.py: CANN profiling data parsed in a total time of 0:00:02.034478
+\[2026-10-29 12:46:06] [INFO] [700619] profiler.py: All profiling data parsed in a total time of 0:00:03.186478
+2026-10-29 12:46:06,869 [INFO] [691555 MP MT] [instance_base.py:305]: 
++---------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 84% 22 / 26 ET: 114s Rev: 202675b                    |
++---------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 1_inv_counts_f32 OnAcquireLock        RUNNING  3s   |
+|                                            | 691742 uc_e2e_dim0_f32  OnEagerProfiling     RUNNING  4s   |
+|                                            | 691746 uc_e2e_dim1_i64  OnAcquireLock        RUNNING  14s  |
+|                                            | 691750 _e2e_dim_neg_f32 OnAcquireLock        RUNNING  9s   |
++---------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:46:07,112 [INFO] [691746 uc_e2e_dim1_i64 OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((4, 9),)
+Input Dtypes: ('int64',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: 1
+//////////// Test Config //////////
+Input Data Range: ((-100, 100),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691746
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:46:07] [INFO] [701134] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_dim1_i64/f35205a42440_691746_20261029124607113_ascend_pt
+2026-10-29 12:46:07,626 [INFO] [701134 ForkProcess-4:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:07,626 [INFO] [701134 ForkProcess-4:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:07,626 [INFO] [701134 ForkProcess-4:6 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:46:08,049 [INFO] [691742 uc_e2e_dim0_f32 OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..42.399         52.789        36.305        3
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 42.399 us
+  CPU:    474.871 us
+STATUS: PASS
+Golden Shapes: ((3, 5), (3,), (3,))
+Golden Dtypes: ('float32', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:46:09] [INFO] [701147] profiler.py: CANN profiling data parsed in a total time of 0:00:02.035225
+\[2026-10-29 12:46:10] [INFO] [701134] profiler.py: All profiling data parsed in a total time of 0:00:03.324737
+2026-10-29 12:46:11,730 [INFO] [691750 uc_e2e_dim_neg_f32 OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((2, 3, 4),)
+Input Dtypes: ('float32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: -1
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691750
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+[2026-10-29 12:46:12] [INFO] [701712] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_dim_neg_f32/f35205a42440_691750_20261029124611731_ascend_pt
+2026-10-29 12:46:12,332 [INFO] [701712 ForkProcess-5:7 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:12,332 [INFO] [701712 ForkProcess-5:7 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:12,332 [INFO] [701712 ForkProcess-5:7 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:46:12,705 [INFO] [691746 uc_e2e_dim1_i64 OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..49.653         49.653        49.653        1
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 16.551 us
+  CPU:    544.986 us
+STATUS: PASS
+Golden Shapes: ((4, 9), (9,), (9,))
+Golden Dtypes: ('int64', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:46:14] [INFO] [701725] profiler.py: CANN profiling data parsed in a total time of 0:00:02.014905
+\[2026-10-29 12:46:15] [INFO] [701712] profiler.py: All profiling data parsed in a total time of 0:00:03.150522
+2026-10-29 12:46:16,421 [INFO] [691738 uc_e2e_dim1_inv_counts_f32 OnProfilingPrint] [profiling.py:68]: 
+----------------------------------------------------------------------------------------------------
+API Name: torch.unique_consecutive
+Golden API: 
+Backend: npu
+////////////// Tensors //////////////
+Input View Shapes: ((4, 9),)
+Input Dtypes: ('float32',)
+Input Storage Shapes: ()
+Input Formats: ('ND',)
+Input View Offsets: ()
+Input View Strides: ()
+//////////// Output Info //////////
+Output Tensor Indexes: ()
+//////////// Attributes //////////
+return_inverse: True
+return_counts: True
+dim: 1
+//////////// Test Config //////////
+Input Data Range: ((-10, 10),)
+Precision Tolerance: ((0, 0),)
+Absolute Precision: (0,)
+Mode: ASCEND_ONBOARD
+PID: 691738
+Device: 0
+---------------------------------------------------------------------------------------------------- 
+2026-10-29 12:46:16,875 [INFO] [691555 MP MT] [instance_base.py:305]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 92% 24 / 26 ET: 124s Rev: 202675b                   |
++--------------------------------------------------------------------------------------------------------+
+| npu:0                                      | 691738 1_inv_counts_f32 OnEagerProfiling     RUNNING  0s  |
+|                                            | 691750 _e2e_dim_neg_f32 OnEagerComparison    RUNNING  0s  |
++--------------------------------------------------------------------------------------------------------+ 
+[2026-10-29 12:46:16] [INFO] [702078] profiler.py: Start parsing profiling data in sync mode at: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-test-kit/msprof/e2e/uc_e2e_dim1_inv_counts_f32/f35205a42440_691738_20261029124616422_ascend_pt
+2026-10-29 12:46:16,943 [INFO] [702078 ForkProcess-2:7 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:16,943 [INFO] [702078 ForkProcess-2:7 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:46:16,943 [INFO] [702078 ForkProcess-2:7 OnEagerProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+|2026-10-29 12:46:17,425 [INFO] [691750 uc_e2e_dim_neg_f32 OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..41.601         41.601        41.601        1
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 13.867 us
+  CPU:    522.675 us
+STATUS: PASS
+Golden Shapes: ((2, 3, 4), (4,), (4,))
+Golden Dtypes: ('float32', 'int64', 'int64')
+####################################################################################################### 
+/-[2026-10-29 12:46:19] [INFO] [702091] profiler.py: CANN profiling data parsed in a total time of 0:00:02.036078
+\[2026-10-29 12:46:20] [INFO] [702078] profiler.py: All profiling data parsed in a total time of 0:00:03.206872
+2026-10-29 12:46:21,976 [INFO] [691738 uc_e2e_dim1_inv_counts_f32 OnEagerComparison] [profiling.py:204]: 
+Eager Kernels
+-------------------------------------------------------------------------------------------------------
+Name                                              avg            max           min           # of Calls
+-------------------------------------------------------------------------------------------------------
+aclnnUniqueConsecutive_UniqueConsecutive_UniqueC..56.090         61.293        50.886        2
+-------------------------------------------------------------------------------------------------------
+
+
+ ####################################### Eager Result Summary  ######################################## 
+EAGER:       100%,100%,100%
+  DEVICE: 37.393 us
+  CPU:    660.520 us
+STATUS: PASS
+Golden Shapes: ((4, 9), (9,), (9,))
+Golden Dtypes: ('float32', 'int64', 'int64')
+####################################################################################################### 
+2026-10-29 12:46:21,983 [INFO] [691555 MP MT] [instance_base.py:147]: ttk Profiling complete 
+2026-10-29 12:46:23,634 [INFO] [691555 MP MT] [instance_base.py:329]: 
+==================== TTK Test Summary ===================
+  Total    : 26
+  PASS     : 18
+  FAIL     : 8
+  SKIP/NA  : 0
+  PassRate : 69.23%  (18/26)
+========================================================= 

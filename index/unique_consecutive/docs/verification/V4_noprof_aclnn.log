@@ -1,0 +1,321 @@
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [bridge.py:392]: Command: ttk aclnn -i /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st.csv 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:119]: TTK Profiling Start! 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:120]: Mode: ASCEND_ONBOARD 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:123]: Device Platform: CPU 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:130]: Device Count: 1 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:362]: Preparing testcases ... 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:364]: Reading testcase file /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st.csv ... 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-10-29 12:18:37,086 [INFO] [554345 MP MT] [instance_base.py:709]: Reading testcases from /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st.csv ... 
+2026-10-29 12:18:37,184 [INFO] [554345 MP MT] [instance_base.py:368]: Checking testcase name... 
+2026-10-29 12:18:37,185 [INFO] [554345 MP MT] [instance_base.py:371]: Case number: 35 
+2026-10-29 12:18:37,195 [INFO] [554345 MP MT] [instance_base.py:445]: Initialize output csv file... 
+2026-10-29 12:18:37,195 [INFO] [554345 MP MT] [instance_base.py:456]: Output csv file is not specified. It will be set as /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st_result.csv 
+2026-10-29 12:18:37,237 [INFO] [554345 MP MT] [instance_base.py:168]: Process per device: 4 
+2026-10-29 12:18:37,237 [INFO] [554345 MP MT] [instance_base.py:170]: Preparing Task Executors... 
+2026-10-29 12:18:40,015 [INFO] [554485 D0P2 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:18:40,098 [INFO] [554484 D0P1 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:18:40,142 [INFO] [554483 D0P0 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:18:40,157 [INFO] [554486 D0P3 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:18:40,497 [INFO] [554345 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 35 ET: 3s Rev: 202675b                     |
++------------------------------------------------------------------------------------------------------+
+| manual-data:0 CPU                        | 554483 D0P0             UNKNOWN              IDLE     0s  |
+|                                          | 554484 D0P1             UNKNOWN              IDLE     0s  |
+|                                          | 554485 D0P2             UNKNOWN              IDLE     0s  |
+|                                          | 554486 D0P3             UNKNOWN              IDLE     0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:18:40,517 [INFO] [554484 uc_aclnn_i16_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:18:40,518 [INFO] [554486 uc_aclnn_i64_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:18:40,519 [INFO] [554485 uc_aclnn_i32_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:18:40,519 [INFO] [554483 uc_aclnn_i8_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:18:40,757 [INFO] [554484 uc_aclnn_i16_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i16_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i16_counts 
+2026-10-29 12:18:40,757 [INFO] [554484 uc_aclnn_i16_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i16_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i16_counts 
+2026-10-29 12:18:40,757 [INFO] [554484 uc_aclnn_i16_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:40,761 [INFO] [554485 uc_aclnn_i32_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i32_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i32_counts 
+2026-10-29 12:18:40,761 [INFO] [554485 uc_aclnn_i32_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i32_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i32_counts 
+2026-10-29 12:18:40,761 [INFO] [554485 uc_aclnn_i32_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:40,778 [INFO] [554483 uc_aclnn_i8_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i8_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i8_counts 
+2026-10-29 12:18:40,778 [INFO] [554483 uc_aclnn_i8_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i8_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i8_counts 
+2026-10-29 12:18:40,778 [INFO] [554483 uc_aclnn_i8_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:40,830 [INFO] [554486 uc_aclnn_i64_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i64_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64_counts 
+2026-10-29 12:18:40,831 [INFO] [554486 uc_aclnn_i64_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i64_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64_counts 
+2026-10-29 12:18:40,831 [INFO] [554486 uc_aclnn_i64_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,072 [INFO] [554484 uc_aclnn_i64_largeint OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i64_largeint] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64_largeint 
+2026-10-29 12:18:41,072 [INFO] [554484 uc_aclnn_i64_largeint OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i64_largeint] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64_largeint 
+2026-10-29 12:18:41,073 [INFO] [554484 uc_aclnn_i64_largeint OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,075 [INFO] [554485 uc_aclnn_u8_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_u8_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u8_counts 
+2026-10-29 12:18:41,075 [INFO] [554485 uc_aclnn_u8_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_u8_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u8_counts 
+2026-10-29 12:18:41,075 [INFO] [554485 uc_aclnn_u8_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,097 [INFO] [554483 uc_aclnn_u16_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_u16_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u16_counts 
+2026-10-29 12:18:41,098 [INFO] [554483 uc_aclnn_u16_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_u16_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u16_counts 
+2026-10-29 12:18:41,098 [INFO] [554483 uc_aclnn_u16_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,268 [INFO] [554486 uc_aclnn_u32_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_u32_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u32_counts 
+2026-10-29 12:18:41,268 [INFO] [554486 uc_aclnn_u32_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_u32_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u32_counts 
+2026-10-29 12:18:41,268 [INFO] [554486 uc_aclnn_u32_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,406 [INFO] [554484 uc_aclnn_u64_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_u64_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u64_counts 
+2026-10-29 12:18:41,406 [INFO] [554484 uc_aclnn_u64_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_u64_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u64_counts 
+2026-10-29 12:18:41,406 [INFO] [554484 uc_aclnn_u64_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,416 [INFO] [554485 uc_aclnn_u64_largeint OnWriteManualData] [manual_data.py:623]: [uc_aclnn_u64_largeint] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u64_largeint 
+2026-10-29 12:18:41,416 [INFO] [554485 uc_aclnn_u64_largeint OnWriteManualData] [profiling.py:1865]: [uc_aclnn_u64_largeint] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_u64_largeint 
+2026-10-29 12:18:41,416 [INFO] [554485 uc_aclnn_u64_largeint OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,430 [INFO] [554483 uc_aclnn_f16_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_f16_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f16_counts 
+2026-10-29 12:18:41,430 [INFO] [554483 uc_aclnn_f16_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_f16_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f16_counts 
+2026-10-29 12:18:41,430 [INFO] [554483 uc_aclnn_f16_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,646 [INFO] [554486 uc_aclnn_f16_nan OnWriteManualData] [manual_data.py:623]: [uc_aclnn_f16_nan] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f16_nan 
+2026-10-29 12:18:41,646 [INFO] [554486 uc_aclnn_f16_nan OnWriteManualData] [profiling.py:1865]: [uc_aclnn_f16_nan] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f16_nan 
+2026-10-29 12:18:41,646 [INFO] [554486 uc_aclnn_f16_nan OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,740 [INFO] [554484 uc_aclnn_bf16_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_bf16_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bf16_counts 
+2026-10-29 12:18:41,740 [INFO] [554484 uc_aclnn_bf16_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_bf16_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bf16_counts 
+2026-10-29 12:18:41,740 [INFO] [554484 uc_aclnn_bf16_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,760 [INFO] [554483 uc_aclnn_bf16_zero OnWriteManualData] [manual_data.py:623]: [uc_aclnn_bf16_zero] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bf16_zero 
+2026-10-29 12:18:41,760 [INFO] [554483 uc_aclnn_bf16_zero OnWriteManualData] [profiling.py:1865]: [uc_aclnn_bf16_zero] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bf16_zero 
+2026-10-29 12:18:41,760 [INFO] [554483 uc_aclnn_bf16_zero OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,863 [INFO] [554485 uc_aclnn_f32_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_f32_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f32_counts 
+2026-10-29 12:18:41,863 [INFO] [554485 uc_aclnn_f32_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_f32_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f32_counts 
+2026-10-29 12:18:41,863 [INFO] [554485 uc_aclnn_f32_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:41,994 [INFO] [554486 uc_aclnn_f32_zero OnWriteManualData] [manual_data.py:623]: [uc_aclnn_f32_zero] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f32_zero 
+2026-10-29 12:18:41,994 [INFO] [554486 uc_aclnn_f32_zero OnWriteManualData] [profiling.py:1865]: [uc_aclnn_f32_zero] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f32_zero 
+2026-10-29 12:18:41,994 [INFO] [554486 uc_aclnn_f32_zero OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,058 [INFO] [554484 uc_aclnn_f32_nan OnWriteManualData] [manual_data.py:623]: [uc_aclnn_f32_nan] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f32_nan 
+2026-10-29 12:18:42,059 [INFO] [554484 uc_aclnn_f32_nan OnWriteManualData] [profiling.py:1865]: [uc_aclnn_f32_nan] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f32_nan 
+2026-10-29 12:18:42,059 [INFO] [554484 uc_aclnn_f32_nan OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,076 [INFO] [554483 uc_aclnn_i8_values OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i8_values] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i8_values 
+2026-10-29 12:18:42,076 [INFO] [554483 uc_aclnn_i8_values OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i8_values] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i8_values 
+2026-10-29 12:18:42,076 [INFO] [554483 uc_aclnn_i8_values OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,303 [INFO] [554485 uc_aclnn_bf16_values OnWriteManualData] [manual_data.py:623]: [uc_aclnn_bf16_values] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bf16_values 
+2026-10-29 12:18:42,303 [INFO] [554485 uc_aclnn_bf16_values OnWriteManualData] [profiling.py:1865]: [uc_aclnn_bf16_values] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bf16_values 
+2026-10-29 12:18:42,303 [INFO] [554485 uc_aclnn_bf16_values OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,328 [INFO] [554486 uc_aclnn_i64_values OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i64_values] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64_values 
+2026-10-29 12:18:42,328 [INFO] [554486 uc_aclnn_i64_values OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i64_values] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64_values 
+2026-10-29 12:18:42,329 [INFO] [554486 uc_aclnn_i64_values OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,357 [INFO] [554484 uc_aclnn_rank2_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_rank2_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_rank2_counts 
+2026-10-29 12:18:42,357 [INFO] [554484 uc_aclnn_rank2_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_rank2_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_rank2_counts 
+2026-10-29 12:18:42,358 [INFO] [554484 uc_aclnn_rank2_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,400 [INFO] [554483 uc_aclnn_i32c32_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i32c32_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i32c32_counts 
+2026-10-29 12:18:42,400 [INFO] [554483 uc_aclnn_i32c32_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i32c32_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i32c32_counts 
+2026-10-29 12:18:42,400 [INFO] [554483 uc_aclnn_i32c32_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,671 [INFO] [554486 uc_aclnn_empty_bf16 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_empty_bf16] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_empty_bf16 
+2026-10-29 12:18:42,671 [INFO] [554486 uc_aclnn_empty_bf16 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_empty_bf16] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_empty_bf16 
+2026-10-29 12:18:42,671 [INFO] [554486 uc_aclnn_empty_bf16 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,689 [INFO] [554484 uc_aclnn_empty_i64 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_empty_i64] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_empty_i64 
+2026-10-29 12:18:42,689 [INFO] [554484 uc_aclnn_empty_i64 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_empty_i64] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_empty_i64 
+2026-10-29 12:18:42,689 [INFO] [554484 uc_aclnn_empty_i64 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,724 [INFO] [554483 uc_aclnn_inv_flatten OnWriteManualData] [manual_data.py:623]: [uc_aclnn_inv_flatten] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_inv_flatten 
+2026-10-29 12:18:42,724 [INFO] [554483 uc_aclnn_inv_flatten OnWriteManualData] [profiling.py:1865]: [uc_aclnn_inv_flatten] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_inv_flatten 
+2026-10-29 12:18:42,724 [INFO] [554483 uc_aclnn_inv_flatten OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:42,771 [INFO] [554485 uc_aclnn_i64c32_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_i64c32_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64c32_counts 
+2026-10-29 12:18:42,771 [INFO] [554485 uc_aclnn_i64c32_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_i64c32_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_i64c32_counts 
+2026-10-29 12:18:42,771 [INFO] [554485 uc_aclnn_i64c32_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,014 [INFO] [554486 uc_aclnn_inv_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_inv_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_inv_counts 
+2026-10-29 12:18:43,014 [INFO] [554486 uc_aclnn_inv_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_inv_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_inv_counts 
+2026-10-29 12:18:43,014 [INFO] [554486 uc_aclnn_inv_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,047 [INFO] [554483 uc_aclnn_dim1 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_dim1] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim1 
+2026-10-29 12:18:43,047 [INFO] [554483 uc_aclnn_dim1 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_dim1] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim1 
+2026-10-29 12:18:43,047 [INFO] [554483 uc_aclnn_dim1 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,095 [INFO] [554484 uc_aclnn_dim0 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_dim0] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim0 
+2026-10-29 12:18:43,095 [INFO] [554484 uc_aclnn_dim0 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_dim0] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim0 
+2026-10-29 12:18:43,095 [INFO] [554484 uc_aclnn_dim0 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,235 [INFO] [554485 uc_aclnn_dim_neg OnWriteManualData] [manual_data.py:623]: [uc_aclnn_dim_neg] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim_neg 
+2026-10-29 12:18:43,235 [INFO] [554485 uc_aclnn_dim_neg OnWriteManualData] [profiling.py:1865]: [uc_aclnn_dim_neg] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim_neg 
+2026-10-29 12:18:43,235 [INFO] [554485 uc_aclnn_dim_neg OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,367 [INFO] [554486 uc_aclnn_dim_inv_counts OnWriteManualData] [manual_data.py:623]: [uc_aclnn_dim_inv_counts] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim_inv_counts 
+2026-10-29 12:18:43,367 [INFO] [554486 uc_aclnn_dim_inv_counts OnWriteManualData] [profiling.py:1865]: [uc_aclnn_dim_inv_counts] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_dim_inv_counts 
+2026-10-29 12:18:43,367 [INFO] [554486 uc_aclnn_dim_inv_counts OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,429 [INFO] [554483 uc_aclnn_f64 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_f64] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f64 
+2026-10-29 12:18:43,430 [INFO] [554483 uc_aclnn_f64 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_f64] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_f64 
+2026-10-29 12:18:43,430 [INFO] [554483 uc_aclnn_f64 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,525 [INFO] [554484 uc_aclnn_bool OnWriteManualData] [manual_data.py:623]: [uc_aclnn_bool] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bool 
+2026-10-29 12:18:43,525 [INFO] [554484 uc_aclnn_bool OnWriteManualData] [profiling.py:1865]: [uc_aclnn_bool] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_bool 
+2026-10-29 12:18:43,525 [INFO] [554484 uc_aclnn_bool OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,603 [INFO] [554485 uc_aclnn_c64 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_c64] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_c64 
+2026-10-29 12:18:43,603 [INFO] [554485 uc_aclnn_c64 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_c64] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_c64 
+2026-10-29 12:18:43,603 [INFO] [554485 uc_aclnn_c64 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,666 [INFO] [554486 uc_aclnn_c128 OnWriteManualData] [manual_data.py:623]: [uc_aclnn_c128] prepared restorable input/golden data at /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_c128 
+2026-10-29 12:18:43,666 [INFO] [554486 uc_aclnn_c128 OnWriteManualData] [profiling.py:1865]: [uc_aclnn_c128] manual data prepared: /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/manual_data/uc_aclnn_c128 
+2026-10-29 12:18:43,666 [INFO] [554486 uc_aclnn_c128 OnWriteManualData] [profiling.py:83]: 
+########################
+GOLD: MANUAL_DATA_PREPARED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:18:43,671 [INFO] [554345 MP MT] [instance_base.py:147]: ttk Profiling complete 
+2026-10-29 12:18:43,861 [INFO] [554345 MP MT] [instance_base.py:329]: 
+==================== TTK Test Summary ===================
+  Total    : 35
+  PASS     : 35
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (35/35)
+========================================================= 

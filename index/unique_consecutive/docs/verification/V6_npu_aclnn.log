@@ -1,0 +1,1791 @@
+2026-10-29 12:24:18,510 [INFO] [572909 MP MT] [bridge.py:392]: Command: ttk aclnn -i /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st.csv 
+2026-10-29 12:24:18,510 [INFO] [572909 MP MT] [instance_base.py:119]: TTK Profiling Start! 
+2026-10-29 12:24:18,510 [INFO] [572909 MP MT] [instance_base.py:120]: Mode: ASCEND_ONBOARD 
+2026-10-29 12:24:18,514 [INFO] [572909 MP MT] [instance_base.py:123]: Device Platform: Ascend950PR_9579 
+2026-10-29 12:24:18,514 [INFO] [572909 MP MT] [instance_base.py:130]: Device Count: 1 
+2026-10-29 12:24:18,514 [INFO] [572909 MP MT] [instance_base.py:362]: Preparing testcases ... 
+2026-10-29 12:24:18,514 [INFO] [572909 MP MT] [instance_base.py:364]: Reading testcase file /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st.csv ... 
+2026-10-29 12:24:18,514 [INFO] [572909 MP MT] [instance_base.py:429]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-10-29 12:24:18,514 [INFO] [572909 MP MT] [instance_base.py:709]: Reading testcases from /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st.csv ... 
+2026-10-29 12:24:18,638 [INFO] [572909 MP MT] [instance_base.py:368]: Checking testcase name... 
+2026-10-29 12:24:18,638 [INFO] [572909 MP MT] [instance_base.py:371]: Case number: 33 
+2026-10-29 12:24:19,755 [INFO] [572909 MP MT] [instance_base.py:445]: Initialize output csv file... 
+2026-10-29 12:24:19,755 [INFO] [572909 MP MT] [instance_base.py:456]: Output csv file is not specified. It will be set as /workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/st/arch35/ttk_aclnn_unique_consecutive_st_result.csv 
+2026-10-29 12:24:19,799 [INFO] [572909 MP MT] [instance_base.py:168]: Process per device: 4 
+2026-10-29 12:24:19,799 [INFO] [572909 MP MT] [instance_base.py:170]: Preparing Task Executors... 
+2026-10-29 12:24:22,463 [INFO] [573074 D0P1 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:24:22,510 [INFO] [573073 D0P0 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:24:22,575 [INFO] [573075 D0P2 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:24:22,605 [INFO] [573076 D0P3 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+2026-10-29 12:24:23,173 [INFO] [572909 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 33 ET: 4s Rev: 202675b                     |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 573073 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 573074 D0P1             UNKNOWN              IDLE     0s  |
+| VEC   0  % ???? Mhz                      | 573075 D0P2             UNKNOWN              IDLE     0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 573076 D0P3             UNKNOWN              IDLE     0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:24:23,195 [INFO] [573074 uc_aclnn_i16_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:24:23,195 [INFO] [573075 uc_aclnn_i32_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:24:23,198 [INFO] [573073 uc_aclnn_i8_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:24:23,198 [INFO] [573076 uc_aclnn_i64_counts OnParseParameters] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/developer/Ascend/cann-9.2.0-beta.1/opp 
+2026-10-29 12:24:23,298 [INFO] [573073 uc_aclnn_i8_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((37,), (37,), (37,), (37,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int8', 'int8', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((37,), (37,), (37,))
+Output Dtype: ('int8', 'int64', 'int64')
+Tensor Data Range: [(-8, 8), (-8, 8), (-8, 8), (-8, 8)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:23,298 [INFO] [573073 uc_aclnn_i8_counts OnProfiling] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+2026-10-29 12:24:23,298 [INFO] [573073 uc_aclnn_i8_counts OnProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:24:26,260 [INFO] [573073 uc_aclnn_i8_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      79.62      19.91       0.62      38.96          4
+                aclnnUniqueConsecutive     309.43     154.72     123.39     186.05          2
+aclnnUniqueConsecutiveGetWorkspaceSize     203.94     101.97      91.26     112.68          2
+                   aclrtGetDeviceCount       8.94       4.47       1.42       7.52          2
+            aclrtGetResInCurrentThread       3.52       0.88       0.13       2.20          4
+               aclrtGetStreamAttribute       3.65       1.82       1.40       2.24          2
+         aclrtLaunchKernelWithHostArgs      67.30      33.65      29.12      38.18          2
+                           aclrtMemcpy      46.64      23.32      21.90      24.74          2
+                aclrtSynchronizeStream      20.92      10.46       8.09      12.83          2
+              UniqueConsecutive_AiCore       5.97       2.98       2.49       3.48          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:26,262 [INFO] [573074 uc_aclnn_i16_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((513,), (513,), (513,), (513,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int16', 'int16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((513,), (513,), (513,))
+Output Dtype: ('int16', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:26,263 [INFO] [573074 uc_aclnn_i16_counts OnProfiling] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+2026-10-29 12:24:26,263 [INFO] [573074 uc_aclnn_i16_counts OnProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:24:26,835 [INFO] [573073 uc_aclnn_i8_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:28,321 [INFO] [573074 uc_aclnn_i16_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      71.63      17.91       0.57      37.32          4
+                aclnnUniqueConsecutive     285.18     142.59     109.33     175.84          2
+aclnnUniqueConsecutiveGetWorkspaceSize     185.51      92.75      73.60     111.91          2
+                   aclrtGetDeviceCount       8.41       4.21       1.36       7.05          2
+            aclrtGetResInCurrentThread       3.27       0.82       0.11       1.93          4
+               aclrtGetStreamAttribute       8.79       4.40       0.88       7.91          2
+         aclrtLaunchKernelWithHostArgs      63.17      31.59      26.86      36.31          2
+                           aclrtMemcpy      46.86      23.43      22.84      24.02          2
+                aclrtSynchronizeStream      21.57      10.79       9.77      11.81          2
+              UniqueConsecutive_AiCore       8.66       4.33       3.60       5.07          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:28,324 [INFO] [573075 uc_aclnn_i32_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((1025,), (1025,), (1025,), (1025,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int32', 'int32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((1025,), (1025,), (1025,))
+Output Dtype: ('int32', 'int64', 'int64')
+Tensor Data Range: [(-1000, 1000), (-1000, 1000), (-1000, 1000), (-1000, 1000)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:28,324 [INFO] [573075 uc_aclnn_i32_counts OnProfiling] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+2026-10-29 12:24:28,325 [INFO] [573075 uc_aclnn_i32_counts OnProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:24:28,967 [INFO] [573074 uc_aclnn_i16_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:30,365 [INFO] [573075 uc_aclnn_i32_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      62.85      15.71       0.42      32.36          4
+                aclnnUniqueConsecutive     244.02     122.01      84.67     159.35          2
+aclnnUniqueConsecutiveGetWorkspaceSize     159.88      79.94      65.74      94.14          2
+                   aclrtGetDeviceCount       3.27       1.63       1.42       1.84          2
+            aclrtGetResInCurrentThread       3.25       0.81       0.12       1.70          4
+               aclrtGetStreamAttribute       3.88       1.94       1.46       2.41          2
+         aclrtLaunchKernelWithHostArgs      50.42      25.21      17.92      32.50          2
+                           aclrtMemcpy      34.23      17.12      13.42      20.81          2
+                aclrtSynchronizeStream      20.28      10.14       7.64      12.64          2
+              UniqueConsecutive_AiCore       9.99       4.99       4.33       5.66          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:30,375 [INFO] [573076 uc_aclnn_i64_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((65,), (65,), (65,), (65,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((65,), (65,), (65,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:30,375 [INFO] [573076 uc_aclnn_i64_counts OnProfiling] [patch_getenv.py:15]: get env LD_PRELOAD = /lib/x86_64-linux-gnu/libgomp.so.1 
+2026-10-29 12:24:30,375 [INFO] [573076 uc_aclnn_i64_counts OnProfiling] [patch_getenv.py:15]: get env PATH = /home/developer/Ascend/cann-9.2.0-beta.1/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/profiler/bin:/home/developer/Ascend/cann-9.2.0-beta.1/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.2.0-beta.1/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.2.0-beta.1/tools/msobjdump:/workspace/huangqiang/hq_claude/.local/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin:/home/developer/.nvm/versions/node/v22.23.3/bin:/workspace/huangqiang/npm-global/bin/ 
+2026-10-29 12:24:31,031 [INFO] [573075 uc_aclnn_i32_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:32,530 [INFO] [573076 uc_aclnn_i64_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      62.27      15.57       0.44      33.69          4
+                aclnnUniqueConsecutive     257.91     128.95     104.33     153.58          2
+aclnnUniqueConsecutiveGetWorkspaceSize     167.51      83.76      67.37     100.14          2
+                   aclrtGetDeviceCount       3.15       1.58       1.23       1.92          2
+            aclrtGetResInCurrentThread       3.01       0.75       0.11       1.71          4
+               aclrtGetStreamAttribute       4.03       2.01       1.29       2.73          2
+         aclrtLaunchKernelWithHostArgs      51.51      25.75      21.09      30.42          2
+                           aclrtMemcpy      40.97      20.49      20.40      20.57          2
+                aclrtSynchronizeStream      21.12      10.56       8.37      12.75          2
+              UniqueConsecutive_AiCore       4.86       2.43       1.91       2.95          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:32,539 [INFO] [573073 uc_aclnn_i64_largeint OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((8,), (8,), (8,), (8,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((8,), (8,), (8,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(0, 100), (0, 100), (0, 100), (0, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:33,101 [INFO] [572909 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 9% 3 / 33 ET: 14s Rev: 202675b                    |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 573073 lnn_i64_largeint OnProfiling          RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 573074 _aclnn_u8_counts OnAcquireLock        RUNNING  3s  |
+| VEC   0  % ???? Mhz                      | 573075 aclnn_u16_counts OnAcquireLock        RUNNING  1s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 573076 aclnn_i64_counts OnComparison         RUNNING  0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:24:33,140 [INFO] [573076 uc_aclnn_i64_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:33,562 [INFO] [573073 uc_aclnn_i64_largeint OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      60.63      15.16       0.58      32.39          4
+                aclnnUniqueConsecutive     242.39     121.20      92.61     149.78          2
+aclnnUniqueConsecutiveGetWorkspaceSize     153.38      76.69      60.37      93.01          2
+                   aclrtGetDeviceCount       2.87       1.44       1.21       1.66          2
+            aclrtGetResInCurrentThread       2.72       0.68       0.11       1.78          4
+               aclrtGetStreamAttribute       3.75       1.87       1.33       2.41          2
+         aclrtLaunchKernelWithHostArgs      48.57      24.29      17.23      31.35          2
+                           aclrtMemcpy      37.48      18.74      18.40      19.09          2
+                aclrtSynchronizeStream      19.12       9.56       6.81      12.31          2
+              UniqueConsecutive_AiCore       5.23       2.61       2.32       2.90          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:33,569 [INFO] [573074 uc_aclnn_u8_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((255,), (255,), (255,), (255,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('uint8', 'uint8', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((255,), (255,), (255,))
+Output Dtype: ('uint8', 'int64', 'int64')
+Tensor Data Range: [(0, 31), (0, 31), (0, 31), (0, 31)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:34,161 [INFO] [573073 uc_aclnn_i64_largeint OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:34,601 [INFO] [573074 uc_aclnn_u8_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      57.87      14.47       1.10      30.86          4
+                aclnnUniqueConsecutive     233.97     116.98     100.33     133.64          2
+aclnnUniqueConsecutiveGetWorkspaceSize     159.07      79.53      67.49      91.58          2
+                   aclrtGetDeviceCount       2.85       1.43       1.38       1.47          2
+            aclrtGetResInCurrentThread       2.66       0.67       0.12       1.58          4
+               aclrtGetStreamAttribute       3.52       1.76       1.19       2.32          2
+         aclrtLaunchKernelWithHostArgs      47.48      23.74      17.55      29.93          2
+                           aclrtMemcpy      30.72      15.36      14.00      16.72          2
+                aclrtSynchronizeStream      15.54       7.77       6.70       8.84          2
+              UniqueConsecutive_AiCore       5.43       2.71       2.54       2.89          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:34,612 [INFO] [573075 uc_aclnn_u16_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((513,), (513,), (513,), (513,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('uint16', 'uint16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((513,), (513,), (513,))
+Output Dtype: ('uint16', 'int64', 'int64')
+Tensor Data Range: [(0, 1024), (0, 1024), (0, 1024), (0, 1024)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:35,266 [INFO] [573074 uc_aclnn_u8_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:35,664 [INFO] [573075 uc_aclnn_u16_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      56.98      14.24       0.77      34.01          4
+                aclnnUniqueConsecutive     260.21     130.11     122.65     137.56          2
+aclnnUniqueConsecutiveGetWorkspaceSize     143.70      71.85      46.75      96.94          2
+                   aclrtGetDeviceCount       3.44       1.72       1.50       1.94          2
+            aclrtGetResInCurrentThread       2.73       0.68       0.12       1.70          4
+               aclrtGetStreamAttribute       3.70       1.85       1.83       1.86          2
+         aclrtLaunchKernelWithHostArgs      52.01      26.00      23.16      28.84          2
+                           aclrtMemcpy      37.17      18.58      18.29      18.88          2
+                aclrtSynchronizeStream      21.33      10.67       9.57      11.76          2
+              UniqueConsecutive_AiCore       8.02       4.01       3.81       4.21          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:35,675 [INFO] [573076 uc_aclnn_u32_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((1025,), (1025,), (1025,), (1025,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('uint32', 'uint32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((1025,), (1025,), (1025,))
+Output Dtype: ('uint32', 'int64', 'int64')
+Tensor Data Range: [(0, 1000), (0, 1000), (0, 1000), (0, 1000)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:36,427 [INFO] [573075 uc_aclnn_u16_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:36,704 [INFO] [573076 uc_aclnn_u32_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      63.55      15.89       0.64      33.61          4
+                aclnnUniqueConsecutive     283.17     141.58     117.70     165.47          2
+aclnnUniqueConsecutiveGetWorkspaceSize     157.63      78.81      61.68      95.94          2
+                   aclrtGetDeviceCount       3.18       1.59       1.17       2.01          2
+            aclrtGetResInCurrentThread       2.96       0.74       0.12       1.74          4
+               aclrtGetStreamAttribute       2.93       1.47       0.95       1.98          2
+         aclrtLaunchKernelWithHostArgs      59.94      29.97      23.03      36.91          2
+                           aclrtMemcpy      46.10      23.05      21.82      24.28          2
+                aclrtSynchronizeStream      22.64      11.32      10.26      12.38          2
+              UniqueConsecutive_AiCore       9.01       4.50       4.21       4.80          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:36,706 [INFO] [573073 uc_aclnn_u64_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((65,), (65,), (65,), (65,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('uint64', 'uint64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((65,), (65,), (65,))
+Output Dtype: ('uint64', 'int64', 'int64')
+Tensor Data Range: [(0, 100), (0, 100), (0, 100), (0, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:37,306 [INFO] [573076 uc_aclnn_u32_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:37,618 [INFO] [573073 uc_aclnn_u64_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      59.60      14.90       0.88      31.53          4
+                aclnnUniqueConsecutive     291.79     145.90     127.50     164.29          2
+aclnnUniqueConsecutiveGetWorkspaceSize     160.58      80.29      67.15      93.43          2
+                   aclrtGetDeviceCount       3.70       1.85       1.77       1.92          2
+            aclrtGetResInCurrentThread       2.83       0.71       0.12       1.63          4
+               aclrtGetStreamAttribute       3.35       1.67       0.89       2.45          2
+         aclrtLaunchKernelWithHostArgs      58.84      29.42      24.89      33.95          2
+                           aclrtMemcpy      48.72      24.36      23.00      25.72          2
+                aclrtSynchronizeStream      21.67      10.84       9.76      11.92          2
+              UniqueConsecutive_AiCore       5.53       2.77       2.56       2.97          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:37,626 [INFO] [573074 uc_aclnn_u64_largeint OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((8,), (8,), (8,), (8,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('uint64', 'uint64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((8,), (8,), (8,))
+Output Dtype: ('uint64', 'int64', 'int64')
+Tensor Data Range: [(0, 100), (0, 100), (0, 100), (0, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:38,223 [INFO] [573073 uc_aclnn_u64_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:38,649 [INFO] [573074 uc_aclnn_u64_largeint OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      60.59      15.15       1.45      31.23          4
+                aclnnUniqueConsecutive     291.98     145.99     134.48     157.50          2
+aclnnUniqueConsecutiveGetWorkspaceSize     155.56      77.78      64.83      90.74          2
+                   aclrtGetDeviceCount       3.02       1.51       1.38       1.64          2
+            aclrtGetResInCurrentThread       3.04       0.76       0.12       1.67          4
+               aclrtGetStreamAttribute       5.12       2.56       2.35       2.76          2
+         aclrtLaunchKernelWithHostArgs      60.23      30.11      28.05      32.18          2
+                           aclrtMemcpy      40.40      20.20      18.54      21.86          2
+                aclrtSynchronizeStream      23.00      11.50      10.80      12.21          2
+              UniqueConsecutive_AiCore       5.47       2.73       2.49       2.98          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:38,657 [INFO] [573075 uc_aclnn_f16_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((129,), (129,), (129,), (129,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float16', 'float16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((129,), (129,), (129,))
+Output Dtype: ('float16', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:39,279 [INFO] [573074 uc_aclnn_u64_largeint OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:39,674 [INFO] [573075 uc_aclnn_f16_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      60.28      15.07       0.72      32.19          4
+                aclnnUniqueConsecutive     261.52     130.76     118.32     143.21          2
+aclnnUniqueConsecutiveGetWorkspaceSize     151.85      75.92      59.68      92.17          2
+                   aclrtGetDeviceCount       2.91       1.46       1.33       1.58          2
+            aclrtGetResInCurrentThread       3.57       0.89       0.13       2.23          4
+               aclrtGetStreamAttribute       3.29       1.65       1.41       1.88          2
+         aclrtLaunchKernelWithHostArgs      51.44      25.72      21.16      30.27          2
+                           aclrtMemcpy      37.05      18.52      17.68      19.37          2
+                aclrtSynchronizeStream      23.46      11.73      11.12      12.35          2
+              UniqueConsecutive_AiCore       5.49       2.75       2.61       2.89          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:39,678 [INFO] [573076 uc_aclnn_f16_nan OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((12,), (12,), (12,), (12,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float16', 'float16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((12,), (12,), (12,))
+Output Dtype: ('float16', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:40,257 [INFO] [573075 uc_aclnn_f16_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:40,710 [INFO] [573076 uc_aclnn_f16_nan OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      59.37      14.84       0.43      33.61          4
+                aclnnUniqueConsecutive     244.08     122.04      99.67     144.41          2
+aclnnUniqueConsecutiveGetWorkspaceSize     147.85      73.93      53.66      94.19          2
+                   aclrtGetDeviceCount       3.04       1.52       1.18       1.85          2
+            aclrtGetResInCurrentThread       2.79       0.70       0.12       1.73          4
+               aclrtGetStreamAttribute       3.40       1.70       1.16       2.23          2
+         aclrtLaunchKernelWithHostArgs      49.58      24.79      18.55      31.04          2
+                           aclrtMemcpy      38.93      19.46      19.20      19.73          2
+                aclrtSynchronizeStream      19.80       9.90       8.34      11.46          2
+              UniqueConsecutive_AiCore       4.36       2.18       1.73       2.63          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:40,719 [INFO] [573073 uc_aclnn_bf16_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((33,), (33,), (33,), (33,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('bfloat16', 'bfloat16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((33,), (33,), (33,))
+Output Dtype: ('bfloat16', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:41,328 [INFO] [573076 uc_aclnn_f16_nan OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:41,637 [INFO] [573073 uc_aclnn_bf16_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      60.57      15.14       0.81      39.86          4
+                aclnnUniqueConsecutive     235.40     117.70     112.24     123.17          2
+aclnnUniqueConsecutiveGetWorkspaceSize     142.36      71.18      42.67      99.69          2
+                   aclrtGetDeviceCount       3.10       1.55       1.34       1.75          2
+            aclrtGetResInCurrentThread       3.12       0.78       0.12       2.15          4
+               aclrtGetStreamAttribute       3.42       1.71       1.51       1.90          2
+         aclrtLaunchKernelWithHostArgs      40.86      20.43      18.49      22.37          2
+                           aclrtMemcpy      39.42      19.71      19.03      20.39          2
+                aclrtSynchronizeStream      18.22       9.11       8.01      10.21          2
+              UniqueConsecutive_AiCore       5.41       2.70       2.48       2.93          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:41,640 [INFO] [573074 uc_aclnn_bf16_zero OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((10,), (10,), (10,), (10,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('bfloat16', 'bfloat16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((10,), (10,), (10,))
+Output Dtype: ('bfloat16', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:42,233 [INFO] [573073 uc_aclnn_bf16_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:42,690 [INFO] [573074 uc_aclnn_bf16_zero OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      62.00      15.50       0.88      34.68          4
+                aclnnUniqueConsecutive     272.64     136.32     121.88     150.76          2
+aclnnUniqueConsecutiveGetWorkspaceSize     156.23      78.12      60.90      95.33          2
+                   aclrtGetDeviceCount       3.46       1.73       1.66       1.80          2
+            aclrtGetResInCurrentThread       3.40       0.85       0.11       1.60          4
+               aclrtGetStreamAttribute       3.77       1.89       1.59       2.18          2
+         aclrtLaunchKernelWithHostArgs      53.98      26.99      22.19      31.79          2
+                           aclrtMemcpy      44.96      22.48      20.30      24.66          2
+                aclrtSynchronizeStream      20.96      10.48       9.32      11.64          2
+              UniqueConsecutive_AiCore       5.42       2.71       2.48       2.95          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:42,694 [INFO] [573075 uc_aclnn_f32_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((517,), (517,), (517,), (517,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float32', 'float32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((517,), (517,), (517,))
+Output Dtype: ('float32', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:43,105 [INFO] [572909 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 39% 13 / 33 ET: 24s Rev: 202675b                  |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 573073 uc_aclnn_f32_nan OnAcquireLock        RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 573074 _aclnn_bf16_zero OnComparison         RUNNING  0s  |
+| VEC   0  % ???? Mhz                      | 573075 aclnn_f32_counts OnProfiling          RUNNING  0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 573076 c_aclnn_f32_zero OnAcquireLock        RUNNING  1s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:24:43,335 [INFO] [573074 uc_aclnn_bf16_zero OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:43,736 [INFO] [573075 uc_aclnn_f32_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      88.83      22.21       0.67      53.88          4
+                aclnnUniqueConsecutive     275.24     137.62     114.76     160.48          2
+aclnnUniqueConsecutiveGetWorkspaceSize     183.91      91.95      90.17      93.74          2
+                   aclrtGetDeviceCount       3.03       1.52       1.34       1.69          2
+            aclrtGetResInCurrentThread       3.17       0.79       0.12       1.96          4
+               aclrtGetStreamAttribute       3.17       1.59       1.06       2.11          2
+         aclrtLaunchKernelWithHostArgs      56.66      28.33      22.10      34.55          2
+                           aclrtMemcpy      40.17      20.09      20.02      20.15          2
+                aclrtSynchronizeStream      22.16      11.08       9.28      12.88          2
+              UniqueConsecutive_AiCore       8.69       4.34       4.12       4.56          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:43,747 [INFO] [573076 uc_aclnn_f32_zero OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((10,), (10,), (10,), (10,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float32', 'float32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((10,), (10,), (10,))
+Output Dtype: ('float32', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:44,401 [INFO] [573075 uc_aclnn_f32_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:44,792 [INFO] [573076 uc_aclnn_f32_zero OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      60.68      15.17       0.90      32.47          4
+                aclnnUniqueConsecutive     287.02     143.51     141.66     145.36          2
+aclnnUniqueConsecutiveGetWorkspaceSize     153.62      76.81      59.24      94.38          2
+                   aclrtGetDeviceCount       3.33       1.66       1.52       1.80          2
+            aclrtGetResInCurrentThread       2.79       0.70       0.11       1.65          4
+               aclrtGetStreamAttribute       3.63       1.81       1.31       2.31          2
+         aclrtLaunchKernelWithHostArgs      58.82      29.41      26.91      31.91          2
+                           aclrtMemcpy      44.30      22.15      18.76      25.54          2
+                aclrtSynchronizeStream      26.75      13.38      11.20      15.55          2
+              UniqueConsecutive_AiCore       4.38       2.19       1.78       2.60          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:44,798 [INFO] [573073 uc_aclnn_f32_nan OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((12,), (12,), (12,), (12,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float32', 'float32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((12,), (12,), (12,))
+Output Dtype: ('float32', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:45,458 [INFO] [573076 uc_aclnn_f32_zero OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:45,841 [INFO] [573073 uc_aclnn_f32_nan OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      67.45      16.86       0.45      38.40          4
+                aclnnUniqueConsecutive     263.20     131.60     110.59     152.62          2
+aclnnUniqueConsecutiveGetWorkspaceSize     163.84      81.92      63.20     100.63          2
+                   aclrtGetDeviceCount       3.46       1.73       1.69       1.77          2
+            aclrtGetResInCurrentThread       3.06       0.76       0.11       1.55          4
+               aclrtGetStreamAttribute       3.83       1.92       1.35       2.48          2
+         aclrtLaunchKernelWithHostArgs      53.73      26.86      22.26      31.47          2
+                           aclrtMemcpy      38.22      19.11      18.83      19.39          2
+                aclrtSynchronizeStream      20.73      10.37       9.32      11.41          2
+              UniqueConsecutive_AiCore       5.29       2.65       2.42       2.88          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:45,850 [INFO] [573074 uc_aclnn_i8_values OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((37,), (37,), (37,), (37,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int8', 'int8', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: False
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((37,), (37,), (37,))
+Output Dtype: ('int8', 'int64', 'int64')
+Tensor Data Range: [(-8, 8), (-8, 8), (-8, 8), (-8, 8)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:46,548 [INFO] [573073 uc_aclnn_f32_nan OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:46,882 [INFO] [573074 uc_aclnn_i8_values OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      73.17      18.29       0.57      40.43          4
+                aclnnUniqueConsecutive     245.38     122.69      93.26     152.12          2
+aclnnUniqueConsecutiveGetWorkspaceSize     168.22      84.11      64.21     104.02          2
+                   aclrtGetDeviceCount       2.90       1.45       1.13       1.77          2
+            aclrtGetResInCurrentThread       2.91       0.73       0.12       1.80          4
+               aclrtGetStreamAttribute       3.14       1.57       0.83       2.31          2
+         aclrtLaunchKernelWithHostArgs      48.34      24.17      17.05      31.29          2
+                           aclrtMemcpy      31.52      15.76      13.45      18.07          2
+                aclrtSynchronizeStream      25.02      12.51       8.12      16.89          2
+              UniqueConsecutive_AiCore       4.94       2.47       2.29       2.65          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:46,895 [INFO] [573075 uc_aclnn_bf16_values OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((33,), (33,), (33,), (33,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('bfloat16', 'bfloat16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: False
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((33,), (33,), (33,))
+Output Dtype: ('bfloat16', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:47,271 [INFO] [573074 uc_aclnn_i8_values OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,SUPPRESSED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:47,813 [INFO] [573075 uc_aclnn_bf16_values OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      57.44      14.36       0.43      31.08          4
+                aclnnUniqueConsecutive     264.17     132.08     107.93     156.23          2
+aclnnUniqueConsecutiveGetWorkspaceSize     152.11      76.05      58.92      93.19          2
+                   aclrtGetDeviceCount       3.02       1.51       1.36       1.66          2
+            aclrtGetResInCurrentThread       3.35       0.84       0.11       1.98          4
+               aclrtGetStreamAttribute       3.85       1.92       1.56       2.28          2
+         aclrtLaunchKernelWithHostArgs      51.32      25.66      18.91      32.41          2
+                           aclrtMemcpy      38.32      19.16      17.20      21.12          2
+                aclrtSynchronizeStream      24.86      12.43      12.29      12.57          2
+              UniqueConsecutive_AiCore       5.01       2.51       2.24       2.77          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:47,818 [INFO] [573076 uc_aclnn_i64_values OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((65,), (65,), (65,), (65,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: False
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((65,), (65,), (65,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:48,188 [INFO] [573075 uc_aclnn_bf16_values OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,SUPPRESSED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:48,842 [INFO] [573076 uc_aclnn_i64_values OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      61.95      15.49       0.37      34.36          4
+                aclnnUniqueConsecutive     260.04     130.02     107.35     152.69          2
+aclnnUniqueConsecutiveGetWorkspaceSize     164.43      82.21      59.98     104.45          2
+                   aclrtGetDeviceCount       2.84       1.42       1.08       1.76          2
+            aclrtGetResInCurrentThread       3.54       0.89       0.12       2.01          4
+               aclrtGetStreamAttribute       3.42       1.71       1.16       2.26          2
+         aclrtLaunchKernelWithHostArgs      54.50      27.25      22.51      31.99          2
+                           aclrtMemcpy      36.01      18.01      17.31      18.71          2
+                aclrtSynchronizeStream      23.02      11.51      10.09      12.94          2
+              UniqueConsecutive_AiCore       4.01       2.01       1.72       2.30          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:48,851 [INFO] [573073 uc_aclnn_rank2_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((6, 7), (42,), (42,), (42,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int32', 'int32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((42,), (42,), (42,))
+Output Dtype: ('int32', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:49,233 [INFO] [573076 uc_aclnn_i64_values OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,SUPPRESSED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:49,769 [INFO] [573073 uc_aclnn_rank2_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+              UniqueConsecutive_Tiling      51.16      12.79       0.45      33.22          4
+                aclnnUniqueConsecutive     210.80     105.40      88.82     121.97          2
+aclnnUniqueConsecutiveGetWorkspaceSize     129.80      64.90      37.60      92.21          2
+                   aclrtGetDeviceCount       3.02       1.51       1.43       1.59          2
+            aclrtGetResInCurrentThread       2.35       0.59       0.12       1.46          4
+               aclrtGetStreamAttribute       3.60       1.80       1.18       2.41          2
+         aclrtLaunchKernelWithHostArgs      36.73      18.36      14.13      22.59          2
+                           aclrtMemcpy      39.24      19.62      17.11      22.12          2
+                aclrtSynchronizeStream      16.18       8.09       6.79       9.39          2
+              UniqueConsecutive_AiCore       5.39       2.69       2.46       2.92          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:49,773 [INFO] [573074 uc_aclnn_empty_bf16 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((0,), (0,), (0,), (0,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('bfloat16', 'bfloat16', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((0,), (0,), (0,))
+Output Dtype: ('bfloat16', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:50,373 [INFO] [573073 uc_aclnn_rank2_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:50,730 [INFO] [573074 uc_aclnn_empty_bf16 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive       6.58       3.29       1.09       5.49          2
+aclnnUniqueConsecutiveGetWorkspaceSize      19.08       9.54       2.69      16.38          2
+                   aclrtGetDeviceCount       2.49       1.25       0.51       1.98          2
+            aclrtGetResInCurrentThread       2.48       0.62       0.11       1.84          4
+               aclrtGetStreamAttribute       2.12       1.06       0.28       1.84          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:50,734 [INFO] [573075 uc_aclnn_empty_i64 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((0,), (0,), (0,), (0,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((0,), (0,), (0,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:51,343 [INFO] [573074 uc_aclnn_empty_bf16 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:51,687 [INFO] [573075 uc_aclnn_empty_i64 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive       7.51       3.76       1.81       5.70          2
+aclnnUniqueConsecutiveGetWorkspaceSize      19.77       9.88       3.86      15.91          2
+                   aclrtGetDeviceCount       2.78       1.39       1.04       1.74          2
+            aclrtGetResInCurrentThread       2.38       0.60       0.12       1.74          4
+               aclrtGetStreamAttribute       2.85       1.43       0.73       2.12          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:51,696 [INFO] [573076 uc_aclnn_inv_flatten OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((41,), (41,), (41,), (41,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: True
+returnCounts: False
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((41,), (41,), (41,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:52,294 [INFO] [573075 uc_aclnn_empty_i64 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:52,670 [INFO] [573076 uc_aclnn_inv_flatten OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     257.45     128.72      93.93     163.51          2
+aclnnUniqueConsecutiveGetWorkspaceSize      55.62      27.81       9.90      45.72          2
+                   aclrtGetDeviceCount       2.36       1.18       0.61       1.75          2
+            aclrtGetResInCurrentThread       3.02       0.76       0.15       1.97          4
+               aclrtGetStreamAttribute       2.15       1.08       0.35       1.80          2
+         aclrtLaunchKernelWithHostArgs      51.43      25.71      22.32      29.10          2
+                           aclrtMemcpy      32.51      16.25      16.11      16.39          2
+                      aclrtMemcpyAsync      47.71      23.86      13.30      34.41          2
+                aclrtSynchronizeStream      84.62      42.31      32.47      52.15          2
+               UniqueConsecutive_AiCpu      79.89      39.94      30.68      49.21          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:52,678 [INFO] [573073 uc_aclnn_inv_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((41,), (41,), (41,), (41,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: True
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((41,), (41,), (41,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:53,111 [INFO] [572909 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 69% 23 / 33 ET: 34s Rev: 202675b                  |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 573073 aclnn_inv_counts OnProfiling          RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 573074 uc_aclnn_dim0    OnAcquireLock        RUNNING  1s  |
+| VEC   0  % ???? Mhz                      | 573075 uc_aclnn_dim1    OnAcquireLock        RUNNING  0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 573076 clnn_inv_flatten OnComparison         RUNNING  0s  |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:24:53,308 [INFO] [573076 uc_aclnn_inv_flatten OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,100%,SUPPRESSED
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:53,677 [INFO] [573073 uc_aclnn_inv_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     259.77     129.88      90.46     169.31          2
+aclnnUniqueConsecutiveGetWorkspaceSize      55.40      27.70      10.12      45.28          2
+                   aclrtGetDeviceCount       2.40       1.20       0.53       1.87          2
+            aclrtGetResInCurrentThread       2.44       0.61       0.11       1.64          4
+               aclrtGetStreamAttribute       2.14       1.07       0.33       1.81          2
+         aclrtLaunchKernelWithHostArgs      53.57      26.79      19.18      34.39          2
+                           aclrtMemcpy      28.92      14.46      13.07      15.85          2
+                      aclrtMemcpyAsync      45.94      22.97      12.71      33.23          2
+                aclrtSynchronizeStream      89.52      44.76      35.79      53.72          2
+               UniqueConsecutive_AiCpu      85.05      42.52      34.05      50.99          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:53,680 [INFO] [573074 uc_aclnn_dim0 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((3, 5), (3, 5), (5,), (5,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float32', 'float32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 0
+/////////////////////////////////////////
+Output Shape: ((3, 5), (5,), (5,))
+Output Dtype: ('float32', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:54,530 [INFO] [573073 uc_aclnn_inv_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,100%,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:54,656 [INFO] [573074 uc_aclnn_dim0 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     292.36     146.18     101.34     191.02          2
+aclnnUniqueConsecutiveGetWorkspaceSize      58.03      29.01      10.88      47.15          2
+                   aclrtGetDeviceCount       2.47       1.24       0.62       1.85          2
+            aclrtGetResInCurrentThread       2.81       0.70       0.11       1.99          4
+               aclrtGetStreamAttribute       2.76       1.38       0.66       2.10          2
+         aclrtLaunchKernelWithHostArgs      49.03      24.52      18.85      30.18          2
+                           aclrtMemcpy      35.72      17.86      16.18      19.54          2
+                      aclrtMemcpyAsync      52.98      26.49      13.68      39.30          2
+                aclrtSynchronizeStream     112.44      56.22      42.81      69.62          2
+               UniqueConsecutive_AiCpu     107.70      53.85      40.24      67.46          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:54,671 [INFO] [573075 uc_aclnn_dim1 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((4, 9), (4, 9), (9,), (9,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('int64', 'int64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1
+/////////////////////////////////////////
+Output Shape: ((4, 9), (9,), (9,))
+Output Dtype: ('int64', 'int64', 'int64')
+Tensor Data Range: [(-100, 100), (-100, 100), (-100, 100), (-100, 100)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:55,279 [INFO] [573074 uc_aclnn_dim0 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:55,674 [INFO] [573075 uc_aclnn_dim1 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     325.53     162.76     126.25     199.28          2
+aclnnUniqueConsecutiveGetWorkspaceSize      65.07      32.53      18.87      46.20          2
+                   aclrtGetDeviceCount       3.23       1.61       1.13       2.09          2
+            aclrtGetResInCurrentThread       2.70       0.68       0.10       1.90          4
+               aclrtGetStreamAttribute       2.52       1.26       0.67       1.85          2
+         aclrtLaunchKernelWithHostArgs      54.96      27.48      22.86      32.10          2
+                           aclrtMemcpy      29.98      14.99      13.80      16.17          2
+                      aclrtMemcpyAsync      59.82      29.91      21.35      38.47          2
+                aclrtSynchronizeStream     132.27      66.14      52.91      79.36          2
+               UniqueConsecutive_AiCpu     128.21      64.10      51.71      76.50          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:55,684 [INFO] [573076 uc_aclnn_dim_neg OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((2, 3, 4), (2, 3, 4), (4,), (4,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float32', 'float32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: -1
+/////////////////////////////////////////
+Output Shape: ((2, 3, 4), (4,), (4,))
+Output Dtype: ('float32', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:56,292 [INFO] [573075 uc_aclnn_dim1 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:56,653 [INFO] [573076 uc_aclnn_dim_neg OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     292.37     146.19     110.52     181.85          2
+aclnnUniqueConsecutiveGetWorkspaceSize      61.33      30.67      11.90      49.43          2
+                   aclrtGetDeviceCount       2.62       1.31       0.61       2.01          2
+            aclrtGetResInCurrentThread       2.62       0.65       0.11       1.85          4
+               aclrtGetStreamAttribute       2.28       1.14       0.37       1.91          2
+         aclrtLaunchKernelWithHostArgs      49.59      24.79      20.50      29.08          2
+                           aclrtMemcpy      30.00      15.00      13.65      16.36          2
+                      aclrtMemcpyAsync      50.74      25.37      14.54      36.19          2
+                aclrtSynchronizeStream     119.75      59.88      51.65      68.10          2
+               UniqueConsecutive_AiCpu     113.18      56.59      49.56      63.62          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:56,663 [INFO] [573073 uc_aclnn_dim_inv_counts OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((4, 9), (4, 9), (9,), (9,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float32', 'float32', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: True
+returnCounts: True
+dim: 1
+/////////////////////////////////////////
+Output Shape: ((4, 9), (9,), (9,))
+Output Dtype: ('float32', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:57,248 [INFO] [573076 uc_aclnn_dim_neg OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:57,641 [INFO] [573073 uc_aclnn_dim_inv_counts OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     331.47     165.73     125.65     205.82          2
+aclnnUniqueConsecutiveGetWorkspaceSize      58.26      29.13      11.70      46.56          2
+                   aclrtGetDeviceCount       2.52       1.26       0.54       1.98          2
+            aclrtGetResInCurrentThread       2.53       0.63       0.11       1.93          4
+               aclrtGetStreamAttribute       2.29       1.15       0.49       1.80          2
+         aclrtLaunchKernelWithHostArgs      50.50      25.25      21.19      29.30          2
+                           aclrtMemcpy      34.51      17.26      16.16      18.35          2
+                      aclrtMemcpyAsync      51.22      25.61      17.34      33.88          2
+                aclrtSynchronizeStream     149.19      74.60      57.47      91.73          2
+               UniqueConsecutive_AiCpu     144.68      72.34      56.13      88.55          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:57,644 [INFO] [573074 uc_aclnn_f64 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((37,), (37,), (37,), (37,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('float64', 'float64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((37,), (37,), (37,))
+Output Dtype: ('float64', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573074
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:58,451 [INFO] [573073 uc_aclnn_dim_inv_counts OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,100%,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:58,613 [INFO] [573074 uc_aclnn_f64 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     250.49     125.24      87.57     162.91          2
+aclnnUniqueConsecutiveGetWorkspaceSize      57.35      28.67      10.02      47.33          2
+                   aclrtGetDeviceCount       2.33       1.17       0.53       1.80          2
+            aclrtGetResInCurrentThread       2.74       0.69       0.13       2.00          4
+               aclrtGetStreamAttribute       2.31       1.16       0.38       1.93          2
+         aclrtLaunchKernelWithHostArgs      48.37      24.19      19.88      28.49          2
+                           aclrtMemcpy      30.14      15.07      14.03      16.10          2
+                      aclrtMemcpyAsync      49.87      24.93      13.81      36.05          2
+                aclrtSynchronizeStream      79.40      39.70      30.49      48.91          2
+               UniqueConsecutive_AiCpu      75.39      37.69      29.02      46.37          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:24:58,626 [INFO] [573075 uc_aclnn_bool OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((37,), (37,), (37,), (37,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('bool', 'bool', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((37,), (37,), (37,))
+Output Dtype: ('bool', 'int64', 'int64')
+Tensor Data Range: [(0, 1), (0, 1), (0, 1), (0, 1)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573075
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:24:59,234 [INFO] [573074 uc_aclnn_f64 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:24:59,601 [INFO] [573075 uc_aclnn_bool OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     258.94     129.47      87.96     170.98          2
+aclnnUniqueConsecutiveGetWorkspaceSize      55.51      27.76      10.05      45.47          2
+                   aclrtGetDeviceCount       2.18       1.09       0.55       1.63          2
+            aclrtGetResInCurrentThread       2.13       0.53       0.11       1.47          4
+               aclrtGetStreamAttribute       2.23       1.12       0.39       1.84          2
+         aclrtLaunchKernelWithHostArgs      48.89      24.45      17.20      31.70          2
+                           aclrtMemcpy      33.52      16.76      14.79      18.73          2
+                      aclrtMemcpyAsync      47.88      23.94      13.06      34.82          2
+                aclrtSynchronizeStream      88.39      44.20      33.48      54.91          2
+               UniqueConsecutive_AiCpu      82.98      41.49      31.74      51.23          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:25:00,213 [INFO] [573075 uc_aclnn_bool OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:25:02,568 [INFO] [573076 uc_aclnn_c64 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((29,), (29,), (29,), (29,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('complex64', 'complex64', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((29,), (29,), (29,))
+Output Dtype: ('complex64', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573076
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:25:03,540 [INFO] [573076 uc_aclnn_c64 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     249.88     124.94      88.99     160.88          2
+aclnnUniqueConsecutiveGetWorkspaceSize      55.44      27.72      10.18      45.27          2
+                   aclrtGetDeviceCount       2.43       1.22       0.61       1.82          2
+            aclrtGetResInCurrentThread       2.11       0.53       0.12       1.40          4
+               aclrtGetStreamAttribute       2.07       1.04       0.38       1.69          2
+         aclrtLaunchKernelWithHostArgs      45.38      22.69      18.66      26.72          2
+                           aclrtMemcpy      32.22      16.11      15.37      16.84          2
+                      aclrtMemcpyAsync      45.93      22.96      13.19      32.74          2
+                aclrtSynchronizeStream      85.93      42.96      32.71      53.22          2
+               UniqueConsecutive_AiCpu      81.75      40.88      30.34      51.41          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:25:04,159 [INFO] [573076 uc_aclnn_c64 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100.0%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:25:06,090 [INFO] [572909 MP MT] [instance_base.py:305]: 
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 93% 31 / 33 ET: 47s Rev: 202675b                  |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 573073 uc_aclnn_c128    OnAcquireLock        RUNNING  7s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 573076 uc_aclnn_c64     OnAcquireLock        RUNNING  8s  |
+| VEC   0  % ???? Mhz                      |                                                           |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                           |
++------------------------------------------------------------------------------------------------------+ 
+2026-10-29 12:25:06,101 [INFO] [573073 uc_aclnn_c128 OnProfilingPrint] [profiling.py:113]: 
+====================================================================
+=======================================================
+==================================
+Op Api Name: aclnnUniqueConsecutive
+////////////////// Tensors //////////////
+View Shape: ((29,), (29,), (29,), (29,))
+View Stride: ()
+View Offset: ()
+Storage Shape: ()
+Format: ('ND', 'ND', 'ND', 'ND')
+Dtype: ('complex128', 'complex128', 'int64', 'int64')
+////////////////// Scalars //////////////
+Value: ()
+Dtype: ()
+//////////// Attributes/Arrays //////////
+returnInverse: False
+returnCounts: True
+dim: 1000
+/////////////////////////////////////////
+Output Shape: ((29,), (29,), (29,))
+Output Dtype: ('complex128', 'int64', 'int64')
+Tensor Data Range: [(-10, 10), (-10, 10), (-10, 10), (-10, 10)]
+Scalar Data Range: ((None, None),)
+Precision Tolerance: None
+Mode: ASCEND_ONBOARD
+PID: 573073
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-10-29 12:25:07,092 [INFO] [573073 uc_aclnn_c128 OnProfiling] [profiling.py:560]: 
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                                  Name   Total/us     Avg/us     Min/us     Max/us # of Calls
+-------------------------------------- ---------- ---------- ---------- ---------- ----------
+                aclnnUniqueConsecutive     263.38     131.69     100.06     163.32          2
+aclnnUniqueConsecutiveGetWorkspaceSize      58.61      29.30      14.18      44.43          2
+                   aclrtGetDeviceCount       2.42       1.21       0.68       1.74          2
+            aclrtGetResInCurrentThread       2.09       0.52       0.11       1.44          4
+               aclrtGetStreamAttribute       2.49       1.25       0.53       1.96          2
+         aclrtLaunchKernelWithHostArgs      56.50      28.25      24.46      32.05          2
+                           aclrtMemcpy      31.51      15.75      15.23      16.27          2
+                      aclrtMemcpyAsync      43.72      21.86      14.01      29.70          2
+                aclrtSynchronizeStream      87.88      43.94      34.15      53.73          2
+               UniqueConsecutive_AiCpu      83.52      41.76      32.33      51.18          2
+--------------------------------------------------------------------------------------------- 
+2026-10-29 12:25:07,709 [INFO] [573073 uc_aclnn_c128 OnReturning] [profiling.py:83]: 
+########################
+GOLD: 100.0%,SUPPRESSED,100%
+PRECISION_STATUS: PASS
+########################
+ 
+2026-10-29 12:25:12,578 [INFO] [572909 MP MT] [instance_base.py:147]: ttk Profiling complete 
+2026-10-29 12:25:12,578 [INFO] [572909 MP MT] [instance_base.py:329]: 
+==================== TTK Test Summary ===================
+  Total    : 33
+  PASS     : 33
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (33/33)
+========================================================= 

@@ -1,0 +1,19 @@
+2026-10-29 12:17:18,899 [INFO] [552893 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/developer/Ascend/cann-9.2.0-beta.1 
+PASS unique_consecutive.golden -> function
+PASS unique_consecutive.tolerance -> dict
+PASS unique_consecutive.third_party -> dict
+PASS unique_consecutive.customize_inputs -> function
+PASS unique_consecutive class meta -> {'spec_file': '/workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/golden.py', 'class_name': 'UniqueConsecutiveKernelSpec'}
+PASS aclnnUniqueConsecutive.golden -> function
+PASS aclnnUniqueConsecutive.tolerance -> dict
+PASS aclnnUniqueConsecutive.third_party -> dict
+PASS aclnnUniqueConsecutive.customize_inputs -> function
+PASS aclnnUniqueConsecutive class meta -> {'spec_file': '/workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/golden.py', 'class_name': 'UniqueConsecutiveAclnnSpec'}
+PASS torch.unique_consecutive.golden -> function
+PASS torch.unique_consecutive.tolerance -> dict
+PASS torch.unique_consecutive.third_party -> dict
+PASS torch.unique_consecutive.customize_inputs -> function
+PASS torch.unique_consecutive class meta -> {'spec_file': '/workspace/huangqiang/hq_claude/issue_cannbot/HPTG3/workspace/issue-177/ops-nn/index/unique_consecutive/tests/assets/golden.py', 'class_name': 'UniqueConsecutiveTorchSpec'}
+PASS legacy __golden__ kernel registration kept
+
+=== V2 LOADER: 12 attribute lookups, 0 missed ===

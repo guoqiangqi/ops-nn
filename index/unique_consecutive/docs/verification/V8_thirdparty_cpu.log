@@ -1,0 +1,84 @@
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1 owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1/x86_64-linux/ascend_ops_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1 owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+/workspace/huangqiang/hq_claude/.local/lib/python3.12/site-packages/torch_npu/utils/collect_env.py:58: UserWarning: Warning: The /home/developer/Ascend/cann-9.2.0-beta.1/x86_64-linux/ascend_ops_install.info owner does not match the current owner.
+  warnings.warn(f"Warning: The {path} owner does not match the current owner.")
+PASS loader third_party unique_consecutive: got=True expect=True
+PASS loader third_party aclnnUniqueConsecutive: got=True expect=True
+PASS loader third_party torch.unique_consecutive: got=True expect=True
+PASS e2e competitor vs official int8 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official int8 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official int8 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official int8 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official int16 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official int16 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official int16 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official int16 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official int32 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official int32 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official int32 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official int32 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official int64 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official int64 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official int64 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official int64 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official uint8 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official uint8 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official uint8 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official uint8 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official uint16 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official uint16 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official uint16 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official uint16 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official uint32 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official uint32 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official uint32 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official uint32 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official uint64 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official uint64 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official uint64 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official uint64 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official float16 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official float16 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official float16 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official float16 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official bfloat16 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official bfloat16 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official bfloat16 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official bfloat16 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official float32 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official float32 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official float32 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official float32 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official float64 inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official float64 inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official float64 inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official float64 inv=True cnt=True: got=True expect=True
+PASS e2e competitor vs official bool inv=False cnt=False: got=True expect=True
+PASS e2e competitor vs official bool inv=True cnt=False: got=True expect=True
+PASS e2e competitor vs official bool inv=False cnt=True: got=True expect=True
+PASS e2e competitor vs official bool inv=True cnt=True: got=True expect=True
+PASS aclnn competitor vs official int64 inv=False cnt=False: got=True expect=True
+PASS aclnn competitor vs official int64 inv=True cnt=False: got=True expect=True
+PASS aclnn competitor vs official int64 inv=False cnt=True: got=True expect=True
+PASS aclnn competitor vs official int64 inv=True cnt=True: got=True expect=True
+PASS aclnn competitor vs official float32 inv=False cnt=False: got=True expect=True
+PASS aclnn competitor vs official float32 inv=True cnt=False: got=True expect=True
+PASS aclnn competitor vs official float32 inv=False cnt=True: got=True expect=True
+PASS aclnn competitor vs official float32 inv=True cnt=True: got=True expect=True
+PASS aclnn competitor dim=0: got=True expect=True
+PASS kernel competitor int8: got=True expect=True
+PASS kernel competitor int64: got=True expect=True
+PASS kernel competitor uint64: got=True expect=True
+PASS kernel competitor bfloat16: got=True expect=True
+PASS kernel competitor out_idx=3 int32 counts: got=True expect=True
+PASS competitor complex reject: got=NotImplementedError expect=NotImplementedError
+PASS competitor kernel return_idx reject: got=NotImplementedError expect=NotImplementedError
+PASS competitor kernel axis reject: got=NotImplementedError expect=NotImplementedError
+
+NOTE: GPU execution NOT performed — host has no CUDA device; recorded as pending-verification.
+
+=== V8 THIRD-PARTY CPU: 72 checks, 0 failed ===
