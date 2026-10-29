@@ -36,16 +36,16 @@ jobs:
             ${{ env.obs_path }}/compile.sh
           path: ${{ steps.process_checkout.outputs.path }}
       -
-        name: check_pr_whitelist
-        identifier: check_whitelist
+        name: check_st_needed
+        identifier: check_st
         run: |
           set -euo pipefail
           cd ${{ steps.process_checkout.outputs.path }}
-          result=$(bash scripts/ci/ops_st_test.sh --ci_st_check --pr_filelist=./pr_filelist.txt)
-          echo "in_whitelist=${result##*=}" >> "$ATOMGIT_OUTPUT"
+          result=$(bash scripts/ci/ops_st_test.sh --need_st --pr_filelist=./pr_filelist.txt)
+          echo "need_st=${result##*=}" >> "$ATOMGIT_OUTPUT"
       -
         name: download_compiled_package
-        if: ${{ steps.check_whitelist.outputs.in_whitelist == 'yes' }}
+        if: ${{ steps.check_st.outputs.need_st == 'yes' }}
         uses: obs-download
         with:
           endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
@@ -58,7 +58,7 @@ jobs:
       -
         name: check_950_package_content
         identifier: check_950_pkg
-        if: ${{ steps.check_whitelist.outputs.in_whitelist == 'yes' }}
+        if: ${{ steps.check_st.outputs.need_st == 'yes' }}
         run: |
           pkg="${{ steps.process_checkout.outputs.path }}/${{ env.run_package_name }}"
           if [[ -f "${pkg}" && $(stat -c%s "${pkg}") -gt 0 ]]; then
