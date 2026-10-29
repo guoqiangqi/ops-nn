@@ -65,8 +65,8 @@ static ge::graphStatus DynamicQuantInferShape(gert::InferShapeContext* context)
         return GRAPH_SUCCESS;
     }
     const size_t inputRank = xShape->GetDimNum();
-    OP_CHECK_IF(inputRank < 2, OP_LOGE(context->GetNodeName(),
-                                      "DynamicQuant input x must have rank greater than or equal to 2"),
+    OP_CHECK_IF(inputRank < 2,
+                OP_LOGE(context->GetNodeName(), "DynamicQuant input x must have rank greater than or equal to 2"),
                 return GRAPH_FAILED);
 
     *yShape = *xShape;
