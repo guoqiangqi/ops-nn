@@ -14,7 +14,8 @@
  */
 
 #include <map>
-#include <vector>
+#include <string>
+#include "matmul/common/op_host/error_report_util.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -144,26 +145,43 @@ bool FusedLinearOnlineMaxSumTiling::CheckShapeInfoValid()
     auto inputShape = tilingContext_->GetInputShape(INPUT_INPUT_IDX)->GetStorageShape();
     auto weightShape = tilingContext_->GetInputShape(INPUT_WEIGHT_IDX)->GetStorageShape();
     auto targetShape = tilingContext_->GetInputShape(INPUT_TARGET_IDX)->GetStorageShape();
-    OP_TILING_CHECK(inputShape.GetDimNum() != EXPECTED_DIM_NUM_TWO, OP_LOGE(opName_, "the dim of input should be 2."),
+    OP_TILING_CHECK(inputShape.GetDimNum() != EXPECTED_DIM_NUM_TWO,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "input", std::to_string(inputShape.GetDimNum()).c_str(), "2"),
                     return false);
 
-    OP_TILING_CHECK(weightShape.GetDimNum() != EXPECTED_DIM_NUM_TWO, OP_LOGE(opName_, "the dim of weight should be 2."),
-                    return false);
+    OP_TILING_CHECK(
+        weightShape.GetDimNum() != EXPECTED_DIM_NUM_TWO,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "weight", std::to_string(weightShape.GetDimNum()).c_str(), "2"),
+        return false);
 
-    OP_TILING_CHECK(targetShape.GetDimNum() != EXPECTED_DIM_NUM_ONE, OP_LOGE(opName_, "the dim of target should be 1."),
-                    return false);
+    OP_TILING_CHECK(
+        targetShape.GetDimNum() != EXPECTED_DIM_NUM_ONE,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "target", std::to_string(targetShape.GetDimNum()).c_str(), "1"),
+        return false);
     btSize_ = inputShape.GetDim(DIM_INDEX0);
     hSize_ = inputShape.GetDim(DIM_INDEX1);
     vSize_ = weightShape.GetDim(DIM_INDEX0);
 
     OP_TILING_CHECK(hSize_ > MAX_INPUT_DIM_ONE_SIZE,
-                    OP_LOGE(opName_, "input.size(1) should be less than or equal to 65534."), return false);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        opName_, "input", std::to_string(btSize_).append(", ").append(std::to_string(hSize_)).c_str(),
+                        "input.size(1) must be less than or equal to 65534"),
+                    return false);
 
-    OP_TILING_CHECK(static_cast<uint64_t>(weightShape.GetDim(DIM_INDEX1)) != hSize_,
-                    OP_LOGE(opName_, "weight.size(1) should be equal to input.size(1)."), return false);
+    OP_TILING_CHECK(
+        static_cast<uint64_t>(weightShape.GetDim(DIM_INDEX1)) != hSize_,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            opName_, "weight",
+            std::to_string(vSize_).append(", ").append(std::to_string(weightShape.GetDim(DIM_INDEX1))).c_str(),
+            std::string("weight.size(1) must equal input.size(1) = ").append(std::to_string(hSize_)).c_str()),
+        return false);
 
-    OP_TILING_CHECK(static_cast<uint64_t>(targetShape.GetDim(DIM_INDEX0)) != btSize_,
-                    OP_LOGE(opName_, "the size of target should be equal to input.size(0)."), return false);
+    OP_TILING_CHECK(
+        static_cast<uint64_t>(targetShape.GetDim(DIM_INDEX0)) != btSize_,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            opName_, "target", std::to_string(targetShape.GetDim(DIM_INDEX0)).c_str(),
+            std::string("target.size(0) must equal input.size(0) = ").append(std::to_string(btSize_)).c_str()),
+        return false);
 
     return true;
 }
@@ -228,19 +246,34 @@ bool FusedLinearOnlineMaxSumTiling::GetMatmulTiling()
 bool FusedLinearOnlineMaxSumTiling::GetAttrAndCheck()
 {
     auto attrs = tilingContext_->GetAttrs();
-    OP_TILING_CHECK(attrs == nullptr, OP_LOGE(opName_, "Get attrs Failed."), return false);
+    if (attrs == nullptr) {
+        const char* reason = "GetAttrAndCheck attrs is null; provide vocab_start_index, vocab_end_index and logits "
+                             "output configuration";
+        Ops::NN::ReportTilingError(opName_, reason);
+        OP_LOGE_WITHOUT_REPORT(opName_, "%s", reason);
+        return false;
+    }
     int64_t vocabStartIdx = *(attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_START_IDX));
-    OP_TILING_CHECK(vocabStartIdx < 0,
-                    OP_LOGE(opName_, "vocabStartIndex %ld should not be smaller than 0.", vocabStartIdx), return false);
+    OP_TILING_CHECK(
+        vocabStartIdx < 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "vocab_start_index", std::to_string(vocabStartIdx).c_str(),
+                                              "must be greater than or equal to 0"),
+        return false);
     int64_t vocabEndIdx = *(attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_END_IDX));
-    OP_TILING_CHECK(vocabEndIdx < vocabStartIdx,
-                    OP_LOGE(opName_, "vocabEndIndex %ld should be greater than or equal to vocabStartIndex %ld.",
-                            vocabEndIdx, vocabStartIdx),
-                    return false);
-    OP_TILING_CHECK(vocabEndIdx > MAX_FLOAT_EXACT_RANGE,
-                    OP_LOGE(opName_, "vocabEndIndex %ld exceeds float32 exact integer range %ld.", vocabEndIdx,
-                            MAX_FLOAT_EXACT_RANGE),
-                    return false);
+    OP_TILING_CHECK(
+        vocabEndIdx < vocabStartIdx,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "vocab_end_index", std::to_string(vocabEndIdx).c_str(),
+                                              std::string("must be greater than or equal to vocab_start_index = ")
+                                                  .append(std::to_string(vocabStartIdx))
+                                                  .c_str()),
+        return false);
+    OP_TILING_CHECK(
+        vocabEndIdx > MAX_FLOAT_EXACT_RANGE,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "vocab_end_index", std::to_string(vocabEndIdx).c_str(),
+                                              std::string("must not exceed the float32 exact integer limit = ")
+                                                  .append(std::to_string(MAX_FLOAT_EXACT_RANGE))
+                                                  .c_str()),
+        return false);
     vocabStartIndex_ = static_cast<float>(vocabStartIdx);
     vocabEndIndex_ = static_cast<float>(vocabEndIdx);
     vocabParallelLogitsOutFlag_ = static_cast<uint64_t>(
@@ -345,7 +378,8 @@ static ge::graphStatus TilingForFusedLinearOnlineMaxSum(gert::TilingContext* con
     FusedLinearOnlineMaxSumTiling tilingObject(context);
     auto ret = tilingObject.Init();
     if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "TilingForFusedLinearOnlineMaxSum Init failed.");
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Failed to initialize tiling, error code: %d.",
+                               static_cast<int>(ret));
         return ge::GRAPH_FAILED;
     }
     ret = tilingObject.RunKernelTiling();

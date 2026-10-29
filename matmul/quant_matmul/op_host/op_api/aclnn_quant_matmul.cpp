@@ -21,6 +21,8 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "matmul/common/op_host/error_report_util.h"
+#include <vector>
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -300,8 +302,10 @@ static aclnnStatus CheckSupportSocVersion()
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
         return ACLNN_SUCCESS;
     }
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "QuantBatchMatmul/V2 support for %s is not implemented",
-            op::ToString(socVersion).GetString());
+    const std::string reason = std::string("QuantBatchMatmul/V2 does not support SoC ") +
+                               op::ToString(socVersion).GetString() +
+                               "; supported SoCs are ASCEND910B and ASCEND910_93.";
+    Ops::NN::ReportExecutionError("aclnnQuantMatmul", reason.c_str());
     return ACLNN_ERR_RUNTIME_ERROR;
 }
 

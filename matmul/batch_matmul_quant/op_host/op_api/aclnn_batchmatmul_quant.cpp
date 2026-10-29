@@ -158,13 +158,18 @@ static aclnnStatus PreInputProcess(const aclTensor* inputTensor, aclOpExecutor* 
 {
     if (inputTensor != nullptr) {
         inputTensor = l0op::Contiguous(inputTensor, executor);
-        OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, contiguous return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        if (inputTensor == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnBatchMatmulQuant input preprocessing: Contiguous "
+                                                            "returned nullptr; check lower-layer diagnostics.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
         inputTensor = l0op::ReFormat(inputTensor, op::Format::FORMAT_ND);
-        OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "THe input perprocess failed, reformat return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        if (inputTensor == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "aclnnBatchMatmulQuant input preprocessing: ReFormat to FORMAT_ND returned nullptr; "
+                                   "check lower-layer diagnostics.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
     }
 
     return ACLNN_SUCCESS;
