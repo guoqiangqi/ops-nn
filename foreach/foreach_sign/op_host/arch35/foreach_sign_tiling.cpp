@@ -57,8 +57,10 @@ static bool IsSupportedInputDtype(ge::DataType dtype)
 static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t tensorNum)
 {
     OP_CHECK_IF(context->GetComputeNodeOutputNum() != static_cast<uint64_t>(tensorNum),
-                OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%d, y=%zu",
-                        tensorNum, context->GetComputeNodeOutputNum()),
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    context->GetNodeName(), "x and y",
+                    (std::to_string(tensorNum) + " and " + std::to_string(context->GetComputeNodeOutputNum())).c_str(),
+                    "The tensor nums in {x, y} must be the same"),
                 return ge::GRAPH_FAILED);
 
     ge::DataType listDtype = ge::DT_UNDEFINED;
@@ -69,26 +71,36 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
         OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
-                    OP_LOGE(context, "x[%d] has %zu dims, exceeding the limit of %zu", i, inputStorageShape.GetDimNum(),
-                            MAX_DIM_NUM),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(inputStorageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in the tensor list should be less than or equal to " + std::to_string(MAX_DIM_NUM))
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(inputStorageShape.GetShapeSize() < 0,
-                    OP_LOGE(context, "invalid element count in the x tensor list at x[%d]", i),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(inputStorageShape.GetShapeSize()).c_str(),
+                        ("The shape size of the " + std::to_string(i) +
+                         "th tensor in the tensor list must be 0 or a positive number")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
-                    OP_LOGE(context, "x[%d] has an unsupported dtype: %s", i,
-                            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                              ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                              "FP32, FP16, INT8, INT32, INT64 or BF16"),
                     return ge::GRAPH_FAILED);
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;
         } else {
             OP_CHECK_IF(inputDtype != listDtype,
-                        OP_LOGE(context,
-                                "all tensors in the x tensor list must have the same dtype, but x[%d] is %s while "
-                                "x[0] is %s",
-                                i, ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                ge::TypeUtils::DataTypeToSerialString(listDtype).c_str()),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                            ("The dtypes of all tensors in the tensor list must be the same. "
+                             "Currently, the dtype of the " +
+                             std::to_string(i) + "th tensor is inconsistent with that (" +
+                             ge::TypeUtils::DataTypeToSerialString(listDtype) + ") of other tensors")
+                                .c_str()),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -96,11 +108,12 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
     for (int32_t i = 0; i < tensorNum; i++) {
         auto outputDesc = context->GetOutputDesc(i);
         OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(outputDesc->GetDataType() != listDtype,
-                    OP_LOGE(context, "y[%d] dtype must be %s, same as x, but got %s", i,
-                            ge::TypeUtils::DataTypeToSerialString(listDtype).c_str(),
-                            ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputDesc->GetDataType() != listDtype,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
+                "The dtype of y must be the same as x"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -120,11 +133,15 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xInstanceInfo);
     int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
 
-    OP_CHECK_IF(tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT,
-                OP_LOGE(context, "tensorNum %d must be in [0, 256]", tensorNum), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT,
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                                      ("within the range [0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str()),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(ValidateForeachSign(context, tensorNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateForeachSign failed"), return ge::GRAPH_FAILED);
+    if (ValidateForeachSign(context, tensorNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     ge::DataType xDtype = ge::DT_FLOAT;
     if (tensorNum > 0) {
