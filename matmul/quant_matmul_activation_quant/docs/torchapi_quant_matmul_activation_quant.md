@@ -117,7 +117,7 @@
         $$
         P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
         $$
-        - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按对应的axis维度上的分组组成输出`y_scale`。
+        - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按对应的axis维度上的分组组成输出`y_scale`。
       - 当dstTypeMax != 0.0/6.0/7.0时：
         - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
         - 找到该块中数值的最大绝对值:
@@ -137,7 +137,7 @@
         - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
         - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
         - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-        - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按对应的axis维度上的分组组成输出`y_scale`。
+        - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出`y`，mxscale按对应的axis维度上的分组组成输出`y_scale`。
 
   - FP8缩放算法选择：
     - `scale_alg=0`使用OCP共享指数算法，与[DynamicMxQuant](../../../quant/dynamic_mx_quant/README.md)、[SwigluMxQuant](../../../quant/swiglu_mx_quant/README.md)的OCP语义一致，不会根据目标FP8最大有限值额外上调scale；归一化结果位于FP8表示边界外时，输出由底层FP8类型转换语义决定。
