@@ -18,11 +18,12 @@
 #include "opdev/tensor_view_utils.h"
 #include "union_sparse_meta_l0.h"
 
+#include <limits>
+
 using namespace op;
 
 namespace {
 constexpr int64_t kBlockX = 1;
-constexpr int64_t kBlockY = 8;
 
 bool CheckOptionalTensor(const aclTensor* tensor, int64_t batch)
 {
@@ -85,13 +86,16 @@ aclnnStatus CheckParams(const aclTensor* sparseIdx, const aclTensor* sparseCount
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "UnionSparseMeta input shapes are inconsistent");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (blockX != kBlockX || blockY != kBlockY ||
+    if (blockX != kBlockX || (blockY != 8 && blockY != 16 && blockY != 128) ||
         (unionSize != 8 && unionSize != 16 && unionSize != 32) || !isCausal) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "unsupported UnionSparseMeta attributes");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (numQUnionGroups < 0 || maxLogicalBlocks <= 0 || maxUnionSparseCount <= 0 || sparseShape.GetDim(2) <= 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "invalid UnionSparseMeta scalar attributes");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (maxUnionSparseCount > std::numeric_limits<int64_t>::max() / blockY) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t safeCapacity = std::min(unionSize * sparseShape.GetDim(2), maxLogicalBlocks);

@@ -100,7 +100,8 @@ def _build_inputs(spec: dict[str, Any], device: torch.device) -> dict[str, Any]:
 
     row = 0
     for request, q_len in enumerate(q_storage):
-        request_blocks = (effective_kv[request] + 7) // 8
+        block_y = int(spec.get("block_y", 8))
+        request_blocks = (effective_kv[request] + block_y - 1) // block_y
         active_q = min(q_len, effective_q[request])
         for local in range(q_len):
             if local >= active_q:

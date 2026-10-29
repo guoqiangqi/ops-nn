@@ -44,7 +44,7 @@ int CreateTensor(const std::vector<int32_t>& host, const std::vector<int64_t>& s
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
-int Run()
+int Run(int64_t blockY)
 {
     aclrtStream stream = nullptr;
     CHECK_RET(aclInit(nullptr) == ACL_SUCCESS, return 1);
@@ -57,13 +57,13 @@ int Run()
     const std::vector<int64_t> seqShape = {1};
     const std::vector<int64_t> unionShape = {1, 1, 1};
     const std::vector<int64_t> unionCountShape = {1, 1};
-    const std::vector<int64_t> maskShape = {1, 1, 8};
+    const std::vector<int64_t> maskShape = {1, 1, blockY};
     const std::vector<int32_t> sparseHost = {0, -1, 0, 1, 1, -1};
     const std::vector<int32_t> countHost = {1, 2, 1};
     const std::vector<int32_t> qHost = {0, 3};
-    const std::vector<int32_t> kvHost = {0, 10};
+    const std::vector<int32_t> kvHost = {0, static_cast<int32_t>(blockY + 2)};
     const std::vector<int32_t> seqQHost = {2};
-    const std::vector<int32_t> seqKvHost = {8};
+    const std::vector<int32_t> seqKvHost = {static_cast<int32_t>(blockY)};
     std::vector<int32_t> unionHost(ShapeSize(unionShape), 0);
     std::vector<int32_t> unionCountHost(ShapeSize(unionCountShape), 0);
     std::vector<int32_t> maskHost(ShapeSize(maskShape), 0);
@@ -99,7 +99,7 @@ int Run()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     auto ret = aclnnUnionSparseMetaGetWorkspaceSize(
-        sparse, count, qLengths, kvLengths, seqQ, seqKv, 1, 8, 8, true, 1, 1, 1, unionIdx, unionCount,
+        sparse, count, qLengths, kvLengths, seqQ, seqKv, 1, blockY, 8, true, 1, 1, 1, unionIdx, unionCount,
         exactMask, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return 5);
     void* workspace = nullptr;
@@ -121,10 +121,10 @@ int Run()
            maskHost[0]);
 
     bool ok = unionCountHost[0] == 1 && unionHost[0] == 0;
-    for (int i = 0; i < 7; ++i) {
+    for (int64_t i = 0; i < blockY - 1; ++i) {
         ok = ok && maskHost[static_cast<size_t>(i)] == 3;
     }
-    ok = ok && maskHost[7] == 2;
+    ok = ok && maskHost[static_cast<size_t>(blockY - 1)] == 2;
 
     aclDestroyTensor(sparse);
     aclDestroyTensor(count);
@@ -162,5 +162,11 @@ int Run()
 
 int main()
 {
-    return Run();
+    for (int64_t blockY : {8, 16, 128}) {
+        const int ret = Run(blockY);
+        if (ret != 0) {
+            return ret;
+        }
+    }
+    return 0;
 }

@@ -20,7 +20,6 @@ namespace optiling {
 namespace {
 constexpr const char* kOpName = "UnionSparseMeta";
 constexpr int64_t kRequiredBlockX = 1;
-constexpr int64_t kRequiredBlockY = 8;
 constexpr uint64_t kReservedUbBytes = 64U * 1024U;
 constexpr uint64_t kBlockMaskUbBytes = 8U * 1024U;
 constexpr int64_t kBlockMaskBufferCount = 2;
@@ -102,7 +101,7 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
             return ge::GRAPH_FAILED;
         }
     }
-    if (blockX != kRequiredBlockX || blockY != kRequiredBlockY ||
+    if (blockX != kRequiredBlockX || (blockY != 8 && blockY != 16 && blockY != 128) ||
         (unionSize != 8 && unionSize != 16 && unionSize != 32) || !isCausal) {
         OP_LOGE(kOpName, "unsupported attributes blockX=%ld blockY=%ld unionSize=%ld isCausal=%d", blockX, blockY,
                 unionSize, static_cast<int32_t>(isCausal));
@@ -110,6 +109,10 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
     }
     if (numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 || sd.GetDim(2) <= 0) {
         OP_LOGE(kOpName, "numGroups/maxLogicalBlocks/capacity/topK must be positive");
+        return ge::GRAPH_FAILED;
+    }
+    if (capacity > std::numeric_limits<int64_t>::max() / blockY) {
+        OP_LOGE(kOpName, "mask dimension exceeds int64 range");
         return ge::GRAPH_FAILED;
     }
     if (maxLogicalBlocks > std::numeric_limits<int32_t>::max()) {

@@ -50,11 +50,13 @@ class UnionSparseMetaOpBuilder(OpBuilder):
             del sparse_count, cu_sqlen_q, cu_sqlen_kv, seq_used_q, seq_used_kv
             del block_x, union_size, is_causal, max_logical_blocks
             torch._check(sparse_idx.dim() == 3, lambda: "sparse_idx must be rank 3")
-            torch._check(block_y == 8, lambda: "block_y must be 8")
+            torch._check(block_y in (8, 16, 128), lambda: "block_y must be 8, 16, or 128")
             torch._check(
                 max_union_sparse_count > 0,
                 lambda: "max_union_sparse_count must be positive",
             )
+            torch._check(max_union_sparse_count <= 9223372036854775807 // block_y,
+                         lambda: "mask dimension exceeds int64 range")
             torch._check(
                 num_q_union_groups >= 0,
                 lambda: "num_q_union_groups must be nonnegative",
@@ -119,7 +121,12 @@ def _cpu_lengths(name: str, tensor: torch.Tensor) -> list[int]:
         lambda: f"{name} must be int32 or int64",
     )
     torch._check(tensor.dim() == 1, lambda: f"{name} must be rank 1")
-    return [int(v) for v in tensor.tolist()]
+    values = [int(v) for v in tensor.tolist()]
+    torch._check(
+        all(0 <= value <= 2147483647 for value in values),
+        lambda: f"{name} values must fit nonnegative int32 metadata",
+    )
+    return values
 
 
 def union_sparse_meta(
@@ -155,7 +162,7 @@ def union_sparse_meta(
         lambda: "sparse_count must be [H,T]",
     )
     torch._check(block_x == 1, lambda: "block_x currently only supports 1")
-    torch._check(block_y == 8, lambda: "block_y currently only supports 8")
+    torch._check(block_y in (8, 16, 128), lambda: "block_y must be 8, 16, or 128")
     torch._check(
         union_size in (8, 16, 32),
         lambda: "union_size must be 8, 16, or 32",
@@ -222,6 +229,8 @@ def union_sparse_meta(
     )
     safe_capacity = min(union_size * sparse_idx.shape[2], max_logical_blocks)
     capacity = safe_capacity if max_union_sparse_count == 0 else max_union_sparse_count
+    torch._check(capacity <= 9223372036854775807 // block_y,
+                 lambda: "mask dimension exceeds int64 range")
     torch._check(
         capacity >= safe_capacity,
         lambda: (

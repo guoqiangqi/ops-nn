@@ -264,7 +264,8 @@ seq_used_q = None
 effective_q = q_lengths if seq_used_q is None else seq_used_q.tolist()
 effective_kv = kv_lengths if seq_used_kv is None else seq_used_kv.tolist()
 num_q_union_groups = sum((length + union_size - 1) // union_size for length in effective_q)
-max_logical_blocks = max(1, max((length + 7) // 8 for length in effective_kv))
+block_y = 8  # 8, 16, or 128; must match the input logical-block IDs
+max_logical_blocks = max(1, max((length + block_y - 1) // block_y for length in effective_kv))
 safe_capacity = min(union_size * sparse_idx.shape[2], max_logical_blocks)
 capacity = safe_capacity if max_union_sparse_count == 0 else max_union_sparse_count
 
@@ -276,7 +277,7 @@ outputs = torch.ops.cann_ops_nn.union_sparse_meta_launch(
     None,                 # optional seqUsedQ on NPU
     seq_used_kv.npu(),    # optional seqUsedKv on NPU
     1,                    # blockX
-    8,                    # blockY
+    block_y,              # blockY
     union_size,
     True,                 # isCausal
     capacity,

@@ -6,6 +6,8 @@ block union, and writes a token-wise query membership bitmask.
 
 Build, install, ACLNN, torch extension, Python and ATK instructions are in
 [build_install_and_call.md](docs/build_install_and_call.md).
+Width semantics, validation and performance are in
+[block_y_extension.md](docs/block_y_extension.md).
 
 ## Interface
 
@@ -33,6 +35,9 @@ Build, install, ACLNN, torch extension, Python and ATK instructions are in
   When supplied, each value must satisfy `0 <= seqUsed[b] <= cuSqlen` capacity;
   otherwise the corresponding prefix difference is used.
 - `union_size`: 8, 16, or 32.
+- `block_y`: 8 (default), 16, or 128 KV tokens per logical block. Input IDs
+  must already use this granularity; changing the attribute does not rebin an
+  existing dump. Each output token still has a 32-bit query membership mask.
 - `max_union_sparse_count`: output union capacity. `0` selects the lossless default
   `min(union_size * K, maxLogicalBlocks)`.
 
@@ -40,7 +45,7 @@ Outputs are contiguous `int32` tensors:
 
 - `union_sparse_idx[kvN, G, U]`, ascending unique block IDs padded with `-1`.
 - `union_sparse_count[kvN, G]`.
-- `exact_mask[kvN, G, U * 8]`; bit `i` represents query slot `i` in the group.
+- `exact_mask[kvN, G, U * block_y]`; bit `i` represents query slot `i` in the group.
 
 Effective query/KV lengths come from `seqUsed` when supplied and from the
 corresponding prefix differences otherwise. `cuSqlen` continues to define each
@@ -62,10 +67,13 @@ split into independent merge subgroups:
 - `union_size=32`: one 32-lane subgroup per warp.
 
 Width-specific `asc_shfl_xor` reductions find the next logical block and
-`asc_ballot` constructs the query membership bits in one step. Lanes 0-7 write
-the eight exact-mask words in parallel, and the padding tail uses 128-bit
-`uint4` stores. This path has no per-entry UB atomic operation or block-mask
-compaction.
+`asc_ballot` constructs the query membership bits in one step. Subgroups write
+all `block_y` token masks with a compile-time width specialization. Width 8
+keeps the original writer. Width 16 uses a short subgroup-strided writer.
+Width 128 fills uniformly allowed/masked blocks with `uint4` stores and evaluates
+per-token causal masks only for boundary blocks.
+The padding tail also uses `uint4` stores. This path has no per-entry UB atomic
+operation or block-mask compaction.
 
 On Ascend950PR, the 16384-query GBSA-like shape
 `H=1,T=16384,K=513,U=2048,unionSize=8` changed from 4.60 ms to 0.38-0.40 ms.
@@ -99,7 +107,8 @@ domains:
 - v1 supports `union_size={8,16,32}` and causal masking only.
 - Capacity below the static safe bound is rejected before launch.
 - A sparse entry whose logical block is entirely beyond
-  `ceil(effective_kv_len / 8)` is ignored. The reference retains such a block in
+  `ceil(effective_kv_len / block_y)` is ignored, including when seqUsedKv is
+  omitted. The reference retains such a block in
   the union with an all-zero mask. v1 follows the approved Sheet2 contract and
   filters it so KV padding or stale indices cannot enter the union.
 

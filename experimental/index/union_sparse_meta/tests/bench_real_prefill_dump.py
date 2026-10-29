@@ -34,6 +34,8 @@ def parse_args():
         help="Rank-2 [T,K], flattened [T,H,K], or flattened [H,T,K] layout",
     )
     parser.add_argument("--union-size", type=int, default=32)
+    parser.add_argument("--block-y", type=int, choices=(8, 16, 128), default=8,
+                        help="Logical block width of this dump; does not convert its indices")
     parser.add_argument(
         "--append-current-region",
         action="store_true",
@@ -92,7 +94,7 @@ def main():
         )
         appended[:, :, :top_k] = sparse_idx
         rows = torch.arange(args.q_length)
-        appended[0, rows, sparse_count[0].to(torch.int64)] = rows.to(torch.int32) // 8
+        appended[0, rows, sparse_count[0].to(torch.int64)] = rows.to(torch.int32) // args.block_y
         sparse_idx = appended
         sparse_count += 1
     positions = torch.arange(sparse_idx.shape[2])[None, None, :]
@@ -101,7 +103,7 @@ def main():
     cu_q = torch.tensor([0, args.q_length], dtype=torch.int32)
     cu_kv = torch.tensor([0, args.kv_length], dtype=torch.int32)
     seq_used_kv = torch.tensor([args.kv_length], dtype=torch.int32)
-    max_logical_blocks = (args.kv_length + 7) // 8
+    max_logical_blocks = (args.kv_length + args.block_y - 1) // args.block_y
     capacity = min(args.union_size * sparse_idx.shape[2], max_logical_blocks)
 
     common = {
@@ -109,6 +111,7 @@ def main():
         "q_length": args.q_length,
         "kv_length": args.kv_length,
         "top_k": sparse_idx.shape[2],
+        "block_y": args.block_y,
         "append_current_region": args.append_current_region,
         "max_logical_blocks": max_logical_blocks,
         "union_size": args.union_size,
@@ -127,6 +130,7 @@ def main():
     actual = ops.union_sparse_meta(
         *npu_inputs,
         seq_used_kv=seq_used_kv,
+        block_y=args.block_y,
         union_size=args.union_size,
         max_union_sparse_count=capacity,
     )
@@ -140,6 +144,7 @@ def main():
             cu_q,
             cu_kv,
             seq_used_kv=seq_used_kv,
+            block_y=args.block_y,
             union_size=args.union_size,
             max_union_sparse_count=capacity,
         )
@@ -163,6 +168,7 @@ def main():
         ops.union_sparse_meta(
             *npu_inputs,
             seq_used_kv=seq_used_kv,
+            block_y=args.block_y,
             union_size=args.union_size,
             max_union_sparse_count=capacity,
         )
@@ -176,6 +182,7 @@ def main():
             ops.union_sparse_meta(
                 *npu_inputs,
                 seq_used_kv=seq_used_kv,
+                block_y=args.block_y,
                 union_size=args.union_size,
                 max_union_sparse_count=capacity,
             )

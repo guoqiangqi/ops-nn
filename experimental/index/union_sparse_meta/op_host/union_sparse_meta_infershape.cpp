@@ -6,6 +6,7 @@
 
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include <limits>
 
 using namespace ge;
 
@@ -52,6 +53,10 @@ static graphStatus InferShapeUnionSparseMeta(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, unionSize);
     OP_CHECK_NULL_WITH_CONTEXT(context, capacity);
     OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
+    if ((*blockY != 8 && *blockY != 16 && *blockY != 128) || *capacity <= 0 || *numGroups < 0 ||
+        *capacity > std::numeric_limits<int64_t>::max() / *blockY) {
+        return GRAPH_FAILED;
+    }
     (void)unionSize;
 
     const gert::Shape* sparseShape = context->GetInputShape(kSparseIdx);

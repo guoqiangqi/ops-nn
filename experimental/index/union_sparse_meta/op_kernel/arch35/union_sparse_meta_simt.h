@@ -40,14 +40,15 @@ __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(
     return rowMask & (0xFFFFFFFFU << static_cast<uint32_t>(firstSlot));
 }
 
-template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth>
+template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY>
 __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaWarpMergeCore(
     __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
     __gm__ int32_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
     __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, OffsetT workStart, OffsetT workCount,
     OffsetT numGroups, OffsetT batchSize, OffsetT totalQ, OffsetT topK, OffsetT maxLogicalBlocks,
-    OffsetT unionCapacity, OffsetT unionSize, OffsetT blockY, bool hasSeqUsedQ, bool hasSeqUsedKv)
+    OffsetT unionCapacity, OffsetT unionSize, OffsetT /*blockY*/, bool hasSeqUsedQ, bool hasSeqUsedKv)
 {
+    constexpr OffsetT blockY = BlockY;
     // One lane maps to one query row. A warp is split into 1, 2, or 4
     // independent 32-, 16-, or 8-lane merge subgroups.
     constexpr int32_t kInactiveBlock = 0x7FFFFFFF;
@@ -91,15 +92,14 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaW
         const OffsetT kvCapacity =
             static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
         OffsetT kvLen = kvCapacity;
-        OffsetT effectiveLogicalBlocks = maxLogicalBlocks;
         if constexpr (HasAnySeqUsed) {
             if (hasSeqUsedKv) {
                 kvLen = static_cast<OffsetT>(seqUsedKv[request]);
-                const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
-                effectiveLogicalBlocks =
-                    requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
             }
         }
+        const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
+        const OffsetT effectiveLogicalBlocks =
+            requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
         const OffsetT qLocalStart = localGroup * unionSize;
         const OffsetT remainingRows = qLen - qLocalStart;
         const int32_t rows = static_cast<int32_t>(remainingRows < unionSize ? remainingRows : unionSize);
@@ -161,11 +161,41 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaW
             if (subgroupLane == 0) {
                 unionIdx[unionBase + rank] = block;
             }
-            if (subgroupLane < static_cast<int32_t>(blockY)) {
-                const uint32_t causalMask = BuildCausalQueryMask(
-                    block, subgroupLane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
-                exactMaskWords[maskBase + rank * blockY + static_cast<OffsetT>(subgroupLane)] =
-                    blockMask & causalMask;
+            if constexpr (BlockY == 8) {
+                if (subgroupLane < BlockY) {
+                    const uint32_t causalMask = BuildCausalQueryMask(
+                        block, subgroupLane, kvLen, qLen, qLocalStart, rows, BlockY);
+                    exactMaskWords[maskBase + rank * blockY + subgroupLane] = blockMask & causalMask;
+                }
+            } else if constexpr (BlockY == 16) {
+                // A block-wide branch costs more than the short scalar writer here.
+                for (int32_t token = subgroupLane; token < BlockY; token += GroupWidth) {
+                    const uint32_t causalMask = BuildCausalQueryMask(
+                        block, token, kvLen, qLen, qLocalStart, rows, BlockY);
+                    exactMaskWords[maskBase + rank * blockY + token] = blockMask & causalMask;
+                }
+            } else {
+                const OffsetT firstToken = static_cast<OffsetT>(block) * blockY;
+                const OffsetT causalBase = kvLen - qLen + qLocalStart;
+                const bool allAllowed = firstToken + blockY - 1 <= causalBase &&
+                                        firstToken + blockY - 1 < kvLen;
+                const bool allMasked = firstToken >= kvLen || firstToken >= causalBase + rows;
+                if (allAllowed || allMasked) {
+                    // All lanes agree: keep merge membership, expand only at writeback.
+                    const uint32_t value = allAllowed ? blockMask : 0U;
+                    const uint4 fill = make_uint4(value, value, value, value);
+                    auto* blockOutput = reinterpret_cast<__gm__ uint4*>(
+                        exactMaskWords + maskBase + rank * blockY);
+                    for (int32_t vector = subgroupLane; vector < BlockY / 4; vector += GroupWidth) {
+                        blockOutput[vector] = fill;
+                    }
+                } else {
+                    for (int32_t token = subgroupLane; token < BlockY; token += GroupWidth) {
+                        const uint32_t causalMask = BuildCausalQueryMask(
+                            block, token, kvLen, qLen, qLocalStart, rows, BlockY);
+                        exactMaskWords[maskBase + rank * blockY + token] = blockMask & causalMask;
+                    }
+                }
             }
             ++rank;
             if (current == block) {
@@ -209,6 +239,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
 {
     const OffsetT tid = static_cast<OffsetT>(threadIdx.x);
     const OffsetT threadStride = static_cast<OffsetT>(blockDim.x);
+    const int32_t blockYShift = blockY == 8 ? 3 : (blockY == 16 ? 4 : 7);
     __gm__ uint32_t* exactMaskWords = reinterpret_cast<__gm__ uint32_t*>(exactMask);
 
     for (OffsetT workId = workStart; workId < workStart + workCount; ++workId) {
@@ -239,15 +270,14 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
         const OffsetT kvCapacity =
             static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
         OffsetT kvLen = kvCapacity;
-        OffsetT effectiveLogicalBlocks = maxLogicalBlocks;
         if constexpr (HasAnySeqUsed) {
             if (hasSeqUsedKv) {
                 kvLen = static_cast<OffsetT>(seqUsedKv[request]);
-                const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
-                effectiveLogicalBlocks =
-                    requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
             }
         }
+        const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
+        const OffsetT effectiveLogicalBlocks =
+            requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
         const OffsetT qLocalStart = localGroup * unionSize;
         const OffsetT remainingRows = qLen - qLocalStart;
         const int32_t rows = static_cast<int32_t>(remainingRows < unionSize ? remainingRows : unionSize);
@@ -334,11 +364,11 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
             const OffsetT rankCount = static_cast<OffsetT>(rankState[0]);
             const OffsetT maskElements = unionCapacity * blockY;
             for (OffsetT i = tid; i < maskElements; i += threadStride) {
-                const OffsetT rank = i >> 3;
+                const OffsetT rank = i >> blockYShift;
                 uint32_t value = 0U;
                 if (rank < rankCount) {
                     const OffsetT block = static_cast<OffsetT>(unionIdx[unionBase + rank]);
-                    const int32_t lane = static_cast<int32_t>(i & 7);
+                    const int32_t lane = static_cast<int32_t>(i & (blockY - 1));
                     const uint32_t causalMask = BuildCausalQueryMask(
                         static_cast<int32_t>(block), lane, kvLen, qLen, qLocalStart, rows,
                         static_cast<int32_t>(blockY));
@@ -416,11 +446,11 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
             if (oneChunk) {
                 const OffsetT maskElements = unionCapacity * blockY;
                 for (OffsetT i = tid; i < maskElements; i += threadStride) {
-                    const OffsetT rank = i >> 3;
+                    const OffsetT rank = i >> blockYShift;
                     uint32_t value = 0U;
                     if (rank < rankEnd) {
                         const int32_t block = selectedBlocks[rank];
-                        const int32_t lane = static_cast<int32_t>(i & 7);
+                        const int32_t lane = static_cast<int32_t>(i & (blockY - 1));
                         const uint32_t causalMask = BuildCausalQueryMask(
                             block, lane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
                         value = blockMasks[static_cast<OffsetT>(block) - chunkStart] & causalMask;
@@ -430,10 +460,10 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
             } else {
                 const OffsetT selectedMaskElements = (rankEnd - rankStart) * blockY;
                 for (OffsetT i = tid; i < selectedMaskElements; i += threadStride) {
-                    const OffsetT localRank = i >> 3;
+                    const OffsetT localRank = i >> blockYShift;
                     const OffsetT rank = rankStart + localRank;
                     const int32_t block = selectedBlocks[localRank];
-                    const int32_t lane = static_cast<int32_t>(i & 7);
+                    const int32_t lane = static_cast<int32_t>(i & (blockY - 1));
                     const uint32_t causalMask =
                         BuildCausalQueryMask(block, lane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
                     exactMaskWords[maskBase + rank * blockY + static_cast<OffsetT>(lane)] =
@@ -622,7 +652,7 @@ public:
         const int64_t start = core * tiling_->workPerCore + (core < tiling_->workTail ? core : tiling_->workTail);
         const int64_t count = tiling_->workPerCore + extra;
 
-        if (tiling_->blockY == 8) {
+        if (tiling_->blockY == 8 || tiling_->blockY == 16 || tiling_->blockY == 128) {
             LaunchWarpMerge(start, count);
         } else if (tiling_->blockMaskChunks <= kMaxFastChunks) {
             LaunchFast(start, count);
@@ -674,7 +704,19 @@ private:
     template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth>
     __aicore__ inline void LaunchWarpMergeTyped(int64_t start, int64_t count)
     {
-        asc_vf_call<UnionSparseMetaWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth>>(
+        if (tiling_->blockY == 8) {
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 8>(start, count);
+        } else if (tiling_->blockY == 16) {
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 16>(start, count);
+        } else {
+            LaunchWarpMergeBlockY<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, 128>(start, count);
+        }
+    }
+
+    template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed, int32_t GroupWidth, int32_t BlockY>
+    __aicore__ inline void LaunchWarpMergeBlockY(int64_t start, int64_t count)
+    {
+        asc_vf_call<UnionSparseMetaWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed, GroupWidth, BlockY>>(
             dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
             unionCount_, exactMask_, static_cast<OffsetT>(start), static_cast<OffsetT>(count),
             static_cast<OffsetT>(tiling_->numGroups), static_cast<OffsetT>(tiling_->batchSize),

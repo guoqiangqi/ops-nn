@@ -39,7 +39,7 @@ aclnnStatus aclnnUnionSparseMeta(
 
 - Supported SoC: Ascend950PR.
 - All tensors are `int32`, ND, and contiguous.
-- `blockX=1`, `blockY=8`, `isCausal=true`.
+- `blockX=1`, `blockY` in `{8,16,128}` (default 8), `isCausal=true`.
 - `unionSize` is 8, 16, or 32.
 - `numQUnionGroups`, `maxLogicalBlocks`, and `maxUnionSparseCount` are derived by
   the caller from CPU-visible length metadata and shape information.
@@ -50,7 +50,7 @@ aclnnStatus aclnnUnionSparseMeta(
 
 - `unionSparseIdx`: `[kvN, G, U]`
 - `unionSparseCount`: `[kvN, G]`
-- `exactMask`: `[kvN, G, U * 8]`
+- `exactMask`: `[kvN, G, U * blockY]`
 
 The two `seqUsed` tensors may independently be `nullptr`. `cuSqlenQ/Kv` describe
 packed storage offsets and capacities, while a supplied `seqUsedQ/Kv` value is the
