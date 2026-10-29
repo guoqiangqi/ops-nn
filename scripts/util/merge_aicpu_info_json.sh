@@ -18,6 +18,10 @@ shift 3
 merge_json_tool="${top_dir}/scripts/util/insert_op_info.py"
 if [[ -f "$first_json" ]]
 then
+    if [[ "$first_json" -ef "$output_json" ]]; then
+        echo "[ERROR] input and output refer to the same file: ${first_json}"
+        exit 1
+    fi
     if ! cp -f -- "$first_json" "$output_json"; then
         echo "[ERROR] failed to copy ${first_json} to ${output_json}"
         rm -f -- "$output_json"
