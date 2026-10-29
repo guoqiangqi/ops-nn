@@ -177,7 +177,7 @@
     <tr>
       <td>group_list</td>
       <td>可选输入</td>
-      <td>代表输入`x`的量化分组大小分布，shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。</td>
+      <td>代表输入`x`的量化分组大小分布。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>

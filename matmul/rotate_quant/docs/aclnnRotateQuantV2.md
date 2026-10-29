@@ -248,7 +248,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>groupListOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>代表输入`x`的量化分组大小分布。</td>
-      <td>不支持空Tensor。shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。</td>
+      <td>不支持空Tensor。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>

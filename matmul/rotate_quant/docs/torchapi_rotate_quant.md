@@ -62,7 +62,7 @@ x, rotation, *, alpha=None, dst_dtype=None, axis=-1, round_mode="rint", scale_al
 | scale_alg | int | 可选 | 缩放因子计算方法。MXFP4支持0、2，MXFP8支持0、1，INT8/INT4仅支持0。默认值0。 | - | - |
 | dst_type_max | float | 可选 | 量化目标类型的最大值。scale_alg为2时取值范围为[6, 12]，其他情况仅支持0.0。默认值0.0。 | - | - |
 | transpose_y | bool | 可选 | 是否对输出y进行转置，当前仅支持False。默认值False。 | - | - |
-| group_list | Tensor | 可选 | 代表量化分组大小分布，E为分组数，满足1≤E≤1024，默认值None，表示不进行M轴分组。 | torch.int64 | (E,) |
+| group_list | Tensor | 可选 | 代表量化分组大小分布，E为分组数，满足1≤E≤1024，默认值None。 | torch.int64 | (E,) |
 | group_list_type | int | 可选 | group_list的分组表示方式：0表示累计行数（cumsum），1表示各组行数（count）。默认值0； | - | - |
 
 ## 返回值说明
