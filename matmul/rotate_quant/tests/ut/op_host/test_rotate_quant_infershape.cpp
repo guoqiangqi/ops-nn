@@ -187,8 +187,9 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
     gert::StorageShape groups = {{7}, {7}};
     gert::StorageShape y = {{}, {}};
     gert::StorageShape scale = {{}, {}};
+    // IONum and IOInstanceNum are mutually exclusive; the first call takes precedence.
+    // Describe optional input holes with IrInstanceNum only, without NodeIoNum.
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 2)
                       .IrInstanceNum({1, 1, 0, 1}, {1, 1})
                       .InputShapes({&x, &rot, &groups})
                       .OutputShapes({&y, &scale})
@@ -266,8 +267,8 @@ static void CheckOptionalAlphaInferShape(bool hasAlpha, int64_t groupNum, int64_
         inputs.push_back(&groups);
     }
     gert::InferShapeContextFaker faker;
-    faker.NodeIoNum(inputs.size(), 2)
-        .IrInstanceNum({1, 1, hasAlpha ? 1U : 0U, grouped ? 1U : 0U}, {1, 1})
+    // Do not call NodeIoNum before IrInstanceNum: it would mask the optional input mapping.
+    faker.IrInstanceNum({1, 1, hasAlpha ? 1U : 0U, grouped ? 1U : 0U}, {1, 1})
         .InputShapes(inputs)
         .OutputShapes({&y, &scale})
         .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
