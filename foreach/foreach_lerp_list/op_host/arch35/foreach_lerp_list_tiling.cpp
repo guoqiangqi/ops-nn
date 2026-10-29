@@ -90,6 +90,10 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, endInstanceInfoPtr);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
 
+    // Check the tensor list length here, before any per-element dtype/shape access and before tiling writes
+    // cumulativeOffsets[i]. That array is sized MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING, so a longer list
+    // would otherwise read out-of-range descriptors and overflow the tiling data. Doing it first also keeps
+    // the check in the single shared validation path, so GE/IR tiling cannot reach the loops unchecked.
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
     OP_CHECK_IF((tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING)),
                 OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
