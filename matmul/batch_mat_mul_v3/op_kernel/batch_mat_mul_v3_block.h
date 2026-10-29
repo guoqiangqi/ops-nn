@@ -70,7 +70,6 @@ public:
 
 protected:
     uint64_t c0Size_;
-    uint64_t c1Size_ = 16;
 };
 
 __aicore__ inline void BatchMatMulMultiBatchFullLoadBlock::Init(const void* tilingData)

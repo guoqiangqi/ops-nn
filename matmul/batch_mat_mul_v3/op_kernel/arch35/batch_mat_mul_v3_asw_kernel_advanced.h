@@ -57,7 +57,6 @@ protected:
     GlobalTensor<BiasT> biasGlobal_;
     TPipe* pipe_;
     uint64_t quantScalar_ = 0;
-    uint64_t xxx = 0;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,

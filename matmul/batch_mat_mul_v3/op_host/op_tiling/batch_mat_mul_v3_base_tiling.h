@@ -207,7 +207,6 @@ private:
 protected:
     TilingEnable tilingEnable_;
     bool isVectorMode_ = false;
-    bool isTestMode_ = false;
 };
 } // namespace batch_mat_mul_v3
 } // namespace optiling
