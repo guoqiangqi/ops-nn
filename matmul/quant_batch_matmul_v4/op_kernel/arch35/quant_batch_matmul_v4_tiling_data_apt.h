@@ -211,7 +211,7 @@ struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
     uint32_t weightNz = 0;
     uint32_t yDtype = 0;
     uint32_t l1BufferNum = 0;
-    uint32_t reserved = 0;
+    uint32_t disableWeightL2 = 0;
 };
 #pragma pack(pop)
 

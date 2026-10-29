@@ -19,6 +19,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/shape_utils.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
@@ -82,6 +83,45 @@ static const aclTensor* SetTensorToNDFormat(const aclTensor* input)
         formatTensor->SetStorageFormat(op::Format::FORMAT_ND);
     }
     return formatTensor;
+}
+
+static bool IsMxScaleNz(const aclTensor* scale)
+{
+    return scale != nullptr &&
+           static_cast<ge::Format>(ge::GetPrimaryFormat(scale->GetStorageFormat())) ==
+               op::Format::FORMAT_FRACTAL_NZ_C0_2;
+}
+
+static bool CheckMxScaleNzShape(const aclTensor* scale)
+{
+    const auto& viewShape = scale->GetViewShape();
+    const auto& storageShape = scale->GetStorageShape();
+    if (viewShape.GetDimNum() == MIN_DIM_NUM_NZ && storageShape.GetDimNum() == MIN_DIM_NUM_NZ &&
+        viewShape.GetDim(0) == storageShape.GetDim(0) && viewShape.GetDim(1) == storageShape.GetDim(1) &&
+        viewShape.GetDim(2) == storageShape.GetDim(2) && viewShape.GetDim(3) == storageShape.GetDim(3) &&
+        storageShape.GetDim(2) == 16 && storageShape.GetDim(3) == MX_SCALE_LAST_DIM) {
+        const int64_t rows = storageShape.GetDim(0) * storageShape.GetDim(2);
+        const int64_t scaleKGroup = storageShape.GetDim(1);
+        op::Shape logicalShape;
+        op::ToShape(op::ShapeVector{rows, scaleKGroup, MX_SCALE_LAST_DIM}, logicalShape);
+        auto* mutableScale = const_cast<aclTensor*>(scale);
+        mutableScale->SetViewShape(logicalShape);
+        mutableScale->SetOriginalShape(logicalShape);
+        mutableScale->SetViewStrides(
+            op::Strides{scaleKGroup * MX_SCALE_LAST_DIM, MX_SCALE_LAST_DIM, 1});
+    }
+
+    if (viewShape.GetDimNum() != MX_SCALE_MAX_DIM || storageShape.GetDimNum() != MIN_DIM_NUM_NZ) {
+        return false;
+    }
+    if (viewShape.GetDim(MX_SCALE_LAST_DIM_INDEX) != MX_SCALE_LAST_DIM ||
+        storageShape.GetDim(0) != CeilDiv(viewShape.GetDim(0), static_cast<int64_t>(16)) ||
+        storageShape.GetDim(1) != viewShape.GetDim(1) || storageShape.GetDim(2) != 16 ||
+        storageShape.GetDim(3) != MX_SCALE_LAST_DIM) {
+        return false;
+    }
+    const_cast<aclTensor*>(scale)->SetOriginalShape(viewShape);
+    return true;
 }
 
 static aclIntArray* GetPerm(int64_t dim, aclOpExecutor* executor)
@@ -359,8 +399,12 @@ static aclnnStatus PreMatmulCalcProcess(TupleTensor& mandatoryTensors, TupleOpti
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
     if (perTokenScale != nullptr) {
         if (IsMicroScaling(perTokenScale, scale)) {
-            CHECK_RET(MxScaleContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
             CHECK_RET(MxScaleContiguousProcess(perTokenScale, executor), ACLNN_ERR_INNER_NULLPTR);
+            if (IsMxScaleNz(scale)) {
+                CHECK_RET(CheckMxScaleNzShape(scale), ACLNN_ERR_PARAM_INVALID);
+            } else {
+                CHECK_RET(MxScaleContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
+            }
         }
     }
     auto ret = WeightNZCaseProcess(x2, transposeX2, executor);
@@ -369,7 +413,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleTensor& mandatoryTensors, TupleOpti
         bool tempTransposeValue = false;
         CHECK_RET(CheckA8W4FloatQuantType(x1, x2, perTokenScale, scale), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(TensorContiguousProcess(perTokenScale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(TensorContiguousProcess(scale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+        if (!IsMxScaleNz(scale)) {
+            CHECK_RET(TensorContiguousProcess(scale, tempTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+        }
         CHECK_RET(CheckInputAttrExistence(boolsTrans, mandatoryTensors, optionalTensors), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDimRangeA8W4(mandatoryTensors, optionalTensors, out), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckScaleDimRangeA8W4(mandatoryTensors, optionalTensors), ACLNN_ERR_PARAM_INVALID);
@@ -560,7 +606,9 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     bool scaleTransposeValue = false;
-    CHECK_RET(TensorContiguousProcess(scale, scaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    if (!IsMxScaleNz(scale)) {
+        CHECK_RET(TensorContiguousProcess(scale, scaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    }
     bool offsetTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(offset, offsetTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     bool perTokenScaleTransposeValue = false;
@@ -571,7 +619,7 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const aclTensor* reformatedScale = GetNDFormat(scale);
+    const aclTensor* reformatedScale = IsMxScaleNz(scale) ? scale : GetNDFormat(scale);
     const aclTensor* reformatedpertokenScaleOptional = GetNDFormat(pertokenScaleOptional);
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);

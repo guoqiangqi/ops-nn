@@ -854,9 +854,28 @@ static inline bool CheckA8W4Format(const TupleTensor& mandatoryTensors, const Tu
     auto x1Scale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto yScale = std::get<INDEX_Y_SCALE_IN_OPTIONAL_TUPLE>(optionalTensors);
+    const bool isScaleBNz = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Scale->GetStorageFormat())) ==
+                            op::Format::FORMAT_FRACTAL_NZ_C0_2;
     CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ, false);
-    CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND || isScaleBNz, false);
+    if (isScaleBNz) {
+        const auto& viewShape = x2Scale->GetViewShape();
+        const auto& storageShape = x2Scale->GetStorageShape();
+        if (viewShape.GetDimNum() == 3) {
+            CHECK_RET(storageShape.GetDimNum() == 4 && viewShape.GetDim(2) == 2 &&
+                          storageShape.GetDim(0) == CeilDiv(viewShape.GetDim(0), 16L) &&
+                          storageShape.GetDim(1) == viewShape.GetDim(1) && storageShape.GetDim(2) == 16 &&
+                          storageShape.GetDim(3) == 2,
+                      false);
+        } else {
+            // A physical C0_2 tensor may expose its 4D private shape. Preprocess
+            // normalizes it to the logical [rows, Kg, 2] view before tiling.
+            CHECK_RET(viewShape.GetDimNum() == 4 && storageShape.GetDimNum() == 4 &&
+                          storageShape.GetDim(2) == 16 && storageShape.GetDim(3) == 2,
+                      false);
+        }
+    }
 
     if (x1Scale != nullptr) {
         CHECK_RET(x1Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);

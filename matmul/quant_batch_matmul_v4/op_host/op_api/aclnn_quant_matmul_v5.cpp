@@ -25,6 +25,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/shape_utils.h"
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
 #include "common/inc/op_host/op_const_def_nn.h"
@@ -176,6 +177,60 @@ static inline bool IsFormatNZ(const aclTensor* tensor)
     return ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32;
+}
+
+static inline bool IsMxScaleNz(const aclTensor* scale)
+{
+    return scale != nullptr && ge::GetPrimaryFormat(scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_2;
+}
+
+static inline bool CheckMxScaleNzShape(const aclTensor* scale)
+{
+    if (scale == nullptr) {
+        return false;
+    }
+    const auto& viewShape = scale->GetViewShape();
+    const auto& storageShape = scale->GetStorageShape();
+    if (viewShape.GetDimNum() == 4 && storageShape.GetDimNum() == 4 &&
+        viewShape.GetDim(0) == storageShape.GetDim(0) && viewShape.GetDim(1) == storageShape.GetDim(1) &&
+        viewShape.GetDim(2) == storageShape.GetDim(2) && viewShape.GetDim(3) == storageShape.GetDim(3) &&
+        storageShape.GetDim(2) == 16 && storageShape.GetDim(3) == MX_SCALE_LAST_DIM_SIZE) {
+        // Some callers pass the C0_2 physical tensor without materializing the
+        // logical [rows, Kg, 2] view. Normalize it before shape validation.
+        const int64_t rows = storageShape.GetDim(0) * storageShape.GetDim(2);
+        const int64_t scaleKGroup = storageShape.GetDim(1);
+        op::Shape logicalShape;
+        op::ToShape(op::ShapeVector{rows, scaleKGroup, MX_SCALE_LAST_DIM_SIZE}, logicalShape);
+        auto* mutableScale = const_cast<aclTensor*>(scale);
+        mutableScale->SetViewShape(logicalShape);
+        mutableScale->SetOriginalShape(logicalShape);
+        mutableScale->SetViewStrides(
+            op::Strides{static_cast<int64_t>(scaleKGroup * MX_SCALE_LAST_DIM_SIZE),
+                        static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE), 1});
+    }
+
+    if (viewShape.GetDimNum() != MAX_MX_SCALE_DIM || storageShape.GetDimNum() != 4) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            kOpName, "x2Scale", std::to_string(viewShape.GetDimNum()).c_str(),
+            "ScaleNZ view shape must be 3D and storage shape must be 4D");
+        return false;
+    }
+    int64_t rowSize = viewShape.GetDim(0);
+    int64_t scaleKGroup = viewShape.GetDim(1);
+    if (viewShape.GetDim(2) != MX_SCALE_LAST_DIM_SIZE ||
+        storageShape.GetDim(0) != CeilDiv(rowSize, static_cast<int64_t>(16)) ||
+        storageShape.GetDim(1) != scaleKGroup || storageShape.GetDim(2) != 16 ||
+        storageShape.GetDim(3) != MX_SCALE_LAST_DIM_SIZE) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            kOpName, "x2Scale", op::ToString(viewShape).GetString(),
+            "ScaleNZ view shape must be [rows, Kg, 2] and storage shape must be [ceil(rows/16), Kg, 16, 2]");
+        return false;
+    }
+
+    // aclCreateTensor may initialize original shape from the private storage
+    // dimensions. Tiling requires the validated logical view shape.
+    (void)const_cast<aclTensor*>(scale)->SetOriginalShape(viewShape);
+    return true;
 }
 
 static inline bool IsA8W8Perblock(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
@@ -617,7 +672,8 @@ static inline bool CheckFormat(const TupleInput& inputTensors, const TupleQuant&
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 && !IsNpuArch92()) {
         CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    const bool isMxScaleBNz = IsMxScaleNz(x2Scale) && IsMicroScaling(x1Scale, x2Scale);
+    CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND || isMxScaleBNz, false);
     if (yScale != nullptr) {
         CHECK_RET(yScale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
@@ -1083,7 +1139,11 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
         }
     }
     if (IsMicroScaling(x1Scale, x2Scale) && (IsFp4Input(x1, x2) || IsFp8Input(x1, x2) || isA8W4Float(x1, x2))) {
-        CHECK_RET(MxScaleContiguousProcess(x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+        if (IsMxScaleNz(x2Scale)) {
+            CHECK_RET(CheckMxScaleNzShape(x2Scale), ACLNN_ERR_PARAM_INVALID);
+        } else {
+            CHECK_RET(MxScaleContiguousProcess(x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+        }
     } else if (IsHifp4(x1, x2)) {
         CHECK_RET(MxScaleContiguousProcess(x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
     } else {
@@ -1244,7 +1304,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         A8W4ProcessYScaleTensor(x1Scale, yScale);
     }
     const aclTensor* reformatedX1Scale = GetNDFormat(x1Scale);
-    const aclTensor* reformatedX2Scale = GetNDFormat(x2Scale);
+    const aclTensor* reformatedX2Scale = IsMxScaleNz(x2Scale) ? x2Scale : GetNDFormat(x2Scale);
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
     const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);
