@@ -177,11 +177,10 @@ private:
         // window must contain at least one real row/col (pad >= kernel is rejected
         // host-side, same convention as small_kernel's IsSmallKernelBlocked).
         ascendc_assert((hiLoad_ > 0 && wiLoad_ > 0), "only_l0b: degenerate pad window");
-        // ReluMode: NORELU(0)/NORMALRELU(1) are hardware-only (max(0,x)), no
-        // tensor needed — always allowed. SCALARRELU(2)/VECTORRELU(3) and clip
-        // require ExtendConv2D tensors (reluWeight0/clipValue0).
-        ascendc_assert((t.reluMode0 <= 1 && t.clipMode0 == 0),
-                       "only_l0b: SCALAR/VECTOR relu and clip need ExtendConv2D; NORELU/NORMALRELU ok");
+        // ReLU/clip/quant mode check is deferred to InitQuantRelu (in Process)
+        // where extendParams availability is known: with ExtendConv2D tensors
+        // all modes (SCALAR/VECTOR relu, clip, quant) are supported; without
+        // (conv2d_v2), only hardware-only modes (NORELU/NORMALRELU/NO_QUANT).
     }
 
     __aicore__ inline void InitL1Layout()
@@ -262,12 +261,16 @@ private:
         const Conv2DTilingData& t = *tiling_;
         const uint8_t qMode = t.quantMode0;
         const uint8_t rMode = t.reluMode0;
-        const bool isVecQuant = qMode == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
-        const bool isVecRelu = rMode == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
         if (ep == nullptr) {
-            // conv2d_v2: only scalar restore (NO_QUANT with deq 1.0) reaches here
+            // conv2d_v2 (no scale/relu/clip tensors): only hardware-only
+            // modes allowed — NORELU(0)/NORMALRELU(1), NO_QUANT(0)
+            ascendc_assert((rMode <= 1 && t.clipMode0 == 0 && qMode == 0),
+                           "only_l0b: SCALAR/VECTOR relu, clip, quant need ExtendConv2D tensors");
             return;
         }
+        const bool isVecQuant = qMode == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool isVecRelu = rMode == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        // ep != nullptr: ExtendConv2D — all quant/relu/clip modes supported
         // SCALAR quant: read the deq scale once, override the 1.0 default
         if (qMode == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
             GlobalTensor<uint64_t> scaleGm;
