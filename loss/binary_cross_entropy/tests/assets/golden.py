@@ -89,7 +89,6 @@ def binary_cross_entropy_golden(
     reduce_elts = 1.0
     for i in shape:
         reduce_elts *= i
-    cof = reduce_elts ** (-1)
 
     axis_d = []
     for i, _ in enumerate(shape):
@@ -97,6 +96,9 @@ def binary_cross_entropy_golden(
     axis_d = tuple(axis_d)
 
     if reduction == "mean":
+        if reduce_elts == 0:
+            return np.array(np.nan, dtype=ori_dtype)
+        cof = reduce_elts ** (-1)
         result = np.multiply(result, cof)
         result = np.sum(result, axis=axis_d, keepdims=False)
     elif reduction == "sum":

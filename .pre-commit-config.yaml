@@ -66,6 +66,18 @@ repos:
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]
 
+  - repo: local
+    hooks:
+      - id: bce-empty-reduction
+        name: BCE empty-reduction golden regression
+        entry: python tests/host/test_bce_golden_empty_reduction.py
+        language: python
+        language_version: python3.9
+        additional_dependencies: [numpy==2.0.2, ml-dtypes==0.5.4]
+        files: ^(loss/binary_cross_entropy/|tests/host/test_bce_golden_empty_reduction\.py$)
+        pass_filenames: false
+        verbose: true
+
   # OAT 合规性检查 (Open Source Audit Tool)
   - repo: local
     hooks:
