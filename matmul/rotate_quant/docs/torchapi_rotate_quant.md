@@ -45,61 +45,79 @@ Ascend 950 支持可选的 alpha 裁剪和 MX 量化，沿最后一维每 32 个
 
 ```python
 cann_ops_nn.rotate_quant(
-    x, rotation, *, alpha=None, dst_dtype=None, axis=-1,
-    round_mode="rint", scale_alg=0, dst_type_max=0.0, transpose_y=False,
-    group_list=None, group_list_type=0
-) -> (Tensor y, Tensor scale)
+x, rotation, *, alpha=None, dst_dtype=None, axis=-1, round_mode="rint", scale_alg=0, dst_type_max=0.0, transpose_y=False, group_list=None, group_list_type=0)
+    -> (Tensor y, Tensor scale)
 ```
 
 ## 参数说明
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| x | Tensor | 必选 | 待旋转量化的输入。分组时仅支持二维。 | float16、bfloat16 | 普通模式为 (*,N)，分组模式为 (M,N)；各平台限制见约束说明。 |
-| rotation | Tensor | 必选 | 旋转矩阵，数据类型必须与 x 相同。 | float16、bfloat16 | 普通模式为 (K,K) 或 (N/K,K,K)；分组模式为 (E,K,K) 或 (E,N/K,K,K)。 |
-| alpha | Tensor | 可选 | 裁剪系数，默认 None。Ascend 950 上有效范围为 (0,1)，None 或范围外的值不做裁剪。 | bfloat16 | (1,) |
-| dst_dtype | int / torch.dtype | 可选 | 指定量化目标类型；None 按 torch.int8 处理，保持原 Torch 接口默认值。Ascend 950 必须显式指定 MX 类型。 | 见下表 | - |
-| axis | int | 可选 | 量化轴，只支持 -1 或 x.dim()-1；默认 -1。 | - | - |
-| round_mode | str | 可选 | 量化结果的取整方式：rint、round、floor，默认 rint。MXFP8 仅支持 rint。 | - | - |
-| scale_alg | int | 可选 | 缩放因子计算方法。MXFP4 支持 0、2，MXFP8 支持 0、1，INT8/INT4 仅支持 0；默认 0。 | - | - |
-| dst_type_max | float | 可选 | 量化目标最大值。scale_alg=2 时必须在 [6,12]，其他情况必须为 0；默认 0.0。 | - | - |
-| transpose_y | bool | 可选 | 当前仅支持 False；默认 False。 | - | - |
-| group_list | Tensor | 可选 | M 轴分组列表，默认 None，表示普通模式。 | int64 | (E,) |
-| group_list_type | int | 可选 | 0 表示 cumsum，1 表示 count；默认 0。group_list=None 时仍须为 0 或 1。 | - | - |
-
-alpha、dst_dtype、axis、round_mode、scale_alg、dst_type_max、transpose_y、group_list 均为关键字参数。axis、round_mode、scale_alg、dst_type_max、transpose_y 显式传入 None 时，分别采用 -1、rint、0、0.0、False。
+| x | Tensor | 必选 | 待旋转量化的输入张量。 | torch.float16、torch.bfloat16 | (*, N)或(M, N) |
+| rotation | Tensor | 必选 | 旋转矩阵，数据类型与x一致。 | torch.float16、torch.bfloat16 | (K, K)或(N/K, K, K)或(E, K, K)或(E, N/K, K, K) |
+| alpha | Tensor | 可选 | 裁剪系数，用于控制旋转结果的clamp范围。默认值None，表示不执行clamp。 | torch.bfloat16 | (1,) |
+| dst_dtype | int | 可选 | 指定量化目标类型。支持torch.int8、torch.quint4x2、torch_npu.float4_e2m1fn_x2、torch.float8_e5m2和torch.float8_e4m3fn；FP8也支持对应的torch_npu类型。默认值None，按torch.int8处理，MX量化需显式指定目标类型。 | - | - |
+| axis | int | 可选 | 量化轴，只支持-1或x.dim()-1。默认值-1。 | - | - |
+| round_mode | str | 可选 | 量化结果的取整方式，支持rint、round、floor；MXFP8仅支持rint。默认值rint。 | - | - |
+| scale_alg | int | 可选 | 缩放因子计算方法。MXFP4支持0、2，MXFP8支持0、1，INT8/INT4仅支持0。默认值0。 | - | - |
+| dst_type_max | float | 可选 | 量化目标类型的最大值。scale_alg为2时取值范围为[6, 12]，其他情况仅支持0.0。默认值0.0。 | - | - |
+| transpose_y | bool | 可选 | 是否对输出y进行转置，当前仅支持False。默认值False。 | - | - |
+| group_list | Tensor | 可选 | 代表量化分组大小分布，E为分组数，满足1≤E≤1024，默认值None，表示不进行M轴分组。 | torch.int64 | (E,) |
+| group_list_type | int | 可选 | group_list的分组表示方式：0表示累计行数（cumsum），1表示各组行数（count）。默认值0； | - | - |
 
 ## 返回值说明
 
-| dst_dtype | 支持产品 | y 的实际数据类型 | y 的实际 shape | scale 的实际数据类型和 shape |
-| --- | --- | --- | --- | --- |
-| torch.int8（或 1、None） | Atlas A2/A3 | torch.int8 | (M,N) | torch.float32，(M,) |
-| torch.quint4x2（或 16） | Atlas A2/A3 | torch.int32 | (M,N/8) | torch.float32，(M,) |
-| torch_npu.float4_e2m1fn_x2（或 296） | Ascend 950 | torch.uint8 | (*,N/2) | torch.uint8，(*,ceil(N/64),2) |
-| torch.float8_e5m2 / torch_npu.float8_e5m2（或 23、291） | Ascend 950 | torch.float8_e5m2 | (*,N) | torch.uint8，(*,ceil(N/64),2) |
-| torch.float8_e4m3fn / torch_npu.float8_e4m3fn（或 24、292） | Ascend 950 | torch.float8_e4m3fn | (*,N) | torch.uint8，(*,ceil(N/64),2) |
-
-分组模式下，表中的 `*` 为 M。所有返回张量均位于 x 所在的 NPU 设备上。
-
-INT4 输出每个 int32 打包 8 个 INT4 值；FP4 输出每个 uint8 打包 2 个 FP4 值。MX scale 使用 uint8 保存 FLOAT8_E8M0 编码，不能将该字节的整数值直接视为缩放因子。上述打包规则与算子仓 FlatQuant Torch 接口一致。
+| 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
+| --- | --- | --- | --- | --- | --- |
+| y | Tensor | 必选 | 输出的量化结果，数据类型根据dst_dtype决定。数据格式支持ND。 | torch.int8、torch.int32、torch.uint8、torch.float8_e5m2、torch.float8_e4m3fn | INT8为(M, N)；INT4为(M, N/8)；其余场景为(*, N) |
+| scale | Tensor | 必选 | 输出的量化因子，数据类型根据dst_dtype决定。当dst_dtype为MX类型时，scale为MX格式量化因子；其他类型时，scale为pertoken量化因子。 | torch.float32、torch.uint8 | pertoken量化时为(M,)；MX量化时为(*, ceil(N/64), 2) |
 
 ## 约束说明
 
-- 支持非连续输入，ACLNN层会先将其转换为连续Tensor后再交给kernel处理。返回的y和scale由接口分配为连续Tensor。
-- 仅支持单算子模式调用，不支持图模式调用。
-- 不传 group_list 时调用普通 RotateQuant；传入 group_list 时调用 RotateQuantV2，需要安装包含该接口的算子库。
-- Ascend 950PR&950DT 系列产品：
-  - 普通模式 x 的维度范围为 [1,7]，rotation 支持 (K,K) 或 (N/K,K,K)。
-  - 分组模式 x 为 (M,N)，rotation 支持 (E,K,K) 或 (E,N/K,K,K)。M 可为 0，N 必须大于 0。
-  - K 仅支持 32、64、128、256；N 必须是 K 的整数倍。
-  - 仅支持 MXFP4-E2M1、MXFP8-E4M3FN、MXFP8-E5M2 量化输出。
-- Atlas A2/A3 系列产品：
-  - x 仅支持二维 (M,N)，rotation 仅支持二维 (K,K)。
-  - N 必须是 K 的整数倍且能被 8 整除；非空计算时 N 范围为 [128,16000]，K 范围为 [16,1024]。
-  - 仅支持 INT8/INT4 输出；alpha 和 group_list 仅支持 None。
-- group_list 非 None 时，仅支持 Ascend 950PR&950DT 系列产品；group_list 为 NPU 上的一维 int64 Tensor，长度满足 1≤E≤1024，并与 rotation 第一维相同；不支持长度为 0 的列表。
-- group_list_type=0 时，列表须为非负、单调不减的累计行数，末项不超过 M；group_list_type=1 时，列表须为非负的各组行数，总和不超过 M。
-- 普通模式的空 Tensor 行为与 ACLNN 接口一致，返回相应 shape 的空输出。
+<!-- npu="950" id9 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - group_list支持传入nullptr。
+  - group_list不为nullptr时：
+    - group_list_type必须从[0, 1]中取值。
+    - group_list的shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。
+    - group_list的数值需要满足以下条件，否则无法保证输出是否符合预期：
+      - 当group_list_type为0时，group_list必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
+      - 当group_list_type为1时，group_list必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
+  - group_list传入nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3]。
+  - group_list不为nullptr时，x的shape为(M, N)，维度仅限二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度范围[3, 4]。
+  - K值仅支持取32，64，128，256。
+  - x最后一维的长度(N)必须是K的整数倍。
+  - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
+  - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
+  - rotation最后两维的长度必须一致。
+  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
+  - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
+  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]。传入空指针或者不在有效取值范围内不做clamp处理。
+  - axis目前只支持-1或者D-1，D为x的shape的维数。
+  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
+  - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
+  - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
+  - trans目前只支持false。
+<!-- end id9 -->
+<!-- npu="A3,910b" id10 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+  - group_list仅支持传入nullptr。
+  - x的shape为(M, N)，rotation的shape为(K, K)。
+  - rotation的shape必须是方阵(K, K)。
+  - x第二维的长度(N)必须是K的整数倍，N必须可以整除8。
+  - 当yOut的输出类型为int8时，y的shape必须和x相同(M, N)。
+  - 当yOut的输出类型为int32时，y的shape必须为(M, N//8)。
+  - x和rotation的数据类型必须相同。
+  - scaleOut的shape必须是(M)，数据类型为FLOAT。
+  - alpha为可选输入，当前版本仅支持传入空指针。
+  - axis目前只支持-1或者1。
+  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
+  - scaleAlg目前只支持0。
+  - dstTypeMax目前只支持0.0。
+  - trans目前只支持false。
+  - N的范围为[128, 16000]。
+  - K的范围为[16, 1024]。
+  - scaleOut的shape仅支持1维。
 
 ## 确定性计算
 
@@ -107,7 +125,7 @@ INT4 输出每个 int32 打包 8 个 INT4 值；FP4 输出每个 uint8 打包 2 
 
 ## 调用说明
 
-Ascend 950 普通 MXFP8 量化，使用每个 N 轴片段独立的旋转矩阵：
+单算子模式调用（eager）
 
 ```python
 import torch
@@ -122,7 +140,7 @@ assert y.shape == (M, N)
 assert scale.shape == (M, (N + 63) // 64, 2)
 ```
 
-Ascend 950 分组 MXFP4 量化，支持组内共享和按 N 轴片段独立两种旋转矩阵：
+带可选输入：
 
 ```python
 import torch
@@ -151,18 +169,4 @@ for rotation_shape in ((E, K, K), (E, N // K, K, K)):
     )
     assert torch.equal(y, y_cumsum)
     assert torch.equal(scale, scale_cumsum)
-```
-
-Atlas A2/A3 普通 INT8 量化，在对应产品上单独运行：
-
-```python
-import torch
-import torch_npu
-import cann_ops_nn
-
-x = torch.randn(128, 512, dtype=torch.float16, device="npu:0")
-rotation = torch.randn(64, 64, dtype=x.dtype, device=x.device)
-y, scale = cann_ops_nn.rotate_quant(x, rotation)
-assert y.dtype == torch.int8 and y.shape == (128, 512)
-assert scale.dtype == torch.float32 and scale.shape == (128,)
 ```

@@ -1,17 +1,15 @@
 # aclnnRotateQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/rotate_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- Atlas A3系列产品：不支持
+- Atlas A3系列产品：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- Atlas A2系列产品：不支持
+- Atlas A2系列产品：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - Atlas 200I/500 A2推理产品：不支持
@@ -26,12 +24,10 @@
 ## 功能说明
 
 - **与V1版本的差异**：
-  - V2版本新增了`groupList`、`groupListType`参数，用于使能分组量化特性，当前仅支持对输入张量ｘ的ｍ轴进行分组，对应的功能为：
-    - m轴分组：$k_i$、$n_i$各组相同，$m_i$可以不相同。
+  - V2版本新增了`groupList`、`groupListType`参数，用于指定量化分组情况。
 
 - **用户选择建议**：
-  - 若需要在 Ascend950 上使用分组量化特性，请选择V2版本。
-  - 在Ascend950上，若不需要使用分组量化特性，原接口和V2版本均可使用，V2接口的groupList传入nullptr。
+  - 若需要指定量化的分组情况，请选择V2版本。
 
 - 接口功能：对张量x进行旋转变换，然后执行可选的clamp操作，最后执行MX量化（目的数据类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2）。
 - 计算公式：
@@ -55,6 +51,22 @@
 
   3. 执行量化
 
+    <!-- npu="A3,910b" id7 -->
+    - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：对称动态量化（pertoken逐行量化）
+      - 缩放因子计算（逐行计算）
+
+        $$
+        s_i = \frac{\max_{j \in [0,\ n-1]} |Y_{i,j}|}{C_{\text{MAX}}}
+        $$
+
+        其中：$s_i$ 是第 $i$ 行的缩放因子；$C_{\text{MAX}}$ 是量化范围最大值，int8取127，quint4x2取7。
+      - 量化计算
+
+        $$
+        y_{i,j} = \frac{Y_{i,j}}{s_i}
+        $$
+
+    <!-- end id7 -->
     <!-- npu="950" id8 -->
     - <term>Ascend 950PR&950DT系列产品</term>：MX量化
 
@@ -145,36 +157,34 @@
 
     <!-- end id8 -->
 
-分组场景对各组旋转结果执行上述相同的clamp及MX量化。M轴分组决定rotation的对应关系，MX量化仍沿N轴每32个元素独立计算一个scale；alpha、axis、roundMode、scaleAlg及dstTypeMax在所有组间共用。
-
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)：必须先调用 `aclnnRotateQuantV2GetWorkspaceSize` 接口获取入参并根据流程计算所需workspace大小，再调用 `aclnnRotateQuantV2` 接口执行计算。
 
-```cpp
+```c++
 aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(
-    const aclTensor* x,
-    const aclTensor* rotation,
-    const aclTensor* alpha,
-    const aclTensor* groupList,
-    int64_t groupListType,
-    int64_t axis,
-    char* roundMode,
-    int64_t scaleAlg,
-    double dstTypeMax,
-    bool trans,
-    aclTensor* yOut,
-    aclTensor* scaleOut,
-    uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+  const aclTensor   *x,
+  const aclTensor   *rotation,
+  const aclTensor   *alpha,
+  const aclTensor   *groupList,
+  int64_t            groupListType,
+  int64_t            axis,
+  char              *roundMode,
+  int64_t            scaleAlg,
+  double             dstTypeMax,
+  bool               trans,
+  aclTensor         *yOut,
+  aclTensor         *scaleOut,
+  uint64_t          *workspaceSize,
+  aclOpExecutor    **executor)
 ```
 
-```cpp
+```c++
 aclnnStatus aclnnRotateQuantV2(
-    void* workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor* executor,
-    aclrtStream stream);
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
+  aclrtStream      stream)
 ```
 
 ## aclnnRotateQuantV2GetWorkspaceSize
@@ -208,20 +218,20 @@ aclnnStatus aclnnRotateQuantV2(
       <td>x(aclTensor*)</td>
       <td>输入</td>
       <td>待旋转量化的输入张量</td>
-      <td>支持空Tensor。groupList为nullptr时，shape为(*, N)；groupList不为nullptr时，shape为(M, N)，仅支持M为0的空Tensor。</td>
+      <td>支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>1-7（分组时仅支持2）</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rotation(aclTensor*)</td>
       <td>输入</td>
       <td>旋转矩阵</td>
-      <td>数据类型必须与x一致，最后两维长度相同。groupList为nullptr时，shape为(K, K)或(N/K, K, K)，支持空Tensor；groupList不为nullptr时，shape为(E, K, K)或(E, N/K, K, K)，不支持空Tensor。K支持32、64、128、256。</td>
+      <td>支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>2或3（分组时为3或4）</td>
+      <td>2或3或4</td>
       <td>√</td>
     </tr>
     <tr>
@@ -235,10 +245,10 @@ aclnnStatus aclnnRotateQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>groupList(aclTensor*)</td>
-      <td>输入</td>
-      <td>指定M轴分组情况的分组列表</td>
-      <td>可选参数，位于Device侧。传入nullptr时不进行M轴分组；不为nullptr时，shape为(E,)，E为分组数且满足1≤E≤1024。不支持空Tensor；支持空组和只覆盖M的连续前缀，具体数值约束见“约束说明”。</td>
+      <td>groupListOptional（aclTensor*）</td>
+      <td>可选输入</td>
+      <td>代表输入`x`的量化分组大小分布。</td>
+      <td>不支持空Tensor。shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -247,9 +257,9 @@ aclnnStatus aclnnRotateQuantV2(
     <tr>
       <td>groupListType(int64_t)</td>
       <td>输入</td>
-      <td>表示groupList的分组表示方式</td>
-      <td>仅支持0和1：0表示各组行数的累计和（cumsum），1表示各组行数（count）。groupList为nullptr时仍须传入0或1，此时不进行M轴分组。</td>
-      <td>INT64</td>
+      <td>代表groupList输入的分组方式。</td>
+      <td>当groupListOptional不为nullptr时支持取值0，1。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -309,7 +319,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>输出</td>
       <td>量化后的输出张量</td>
       <td>输出Tensor需预先分配。yOut的数据类型即为量化输出类型（y_dtype），torch单算子调用时通过参数传入，aclnn调用时无需单独传入y_dtype参数，通过yOut获取dtype即可。</td>
-      <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2、INT8、INT32</td>
       <td>ND</td>
       <td>1-7</td>
       <td>√</td>
@@ -319,9 +329,9 @@ aclnnStatus aclnnRotateQuantV2(
       <td>输出</td>
       <td>动态量化计算出的缩放系数</td>
       <td>输出Tensor需预先分配。</td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0、FLOAT</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -403,7 +413,7 @@ aclnnStatus aclnnRotateQuantV2(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnRotateQuantV2GetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnRotateQuantGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -426,14 +436,21 @@ aclnnStatus aclnnRotateQuantV2(
 
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - groupList为nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3]。
-  - groupList不为nullptr时，x的shape为(M, N)，仅支持二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度为3或4，E为分组数。M支持取0，N必须大于0；四维rotation的第二维必须等于N/K。
-  - K当前版本仅支持取32，64，128，256。
+  - group_list支持传入nullptr。
+  - group_list不为nullptr时：
+    - group_list_type必须从[0, 1]中取值。
+    - group_list的shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。
+    - group_list的数值需要满足以下条件，否则无法保证输出是否符合预期：
+      - 当group_list_type为0时，group_list必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
+      - 当group_list_type为1时，group_list必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
+  - group_list传入nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128，256。
+  - group_list不为nullptr时，x的shape为(M, N)，维度仅限二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度范围[3, 4], K当前版本仅支持取32，64，128，256。
   - x最后一维的长度(N)必须是K的整数倍。
   - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
   - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
   - rotation最后两维的长度必须一致。
-  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0；分组时shape为(M, CeilDiv(N,64), 2)。
+  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
+  - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
   - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]。传入空指针或者不在有效取值范围内不做clamp处理。
   - axis目前只支持-1或者D-1，D为x的shape的维数。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
@@ -441,15 +458,29 @@ aclnnStatus aclnnRotateQuantV2(
   - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
   - trans目前只支持false。
 <!-- end id9 -->
+<!-- npu="A3,910b" id10 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+  - group_list仅支持传入nullptr。
+  - x的shape为(M, N)，rotation的shape为(K, K)。
+  - rotation的shape必须是方阵(K, K)。
+  - x第二维的长度(N)必须是K的整数倍，N必须可以整除8。
+  - 当yOut的输出类型为int8时，y的shape必须和x相同(M, N)。
+  - 当yOut的输出类型为int32时，y的shape必须为(M, N//8)。
+  - x和rotation的数据类型必须相同。
+  - scaleOut的shape必须是(M)，数据类型为FLOAT。
+  - alpha为可选输入，当前版本仅支持传入空指针。
+  - axis目前只支持-1或者1。
+  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
+  - scaleAlg目前只支持0。
+  - dstTypeMax目前只支持0.0。
+  - trans目前只支持false。
+  - N的范围为[128, 16000]。
+  - K的范围为[16, 1024]。
+  - scaleOut的shape仅支持1维。
 
-- 参数groupList、groupListType需要满足如下约束：
-  - groupList为可选输入，仅支持Device侧INT64、ND格式的一维Tensor，shape为(E,)，不支持空Tensor。分组数E须满足1≤E≤1024，并与rotation的第一维一致。
-  - groupList为nullptr时不进行M轴分组；groupListType仍须为0或1。
-  - groupList不为nullptr时，groupListType支持0（cumsum）和1（count）：
-    - 为0时，groupList须为非负、单调不减数列，表示各组行数的累计和，最后一项须小于等于M。
-    - 为1时，groupList须为非负数列，表示各组行数，所有元素之和须小于等于M。
-  - 分组按M轴从第0行连续划分。支持行数为0的空组，空组仍占据对应的rotation组下标；M为0时，各组行数均须为0。
-  - 支持只覆盖M的连续前缀。记累计覆盖行数为M_eff，未覆盖行的yOut和scaleOut保持调用前的内容，包括scaleOut的padding；全部组为空时不更新输出。
+<!-- end id10 -->
+- 确定性计算：
+  - aclnnRotateQuantV2默认确定性实现。
 
 ## 调用示例
 
