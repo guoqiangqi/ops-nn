@@ -159,7 +159,11 @@ public:
         nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams, true);
+#else
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
+#endif
     }
 
     template <CubeFormat LayoutB = CubeFormat::ND>
@@ -179,7 +183,11 @@ public:
             nd2nzParams.dstNzC0Stride = (nDim + AscendC::BLOCK_CUBE - 1) / AscendC::BLOCK_CUBE * AscendC::BLOCK_CUBE;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 1;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams, true);
+#else
             AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
+#endif
         } else {
             AscendC::DataCopyExtParams dataCopyParams;
             uint64_t nDim = BType::isTrans ? curNL1 : curKL1;
