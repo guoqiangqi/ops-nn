@@ -262,7 +262,7 @@ aclnnStatus aclnnDynamicQuant(
 
 <!-- npu="950,A3,910b" id9 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
-  - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。不支持非连续场景。
+  - yOut的数据类型为INT4时，需满足x和yOut的最后一维能被2整除。
   - yOut的数据类型为INT32时，需满足x的最后一维能被8整除。
 <!-- end id9 -->
 <!-- npu="910,310p" id10 -->
