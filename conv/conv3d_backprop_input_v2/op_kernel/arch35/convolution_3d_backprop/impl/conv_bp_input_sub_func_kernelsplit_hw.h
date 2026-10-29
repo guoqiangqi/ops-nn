@@ -336,7 +336,8 @@ __aicore__ inline void Rearrange2GmForL0cToWorkSpace(Intf* self, const GlobalTen
                                                      uint32_t align32Byte, int64_t hwSize, int64_t dataLen,
                                                      const uint32_t crossBlockNum)
 {
-    int32_t loopIter = DivCeil(dataLen * sizeof(typename Intf::DstT) * 4, UB_SIZE); // 4 : UB重排需要4块相同大小区域
+    int32_t loopIter = static_cast<int32_t>(DivCeil(dataLen * sizeof(typename Intf::DstT) * 4, UB_SIZE)); // 4 : UB重排需要4块相同大小区域
+    loopIter = min(loopIter, static_cast<int32_t>(self->ctx.baseUseN_));
     int32_t baseUseN = self->ctx.baseUseN_ / loopIter; // 根据循环次数确定每次循环加载的baseUseN
     loopIter = DivCeil(self->ctx.baseUseN_, baseUseN); // 重新计算loopIter, 由baseUseN_来确定
     int32_t tailUseN = self->ctx.baseUseN_ - (loopIter - 1) * baseUseN;
