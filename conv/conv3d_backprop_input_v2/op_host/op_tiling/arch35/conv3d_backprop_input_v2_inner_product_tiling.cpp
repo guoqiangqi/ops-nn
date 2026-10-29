@@ -757,7 +757,7 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
         return false;
     }
     uint64_t aivAicRatio = AIV_AIC_RATIO_1;
-    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
+    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3510) {
         aivAicRatio = AIV_AIC_RATIO_2;
     }
     if (aivCoreCount < aicCoreCount * aivAicRatio) {
@@ -2561,8 +2561,8 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
 
 bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 {
-    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9201 ||
+           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9202;
 }
 
 void Conv3DDXV2InnerProductTiling::SetBackpropPadInfo(optiling::Conv3DBackpropInputArch35TilingData& dxt)

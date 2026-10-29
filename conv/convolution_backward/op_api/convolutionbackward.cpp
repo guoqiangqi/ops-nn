@@ -23,6 +23,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "acl/acl_rt.h"
 #include "log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -180,7 +181,7 @@ bool NeedSwapDHForConv3DBackward(const ConvolutionBackwardInputTensor& inputTens
                                  const ConvolutionBackwardParams& params)
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_2201) {
+    if (npuArch != Ops::Base::DAV_2201) {
         return false;
     }
 
@@ -303,7 +304,7 @@ static bool CheckV2Functionality(const ConvBackpropParams& params)
 
     // 参考CUBE算子规格梳理
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2201) {
+    if (npuArch == Ops::Base::DAV_2201) {
         auto outputShape = params.outBackprop->GetViewShape();
         // fmapH = min((2+(kernel_h-1)*dilation_h), ((Ho-1)*stride_h+1))
         int64_t fmapH = (outputShape[H_DIM_NCDHW_INDEX] - 1) * stride[1] + 1;
@@ -1225,7 +1226,7 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
 static bool IsSocVersion960()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202;
 }
 
 bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,

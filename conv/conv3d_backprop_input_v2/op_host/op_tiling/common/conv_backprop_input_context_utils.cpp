@@ -25,6 +25,7 @@
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "securec.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace optiling::conv_ops_tiling;
 namespace Ops {
@@ -47,15 +48,15 @@ bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up)
 
 bool IsArchAfter35(const gert::TilingContext* context)
 {
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_3510 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9201 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9202;
 }
 
 static bool IsSocVersion960(const gert::TilingContext* context)
 {
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9201 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9202;
 }
 static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
 {

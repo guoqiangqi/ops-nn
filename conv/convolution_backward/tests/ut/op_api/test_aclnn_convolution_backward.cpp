@@ -15,6 +15,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace std;
 namespace {
@@ -3179,7 +3180,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv3DBackwardDxByMm_FmEqKern
 // kernel 1 IsTransTo1x1Dw stride != kernel
 TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_dw_kernel3_pad0)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 2, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
@@ -3213,7 +3214,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_dw_kernel3_pad0)
 // dilation=2 IsW1B1FmNDxTransToMm / Is1x1DwTransToMm / IsTransTo1x1Dw dilation != 1
 TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_w1b1_dilation2)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
@@ -3247,7 +3248,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_w1b1_dilation2)
 // Is1x1DwTransToMm stride != 1
 TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 2, 5, 5}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
@@ -3281,7 +3282,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_1x1dw_stride2)
 // (128MB) IsGreaterL2Cache / IsGreaterL2CacheForDw1x1 , matmul cube
 TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_w1b1_l2_exceed)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 256, 64, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({256, 256, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 256, 64, 64, 64}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
@@ -3316,7 +3317,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackward_w1b1_l2_exceed)
 // dw Fp162Fp32 OutputPostProcessWithoutTransdata
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Fp16)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
@@ -3350,7 +3351,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Fp16)
 // (useHf32=false)
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Fp32)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_FLOAT, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_FLOAT, ACL_FORMAT_NCDHW);
@@ -3383,7 +3384,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Fp32)
 // cover aclnn_convolution_backward.cpp L3007-L3009: 950 3D BF16 Conv3dv2NCDHWBf16
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Bf16)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_BF16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_BF16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_BF16, ACL_FORMAT_NCDHW);
@@ -3418,7 +3419,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Bf16)
 // gradWeight FP32 (dw 8bit ), IsW1B1FmNDxTransToMm/IsTransTo1x1Dw 8bit
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
@@ -3454,7 +3455,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8)
 // CheckCubeMathTypeFor3D USE_FP16 + 8bit
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx_only_USE_FP16)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
@@ -3488,7 +3489,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx
 // ALLOW_FP32_DOWN_PRECISION
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx_only_ALLOW_FP32)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
@@ -3522,7 +3523,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx
 // USE_HF32
 TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx_only_USE_HF32)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto input_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);

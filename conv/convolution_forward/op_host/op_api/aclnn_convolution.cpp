@@ -47,6 +47,7 @@
 #include "../../../../matmul/common/op_host/op_api/matmul_util.h"
 #include "../../../../matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace ge;
@@ -192,8 +193,8 @@ namespace op {
 
 static bool IsSocNeedTranspose()
 {
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 static const aclTensor* L0FuncWarperByOpType(std::map<std::string, L0FUNCTION> l0Functions, std::string functionType,

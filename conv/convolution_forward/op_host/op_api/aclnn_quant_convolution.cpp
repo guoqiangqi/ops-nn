@@ -40,6 +40,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "aclnn_quant_convolution.h"
 #include "convolution_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace ge;
@@ -144,11 +145,11 @@ namespace {
 static const char* NpuArchToString(NpuArch npuArch)
 {
     switch (npuArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
             return "DAV_3510";
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
             return "DAV_9201";
-        case NpuArch::DAV_9202:
+        case Ops::Base::DAV_9202:
             return "DAV_9202";
         default:
             return "UNKNOWN";
@@ -157,15 +158,15 @@ static const char* NpuArchToString(NpuArch npuArch)
 
 static bool IsSocSupportND()
 {
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 static bool IsSocNeedTranspose()
 {
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
-           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202;
+    return GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 } // namespace

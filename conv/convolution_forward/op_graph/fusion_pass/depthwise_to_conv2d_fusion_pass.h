@@ -19,6 +19,7 @@
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/pass/decompose_pass.h"
 #include "platform/soc_spec.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 namespace NN {
@@ -29,7 +30,8 @@ constexpr int32_t MAX_DIM_NUM = 4;
 constexpr int32_t FMAP_CHANNEL_NCHW_INDEX = 1;
 constexpr int32_t FMAP_CHANNEL_NHWC_INDEX = 3;
 
-const std::map<std::string, NpuArch> ND_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}, {"Ascend350", NpuArch::DAV_3510}};
+const std::map<std::string, NpuArch> ND_SOC_LIST = {{"Ascend950", Ops::Base::DAV_3510},
+                                                    {"Ascend350", Ops::Base::DAV_3510}};
 } // namespace DepthwiseToConv2dFusion
 
 class __attribute__((visibility("default"))) DepthwiseToConv2dFusionPass : public ge::fusion::DecomposePass {
@@ -48,7 +50,7 @@ private:
     bool SetConv2dAttrs(ge::GNode& conv2dNode, const ge::GNode& depthwiseNode);
     bool UpdateConv2dDesc(ge::GNode& conv2dNode);
 
-    NpuArch npuArch = NpuArch::DAV_RESV;
+    NpuArch npuArch = Ops::Base::DAV_RESV;
     bool isNdSoc = false;
     int64_t fmapChannel = 0;
     ConvFusionUtils::ConvDescInfo convDescInfo = {};

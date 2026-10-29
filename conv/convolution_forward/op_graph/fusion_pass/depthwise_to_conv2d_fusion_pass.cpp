@@ -13,6 +13,7 @@
 #include "graph/graph.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 using namespace NN;
@@ -24,7 +25,7 @@ using namespace fusion;
 
 void DepthwiseToConv2dFusionPass::InitMember()
 {
-    npuArch = NpuArch::DAV_RESV;
+    npuArch = Ops::Base::DAV_RESV;
     isNdSoc = false;
     fmapChannel = 0;
     convDescInfo = ConvDescInfo();

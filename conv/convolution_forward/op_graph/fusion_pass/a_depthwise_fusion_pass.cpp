@@ -14,6 +14,7 @@
 #include "ge/es_graph_builder.h"
 #include "graph/graph.h"
 #include "register/register_custom_pass.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 using namespace NN;
@@ -25,7 +26,7 @@ using namespace fusion;
 
 void ADepthwiseFusionPass::InitMember()
 {
-    npuArch = NpuArch::DAV_RESV;
+    npuArch = Ops::Base::DAV_RESV;
     convDescInfo = ConvDescInfo();
     reshapeCounter = 0;
     insertedReshapeNodes.clear();

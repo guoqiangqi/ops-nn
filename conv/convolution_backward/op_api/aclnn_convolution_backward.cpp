@@ -47,6 +47,7 @@
 #include "../../deformable_offsets_grad/op_api/deformable_offsets_grad.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace l0op;
@@ -75,7 +76,7 @@ static bool IsInputSupportFp32Local()
 {
     // 判断当前SOC版本是否支持Fp32输入
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         OP_LOGD("The soc version is Ascend910B or ASCEND910_93 or ASCEND950, ConvolutionBackward support input tensor "
                 "with Fp32");
         return true;
@@ -87,7 +88,7 @@ static bool IsInputSupportInsertDilation()
 {
     // 判断当前SOC版本是否支持前后插Dilation
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         OP_LOGD("The soc version is Ascend910B or ASCEND910_93, ConvolutionBackward supports dilation");
         return true;
     }
@@ -368,7 +369,7 @@ static bool IsConv3DVecFallbackCase(const ConvolutionBackwardInputTensor& inputT
 {
     OP_LOGI("conv3d dx vec check: groups=%d, curArch=%d, outputMask0=%d, matmulMask0=%d", params.groups,
             static_cast<int>(curArch), (*outputMask)[0] ? 1 : 0, matmulMask[0] ? 1 : 0);
-    if (curArch != NpuArch::DAV_2201) {
+    if (curArch != Ops::Base::DAV_2201) {
         return false;
     }
     if (!(*outputMask)[0] || matmulMask[0]) {
@@ -438,7 +439,7 @@ static bool IsC04WhiteListCase(const ConvolutionBackwardInputTensor& inputTensor
         }
     }
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201 &&
+    return (npuArch == Ops::Base::DAV_2201 &&
             (inputTensor.input->GetDataType() == DataType::DT_FLOAT16 ||
              inputTensor.input->GetDataType() == DataType::DT_BF16) &&
             inputTensor.input->GetViewShape().GetDim(0) == 1024 && inputTensor.input->GetViewShape().GetDim(1) == 3 &&
@@ -1587,7 +1588,7 @@ static bool isConv2dToCastFloat(const ConvolutionBackwardInputTensor& inputTenso
     if (inputDim != CONV2DINPUTDIM) {
         return false;
     }
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         l0op::ConvBackpropParams conv2DBackpropParams = {inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
                                                          params.stride,     params.padding,     params.dilation,
                                                          params.groups};
@@ -1613,7 +1614,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor& input
     aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     vector<bool> conv2DBp2MatmulMask{false, false};
-    if ((curArch == NpuArch::DAV_2201) && (*params.outputMask)[1] && !conv2DBp2MatmulMask[1]) {
+    if ((curArch == Ops::Base::DAV_2201) && (*params.outputMask)[1] && !conv2DBp2MatmulMask[1]) {
         bool transTo1x1DwFlag = false;
         const aclTensor* gradWeightFZ = nullptr;
         transTo1x1DwFlag = Check2DTransTo1x1DwFlag(inputTensor, params);
@@ -1678,7 +1679,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor& input
         auto inputDtype = inputTensor.input->GetDataType();
 
         bool deterministicValue = GetDeterministicValue() != 0;
-        if (deterministicValue && curArch == NpuArch::DAV_2201 &&
+        if (deterministicValue && curArch == Ops::Base::DAV_2201 &&
             isConv3dDwV2Valid(inputTensor.gradOutput, inputTensor.input, inputTensor.weight, params)) {
             FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
             FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
@@ -1846,7 +1847,7 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
         const aclTensor* gradWeightFZ = nullptr;
 
         bool deterministicValue = GetDeterministicValue() != 0;
-        if (deterministicValue && curArch == NpuArch::DAV_2201 &&
+        if (deterministicValue && curArch == Ops::Base::DAV_2201 &&
             isConv3dDwV2Valid(inputTensor.input, inputTensor.gradOutput, inputTensor.weight, params)) {
             FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
             FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
@@ -2164,7 +2165,7 @@ static bool IsConv2DBp2MmMode(const ConvolutionBackwardInputTensor& inputTensor,
                               const ConvolutionBackwardParams& params)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch != NpuArch::DAV_2201) {
+    if (curArch != Ops::Base::DAV_2201) {
         return false;
     }
     // matmul暂时不支持8bit
@@ -3586,7 +3587,7 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor& inputTensor, cons
     if (IsConv2DBp2MmMode(inputTensor, params)) {
         return true;
     }
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         bool deterministicValue = GetDeterministicValue() != 0;
         if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0])) {
             if (!isConv3dDwV2Valid(inputTensor.gradOutput, inputTensor.input, inputTensor.weight, params)) {
@@ -3751,7 +3752,7 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor& inputTensor
                                      aclOpExecutor* executor)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    OP_CHECK(curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch),
+    OP_CHECK(curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch),
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
                                                    std::to_string(static_cast<uint32_t>(curArch)).c_str(),
                                                    "the value of npuarch is invalid"),
@@ -4044,7 +4045,7 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
         if (aclRet != ACL_SUCCESS) {
             deterministicValue = 0;
         }
-        if (!Ops::NN::AclnnUtil::IsRegbase(npuArch) && npuArch != NpuArch::DAV_2201) {
+        if (!Ops::NN::AclnnUtil::IsRegbase(npuArch) && npuArch != Ops::Base::DAV_2201) {
             CHECK_RET(CheckDeterministic(deterministicValue, groups), ACLNN_ERR_PARAM_INVALID);
         }
     }

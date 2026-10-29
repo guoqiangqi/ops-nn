@@ -24,6 +24,7 @@
 #include "opdev/shape_utils.h"
 #include "aclnn_kernels/transpose.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -1275,7 +1276,7 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
 static bool IsSocVersion960()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202;
 }
 
 bool CheckPreTransposeEnable(const aclTensor* weight, int groups)

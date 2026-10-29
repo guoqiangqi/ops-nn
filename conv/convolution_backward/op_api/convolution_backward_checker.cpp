@@ -15,6 +15,7 @@ using namespace l0op;
 using namespace Ops::NN;
 #include "op_api/aclnn_util.h"
 #include "log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -1013,7 +1014,7 @@ aclnnStatus ConvolutionBackwardChecker::CheckParams()
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (!params_.transposed && outputTensor_.gradBias != nullptr) {
-        if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
             OP_CHECK(
                 outputTensor_.gradBias->GetStorageFormat() == op::Format::FORMAT_ND,
                 OP_LOGE_FOR_INVALID_FORMAT(ACLNN_CONVOLUTION_BACKWARD_NAME, "gradBias",
@@ -1026,7 +1027,7 @@ aclnnStatus ConvolutionBackwardChecker::CheckParams()
     CHECK_RET(CheckConvParams(inputTensor_.input->GetViewShape().GetDimNum()), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckCubeMathTypeConvBackward(), ACLNN_ERR_PARAM_INVALID);
     if ((inputTensor_.input->Size() == 0 || inputTensor_.weight->Size() == 0) &&
-        (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+        (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         return ACLNN_SUCCESS;
     }
     CHECK_RET(CheckConvShape(), ACLNN_ERR_PARAM_INVALID);
@@ -1197,7 +1198,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor()
                  return false);
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return CheckShapeEmpty();
     }
     return true;
