@@ -135,9 +135,13 @@ aclnnStatus aclnnSoftmax(
   </tbody>
   </table>
 
-   <!-- npu="910,310p,310b" id7 -->
-   - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：数据类型支持FLOAT16、FLOAT32、DOUBLE。
+   <!-- npu="950,A3,910b" id7 -->
+   - <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：数据类型支持FLOAT16、FLOAT32、DOUBLE、BFLOAT16。
    <!-- end id7 -->
+
+   <!-- npu="910,310p,310b" id8 -->
+   - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：数据类型支持FLOAT16、FLOAT32、DOUBLE，不支持BFLOAT16。
+   <!-- end id8 -->
 
 - **返回值：**
 
@@ -224,10 +228,10 @@ aclnnStatus aclnnSoftmax(
 - 确定性计算：
   - aclnnSoftmax默认确定性实现。
 
-<!-- npu="950" id8 -->
+<!-- npu="950" id9 -->
 - Batch一致性说明：
   - <term>Ascend 950PR&950DT系列产品</term>：默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
-<!-- end id8 -->
+<!-- end id9 -->
 
 ## 调用示例
 
