@@ -71,9 +71,13 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     OP_CHECK_IF(node.GetAttr("strides", convBpAttr.strides) != GRAPH_SUCCESS ||
                     node.GetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
                     node.GetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
-                    node.GetAttr("groups", convBpAttr.groups) != GRAPH_SUCCESS ||
                     node.GetAttr("data_format", format) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
+
+    // groups软读：depthwise场景attr可能缺失，保留默认值
+    if (node.GetAttr("groups", convBpAttr.groups) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get groups attrs from %s failed, set default value", name.GetString());
+    }
 
     if (node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value",
@@ -88,6 +92,11 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     if (node.GetAttr("padding", convBpAttr.padding) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get padding attrs from %s failed, set default value", name.GetString());
         convBpAttr.padding = "";
+    }
+
+    if (node.GetAttr("output_padding", convBpAttr.output_padding) != GRAPH_SUCCESS) {
+        OP_LOGD(GetNodeType().GetString(), "Get output_padding attrs from %s failed, set default value",
+                name.GetString());
     }
 
     convBpAttr.dataFormat = std::string(format.GetString());
@@ -144,6 +153,11 @@ void ConvBackpropFusionBasePass::SetNodeAttrs(ge::GNode& outNode)
     outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     outNode.SetAttr("enable_hf32", convBpAttr.hf32);
     outNode.SetAttr("padding", convBpAttr.padding);
+    // output_padding仅FilterV2/TransposeV2等声明了该属性的算子支持,Conv2DBackpropInput链路
+    // 源节点无此属性且读取为空,空vector禁止Set,避免向未声明属性的目标节点写入
+    if (!convBpAttr.output_padding.empty()) {
+        outNode.SetAttr("output_padding", convBpAttr.output_padding);
+    }
 }
 
 } // namespace ops

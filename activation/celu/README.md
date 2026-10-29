@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
-|  <term>Atlas 推理系列产品</term>     |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>     |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -49,7 +49,7 @@
   <tr>
     <td>x</td>
     <td>输入</td>
-    <td>公式中的输入x，任意形状的张量。</td>
+    <td>公式中的输入x，ND张量，rank限制见约束说明。</td>
     <td>FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
@@ -70,7 +70,7 @@
   <tr>
     <td>alpha3</td>
     <td>属性</td>
-    <td><ul><li>正区的固定输出值，对应公式中的alpha3。</li><li>默认值为1.0。</li></ul></td>
+    <td><ul><li>正区线性缩放系数，对应公式中的alpha3。</li><li>默认值为1.0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
@@ -88,7 +88,7 @@
 - 输入tensor支持的数据类型为FLOAT16和FLOAT，输出与输入数据类型一致。
 - 输入tensor的格式必须为ND。
 - alpha2属性必须大于0，否则可能导致除零或数值不稳定。
-- 输入支持任意shape（包括0元素空tensor），算子内部已处理空tensor边界情况。
+- 输入支持0元素空tensor。Ascend 950（Arch35）上，输入rank需不超过8；rank大于8时Host tiling校验失败。
 
 ## 调用说明
 

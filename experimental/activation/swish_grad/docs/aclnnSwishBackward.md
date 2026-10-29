@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -55,7 +55,7 @@ aclnnStatus aclnnSwishBackward(
   uint64_t         workspaceSize,
   aclOpExecutor*   executor,
   aclrtStream      stream)
-```l
+```
 
 ## aclnnSwishBackwardGetWorkspaceSize
 
