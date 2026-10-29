@@ -209,9 +209,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_SCALE_ADD),
                          ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(FusedMatMulTilingData)),
-    // MM add/mul Blaze (Tensor API) path: all template modes with the AIV add/mul epilogue.
-    // Covers: OTF(NO_FULL+ON_THE_FLY), 1V2(NO_FULL+1V2), A_FULL(OTF), B_FULL(OTF/1V2), STREAM_K.
-    // Note: CMCT A full-load only pairs with OTF; streamK only pairs with NO_FULL.
+    // MM add/mul Blaze path: OTF/1V2 x NONE/A/B full-load + streamK.
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
