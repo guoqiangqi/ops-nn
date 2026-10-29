@@ -347,6 +347,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::TrySingleRowTiling()
 
 bool AddRmsNormDynamicQuantRegbaseTiling::TrySplitTiling()
 {
+    // Retain the conservative tile budget so the FP32 RMS reduction tree stays unchanged.
     uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
@@ -439,10 +440,10 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling() { return g
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::GetWorkspaceSize()
 {
     tilingParams.workspaceSize = 0;
-    if (TILING_TYPE_SPILT == tilingParams.tilingType) {
-        // The residual row is reused by the first enabled quantization output.
-        uint64_t workspaceCount = (tilingParams.outQuant1Flag && tilingParams.outQuant2Flag) ? CONST_TWO : 1;
-        tilingParams.workspaceSize = workspaceCount * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
+    // Single-output mode caches one quantization row to avoid rereading its inputs.
+    // Dual-output mode recomputes both outputs without a full-row GM intermediate.
+    if (tilingParams.tilingType == TILING_TYPE_SPILT && (outQuant1Flag_ != outQuant2Flag_)) {
+        tilingParams.workspaceSize = tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
     }
 
     return ge::GRAPH_SUCCESS;
