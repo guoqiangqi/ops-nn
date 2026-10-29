@@ -18,10 +18,6 @@
 #include "../../op_kernel/arch35/bucketize_v2_tiling_key.h"
 #include "tiling/tiling_api.h"
 
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
-
 namespace optiling {
 
 static constexpr int64_t B16 = 2;
@@ -35,10 +31,8 @@ static constexpr int64_t B64_VEC_BUND_THREHOLD = 8;
 using namespace BucketizeV2;
 bool BucketizeV2SimtTiling::IsCapable()
 {
-    if (npuArch_ == static_cast<int32_t>(NPU_ARCH_DAV_5162)) {
-        // dav_5162 不支持 simt-vf 线程模型，kernel 侧未编译 simt 模板
-        return false;
-    }
+    // dav_5162：kernel 侧 simt 模板为串行标量实现（bucketize_v2_simt.h），可正常实例化运行，
+    // 不做架构拦截；cascade 模板 5162 未实例化，其拦截在 cascade_tiling.cpp
     if (boundSize_ == 0) {
         return true;
     }
