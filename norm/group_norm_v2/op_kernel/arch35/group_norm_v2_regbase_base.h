@@ -236,12 +236,22 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateWithInitVF(__ubuf__
         LoadInputData<T>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         Duplicate(tmpMean, 0.0, pregLoop);
         Sub(delta1, x1, tmpMean, pregLoop);
-        NormCommon::AxpyFusedReg(tmpMean, delta1, scale, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Axpy(tmpMean, delta1, scale, pregLoop);
+        AscendC::Reg::RegTensor<float> tmpReg;
+        Muls(tmpReg, delta1, scale, pregLoop);
+        Add(tmpMean, tmpMean, tmpReg, pregLoop);
+#endif
         StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
         Duplicate(tmpVar, 0.0, pregLoop);
         Sub(delta3, x1, tmpMean, pregLoop);
-        NormCommon::MulAddDstFusedReg(tmpVar, delta1, delta3, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpVar, delta1, delta3, pregLoop);
+        AscendC::Reg::RegTensor<float> tmpReg;
+        Mul(tmpReg, delta1, delta3, pregLoop);
+        Add(tmpVar, tmpVar, tmpReg, pregLoop);
+#endif
         StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
@@ -267,12 +277,22 @@ __simd_vf__ inline void GroupNormV2InnerWelfordParallelUpdateVF(__ubuf__ T* x1Lo
         LoadInputData<T>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(delta1, x1, tmpMean, pregLoop);
-        NormCommon::AxpyFusedReg(tmpMean, delta1, scale, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Axpy(tmpMean, delta1, scale, pregLoop);
+        AscendC::Reg::RegTensor<float> tmpReg;
+        Muls(tmpReg, delta1, scale, pregLoop);
+        Add(tmpMean, tmpMean, tmpReg, pregLoop);
+#endif
         StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
         LoadAlign(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Sub(delta3, x1, tmpMean, pregLoop);
-        NormCommon::MulAddDstFusedReg(tmpVar, delta1, delta3, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpVar, delta1, delta3, pregLoop);
+        AscendC::Reg::RegTensor<float> tmpReg;
+        Mul(tmpReg, delta1, delta3, pregLoop);
+        Add(tmpVar, tmpVar, tmpReg, pregLoop);
+#endif
         StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
@@ -972,10 +992,10 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         for (uint16_t j = 0; j < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
              j++) {
             AddrReg xOff = CreateAddrReg<T>(i, elemNumAlign, j, static_cast<uint32_t>(VL_FP32));
-            LoadInputDataAddrReg<T>(dichotomyAddL,
-                                    xLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount) *
-                                                 static_cast<uint32_t>(VL_FP32),
-                                    pregMain, xOff);
+            LoadInputDataAddrReg<T>(
+                dichotomyAddL,
+                xLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount) * static_cast<uint32_t>(VL_FP32),
+                pregMain, xOff);
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -1010,10 +1030,10 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         for (uint16_t j = 0; j < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
              j++) {
             AddrReg xOff = CreateAddrReg<T>(i, elemNumAlign, j, static_cast<uint32_t>(VL_FP32));
-            LoadInputDataAddrReg<T>(dichotomyAddL,
-                                    xLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount) *
-                                                 static_cast<uint32_t>(VL_FP32),
-                                    pregMain, xOff);
+            LoadInputDataAddrReg<T>(
+                dichotomyAddL,
+                xLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount) * static_cast<uint32_t>(VL_FP32),
+                pregMain, xOff);
             Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
             Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);

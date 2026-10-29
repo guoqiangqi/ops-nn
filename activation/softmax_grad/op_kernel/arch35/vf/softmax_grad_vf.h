@@ -299,7 +299,11 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
         LoadTensorForDtypeT(x1Local, x1Reg, pregMask, offset);
 
         Mul(x1Reg, x0Reg, x1Reg, pregMask);
-        NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+        Neg(x0Reg, x0Reg, pregMask);
+        MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
         StoreTensorForDtypeTOut(yLocal, x1Reg, pregMask, offset);
     }
 }
@@ -355,8 +359,12 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
 
             LoadAlign(x1Reg, tmpAddr2 + xOffset);
-            // 960: FusedMulSubDst 单指令；950: Neg(x0)+MulAddDst，与 master 逐字同构
-            NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+// 960: FusedMulSubDst 单指令；950: Neg(x0)+MulAddDst，与 master 逐字同构
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+            Neg(x0Reg, x0Reg, pregMask);
+            MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
 
             if constexpr (IsSameType<T, float>::value) {
                 Reg::StoreAlign(tmpAddrTy + xOffset, x1Reg, pregMask);
@@ -447,7 +455,11 @@ __simd_vf__ inline void AraRecomputeCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ fl
             LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
             Mul(x1Reg, x0Reg, x1Reg, pregMask);
-            NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+            Neg(x0Reg, x0Reg, pregMask);
+            MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
 
             // copy out
             if constexpr (IsSameType<T, float>::value) {

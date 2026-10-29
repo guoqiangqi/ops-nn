@@ -835,7 +835,7 @@ private:
         uint32_t firstFlodTial = static_cast<uint32_t>(rNum - rFlodFactor); // R - 向下的2幂次
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VL_F32 - 1) / VL_F32); // reg中尾块循环次数
         uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((rFlodNum + VL_F32 - 1) / VL_F32) -
-                                            firstFlodAddLoops; // 剩余循环
+                                            firstFlodAddLoops;                                     // 剩余循环
 
         // first vcadd
         uint32_t firstVcaddNum = static_cast<uint32_t>((rFlodFactor + VL_F32 - 1) / VL_F32); // 最终是二分对齐点个64
@@ -868,7 +868,7 @@ private:
         uint32_t firstFlodTial = static_cast<uint32_t>(rNum - rFlodFactor); // R - 向下的2幂次
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VL_F32 - 1) / VL_F32); // reg中尾块循环次数
         uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((rFlodNum + VL_F32 - 1) / VL_F32) -
-                                            firstFlodAddLoops; // 剩余循环
+                                            firstFlodAddLoops;                                     // 剩余循环
 
         // first vcadd
         uint32_t firstVcaddNum = static_cast<uint32_t>((rFlodFactor + VL_F32 - 1) / VL_F32); // 最终是二分对齐点个64
@@ -1330,8 +1330,14 @@ private:
             for (uint16_t i = 0; i < curAloops; i++) {
                 LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                 AscendC::Reg::AddrReg vcaddAddr = AscendC::Reg::CreateAddrReg<float>(i, firstVcaddNumCeilAlign);
-        AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_FP32, vcaddAddr);
-                NormCommon::ShlMergeAddReg(addReg, xReg1, xReg2, pregLast, pregFull);
+                AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_FP32, vcaddAddr);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(addReg, xReg1, xReg2, pregLast);
+                AscendC::Reg::RegTensor<float> shlReg;
+                ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)shlReg, (AscendC::Reg::RegTensor<uint32_t>&)xReg2,
+                           static_cast<int16_t>(0), pregLast);
+                Add(addReg, xReg1, shlReg, pregFull);
+#endif
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + static_cast<uint32_t>(i),
@@ -1445,8 +1451,14 @@ private:
             for (uint16_t i = 0; i < curAloops; i++) {
                 LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                 AscendC::Reg::AddrReg vcaddAddr = AscendC::Reg::CreateAddrReg<float>(i, firstVcaddNumCeilAlign);
-        AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_FP32, vcaddAddr);
-                NormCommon::ShlMergeAddReg(addReg, xReg1, xReg2, pregLast, pregFull);
+                AscendC::Reg::LoadAlign(xReg2, tmpLocalUbAddr + VL_FP32, vcaddAddr);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(addReg, xReg1, xReg2, pregLast);
+                AscendC::Reg::RegTensor<float> shlReg;
+                ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)shlReg, (AscendC::Reg::RegTensor<uint32_t>&)xReg2,
+                           static_cast<int16_t>(0), pregLast);
+                Add(addReg, xReg1, shlReg, pregFull);
+#endif
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + static_cast<uint32_t>(i),

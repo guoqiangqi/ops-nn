@@ -39,10 +39,9 @@ __aicore__ inline void StoreRegForDtype(__ubuf__ T* dst, RegTensor<float>& src, 
 }
 
 template <int32_t LAST_LOOP_NUMS>
-__simd_vf__ inline void CalculateReduceSumCommonVF(__ubuf__ float* xPtr, __ubuf__ float* dstPtr,
-                                                   __ubuf__ float* tmpPtr, uint32_t foldPoint, uint16_t foldLoops,
-                                                   uint32_t tail, uint16_t tailCeilLoops, uint16_t tailFullLoops,
-                                                   uint32_t lastNum)
+__simd_vf__ inline void CalculateReduceSumCommonVF(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                   uint32_t foldPoint, uint16_t foldLoops, uint32_t tail,
+                                                   uint16_t tailCeilLoops, uint16_t tailFullLoops, uint32_t lastNum)
 {
     RegTensor<float> xReg;
     RegTensor<float> xFoldReg;
@@ -112,8 +111,7 @@ __simd_vf__ inline void CalculateReduceSumLessThanTwoVLVF(__ubuf__ float* xPtr, 
     ReduceSum(reduceReg, sumReg, pregFull);
     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
 }
-__simd_vf__ inline void CalculateReduceSumLessThanVLVF(__ubuf__ float* xPtr, __ubuf__ float* dstPtr,
-                                                       uint32_t reduceNum)
+__simd_vf__ inline void CalculateReduceSumLessThanVLVF(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, uint32_t reduceNum)
 {
     RegTensor<float> xReg;
     RegTensor<float> sumReg;
@@ -177,14 +175,22 @@ __simd_vf__ inline void CalculateSquareReduceSumCommonVF(__ubuf__ T* xPtr, __ubu
             uint32_t tmpOffset = static_cast<uint32_t>(i) * tmpStride;
             DataCopy(xReg, tmpPtr + tmpOffset);
             DataCopy(xFoldReg, tmpPtr + tmpOffset + V_LENGTH);
-            ShlMergeAddReduceReg(reduceReg, xReg, xFoldReg, sumReg, pregLast, pregFull);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(xReg, xReg, xFoldReg, pregLast);
+            ReduceSum(reduceReg, xReg, pregLast);
+#else
+            ShiftLefts((AscendC::Reg::RegTensor<uint32_t>&)xFoldReg, (AscendC::Reg::RegTensor<uint32_t>&)xFoldReg,
+                       static_cast<int16_t>(0), pregLast);
+            Add(sumReg, xReg, xFoldReg, pregFull);
+            ReduceSum(reduceReg, sumReg, pregFull);
+#endif
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
         }
     }
 }
 template <typename T>
-__simd_vf__ inline void CalculateSquareReduceSumLessThanTwoVLVF(__ubuf__ T* xPtr, __ubuf__ float* dstPtr,
-                                                                uint16_t rows, uint32_t rowStride, uint32_t tailLen)
+__simd_vf__ inline void CalculateSquareReduceSumLessThanTwoVLVF(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, uint16_t rows,
+                                                                uint32_t rowStride, uint32_t tailLen)
 {
     RegTensor<float> xReg;
     RegTensor<float> xFoldReg;
@@ -206,8 +212,8 @@ __simd_vf__ inline void CalculateSquareReduceSumLessThanTwoVLVF(__ubuf__ T* xPtr
     }
 }
 template <typename T>
-__simd_vf__ inline void CalculateSquareReduceSumLessThanVLVF(__ubuf__ T* xPtr, __ubuf__ float* dstPtr,
-                                                             uint16_t rows, uint32_t rowStride, uint32_t reduceNum)
+__simd_vf__ inline void CalculateSquareReduceSumLessThanVLVF(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, uint16_t rows,
+                                                             uint32_t rowStride, uint32_t reduceNum)
 {
     RegTensor<float> xReg;
     RegTensor<float> sumReg;
@@ -222,9 +228,9 @@ __simd_vf__ inline void CalculateSquareReduceSumLessThanVLVF(__ubuf__ T* xPtr, _
 }
 
 template <typename T, int32_t LAST_LOOP_NUMS>
-__aicore__ inline void CalculateSquareReduceSumCommon(__ubuf__ T* xPtr, __ubuf__ float* dstPtr,
-                                                      __ubuf__ float* tmpPtr, uint16_t rows, uint32_t rowStride,
-                                                      uint32_t reduceNum, uint32_t foldPoint, uint32_t tmpStride)
+__aicore__ inline void CalculateSquareReduceSumCommon(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                      uint16_t rows, uint32_t rowStride, uint32_t reduceNum,
+                                                      uint32_t foldPoint, uint32_t tmpStride)
 {
     uint16_t foldLoops = static_cast<uint16_t>((foldPoint + V_LENGTH - 1) / V_LENGTH);
     uint32_t lastNum = foldPoint / V_LENGTH;
@@ -239,10 +245,9 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__ubuf__ T* xPtr, __ubuf__
 
 template <typename T>
 // Squares input values inside this function, then reduces each row.
-__aicore__ inline void CalculateSquareReduceSum(__ubuf__ T* xPtr, __ubuf__ float* dstPtr,
-                                                __ubuf__ float* tmpPtr, uint16_t rows, uint32_t rowStride,
-                                                uint32_t reduceNum, uint32_t foldPoint, uint32_t tmpStride,
-                                                uint32_t branchNum = 0)
+__aicore__ inline void CalculateSquareReduceSum(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                uint16_t rows, uint32_t rowStride, uint32_t reduceNum,
+                                                uint32_t foldPoint, uint32_t tmpStride, uint32_t branchNum = 0)
 {
     uint32_t reduceBranchNum = branchNum == 0 ? reduceNum : branchNum;
     if (reduceBranchNum <= V_LENGTH) {
@@ -284,8 +289,8 @@ __aicore__ inline void CalculateSquareReduceSum(LocalTensor<T>& xLocal, LocalTen
 }
 
 template <int32_t LAST_LOOP_NUMS>
-__aicore__ inline void CalculateReduceSumCommon(__ubuf__ float* xPtr, __ubuf__ float* dstPtr,
-                                                __ubuf__ float* tmpPtr, uint32_t reduceNum, uint32_t foldPoint)
+__aicore__ inline void CalculateReduceSumCommon(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                uint32_t reduceNum, uint32_t foldPoint)
 {
     uint16_t foldLoops = static_cast<uint16_t>((foldPoint + V_LENGTH - 1) / V_LENGTH);
     uint32_t lastNum = foldPoint / V_LENGTH;
@@ -298,8 +303,8 @@ __aicore__ inline void CalculateReduceSumCommon(__ubuf__ float* xPtr, __ubuf__ f
 }
 
 // Reduces an fp32 buffer whose values have already been squared by the caller.
-__aicore__ inline void CalculateReduceSum(__ubuf__ float* xPtr, __ubuf__ float* dstPtr,
-                                          __ubuf__ float* tmpPtr, uint32_t reduceNum, uint32_t foldPoint)
+__aicore__ inline void CalculateReduceSum(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                          uint32_t reduceNum, uint32_t foldPoint)
 {
     if (reduceNum <= V_LENGTH) {
         asc_vf_call<CalculateReduceSumLessThanVLVF>(xPtr, dstPtr, reduceNum);
