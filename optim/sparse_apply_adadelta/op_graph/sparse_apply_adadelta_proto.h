@@ -43,7 +43,9 @@ namespace ge {
  * @li accum_update: A Tensor of type float32. Updated update squared accumulator.
  *
  *@par Attributes:
- * @li use_locking: An optional bool. Defaults to false. If true, use locks for variable update.
+ * @li use_locking: An optional bool. Defaults to false. Kept for TensorFlow interface compatibility;
+ * the NPU implementation provides no lock mechanism, so the value does not change the update
+ * semantics of this operator (see README).
  *
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator SparseApplyAdadelta.

@@ -19,6 +19,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -223,11 +224,19 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     tiling->epsilon = GetScalarFloat(context, IDX_EPSILON);
     tiling->indicesDType = indicesDType;
 
-    int64_t totalSparseElements = (kCount == 0) ? 0 : (kCount * rowSize);
-    int32_t calcCoreNum = static_cast<int32_t>((totalSparseElements + MIN_ELEMENTS_PER_CORE - 1) /
-                                               MIN_ELEMENTS_PER_CORE);
-    int32_t maxCoreNum = static_cast<int32_t>(coreNum);
-    int32_t needCoreNum = std::max(std::min(calcCoreNum, maxCoreNum), 1);
+    OP_CHECK_IF(rowSize > 0 && kCount > std::numeric_limits<int64_t>::max() / rowSize,
+                OP_LOGE(context, "total sparse elements overflow: kCount=%ld, rowSize=%ld", kCount, rowSize),
+                return ge::GRAPH_FAILED);
+    int64_t totalSparseElements = kCount * rowSize;
+    // ceil(totalSparseElements / MIN_ELEMENTS_PER_CORE) without the intermediate
+    // (totalSparseElements + MIN_ELEMENTS_PER_CORE - 1) addition, which overflows
+    // signed 64-bit when totalSparseElements is close to INT64_MAX.
+    int64_t calcCoreNum = totalSparseElements / MIN_ELEMENTS_PER_CORE;
+    if (totalSparseElements % MIN_ELEMENTS_PER_CORE != 0) {
+        ++calcCoreNum;
+    }
+    int64_t maxCoreNum = coreNum;
+    int32_t needCoreNum = static_cast<int32_t>(std::max(std::min(calcCoreNum, maxCoreNum), static_cast<int64_t>(1)));
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),

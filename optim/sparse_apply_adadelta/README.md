@@ -11,18 +11,24 @@
 | <term>Atlas推理系列产品</term>                               |    ×     |
 | <term>Atlas训练系列产品</term>                               |    ×     |
 
+> 说明：本仓库交付的编译与注册目标为 `ascend950`（Ascend 950PR/950DT）与 `ascend350`，见 `CMakeLists.txt` 与
+> `op_host/sparse_apply_adadelta_def.cpp` 中的 AICore 配置。A3/A2 等其它产品的支持由对应版本或交付包提供，
+> 不在本仓库交付范围内；按支持表选择目标时，请以实际交付包中的注册与 Kernel 配置为准。
+
 ## 功能说明
 
 - 算子功能：SparseApplyAdadelta是AdaDelta优化算法的稀疏版本，用于在训练过程中对Embedding等稀疏参数进行自适应学习率更新。仅更新`indices`指定的行，适用于Embedding层等大规模稀疏参数的梯度更新场景。
 
 - 计算公式：
 
+对 `indices` 的第 k 个元素，记 i = indices[k]：k 是 `grad` 的行号，i 是 `var`、`accum`、`accum_update` 中被更新的行号。只更新 `indices` 指定的行，其余行保持原值。
+
 $$
-\text{accum}[i] = \rho \times \text{accum}[i] + (1 - \rho) \times \text{grad}[i]^2
+\text{accum}[i] = \rho \times \text{accum}[i] + (1 - \rho) \times \text{grad}[k]^2
 $$
 
 $$
-\text{update} = \sqrt{\frac{\text{accum\_update}[i] + \epsilon}{\text{accum}[i] + \epsilon}} \times \text{grad}[i]
+\text{update} = \sqrt{\frac{\text{accum\_update}[i] + \epsilon}{\text{accum}[i] + \epsilon}} \times \text{grad}[k]
 $$
 
 $$
@@ -130,8 +136,8 @@ $$
     </tr>
     <tr>
       <td>use_locking</td>
-      <td>属性</td>
-      <td>是否使用锁保护变量更新（NPU上未实现锁机制），默认false。</td>
+      <td>可选属性</td>
+      <td>是否使用锁保护变量更新。可选，默认false，省略时取false。当前NPU实现未提供锁机制，该属性仅为保持TensorFlow接口兼容而保留，取值不影响更新结果。</td>
       <td>Bool</td>
       <td>-</td>
     </tr>
@@ -148,4 +154,4 @@ $$
 
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
-| 图模式调用 | [test_geir_sparse_apply_adadelta](./examples/test_geir_sparse_apply_adadelta.cpp) | 在host侧通过GE IR构图方式调用sparse_apply_adadelta算子。 |
+| 图模式调用 | [test_geir_sparse_apply_adadelta](./examples/test_geir_sparse_apply_adadelta.cpp) | 在host侧通过GE IR构图方式调用sparse_apply_adadelta算子。接口的输入输出与属性注册见[IR原型](./op_graph/sparse_apply_adadelta_proto.h)。 |
