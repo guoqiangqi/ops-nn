@@ -345,11 +345,10 @@ but x1 dimension: %zu, x2 dimension: %zu",
                     return false);
 
     if (inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPertoken) {
-        OP_TILING_CHECK(
-            x2ShapeLen != A4W4_X2_LEN,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
+        OP_TILING_CHECK(x2ShapeLen != A4W4_X2_LEN,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
 the dimension of x2 must be 2."),
-            return false);
+                        return false);
     }
     return true;
 }
