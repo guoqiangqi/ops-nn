@@ -225,7 +225,8 @@ class _ScewlE2ETorchCompose:
     """E2E 通路的 torch 组合参考（单输出 loss 合同）。
 
     F.cross_entropy 的 soft-label 形式与本题数学定义一致（class 维 = dim1 = 末轴，
-    仅 2D 语义）；reduction='none' 保持逐样本输出。labels 先广播对齐。
+    仅 2D 语义）；reduction='none' 保持逐样本输出。features 与 labels 双向广播对齐
+    （F.cross_entropy 的 soft-label 形式不自动广播，跨 batch 用例需显式 expand）。
     入参名 self 与保留字冲突时按位置兜底（remote bind_params 兼容）。
     """
 
@@ -240,8 +241,9 @@ class _ScewlE2ETorchCompose:
                 "e2e torch third_party for softmax_cross_entropy_with_logits supports rank<=2"
             )
         bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
+        x = features.expand(bcast_shape)
         y = labels.expand(bcast_shape)
-        loss = torch.nn.functional.cross_entropy(features, y, reduction="none")
+        loss = torch.nn.functional.cross_entropy(x, y, reduction="none")
         return [loss]
 
 
