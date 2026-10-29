@@ -13,6 +13,12 @@ add_all_modules_sources(
     DEPENDENCIES mat_mul_v3 fused_mat_mul
 )
 
+# Einsum emits MatMulV2 nodes even when no compute unit is selected. Keep its
+# legacy prototype in the ES generation inputs independently of kernel selection.
+target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE
+    ${OPS_NN_DIR}/matmul/mat_mul_v3/op_graph/mat_mul_proto_extend.h
+)
+
 add_kernel_sources(
     COMPUTE_UNITS ascend310p ascend910b ascend910_93 kirinx90
     SIMPLIFIED_KEY None
