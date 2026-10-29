@@ -18,6 +18,8 @@
 #include "multi_add_rms_norm_dynamic_quant_regbase_common.h"
 
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::UpdateMask;
 
 template <typename T_X, typename T_Y>
 class KernelMultiAddRmsNormDynamicQuantRegbaseSpiltReduce {
@@ -292,10 +294,10 @@ private:
             Duplicate(x2Local[calCount], (float)0.0, dupLen);
         }
 
-        // ReduceSumRstd<float,HAS_XOUT=false,HAS_XOUT_FP32=true,IS_RSTD=false>:x1/x2 均 fp32
+        // NormCommonRegbase::ReduceSumRstd<float,HAS_XOUT=false,HAS_XOUT_FP32=true,IS_RSTD=false>:x1/x2 均 fp32
         //   => xOutTmpLocal = Σx1+x2(fp32 x),dstLocal = Σ((Σx1+x2)^2)(fp32)。
         //   HAS_XOUT=false(x 输出需 T_X,单独 Cast);dummy xOut 传 x1Local(U=float 下 HAS_XOUT=false 不写)。
-        NormCommon::ReduceSumRstd<float, false, true, false>(dstLocal, x1Local, xOutTmpLocal, x1Local, x2Local,
+        NormCommonRegbase::ReduceSumRstd<float, false, true, false>(dstLocal, x1Local, xOutTmpLocal, x1Local, x2Local,
                                                              workLocal, dstOffset, calNum, powerSplit);
 
         // Σx² 补偿累加(用共享规约已算好的 fp32 x, 不重复搬运)

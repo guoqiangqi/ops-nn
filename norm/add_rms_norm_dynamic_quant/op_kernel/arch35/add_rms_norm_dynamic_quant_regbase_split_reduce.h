@@ -262,8 +262,8 @@ private:
         }
 
         LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-        NormCommon::ReduceSumRstd<T_X, true, true, false>(dstLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local,
-                                                          workLocal, dstOffset, calNum, powerSplit);
+        NormCommonRegbase::ReduceSumRstd<T_X, true, true, false>(dstLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local,
+                                                                 workLocal, dstOffset, calNum, powerSplit);
         outQueueX_.EnQue<T_X>(xOutLocal);
         inQueueX1_.FreeTensor(x1Local);
         inQueueX2_.FreeTensor(x2Local);

@@ -25,6 +25,8 @@ using AscendC::MicroAPI::MaskMergeMode;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::Cast;
+using AscendC::Reg::Duplicate;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::Reduce;
 using AscendC::Reg::StoreAlign;

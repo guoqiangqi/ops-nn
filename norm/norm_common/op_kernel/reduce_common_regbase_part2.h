@@ -38,54 +38,6 @@ __aicore__ inline void StoreRegForDtype(__local_mem__ T* dst, RegTensor<float>& 
     }
 }
 
-template <typename T>
-__aicore__ inline void CalculateSquareReduceSumLessThanVL(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                          uint16_t rows, uint32_t rowStride, uint32_t reduceNum)
-{
-    __VEC_SCOPE__
-    {
-        RegTensor<float> xReg;
-        RegTensor<float> sumReg;
-        MaskReg pregLoop = UpdateMask<float>(reduceNum);
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        for (uint16_t i = 0; i < rows; ++i) {
-            LoadRegForDtype<T>(xPtr, xReg, pregLoop, static_cast<uint32_t>(i) * rowStride);
-            Mul(xReg, xReg, xReg, pregLoop);
-            ReduceSum(sumReg, xReg, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, sumReg, pregOne);
-        }
-    }
-}
-
-template <typename T>
-__aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                             uint16_t rows, uint32_t rowStride, uint32_t reduceNum)
-{
-    uint32_t tailLen = reduceNum - V_LENGTH;
-    __VEC_SCOPE__
-    {
-        RegTensor<float> xReg;
-        RegTensor<float> xFoldReg;
-        RegTensor<float> sumReg;
-        RegTensor<float> reduceReg;
-        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        MaskReg pregTail = UpdateMask<float>(tailLen);
-        for (uint16_t i = 0; i < rows; ++i) {
-            uint32_t baseOffset = static_cast<uint32_t>(i) * rowStride;
-            LoadRegForDtype<T>(xPtr, xReg, pregFull, baseOffset);
-            LoadRegForDtype<T>(xPtr + V_LENGTH, xFoldReg, pregTail, baseOffset);
-            Mul(xReg, xReg, xReg, pregFull);
-            Mul(xFoldReg, xFoldReg, xFoldReg, pregTail);
-            ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0),
-                       pregTail);
-            Add(sumReg, xReg, xFoldReg, pregFull);
-            ReduceSum(reduceReg, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
-        }
-    }
-}
-
 template <typename T, int32_t LAST_LOOP_NUMS>
 __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
                                                       __local_mem__ float* tmpPtr, uint16_t rows, uint32_t rowStride,
@@ -204,43 +156,6 @@ __aicore__ inline void CalculateSquareReduceSum(LocalTensor<T>& xLocal, LocalTen
     LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
     CalculateSquareReduceSum<T>(xLocal, dstLocal, tmpLocal, rows, rowStride, reduceNum, foldPoint, blockAlign,
                                 branchNum);
-}
-
-__aicore__ inline void CalculateReduceSumLessThanVL(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                    uint32_t reduceNum)
-{
-    __VEC_SCOPE__
-    {
-        RegTensor<float> xReg;
-        RegTensor<float> sumReg;
-        MaskReg pregLoop = UpdateMask<float>(reduceNum);
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr);
-        ReduceSum(sumReg, xReg, pregLoop);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, sumReg, pregOne);
-    }
-}
-
-__aicore__ inline void CalculateReduceSumLessThanTwoVL(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                       uint32_t reduceNum)
-{
-    uint32_t tailLen = reduceNum - V_LENGTH;
-    __VEC_SCOPE__
-    {
-        RegTensor<float> xReg;
-        RegTensor<float> xFoldReg;
-        RegTensor<float> sumReg;
-        RegTensor<float> reduceReg;
-        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregTail = UpdateMask<float>(tailLen);
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr);
-        DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + V_LENGTH);
-        ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0), pregTail);
-        Add(sumReg, xReg, xFoldReg, pregFull);
-        ReduceSum(reduceReg, sumReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
-    }
 }
 
 template <int32_t LAST_LOOP_NUMS>

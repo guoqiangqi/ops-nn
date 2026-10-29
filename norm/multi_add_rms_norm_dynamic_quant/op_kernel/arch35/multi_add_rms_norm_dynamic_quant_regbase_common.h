@@ -217,13 +217,13 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            NormCommonRegbase::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
+            NormCommonRegbase::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
             if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+                NormCommonRegbase::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
             if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+                NormCommonRegbase::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
@@ -320,13 +320,13 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
         DataCopy<float>(scaleLastReg, scaleAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            NormCommonRegbase::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
+            NormCommonRegbase::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
             if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+                NormCommonRegbase::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
             }
             if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+                NormCommonRegbase::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
@@ -525,10 +525,10 @@ __aicore__ inline void ComputeYOut(LocalTensor<T_X>& yLocal, LocalTensor<float>&
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
             DataCopy<float>(xRegFp32, xAddr + idx * V_LENGTH);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            NormCommonRegbase::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-            StoreRegForDtype<T_X>(yAddr, xRegFp32, maskReg, idx * V_LENGTH);
+            NormCommonRegbase::StoreRegForDtype<T_X>(yAddr, xRegFp32, maskReg, idx * V_LENGTH);
         }
     }
 }
