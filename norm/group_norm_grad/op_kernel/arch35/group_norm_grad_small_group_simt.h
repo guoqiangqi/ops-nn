@@ -662,9 +662,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                                                                     int32_t directWrite, float sInv)
 {
     const uint64_t blockIdx = static_cast<uint64_t>(GetBlockIdx());
-    if (blockIdx >= static_cast<uint64_t>(vfUsedCoreNum)) {
-        return; // 非参与核（blockDim按VF与stage C最大核数下发）
-    }
+    const bool participating = blockIdx < static_cast<uint64_t>(vfUsedCoreNum);
     // Phased缓冲池（bigNG同款：Reset→InitBufPool→InitBuffer）
     sgsBufPool.Reset();
     pipe_->InitBufPool(sgsBufPool, ubSizeSimd, baseBufPool);
@@ -703,19 +701,35 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
     if (bCap > SGS_GROUP_CAP) {
         bCap = SGS_GROUP_CAP;
     }
-    const uint64_t segLen = (blockIdx == static_cast<uint64_t>(vfUsedCoreNum) - 1U) ?
-                                static_cast<uint64_t>(vfLastCoreGroups) : static_cast<uint64_t>(vfGroupsPerCore);
-    const uint64_t segStart = blockIdx * static_cast<uint64_t>(vfGroupsPerCore);
-    const uint64_t segEnd = segStart + segLen;
-    if (segStart >= segEnd) {
-        return;
+    uint64_t segLen = 0;
+    uint64_t segStart = 0;
+    uint64_t segEnd = 0;
+    if (participating) {
+        segLen = (blockIdx == static_cast<uint64_t>(vfUsedCoreNum) - 1U) ? static_cast<uint64_t>(vfLastCoreGroups) :
+                                                                            static_cast<uint64_t>(vfGroupsPerCore);
+        segStart = blockIdx * static_cast<uint64_t>(vfGroupsPerCore);
+        segEnd = segStart + segLen;
     }
-    for (int64_t g0 = static_cast<int64_t>(segStart); g0 < static_cast<int64_t>(segEnd);) {
+    // 全核统一批次数上界（空批核也须参与每批SyncAll；async VF完成排水实测仅SyncAll可靠：
+    // pipe_barrier(PIPE_V)/DSB_UB均不排空async_invoke的SIMT线程）。
+    // b>=1（无跨界截断最小到1）→ 核内批数<=段长<=perCore，故统一取vfGroupsPerCore为安全上界
+    const int64_t totalBatches = static_cast<int64_t>(vfGroupsPerCore);
+    int64_t g0 = static_cast<int64_t>(segStart);
+    for (int64_t batchIdx = 0; batchIdx < totalBatches; batchIdx++) {
         const int32_t gBase = static_cast<int32_t>(g0 % gInN_);
-        int32_t b = static_cast<int32_t>((segEnd - g0 < static_cast<int64_t>(bCap)) ?
-                                            (segEnd - g0) : static_cast<int64_t>(bCap));
-        if (b > gInN_ - gBase) {
-            b = gInN_ - gBase; // 无跨界批约束：批不跨gamma的G行回卷
+        int32_t b = 0;
+        if (participating && g0 < static_cast<int64_t>(segEnd)) {
+            b = static_cast<int32_t>((segEnd - g0 < static_cast<int64_t>(bCap)) ?
+                                         (segEnd - g0) : static_cast<int64_t>(bCap));
+            if (b > gInN_ - gBase) {
+                b = gInN_ - gBase; // 无跨界批约束：批不跨gamma的G行回卷
+            }
+        }
+        if (b <= 0) {
+            SyncAll(); // 空批：仅参与栅栏（三道对齐）
+            SyncAll();
+            SyncAll();
+            continue;
         }
         // ---------- 批级staging：mean/rstd/gamma行（队列内建MTE2同步） ----------
         LocalTensor<U> meanT = sgsInQueMean.AllocTensor<U>();
@@ -759,7 +773,6 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                     (__ubuf__ T*)dyU.GetPhyAddr(), pDb, pXd, meanUb, rstdUb, static_cast<int32_t>(g0),
                     static_cast<int32_t>(g0t), bTile, 0, cpg, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite,
                     dgammaPtr, dbetaPtr);
-                asc_sync_pipe(PIPE_V); // VF异步完成屏障（async_invoke挂V流水，pipe_barrier排水）
                 asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                 sgsInQueX.FreeTensor(xU);
                 sgsInQueDy.FreeTensor(dyU);
@@ -785,19 +798,19 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                         (__ubuf__ T*)dyU.GetPhyAddr(), pDb, pXd, meanUb, rstdUb, static_cast<int32_t>(g0),
                         static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw, gInN_, dgammaReq, dbetaReq, directWrite,
                         dgammaPtr, dbetaPtr);
-                    asc_sync_pipe(PIPE_V); // VF异步完成屏障
                     asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                     sgsInQueX.FreeTensor(xU);
                     sgsInQueDy.FreeTensor(dyU);
                 }
             }
         }
+        // ---------- ① SyncAll：VF1异步完成（pDb/pXd可被VF2/flush读） ----------
+        SyncAll();
         // ---------- stage2（每批一次）：c2/k3 + ds原位变换 + rg ----------
         if (dxReq != 0 || dgammaReq != 0) {
             Simt::VF_CALL<GroupNormGradSgsVfStage2<T, U>>(
                 Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), pDb, pXd, gammaUb, meanUb, rstdUb, c2Ub, k3Ub, rgUb,
                 b, cpg, sInv, dgammaReq, dxReq);
-            asc_sync_pipe(PIPE_V); // VF2异步完成屏障（flush/EnQue前）
             asc_sync_data_barrier(mem_dsb_t::DSB_UB);
         }
         // ---------- partials flush：out队列（EnQue→DeQue→CopyOut落workspace→Free） ----------
@@ -814,6 +827,8 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
             sgsOutQueDb.FreeTensor(dbT);
             sgsOutQueDs.FreeTensor(dsT);
         }
+        // ---------- ② SyncAll：VF2/flush完成（c2/k3/rg可被VF3读） ----------
+        SyncAll();
         // ---------- stage3 tiles：x/dy重进 + VF3写dxOut + CopyOut搬出 ----------
         if (dxReq != 0) {
             if (l <= static_cast<int64_t>(inElems)) {
@@ -835,7 +850,6 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                         Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)xU.GetPhyAddr(),
                         (__ubuf__ T*)dyU.GetPhyAddr(), (__ubuf__ T*)dxT.GetPhyAddr(), rgUb, c2Ub, k3Ub,
                         static_cast<int32_t>(g0), static_cast<int32_t>(g0t), bTile, 0, cpg, cpg, hw);
-                    asc_sync_pipe(PIPE_V); // VF3异步完成屏障（EnQue前）
                     asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                     sgsInQueX.FreeTensor(xU);
                     sgsInQueDy.FreeTensor(dyU);
@@ -864,7 +878,6 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                             Simt::Dim3(SMALL_GROUP_SIMT_PHASED_THREAD_NUM), (__ubuf__ T*)xU.GetPhyAddr(),
                             (__ubuf__ T*)dyU.GetPhyAddr(), (__ubuf__ T*)dxT.GetPhyAddr(), rgUb, c2Ub, k3Ub,
                             static_cast<int32_t>(g0), static_cast<int32_t>(g0t), 1, cc, cTile, cpg, hw);
-                        asc_sync_pipe(PIPE_V); // VF3异步完成屏障
                         asc_sync_data_barrier(mem_dsb_t::DSB_UB);
                         sgsInQueX.FreeTensor(xU);
                         sgsInQueDy.FreeTensor(dyU);
@@ -876,6 +889,8 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::RunPhased(int32_t cpg,
                 }
             }
         }
+        // ---------- ③ SyncAll：VF3/CopyOut完成（staging/partial槽可被下批复用） ----------
+        SyncAll();
         // 批级staging tensor回收（本批不再引用）
         sgsInQueMean.FreeTensor(meanU);
         sgsInQueRstd.FreeTensor(rstdU);
