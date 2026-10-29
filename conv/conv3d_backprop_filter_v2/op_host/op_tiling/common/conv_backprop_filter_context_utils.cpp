@@ -833,7 +833,7 @@ static void SetPadsData(Conv3dBpFilterV2RunInfo& runInfoV2, const int64_t* pads_
     runInfoV2.pad_r = pads_data[pad_idx++];
 }
 
-static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2)
+static bool CheckSamePadsReCaled(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     OP_CHECK_IF(runInfoV2.pad_u == -1 && runInfoV2.pad_d == -1 && runInfoV2.pad_l == -1 && runInfoV2.pad_r == -1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -841,7 +841,11 @@ static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& r
                     FormatString("(%d/%d/%d/%d)", runInfoV2.pad_u, runInfoV2.pad_d, runInfoV2.pad_l, runInfoV2.pad_r),
                     FormatString("In Same mode, the values of pad(u/d/l/r) must be recalculated.")),
                 return false);
+    return true;
+}
 
+static bool CheckPadsRange(const char* op_name, const Conv3dBpFilterV2RunInfo& runInfoV2)
+{
     OP_CHECK_IF(!CheckRange(runInfoV2.pad_f, PAD_LOWWER, SHAPE_UPPER),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     op_name, "pad_f", std::to_string(runInfoV2.pad_f),
@@ -903,6 +907,10 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
 
     const char* padding = GetPaddingAttr(attrs, PADDING_INDEX);
     ReCalPaddings(runInfoV2, padding);
+    if (!CheckSamePadsReCaled(op_name, runInfoV2)) {
+        return false;
+    }
+
     if (!CheckPadsRange(op_name, runInfoV2)) {
         return false;
     }
