@@ -331,9 +331,10 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAma
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
-                                 static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
+    // D-2: coreGroupMaxGm_ is a dense [core][group] matrix, so one contiguous
+    // copy replaces actualCoreNum_ descriptors (the descriptor count, not the
+    // byte count, was the cost). groupStride_ is 8-float aligned.
+    DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
