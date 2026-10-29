@@ -2650,6 +2650,11 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
+    // batch>1的bmm路径仅960芯片准入, 其余芯片回退conv
+    auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
+    if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) > 1 && !l0op::IsSocVersion960()) {
+        return false;
+    }
     // do not support 8bit
     if (inputTensor.input->GetDataType() == DataType::DT_HIFLOAT8 ||
         inputTensor.input->GetDataType() == DataType::DT_FLOAT8_E4M3FN) {
@@ -2662,7 +2667,6 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
         return false;
     }
     // 是否是超大shape,超过l2cache(128MB)进行拦截
-    auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
     if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) == 1 && IsGreaterL2Cache(inputTensor, params)) {
         return false;
     }

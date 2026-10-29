@@ -2751,10 +2751,10 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1B1FmNDxByMm)
 }
 
 // cover aclnn_convolution_backward.cpp IsW1FmNDxTransToMm batch>1:
-// 950 3D 1x1x1 kernel + batch>1 dx broadcast bmm / dw batchN matmul
-TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1FmNDxByMmBatchN)
+// 960 3D 1x1x1 kernel + batch>1 dx broadcast bmm / dw batchN matmul, batch>1仅960准入
+TEST_F(convolution_backward_test, ascend960_test_Conv3DBackwardW1FmNDxByMmBatchN)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
     auto input_tensor_desc = TensorDesc({4, 4, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto weight_tensor_desc = TensorDesc({6, 4, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto grad_output_tensor_desc = TensorDesc({4, 6, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
