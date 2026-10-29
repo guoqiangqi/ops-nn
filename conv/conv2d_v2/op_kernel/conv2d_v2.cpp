@@ -35,6 +35,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
 #include "arch5162/conv2d_only_l0b.h"
 #include "arch5162/conv2d_only_l0b_mchunk.h"
+#include "arch5162/conv2d_only_l0b_fm_partload.h"
 #endif
 
 using namespace AscendC;
@@ -180,11 +181,16 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
     if constexpr (SmallKernel == CONV_ONLY_L0B) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
-        // A/B switch: M-first -> M-chunk pipeline (A1 chunk double-buffer,
-        // see docs/Conv2dOnlyL0bMChunkPipeline5162.md); N-first -> full-load
-        // template. Post-PR the host thin layer sets iterateMNOrder per the
-        // G1-G4 guards; test tiling flips it for perf comparison.
-         if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
+         // A/B switch: M-first -> M-chunk pipeline (A1 chunk double-buffer,
+         // see docs/Conv2dOnlyL0bMChunkPipeline5162.md); N-first -> full-load
+         // template. Post-PR the host thin layer sets iterateMNOrder per the
+         // G1-G4 guards; test tiling flips it for perf comparison.
+         // fm_partload: kAL1 < kTotal signals fmap partial load (Cin split).
+         if (tilingData.kAL1 < tilingData.orgCi * tilingData.kernelHxkernelW) {
+             Conv2dOnlyL0bFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+             op.Init(tilingData);
+             op.Process(x, filter, bias, y, nullptr);
+         } else if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
              Conv2dOnlyL0bMChunk<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
              op.Init(tilingData);
              op.Process(x, filter, bias, y, nullptr);

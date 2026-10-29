@@ -92,7 +92,7 @@ public:
         }
     }
 
-private:
+protected:
     struct ChunkWin {
         uint32_t hiLoad;
         uint32_t wiLoad;
@@ -652,7 +652,7 @@ private:
                static_cast<uint64_t>(wi) * woL0_;
     }
 
-private:
+protected:
     // Init-once members (chunk invariants)
     const Conv2DTilingData* tiling_ = nullptr;
     uint32_t cin_ = 0;

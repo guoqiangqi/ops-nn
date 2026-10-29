@@ -29,6 +29,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
 #include "../conv2d_v2/arch5162/conv2d_only_l0b.h"
 #include "../conv2d_v2/arch5162/conv2d_only_l0b_mchunk.h"
+#include "../conv2d_v2/arch5162/conv2d_only_l0b_fm_partload.h"
 #endif
 
 using namespace AscendC;
@@ -128,7 +129,11 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
     if constexpr (SmallKernel == CONV_ONLY_L0B) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
-        if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
+        if (tilingData.kAL1 < tilingData.orgCi * tilingData.kernelHxkernelW) {
+            Conv2dOnlyL0bFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, isNHWCin> op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y0, &extendParams);
+        } else if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
             Conv2dOnlyL0bMChunk<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, isNHWCin> op;
             op.Init(tilingData);
             op.Process(x, filter, bias, y0, &extendParams);
