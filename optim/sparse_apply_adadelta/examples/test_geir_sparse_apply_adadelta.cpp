@@ -18,6 +18,8 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <memory>
+#include <new>
 #include "assert.h"
 
 #include "graph.h"
@@ -154,6 +156,10 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
     int32_t* pData = new (std::nothrow) int32_t[data_len];
+    if (pData == nullptr) {
+        printf("%s - ERROR - [XIR]: Allocate input data failed\n", GetTime().c_str());
+        return FAILED;
+    }
     for (uint32_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
@@ -163,9 +169,26 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
+    if (inputData == nullptr) {
+        printf("%s - ERROR - [XIR]: Input data of %s is nullptr\n", GetTime().c_str(), bin_file.c_str());
+        return FAILED;
+    }
     FILE* fp = fopen(bin_file.c_str(), "w");
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
-    fclose(fp);
+    if (fp == nullptr) {
+        printf("%s - ERROR - [XIR]: Open file %s failed\n", GetTime().c_str(), bin_file.c_str());
+        return FAILED;
+    }
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    if (written != data_size) {
+        printf("%s - ERROR - [XIR]: Write file %s failed, expected %lu bytes but wrote %lu\n", GetTime().c_str(),
+               bin_file.c_str(), data_size, written);
+        fclose(fp);
+        return FAILED;
+    }
+    if (fclose(fp) != 0) {
+        printf("%s - ERROR - [XIR]: Close file %s failed\n", GetTime().c_str(), bin_file.c_str());
+        return FAILED;
+    }
     return SUCCESS;
 }
 
@@ -187,6 +210,16 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     ADD_INPUT(6, epsilon, inDtype, scalarShape);
     ADD_INPUT(7, grad, inDtype, gradShape);
     ADD_INPUT(8, indices, ge::DT_INT32, indicesShape);
+    // indices 必须唯一（README 与 Proto 的公开约束）：通用填充会把所有元素写成同一个值，
+    // 这里改写为 0..kCount-1，保证示例输入落在公开支持域内。
+    int32_t* indicesData = reinterpret_cast<int32_t*>(input.back().GetData());
+    if (indicesData == nullptr) {
+        printf("%s - ERROR - [XIR]: Input data of indices is nullptr\n", GetTime().c_str());
+        return FAILED;
+    }
+    for (int64_t i = 0; i < indicesShape[0]; ++i) {
+        indicesData[i] = static_cast<int32_t>(i);
+    }
 
     ADD_OUTPUT(1, var, inDtype, varShape);
     ADD_OUTPUT(2, accum, inDtype, varShape);
@@ -215,7 +248,9 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    std::cout << argv[1] << std::endl;
+    if (argc > 1) {
+        std::cout << argv[1] << std::endl;
+    }
     char* endptr;
 
     DataType inDtype = DT_FLOAT;
@@ -236,7 +271,8 @@ int main(int argc, char* argv[])
 
     };
     printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
-    ge::Session* session = new Session(build_options);
+    // 用 unique_ptr 持有 Session，正常结束与各失败分支都会执行析构，避免遗漏 delete。
+    std::unique_ptr<ge::Session> session(new (std::nothrow) Session(build_options));
 
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
@@ -250,6 +286,12 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Session add ir compute graph to ir session failed\n", GetTime().c_str());
+        session.reset();
+        GEFinalize();
+        return FAILED;
+    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
@@ -260,12 +302,13 @@ int main(int argc, char* argv[])
     ret = session->RunGraph(graph_id, input, output);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
-        delete session;
+        session.reset();
         GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
 
+    bool export_ok = true;
     int input_num = input.size();
     for (int i = 0; i < input_num; i++) {
         std::cout << "input " << i << " dtype :  " << input[i].GetTensorDesc().GetDataType() << std::endl;
@@ -274,7 +317,10 @@ int main(int argc, char* argv[])
         int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i);
+        if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Export input %d failed\n", GetTime().c_str(), i);
+            export_ok = false;
+        }
     }
 
     int output_num = output.size();
@@ -285,7 +331,10 @@ int main(int argc, char* argv[])
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
+        if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Export output %d failed\n", GetTime().c_str(), i);
+            export_ok = false;
+        }
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
@@ -294,13 +343,14 @@ int main(int argc, char* argv[])
     ge::AscendString warning_msg = ge::GEGetWarningMsgV2();
     std::string warning_str(warning_msg.GetString());
     std::cout << "Warning message: " << warning_str << std::endl;
-    printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
+    printf("%s - INFO - [XIR]: Graph run finished; this sample performs no reference comparison\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    session.reset();
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Finalize ir graph session success\n", GetTime().c_str());
-    return SUCCESS;
+    return export_ok ? SUCCESS : FAILED;
 }
