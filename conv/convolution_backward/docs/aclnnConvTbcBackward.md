@@ -116,7 +116,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>输入</td>
      <td>公式中的输出张量y对L的梯度，表示卷积反向的输入。</td>
      <td>
-       <ul><li>支持空Tensor。</li><li>shape为(N,C<sub>out</sub>,H<sub>out</sub>)。</li><li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li></ul>
+       <ul><li>支持空Tensor。</li><li>shape为(H<sub>out</sub>,N,C<sub>out</sub>)。</li><li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul>
         <li>支持空Tensor。</li>
-        <li>shape为(N,C<sub>in</sub>,H<sub>in</sub>)。</li>
+        <li>shape为(H<sub>in</sub>,N,C<sub>in</sub>)。</li>
         <li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
@@ -145,7 +145,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul>
         <li>支持空Tensor。</li>
-        <li>shape为(C<sub>out</sub>,C<sub>in</sub>,K)。</li>
+        <li>shape为(K,C<sub>in</sub>,C<sub>out</sub>)。</li>
         <li>数据类型与input、self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>)。</li>
       </ul>
      </td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul>
         <li>shape为(C<sub>out</sub>)。</li>
-        <li>一维且与weight第一维相等，不允许传入空指针。</li>
+        <li>一维且与weight第三维相等，不允许传入空指针。</li>
         <li>数据类型需在支持范围内，其数值不参与梯度计算。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
@@ -207,7 +207,7 @@ aclnnStatus aclnnConvTbcBackward(
        <ul>
         <li>支持空Tensor。</li>
         <li>数据类型需在支持范围内；非空Tensor时与input类型一致。</li>
-        <li>shape为(N,C<sub>in</sub>,H<sub>in</sub>)。</li></ul>
+        <li>shape为(H<sub>in</sub>,N,C<sub>in</sub>)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul><li>支持空Tensor。</li>
        <li>数据类型需在支持范围内；非空Tensor时与weight类型一致。</li>
-       <li>shape为(C<sub>out</sub>,C<sub>in</sub>,K)。</li></ul>
+       <li>shape为(K,C<sub>in</sub>,C<sub>out</sub>)。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
      <td>ND、NCL</td>
@@ -473,10 +473,10 @@ aclnnStatus aclnnConvTbcBackward(
         </ul>
      </td>
      <td>
-        <ul><li>枚举值为0：当输入是FLOAT，Cube计算单元暂不支持，取0时会报错。</li>
+        <ul><li>枚举值为0：暂无约束。</li>
         <li>枚举值为1：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
-        <li>枚举值为2：当输入是BFLOAT16不支持该选项。</li>
-        <li>枚举值为3：当输入是FLOAT，Cube计算单元暂不支持，取3时会报错。</li>
+        <li>枚举值为2：当输入是BFLOAT16时不支持该选项，保持输入的数据类型计算。当输入为其他数据类型时不做处理。</li>
+        <li>枚举值为3：当输入是FLOAT，转换为HFLOAT32计算。当输入为其他数据类型时不做处理。</li>
         </ul>
      </td>
      <td>
