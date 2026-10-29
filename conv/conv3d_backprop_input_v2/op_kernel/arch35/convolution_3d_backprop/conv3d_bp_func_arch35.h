@@ -17,6 +17,9 @@
 #define CONV3D_BP_FUNC_ADVANCE_H
 
 #include "conv3d_bp_common_func.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#include "../../arch51/conv3d_bp_common_func_arch51.h"
+#endif
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
 #include "../../../inc/macro.h"
@@ -227,6 +230,9 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     self->ctx.localL1W_ = 0;
     self->ctx.localPadLeft_ = 0;
     self->ctx.localPadRight_ = 0;
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    self->ctx.dstB2Stride_ = 0;
+    self->ctx.startAddrOffset_ = 0;
 #endif
     if (EnableVecGroupEnlarge(self)) {
         self->ctx.groupIterIdx_ = 0;
@@ -332,24 +338,36 @@ __aicore__ inline void InitParams(Intf* self)
     } else {
         InitParamsForNormal<Intf>(self);
     }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
+#if defined(__NPU_ARCH__) &&                                                                              \
+        (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202 || __NPU_ARCH__ == 5162) || \
+    __DAV_35_FAMILY__
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
     self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
     self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
     self->ctx.realWoSize_ = self->ctx.tiling_->wo;
     InitFullLoadFlag<Intf>(self);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
     InitC04Params<Intf>(self);
+#endif
 #endif
     self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
+    self->ctx.kSCoutFullLoad_ = 0;
+    self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
+    self->ctx.load3d_.mStartPt = 0;
+    self->ctx.l1ResPingPongFlag_ = 0;
+#else
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
     InitLoadToA2Params<Intf>(self);
+#endif
     InitLoadToB2Params<Intf>(self);
     InitParamsPart2<Intf>(self);
     InitParamsPart3<Intf>(self);
@@ -414,9 +432,14 @@ __aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
 template <class Intf>
 __aicore__ inline uint32_t CalcScaleBufSize(Intf* self)
 {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    // 5162 PPB 预量化块对齐（128B）
+    return AlignUp(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), V516_FBUF_PRE_QUANT_BLOCK_BYTES);
+#else
     uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
                          ONE_BLK_SIZE;
     return AlignUp(scaleSize, ONE_BLK_SIZE);
+#endif
 }
 
 template <class Intf>
@@ -591,12 +614,34 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    // 5162 CONV_TO_L1：不走 bank-separated 布局（无 L0A），结果区为独立 TBuf
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cBuf_, V516_L1_RES_TOTAL_BYTES);
+        self->ctx.wholeL1ResTensor_ = self->ctx.l0cBuf_.template Get<typename Intf::DstT>();
+        self->ctx.wholeCl0Tensor_ = self->ctx.l0cBuf_.template Get<typename Intf::L0cT>();
+        uint32_t scaleFBSize = sizeof(typename Intf::ScaleT0) * self->ctx.tiling_->singleCoreCin;
+        self->ctx.pipe_.InitBuffer(self->ctx.scaleFBTBuf_, AlignUp(scaleFBSize, V516_FBUF_PRE_QUANT_BLOCK_BYTES));
+        self->ctx.scaleL1StagedCin_ = -1;
+        self->ctx.scaleFbStagedCin_ = -1;
+        self->ctx.fixmEventSeen_[0] = false;
+        self->ctx.fixmEventSeen_[1] = false;
+        self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
+        if (unlikely(hasBias)) {
+            InitBiasTque(self);
+        }
+        InitScaleTque(self);
+    }
+#else
     // 路由须与 B1 搬运路径一致：fractal_z 直搬（loadB1FractalZ==1）走 inQueL1B_，不能进 b1UbPing 路径
     if (EnableVecGroupEnlarge(self) || Intf::conv3dConfig.enableC04Flag) {
         InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     } else {
         InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     }
+#endif
 
     InitUbByteSize(self);
 }
@@ -640,17 +685,31 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         if (self->ctx.kSCoutFullLoad_) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            ComputeForKIterV5162<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                      l0PingPongFlag);
+#else
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
                                                  l0PingPongFlag);
+#endif
         } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            ComputeForKIterV5162<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                       l0PingPongFlag);
+#else
             ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
                                                   l0PingPongFlag);
+#endif
         }
         isFirstDk = false;
     }
     if (hasBias) {
         if (!self->ctx.computeBiasOnce_) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            ComputeForBiasV5162<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
+#else
             ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
+#endif
         }
     }
 }
@@ -659,6 +718,12 @@ template <class Intf>
 static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf::L0cT>& l0c)
 {
     if ASCEND_IS_AIC_SCALAR {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        UpdateLoadToB2ParamsN<Intf>(self);
+        ConvParamsV5162<Intf>(self);
+        LoadScalePPBV5162<Intf>(self);
+        l0c = self->ctx.wholeCl0Tensor_;
+#else
         InitMmadParams<Intf>(self);
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
@@ -667,6 +732,7 @@ static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf
         } else {
             l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
         }
+#endif
     }
 
     CrossCoreSetHead<Intf>(self);
@@ -675,6 +741,10 @@ static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf
 template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::L0cT>& l0c, uint8_t l0PingPongFlag)
 {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    (void)l0c;
+    self->ctx.l0PingPongFlag_ = l0PingPongFlag;
+#else
     if ASCEND_IS_AIC_SCALAR {
         if (self->ctx.l0cPingPongFlag_) {
             self->ctx.l0cPing_.EnQue(l0c);
@@ -685,6 +755,7 @@ static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
     CrossCoreWaitTail<Intf>(self);
+#endif
 }
 
 template <class Intf, bool hasBias>
@@ -701,7 +772,11 @@ static __aicore__ inline void NoNeedComputeHandle(Intf* self)
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     // 有bias场景 加bias再退出
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    ComputeForBiasV5162<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
+#else
     ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
+#endif
     self->ctx.needComputeFlag_ = true;
     FreeFullLoadL1Tensor<Intf>(self);
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
@@ -950,9 +1025,20 @@ static __aicore__ inline void SetDequantScale(Intf* self)
     }
 #endif
     if (hasVectorScale) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        // 5162 scale staging：cin 未变则跳过重载；切换时先释放上一份（配对防池 id 泄漏）
+        if (self->ctx.scaleL1StagedCin_ == self->ctx.curCinStartIdx_) {
+            return;
+        }
+        if (self->ctx.scaleL1StagedCin_ != -1) {
+            self->ctx.scale0L1Que_.FreeTensor(self->ctx.scale0L1Buf_);
+        }
+        self->ctx.scaleL1StagedCin_ = self->ctx.curCinStartIdx_;
+#else
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_MTE2));
         SetFlag<HardEvent::FIX_MTE2>(eventId);
         WaitFlag<HardEvent::FIX_MTE2>(eventId);
+#endif
         Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
     }
 }
@@ -1293,6 +1379,8 @@ struct IterateAll {
         }
 
         if ASCEND_IS_AIC_SCALAR {
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
+            // 5162 不在 IterateAll 尾部释放 scale（由 SetDequantScale 的 staging 配对管理）
             if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 if (self->ctx.tiling_->quantMode0 ==
                     static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -1308,6 +1396,7 @@ struct IterateAll {
                     self->ctx.scale1L1Que_.FreeTensor(self->ctx.scale1L1Buf_);
                 }
             }
+#endif
 #endif
         }
         self->ctx.isFirstIter_ = true;
@@ -1383,10 +1472,12 @@ struct End {
         self->ctx.inQueL1A_.FreeAllEvent();
         self->ctx.inQueL1B_.FreeAllEvent();
 
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
+#endif
 
         if (unlikely(self->ctx.hasBias_)) {
             self->ctx.biasL1Que_.FreeAllEvent();

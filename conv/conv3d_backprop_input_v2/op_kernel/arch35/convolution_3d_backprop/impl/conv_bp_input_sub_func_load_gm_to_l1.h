@@ -507,6 +507,7 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
         return;
     }
 
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
     if (EnableVecGroupEnlarge(self)) {
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
@@ -522,6 +523,11 @@ __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bo
             LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
         }
     }
+#else
+    if ASCEND_IS_AIC_SCALAR {
+        LoadGmDataToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curDkIdx);
+    }
+#endif
 }
 } // namespace Convolution3DBackpropFunc
 

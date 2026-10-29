@@ -232,6 +232,9 @@ protected:
     {
         uint64_t batchOffsetC = batchStrideC_ * batchIdx;
         uint64_t cinOffsetC = cinStrideC_ * nCoreIdx_ * tiling_->singleCoreCin;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        uint64_t mOffsetC = 0;
+#else
         uint64_t mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
@@ -248,6 +251,7 @@ protected:
         if constexpr (yCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
             mOffsetC *= tiling_->cin;
         }
+#endif
         offsetC_ = batchOffsetC + cinOffsetC + mOffsetC;
     }
 
