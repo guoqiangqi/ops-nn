@@ -20,6 +20,9 @@ constexpr size_t GROUP_DIM = 3;
 constexpr int64_t TORCH_DTYPE_FLOAT16 = 5;
 constexpr int64_t TORCH_DTYPE_BF16 = 15;
 constexpr int64_t TORCH_DTYPE_HIFLOAT8 = 290;
+constexpr int64_t ITEMSIZE_1_BYTE = 1;
+constexpr int64_t ITEMSIZE_FLOAT32 = 4;
+constexpr int64_t ITEMSIZE_64_BIT = 8;
 
 int64_t normalize_output_dtype(int64_t dtype)
 {
@@ -32,6 +35,51 @@ int64_t normalize_output_dtype(int64_t dtype)
             return static_cast<int64_t>(ACL_HIFLOAT8);
         default:
             return dtype;
+    }
+}
+
+void check_perm(at::IntArrayRef perm, const char* name)
+{
+    TORCH_CHECK(perm.size() == GROUP_DIM, name, " must have ", GROUP_DIM, " elements, but got ", perm.size());
+    for (const auto dim : perm) {
+        TORCH_CHECK(dim >= 0 && dim < static_cast<int64_t>(GROUP_DIM),
+                    name, " element ", dim, " is out of range [0, ", GROUP_DIM - 1, "]");
+    }
+}
+
+void check_dtype_override_compat(const at::Tensor& tensor, const c10::optional<int64_t>& dtype_override,
+                                 const char* name)
+{
+    if (!dtype_override.has_value()) {
+        return;
+    }
+    TORCH_CHECK(tensor.defined(), name, " must be provided when ", name, "_dtype is set");
+    const aclDataType acl = GetAclDataType(dtype_override.value());
+    switch (acl) {
+        case ACL_FLOAT:
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_FLOAT32, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a float32 dtype override");
+            break;
+        case ACL_UINT64:
+        case ACL_INT64:
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_64_BIT, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a 64-bit dtype override");
+            break;
+        case ACL_FLOAT4_E2M1:
+            TORCH_CHECK(tensor.scalar_type() == at::ScalarType::Byte || tensor.scalar_type() == at::ScalarType::Char,
+                        name, " must be stored as uint8/int8 when ", name, "_dtype is float4_e2m1");
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_1_BYTE, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a float4_e2m1 override");
+            break;
+        case ACL_FLOAT8_E5M2:
+        case ACL_FLOAT8_E4M3FN:
+        case ACL_HIFLOAT8:
+        case ACL_FLOAT8_E8M0:
+            TORCH_CHECK(tensor.itemsize() == ITEMSIZE_1_BYTE, name, " storage itemsize ", tensor.itemsize(),
+                        " is incompatible with a 1-byte dtype override");
+            break;
+        default:
+            break;
     }
 }
 
@@ -69,6 +117,10 @@ at::Tensor transpose_quant_batch_mat_mul(
     const at::Tensor& bias_real = bias.value_or(at::Tensor());
     const at::Tensor& x1_scale_real = x1_scale.value_or(at::Tensor());
     const at::Tensor& x2_scale_real = x2_scale.value_or(at::Tensor());
+    check_dtype_override_compat(x1, x1_dtype, "x1");
+    check_dtype_override_compat(x2, x2_dtype, "x2");
+    check_dtype_override_compat(x1_scale_real, x1_scale_dtype, "x1_scale");
+    check_dtype_override_compat(x2_scale_real, x2_scale_dtype, "x2_scale");
 
     // The torch interface supports MX fp4/fp8 (float4_e2m1/float8_e4m3fn with
     // e8m0 scale), FP8 (float8_e4m3fn with float scale), and HIFP8 (hifloat8
@@ -136,6 +188,9 @@ at::Tensor transpose_quant_batch_mat_mul(
     const auto perm_x1_real = perm_x1.has_value() ? at::IntArrayRef(perm_x1.value()) : at::IntArrayRef(default_perm_x1);
     const auto perm_x2_real = perm_x2.has_value() ? at::IntArrayRef(perm_x2.value()) : at::IntArrayRef(default_perm_x2);
     const auto perm_y_real = perm_y.has_value() ? at::IntArrayRef(perm_y.value()) : at::IntArrayRef(default_perm_y);
+    check_perm(perm_x1_real, "perm_x1");
+    check_perm(perm_x2_real, "perm_x2");
+    check_perm(perm_y_real, "perm_y");
     int64_t group_size_value = check_and_get_group_size(group_sizes.has_value() ? at::IntArrayRef(group_sizes.value()) :
                                                                                   at::IntArrayRef(default_group_sizes));
     int32_t batch_split_factor_value = static_cast<int32_t>(batch_split_factor.value_or(1));

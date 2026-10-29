@@ -114,6 +114,18 @@ def _output_dtype(dtype: int) -> torch.dtype:
     return out_dtype
 
 
+def _check_perm(perm, name):
+    torch._check(
+        len(perm) == 3,
+        lambda: "%s must have 3 elements, but got %s" % (name, len(perm)),
+    )
+    for value in perm:
+        torch._check(
+            0 <= value < 3,
+            lambda v=value: "%s element %s is out of range [0, 2]" % (name, v),
+        )
+
+
 class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
     def __init__(self):
         super().__init__("transpose_quant_batch_mat_mul")
@@ -156,12 +168,22 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
             _check_supported_input(x1, "x1", x1_dtype)
             _check_supported_input(x2, "x2", x2_dtype)
             out_dtype = _output_dtype(dtype)
+            torch._check(
+                x1.dim() == 3, lambda: "x1 must be 3D, but got %sD" % x1.dim()
+            )
+            torch._check(
+                x2.dim() == 3, lambda: "x2 must be 3D, but got %sD" % x2.dim()
+            )
 
             default_perm_x1 = [1, 0, 2]
             default_perm_x2 = [0, 1, 2]
+            default_perm_y = [1, 0, 2]
 
             perm_x1_real = perm_x1 if perm_x1 is not None else default_perm_x1
             perm_x2_real = perm_x2 if perm_x2 is not None else default_perm_x2
+            _check_perm(perm_x1_real, "perm_x1")
+            _check_perm(perm_x2_real, "perm_x2")
+            _check_perm(perm_y if perm_y is not None else default_perm_y, "perm_y")
             batch_split_factor_value = (
                 batch_split_factor if batch_split_factor is not None else 1
             )

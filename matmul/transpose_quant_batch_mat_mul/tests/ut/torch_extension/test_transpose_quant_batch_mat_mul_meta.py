@@ -128,3 +128,21 @@ def test_meta_rejects_unknown_input_dtype_override():
 
     with pytest.raises(NotImplementedError):
         _call(x1, x2, dtype=1, x1_dtype=9999, x2_dtype=9999)
+
+
+def test_meta_rejects_invalid_rank():
+    x1 = _meta(64, 128, dtype=_FP8_E4M3FN)
+    x2 = _meta(1, 128, 64, dtype=_FP8_E4M3FN)
+
+    with pytest.raises(RuntimeError):
+        _call(x1, x2, dtype=1)
+
+
+def test_meta_rejects_invalid_perm():
+    x1 = _meta(64, 1, 128, dtype=_FP8_E4M3FN)
+    x2 = _meta(1, 128, 64, dtype=_FP8_E4M3FN)
+
+    with pytest.raises(RuntimeError):
+        _call(x1, x2, dtype=1, perm_x1=[1, 0])
+    with pytest.raises(RuntimeError):
+        _call(x1, x2, dtype=1, perm_x2=[0, 1, 3])

@@ -30,7 +30,7 @@
   | --- | --- | --- | --- | --- |
   | MX | torch.float8_e4m3fn（MXFP8）或torch.uint8（MXFP4，x1_dtype/x2_dtype指定为float4_e2m1fn_x2） | torch.float8_e8m0fnu，4维 | torch.float8_e8m0fnu，4维 | K为64的倍数，N无限制 |
   | FP8（K-C） | torch.float8_e4m3fn与torch.float8_e5m2（可任意组合） | torch.float32，1维(M,) | torch.float32，1维(N,) | K=512，N=128 |
-  | HIFP8 | torch.uint8（hifloat8存储，x1_dtype/x2_dtype指定为torch_npu.hifloat8） | 不传（None） | torch.uint64或torch.int64（按位解释，低32位为float32位模式），1维(N,)，per-channel FIXPIPE反量化缩放因子 | K、N无限制，均为正数 |
+  | HIFP8 | torch.uint8（hifloat8存储，x1_dtype/x2_dtype指定为torch_npu.hifloat8） | 不传（None，aclnn也允许UINT64且shape为(1,)） | torch.uint64或torch.int64（按位解释，低32位为float32位模式），1维(N,)，per-channel FIXPIPE反量化缩放因子 | K、N无限制，均为正数 |
 
 - 计算公式（以batch维的每个切片为例）：
 
@@ -98,8 +98,8 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 | batch_split_factor | int | 可选 | 输出矩阵B维的切分大小，当前仅支持取值1；不传或传None等价于1。 | int64 | - |
 | x1_dtype | int | 可选 | x1的数据类型枚举值，不传入时根据x1的数据类型自动推导。支持torch.float8_e5m2、torch.float8_e4m3fn、torch_npu.float4_e2m1fn_x2、torch_npu.hifloat8（对应整数枚举值23/24/296/290）。MXFP4场景必须传入该参数指定为torch_npu.float4_e2m1fn_x2；HIFP8场景必须传入该参数指定为torch_npu.hifloat8。 | int64 | - |
 | x2_dtype | int | 可选 | x2的数据类型枚举值，不传入时根据x2的数据类型自动推导。支持torch.float8_e5m2、torch.float8_e4m3fn、torch_npu.float4_e2m1fn_x2、torch_npu.hifloat8（对应整数枚举值23/24/296/290）。MXFP4场景必须传入该参数指定为torch_npu.float4_e2m1fn_x2；HIFP8场景必须传入该参数指定为torch_npu.hifloat8。 | int64 | - |
-| x1_scale_dtype | int | 可选 | x1_scale的数据类型枚举值，不传入时根据x1_scale的数据类型自动推导。用于x1_scale以uint8等载体存储e8m0、或以int64载体存储HIFP8 scale的场景，支持torch.float32、torch.float8_e8m0fnu、torch.uint64、torch.int64（对应整数枚举值6/293/29/4）。 | int64 | - |
-| x2_scale_dtype | int | 可选 | x2_scale的数据类型枚举值，不传入时根据x2_scale的数据类型自动推导。用于x2_scale以uint8等载体存储e8m0、或以int64载体存储HIFP8 scale的场景，支持torch.float32、torch.float8_e8m0fnu、torch.uint64、torch.int64（对应整数枚举值6/293/29/4）。 | int64 | - |
+| x1_scale_dtype | int | 可选 | x1_scale的数据类型枚举值，不传入时根据x1_scale的数据类型自动推导。用于x1_scale以uint8等载体存储e8m0、或以int64载体存储HIFP8 scale的场景，支持torch.float32、torch.float8_e8m0fnu、torch.uint64、torch.int64（对应整数枚举值6/44/29/4；torch_npu.float8_e8m0fnu为293）。 | int64 | - |
+| x2_scale_dtype | int | 可选 | x2_scale的数据类型枚举值，不传入时根据x2_scale的数据类型自动推导。用于x2_scale以uint8等载体存储e8m0、或以int64载体存储HIFP8 scale的场景，支持torch.float32、torch.float8_e8m0fnu、torch.uint64、torch.int64（对应整数枚举值6/44/29/4；torch_npu.float8_e8m0fnu为293）。 | int64 | - |
 
 ## 返回值说明
 
@@ -123,6 +123,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   x1仅支持ND格式；x2为NZ时需先通过`torch_npu.npu_format_cast(x2, acl_format=29)`完成ND到NZ的转换。图模式下MXFP4/HIFP8的packed输入（uint8承载）依赖TorchAir的内部格式注入能力，请使用支持该能力的TorchAir版本，否则x2的NZ格式可能无法传递到算子而被按ND读取。HIFP8的x2 NZ还依赖配套版本的CANN/算子包，若运行时报x2的FRACTAL_NZ格式不支持，请升级CANN或算子包版本。
 
 - x1、x2必须是NPU Tensor；x1_scale、x2_scale按量化模式要求传入（见下表）。
+- `x*_dtype`/`x*_scale_dtype`必须与对应Tensor的实际存储字节宽度兼容（例如uint8载体不能配float32 override）；MXFP4的x1/x2必须使用uint8/int8载体承载。
 - 仅支持3维Tensor：x1的shape为(M, B, K)，x2的shape为(B, K, N)或(B, N, K)，x1与x2的batch轴和K轴必须一致，不支持batch轴广播。
 - perm_x1仅支持[1, 0, 2]；perm_y仅支持[1, 0, 2]；perm_x2支持[0, 1, 2]和[0, 2, 1]（FP8（K-C）量化模式仅支持[0, 1, 2]）。
 - batch_split_factor当前仅支持取值1（单算子模式由Tiling校验，图模式由GE Converter在转换时校验）。
@@ -385,7 +386,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     x1_scale = torch.ones(M, B, K // 64, 2, dtype=torch.float8_e8m0fnu).npu()
     x2_scale = torch.ones(B, K // 64, N, 2, dtype=torch.float8_e8m0fnu).npu()
 
-    # x2 转为 FRACTAL_NZ（acl_format=29），x1 保持 ND
+    # x2转为FRACTAL_NZ（acl_format=29），x1保持ND
     x2_nz = torch_npu.npu_format_cast(x2, acl_format=29)
 
     y = cann_ops_nn.transpose_quant_batch_mat_mul(
@@ -399,4 +400,4 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     print(y.shape, y.dtype)
     ```
 
-    MXFP4 与 HIFP8 的 x2 NZ 同样通过`torch_npu.npu_format_cast(..., acl_format=29)`构造，并分别传入`x1_dtype/x2_dtype=torch_npu.float4_e2m1fn_x2`（MXFP4）或`torch_npu.hifloat8`（HIFP8）以及对应模式的 scale。x1 不支持 NZ；FP8（K-C）不支持 x2 NZ。
+    MXFP4与HIFP8的x2 NZ同样通过`torch_npu.npu_format_cast(..., acl_format=29)`构造，并分别传入`x1_dtype/x2_dtype=torch_npu.float4_e2m1fn_x2`（MXFP4）或`torch_npu.hifloat8`（HIFP8）以及对应模式的scale。x1不支持NZ；FP8（K-C）不支持x2 NZ。

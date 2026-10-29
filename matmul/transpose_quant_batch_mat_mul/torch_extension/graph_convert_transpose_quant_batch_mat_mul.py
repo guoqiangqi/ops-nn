@@ -107,10 +107,6 @@ if _TORCHAIR_AVAILABLE:
             + (group_k << _GROUP_K_SHIFT)
         )
 
-    # Raw ACL codes that are safe to lift to the equivalent torch_npu custom dtype
-    # code (ACL + 256). Only codes that have no conflicting torch ScalarType
-    # mapping are listed here.
-    _RAW_ACL_DTYPE_CODES = frozenset((34, 35, 36, 37, 40))
     # torch ScalarType values that torchair's torch_dtype_value_to_ge_type does
     # not cover yet.
     _GE_DTYPE_FALLBACKS = {
@@ -120,14 +116,19 @@ if _TORCHAIR_AVAILABLE:
         44: DataType.DT_FLOAT8_E8M0,  # torch.float8_e8m0fnu
     }
 
-    def _normalize_dtype_value(dtype_value):
-        """兼容传入原始ACL dtype编码（<256）的场景。"""
-        if isinstance(dtype_value, int) and dtype_value in _RAW_ACL_DTYPE_CODES:
-            return dtype_value + 256
-        return dtype_value
-
     def _normalize_output_dtype(dtype):
         return _OUTPUT_DTYPE_ALIASES.get(dtype, dtype)
+
+    def _check_perm(perm, name):
+        if len(perm) != 3:
+            raise RuntimeError(
+                "%s must have 3 elements, but got %s" % (name, len(perm))
+            )
+        for value in perm:
+            if value < 0 or value > 2:
+                raise RuntimeError(
+                    "%s element %s is out of range [0, 2]" % (name, value)
+                )
 
     def _warn(message):
         text = "TQBMM: %s" % message
@@ -147,16 +148,10 @@ if _TORCHAIR_AVAILABLE:
             fallback = _GE_DTYPE_FALLBACKS.get(dtype_override)
             if fallback is not None:
                 return fallback
-            normalized = _normalize_dtype_value(dtype_override)
-            if normalized != dtype_override:
-                try:
-                    return torch_dtype_value_to_ge_type(normalized)
-                except RuntimeError:
-                    pass
             raise RuntimeError(
                 "unsupported dtype value %s; pass a torch dtype enum "
                 "(e.g. torch.float8_e4m3fn / torch_npu.float4_e2m1fn_x2 / "
-                "torch_npu.hifloat8) or the equivalent ACL code" % str(dtype_override)
+                "torch_npu.hifloat8)" % str(dtype_override)
             )
         return None if tensor is None else tensor.dtype
 
@@ -241,6 +236,14 @@ if _TORCHAIR_AVAILABLE:
         perm_x1 = [1, 0, 2] if perm_x1 is None else [int(v) for v in perm_x1]
         perm_x2 = [0, 1, 2] if perm_x2 is None else [int(v) for v in perm_x2]
         perm_y = [1, 0, 2] if perm_y is None else [int(v) for v in perm_y]
+        if x1.rank != 3 or x2.rank != 3:
+            raise RuntimeError(
+                "x1/x2 must be 3D, but got x1 rank %s and x2 rank %s"
+                % (x1.rank, x2.rank)
+            )
+        _check_perm(perm_x1, "perm_x1")
+        _check_perm(perm_x2, "perm_x2")
+        _check_perm(perm_y, "perm_y")
 
         # MXFP4/HIFP8 的 Tensor 以 uint8 承载，必须通过 x1_dtype/x2_dtype 指定逻辑类型，
         # 这里按 override 做按位重解释；FP8 与 MXFP8 的输入 dtype 已与算子一致，保持原样。
