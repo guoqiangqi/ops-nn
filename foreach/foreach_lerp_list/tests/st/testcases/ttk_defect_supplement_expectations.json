@@ -1,0 +1,432 @@
+{
+ "interface": "kernel+aclnn",
+ "source_csvs": [
+  "ttk_kernel_foreach_lerp_list_l2_defect_supplement_st.csv",
+  "ttk_aclnn_foreach_lerp_list_l2_defect_supplement_st.csv"
+ ],
+ "ttk_note": "TTK CSV has no expected-error assertion field; expected codes are annotated in remark and in this manifest.",
+ "expectations": {
+  "foreach_lerp_list_l2_neg_weight_dtype_mismatch": {
+   "interface": "kernel",
+   "fr": "FR-05",
+   "stage": "tiling",
+   "expected_outcome": "REJECT",
+   "expected_code": null,
+   "invalid_condition": "weight dtype float32 differs from x1/x2 float16"
+  },
+  "foreach_lerp_list_l2_neg_weight_shape_mismatch": {
+   "interface": "kernel",
+   "fr": "FR-05",
+   "stage": "tiling",
+   "expected_outcome": "REJECT",
+   "expected_code": null,
+   "invalid_condition": "weight shape (3,2) differs from x1 (2,3) though numel matches"
+  },
+  "foreach_lerp_list_l2_neg_weight_rank_mismatch": {
+   "interface": "kernel",
+   "fr": "FR-05",
+   "stage": "tiling",
+   "expected_outcome": "REJECT",
+   "expected_code": null,
+   "invalid_condition": "weight rank 1 differs from x1 rank 2"
+  },
+  "foreach_lerp_list_l2_neg_weight_listlen_mismatch": {
+   "interface": "kernel",
+   "fr": "FR-05",
+   "stage": "tiling",
+   "expected_outcome": "REJECT",
+   "expected_code": null,
+   "invalid_condition": "weight TensorList length 3 differs from x1 length 2"
+  },
+  "foreach_lerp_list_l2_overflow_f32_pos_to_neg": {
+   "interface": "kernel",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "foreach_lerp_list_l2_overflow_f32_neg_to_pos": {
+   "interface": "kernel",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "foreach_lerp_list_l2_overflow_f16_pos_to_neg": {
+   "interface": "kernel",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "foreach_lerp_list_l2_overflow_f16_neg_to_pos": {
+   "interface": "kernel",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "foreach_lerp_list_l2_overflow_bf16_pos_to_neg": {
+   "interface": "kernel",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "foreach_lerp_list_l2_overflow_bf16_neg_to_pos": {
+   "interface": "kernel",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_x1x2_neg_f32": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_weight_neg_f32": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_weight_pos_f32": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "+0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_x1x2_neg_f16": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_weight_neg_f16": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_weight_pos_f16": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "+0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_x1x2_neg_bf16": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_weight_neg_bf16": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_binary_signed_zero_weight_pos_bf16": {
+   "interface": "kernel",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "+0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "foreach_lerp_list_l2_special_nan_input_f32": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_nan_weight_f32": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_inf_result_f32": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_inf_sub_nan_f32": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_nan_input_f16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_nan_weight_f16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_inf_result_f16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_inf_sub_nan_f16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_nan_input_bf16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_nan_weight_bf16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_inf_result_bf16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "foreach_lerp_list_l2_special_inf_sub_nan_bf16": {
+   "interface": "kernel",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_neg_out_same_numel_diff_shape": {
+   "interface": "aclnn",
+   "fr": "FR-03",
+   "stage": "aclnnGetWorkspaceSize",
+   "expected_outcome": "REJECT",
+   "expected_code": 161002,
+   "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+   "invalid_condition": "out shape (3,4) differs from x1 (2,6) though numel matches"
+  },
+  "aclnnForeachLerpList_l2_neg_weight_dtype_mismatch": {
+   "interface": "aclnn",
+   "fr": "FR-05",
+   "stage": "aclnnGetWorkspaceSize",
+   "expected_outcome": "REJECT",
+   "expected_code": 161002,
+   "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+   "invalid_condition": "weight dtype float32 differs from x1 dtype float16"
+  },
+  "aclnnForeachLerpList_l2_neg_weight_shape_mismatch": {
+   "interface": "aclnn",
+   "fr": "FR-05",
+   "stage": "aclnnGetWorkspaceSize",
+   "expected_outcome": "REJECT",
+   "expected_code": 161002,
+   "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+   "invalid_condition": "weight shape (3,2) differs from x1 (2,3) though numel matches"
+  },
+  "aclnnForeachLerpList_l2_neg_weight_listlen_mismatch": {
+   "interface": "aclnn",
+   "fr": "FR-05",
+   "stage": "aclnnGetWorkspaceSize",
+   "expected_outcome": "REJECT",
+   "expected_code": 161002,
+   "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+   "invalid_condition": "weight TensorList length 3 differs from x1 length 2"
+  },
+  "aclnnForeachLerpList_l2_neg_format_fractal_z_3d": {
+   "interface": "aclnn",
+   "fr": "FR-06",
+   "stage": "aclnnGetWorkspaceSize",
+   "expected_outcome": "REJECT",
+   "expected_code": 161002,
+   "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+   "invalid_condition": "input format FRACTAL_Z_3D is not ND"
+  },
+  "aclnnForeachLerpList_l2_neg_format_nc1hwc0": {
+   "interface": "aclnn",
+   "fr": "FR-06",
+   "stage": "aclnnGetWorkspaceSize",
+   "expected_outcome": "REJECT",
+   "expected_code": 161002,
+   "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+   "invalid_condition": "input format NC1HWC0 is not ND"
+  },
+  "aclnnForeachLerpList_l2_binary_signed_zero_weight_neg_f32": {
+   "interface": "aclnn",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "aclnnForeachLerpList_l2_binary_signed_zero_weight_neg_f16": {
+   "interface": "aclnn",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "aclnnForeachLerpList_l2_binary_signed_zero_weight_neg_bf16": {
+   "interface": "aclnn",
+   "fr": "FR-07",
+   "stage": "execute",
+   "expected_outcome": "SIGN_BIT_EQUAL",
+   "expected_code": null,
+   "compare_mode": "binary",
+   "expected_sign": "-0.0",
+   "invalid_condition": "none; signed-zero probe"
+  },
+  "aclnnForeachLerpList_l2_special_nan_input_f32": {
+   "interface": "aclnn",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_special_inf_result_f32": {
+   "interface": "aclnn",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_special_nan_input_f16": {
+   "interface": "aclnn",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_special_inf_result_f16": {
+   "interface": "aclnn",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_special_nan_input_bf16": {
+   "interface": "aclnn",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_special_inf_result_bf16": {
+   "interface": "aclnn",
+   "fr": "FR-08",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; NaN/Inf special-value probe"
+  },
+  "aclnnForeachLerpList_l2_overflow_f32_pos_to_neg": {
+   "interface": "aclnn",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "aclnnForeachLerpList_l2_overflow_f16_pos_to_neg": {
+   "interface": "aclnn",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  },
+  "aclnnForeachLerpList_l2_overflow_bf16_pos_to_neg": {
+   "interface": "aclnn",
+   "fr": "FR-09",
+   "stage": "execute",
+   "expected_outcome": "NUMERIC_EQUIVALENT",
+   "expected_code": null,
+   "invalid_condition": "none; positive overflow probe"
+  }
+ }
+}
