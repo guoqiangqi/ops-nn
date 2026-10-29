@@ -108,9 +108,7 @@ static ge::graphStatus ValidateForeachNeg(gert::TilingContext* context, uint64_t
                             .c_str()),
                     return ge::GRAPH_FAILED);
         totalElements += dataCount;
-    }
 
-    for (uint64_t i = 0; i < tensorNum; i++) {
         auto outputDesc = context->GetOutputDesc(i);
         OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
         OP_CHECK_IF(
@@ -120,6 +118,7 @@ static ge::graphStatus ValidateForeachNeg(gert::TilingContext* context, uint64_t
                 "The dtype of y must be the same as x"),
             return ge::GRAPH_FAILED);
     }
+
     return ge::GRAPH_SUCCESS;
 }
 
