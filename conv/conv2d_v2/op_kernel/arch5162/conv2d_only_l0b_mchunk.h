@@ -61,8 +61,10 @@ public:
         InitGlobalConfigs();
     }
 
-    __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y)
+    __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                                   const ExtendParams* extendParams = nullptr)
     {
+        InitQuantRelu(extendParams);
         LoadWeightBiasL1(filter, bias);
         // MTE2 -> MTE1 gate at the MTE1 queue head: B1/bias landed before any
         // L1->B2/BT copy. Set once: B1 never reloads.
@@ -192,9 +194,15 @@ private:
         a1BufBytes_ = static_cast<uint32_t>(AlignB(maxWinElems_ * sizeof(FmapT), ADDR_ALIGN_SIZE));
         bl1Bytes_ = kTotalAlign_ * coAlign_ * sizeof(WeightT);
         biasBytes_ = static_cast<uint32_t>(AlignB(co_ * sizeof(BiasT), ADDR_ALIGN_SIZE));
+        const bool vecQuant = tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool vecRelu = tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        scaleBytes_ = vecQuant ? static_cast<uint32_t>(AlignB(co_ * sizeof(uint64_t), ADDR_ALIGN_SIZE)) : 0;
+        reluBytes_ = vecRelu ? static_cast<uint32_t>(AlignB(co_ * sizeof(float), ADDR_ALIGN_SIZE)) : 0;
         bl1Off_ = static_cast<uint32_t>(AlignB(2 * a1BufBytes_, ADDR_ALIGN_SIZE));
         biasOff_ = bl1Off_ + static_cast<uint32_t>(AlignB(bl1Bytes_, ADDR_ALIGN_SIZE));
-        const uint32_t used = biasOff_ + biasBytes_;
+        scaleOff_ = biasOff_ + biasBytes_;
+        reluOff_ = scaleOff_ + scaleBytes_;
+        const uint32_t used = reluOff_ + reluBytes_;
         ascendc_assert((used <= OL0B_L1_BUDGET), "only_l0b_mc: L1 budget overflow, used=%u", used);
         const uint64_t maxM = AlignB(static_cast<uint64_t>(hoL0_) * woL0_, OL0B_M0);
         ascendc_assert((maxM * AlignB(nL0_, OL0B_N0) * sizeof(L0cT) * 2 <= OL0B_CO1_BYTES),
@@ -226,8 +234,8 @@ private:
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
         SetFixPipeConfig(fixpParams);
-        ascendc_assert((t.reluMode0 == 0 && t.quantMode0 == 0 && t.clipMode0 == 0),
-                       "only_l0b_mc: stage 1 supports bias + scalar restore only");
+        ascendc_assert((t.reluMode0 == 0 && t.clipMode0 == 0),
+                       "only_l0b_mc: relu/clip need ExtendConv2D (quant supported)");
         // Event priming: B2 halves + BT are free; A1 buffer 1 is free (buffer 0
         // is loaded before the chunk loop and consumed by its own MTE2_M set).
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
@@ -309,6 +317,92 @@ private:
         SetFlag<HardEvent::MTE1_M>(OL0B_EVT_BT);
     }
 
+
+    // ---------------- Quant / Relu (ExtendConv2D support) ----------------
+    // Transcribed from conv2d_only_l0b.h: identical semantics, see the base
+    // template for detailed comments.
+    __aicore__ inline void InitQuantRelu(const ExtendParams* ep)
+    {
+        if (ep == nullptr) {
+            return;
+        }
+        const Conv2DTilingData& t = *tiling_;
+        if (t.quantMode0 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+            GlobalTensor<uint64_t> scaleGm;
+            scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0));
+            SetFixpipePreQuantFlag(scaleGm.GetValue(0));
+        }
+        if (t.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            GlobalTensor<uint64_t> scaleGm;
+            scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0));
+            LocalTensor<uint64_t> scaleL1(TPosition::B1, scaleOff_, co_);
+            DataCopyParams sp(1, static_cast<uint16_t>(co_ * sizeof(uint64_t)), 0, 0);
+            DataCopy<uint64_t>(scaleL1, scaleGm[0], co_);
+        }
+        if (t.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+            GlobalTensor<float> reluGm;
+            reluGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
+            LocalTensor<float> reluL1(TPosition::B1, reluOff_, co_);
+            DataCopyParams rp(1, static_cast<uint16_t>(co_ * sizeof(float)), 0, 0);
+            DataCopy<float>(reluL1, reluGm[0], co_);
+        }
+        if (t.reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+            GlobalTensor<float> reluGm;
+            reluGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
+            FixPipeReluAlphaBitModeParams reluAlpha;
+            reluAlpha.SetPreValue(static_cast<uint32_t>(reluGm.GetValue(0)));
+            SetFixPipeReluAlpha(reluAlpha);
+        }
+        if (t.clipMode0 == 1) {
+            GlobalTensor<uint16_t> clipGm;
+            clipGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(ep->clipValue0));
+            FixpipeClipReluParams<uint16_t, uint16_t> clipParam;
+            clipParam.preValue = clipGm.GetValue(0);
+            SetFixPipeClipRelu(clipParam);
+        }
+    }
+
+    __aicore__ inline void LoadScaleReluFB(uint32_t nOff, uint32_t curNAlign, const ExtendParams* ep)
+    {
+        if (ep == nullptr) {
+            return;
+        }
+        const Conv2DTilingData& t = *tiling_;
+        const bool isVecQuant = t.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool isVecRelu = t.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        if (!isVecQuant && !isVecRelu) {
+            return;
+        }
+        FixPipeConfigBitModeParams fixpParams;
+        fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
+        fixpParams.SetRestorationCtrl(1);
+        if (isVecQuant) {
+            LocalTensor<uint64_t> scaleL1(TPosition::B1, scaleOff_ + nOff * sizeof(uint64_t), curNAlign);
+            LocalTensor<uint64_t> scaleFB(TPosition::C2PIPE2GM, 0, curNAlign);
+            DataCopyParams sp;
+            sp.blockCount = 1;
+            sp.blockLen = static_cast<uint16_t>(CeilDiv(curNAlign * sizeof(uint64_t), 32));
+            sp.srcStride = 0;
+            sp.dstStride = 0;
+            SetPostProcBufBlock(sp, PostProcBufBlockMode::PRE_QUANT);
+            DataCopy<uint64_t>(scaleFB, scaleL1, sp);
+            fixpParams.SetPreQuantAddr(CeilDiv(scaleFB.GetPhyAddr(), 128));
+        }
+        if (isVecRelu) {
+            LocalTensor<float> reluL1(TPosition::B1, reluOff_ + nOff * sizeof(float), curNAlign);
+            LocalTensor<float> reluFB(TPosition::C2PIPE2GM, 0, curNAlign);
+            DataCopyParams rp;
+            rp.blockCount = 1;
+            rp.blockLen = static_cast<uint16_t>(CeilDiv(curNAlign * sizeof(float), 32));
+            rp.srcStride = 0;
+            rp.dstStride = 0;
+            SetPostProcBufBlock(rp, PostProcBufBlockMode::PRE_RELU);
+            DataCopy<float>(reluFB, reluL1, rp);
+            fixpParams.SetPreReluAddr(CeilDiv(reluFB.GetPhyAddr(), 64));
+        }
+        SetFixPipeConfig(fixpParams);
+    }
+
     // ---------------- Chunk compute ----------------
     __aicore__ inline void ComputeChunk(GM_ADDR y, uint32_t chunkIdx, uint32_t buf)
     {
@@ -346,25 +440,20 @@ private:
             ConvKernelBitModeParams kernelParams;
             kernelParams.SetKernelNum(curN);
             SetConvKernel(kernelParams);
+            RunKBlocks(y, batchIdx, hi, wi, buf, w, curHo, curWo, nOff, curN, curNAlign, extendParams);
+            // Per-tile releases: the next tile's BT/slab/FB wait consumes these.
             if (tiling_->hasBias != 0) {
-                LoadBiasToBT(nOff, curNAlign);
+                SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
             }
             if (slabFullLoad_) {
-                FullLoadBL0(nOff, curNAlign);
+                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             }
-            RunKBlocks(y, batchIdx, hi, wi, buf, w, curHo, curWo, nOff, curN, curNAlign);
-        }
-        if (tiling_->hasBias != 0) {
-            SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT); // release BT after last N tile
-        }
-        if (slabFullLoad_) {
-            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0)); // release B2 slab
         }
     }
 
     __aicore__ inline void RunKBlocks(GM_ADDR y, uint32_t batchIdx, uint32_t hi, uint32_t wi, uint32_t buf,
                                       const ChunkWin& w, uint32_t curHo, uint32_t curWo, uint32_t nOff,
-                                      uint32_t curN, uint32_t curNAlign)
+                                      uint32_t curN, uint32_t curNAlign, const ExtendParams* extendParams)
     {
         const Conv2DTilingData& t = *tiling_;
         const uint32_t winElems = w.hiLoad * w.wiLoad;
@@ -374,7 +463,18 @@ private:
         strideParams.SetLoop4DstStride(curHo * curWo * OL0B_STRIDE_FACTOR);
         SetConvStridePara(strideParams);
 
-        for (uint32_t kIter = 0; kIter < kIters_; kIter++) {
+        // B2 supply of the first K block issues BEFORE BT/FB: MTE1 is
+        // in-order, the BT wait gates on the previous tile's last ConvFix
+        // (deep in M) while the B2 pingpong wait is 2-deep free, so the
+        // longer B2 copy must start first. Same rule for future scale/relu
+        // FB copies (user requirement).
+        LocalTensor<WeightT> bl0First = PrepareBL0First(nOff, curNAlign);
+        if (tiling_->hasBias != 0) {
+            LoadBiasToBT(nOff, curNAlign);
+        }
+        LoadScaleReluFB(nOff, curNAlign, extendParams);
+        DoConvFix(0, buf, cinBlkElems, bl0First, kIters_ == 1);
+        for (uint32_t kIter = 1; kIter < kIters_; kIter++) {
             const bool isLastK = kIter == kIters_ - 1;
             if (isLastK) {
                 strideParams.SetLoop3DstStride(curWo);
@@ -435,6 +535,17 @@ private:
         WaitFlag<HardEvent::MTE1_M>(static_cast<event_t>(0));
     }
 
+    // First B2 supply of an N tile, issued before BT (see RunKBlocks)
+    __aicore__ inline LocalTensor<WeightT> PrepareBL0First(uint32_t nOff, uint32_t curNAlign)
+    {
+        if (slabFullLoad_) {
+            FullLoadBL0(nOff, curNAlign);
+            LocalTensor<WeightT> bl0(TPosition::B2, 0, OL0B_L0B_BYTES / sizeof(WeightT));
+            return bl0[0];
+        }
+        return PrepareBL0(0, nOff, curNAlign);
+    }
+
     __aicore__ inline void DoConvFix(uint32_t kIter, uint32_t a1Buf, uint32_t cinBlkElems,
                                      LocalTensor<WeightT>& bl0, bool isLastK)
     {
@@ -460,7 +571,7 @@ private:
         ConvFixBitModeParams fixParams;
         fixParams.SetCin(static_cast<uint16_t>(isLastK ? cinTailBlk_ : k0_));
         if (singleK) {
-            fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>());
+            fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>(tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)));
             fixParams.SetPreReluMode(static_cast<ReluMode_t>(tiling_->reluMode0));
             if (hasBias) {
                 LocalTensor<L0cT> biasBT(TPosition::C2, 0, coAlign_);
@@ -491,7 +602,7 @@ private:
             const uint32_t preHalfBytes = ((resFlag_ + 1) & 1) * OL0B_CO1_HALF;
             LocalTensor<L0cT> prevAcc(TPosition::CO1, preHalfBytes, halfElems);
             if (isLastK) {
-                fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>());
+                fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>(tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)));
                 fixParams.SetPreReluMode(static_cast<ReluMode_t>(tiling_->reluMode0));
                 ConvFix<OutT, FmapT, WeightT, L0cT>(l1Res, aBlk, bl0, prevAcc, fixParams);
             } else {
@@ -574,6 +685,10 @@ private:
     uint32_t biasBytes_ = 0;
     uint32_t bl1Off_ = 0;
     uint32_t biasOff_ = 0;
+    uint32_t scaleOff_ = 0;
+    uint32_t reluOff_ = 0;
+    uint32_t scaleBytes_ = 0;
+    uint32_t reluBytes_ = 0;
     bool slabFullLoad_ = false;
     // Hot-path pingpong counter: CO1 half selector, advances per K block
     uint32_t resFlag_ = 0;

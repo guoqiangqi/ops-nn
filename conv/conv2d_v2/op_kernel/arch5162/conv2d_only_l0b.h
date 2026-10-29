@@ -59,15 +59,16 @@ constexpr event_t OL0B_EVT_A1_DONE = static_cast<event_t>(0);
 constexpr event_t OL0B_EVT_BT = static_cast<event_t>(2);
 constexpr event_t OL0B_EVT_L1_MTE1 = static_cast<event_t>(0);
 
-// Quant mode mapping (stage 1: conv2d_v2 carries no scale tensor, scalar
-// restore with deq 1.0). a16w16 -> DEQF16_Scalar, a8w8 -> REQS8_Scalar.
+// Quant mode mapping: conv2d_v2 (no scale tensor) uses scalar restore deq 1.0;
+// ExtendConv2D routes through this template with ExtendParams carrying the
+// scale/relu/clip tensors (a16w16 -> DEQF16, a8w8 -> REQS8, Vector/Scalar).
 template <typename OutT>
-__aicore__ inline pre_quant_t OL0BGetPreQuantMode()
+__aicore__ inline pre_quant_t OL0BGetPreQuantMode(bool vectorQuant)
 {
     if constexpr (IsSameType<OutT, int8_t>::value) {
-        return pre_quant_t::REQS8_Scalar;
+        return vectorQuant ? pre_quant_t::REQS8_Vector : pre_quant_t::REQS8_Scalar;
     } else {
-        return pre_quant_t::DEQF16_Scalar;
+        return vectorQuant ? pre_quant_t::DEQF16_Vector : pre_quant_t::DEQF16_Scalar;
     }
 }
 
@@ -87,8 +88,10 @@ public:
         InitGlobalConfigs();
     }
 
-    __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y)
+    __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                                   const ExtendParams* extendParams = nullptr)
     {
+        InitQuantRelu(extendParams);
         // Pipeline (weight first by design):
         //   MTE2 queue: [weight, bias, L1-gate-set, (per batch: fmap, A1-gate-set)]
         //   MTE1 queue: [L1-gate-wait, BT/B2 copies ...]  <- head gate opens as soon
@@ -109,7 +112,7 @@ public:
             WaitFlag<HardEvent::MTE2_M>(OL0B_EVT_A1_DONE); // A1 ready (enqueued on M)
             for (uint32_t nOff = 0; nOff < co_; nOff += nL0_) {
                 uint32_t curN = (co_ - nOff < nL0_) ? (co_ - nOff) : nL0_;
-                RunNTile(y, batchIdx, nOff, curN);
+                RunNTile(y, batchIdx, nOff, curN, extendParams);
             }
             SetFlag<HardEvent::M_MTE2>(OL0B_EVT_A1_DONE); // release A1 for next batch overwrite
         }
@@ -174,8 +177,8 @@ private:
         // window must contain at least one real row/col (pad >= kernel is rejected
         // host-side, same convention as small_kernel's IsSmallKernelBlocked).
         ascendc_assert((hiLoad_ > 0 && wiLoad_ > 0), "only_l0b: degenerate pad window");
-        ascendc_assert((t.reluMode0 == 0 && t.quantMode0 == 0 && t.clipMode0 == 0),
-                       "only_l0b: stage 1 supports bias + scalar restore only");
+        ascendc_assert((t.reluMode0 == 0 && t.clipMode0 == 0),
+                       "only_l0b: stage 1 supports bias + quant restore only (relu/clip need ExtendConv2D)");
     }
 
     __aicore__ inline void InitL1Layout()
@@ -183,9 +186,17 @@ private:
         al1Bytes_ = cinAlign_ * hiLoad_ * wiLoad_ * sizeof(FmapT);
         bl1Bytes_ = kTotalAlign_ * coAlign_ * sizeof(WeightT);
         biasBytes_ = static_cast<uint32_t>(AlignB(co_ * sizeof(BiasT), ADDR_ALIGN_SIZE));
+        // Scale (uint64_t per channel) and reluWeight (float per channel)
+        // slots follow bias; sized only when the corresponding mode is active.
+        const bool vecQuant = tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool vecRelu = tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        scaleBytes_ = vecQuant ? static_cast<uint32_t>(AlignB(co_ * sizeof(uint64_t), ADDR_ALIGN_SIZE)) : 0;
+        reluBytes_ = vecRelu ? static_cast<uint32_t>(AlignB(co_ * sizeof(float), ADDR_ALIGN_SIZE)) : 0;
         bl1Off_ = static_cast<uint32_t>(AlignB(al1Bytes_, ADDR_ALIGN_SIZE));
         biasOff_ = bl1Off_ + static_cast<uint32_t>(AlignB(bl1Bytes_, ADDR_ALIGN_SIZE));
-        const uint32_t used = biasOff_ + biasBytes_;
+        scaleOff_ = biasOff_ + biasBytes_;
+        reluOff_ = scaleOff_ + scaleBytes_;
+        const uint32_t used = reluOff_ + reluBytes_;
         ascendc_assert((used <= OL0B_L1_BUDGET), "only_l0b: L1 budget overflow, used=%u", used);
         // CO1: per (M,N) tile, pingpong halves, int32 accumulation view
         const uint64_t maxM = AlignB(static_cast<uint64_t>(hoL0_) * woL0_, OL0B_M0);
@@ -229,7 +240,8 @@ private:
         ConvPaddingBitModeParams<FmapT> paddingParams;
         paddingParams.SetPaddingValue(padValue);
         SetConvPadding(paddingParams);
-        // Scalar restore: deq = 1.0 (conv2d_v2 has no scale input in stage 1)
+        // Scalar restore default: deq = 1.0 (overridden by InitQuantRelu when
+        // SCALAR_QUANT with a real scale tensor from ExtendConv2D)
         SetFixpipePreQuantFlag(OL0B_FLOAT_ONE);
         FixPipeConfigBitModeParams fixpParams;
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
@@ -239,6 +251,103 @@ private:
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
         SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
+    }
+
+    // ---------------- Quant / Relu (ExtendConv2D support) ----------------
+    __aicore__ inline void InitQuantRelu(const ExtendParams* ep)
+    {
+        const Conv2DTilingData& t = *tiling_;
+        const uint8_t qMode = t.quantMode0;
+        const uint8_t rMode = t.reluMode0;
+        const bool isVecQuant = qMode == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool isVecRelu = rMode == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        if (ep == nullptr) {
+            // conv2d_v2: only scalar restore (NO_QUANT with deq 1.0) reaches here
+            return;
+        }
+        // SCALAR quant: read the deq scale once, override the 1.0 default
+        if (qMode == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+            GlobalTensor<uint64_t> scaleGm;
+            scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0));
+            SetFixpipePreQuantFlag(scaleGm.GetValue(0));
+        }
+        // VECTOR quant: stage the full scale tensor in L1 once (per-N-tile
+        // FB copies happen in LoadScaleReluFB after the first B2 supply)
+        if (isVecQuant) {
+            GlobalTensor<uint64_t> scaleGm;
+            scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0));
+            LocalTensor<uint64_t> scaleL1(TPosition::B1, scaleOff_, co_);
+            DataCopyParams sp(1, static_cast<uint16_t>(co_ * sizeof(uint64_t)), 0, 0);
+            DataCopy<uint64_t>(scaleL1, scaleGm[0], co_);
+        }
+        if (isVecRelu) {
+            GlobalTensor<float> reluGm;
+            reluGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
+            LocalTensor<float> reluL1(TPosition::B1, reluOff_, co_);
+            DataCopyParams rp(1, static_cast<uint16_t>(co_ * sizeof(float)), 0, 0);
+            DataCopy<float>(reluL1, reluGm[0], co_);
+        }
+        // SCALAR relu: read the alpha once (PR pattern: SetFixPipeReluAlpha)
+        if (rMode == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+            GlobalTensor<float> reluGm;
+            reluGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
+            FixPipeReluAlphaBitModeParams reluAlpha;
+            reluAlpha.SetPreValue(static_cast<uint32_t>(reluGm.GetValue(0)));
+            SetFixPipeReluAlpha(reluAlpha);
+        }
+        // Clip (scalar): read the clip value once
+        if (t.clipMode0 == 1) { // ClipMode::SCALARCLIPRELU
+            GlobalTensor<uint16_t> clipGm;
+            clipGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(ep->clipValue0));
+            FixpipeClipReluParams<uint16_t, uint16_t> clipParam;
+            clipParam.preValue = clipGm.GetValue(0);
+            SetFixPipeClipRelu(clipParam);
+        }
+    }
+
+    // Per-N-tile FB (ppbuf) copies for vector quant/relu, issued AFTER the
+    // first B2 supply (user requirement). Re-issues SetFixPipeConfig with the
+    // FB addresses so every Fixpipe of this tile sees the landed copies.
+    __aicore__ inline void LoadScaleReluFB(uint32_t nOff, uint32_t curNAlign, const ExtendParams* ep)
+    {
+        if (ep == nullptr) {
+            return;
+        }
+        const Conv2DTilingData& t = *tiling_;
+        const bool isVecQuant = t.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool isVecRelu = t.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        if (!isVecQuant && !isVecRelu) {
+            return;
+        }
+        FixPipeConfigBitModeParams fixpParams;
+        fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
+        fixpParams.SetRestorationCtrl(1);
+        if (isVecQuant) {
+            // Scale slice [nOff, nOff+curNAlign) from L1 to FB, PRE_QUANT mode
+            LocalTensor<uint64_t> scaleL1(TPosition::B1, scaleOff_ + nOff * sizeof(uint64_t), curNAlign);
+            LocalTensor<uint64_t> scaleFB(TPosition::C2PIPE2GM, 0, curNAlign);
+            DataCopyParams sp;
+            sp.blockCount = 1;
+            sp.blockLen = static_cast<uint16_t>(CeilDiv(curNAlign * sizeof(uint64_t), 32));
+            sp.srcStride = 0;
+            sp.dstStride = 0;
+            SetPostProcBufBlock(sp, PostProcBufBlockMode::PRE_QUANT);
+            DataCopy<uint64_t>(scaleFB, scaleL1, sp);
+            fixpParams.SetPreQuantAddr(CeilDiv(scaleFB.GetPhyAddr(), 128));
+        }
+        if (isVecRelu) {
+            LocalTensor<float> reluL1(TPosition::B1, reluOff_ + nOff * sizeof(float), curNAlign);
+            LocalTensor<float> reluFB(TPosition::C2PIPE2GM, 0, curNAlign);
+            DataCopyParams rp;
+            rp.blockCount = 1;
+            rp.blockLen = static_cast<uint16_t>(CeilDiv(curNAlign * sizeof(float), 32));
+            rp.srcStride = 0;
+            rp.dstStride = 0;
+            SetPostProcBufBlock(rp, PostProcBufBlockMode::PRE_RELU);
+            DataCopy<float>(reluFB, reluL1, rp);
+            fixpParams.SetPreReluAddr(CeilDiv(reluFB.GetPhyAddr(), 64));
+        }
+        SetFixPipeConfig(fixpParams);
     }
 
     // ---------------- GM -> L1 ----------------
@@ -312,27 +421,33 @@ private:
     }
 
     // ---------------- N tile ----------------
-    __aicore__ inline void RunNTile(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN)
+    __aicore__ inline void RunNTile(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN,
+                                    const ExtendParams* extendParams)
     {
         const uint32_t curNAlign = static_cast<uint32_t>(AlignB(curN, OL0B_N0));
         ConvKernelBitModeParams kernelParams;
         kernelParams.SetKernelNum(curN);
         SetConvKernel(kernelParams); // incremental: only KernelNum varies per N tile
+        // B2 supply of the first K block issues BEFORE the BT/FB copies: the
+        // BT wait gates on the previous tile's last ConvFix (deep in the M
+        // pipe) while the B2 pingpong wait is 2-deep free, so on the in-order
+        // MTE1 queue the longer B2 copy must start first (user requirement:
+        // bias/scale L0 moves go after LoadBL0).
+        LocalTensor<WeightT> bl0First = PrepareBL0First(nOff, curNAlign);
         if (tiling_->hasBias != 0) {
             LoadBiasToBT(nOff, curNAlign);
         }
-        if (slabFullLoad_) {
-            FullLoadBL0(nOff, curNAlign);
-        }
+        LoadScaleReluFB(nOff, curNAlign, extendParams);
         for (uint32_t hi = 0; hi < hChunks_; hi++) {
             const uint32_t curHo = (hi == hChunks_ - 1) ? hoTail_ : hoL0_;
             for (uint32_t wi = 0; wi < wChunks_; wi++) {
                 const uint32_t curWo = (wi == wChunks_ - 1) ? woTail_ : woL0_;
-                RunMChunk(y, batchIdx, nOff, curN, curNAlign, hi, wi, curHo, curWo);
+                RunMChunk(y, batchIdx, nOff, curN, curNAlign, hi, wi, curHo, curWo,
+                          (hi == 0 && wi == 0) ? &bl0First : nullptr);
             }
         }
         if (tiling_->hasBias != 0) {
-            SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT); // release BT after last M chunk
+            SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT); // release BT after last M chunk consumed it
         }
         if (slabFullLoad_) {
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0)); // release B2 slab
@@ -342,7 +457,7 @@ private:
     // ---------------- M chunk x K blocks ----------------
     __aicore__ inline void RunMChunk(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN,
                                       uint32_t curNAlign, uint32_t hi, uint32_t wi, uint32_t curHo,
-                                      uint32_t curWo)
+                                      uint32_t curWo, LocalTensor<WeightT>* bl0First)
     {
         const Conv2DTilingData& t = *tiling_;
         // L0-window fmatrix stepping: incremental start positions per M chunk
@@ -366,7 +481,10 @@ private:
                 strideParams.SetLoop4DstStride(curHo * curWo);
                 SetConvStridePara(strideParams);
             }
-            LocalTensor<WeightT> bl0 = PrepareBL0(kIter, nOff, curNAlign);
+            // kIter 0 of the first M chunk reuses the B2 supply hoisted before
+            // the BT copy in RunNTile (both modes: slab view or pingpong load)
+            LocalTensor<WeightT> bl0 =
+                (kIter == 0 && bl0First != nullptr) ? *bl0First : PrepareBL0(kIter, nOff, curNAlign);
             DoConvFix(kIter, curN, bl0, isLastK);
         }
         // M -> FIX fence: fixpipe observes all ConvFix results of this tile
@@ -375,6 +493,18 @@ private:
         WaitFlag<HardEvent::M_FIX>(fixEv);
         DoFixpipe(y, batchIdx, nOff, curN, hi, wi, curHo, curWo);
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(resFlag_ & 1));
+    }
+
+    // First B2 supply of an N tile, issued before the BT copy (see RunNTile):
+    // slab mode loads the whole-K slab, pingpong mode loads K block 0.
+    __aicore__ inline LocalTensor<WeightT> PrepareBL0First(uint32_t nOff, uint32_t curNAlign)
+    {
+        if (slabFullLoad_) {
+            FullLoadBL0(nOff, curNAlign);
+            LocalTensor<WeightT> bl0(TPosition::B2, 0, OL0B_L0B_BYTES / sizeof(WeightT));
+            return bl0[0];
+        }
+        return PrepareBL0(0, nOff, curNAlign);
     }
 
     // B2 supply: slab mode = pure offset advance (zero copy); pingpong halves per K block
@@ -449,7 +579,7 @@ private:
         fixParams.SetCin(static_cast<uint16_t>(isLastK ? cinTailBlk_ : k0_));
         if (singleK) {
             // single K block: direct output (bias variant if present)
-            fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>());
+            fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>(tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)));
             fixParams.SetPreReluMode(static_cast<ReluMode_t>(tiling_->reluMode0));
             if (hasBias) {
                 LocalTensor<L0cT> biasBT(TPosition::C2, 0, coAlign_);
@@ -482,7 +612,7 @@ private:
             const uint32_t preHalfBytes = ((resFlag_ + 1) & 1) * OL0B_CO1_HALF;
             LocalTensor<OutT> prevRes(TPosition::CO1, preHalfBytes, OL0B_CO1_HALF / sizeof(OutT));
             if (isLastK) {
-                fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>());
+                fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>(tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)));
                 fixParams.SetPreReluMode(static_cast<ReluMode_t>(tiling_->reluMode0));
                 // prev accumulation is int32-viewed; result lands as OutT in the same half
                 LocalTensor<L0cT> prevAcc(TPosition::CO1, preHalfBytes, halfElems);
@@ -578,6 +708,10 @@ private:
     uint32_t biasBytes_ = 0;
     uint32_t bl1Off_ = 0;
     uint32_t biasOff_ = 0;
+    uint32_t scaleOff_ = 0;
+    uint32_t reluOff_ = 0;
+    uint32_t scaleBytes_ = 0;
+    uint32_t reluBytes_ = 0;
     bool slabFullLoad_ = false;
     // Hot-path pingpong counter: CO1 half selector, advances per K block (PR l1ResPingPongFlag)
     uint32_t resFlag_ = 0;
