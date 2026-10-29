@@ -19,6 +19,11 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::Cast;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::Truncate;
+using AscendC::Reg::UpdateMask;
+
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 

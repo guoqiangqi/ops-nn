@@ -33,6 +33,84 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
+template <typename T, typename M>
+__simd_vf__ inline void LayerNormV3NoReduceCalculateMeanVarVF(__ubuf__ T* xInUb, __ubuf__ M* meanInUb,
+                                                              __ubuf__ float* tmpUb, uint64_t currentANum)
+{
+    uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+    uint32_t sreg = static_cast<uint32_t>(currentANum);
+    RegTensor<float> xReg;
+    RegTensor<float> subReg;
+    RegTensor<float> varReg;
+    for (uint16_t a = 0; a < aLoop; a++) {
+        MaskReg pregLoop = UpdateMask<float>(sreg);
+        NormCommon::LoadRegForDtypeCallee(xInUb, xReg, pregLoop, (a * VL_B32));
+        NormCommon::StoreRegForDtypeCallee(meanInUb, xReg, pregLoop, (a * VL_B32));
+        Sub(subReg, xReg, xReg, pregLoop);
+        Mul(varReg, subReg, subReg, pregLoop);
+        NormCommon::StoreRegForDtypeCallee(tmpUb, varReg, pregLoop, (a * VL_B32));
+    }
+}
+template <typename M, bool IS_OUT_RSTD>
+__simd_vf__ inline void LayerNormV3NoReduceCalculateRstdVF(__ubuf__ M* rstdOutUb, __ubuf__ float* tmpUb,
+                                                           int64_t currentANum, float epsilon)
+{
+    uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+    uint32_t sreg = static_cast<uint32_t>(currentANum);
+    RegTensor<float> varReg;
+    RegTensor<float> rstdReg;
+    MaskReg pregLoop = UpdateMask<float>(sreg);
+    for (uint16_t a = 0; a < aLoop; a++) {
+        NormCommon::LoadRegForDtypeCallee(tmpUb, varReg, pregLoop, (a * VL_B32));
+        if constexpr (!IS_OUT_RSTD) {
+            NormCommon::StoreRegForDtypeCallee(rstdOutUb, varReg, pregLoop, (a * VL_B32));
+        }
+        AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(varReg, rstdReg, pregRstdAll1, epsilon);
+        if constexpr (IS_OUT_RSTD) {
+            NormCommon::StoreRegForDtypeCallee(rstdOutUb, rstdReg, pregLoop, (a * VL_B32));
+        }
+        NormCommon::StoreRegForDtypeCallee(tmpUb, rstdReg, pregLoop, (a * VL_B32));
+    }
+}
+template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
+__simd_vf__ inline void LayerNormV3NoReduceCalculateYVF(__ubuf__ T* xInUb, __ubuf__ U* betaInUb, __ubuf__ U* gammaInUb,
+                                                        __ubuf__ T* yOutUb, __ubuf__ float* tmpUb, int64_t currentANum)
+{
+    uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+    uint32_t sreg = static_cast<uint32_t>(currentANum);
+    RegTensor<float> xReg;
+    RegTensor<float> yReg;
+    RegTensor<float> rstdReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> betaReg;
+    RegTensor<float> subReg;
+    MaskReg pregMask = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    if constexpr (HAS_GAMMA_FLAG) {
+        LoadsTensorForDtypeT<U>(gammaInUb, gammaReg, pregMask, 1);
+    }
+    if constexpr (HAS_BETA_FLAG) {
+        LoadsTensorForDtypeT<U>(betaInUb, betaReg, pregMask, 1);
+    }
+    MaskReg pregLoop = UpdateMask<float>(sreg);
+    for (uint16_t a = 0; a < aLoop; a++) {
+        NormCommon::LoadRegForDtypeCallee(xInUb, xReg, pregLoop, (a * VL_B32));
+        Sub(subReg, xReg, xReg, pregLoop);
+        NormCommon::LoadRegForDtypeCallee(tmpUb, rstdReg, pregLoop, (a * VL_B32));
+        Mul(yReg, subReg, rstdReg, pregLoop);
+        if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+            MulDstAdd(yReg, gammaReg, betaReg, pregLoop);
+        } else {
+            if constexpr (HAS_GAMMA_FLAG) {
+                Mul(yReg, yReg, gammaReg, pregLoop);
+            }
+            if constexpr (HAS_BETA_FLAG) {
+                Add(yReg, yReg, betaReg, pregLoop);
+            }
+        }
+        NormCommon::StoreRegForDtypeCallee(yOutUb, yReg, pregLoop, (a * VL_B32));
+    }
+}
 
 template <typename T, typename U, typename M, bool IsOutRstd>
 class LayerNormV3RegbaseNoReduce {
@@ -133,8 +211,9 @@ private:
         __ubuf__ M* meanOutUbAddr = (__ubuf__ M*)meanOutUb_.GetPhyAddr();
         __ubuf__ M* rstdOutUbAddr = (__ubuf__ M*)rstdOutUb_.GetPhyAddr();
         __ubuf__ float* tmpUbAddr = (__ubuf__ float*)tmpTensor.GetPhyAddr();
-        CalculateMeanVar(xInUbAddr, meanOutUbAddr, tmpUbAddr, currentANum);
-        CalculateRstd(rstdOutUbAddr, tmpUbAddr, currentANum);
+        asc_vf_call<LayerNormV3NoReduceCalculateMeanVarVF<T, M>>(xInUbAddr, meanOutUbAddr, tmpUbAddr, currentANum);
+        float epsilon = tl_->epsilon;
+        asc_vf_call<LayerNormV3NoReduceCalculateRstdVF<M, IsOutRstd>>(rstdOutUbAddr, tmpUbAddr, currentANum, epsilon);
 
         LocalTensor<T> yOutUb = yQueue_.AllocTensor<T>();
         __ubuf__ U* gammaInUbAddr = (__ubuf__ U*)gammaBetaInUb_.GetPhyAddr();
@@ -154,27 +233,6 @@ private:
         yQueue_.EnQue(yOutUb);
     }
 
-    __aicore__ inline void CalculateMeanVar(__ubuf__ T* xInUb, __ubuf__ M* meanInUb, __ubuf__ float* tmpUb,
-                                            uint64_t currentANum)
-    {
-        uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
-        uint32_t sreg = static_cast<uint32_t>(currentANum);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> subReg;
-            RegTensor<float> varReg;
-            for (uint16_t a = 0; a < aLoop; a++) {
-                MaskReg pregLoop = UpdateMask<float>(sreg);
-                LoadRegForDtype(xInUb, xReg, pregLoop, (a * VL_B32));
-                StoreRegForDtype(meanInUb, xReg, pregLoop, (a * VL_B32));
-                Sub(subReg, xReg, xReg, pregLoop);
-                Mul(varReg, subReg, subReg, pregLoop);
-                StoreRegForDtype(tmpUb, varReg, pregLoop, (a * VL_B32));
-            }
-        }
-    }
-
     __aicore__ inline void CopyOutMeanRstd(int64_t offset, int64_t currentANum)
     {
         meanQueue_.EnQue(meanOutUb_);
@@ -191,70 +249,12 @@ private:
         meanQueue_.FreeTensor(meanInUb);
         rstdQueue_.FreeTensor(rstdInUb);
     }
-    __aicore__ inline void CalculateRstd(__ubuf__ M* rstdOutUb, __ubuf__ float* tmpUb, int64_t currentANum)
-    {
-        uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
-        uint32_t sreg = static_cast<uint32_t>(currentANum);
-        float epsilon = tl_->epsilon;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> varReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop = UpdateMask<float>(sreg);
-            for (uint16_t a = 0; a < aLoop; a++) {
-                LoadRegForDtype(tmpUb, varReg, pregLoop, (a * VL_B32));
-                if constexpr (!IsOutRstd) {
-                    StoreRegForDtype(rstdOutUb, varReg, pregLoop, (a * VL_B32));
-                }
-                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll1, epsilon);
-                if constexpr (IsOutRstd) {
-                    StoreRegForDtype(rstdOutUb, rstdReg, pregLoop, (a * VL_B32));
-                }
-                StoreRegForDtype(tmpUb, rstdReg, pregLoop, (a * VL_B32));
-            }
-        }
-    }
     template <bool hasGammaFlag, bool hasBetaFlag>
     __aicore__ inline void CalculateY(__ubuf__ T* xInUb, __ubuf__ U* betaInUb, __ubuf__ U* gammaInUb,
                                       __ubuf__ T* yOutUb, __ubuf__ float* tmpUb, int64_t currentANum)
     {
-        uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
-        uint32_t sreg = static_cast<uint32_t>(currentANum);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> yReg;
-            RegTensor<float> rstdReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> betaReg;
-            RegTensor<float> subReg;
-            MaskReg pregMask = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            if constexpr (hasGammaFlag) {
-                LoadsTensorForDtypeT<U>(gammaInUb, gammaReg, pregMask, 1);
-            }
-            if constexpr (hasBetaFlag) {
-                LoadsTensorForDtypeT<U>(betaInUb, betaReg, pregMask, 1);
-            }
-            MaskReg pregLoop = UpdateMask<float>(sreg);
-            for (uint16_t a = 0; a < aLoop; a++) {
-                LoadRegForDtype(xInUb, xReg, pregLoop, (a * VL_B32));
-                Sub(subReg, xReg, xReg, pregLoop);
-                LoadRegForDtype(tmpUb, rstdReg, pregLoop, (a * VL_B32));
-                Mul(yReg, subReg, rstdReg, pregLoop);
-                if constexpr (hasGammaFlag && hasBetaFlag) {
-                    MulDstAdd(yReg, gammaReg, betaReg, pregLoop);
-                } else {
-                    if constexpr (hasGammaFlag) {
-                        Mul(yReg, yReg, gammaReg, pregLoop);
-                    }
-                    if constexpr (hasBetaFlag) {
-                        Add(yReg, yReg, betaReg, pregLoop);
-                    }
-                }
-                StoreRegForDtype(yOutUb, yReg, pregLoop, (a * VL_B32));
-            }
-        }
+        asc_vf_call<LayerNormV3NoReduceCalculateYVF<T, U, hasGammaFlag, hasBetaFlag>>(xInUb, betaInUb, gammaInUb,
+                                                                                      yOutUb, tmpUb, currentANum);
     }
     __aicore__ inline void CopyOutY(int64_t offset, int64_t currentANum)
     {
@@ -268,18 +268,6 @@ private:
         yQueue_.FreeTensor(yOutUb);
     }
 
-    template <typename H>
-    __aicore__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTensor<float>& dst,
-                                                Reg::MaskReg& preg, uint32_t offset)
-    {
-        if constexpr (IsSameType<H, float>::value) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__ubuf__ float*)src + offset);
-        } else { // fp16、bf16
-            RegTensor<H> xFp16;
-            LoadAlign<H, LoadDist::DIST_BRC_B16>(xFp16, ((__ubuf__ H*)src + offset));
-            Cast<float, H, castTraitB162B32>(dst, xFp16, preg);
-        }
-    }
     /* global memory address */
     GlobalTensor<T> xGm_;
     GlobalTensor<U> betaGm_;

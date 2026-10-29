@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR
+ * A PARTICULAR PURPOSE. See LICENSE in the root of the software repository for
+ * the full text of the License.
  */
 
 /*!
@@ -17,8 +19,46 @@
 #define ADD_RMS_NORM_DYNAMIC_MX_QUANT_SPLIT_R_H
 
 #include "add_rms_norm_dynamic_mx_quant_common.h"
-
 namespace AddRmsNormDynamicMxQuant {
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::Duplicate;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::UpdateMask;
+// y = x * rstd * gamma (+ beta)
+template <typename T_X, typename T_GAMMA, bool hasBeta>
+__simd_vf__ inline void AddRmsNormDynMxQuantSplitRYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T_GAMMA* gammaInUb,
+                                                      __ubuf__ T_X* yInUb, __ubuf__ float* rstdInUb,
+                                                      __ubuf__ T_GAMMA* betaInUb, uint16_t loopCols, uint32_t curN,
+                                                      uint32_t rowIdx)
+{
+    RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    RegTensor<float> yRegFp32;
+#endif
+    MaskReg maskReg;
+
+    AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + rowIdx);
+    uint32_t sregCount = curN;
+    for (uint16_t r = 0; r < loopCols; ++r) {
+        uint32_t offset = r * VL_F32;
+        maskReg = UpdateMask<float>(sregCount);
+        LoadTensorForDtypeTIn<float>(xFp32Tmp, xRegFp32, maskReg, offset);
+        LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaRegFp32, maskReg, offset);
+        AscendC::MicroAPI::Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        AddRmsNormDynMxQuantSplitRBeta960Callee<T_GAMMA, T_X, hasBeta>(betaInUb, yInUb, betaRegFp32, xRegFp32,
+                                                                       gammaRegFp32, maskReg, offset);
+#else
+        AscendC::MicroAPI::Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+        if constexpr (hasBeta) {
+            LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaRegFp32, maskReg, offset);
+            AscendC::MicroAPI::Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+        }
+        StoreTensorForDtypeTOut<T_X>(yInUb, xRegFp32, maskReg, offset);
+#endif
+    }
+}
 
 template <typename T_X, typename T_GAMMA, typename T_Y, bool HAS_X3>
 class AddRmsNormDynamicMxQuantSplitR {
@@ -95,7 +135,8 @@ public:
         } else {
             quantYBufSize = CeilAlign(baseN_ * sizeof(T_Y), UB_BLOCK_SIZE);
         }
-        // OCP LoadAlign reads VL_B16 elements even when its arithmetic mask is shorter.
+        // OCP LoadAlign reads VL_B16 elements even when its arithmetic mask is
+        // shorter.
         constexpr uint64_t scaleVectorBytes = static_cast<uint64_t>(VL_B16) * sizeof(uint16_t);
         uint64_t maxExpBufSize = CeilAlign(baseNBlockSize_ * sizeof(uint16_t), scaleVectorBytes);
         uint64_t halfScaleBufSize = maxExpBufSize;
@@ -346,18 +387,18 @@ private:
             NormCommon::NormCommonRegbase::CalculateReduceSum(xFp32Tmp, xFp32Tmp, binaryAddBuf_, baseN_,
                                                               static_cast<uint32_t>(binAddQuotient_));
             int64_t cacheId = GetCacheId(r);
-            UpdateCache(cacheLocal, xFp32Tmp, cacheId, AR_RECOMPUTE_SUM_LEN);
+            uint16_t innerLoopTimes = cacheId;
+            uint32_t innerLoopStride = AR_RECOMPUTE_SUM_LEN;
+            __ubuf__ float* dst = (__ubuf__ float*)cacheLocal.GetPhyAddr();
+            __ubuf__ float* cache = (__ubuf__ float*)cacheLocal.GetPhyAddr() + cacheId * AR_RECOMPUTE_SUM_LEN;
+            __ubuf__ float* src = (__ubuf__ float*)xFp32Tmp.GetPhyAddr();
+
+            asc_vf_call<AddRmsNormDynMxQuantUpdateCacheVF>(dst, cache, src, innerLoopTimes, innerLoopStride);
         }
 
         __ubuf__ float* dstPtr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* cachePtr = (__ubuf__ float*)cacheLocal.GetPhyAddr() + resultCacheID_ * AR_RECOMPUTE_SUM_LEN;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> a;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(a, cachePtr);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
-        }
+        asc_vf_call<AddRmsNormDynMxQuantCacheToRstdVF>(dstPtr, cachePtr, rowIndex);
     }
 
     __aicore__ inline void DispatchMxQuant(LocalTensor<T_X>& yLocal, uint64_t ubLoopIdx)
@@ -383,49 +424,15 @@ private:
         __ubuf__ T_GAMMA* gammaInUb = (__ubuf__ T_GAMMA*)gammaLocal_.GetPhyAddr();
         __ubuf__ T_X* yInUb = (__ubuf__ T_X*)yLocal.GetPhyAddr();
         __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ T_GAMMA* betaInUb;
+        __ubuf__ T_GAMMA* betaInUb = nullptr;
         if constexpr (hasBeta) {
             betaInUb = (__ubuf__ T_GAMMA*)betaLocal_.GetPhyAddr();
         }
 
         uint16_t loopCols = static_cast<uint16_t>((curN + VL_F32 - 1) / VL_F32);
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            RegTensor<float> yRegFp32;
-#endif
-            MaskReg maskReg;
-
-            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + rowIdx);
-            uint32_t sregCount = curN;
-            for (uint16_t r = 0; r < loopCols; ++r) {
-                uint32_t offset = r * VL_F32;
-                maskReg = UpdateMask<float>(sregCount);
-                LoadTensorForDtypeTIn<float>(xFp32Tmp, xRegFp32, maskReg, offset);
-                LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaRegFp32, maskReg, offset);
-                AscendC::Reg::Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                if constexpr (hasBeta) {
-                    LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaRegFp32, maskReg, offset);
-                    AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaRegFp32, xRegFp32,
-                                                                                         gammaRegFp32, maskReg);
-                    StoreTensorForDtypeTOut<T_X>(yInUb, betaRegFp32, maskReg, offset);
-                } else {
-                    AscendC::Reg::Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    StoreTensorForDtypeTOut<T_X>(yInUb, xRegFp32, maskReg, offset);
-                }
-#else
-                AscendC::Reg::Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                if constexpr (hasBeta) {
-                    LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaRegFp32, maskReg, offset);
-                    AscendC::Reg::Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
-                }
-                StoreTensorForDtypeTOut<T_X>(yInUb, xRegFp32, maskReg, offset);
-#endif
-            }
-        }
+        asc_vf_call<AddRmsNormDynMxQuantSplitRYVF<T_X, T_GAMMA, hasBeta>>(xFp32Tmp, gammaInUb, yInUb, rstdInUb,
+                                                                          betaInUb, loopCols, curN, rowIdx);
     }
 
     template <AscendC::RoundMode roundMode>
@@ -622,6 +629,34 @@ private:
     uint32_t betaFlag_{0}, rstdFlag_{0};
 
     int32_t eventMTE3MTE2_ = 0;
+
+private:
+    // 从 cache 取出整行结果写入 rstdLocal[rowIndex]
+    static __simd_vf__ inline void AddRmsNormDynMxQuantCacheToRstdVF(__ubuf__ float* dstPtr, __ubuf__ float* cachePtr,
+                                                                     uint32_t rowIndex)
+    {
+        RegTensor<float> a;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(a, cachePtr);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
+    }
+
+    static __simd_vf__ inline void AddRmsNormDynMxQuantUpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cache,
+                                                                     __ubuf__ float* src, uint16_t innerLoopTimes,
+                                                                     uint32_t innerLoopStride)
+    {
+        RegTensor<float> aReg, bReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+
+        // Each cache slot contains one scalar, not a complete vector register.
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, src);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(j, innerLoopStride);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst, arOff0);
+            AscendC::Reg::Add(aReg, aReg, bReg, pregOne);
+        }
+        StoreAlign(cache, aReg, pregOne);
+    }
 };
 
 } // namespace AddRmsNormDynamicMxQuant
