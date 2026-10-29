@@ -374,7 +374,7 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
     SetPolyphaseData(runInfo_, plan, tilingData_);
     loadB2Condition_ = TPL_TRANSPOSE_AND_REVERSE;
     kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
-    groupConvMode_ = TPL_GROUP_MODE_ORIGIN;
+    groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     loadB1Condition_ = TPL_POLYPHASE;
     return true;
 }
@@ -449,7 +449,7 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoLibApiTiling()
 
 uint64_t Conv3DBackpropInputV2PolyphaseTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, groupConvMode_, true, loadB1Condition_);
+    return GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, loadB1Condition_);
 }
 
 Conv3DBackpropInputV2PolyphaseTiling::Conv3DBackpropInputV2PolyphaseTiling(gert::TilingContext* context,
