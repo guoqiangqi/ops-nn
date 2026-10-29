@@ -620,7 +620,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::ReduceGroupMax(LocalT
         for (uint16_t i = 0; i < loops; ++i) {
             mask = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::Duplicate<float>(vregMax, 0.0f, mask);
-            for (int64_t core = 0; core < actualCoreNum_; ++core) {
+            for (uint16_t core = 0; core < static_cast<uint16_t>(actualCoreNum_); ++core) {
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart,
                                                                                   partsAddr + core * width + i * VL_);
                 AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
@@ -714,9 +714,11 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::EmitAmaxAndYScale()
     {
         AscendC::Reg::RegTensor<float> vregFloat;
         AscendC::Reg::RegTensor<float> vregScale;
+        AscendC::Reg::RegTensor<float> vregDstTypeMax;
         AscendC::Reg::RegTensor<T> vregOut;
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
         AscendC::Reg::MaskReg maskU8 = AscendC::Reg::CreateMask<uint8_t>();
+        AscendC::Reg::Duplicate<float>(vregDstTypeMax, dstTypeMax, mask);
         uint32_t count = static_cast<uint32_t>(numGroups_);
         for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoopNum); ++i) {
             mask = AscendC::Reg::UpdateMask<float>(count);
@@ -731,7 +733,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::EmitAmaxAndYScale()
             if (tilingData_->isDynamic && dstTypeMax > 0.0f) {
                 // y_scale = amax / dst_type_max. amax is non-negative and never NaN, so a zero
                 // group yields zero here without needing a separate mask.
-                AscendC::Reg::Div<float>(vregScale, vregFloat, dstTypeMax, mask);
+                AscendC::Reg::Div<float>(vregScale, vregFloat, vregDstTypeMax, mask);
                 AscendC::Reg::StoreAlign<float>(yScaleAddr + i * VL_, vregScale, mask);
             }
         }
