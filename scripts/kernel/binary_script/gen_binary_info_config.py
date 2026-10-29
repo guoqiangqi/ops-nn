@@ -10,6 +10,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+from binary_util.deterministic_levels import index_list_name
+
 import os
 import sys
 import json
@@ -199,7 +201,8 @@ def add_simplified_config(op_type, core_type, task_ration, support_info, bin_pat
         gen_notnone_param(op_cfg, 'params', params_dict)
         op_cfg['binaryList'] = []
         config[op_type] = op_cfg
-    bin_list = op_cfg.get('binaryList')
+    list_name = index_list_name(support_info, 'binaryList')
+    bin_list = op_cfg.setdefault(list_name, [])
     simlified_key = support_info.get('simplifiedKey')
     if core_type == 0 and task_ration == "tilingKey":
         bin_list.append({'coreType': core_type, 'simplifiedKey': simlified_key, 'multiKernelType': 1,
@@ -323,7 +326,6 @@ def modify_binary_list_with_config(binary_cfg: dict, cfg_dir: str):
 
 
 def gen_binary_info_config(kernel_dir, soc):
-    suffix = 'json'
     config = {}
     bin_dir = os.path.join(kernel_dir, soc)
     cfg_dir = os.path.join(kernel_dir, 'config', soc)
@@ -345,9 +347,9 @@ def gen_binary_info_config(kernel_dir, soc):
     del_optional_mode_not_same_op(config)
     config = dict(sorted(config.items()))
     for op, info in config.items():
-        bin_list = info.get('binaryList')
-        bin_list = sorted(bin_list, key=lambda x: x['binPath'])
-        info['binaryList'] = bin_list
+        for list_name in ('binaryList', 'levelBinaryList'):
+            if list_name in info:
+                info[list_name] = sorted(info[list_name], key=lambda x: x['binPath'])
 
     cfg_file = os.path.join(cfg_dir, 'binary_info_config.json')
     if len(config.keys()) <= 0:
