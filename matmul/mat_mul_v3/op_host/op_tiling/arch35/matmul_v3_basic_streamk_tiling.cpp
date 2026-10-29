@@ -319,10 +319,7 @@ void DoSkOpTilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3A
 void DoSkOpTilingDav9201(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& args,
                          MatMulV3RunInfo& runInfo)
 {
-    uint64_t singleCoreKAlignValue = !args.isATrans || args.isBTrans ? BASIC_BLOCK_SIZE_256 / args.aDtypeSize :
-                                                                       BASIC_BLOCK_SIZE_16;
-    runInfo.singleCoreK = ops::CeilAlign(MathUtil::CeilDivision(args.kValue, runInfo.tailInfo.kCnt),
-                                         singleCoreKAlignValue);
+    runInfo.singleCoreK = MathUtil::CeilDivision(args.kValue, runInfo.tailInfo.kCnt);
     runInfo.tailInfo.kCnt = MathUtil::CeilDivision(args.kValue, runInfo.singleCoreK);
 }
 
