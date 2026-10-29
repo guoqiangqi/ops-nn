@@ -23,8 +23,7 @@ using namespace RmsNorm;
 template <typename T, typename T_GAMMA>
 class KernelRmsNormSingleRow {
 public:
-    __aicore__ inline KernelRmsNormSingleRow()
-    {}
+    __aicore__ inline KernelRmsNormSingleRow() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
@@ -86,7 +85,7 @@ public:
     {
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         for (uint32_t indexInner = 0; indexInner < calcRowNum; indexInner++) {
-            uint64_t gmBias = (static_cast<uint64_t>(indexOuter) * rowFactor + indexInner) * numCol;
+            uint32_t gmBias = (indexOuter * rowFactor + indexInner) * numCol;
             CopyIn(gmBias);
             ComputeMixDtype(indexInner, gammaLocal, rstdLocal);
             CopyOutY(gmBias);
@@ -96,7 +95,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyIn(uint64_t gmBias)
+    __aicore__ inline void CopyIn(uint32_t gmBias)
     {
         // Copy in x
         LocalTensor<T_GAMMA> xLocal = inQueueX.AllocTensor<T_GAMMA>();
@@ -112,8 +111,8 @@ private:
         inQueueGamma.EnQue(gammaLocal);
     }
 
-    __aicore__ inline void ComputeMixDtype(
-        uint32_t innerProgress, LocalTensor<T_GAMMA> gammaLocal, LocalTensor<float> rstdLocal)
+    __aicore__ inline void ComputeMixDtype(uint32_t innerProgress, LocalTensor<T_GAMMA> gammaLocal,
+                                           LocalTensor<float> rstdLocal)
     {
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
@@ -152,7 +151,7 @@ private:
         outQueueY.EnQue<T>(yLocal);
     }
 
-    __aicore__ inline void CopyOutY(uint64_t progress)
+    __aicore__ inline void CopyOutY(uint32_t progress)
     {
         LocalTensor<T> yLocal = outQueueY.DeQue<T>();
         DataCopyCustom<T>(yGm[progress], yLocal, numCol);
