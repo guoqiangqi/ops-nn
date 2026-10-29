@@ -18,6 +18,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "vf/layer_norm_grad_vf.h"
 
 namespace LayerNormGrad {
 using namespace AscendC;
@@ -155,27 +156,10 @@ __aicore__ inline void VectorAdd(const LocalTensor<float>& dstTensor, const Loca
     constexpr static int64_t VREG_SIZE = VECTOR_LENGTH;
     constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
     uint16_t loopTimes = Arith::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(VREG_SIZE));
-    __VEC_SCOPE__
-    {
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ float* src0 = (__ubuf__ float*)src0Tensor.GetPhyAddr();
-        __ubuf__ float* src1 = (__ubuf__ float*)src1Tensor.GetPhyAddr();
-        uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
-        AscendC::Reg::MaskReg pMask;
-        for (uint16_t i = 0; i < loopTimes; ++i) {
-            pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            LoadAlign(aReg, (__ubuf__ float*)src0 + i * VL_FP32);
-            LoadAlign(bReg, (__ubuf__ float*)src1 + i * VL_FP32);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
-#else
-            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
-#endif
-            StoreAlign((__ubuf__ float*)dst + i * VL_FP32, aReg, pMask);
-        }
-    }
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstTensor.GetPhyAddr();
+    __ubuf__ float* src0Addr = (__ubuf__ float*)src0Tensor.GetPhyAddr();
+    __ubuf__ float* src1Addr = (__ubuf__ float*)src1Tensor.GetPhyAddr();
+    asc_vf_call<LayerNormGrad::LayerNormGradVectorAddVF>(dstAddr, src0Addr, src1Addr, loopTimes, count, VL_FP32);
 }
 
 __aicore__ inline int64_t FindNearestPower2(const int64_t value)
@@ -213,24 +197,10 @@ __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const Lo
     uint16_t innerLoopTimes = cacheID;
     uint32_t outerLoopStride = VL_FP32;
     uint32_t innerLoopStride = stride;
-    __VEC_SCOPE__
-    {
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
-        __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
-        uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::Reg::RegTensor<float> aReg, bReg;
-        AscendC::Reg::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-            }
-            StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
-        }
-    }
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstTensor.GetPhyAddr();
+    __ubuf__ float* srcAddr = (__ubuf__ float*)srcTensor.GetPhyAddr();
+    asc_vf_call<LayerNormGrad::LayerNormGradUpdateCacheVF>(dstAddr, srcAddr, cacheID, stride, outerLoopTimes,
+                                                           innerLoopTimes, outerLoopStride, innerLoopStride, count);
 }
 
 } // namespace CalcOp

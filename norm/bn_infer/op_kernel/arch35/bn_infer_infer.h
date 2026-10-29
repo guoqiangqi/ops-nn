@@ -243,7 +243,7 @@ private:
                 }
                 AscendC::MicroAPI::MaskReg
                     pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
+                NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, pregRstdAll1, tilingData_->epsilon);
                 // load mean
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + i));
                 if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
