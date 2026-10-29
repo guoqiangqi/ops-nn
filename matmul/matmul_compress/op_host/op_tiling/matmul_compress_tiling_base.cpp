@@ -19,8 +19,18 @@
 #include "register/op_def_registry.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
+#include <string>
+#include <vector>
 
 namespace {
+void ReportParamError(const char* opName, const char* message)
+{
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", message);
+    const std::vector<const char*> msgKey = {"message"};
+    const std::vector<const char*> msgValue = {message};
+    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
+}
+
 
 constexpr uint32_t INDEX_X1 = 0;
 constexpr uint32_t INDEX_X2 = 1;
@@ -87,17 +97,17 @@ bool MatmulCompressTilingBase::GetMatMulInfo()
     size_t numAttrs = attrs->GetAttrNum();
     if (numAttrs <= MAX_MOCK_ATTR_NUM) {
         OP_TILING_CHECK(context_->GetAttrs()->GetAttrPointer<uint32_t>(INDEX_ATTR_TILING_K) == nullptr,
-                        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Attr tilingK should not be nullptr!"),
+                        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "tilingK"),
                         return false);
         params_.tilingK = *context_->GetAttrs()->GetAttrPointer<uint32_t>(INDEX_ATTR_TILING_K);
         OP_TILING_CHECK(context_->GetAttrs()->GetAttrPointer<uint32_t>(INDEX_ATTR_TILING_N) == nullptr,
-                        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Attr tilingN should not be nullptr!"),
+                        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "tilingN"),
                         return false);
         params_.tilingN = *context_->GetAttrs()->GetAttrPointer<uint32_t>(INDEX_ATTR_TILING_N);
     }
     OP_TILING_CHECK(
         params_.batchSize == 0 || params_.m == 0 || params_.k == 0 || params_.n == 0,
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Shape value(b, m, k, n) of matmul should not be zero!"),
+        ReportParamError(context_->GetNodeName(), "Shape value(b, m, k, n) of matmul should not be zero!"),
         return false);
     tilingData_.tilingK = params_.tilingK;
     tilingData_.tilingN = params_.tilingN;
@@ -118,7 +128,7 @@ bool MatmulCompressTilingBase::GetTilingKey()
 ge::graphStatus MatmulCompressTilingBase::DoTiling()
 {
     OP_TILING_CHECK(context_->GetInputDesc(0) == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Desc of input matmul A should not be nullptr!"),
+                    OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x"),
                     return ge::GRAPH_FAILED);
     auto inputDType = context_->GetInputDesc(0)->GetDataType();
     params_.sizeInDtype = ge::GetSizeByDataType(inputDType);
@@ -189,7 +199,8 @@ ge::graphStatus MatmulCompressTilingBase::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            static_cast<void*>(&matmulCompressTilingDataArch20_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        std::string msg = "memcpy_s failed, ret=" + std::to_string(ret);
+        ReportParamError(context_->GetNodeName(), msg.c_str());
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);

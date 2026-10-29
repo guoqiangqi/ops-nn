@@ -122,7 +122,6 @@ aclnnStatus aclnnMatmulCompressGetWorkspaceSize(const aclTensor* x, const aclTen
     L2_DFX_PHASE_1(aclnnMatmulCompress, DFX_IN(x, weight, bias, compressIndex), DFX_OUT(out));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
     auto ret = CheckParam(x, weight, bias, compressIndex, out);

@@ -24,10 +24,18 @@ const size_t X2_INDEX = 1;
 const size_t OUTPUT_DIM = 2;
 const size_t X1_DIM_NUM = 3;
 
+static void ReportParamError(const char* opName, const std::string& message)
+{
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", message.c_str());
+    const std::vector<const char*> msgKey = {"message"};
+    const std::vector<const char*> msgValue = {message.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
+}
+
 static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("QuantMatmulReduceSum", "inference context is null");
+        ReportParamError("QuantMatmulReduceSum", "inference context is null");
         return ge::GRAPH_FAILED;
     }
 
@@ -36,7 +44,7 @@ static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context
     auto shapeX2 = context->GetInputShape(X2_INDEX);
     auto shapeOut = context->GetOutputShape(0);
     if (shapeX1 == nullptr || shapeX2 == nullptr || shapeOut == nullptr) {
-        OP_LOGE(opName, "[InferShape] shape or attrs is null");
+        ReportParamError(opName, "[InferShape] shape or attrs is null");
         return ge::GRAPH_FAILED;
     }
 
@@ -44,7 +52,8 @@ static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context
     int64_t dimX1 = shapeX1->GetDimNum();
     int64_t dimX2 = shapeX2->GetDimNum();
     if (dimX1 != X1_DIM_NUM || dimX2 != X1_DIM_NUM) {
-        OP_LOGE(opName, "[InferShape] x1_dim(%ld) and x2_dim(%ld) is not 3.", dimX1, dimX2);
+        ReportParamError(opName, "[InferShape] x1_dim(" + std::to_string(dimX1) + ") and x2_dim(" +
+                                     std::to_string(dimX2) + ") is not 3.");
         return ge::GRAPH_FAILED;
     }
     int64_t bX1 = shapeX1->GetDim(0);
@@ -54,11 +63,13 @@ static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context
     int64_t kX2 = shapeX2->GetDim(1);
     int64_t nX2 = shapeX2->GetDim(2);
     if (bX1 != bX2) {
-        OP_LOGE(opName, "[InferShape] B_x1(%ld) must equal to B_x2(%ld).", bX1, bX2);
+        ReportParamError(opName, "[InferShape] B_x1(" + std::to_string(bX1) + ") must equal to B_x2(" +
+                                     std::to_string(bX2) + ").");
         return ge::GRAPH_FAILED;
     }
     if (kX1 != kX2) {
-        OP_LOGE(opName, "[InferShape] K_x1(%ld) must equal to K_x2(%ld).", kX1, kX2);
+        ReportParamError(opName, "[InferShape] K_x1(" + std::to_string(kX1) + ") must equal to K_x2(" +
+                                     std::to_string(kX2) + ").");
         return ge::GRAPH_FAILED;
     }
 
