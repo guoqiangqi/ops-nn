@@ -64,6 +64,14 @@ static inline bool CheckNotNull(const aclTensor* self, const aclScalar* lambd, c
 static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
+    // ND 输入秩上界 8（与 README/tiling 一致；秩 0 标量合法），越界按文档返回 161002，
+    // 统一各通路行为（BIN 复用路径由 tiling 侧同规则拒绝）。
+    constexpr int64_t MAX_ND_RANK = 8;
+    if (self->GetViewShape().GetDimNum() > MAX_ND_RANK) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rank of self must not exceed %lld (ND), got [%lld].",
+                static_cast<long long>(MAX_ND_RANK), static_cast<long long>(self->GetViewShape().GetDimNum()));
+        return false;
+    }
     return true;
 }
 static inline bool CheckLambdValue(const aclScalar* lambd)

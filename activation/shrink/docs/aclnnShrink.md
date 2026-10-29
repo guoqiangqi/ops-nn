@@ -87,7 +87,7 @@ aclnnStatus aclnnShrink(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示待转换的目标张量，公式中的self。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>ND 秩范围 0（标量）至 8，秩越界返回161002。</li><li>支持动态 shape（-1 未知维）与动态秩（-2）标记，图模式下按输入透传，运行期按最终具体形状校验。</li><li>元素总数受 int64 与设备内存约束。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>-</td>
@@ -171,8 +171,8 @@ aclnnStatus aclnnShrink(
       <td>传入的self、lambd、bias或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>self、lambd或out的数据类型不在支持的范围之内（lambd、bias仅支持FLOAT标量）。</td>
     </tr>
     <tr>
@@ -183,6 +183,9 @@ aclnnStatus aclnnShrink(
     </tr>
     <tr>
       <td>self和out的格式不一致。</td>
+    </tr>
+    <tr>
+      <td>self或out的秩超过8（ND 秩范围 0~8）。</td>
     </tr>
     <tr>
       <td>lambd值为负数。</td>
