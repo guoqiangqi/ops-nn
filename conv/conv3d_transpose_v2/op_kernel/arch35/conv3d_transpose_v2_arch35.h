@@ -69,6 +69,7 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
     if (workSpace != nullptr) {
         usrWsp = GetUserWorkspace(workSpace);
     }
+
     if (usrWsp == nullptr && (tilingData.enableVecTrans != 0 || tilingData.kSUseWorkSpace != 0 ||
                               tilingData.useUbAccumForSplitK || tilingData.singleIterateDk != tilingData.dk)) {
         return;
