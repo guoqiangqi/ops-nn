@@ -167,7 +167,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(true); // true means column first when fixpipe_l0c2out
 
-        // flag 2 的初值由 TPipe（M_MTE1 事件 id 0~2）预置，此处仅显式预置 flag 3 并在析构时回收
+        // flag 2 的初值由 TPipe（M_MTE1 事件 id 0~2）预置，此处仅显式预置 flag 3 并在析构时回收。
+        // flag 2/3 供 MTE1 split 内层乒乓使用（split 仅在 DAV_9202 运行），该 set/wait 成对执行、无副作用。
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(MTE1_WAIT_MMAD_FLAG_3);
     }
 
@@ -331,18 +332,14 @@ public:
         nd2nzParams.dstNzC0Stride = transA ? tileL1L0Param.curPadAKL1 : tileL1L0Param.curAlignM;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams, true);
-#else
-        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyInA1Dn2NZ(const AscendC::GlobalTensor<AType>& aGlobal,
                                          const AscendC::LocalTensor<AType>& al1Local, TileL1L0Param& tileL1L0Param)
     {
-        // 基础api dn2nz 对hifloat4 数据还不支持, 不加过滤会有编译报错
-        // 当前hif4还不支持K为外轴，因此也不会走进此函数，不会造成逻辑问题，后继支持了多种trans, 这里需要同步适配
+        // 基础api dn2nz 对hifloat4/fp4 等类型还不支持, 不加过滤会有编译报错。
+        // 调用点已由 dn2nzMTE2TransA_ 的 SupportType 条件保证只有 fp8 会进入此函数。
         if constexpr (!SupportType<AType, fp8_e5m2_t, fp8_e4m3fn_t>()) {
             return;
         }
@@ -358,11 +355,7 @@ public:
                                                           AscendC::BLOCK_CUBE); // 单位:c0_size, 即32B
         dn2nzParams.dstNzNStride = 1;                                           // 单位:c0_size
         dn2nzParams.dstNzMatrixStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(al1Local, aGlobal, dn2nzParams, true);
-#else
-        AscendC::DataCopy(al1Local, aGlobal, dn2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyInB1(const AscendC::GlobalTensor<BType>& bGlobal,
@@ -386,18 +379,14 @@ public:
         nd2nzParams.dstNzC0Stride = transB ? tileL1L0Param.curAlignN : tileL1L0Param.curPadBKL1;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams, true);
-#else
-        AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyInB1Dn2NZ(const AscendC::GlobalTensor<BType>& bGlobal,
                                          const AscendC::LocalTensor<BType>& bl1Local, TileL1L0Param& tileL1L0Param)
     {
-        // 基础api dn2nz 对hifloat4 数据还不支持, 不加过滤会有编译报错
-        // 当前hif4还不支持K为外轴，因此也不会走进此函数，不会造成逻辑问题，后继支持了多种trans, 这里需要同步适配
+        // 基础api dn2nz 对hifloat4/fp4 等类型还不支持, 不加过滤会有编译报错。
+        // 调用点已由 dn2nzMTE2TransB_ 的 SupportType 条件保证只有 fp8 会进入此函数。
         if constexpr (!SupportType<BType, fp8_e5m2_t, fp8_e4m3fn_t>()) {
             return;
         }
@@ -412,11 +401,7 @@ public:
                                                           AscendC::BLOCK_CUBE); // Nz矩阵间的stride需要cube_block对齐
         dn2nzParams.dstNzNStride = 1;
         dn2nzParams.dstNzMatrixStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(bl1Local, bGlobal, dn2nzParams, true);
-#else
-        AscendC::DataCopy(bl1Local, bGlobal, dn2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyInB1WeightNz(const AscendC::GlobalTensor<BType>& bGlobal,
@@ -454,11 +439,7 @@ public:
             }
             dataCopyParams.dstStride = tileL1L0Param.curPadBKL1 - curGmBKL1NZ;
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopyPad(bl1LocalUint8, bGlobalUInt8, dataCopyParams, padParams, true);
-#else
-        AscendC::DataCopyPad(bl1LocalUint8, bGlobalUInt8, dataCopyParams, padParams);
-#endif
     }
 
     __aicore__ inline void InitA1(const AscendC::LocalTensor<AType>& al1Local, TileL1L0Param& tileL1L0Param)
@@ -572,11 +553,7 @@ public:
         AscendC::DataCopyPadParams padParams;
         // 单位为Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(BiasType)), 0, 0};
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams, true);
-#else
-        AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams);
-#endif
     }
 
     __aicore__ inline void CopyInScaleA(const GlobalTensor<ScaleAType>& aScaleGlobal,
@@ -618,11 +595,7 @@ public:
             }
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], dn2nzParams, true);
-#else
-            AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], dn2nzParams);
-#endif
         } else {
             AscendC::Nd2NzParams nd2nzParams;
             nd2nzParams.ndNum = 1;
@@ -642,11 +615,7 @@ public:
             }
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], nd2nzParams, true);
-#else
-            AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], nd2nzParams);
-#endif
         }
     }
 
@@ -686,11 +655,7 @@ public:
             }
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams, true);
-#else
-            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams);
-#endif
         } else {
             AscendC::Nd2NzParams nd2nzParams;
             nd2nzParams.ndNum = 1;
@@ -710,11 +675,7 @@ public:
             }
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams, true);
-#else
-            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams);
-#endif
         }
     }
 
@@ -1261,6 +1222,8 @@ public:
 
                 if (mmadParams.unitFlag == FINAL_ACCUMULATION) {
                     CopyL0cToGMForSplitMN<isSplitM>(l0cOffsetupdate, innerIter, curMN, baseMN0, cGlobal, tileL1L0Param);
+                    // CopyOut 完成后释放该 half 的 L0C，供后续 tile 的 Mmad 复用
+                    AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0InnerPingPong_ & 0x1);
                 }
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>((l0InnerPingPong_ & 0x1) + MTE1_WAIT_MMAD_FLAG_2);
@@ -1346,6 +1309,8 @@ public:
 
                 if (mmadParams.unitFlag == FINAL_ACCUMULATION) {
                     CopyL0cToGMForSplitMN<isSplitM>(l0cOffsetupdate, outerIter, curMN, baseMN0, cGlobal, tileL1L0Param);
+                    // CopyOut 完成后释放该 half 的 L0C，供后续 tile 的 Mmad 复用
+                    AscendC::SetFlag<AscendC::HardEvent::FIX_M>(outerIter & 0x1);
                 }
 
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
@@ -1369,10 +1334,13 @@ public:
         mmadParams.disableGemv = true;
 
         MTE1SplitMode splitMode = MTE1SplitMode::DEFAULT;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
         uint64_t baseMN0 = 0;
         uint64_t baseMN1 = 0;
 
         // 潜在条件，MTE1_a/b块超0.5L0a/b 需要进一步拆分，已开启db.
+        // MTE1 split 依赖 L0C 512KB（DAV_9202）下两个 half 的 L0C 乒乓，只在 DAV_9202 使能；
+        // 其它架构（含 DAV_9201/DAV_3510）保持 DEFAULT，避免走到未验证的拆分路径。
         // curM/curN 不足2个BLOCK_CUBE时保护为不拆分（避免baseMN0为0；当前host约束下不可达）
         if (tileL1L0Param.curM >= AscendC::BLOCK_CUBE * SPLIT_NUM_MAX && tileL1L0Param.curM > tileL1L0Param.curN &&
             (((tileL1L0Param.curM * baseK_) >> ELEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
@@ -1386,29 +1354,52 @@ public:
             baseMN0 = (tileL1L0Param.curN / AscendC::BLOCK_CUBE / SPLIT_NUM_MAX) * AscendC::BLOCK_CUBE;
             baseMN1 = tileL1L0Param.curN - baseMN0;
         }
+#endif
 
-        // 如果K 是外轴，baseM/baseN 是16的奇数倍，并且触发MTE1 在M/N 进一步切分，
-        // 对于B8, 可以在mte2 做完转置，MTE1 正常搬；
-        // 如果本来是16偶数倍，在mte2 未做转置，MTE1拆分M/N 后单次mte1
-        // 对应的curM是16的奇数倍，此时只能走拆指令的逻辑了， 所以对于B8, 在 判断dn2nzMTE2TransA_时，还需要考虑MTE1
-        // 在M/N 方向拆分后的实际的curM/N 的情况，确定其在MET2是否需要做转置
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        if constexpr (IS_FP4) {
-            dn2nzMTE2TransA_ = false;
-            dn2nzMTE2TransB_ = false;
-        } else {
-            dn2nzMTE2TransA_ = transA && ((Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE) & 1) != 0 ||
-                                          (splitMode == MTE1SplitMode::SPLIT_M &&
-                                           (Cmct::Gemm::CeilDiv(baseMN0, AscendC::BLOCK_CUBE) & 1) != 0));
-            dn2nzMTE2TransB_ = !transB &&
-                               ((Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE) & 1) != 0 ||
-                                (splitMode == MTE1SplitMode::SPLIT_N &&
-                                 (Cmct::Gemm::CeilDiv(baseMN0, AscendC::BLOCK_CUBE) & 1) != 0)) &&
-                               formatB != CubeFormat::NZ;
+        // MTE2 dn2nz 转置：K 为外轴且 M/N 为 16 的奇数倍时，MTE2 搬运时直接完成转置，
+        // 避免 MTE1 走转置路径导致指令拆分；该能力与平台无关，3510/9201/9202 均可用。
+        // 类型约束与 CopyInA1Dn2NZ/CopyInB1Dn2NZ 保持一致：仅对 fp8_e5m2/fp8_e4m3fn 打开，
+        // 避免非 fp8 类型（hif8 等）把 flag 置 true 后走到空实现。
+        dn2nzMTE2TransA_ = false;
+        dn2nzMTE2TransB_ = false;
+        if constexpr (!IS_FP4) {
+            if constexpr (SupportType<AType, fp8_e5m2_t, fp8_e4m3fn_t>()) {
+                dn2nzMTE2TransA_ = transA && ((Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE) & 1) != 0);
+            }
+            if constexpr (SupportType<BType, fp8_e5m2_t, fp8_e4m3fn_t>()) {
+                dn2nzMTE2TransB_ = !transB &&
+                                   ((Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE) & 1) != 0) &&
+                                   formatB != CubeFormat::NZ;
+            }
+        }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
+        // split 后单次 MTE1 搬运的 M/N 可能是 16 的奇数倍，需要 MTE2 提前完成转置
+        if constexpr (!IS_FP4) {
+            if constexpr (SupportType<AType, fp8_e5m2_t, fp8_e4m3fn_t>()) {
+                if (splitMode == MTE1SplitMode::SPLIT_M &&
+                    (Cmct::Gemm::CeilDiv(baseMN0, AscendC::BLOCK_CUBE) & 1) != 0) {
+                    dn2nzMTE2TransA_ = transA;
+                }
+            }
+            if constexpr (SupportType<BType, fp8_e5m2_t, fp8_e4m3fn_t>()) {
+                if (splitMode == MTE1SplitMode::SPLIT_N &&
+                    (Cmct::Gemm::CeilDiv(baseMN0, AscendC::BLOCK_CUBE) & 1) != 0 && formatB != CubeFormat::NZ) {
+                    dn2nzMTE2TransB_ = !transB;
+                }
+            }
         }
 #endif
         GetAlignMN(tileL1L0Param);
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
+        // FIX_M 握手：每个 tile 开始等上一 tile 的 fixpipe CopyOut 释放 L0C 半区，CopyOut 结束后再
+        // SetFlag 归还。MTE1 split（仅 DAV_9202）每个 tile 使用 0/HALF_L0C_SIZE 两个半区，
+        // DEFAULT 只使用当前 ping-pong 半区。两个半区的初值由构造函数预置。
+        if (splitMode == MTE1SplitMode::DEFAULT) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
+        } else {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_1);
+        }
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             // Load data to L1 and open DB
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
@@ -1419,10 +1410,12 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             biasBufId_ = scaleL1BufId;
             UpdateKL1(tileL1L0Param, iter0);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
             // isSuitForInnerLoopK 需在 UpdateKL1 赋值 curGmBKL1 后评估当前 k 块的 kL0Iter；
             // 该路径会把非拆分操作数的 L0 加载量翻倍，仅在小 k 时更划算
             bool isSuitForInnerLoopK = kL1Iter_ <= SPLIT_NUM_MAX &&
                                        Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_) <= SPLIT_NUM_MAX;
+#endif
             CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
             if (isBias_ && iter0 == 0) {
                 CopyInBias(biasGlobal, biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)],
@@ -1432,9 +1425,8 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 
-            if (splitMode == MTE1SplitMode::DEFAULT) {
-                Iterate(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1, l0cOffset);
-            } else if (splitMode == MTE1SplitMode::SPLIT_M) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202)
+            if (splitMode == MTE1SplitMode::SPLIT_M) {
                 if (!isSuitForInnerLoopK) {
                     IterateSplitUnified<true>(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1,
                                               l0cOffset, cGlobal, baseMN0, baseMN1);
@@ -1451,6 +1443,11 @@ public:
                                                     l0cOffset, cGlobal, baseMN0, baseMN1);
                 }
             }
+            if (splitMode == MTE1SplitMode::DEFAULT)
+#endif
+            {
+                Iterate(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1, l0cOffset);
+            }
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             if ((iter0 + 1) % (scaleKL1_ / kL1_) == 0 || iter0 == kL1Iter_ - 1) {
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
@@ -1463,6 +1460,8 @@ public:
             AscendC::LocalTensor<float> c1Local = c1Local_[l0cOffset];
             // 数据搬出到GM或ub
             CopyOut(cGlobal, c1Local, mmadParams.m, mmadParams.n);
+            // CopyOut 完成后释放当前 L0C 半区，供下一个 tile 的 Mmad 复用
+            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
         }
         // split 路径固定使用 0/HALF_L0C_SIZE 两个半区，不参与 L0C 乒乓轮转
         if (enableL0cPingPong_ && splitMode == MTE1SplitMode::DEFAULT) {

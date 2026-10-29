@@ -148,11 +148,7 @@ public:
         nd2nzParams.dstNzC0Stride = AType::isTrans ? kaInL1A : mInL1A; // dst gap of one fractal nz block
         nd2nzParams.dstNzNStride = 1;                                  // dst N gap of one block, unit of matrix
         nd2nzParams.dstNzMatrixStride = mInL1A * kaInL1A;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams, true);
-#else
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyInB1(const AscendC::GlobalTensor<B_T>& bGlobal,
@@ -187,11 +183,7 @@ public:
             nd2nzParams.dstNzMatrixStride = nInL1B * kbInL1B;
         }
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-        AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams, true);
-#else
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyInC1(const AscendC::GlobalTensor<Bias_T>& biasGlobal,
