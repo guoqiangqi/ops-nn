@@ -170,8 +170,11 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(const aclTens
         auto rankOneArray = uniqueExecutor->AllocIntArray(rankOneShape, 1);
         CHECK_RET(rankOneArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
         selfForOp = l0op::Reshape(self, rankOneArray, uniqueExecutor.get());
-        outForCopy = l0op::Reshape(out, rankOneArray, uniqueExecutor.get());
-        maskForCopy = l0op::Reshape(mask, rankOneArray, uniqueExecutor.get());
+        op::Shape rankOneViewShape;
+        rankOneViewShape.SetDimNum(1);
+        rankOneViewShape.SetDim(0, 1);
+        outForCopy = uniqueExecutor->CreateView(out, rankOneViewShape, out->GetViewOffset());
+        maskForCopy = uniqueExecutor->CreateView(mask, rankOneViewShape, mask->GetViewOffset());
         CHECK_RET(selfForOp != nullptr && outForCopy != nullptr && maskForCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
