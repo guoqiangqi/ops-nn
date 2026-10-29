@@ -25,7 +25,10 @@
 #include "platform/platform_info.h"
 
 class ShrinkProtoTest : public testing::Test {
-protected:
+public:
+    // public：SetUp/TearDown/SetPlatform 需被命名空间作用域的 RunInferShape/
+    // AssertShapeEquals 自由函数调用；UT 构建的 -fno-access-control 会掩盖
+    // protected 违例，此处按标准 C++ 显式开放访问。
     static void SetUpTestCase() { std::cout << "shrink Proto Test SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "shrink Proto Test TearDown" << std::endl; }

@@ -39,6 +39,9 @@ golden 签名去掉 workspaceSize/executor。
 精度策略：
     golden / third_party —— 均按输入 dtype 原位计算（内核 fp16 通路即 fp16
         算术，无 widening），出口保持原 dtype。
+    入参/出口约定 —— 四入口统一经 _to_cpu_tensor 归一化（torch →
+        detach().cpu()，numpy → from_numpy）；golden 出口统一 numpy.ndarray，
+        三方标杆出口统一 torch.Tensor（XPU 服务端自行转换）。
     写法独立 —— golden 用嵌套 where，third_party 用符号分解
         （|x|>lambd 时 x-sign(x)*bias），两套写法互为对照，cross_check
         三方误差不再与 golden 同源恒 0；dtype cast/lambd 钳位等边界语义
@@ -72,6 +75,17 @@ _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
 }
+
+
+def _to_cpu_tensor(x):
+    """入参归一化：torch.Tensor → detach().cpu()；其余（numpy 等）→ from_numpy。
+
+    两条通路（kernel/aclnn）与 golden/三方标杆统一复用，兼容 TTK 以
+    numpy.ndarray 传入的 host 侧惯例，避免 numpy.dtype 直入 torch 语义。
+    """
+    if isinstance(x, torch.Tensor):
+        return x.detach().cpu()
+    return torch.from_numpy(numpy.asarray(x))
 
 
 def _shrink_where(x_t, lambd, bias):
@@ -114,13 +128,12 @@ def _shrink_sign_decomposed(x_t, lambd, bias):
 
 
 def shrink_golden(input_x, lambd=0.5, bias=0.0, *args, **kwargs):
-    """kernel/GEIR 通路 golden（签名照 shrink_def.cpp：输入在前，属性随后）。"""
+    """kernel/GEIR 通路 golden（签名照 shrink_def.cpp：输入在前，属性随后）。
+
+    出口统一为 numpy（与 aclnn 通路一致）。
+    """
     del args
-    if isinstance(input_x, torch.Tensor):
-        x_t = input_x.detach().cpu()
-    else:
-        x_t = torch.from_numpy(numpy.asarray(input_x))
-    result = _shrink_where(x_t, _clamp_lambd(lambd), bias)
+    result = _shrink_where(_to_cpu_tensor(input_x), _clamp_lambd(lambd), bias)
     return [result.numpy()]
 
 
@@ -128,26 +141,26 @@ def aclnn_shrink_golden(self, lambd, bias, out=None, **kwargs):
     """aclnn 通路 golden（签名照 aclnnShrinkGetWorkspaceSize，去掉 workspaceSize/executor）。
 
     lambd<0 在接口层已被 CheckLambdValue 拒绝，合法入参不含负值，此处不做钳位。
+    入参归一化与出口 numpy 与 kernel 通路一致（torch/numpy 入参均可，
+    避免 numpy.ndarray 直入 torch 语义抛 TypeError）。
     """
     del out
-    return [_shrink_where(self, lambd, bias)]
+    result = _shrink_where(_to_cpu_tensor(self), lambd, bias)
+    return [result.numpy()]
 
 
 class ShrinkKernelReference:
     """kernel/GEIR 三方标杆：符号分解写法（独立于 golden 的嵌套 where）。
 
     镜像内核 native-dtype 算术路径与 host tiling 的 lambd<0 钳位。
+    三方腿出口保持 torch.Tensor（TTK XPU 服务端自行做 numpy 转换）。
     """
 
     def __init__(self, **kwargs):
         pass
 
     def __call__(self, input_x, lambd=0.5, bias=0.0, **kwargs):
-        if isinstance(input_x, torch.Tensor):
-            x_t = input_x.detach().cpu()
-        else:
-            x_t = torch.from_numpy(numpy.asarray(input_x))
-        return [_shrink_sign_decomposed(x_t, _clamp_lambd(lambd), bias)]
+        return [_shrink_sign_decomposed(_to_cpu_tensor(input_x), _clamp_lambd(lambd), bias)]
 
 
 class AclnnShrinkReference:
@@ -156,7 +169,7 @@ class AclnnShrinkReference:
     ``__call__`` 形参须按 API 参数名显式声明（TTK XPU 服务端按名绑定）：
     绑定方法的 ``**kwargs`` 收不到名为 ``self`` 的输入（与实例槽冲突保护），
     ``self`` 必须是绑定签名里的真实形参才能按名绑定。lambd<0 已被接口层
-    拒绝，不做钳位。
+    拒绝，不做钳位。三方腿出口保持 torch.Tensor（与 kernel 标杆一致）。
     """
 
     def __init__(self, **kwargs):
@@ -164,7 +177,7 @@ class AclnnShrinkReference:
 
     def __call__(_impl, self, lambd=0.5, bias=0.0, out=None, **kwargs):
         del out
-        return [_shrink_sign_decomposed(self, lambd, bias)]
+        return [_shrink_sign_decomposed(_to_cpu_tensor(self), lambd, bias)]
 
 
 class ShrinkKernelTestSpec:
