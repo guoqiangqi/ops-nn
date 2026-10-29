@@ -544,3 +544,127 @@ TEST_F(AscendRequantTilingTest, tiling_shape_mismatch)
                       .Build();
     EXPECT_NE(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
 }
+
+// P1-1 回归：双向 numpy 兼容会放行广播结果大于 x 的输入（x=[1,4]、req_scale=[3,1]，
+// 广播结果 [3,4] 大于输出 [1,4]，Kernel 按放大 shape 分块写入将越界写），必须拒绝。
+TEST_F(AscendRequantTilingTest, tiling_broadcast_amplification_rejected)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    AscendRequantCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{1, 4}, {1, 4}};
+    gert::StorageShape sShape = {{3, 1}, {3, 1}};
+    gert::StorageShape yShape = {{1, 4}, {1, 4}};
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AscendRequant")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool reluFlag = false;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AscendRequant")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &sShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"relu_flag", Ops::NN::AnyValue::CreateFrom<bool>(reluFlag)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+    EXPECT_NE(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
+}
+
+// P1-1 回归：输出 shape 须逐维等于 x 的 shape，更小的输出会被按广播 shape 写入越界。
+TEST_F(AscendRequantTilingTest, tiling_output_shape_mismatch_rejected)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    AscendRequantCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{2, 3}, {2, 3}};
+    gert::StorageShape sShape = {{2, 3}, {2, 3}};
+    gert::StorageShape yShape = {{2, 4}, {2, 4}};
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AscendRequant")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool reluFlag = false;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AscendRequant")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &sShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"relu_flag", Ops::NN::AnyValue::CreateFrom<bool>(reluFlag)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+    EXPECT_NE(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
+}
+
+// P1-6 回归：总元素数超出 int64 的 shape（[2^32,2^32,2^32,10] 共 2^96*10 个元素），
+// 有符号 int64 累乘在核间分块与步长计算中溢出，必须受控拒绝而非产生错误 tiling。
+TEST_F(AscendRequantTilingTest, tiling_total_elements_overflow_rejected)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    AscendRequantCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{4294967296LL, 4294967296LL, 4294967296LL, 10},
+                                 {4294967296LL, 4294967296LL, 4294967296LL, 10}};
+    gert::StorageShape sShape = {{1}, {1}};
+    gert::StorageShape yShape = {{4294967296LL, 4294967296LL, 4294967296LL, 10},
+                                 {4294967296LL, 4294967296LL, 4294967296LL, 10}};
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AscendRequant")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool reluFlag = false;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AscendRequant")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &sShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"relu_flag", Ops::NN::AnyValue::CreateFrom<bool>(reluFlag)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+    EXPECT_NE(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
+}

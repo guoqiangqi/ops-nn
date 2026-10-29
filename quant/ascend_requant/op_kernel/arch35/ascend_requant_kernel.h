@@ -207,6 +207,11 @@ private:
             inner *= params.loopInfo.loopSize[nd];
         }
 
+        // GM→UB 搬运使用 NDDMA（DataCopy 多维重载）而非 DataCopyPad+DataCopyExtParams：
+        // req_scale 广播维的源步长为 0（scale 维=1、广播维>1 时复用单元素），x 的单位维步长同样
+        // 置 0，2D DataCopyExtParams 无法表达 stride-0 广播与元素粒度多维步长；NDDMA 按 b32/b64
+        // 元素粒度精确读写 GM 与 UB，无 32 字节单位取整导致的越界读，满足 A5/A6 上 GM→UB 搬运
+        // 不得越界的硬约束。constantValue=0 为 NDDMA 填充模式默认值。
         static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
                                                      AscendC::NdDmaConfig::unsetPad, false};
         if constexpr (RANK <= 5) {
@@ -241,6 +246,8 @@ private:
             inner *= params.loopInfo.loopSize[nd];
         }
 
+        // 同 CopyInBrcX：NDDMA 元素粒度精确搬运（含 stride-0 广播），满足 A5/A6 GM→UB 约束；
+        // uint64 缩放按精确元素数搬运，尾块 VF 整宽加载的余量由 tiling 侧 TAIL_LOAD_MARGIN_BYTES 预留。
         static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
                                                      AscendC::NdDmaConfig::unsetPad, false};
         if constexpr (RANK <= 5) {
@@ -291,8 +298,15 @@ __simd_vf__ inline void RequantVF(__ubuf__ YT* dstAddr, __ubuf__ XT* src0Addr, _
     AscendC::Reg::RegTensor<YT> yReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::MaskReg negMask;
+    AscendC::Reg::MaskReg storeMask;
 
     static constexpr float kUint64AsFloat = static_cast<float>(uint64_t(1) << 63) * 2.0f;
+
+    // MTE3 DataCopyPad 按 32 字节块读 UB：blockLen 非 32B 对齐时框架会补 dummy 但仍读满整块，
+    // 尾块字节若未被本循环写入即被检出为未初始化读（initcheck）。存储掩码按拷出对齐粒度
+    // （32B / sizeof(YT) 个元素）向上取整，保证拷出读取的每个字节都被写入；扩展车道写入的
+    // 值会被 DataCopyPad 丢弃，不影响有效数据。
+    constexpr uint32_t kCopyOutAlignElems = 32U / sizeof(YT);
 
     uint32_t sreg = count;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
@@ -313,6 +327,17 @@ __simd_vf__ inline void RequantVF(__ubuf__ YT* dstAddr, __ubuf__ XT* src0Addr, _
         if constexpr (kApplyMaxZero) {
             AscendC::Reg::Maxs(yReg, yReg, YT(0), mask);
         }
-        AscendC::Reg::StoreAlign<YT, AscendC::Reg::StoreDist::DIST_PACK4_B32>(dstAddr + i * oneRepeatSize, yReg, mask);
+        // 尾个 repeat 的存储掩码显式按 32B 块对齐（不依赖 UpdateMask 的递减语义），
+        // 中间 repeat 掩码为全宽，二者一致。
+        uint32_t storeCount = static_cast<uint32_t>(i + 1) * oneRepeatSize;
+        uint32_t storeElems = (storeCount > count) ? (count - static_cast<uint32_t>(i) * oneRepeatSize) : oneRepeatSize;
+        if (i + 1 == repeatTimes) {
+            uint32_t aligned = (storeElems + kCopyOutAlignElems - 1U) / kCopyOutAlignElems * kCopyOutAlignElems;
+            storeElems = (aligned < oneRepeatSize) ? aligned : oneRepeatSize;
+        }
+        uint32_t storeCnt = storeElems;
+        storeMask = AscendC::Reg::UpdateMask<uint32_t>(storeCnt);
+        AscendC::Reg::StoreAlign<YT, AscendC::Reg::StoreDist::DIST_PACK4_B32>(dstAddr + i * oneRepeatSize, yReg,
+                                                                              storeMask);
     }
 }
