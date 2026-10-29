@@ -577,7 +577,7 @@ TEST_F(l2_binary_cross_entropy_with_logits_target_backward_test, case_null)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_binary_cross_entropy_with_logits_target_backward_test, Ascend910B2_case_bf16_reduce_valid)
+TEST_F(l2_binary_cross_entropy_with_logits_target_backward_test, ascend910B2_case_bf16_reduce_valid)
 {
     auto gradOutput = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto input = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
