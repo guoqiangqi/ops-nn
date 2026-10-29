@@ -54,8 +54,7 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
     static const std::vector<int32_t> dav9201Priorities = {
         strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,
         strategy::CUBE_ASW,   strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
-    static const std::vector<int32_t> davResvPriorities = {strategy::X2_PERGROUP, 
-                                                           strategy::ITER_BATCH,
+    static const std::vector<int32_t> davResvPriorities = {strategy::X2_PERGROUP, strategy::ITER_BATCH,
                                                            strategy::CUBE_BASIC_API_ASW, strategy::CUBE_ASW};
     static const std::vector<int32_t> emptyPriorities = {};
     switch (npuArch) {

@@ -256,8 +256,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
         inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             inputParams_.opName, "groupSizeM, groupSizeN, groupSizeK",
-            FormatString("%lu, %lu, %lu", inputParams_.groupSizeM, inputParams_.groupSizeN,
-                         inputParams_.groupSizeK).c_str(),
+            FormatString("%lu, %lu, %lu", inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK)
+                .c_str(),
             "for X2 Per-Group, [groupSizeM, groupSizeN, groupSizeK] must be [1, 1, G], "
             "groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32"),
         return false);
@@ -267,23 +267,23 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
             inputParams_.groupSizeK > X2PerGroupConfig::MAX_GROUP_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             inputParams_.opName, "groupSizeK", std::to_string(inputParams_.groupSizeK).c_str(),
-            FormatString("groupSizeK must be a multiple of %lu and within [%lu, %lu]",
-                         X2PerGroupConfig::GROUP_ALIGN, X2PerGroupConfig::MIN_GROUP_SIZE,
-                         X2PerGroupConfig::MAX_GROUP_SIZE).c_str()),
+            FormatString("groupSizeK must be a multiple of %lu and within [%lu, %lu]", X2PerGroupConfig::GROUP_ALIGN,
+                         X2PerGroupConfig::MIN_GROUP_SIZE, X2PerGroupConfig::MAX_GROUP_SIZE)
+                .c_str()),
         return false);
     // PG dtypes: A=INT8, B=INT8/INT4, scale=UINT64, output=FLOAT16.
-    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "output",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                        "for X2 Per-Group, the dtype of output must be FLOAT16"),
-                    return false);
-    OP_TILING_CHECK(inputParams_.scaleDtype != ge::DT_UINT64,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "scale",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                        "for X2 Per-Group, the dtype of scale must be UINT64"),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.cDtype != ge::DT_FLOAT16,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "output",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                                              "for X2 Per-Group, the dtype of output must be FLOAT16"),
+        return false);
+    OP_TILING_CHECK(
+        inputParams_.scaleDtype != ge::DT_UINT64,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "scale",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                                              "for X2 Per-Group, the dtype of scale must be UINT64"),
+        return false);
     // Unlike ordinary S8S4, this PG path requires INT8 activations for both weight types.
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 ||
                         (inputParams_.bDtype != ge::DT_INT8 && inputParams_.bDtype != ge::DT_INT4),
@@ -301,24 +301,21 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
     auto x2PerGroupFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2PerGroupDesc->GetStorageFormat()));
     OP_TILING_CHECK(x2PerGroupFormat != ge::Format::FORMAT_FRACTAL_NZ,
                     OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                        inputParams_.opName, "x2",
-                        ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
+                        inputParams_.opName, "x2", ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
                         "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
                     return false);
     // PG has no offset or pertoken scale. Optional bias is FP16 [N], shared across batches;
     // its dtype, rank and N length are checked by the existing dtype/shape entry.
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "offset/pertokenScale", "not null",
-                        "for X2 Per-Group, offset and pertokenScale must be null"),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "offset/pertokenScale", "not null",
+                                                          "for X2 Per-Group, offset and pertokenScale must be null"),
                     return false);
     // INT4 requires an even innermost logical X2 axis for two-elements-per-byte packing:
     // N for [K, N] (transB=false), K for [N, K] (transB=true).
     const uint64_t packedInner = inputParams_.transB ? inputParams_.kSize : inputParams_.nSize;
     OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT4 && (packedInner & 1UL) != 0UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, inputParams_.transB ? "k" : "n",
-                        std::to_string(packedInner).c_str(),
+                        inputParams_.opName, inputParams_.transB ? "k" : "n", std::to_string(packedInner).c_str(),
                         "for INT4 x2, its innermost logical axis must be even (K if transB, otherwise N)"),
                     return false);
     // PG scale must have the same rank as B and trailing dimensions [ceilDiv(K, G), N].
@@ -329,20 +326,22 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         inputParams_.opName, "scale", FormatString("%zuD", scaleRank).c_str(),
                         FormatString("for X2 Per-Group, the shape dim of scale must be at least 2 and the same "
-                                     "as that of x2 (%zuD)", x2Rank).c_str()),
+                                     "as that of x2 (%zuD)",
+                                     x2Rank)
+                            .c_str()),
                     return false);
     const uint64_t groupCnt = (inputParams_.kSize + inputParams_.groupSizeK - 1UL) / inputParams_.groupSizeK;
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleRank - LAST_SECOND_DIM_INDEX));
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleRank - LAST_FIRST_DIM_INDEX));
-    OP_TILING_CHECK(scaleGroupCnt != groupCnt || scaleN != inputParams_.nSize,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "scale last two dims",
-                        FormatString("%lu, %lu", scaleGroupCnt, scaleN).c_str(),
-                        FormatString("the last two dims of scale must be [ceilDiv(K, G), N] = [%lu, %lu], "
-                                     "where K=%lu, G=%lu",
-                                     groupCnt, inputParams_.nSize, inputParams_.kSize,
-                                     inputParams_.groupSizeK).c_str()),
-                    return false);
+    OP_TILING_CHECK(
+        scaleGroupCnt != groupCnt || scaleN != inputParams_.nSize,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams_.opName, "scale last two dims", FormatString("%lu, %lu", scaleGroupCnt, scaleN).c_str(),
+            FormatString("the last two dims of scale must be [ceilDiv(K, G), N] = [%lu, %lu], "
+                         "where K=%lu, G=%lu",
+                         groupCnt, inputParams_.nSize, inputParams_.kSize, inputParams_.groupSizeK)
+                .c_str()),
+        return false);
     // Scale batch dimensions must equal B's exactly; scale does not broadcast independently.
     // The shared B boundary check supplies positivity/range validation for equal scale batch axes.
     for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < scaleRank; ++i) {

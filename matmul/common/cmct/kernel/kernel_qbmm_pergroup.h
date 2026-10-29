@@ -24,8 +24,8 @@ template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockS
 class QuantMmBatchX2PerGroup {
 public:
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape,
-        BlockScheduler, BlockMmad::transA, BlockMmad::transB, typename BlockMmad::AType>::SchedulerOp;
+        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler,
+        BlockMmad::transA, BlockMmad::transB, typename BlockMmad::AType>::SchedulerOp;
     using BlockMmadOp = BlockMmad;
     using TileParams = typename BlockMmad::TileParams;
     using GroupResultParams = typename BlockMmad::GroupResultParams;
@@ -58,10 +58,7 @@ public:
         return l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
     }
 
-    __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
-    {
-        Run(params, pipe);
-    }
+    __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe) { Run(params, pipe); }
 
 private:
     __aicore__ inline void Init(const Params& params)
@@ -142,7 +139,7 @@ private:
     }
 
     __aicore__ inline void ProcessTileRange(BlockEpilogue& aiv, const typename BlockSchedulerOp::BlockCoord& coord,
-                                       uint64_t batch, uint64_t partitions)
+                                            uint64_t batch, uint64_t partitions)
     {
         uint64_t mIndex = static_cast<uint64_t>(Get<MNK_M>(coord));
         uint64_t nIndex = static_cast<uint64_t>(Get<MNK_N>(coord));
@@ -194,16 +191,18 @@ private:
         }
         tile.mOffset = mIndex * params_->mmadParams.baseM;
         tile.nOffset = nIndex * params_->mmadParams.baseN;
-        tile.actualM = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_->mmadParams.baseM,
-            static_cast<uint64_t>(params_->problemShape.m) - tile.mOffset));
-        tile.actualN = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_->mmadParams.baseN,
-            static_cast<uint64_t>(params_->problemShape.n) - tile.nOffset));
+        tile.actualM = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
+            params_->mmadParams.baseM, static_cast<uint64_t>(params_->problemShape.m) - tile.mOffset));
+        tile.actualN = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
+            params_->mmadParams.baseN, static_cast<uint64_t>(params_->problemShape.n) - tile.nOffset));
         return tile;
     }
 
     __aicore__ inline void ProcessSingleTile(BlockEpilogue& aiv, const TileParams& tile)
     {
-        if (groupCount_ == 0UL) { return; }
+        if (groupCount_ == 0UL) {
+            return;
+        }
         ProcessTileGroups(aiv, tile, params_->groupParams.groupSizeK);
         aiv.AddBiasAndCopyOut(tile);
     }
@@ -211,29 +210,24 @@ private:
     __aicore__ inline uint32_t GetGroupKSize(uint64_t group, uint64_t groupSizeK) const
     {
         const uint64_t kOffset = group * groupSizeK;
-        return static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
-            groupSizeK, static_cast<uint64_t>(params_->problemShape.k) - kOffset));
+        return static_cast<uint32_t>(
+            Cmct::Gemm::Min<uint64_t>(groupSizeK, static_cast<uint64_t>(params_->problemShape.k) - kOffset));
     }
 
-    __aicore__ inline void ProcessTileGroups(BlockEpilogue& aiv,
-                                                    const TileParams& tile,
-                                                    uint64_t groupSizeK)
+    __aicore__ inline void ProcessTileGroups(BlockEpilogue& aiv, const TileParams& tile, uint64_t groupSizeK)
     {
         const bool pairReduction = params_->groupParams.pairReduction;
         const uint64_t groupsPerBatch = pairReduction ? GroupResultParams::GROUPS_PER_BATCH : 1UL;
         const uint64_t resultSlots = pairReduction ? GroupResultParams::PAIR_RESULT_SLOTS : 1UL;
         uint64_t produceGroup = 0UL;
-        const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(
-            groupCount_, resultSlots);
+        const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(groupCount_, resultSlots);
         for (; produceGroup < primeGroups; ++produceGroup) {
             RunGroupMmad(aiv, tile, produceGroup, groupSizeK);
         }
-        for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
-             firstGroup += groupsPerBatch) {
+        for (uint64_t firstGroup = 0UL; firstGroup < groupCount_; firstGroup += groupsPerBatch) {
             const bool hasSecond = groupsPerBatch > 1UL && firstGroup + 1UL < groupCount_;
             aiv.ProcessGroupResults(firstGroup, hasSecond, tile.actualM, tile.actualN);
-            const uint64_t refillEnd = Cmct::Gemm::Min<uint64_t>(
-                groupCount_, produceGroup + groupsPerBatch);
+            const uint64_t refillEnd = Cmct::Gemm::Min<uint64_t>(groupCount_, produceGroup + groupsPerBatch);
             // FIX waits for Vector's credit before overwriting the refilled batch.
             for (; produceGroup < refillEnd; ++produceGroup) {
                 RunGroupMmad(aiv, tile, produceGroup, groupSizeK);
@@ -241,8 +235,7 @@ private:
         }
     }
 
-    __aicore__ inline void RunGroupMmad(BlockEpilogue& aiv, const TileParams& tile,
-                                        uint64_t group, uint64_t groupSizeK)
+    __aicore__ inline void RunGroupMmad(BlockEpilogue& aiv, const TileParams& tile, uint64_t group, uint64_t groupSizeK)
     {
         // VDEQF16 remains per group even when Vector reduces a pair.
         const uint32_t groupK = GetGroupKSize(group, groupSizeK);

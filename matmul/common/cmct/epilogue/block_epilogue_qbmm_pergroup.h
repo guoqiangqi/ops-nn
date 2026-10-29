@@ -37,8 +37,7 @@ public:
         pipe_ = pipe;
         pairReduction_ = params.pairReduction;
         InitEvents();
-        ringSlotElements_ = static_cast<uint64_t>(params_->baseM) *
-                            params_->baseN;
+        ringSlotElements_ = static_cast<uint64_t>(params_->baseM) * params_->baseN;
         InitGlobalTensor(params);
         InitUbBuffer();
         outputInFlight_ = false;
@@ -49,8 +48,7 @@ public:
         return groupResult_[GetResultSlot(group)];
     }
 
-    __aicore__ inline void ProcessGroupResults(uint64_t firstGroup, bool hasSecond,
-                                           uint32_t actualM, uint32_t actualN)
+    __aicore__ inline void ProcessGroupResults(uint64_t firstGroup, bool hasSecond, uint32_t actualM, uint32_t actualN)
     {
         if (!pairReduction_) {
             const uint8_t slot = GetResultSlot(firstGroup);
@@ -148,13 +146,12 @@ private:
     }
 
     template <bool isFirstPair, bool hasSecond>
-    static __simd_vf__ inline void AccumulateGroupsVf(__ubuf__ float* dst, __ubuf__ half* first,
-                                               __ubuf__ half* second, uint32_t count,
-                                               uint16_t repeats, uint32_t lanes)
+    static __simd_vf__ inline void AccumulateGroupsVf(__ubuf__ float* dst, __ubuf__ half* first, __ubuf__ half* second,
+                                                      uint32_t count, uint16_t repeats, uint32_t lanes)
     {
         static constexpr AscendC::Reg::CastTrait halfToFloat = {
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::UNKNOWN};
         AscendC::Reg::RegTensor<half> input;
         AscendC::Reg::RegTensor<float> converted;
         AscendC::Reg::RegTensor<float> acc;
@@ -218,29 +215,26 @@ private:
         const auto& mm = *params_;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
-        const uint8_t resultSlots =
-            pairReduction_ ? GroupResultParams::PAIR_RESULT_SLOTS : GroupResultParams::UB_RING_DEPTH;
+        const uint8_t resultSlots = pairReduction_ ? GroupResultParams::PAIR_RESULT_SLOTS :
+                                                     GroupResultParams::UB_RING_DEPTH;
         const uint64_t groupBytes = halfBytes * resultSlots;
         for (uint8_t slot = 0; slot < resultSlots; ++slot) {
-            groupResult_[slot] = AscendC::LocalTensor<half>(
-                AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
+            groupResult_[slot] = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, slot * halfBytes,
+                                                            ringSlotElements_);
         }
         // Both modes use 14 bytes per tile element, plus optional FP32/FP16 bias buffers.
-        accumulation_ =
-            AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
+        accumulation_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
         uint64_t outputOffset = groupBytes + floatBytes;
         if (!pairReduction_) {
-            castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
-                                                   outputOffset, ringSlotElements_);
+            castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
             outputOffset += floatBytes;
         }
-        output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
-                                             outputOffset, ringSlotElements_);
+        output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, outputOffset, ringSlotElements_);
         if (hasBias_) {
-            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
-                                                outputOffset + halfBytes, mm.baseN);
-            biasHalf_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
-                outputOffset + halfBytes + static_cast<uint64_t>(mm.baseN) * sizeof(float), mm.baseN);
+            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, outputOffset + halfBytes, mm.baseN);
+            biasHalf_ = AscendC::LocalTensor<half>(
+                AscendC::TPosition::VECCALC, outputOffset + halfBytes + static_cast<uint64_t>(mm.baseN) * sizeof(float),
+                mm.baseN);
         }
     }
 
@@ -272,8 +266,7 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void AddBias(const AscendC::LocalTensor<float>& accumulation,
-                                        uint32_t actualM, uint32_t actualN)
+    __aicore__ inline void AddBias(const AscendC::LocalTensor<float>& accumulation, uint32_t actualM, uint32_t actualN)
     {
         constexpr uint32_t elemsPerRepeat = 256U / sizeof(float);
         const uint8_t rowStride = static_cast<uint8_t>(GetUbRowStride(actualN) * sizeof(float) / 32U);
@@ -286,8 +279,8 @@ private:
             for (uint32_t col = 0; col < actualN; col += elemsPerRepeat) {
                 const uint32_t width = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(actualN - col, elemsPerRepeat));
                 AscendC::Add<float>(accumulation[rowOffset + col], accumulation[rowOffset + col], biasU_[col],
-                                  static_cast<uint64_t>(width), repeats,
-                                  AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
+                                    static_cast<uint64_t>(width), repeats,
+                                    AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -297,8 +290,7 @@ private:
     __aicore__ inline void AddBiasCastAndCopyOut(const TileParams& tile)
     {
         const auto& mm = *params_;
-        const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n +
-                               tile.mOffset * mm.n + tile.nOffset;
+        const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n + tile.mOffset * mm.n + tile.nOffset;
 
         if (hasBias_) {
             AddBias(accumulation_, tile.actualM, tile.actualN);
@@ -310,8 +302,8 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(tile.actualM),
-            static_cast<uint32_t>(tile.actualN * sizeof(half)), 0,
-            static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
+                                          static_cast<uint32_t>(tile.actualN * sizeof(half)), 0,
+                                          static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
         AscendC::DataCopyPad(yGlobal_[yBase], output, params);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
         outputInFlight_ = true;

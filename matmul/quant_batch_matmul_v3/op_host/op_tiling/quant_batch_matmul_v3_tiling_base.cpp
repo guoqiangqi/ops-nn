@@ -22,7 +22,6 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
-
 using Ops::NN::TilingPrepareForOpCache;
 
 namespace {
@@ -490,15 +489,10 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX));
     return inputParams_.aDtype == ge::DT_INT8 &&
            (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
-           inputParams_.scaleDtype == ge::DT_UINT64 &&
-           inputParams_.cDtype == ge::DT_FLOAT16 &&
-           context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&
-           !inputParams_.isPertoken &&
-           inputParams_.groupSizeM == 1UL &&
-           inputParams_.groupSizeN == 1UL &&
-           inputParams_.groupSizeK > 0UL &&
-           scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) &&
-           scaleN == inputParams_.nSize;
+           inputParams_.scaleDtype == ge::DT_UINT64 && inputParams_.cDtype == ge::DT_FLOAT16 &&
+           context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr && !inputParams_.isPertoken &&
+           inputParams_.groupSizeM == 1UL && inputParams_.groupSizeN == 1UL && inputParams_.groupSizeK > 0UL &&
+           scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) && scaleN == inputParams_.nSize;
 }
 
 bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input,
@@ -601,12 +595,11 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
     inputParams_.isMxPerGroup = x1QuantMode == BasicQuantMode::MX_PERGROUP_MODE && x1QuantMode == x2QuantMode;
     inputParams_.isPerBlock = x1QuantMode == BasicQuantMode::PERBLOCK_MODE;
     inputParams_.isHif4PerGroup = x1QuantMode == BasicQuantMode::HIF4_PERGROUP_MODE && x1QuantMode == x2QuantMode;
-    inputParams_.isX2PerGroup = x2QuantMode == BasicQuantMode::PERGROUP_MODE &&
-                                x1QuantMode == BasicQuantMode::DEFAULT;
+    inputParams_.isX2PerGroup = x2QuantMode == BasicQuantMode::PERGROUP_MODE && x1QuantMode == BasicQuantMode::DEFAULT;
     OP_TILING_CHECK(
         !(inputParams_.isPerChannel || inputParams_.isDoubleScale || inputParams_.isPerTensor ||
           inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock ||
-          inputParams_.isHif4PerGroup || inputParams_.isX2PerGroup ),
+          inputParams_.isHif4PerGroup || inputParams_.isX2PerGroup),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "Unexpected quantification, quantification of x1: %s, quantification of x2: %s",
                               QuantModeToString(x1QuantMode).c_str(), QuantModeToString(x2QuantMode).c_str()),

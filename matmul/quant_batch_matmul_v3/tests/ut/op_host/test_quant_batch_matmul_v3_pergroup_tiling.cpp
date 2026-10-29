@@ -47,10 +47,7 @@ struct PerGroupCase {
     uint32_t expectedBaseK = 0U;
 };
 
-uint64_t AlignTo(uint64_t value, uint64_t alignment)
-{
-    return (value + alignment - 1UL) / alignment * alignment;
-}
+uint64_t AlignTo(uint64_t value, uint64_t alignment) { return (value + alignment - 1UL) / alignment * alignment; }
 
 gert::StorageShape MakeShape(const gert::Shape& shape)
 {
@@ -67,8 +64,8 @@ gert::StorageShape MakeWeightShape(const PerGroupCase& param, bool batched)
     const int64_t c0 = param.weightType == ge::DT_INT4 ? 64 : 32;
     auto result = MakeShape(batched ? gert::Shape({param.batchB, rows, cols}) : gert::Shape({rows, cols}));
     result.MutableStorageShape() = batched ?
-        gert::Shape({param.batchB, (cols + c0 - 1) / c0, (rows + 15) / 16, 16, c0}) :
-        gert::Shape({(cols + c0 - 1) / c0, (rows + 15) / 16, 16, c0});
+                                       gert::Shape({param.batchB, (cols + c0 - 1) / c0, (rows + 15) / 16, 16, c0}) :
+                                       gert::Shape({(cols + c0 - 1) / c0, (rows + 15) / 16, 16, c0});
     return result;
 }
 
@@ -84,8 +81,8 @@ void InitPlatform(fe::PlatFormInfos& platform)
         "CORE_NUM": 16, "cube_core_cnt": 16, "vector_core_cnt": 16,
         "core_type_list": "CubeCore,VectorCore", "lut_type": "MTE2_QTABLE"}})";
     std::map<std::string, std::string> soc, spec, intrinsics;
-    std::map<std::string, std::string> version = {{"SoC_version", "MC62CM12AA"},
-                                                 {"Short_SoC_version", "MC62CM12AA"}, {"NpuArch", "5102"}};
+    std::map<std::string, std::string> version = {
+        {"SoC_version", "MC62CM12AA"}, {"Short_SoC_version", "MC62CM12AA"}, {"NpuArch", "5102"}};
     GetPlatFormInfos(hardware, soc, spec, intrinsics);
     intrinsics["Intrinsic_mmad"] = "s8s4";
     spec["cube_freq"] = "1800";
@@ -130,8 +127,8 @@ void CheckResources(const PerGroupCase& param, const DequantBmm::QuantBatchMatmu
         const uint64_t dataBytes = kernelType == A_FULL_LOAD ? aBytes + 4UL * bBytes : 4UL * aBytes + bBytes;
         ASSERT_LT(dataBytes, L1_BYTES);
         const uint64_t groups = (param.k + param.groupK - 1) / param.groupK;
-        const uint64_t scaleRows = std::min({groups, std::max(1UL, 32768UL / scaleRowBytes),
-                                           (L1_BYTES - dataBytes) / (2UL * scaleRowBytes)});
+        const uint64_t scaleRows = std::min(
+            {groups, std::max(1UL, 32768UL / scaleRowBytes), (L1_BYTES - dataBytes) / (2UL * scaleRowBytes)});
         ASSERT_GT(scaleRows, 0UL);
         usedL1 = dataBytes + 2UL * scaleRows * scaleRowBytes;
     }
@@ -150,8 +147,8 @@ void CheckResources(const PerGroupCase& param, const DequantBmm::QuantBatchMatmu
 void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true)
 {
     SCOPED_TRACE(::testing::Message() << "M=" << param.m << " K=" << param.k << " N=" << param.n
-                 << " G=" << param.groupK << " weight=" << param.weightType << " transB=" << param.transB
-                 << " kernelType=" << kernelType);
+                                      << " G=" << param.groupK << " weight=" << param.weightType
+                                      << " transB=" << param.transB << " kernelType=" << kernelType);
     const bool batched = param.batchA != 1 || param.batchB != 1;
     const int64_t batchC = std::max(param.batchA, param.batchB);
     auto x1 = MakeShape(batched ? gert::Shape({param.batchA, param.m, param.k}) : gert::Shape({param.m, param.k}));
@@ -170,24 +167,27 @@ void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
     const int64_t groupSize = param.groupK | (1LL << 16) | (1LL << 32);
     auto holder = gert::TilingContextFaker()
-        .NodeIoNum(6, 1)
-        .IrInstanceNum({1, 1, 1, 1, 1, 1})
-        .InputShapes({&x1, &x2, &scale, nullptr, param.bias ? &bias : nullptr, nullptr})
-        .OutputShapes({&out})
-        .CompileInfo(&compileInfo)
-        .PlatformInfo(reinterpret_cast<char*>(&platform))
-        .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(1, param.weightType, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
-        .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
-                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
-        .TilingData(rawTiling.get()).Workspace(workspace).SetOpType("QuantBatchMatmulV3").Build();
+                      .NodeIoNum(6, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&x1, &x2, &scale, nullptr, param.bias ? &bias : nullptr, nullptr})
+                      .OutputShapes({&out})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform))
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, param.weightType, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .TilingData(rawTiling.get())
+                      .Workspace(workspace)
+                      .SetOpType("QuantBatchMatmulV3")
+                      .Build();
     auto* context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(context, nullptr);
     auto* tilingPlatform = context->GetPlatformInfo();
@@ -199,9 +199,11 @@ void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true
     ASSERT_NE(impl->tiling_parse, nullptr);
     ASSERT_NE(impl->tiling, nullptr);
     std::string compileJson = "{}";
-    auto parseHolder = gert::KernelRunContextFaker().KernelIONum(2, 1)
-        .Inputs({const_cast<char*>(compileJson.c_str()), reinterpret_cast<void*>(tilingPlatform)})
-        .Outputs({&compileInfo}).Build();
+    auto parseHolder = gert::KernelRunContextFaker()
+                           .KernelIONum(2, 1)
+                           .Inputs({const_cast<char*>(compileJson.c_str()), reinterpret_cast<void*>(tilingPlatform)})
+                           .Outputs({&compileInfo})
+                           .Build();
     auto* parseContext = parseHolder.GetContext<gert::TilingParseContext>();
     ASSERT_NE(parseContext, nullptr);
     auto* parsePlatform = parseContext->GetPlatformInfo();

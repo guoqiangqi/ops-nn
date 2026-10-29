@@ -88,8 +88,8 @@ private:
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
     BasicRunInfoTiling basicTiling_;
-    uint64_t mCnt_ = 1UL;   // number of base blocks along M
-    uint64_t nCnt_ = 1UL;   // number of base blocks along N
+    uint64_t mCnt_ = 1UL; // number of base blocks along M
+    uint64_t nCnt_ = 1UL; // number of base blocks along N
     bool resetFailed_ = false;
     bool bFullLoad_ = false;
     bool aFullLoad_ = false;
