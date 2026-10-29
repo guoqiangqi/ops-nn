@@ -71,22 +71,14 @@ const aclTensor* L1LossGrad(const aclTensor* gradOutput, const aclTensor* self, 
         return nullptr;
     }
 
-    // 对gradOutput、self、target进行broadcast处理，得到gradInput的shape
-    op::Shape broadcastShape1;
-    op::Shape broadcastShape2;
-    if (!BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), broadcastShape1)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GradOutput tensor shape:%s and self tensor shape:%s can't broadcast.",
-                ToString(gradOutput->GetViewShape()).GetString(), ToString(self->GetViewShape()).GetString());
-        return nullptr;
-    }
-    if (!BroadcastInferShape(target->GetViewShape(), broadcastShape1, broadcastShape2)) {
+    // The kernel reads all three inputs with the same linear offset, so broadcasting
+    // would make it read past a smaller input buffer.
+    if (gradOutput->GetViewShape() != self->GetViewShape() || target->GetViewShape() != self->GetViewShape()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "GradOutput tensor shape:%s self tensor shape:%s target tensor shape:%s can't broadcast.",
-                op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString(),
-                op::ToString(target->GetViewShape()).GetString());
+                "gradOutput, self and target shapes must match; broadcasting is not supported.");
         return nullptr;
     }
-    auto gradInput = executor->AllocTensor(broadcastShape2, self->GetDataType());
+    auto gradInput = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
     if (gradInput == nullptr) {
         return gradInput;
     }

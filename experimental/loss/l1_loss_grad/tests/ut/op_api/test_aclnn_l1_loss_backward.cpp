@@ -423,7 +423,5 @@ TEST_F(l2_l1_loss_backward_test, ascend950_aclnnL1LossBackward_input_scalar_grad
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-
-    ut.TestPrecision();
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
