@@ -21,6 +21,7 @@
 
 namespace InstanceNormOps {
 using namespace AscendC;
+using AscendC::Reg::Cast;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -53,8 +54,11 @@ constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+// 以下 4 个 helper 的调用点全部位于 __simd_vf__ 体内（ar_full_reduce 各 VF 函数），
+// 故由 __aicore__ 改为 __simd_callee__（模式 B，签名与逻辑不变）。
 template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                                  uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
@@ -66,7 +70,8 @@ __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 }
 
 template <typename T_IN>
-__aicore__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                                  uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, src + offset);
@@ -78,8 +83,8 @@ __aicore__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 }
 
 template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
-                                               uint32_t offset)
+__simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
+                                                    uint32_t offset)
 {
     if constexpr (IsSameType<T_OUT, float>::value) {
         StoreAlign<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -91,8 +96,8 @@ __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<fl
 }
 
 template <typename T_OUT>
-__aicore__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
-                                                   uint32_t offset)
+__simd_callee__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
+                                                        uint32_t offset)
 {
     if constexpr (IsSameType<T_OUT, float>::value) {
         StoreAlign<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);

@@ -18,6 +18,8 @@
 #include "multi_add_rms_norm_dynamic_quant_regbase_common.h"
 
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::UpdateMask;
 
 template <typename T_X, typename T_Y>
 class KernelMultiAddRmsNormDynamicQuantRegbaseSpiltReduce {
