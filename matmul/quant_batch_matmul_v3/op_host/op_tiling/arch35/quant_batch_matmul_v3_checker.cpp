@@ -812,8 +812,9 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape& scaleShape)
                             .c_str()),
                     return false);
     size_t batchDimNum = scaleShapeLen - SCALE_THREE_DIM;
-    auto kDimIdx = batchDimNum + (inputParams_.transB ? 1 : 0);
-    auto nDimIdx = batchDimNum + (inputParams_.transB ? 0 : 1);
+    const bool scaleTransposed = inputParams_.transB && inputParams_.scaleFormat != ge::FORMAT_FRACTAL_NZ;
+    auto kDimIdx = batchDimNum + (scaleTransposed ? 1 : 0);
+    auto nDimIdx = batchDimNum + (scaleTransposed ? 0 : 1);
     bool nDimHasOne = (scaleShape.GetDim(kDimIdx) == 1 &&
                        static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) ==
                            ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE)) ||
@@ -1118,9 +1119,6 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape& scaleShape, con
     if (biasShape != nullptr && !BiasShapeCheck(biasShape->GetStorageShape())) {
         return false;
     }
-    if (biasShape != nullptr && !CheckExtraBiasConstraint(scaleShape, pertokenShape)) {
-        return false;
-    }
     if (offsetShape != nullptr) {
         OP_TILING_CHECK(
             inputParams_.cDtype == ge::DT_INT8 &&
@@ -1221,11 +1219,6 @@ bool QuantBatchMatmulV3Checker::CheckExtraABDtypePairs() const { return true; }
 bool QuantBatchMatmulV3Checker::CheckHif4ScaleDtypeWithPertoken() const { return true; }
 
 bool QuantBatchMatmulV3Checker::CheckExtraOutputDtype() const { return true; }
-
-bool QuantBatchMatmulV3Checker::CheckExtraBiasConstraint(const gert::Shape&, const gert::StorageShape*) const
-{
-    return true;
-}
 
 bool QuantBatchMatmulV3Checker::CheckExtraShapeValid(const gert::Shape&, const gert::StorageShape*,
                                                      const std::vector<int64_t>&) const
