@@ -14,11 +14,6 @@
 #include "ge/es_graph_builder.h"
 #include "graph/graph.h"
 #include "register/register_custom_pass.h"
-#include "version/ge-compiler_version.h"
-
-#if GE_COMPILER_VERSION_NUM >= 90100000U
-#include "ge/fusion/graph_fuse_inspector_utils.h"
-#endif
 
 namespace Ops {
 using namespace NN;
@@ -79,12 +74,8 @@ bool ADepthwiseFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& depthwi
                       return false);
 
     std::vector<GNode> nodesBeforeFuse = {depthwiseNode};
-    AscendString failedReason;
-#if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(!ge::fusion::GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason),
-                      OP_LOGD(convDescInfo.nodeNameStr, "CanFuse failed, reason: %s.", failedReason.GetString()),
-                      return false);
-#endif
+    FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
+    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     GNodePtr filterProducer = depthwiseNode.GetInDataNodesAndPortIndexs(FILTER_INPUT_INDEX).first;
     FUSION_PASS_CHECK(filterProducer == nullptr,
@@ -99,38 +90,32 @@ bool ADepthwiseFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& depthwi
     if (producerType == ASCEND_WEIGHT_QUANT) {
         FUSION_PASS_CHECK_NOLOG(!DealQuantNodeCase(*graph, *filterProducer, depthwiseNode), return false);
     } else {
-        FUSION_PASS_CHECK_NOLOG(!InsertReshapeForConsumers(*graph, *filterProducer, TARGET_TYPES), return false);
+        FUSION_PASS_CHECK_NOLOG(!InsertReshapeForConsumers(*graph, *filterProducer, TARGET_TYPES, false), return false);
     }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(
-        ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, insertedReshapeNodes, passContext) != SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
-#endif
+    FUSION_PASS_CHECK_NOLOG(!ReportFuseNodes(nodesBeforeFuse, insertedReshapeNodes, passContext), return false);
     return true;
 }
 
 bool ADepthwiseFusionPass::DealQuantNodeCase(Graph& graph, GNode& quantNode, GNode& depthwiseNode)
 {
-    FUSION_PASS_CHECK_NOLOG(!UpdateQuantAndDepthwiseFilterDesc(quantNode, depthwiseNode), return false);
+    auto upstreamPair = quantNode.GetInDataNodesAndPortIndexs(WEIGHT_INPUT_INDEX);
+    GNodePtr upstreamProducer = upstreamPair.first;
+    FUSION_PASS_CHECK_NOLOG(upstreamProducer == nullptr, return false);
 
-    for (size_t inIdx = 0; inIdx < quantNode.GetInputsSize(); ++inIdx) {
-        auto upstreamPair = quantNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(inIdx));
-        GNodePtr upstreamProducer = upstreamPair.first;
-        if (upstreamProducer == nullptr) {
-            continue;
-        }
-        TensorDesc upstreamOutDesc;
-        FUSION_PASS_CHECK(
-            upstreamProducer->GetOutputDesc(upstreamPair.second, upstreamOutDesc) != GRAPH_SUCCESS,
-            OP_LOGE(FUSION_NAME, "%s get upstream producer output desc failed.", convDescInfo.nodeNameStr.c_str()),
-            return false);
-        Format upstreamFormat = upstreamOutDesc.GetOriginFormat();
-        if (upstreamFormat != Format::FORMAT_HWCN && upstreamFormat != Format::FORMAT_NCHW) {
-            continue;
-        }
-        FUSION_PASS_CHECK_NOLOG(!InsertReshapeForConsumers(graph, *upstreamProducer, TARGET_TYPES_QUANT), return false);
-    }
+    TensorDesc quantWeightInDesc;
+    FUSION_PASS_CHECK_NOLOG(quantNode.GetInputDesc(WEIGHT_INPUT_INDEX, quantWeightInDesc) != GRAPH_SUCCESS,
+                            return false);
+    bool resolved = false;
+    FilterShapeResult shapeResult;
+    FUSION_PASS_CHECK_NOLOG(
+        !ResolveReshapeShapes(*upstreamProducer, upstreamPair.second, quantWeightInDesc, resolved, shapeResult),
+        return false);
+    FUSION_PASS_CHECK_NOLOG(!resolved, return false);
+
+    FUSION_PASS_CHECK_NOLOG(!InsertReshapeForConsumers(graph, *upstreamProducer, TARGET_TYPES_QUANT, true),
+                            return false);
+    FUSION_PASS_CHECK_NOLOG(!UpdateQuantAndDepthwiseFilterDesc(quantNode, depthwiseNode), return false);
     return true;
 }
 
@@ -167,19 +152,21 @@ bool ADepthwiseFusionPass::UpdateQuantAndDepthwiseFilterDesc(GNode& quantNode, G
 }
 
 bool ADepthwiseFusionPass::InsertReshapeForConsumers(Graph& graph, GNode& producer,
-                                                     const std::set<AscendString>& targetTypes)
+                                                     const std::set<AscendString>& targetTypes, bool isQuantCase)
 {
-    for (size_t outIdx = 0; outIdx < producer.GetOutputsSize(); ++outIdx) {
-        std::vector<int64_t> curPreShape;
-        std::vector<int64_t> curNewShape;
-        bool resolved = false;
-        FUSION_PASS_CHECK_NOLOG(
-            !ResolveReshapeShapes(producer, static_cast<int32_t>(outIdx), resolved, curPreShape, curNewShape),
-            return false);
-        if (!resolved) {
-            continue;
-        }
+    std::vector<int64_t> curPreShape;
+    std::vector<int64_t> curNewShape;
+    if (!isQuantCase) {
+        FilterShapeResult shapeResult;
+        FUSION_PASS_CHECK(!ComputeFilterShapes(convDescInfo.filterDesc.GetOriginShape().GetDims(),
+                                               convDescInfo.filterDesc.GetOriginFormat(), shapeResult),
+                          OP_LOGE(FUSION_NAME, "%s compute filter shapes failed.", convDescInfo.nodeNameStr.c_str()),
+                          return false);
+        curPreShape = shapeResult.preShape;
+        curNewShape = shapeResult.newShape;
+    }
 
+    for (size_t outIdx = 0; outIdx < producer.GetOutputsSize(); ++outIdx) {
         auto consumers = producer.GetOutDataNodesAndPortIndexs(static_cast<int32_t>(outIdx));
         for (auto& consumerPair : consumers) {
             if (consumerPair.first == nullptr) {
@@ -202,6 +189,19 @@ bool ADepthwiseFusionPass::InsertReshapeForConsumers(Graph& graph, GNode& produc
                 OP_LOGE(FUSION_NAME, "%s get consumer input desc failed.", convDescInfo.nodeNameStr.c_str()),
                 return false);
 
+            if (isQuantCase) {
+                FilterShapeResult shapeResult;
+                bool resolved = false;
+                FUSION_PASS_CHECK_NOLOG(!ResolveReshapeShapes(producer, static_cast<int32_t>(outIdx), consumerInDesc,
+                                                              resolved, shapeResult),
+                                        return false);
+                if (!resolved) {
+                    continue;
+                }
+                curPreShape = shapeResult.preShape;
+                curNewShape = shapeResult.newShape;
+            }
+
             ReshapeDescInfo descInfo = BuildReshapeDescInfo(consumerInDesc, curPreShape, curNewShape);
             ReshapeEdgeInfo edge{graph, producer, consumer, static_cast<int32_t>(outIdx), consumerInIdx};
             FUSION_PASS_CHECK_NOLOG(!InsertReshapeBetween(edge, descInfo), return false);
@@ -212,8 +212,8 @@ bool ADepthwiseFusionPass::InsertReshapeForConsumers(Graph& graph, GNode& produc
     return true;
 }
 
-bool ADepthwiseFusionPass::ResolveReshapeShapes(GNode& producer, int32_t outIdx, bool& resolved,
-                                                std::vector<int64_t>& curPreShape, std::vector<int64_t>& curNewShape)
+bool ADepthwiseFusionPass::ResolveReshapeShapes(GNode& producer, int32_t outIdx, const TensorDesc& consumerInDesc,
+                                                bool& resolved, FilterShapeResult& shapeResult)
 {
     resolved = false;
     TensorDesc producerOutDesc;
@@ -221,12 +221,9 @@ bool ADepthwiseFusionPass::ResolveReshapeShapes(GNode& producer, int32_t outIdx,
                       OP_LOGE(FUSION_NAME, "%s get producer output desc failed.", convDescInfo.nodeNameStr.c_str()),
                       return false);
 
-    FilterShapeResult shapeResult;
-    FUSION_PASS_CHECK_NOLOG(!ComputeFilterShapes(producerOutDesc.GetOriginShape().GetDims(),
-                                                 producerOutDesc.GetOriginFormat(), shapeResult),
-                            return true);
-    curPreShape = shapeResult.preShape;
-    curNewShape = shapeResult.newShape;
+    FUSION_PASS_CHECK_NOLOG(
+        !ComputeFilterShapes(consumerInDesc.GetOriginShape().GetDims(), producerOutDesc.GetOriginFormat(), shapeResult),
+        return true);
     resolved = true;
     return true;
 }
@@ -258,23 +255,35 @@ bool ADepthwiseFusionPass::UpdateConsumerInputShape(GNode& consumer, int32_t con
 
 bool ADepthwiseFusionPass::InsertReshapeBetween(const ReshapeEdgeInfo& edge, const ReshapeDescInfo& descInfo)
 {
+    auto rollbackOriginalEdge = [&edge]() {
+        (void)edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx);
+    };
+
     FUSION_PASS_CHECK(edge.graph.RemoveEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "%s remove edge failed.", convDescInfo.nodeNameStr.c_str()), return false);
 
     AscendString srcName;
-    FUSION_PASS_CHECK(edge.src.GetName(srcName) != GRAPH_SUCCESS,
-                      OP_LOGE(FUSION_NAME, "%s get src node name failed.", convDescInfo.nodeNameStr.c_str()),
-                      return false);
+    if (edge.src.GetName(srcName) != GRAPH_SUCCESS) {
+        OP_LOGE(FUSION_NAME, "%s get src node name failed.", convDescInfo.nodeNameStr.c_str());
+        rollbackOriginalEdge();
+        return false;
+    }
 
     GNode reshapeNode;
-    FUSION_PASS_CHECK_NOLOG(!CreateReshapeNode(edge.graph, srcName, descInfo, reshapeNode), return false);
+    FUSION_PASS_CHECK_NOLOG(!CreateReshapeNode(edge.graph, srcName, descInfo, reshapeNode), rollbackOriginalEdge();
+                            return false);
 
-    FUSION_PASS_CHECK(
-        edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, reshapeNode, RESHAPE_INPUT_INDEX) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "%s add edge src->reshape failed.", convDescInfo.nodeNameStr.c_str()), return false);
-    FUSION_PASS_CHECK(
-        edge.graph.AddDataEdge(reshapeNode, RESHAPE_OUTPUT_INDEX, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "%s add edge reshape->dst failed.", convDescInfo.nodeNameStr.c_str()), return false);
+    if (edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, reshapeNode, RESHAPE_INPUT_INDEX) != GRAPH_SUCCESS) {
+        OP_LOGE(FUSION_NAME, "%s add edge src->reshape failed.", convDescInfo.nodeNameStr.c_str());
+        rollbackOriginalEdge();
+        return false;
+    }
+    if (edge.graph.AddDataEdge(reshapeNode, RESHAPE_OUTPUT_INDEX, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS) {
+        OP_LOGE(FUSION_NAME, "%s add edge reshape->dst failed.", convDescInfo.nodeNameStr.c_str());
+        (void)edge.graph.RemoveEdge(edge.src, edge.srcOutIdx, reshapeNode, RESHAPE_INPUT_INDEX);
+        rollbackOriginalEdge();
+        return false;
+    }
     return true;
 }
 
@@ -313,6 +322,9 @@ bool ADepthwiseFusionPass::CreateReshapeNode(Graph& graph, const AscendString& p
 bool ADepthwiseFusionPass::ComputeFilterShapes(const std::vector<int64_t>& filterShape, Format originFormat,
                                                FilterShapeResult& result) const
 {
+    if (filterShape.size() != static_cast<size_t>(FILTER_SHAPE_SIZE)) {
+        return false;
+    }
     if (originFormat == Format::FORMAT_HWCN) {
         result.h = filterShape[INDEX_0];
         result.w = filterShape[INDEX_1];
@@ -340,4 +352,7 @@ void ADepthwiseFusionPass::SetTensorDescShape(TensorDesc& desc, const std::vecto
     desc.SetOriginShape(Shape(dims));
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+REG_FUSION_PASS(ADepthwiseFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace Ops

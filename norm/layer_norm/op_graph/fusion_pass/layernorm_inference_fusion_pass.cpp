@@ -17,11 +17,12 @@
 #include <string>
 #include <vector>
 
+#include "arch_utils.h"
 #include "common/inc/error_util.h"
 #include "cube_utils/cube_fp16_t.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
-#include "platform/platform_info.h"
+#include "ge/ge_utils.h"
 
 namespace ops {
 namespace {
@@ -47,31 +48,9 @@ constexpr size_t kCommConfigNum = 1U << kCommBitNum;
 constexpr int64_t kBeginParamsAxis = -1;
 constexpr int64_t kLastAxis = -1;
 
-const std::set<std::string> kSupportedNpuArch = {"3510"};
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
 
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
-
-bool IsSupportedPlatform()
-{
-    fe::PlatFormInfos platform_infos;
-    fe::OptionalInfos optional_infos;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
-        SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "platform_rejected : get platform info failed.");
-        return false;
-    }
-    std::string arch_str;
-    if (!platform_infos.GetPlatformRes("version", "NpuArch", arch_str)) {
-        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch not found.");
-        return false;
-    }
-    if (kSupportedNpuArch.count(arch_str) == 0U) {
-        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch=%s.", arch_str.c_str());
-        return false;
-    }
-    OPS_LOG_D(kPassName.c_str(), "platform_accepted : NpuArch=%s.", arch_str.c_str());
-    return true;
-}
 
 bool GetCapturedNode(const std::unique_ptr<MatchResult>& match_result, size_t index, GNode& node)
 {
@@ -262,6 +241,9 @@ PatternUniqPtr MakePattern(size_t config)
 
 std::vector<PatternUniqPtr> LayerNormInferenceFusionPass::Patterns()
 {
+    if (!ops::CheckNpuArch(kPassName, kSupportedNpuArchs)) {
+        return {};
+    }
     std::vector<PatternUniqPtr> patterns;
     patterns.reserve(kCommConfigNum);
     for (size_t config = 0U; config < kCommConfigNum; ++config) {
@@ -276,10 +258,6 @@ std::vector<PatternUniqPtr> LayerNormInferenceFusionPass::Patterns()
 
 bool LayerNormInferenceFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "guard_begin.");
-    if (!IsSupportedPlatform()) {
-        return false;
-    }
     Matched matched;
     if (!CollectMatched(match_result, matched)) {
         return false;
@@ -293,7 +271,6 @@ bool LayerNormInferenceFusionPass::MeetRequirements(const std::unique_ptr<MatchR
 
 std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
-    OPS_LOG_D(kPassName.c_str(), "replacement_begin.");
     Matched matched;
     if (!CollectMatched(match_result, matched)) {
         return nullptr;
@@ -317,8 +294,10 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
     auto graph_builder = es::EsGraphBuilder("replacement");
     std::vector<es::EsTensorHolder> replacement_inputs;
     std::vector<TensorDesc> boundary_descs;
+    std::vector<Shape> input_shapes;
     replacement_inputs.reserve(kInputNum);
     boundary_descs.reserve(kInputNum);
+    input_shapes.reserve(kInputNum);
     for (size_t i = 0U; i < kInputNum; ++i) {
         const auto node_inputs = subgraph_inputs[i].GetAllInputs();
         if (node_inputs.empty()) {
@@ -335,7 +314,14 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
         replacement_inputs.emplace_back(graph_builder.CreateInput(static_cast<int64_t>(i), input_name.c_str(),
                                                                   desc.GetDataType(), desc.GetFormat(),
                                                                   desc.GetShape().GetDims()));
+        auto* input_node = replacement_inputs.back().GetProducer();
+        if ((input_node == nullptr) || (input_node->UpdateInputDesc(0, desc) != GRAPH_SUCCESS) ||
+            (input_node->UpdateOutputDesc(0, desc) != GRAPH_SUCCESS)) {
+            OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot initialize boundary Data descriptor.");
+            return nullptr;
+        }
         boundary_descs.emplace_back(desc);
+        input_shapes.emplace_back(desc.GetShape());
     }
 
     auto layer_norm = es::LayerNorm(replacement_inputs[kInputX], replacement_inputs[kInputGamma],
@@ -369,8 +355,18 @@ std::unique_ptr<Graph> LayerNormInferenceFusionPass::Replacement(const std::uniq
         return nullptr;
     }
 
-    OPS_LOG_D(kPassName.c_str(), "replacement_done.");
-    return graph_builder.BuildAndReset({layer_norm.y});
+    auto graph = graph_builder.BuildAndReset({layer_norm.y});
+    if (graph == nullptr) {
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot build replacement graph.");
+        return nullptr;
+    }
+    const auto status = GeUtils::InferShape(*graph, input_shapes);
+    if (status != SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "replacement_rejected : cannot infer replacement graph, status=%u.",
+                  static_cast<unsigned int>(status));
+        return nullptr;
+    }
+    return graph;
 }
 
 REG_FUSION_PASS(LayerNormInferenceFusionPass).Stage(CustomPassStage::kAfterBuiltinFusionPass);

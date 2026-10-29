@@ -38,7 +38,7 @@ constexpr uint64_t SINGLE_BLOCK_ADD_THRESHOLD = 65536; // 与kernel侧SINGLE_BLO
 
 bool Conv3DBackpropFilterV2StreamKTiling::IsCapable()
 {
-    if (!IsSocVersion91095()) {
+    if (!IsArchAfter35()) {
         return false;
     }
 
@@ -438,6 +438,9 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
         userWorkSpaceSize = WORKSPACE_PIECE_NUM * blockTiling_.usedCoreNum * platformInfo_.l0c_size;
     }
     workspaces[0] = userWorkSpaceSize;
+    if (IsSocVersion960()) {
+        workspaces[0] += WORKSIZE;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

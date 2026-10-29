@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
-|  <term>Atlas Kirin X90 处理器系列产品</term>    |     √    |
-|  <term>Atlas Kirin 9030 处理器系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>kirin X90处理器系列产品</term>    |     √    |
+|  <term>kirin 9030处理器系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -21,20 +21,20 @@
 
 - 计算公式：
 
-  给定输入张量input，最后一维的长度为2d，进行以下计算：
+  给定输入张量x，最后一维的长度为2d，进行以下计算：
 
-  1. 将input分割为两部分：
+  1. 将x分割为两部分：
 
      $$
-     x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
+     x_1 = x[..., :d], \quad x_2 = x[..., d:]
      $$
   2. 对x1应用Threshold激活函数，定义如下：
 
      $$
      \text{Threshold}(x, \text{threshold}) =
         \begin{cases}
-        0 & \text{if } x < \text{threshold} \\
-        x & \text{if } x \geq \text{threshold}
+        0 & \text{if } x \leq \text{threshold} \\
+        x & \text{if } x > \text{threshold}
         \end{cases}
      $$
 
@@ -68,9 +68,9 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>input</td>
+      <td>x</td>
       <td>输入</td>
-      <td>公式中的输入input。</td>
+      <td>公式中的输入x。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -90,7 +90,7 @@
     </tr>
   </tbody></table>
 
-- <term>Atlas Kirin X90 处理器系列产品</term>、<term>Atlas Kirin 9030 处理器系列产品</term>：不支持BFLOAT16。
+- <term>kirin X90处理器系列产品</term>、<term>kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
@@ -100,5 +100,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_fatrelu_mul](./examples/test_aclnn_fatrelu_mul.cpp) | 通过[aclnnFatreluMul](./docs/aclnnFatreluMul.md)接口方式调用FatreluMul算子。    |
+| aclnn调用 | [test_aclnn_fatrelu_mul](./examples/arch35/test_aclnn_fatrelu_mul.cpp) | 通过[aclnnFatreluMul](./docs/aclnnFatreluMul.md)接口方式调用FatreluMul算子。    |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/fatrelu_mul_proto.h)构图方式调用FatreluMul算子。 |
