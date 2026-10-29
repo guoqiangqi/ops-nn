@@ -15,12 +15,14 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <vector>
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
+#include "tiling_cost_evaluator.h"
 #include "util/math_util.h"
 
 namespace {
@@ -45,6 +47,8 @@ constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
 constexpr uint64_t LB_KB_SIZE = 1024UL;
 // 9202(960PR) doubles the mmad N-direction fragmentation for hif4/mxfp4 inputs
 constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
+// 粗筛后仅对 balance 最优的 top-K 候选做真实耗时精评，控制 tiling 搜索耗时。
+constexpr uint64_t LB_REFINE_TOP_K = 5UL;
 
 // 平台规格字符串转数值，非法/负值/未完全解析时回退默认值
 int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
@@ -342,9 +346,14 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 
     double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
                            (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
-    // 考虑scale的影响
-    double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
-    double balanceRate = GetBalanceRate(curM, curN);
+    // 粗筛：按 cube bound 门槛分两类候选收集，随后各自取 balanceRate 最优的 top-K 用真实耗时模型精挑。
+    struct Candidate {
+        uint64_t baseM;
+        uint64_t baseN;
+        double balanceRate;
+    };
+    std::vector<Candidate> cubeBoundCands;
+    std::vector<Candidate> fallbackCands;
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
         uint64_t curMaxBaseN = std::min(
             maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlign));
@@ -352,18 +361,59 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
             double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
                                        (static_cast<double>(curBaseM) * curBaseN);
             double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
-            bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
-            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
-                               (IsDoubleEqual(curCubeBoundParam / curBalanceRate, cubeBoundParam / balanceRate) &&
-                                curBalanceRate > balanceRate);
-            if (cubeBoundCond || balanceCond) {
-                baseBlockInit.baseM = ops::CeilAlign(curBaseM, baseMAlign);
-                baseBlockInit.baseN = ops::CeilAlign(curBaseN, baseNAlign);
-                cubeBoundParam = curCubeBoundParam;
-                balanceRate = curBalanceRate;
+            if (curCubeBoundParam <= cubeBoundEdge) {
+                cubeBoundCands.push_back({curBaseM, curBaseN, curBalanceRate});
+            } else {
+                fallbackCands.push_back({curBaseM, curBaseN, curBalanceRate});
             }
         }
     }
+
+    // cube bound 候选与非 cube bound 候选各自取 balance 最优的 top-K，合并后用真实耗时模型统一裁决，
+    // 避免因「存在 cube bound 候选」而漏掉非 cube bound 但负载更均衡的解。
+    auto rankByBalance = [](const Candidate& lhs, const Candidate& rhs) { return lhs.balanceRate > rhs.balanceRate; };
+    auto takeTopK = [&rankByBalance](std::vector<Candidate>& cands) {
+        std::partial_sort(
+            cands.begin(),
+            cands.begin() + static_cast<std::ptrdiff_t>(std::min(cands.size(), static_cast<size_t>(LB_REFINE_TOP_K))),
+            cands.end(), rankByBalance);
+        cands.resize(std::min(cands.size(), static_cast<size_t>(LB_REFINE_TOP_K)));
+    };
+    takeTopK(cubeBoundCands);
+    takeTopK(fallbackCands);
+    std::vector<Candidate> refineCands;
+    refineCands.reserve(cubeBoundCands.size() + fallbackCands.size());
+    refineCands.insert(refineCands.end(), cubeBoundCands.begin(), cubeBoundCands.end());
+    refineCands.insert(refineCands.end(), fallbackCands.begin(), fallbackCands.end());
+    // 精挑：对 top-K 候选用 TilingCostEvaluator 的真实耗时模型裁决，取 totalTime 最小者。
+    TilingCostEvaluator costEvaluator(socSpecAdjustBalanceInfo);
+    uint64_t cDtypeBytes = GetSizeWithDataType(1UL, inputParams_.cDtype);
+    double bestTotalTime = std::numeric_limits<double>::max();
+    uint64_t bestM = baseBlockInit.baseM;
+    uint64_t bestN = baseBlockInit.baseN;
+    for (const Candidate& cand : refineCands) {
+        BaseBlockRes tmpBlock;
+        tmpBlock.baseM = cand.baseM;
+        tmpBlock.baseN = cand.baseN;
+        GetBaseK(tmpBlock);
+        uint64_t mCnt = ops::CeilDiv(inputParams_.mSize, cand.baseM);
+        uint64_t nCnt = ops::CeilDiv(inputParams_.nSize, cand.baseN);
+        uint64_t usedCoreNum = std::min(mCnt * nCnt, static_cast<uint64_t>(compileInfo_.aicNum));
+        // 精挑阶段 kL1 取 2*baseK 默认值，不依赖后续 L1 切分结果。
+        uint64_t kL1 = tmpBlock.baseK * 2;
+        CaseInfo caseInfo{inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, cand.baseM,
+                          cand.baseN,         tmpBlock.baseK,     usedCoreNum,        kL1,
+                          cDtypeBytes};
+        AicTimeCost cost;
+        costEvaluator.EvaluateAicTime(caseInfo, inputParams_, compileInfo_, cost);
+        if (cost.totalTime < bestTotalTime) {
+            bestTotalTime = cost.totalTime;
+            bestM = cand.baseM;
+            bestN = cand.baseN;
+        }
+    }
+    baseBlockInit.baseM = ops::CeilAlign(bestM, baseMAlign);
+    baseBlockInit.baseN = ops::CeilAlign(bestN, baseNAlign);
 
     if (curIsAFullLoad && !IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN)) {
         // 均衡搜索不得破坏A全载形态。
