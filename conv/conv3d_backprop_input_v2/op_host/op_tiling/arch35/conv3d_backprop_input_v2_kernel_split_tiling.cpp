@@ -970,9 +970,14 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                 if (l0Fit && l1Fit) {
                     l0Params.baseM = alignedBaseM;
                 } else {
-                    coreParams.singleCoreM = std::max(coreParams.singleCoreM / splitWi - ONE_U64, ONE_U64) * splitWi;
-                    l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM,
-                                                          static_cast<uint64_t>(tilingRunInfo_.m0));
+                    // 与注释语义一致：向上对齐超容量时，baseM 回退为 ≤ 原 baseM 的最大 m0 倍数。
+                    // 原 baseM 来自搜索且已通过容量校验，回退值必然合法，无需二次复核；
+                    // singleCoreM 保持不变（任务切分由 splitWi 对齐保证），任务内按 baseM 分多次 mma。
+                    uint32_t downBaseM = static_cast<uint32_t>(Ops::Base::FloorAlign(
+                        static_cast<uint64_t>(l0Params.baseM), static_cast<uint64_t>(tilingRunInfo_.m0)));
+                    if (downBaseM > 0) {
+                        l0Params.baseM = downBaseM;
+                    }
                 }
             }
         } else {
