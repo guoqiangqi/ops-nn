@@ -77,7 +77,7 @@ double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& a
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
     double mte2Perf = static_cast<double>(hbmSize) / (MatMulV3TilingHelper::GetHbmBW(platformInfo) * timeConvert) +
                       static_cast<double>(l2Size) / (MatMulV3TilingHelper::GetL2BW(platformInfo) * timeConvert);
-    if (compileInfo.npuArch == NpuArch::DAV_9202 || compileInfo.npuArch == NpuArch::DAV_3510) {
+    if (compileInfo.npuArch == NpuArch::DAV_9202) {
         return mte2Perf;
     }
     return mte2Perf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
@@ -100,18 +100,11 @@ double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& ar
 }
 
 // 纯FP32场景SK切K承担保精度职责(走SK模板的SK_SPLIT_K切分提升精度)，沿用原硬边界准入判定：
-// k轴门限 + MN小K大强制准入(isSKSupport) + mn份数门限。调用方需保证args为纯FP32；
+// MN小K大强制准入(isSKSupport) + mn份数门限。调用方需保证args为纯FP32且已过k轴门限；
 // 准入成功后的tiling配置由DoSkOpTilingDefault启发式生成。
 bool CheckStreamKSKFp32SplitKSupport(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                      MatMulV3RunInfo& runInfo)
 {
-    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
-    if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
-        std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
-        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
-        return false;
-    }
-
     uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
     uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
     uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
@@ -239,10 +232,18 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
     return runInfo.tailInfo.kCnt > 1;
 }
 
-// DAV_3510的SK准入：纯FP32走保精度保留路径(SK_SPLIT_K)，其余(fp16/bf16/hf32，NZ与ND同路径)走性能模型准入
+// DAV_3510的SK准入：k轴门限(纯FP32保精度与性能模型路径共用) + FP32走保精度保留路径(SK_SPLIT_K)，
+// 其余(fp16/bf16/hf32，NZ与ND同路径)走性能模型准入
 bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
+    // k轴门限：k过小时streamK切K无并行收益，仅引入fixup/结构开销，沿用主线硬边界准入
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+    if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
+        std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
+        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
+        return false;
+    }
     bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
     if (isFp32) {
         return CheckStreamKSKFp32SplitKSupport(compileInfo, args, runInfo);
