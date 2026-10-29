@@ -29,9 +29,17 @@ namespace MaxPoolV3 {
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+// dav-516r2 (Ascend5162A)：vmax 指令遇到 ±Inf 输入触发 vec_err_idata_inf_nan 硬件报错，
+// padding 哨兵值从 -inf 改为最负有限值（语义等价：哨兵只需小于任何有效数据）
+#if (__NPU_ARCH__ == 5162)
+constexpr uint16_t FLOAT16_NEG_INF = 0xFBFF;     // -65504.0 (float16 最负有限值)
+constexpr uint32_t FLOAT32_NEG_INF = 0xFF7FFFFF; // -3.4028e38 (float32 最负有限值)
+constexpr uint16_t BFLOAT16_NEG_INF = 0xFF7F;    // -3.3895e38 (bfloat16 最负有限值)
+#else
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;     // -inf 0xFC00
 constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000; // -inf 0xFF800000
 constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;    // -inf 0xFF80
+#endif
 
 constexpr int32_t ONE = 1;
 constexpr int32_t TWO = 2;
