@@ -32,8 +32,8 @@ sum(L), & \text{if reduction} = \text{'sum'}
 $$
 
 - 其中：
-- self: 输入张量
-- target: 真实标签
+- self: 输入张量。
+- target: 真实标签，二分类约定取值为 +1（正类）或 -1（负类）。
 
 ## 参数说明
 
@@ -49,30 +49,30 @@ $$
 </thead>
 <tbody>
     <tr>
-    <td>self</td>
+    <td>input_x（self）</td>
     <td>输入</td>
     <td>公式中的'self'，表示输入张量。</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
     <td>ND</td>
     </tr>
     <tr>
-    <td>target</td>
+    <td>input_y（target）</td>
     <td>输入</td>
     <td>公式中的'target'，表示真实标签。</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
     <td>ND</td>
     </tr>
     <tr>
-    <td>loss</td>
+    <td>output_z（loss）</td>
     <td>输出</td>
-    <td>表示self与target经soft_margin_loss计算得到的损失值输出</td>
+    <td>表示self与target经soft_margin_loss计算得到的损失值输出。</td>
     <td>FLOAT16、BFLOAT16、FLOAT32</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>reduction</td>
-    <td>属性</td>
-    <td>表示对逐元素损失值进行均值/求和/无归约的归约参数，支持'none'、'mean'、'sum'</td>
+    <td>属性（可选）</td>
+    <td>表示对逐元素损失值进行均值/求和/无归约的归约参数，支持'none'、'mean'、'sum'，省略时默认为'mean'。</td>
     <td>STRING</td>
     <td>-</td>
     </tr>
@@ -90,3 +90,4 @@ $$
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_soft_margin_loss.cpp](examples/test_aclnn_soft_margin_loss.cpp) | 通过[aclnnSoftMarginLoss](docs/aclnnSoftMarginLoss.md)接口方式调用SoftMarginLoss算子。 |
+| GE图模式接口 | [soft_margin_loss_proto.h](op_graph/soft_margin_loss_proto.h) | 通过IR原型`REG_OP(SoftMarginLoss)`在GE图模式下注册与调用：输入`input_x`、`input_y`，属性`reduction`（默认`mean`），输出`output_z`。 |
