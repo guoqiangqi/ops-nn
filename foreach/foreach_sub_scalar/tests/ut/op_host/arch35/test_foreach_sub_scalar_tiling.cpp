@@ -36,3 +36,11 @@ TEST_F(foreach_sub_scalar_tiling_arch35_test, test_ascend950_tiling_registration
     std::string op_type("ForeachSubScalar");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
 }
+
+// NOTE on the scalar checks (numel==1, dim<=8, scalar dtype matches the x dtype mapping): they read
+// the scalar through the flattened input position (x instance start + instance num), because
+// GetInputDesc/GetInputShape take a flattened index while x is a DYNAMIC_INPUT. Driving a list with
+// >=2 tensors is not possible here: the tiling-context faker returns a nil PlatformInfo/CompileInfo
+// for any IR input with instance num >= 2, so the multi-tensor path stays uncovered by UT and is
+// instead guarded at graph compile time by InferDataType4ForeachSubScalar, which is covered by
+// tests/ut/op_host/test_foreach_sub_scalar_infershape.cpp.
