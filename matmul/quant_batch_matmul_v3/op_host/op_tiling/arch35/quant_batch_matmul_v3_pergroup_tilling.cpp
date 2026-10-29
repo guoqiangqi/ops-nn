@@ -221,7 +221,8 @@ bool X2PerGroupTiling::CalcBaseBlock()
     while (baseM > mAlign &&
            (ubFactor * baseM * baseN + biasUbSize > aicoreParams_.ubSize ||
             baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
-        baseM = std::max(ops::FloorAlign(baseM >> 1UL, mAlign), mAlign);
+        // Keep the largest 16-aligned M tile that fits UB/L0C.
+        baseM -= mAlign;
     }
     const uint64_t usedUbSize = ubFactor * baseM * baseN + biasUbSize;
     const uint64_t l0cBlockSize = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
@@ -271,10 +272,12 @@ long double X2PerGroupTiling::EstimateStreamingLoadBytes(uint64_t baseM, uint64_
 
 void X2PerGroupTiling::OptimizeStreamingBlockShape()
 {
-    // Keep small/skinny, single-group, batch/broadcast, resident and single-L0C cases unchanged.
+    // Keep M < 128 on the initial block shape, even when capacity checks split M into multiple tiles.
+    // Keep skinny, single-group, batch/broadcast, resident and single-L0C cases unchanged.
     // Probe A/B full-load eligibility before final K windows exist.
     const uint64_t coreCount = aicoreParams_.aicNum;
-    if (coreCount == 0UL || inputParams_.batchC != 1UL || inputParams_.groupSizeK == 0UL ||
+    if (inputParams_.mSize < qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 ||
+        coreCount == 0UL || inputParams_.batchC != 1UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.kSize <= inputParams_.groupSizeK || mCnt_ < 2UL || nCnt_ < 2UL ||
         basicTiling_.dbL0c != qmmv3_tiling_const::DOUBLE_BUFFER_NUM ||
         CanAFullLoad(UINT64_MAX) || CanBFullLoad(UINT64_MAX)) {
