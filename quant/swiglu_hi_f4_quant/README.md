@@ -229,4 +229,4 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :------- | :------- | :--- |
-| aclnn调用 | [test_aclnn_swiglu_hi_f4_quant](./examples/test_swiglu_hi_f4_quant.cpp) | 通过[aclnnSwigluHiF4Quant](./docs/aclnnSwigluHiF4Quant.md)接口方式调用SwigluHiF4Quant算子。 |
+| aclnn调用 | [test_aclnn_swiglu_hi_f4_quant](./examples/arch92/test_aclnn_swiglu_hi_f4_quant.cpp) | 通过[aclnnSwigluHiF4Quant](./docs/aclnnSwigluHiF4Quant.md)接口方式调用SwigluHiF4Quant算子。 |
