@@ -36,7 +36,7 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
-    if ((context->GetOutputShape(0) == nullptr)) {
+    if (context->GetOutputShape(0) == nullptr || context->GetOutputShape(1) == nullptr) {
         return GRAPH_FAILED;
     }
 
