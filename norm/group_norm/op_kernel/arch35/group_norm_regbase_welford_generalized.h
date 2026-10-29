@@ -20,6 +20,39 @@
 // fp32 仿射内层融合版对齐归一化（文件局部）：与 base_part3.h 的 VFNormalizeAlign 语义一致，
 // 唯一差异为仿射内层用 MulDstAdd(vmadd) 三算子替代四算子（单次舍入）。
 namespace GroupNorm {
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::UpdateMask;
+
+template <typename T1, typename T2>
+__simd_vf__ inline void WelfordNormalizeAlignMaddVF(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
+                                                    __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
+                                                    __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal,
+                                                    uint16_t rowsCount, int32_t reduceCount, uint16_t loopCount,
+                                                    uint32_t reduceCountAlign)
+{
+    RegTensor<float> x;
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> mean;
+    RegTensor<float> rstd;
+    MaskReg pregLoop;
+    MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstd, rstdLocal);
+    DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mean, meanLocal);
+    for (uint16_t i = 0; i < rowsCount; i++) {
+        uint32_t sreg0 = reduceCount;
+        LoadGammaAndBetaDataCallee<T2>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
+        for (uint16_t j = 0; j < loopCount; j++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            LoadInputDataCallee<T1>(x, xLocal, pregLoop, static_cast<uint32_t>(i * reduceCountAlign + j * VL_FP32));
+            Sub(x, x, mean, pregLoop);
+            Mul(x, x, rstd, pregLoop);
+            MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(x, gamma, beta, pregLoop);
+            StoreOutputDataCallee<T1>(yLocal, x, pregLoop, static_cast<uint32_t>(i * reduceCountAlign + j * VL_FP32));
+        }
+    }
+}
+
 template <typename T1, typename T2>
 __aicore__ inline void VFNormalizeAlignMadd(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
                                             __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
@@ -28,30 +61,8 @@ __aicore__ inline void VFNormalizeAlignMadd(__local_mem__ T1* xLocal, __local_me
 {
     uint16_t loopCount = CeilDiv(reduceCount, VL_FP32);
     uint32_t reduceCountAlign = RoundUp<T1>(reduceCount);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> x;
-        RegTensor<float> gamma;
-        RegTensor<float> beta;
-        RegTensor<float> mean;
-        RegTensor<float> rstd;
-        MaskReg pregLoop;
-        MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstd, rstdLocal);
-        DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mean, meanLocal);
-        for (uint16_t i = 0; i < rowsCount; i++) {
-            uint32_t sreg0 = reduceCount;
-            LoadGammaAndBetaData<T2>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
-            for (uint16_t j = 0; j < loopCount; j++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                LoadInputData<T1>(x, xLocal, pregLoop, i * reduceCountAlign + j * VL_FP32);
-                Sub(x, x, mean, pregLoop);
-                Mul(x, x, rstd, pregLoop);
-                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(x, gamma, beta, pregLoop);
-                StoreOutputData<T1>(yLocal, x, pregLoop, i * reduceCountAlign + j * VL_FP32);
-            }
-        }
-    }
+    asc_vf_call<WelfordNormalizeAlignMaddVF<T1, T2>>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yLocal,
+                                                     rowsCount, reduceCount, loopCount, reduceCountAlign);
 }
 } // namespace GroupNorm
 namespace GroupNorm {
