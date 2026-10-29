@@ -47,10 +47,13 @@ extern "C" __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspa
         ElementwiseSch16B<0UL, GraphRelu<int32_t, int32_t>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
-    } else if (TILING_KEY_IS(106UL)) {
+    }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    else if (TILING_KEY_IS(106UL)) {
         ElementwiseSch16B<0UL, GraphReluMax<int64_t>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
     }
+#endif
     return;
 }
