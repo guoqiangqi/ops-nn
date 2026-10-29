@@ -3,7 +3,7 @@
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN " IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -51,21 +51,28 @@ def pollute_device_memory():
     for _ in range(2):
         cann_ops_nn.clipped_swiglu(torch.randn(128, 512).npu(), interleaved=False, **KW)
         cann_ops_nn.clipped_swiglu(
-            torch.randn(128, 512, dtype=torch.float16).npu(), interleaved=True, **KW)
+            torch.randn(128, 512, dtype=torch.float16).npu(), interleaved=True, **KW
+        )
 
 
 def run_case(name, x, group_index, group_rows, interleaved):
     pollute_device_memory()
     got = cann_ops_nn.clipped_swiglu(
-        x.npu(), group_index=group_index, interleaved=interleaved, **KW).cpu()
+        x.npu(), group_index=group_index, interleaved=interleaved, **KW
+    ).cpu()
     # uncovered rows must be exactly zero even on polluted memory
     if group_rows < x.shape[0]:
         assert (got[group_rows:] == 0).all(), (
             "%s: rows outside group_index leaked uninitialized memory: %s"
-            % (name, got[group_rows:][got[group_rows:] != 0][:4]))
+            % (name, got[group_rows:][got[group_rows:] != 0][:4])
+        )
     # covered rows match golden (fp32 tight tolerance; kernel casts through fp32)
     exp = golden(x, group_rows, interleaved)
-    diff = 0.0 if group_rows == 0 else (got[:group_rows] - exp[:group_rows]).abs().max().item()
+    diff = (
+        0.0
+        if group_rows == 0
+        else (got[:group_rows] - exp[:group_rows]).abs().max().item()
+    )
     assert diff < 1e-5, "%s: covered rows mismatch, maxdiff=%s" % (name, diff)
     print("PASS %-38s covered maxdiff=%.2e, uncovered rows all-zero" % (name, diff))
 

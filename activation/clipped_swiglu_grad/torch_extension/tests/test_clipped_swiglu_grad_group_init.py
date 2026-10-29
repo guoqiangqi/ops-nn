@@ -3,7 +3,7 @@
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN " IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
@@ -39,11 +39,23 @@ def golden_grad(grad_y, x, group_rows, interleaved):
     A = a.clamp(max=KW["limit"])
     B = b.clamp(-KW["limit"], KW["limit"])
     s = torch.sigmoid(KW["alpha"] * A)
-    da = grad_y * (B + KW["bias"]) * s * (1 + KW["alpha"] * A * (1 - s)) * (a <= KW["limit"])
+    da = (
+        grad_y
+        * (B + KW["bias"])
+        * s
+        * (1 + KW["alpha"] * A * (1 - s))
+        * (a <= KW["limit"])
+    )
     db = grad_y * A * s * ((b >= -KW["limit"]) & (b <= KW["limit"]))
-    gx = torch.cat([da, db], dim=-1) if not interleaved else torch.stack([da, db], dim=-1).flatten(1)
+    gx = (
+        torch.cat([da, db], dim=-1)
+        if not interleaved
+        else torch.stack([da, db], dim=-1).flatten(1)
+    )
     if group_rows < x.shape[0]:
-        gx = torch.cat([gx[:group_rows], torch.zeros(x.shape[0] - group_rows, x.shape[1])], dim=0)
+        gx = torch.cat(
+            [gx[:group_rows], torch.zeros(x.shape[0] - group_rows, x.shape[1])], dim=0
+        )
     return gx
 
 
@@ -52,19 +64,28 @@ def pollute_device_memory():
         cann_ops_nn.clipped_swiglu(torch.randn(128, 512).npu(), interleaved=False, **KW)
         cann_ops_nn.clipped_swiglu_grad(
             torch.randn(128, 256, dtype=torch.float16).npu(),
-            torch.randn(128, 512, dtype=torch.float16).npu(), interleaved=False, **KW)
+            torch.randn(128, 512, dtype=torch.float16).npu(),
+            interleaved=False,
+            **KW,
+        )
 
 
 def run_case(name, grad_y, x, group_index, group_rows, interleaved):
     pollute_device_memory()
     got = cann_ops_nn.clipped_swiglu_grad(
-        grad_y.npu(), x.npu(), group_index=group_index, interleaved=interleaved, **KW).cpu()
+        grad_y.npu(), x.npu(), group_index=group_index, interleaved=interleaved, **KW
+    ).cpu()
     if group_rows < x.shape[0]:
         assert (got[group_rows:] == 0).all(), (
             "%s: grad_x rows outside group_index leaked uninitialized memory: %s"
-            % (name, got[group_rows:][got[group_rows:] != 0][:4]))
+            % (name, got[group_rows:][got[group_rows:] != 0][:4])
+        )
     exp = golden_grad(grad_y, x, group_rows, interleaved)
-    diff = 0.0 if group_rows == 0 else (got[:group_rows] - exp[:group_rows]).abs().max().item()
+    diff = (
+        0.0
+        if group_rows == 0
+        else (got[:group_rows] - exp[:group_rows]).abs().max().item()
+    )
     assert diff < 1e-4, "%s: covered rows mismatch, maxdiff=%s" % (name, diff)
     print("PASS %-38s covered maxdiff=%.2e, uncovered rows all-zero" % (name, diff))
 
@@ -77,12 +98,21 @@ def main():
         x[0, :4] = 20.0
         grad_y = torch.randn(8, 32)
         gi = torch.tensor([2, 3], dtype=torch.int64).npu()
-        run_case("grad group sum(gi)=5/8 il=%s" % interleaved, grad_y, x, gi, 5, interleaved)
+        run_case(
+            "grad group sum(gi)=5/8 il=%s" % interleaved, grad_y, x, gi, 5, interleaved
+        )
 
     # 2. empty coverage: grad_x all zeros
     x = torch.randn(4, 64)
     grad_y = torch.randn(4, 32)
-    run_case("grad group sum(gi)=0", grad_y, x, torch.zeros(2, dtype=torch.int64).npu(), 0, False)
+    run_case(
+        "grad group sum(gi)=0",
+        grad_y,
+        x,
+        torch.zeros(2, dtype=torch.int64).npu(),
+        0,
+        False,
+    )
 
     # 3. group_index=None: full write
     x = torch.randn(8, 64)
