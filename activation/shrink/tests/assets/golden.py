@@ -39,6 +39,10 @@ golden 签名去掉 workspaceSize/executor。
 精度策略：
     golden / third_party —— 均按输入 dtype 原位计算（内核 fp16 通路即 fp16
         算术，无 widening），出口保持原 dtype。
+    写法独立 —— golden 用嵌套 where，third_party 用符号分解
+        （|x|>lambd 时 x-sign(x)*bias），两套写法互为对照，cross_check
+        三方误差不再与 golden 同源恒 0；dtype cast/lambd 钳位等边界语义
+        为设备契约镜像（非写法独立范围）。
     tolerance   —— cross_check L1（对齐 operator-artifacts 参考档）。
 """
 
@@ -91,6 +95,24 @@ def _clamp_lambd(lambd):
     return max(float(lambd), 0.0)
 
 
+def _shrink_sign_decomposed(x_t, lambd, bias):
+    """三方标杆的独立写法实现（区别于 golden 的嵌套 where）。
+
+    三区语义改用符号分解：|x| > lambd 时 y = x - sign(x)*bias
+    （正区即 x-bias、负区即 x+bias），否则死区 0。与嵌套 where 的写法
+    独立，golden 若存在公式转写错误，cross_check 三方误差不再恒为 0。
+
+    语义契约仍与设备一致（非写法层面）：lambd/bias cast 到输入 dtype
+    （内核 static_cast<T>，有 tiling/README 依据）；NaN 两侧比较均为假
+    落入死区 0（与内核 Compares 双 mask 落空一致）；lambd 经调用方按通路
+    钳位后恒非负，故 |x|>lambd 与公开公式的三区划分等价。
+    """
+    lambd_t = torch.as_tensor(lambd, dtype=x_t.dtype, device=x_t.device)
+    bias_t = torch.as_tensor(bias, dtype=x_t.dtype, device=x_t.device)
+    outside = x_t.abs() > lambd_t
+    return torch.where(outside, x_t - torch.sign(x_t) * bias_t, torch.zeros_like(x_t))
+
+
 def shrink_golden(input_x, lambd=0.5, bias=0.0, *args, **kwargs):
     """kernel/GEIR 通路 golden（签名照 shrink_def.cpp：输入在前，属性随后）。"""
     del args
@@ -112,7 +134,10 @@ def aclnn_shrink_golden(self, lambd, bias, out=None, **kwargs):
 
 
 class ShrinkKernelReference:
-    """kernel/GEIR 三方标杆：torch 拼接，镜像内核 native-dtype 算术路径。"""
+    """kernel/GEIR 三方标杆：符号分解写法（独立于 golden 的嵌套 where）。
+
+    镜像内核 native-dtype 算术路径与 host tiling 的 lambd<0 钳位。
+    """
 
     def __init__(self, **kwargs):
         pass
@@ -122,15 +147,16 @@ class ShrinkKernelReference:
             x_t = input_x.detach().cpu()
         else:
             x_t = torch.from_numpy(numpy.asarray(input_x))
-        return [_shrink_where(x_t, _clamp_lambd(lambd), bias)]
+        return [_shrink_sign_decomposed(x_t, _clamp_lambd(lambd), bias)]
 
 
 class AclnnShrinkReference:
-    """aclnn 三方标杆：参数名照 aclnnShrinkGetWorkspaceSize。
+    """aclnn 三方标杆：参数名照 aclnnShrinkGetWorkspaceSize，符号分解写法。
 
     ``__call__`` 形参须按 API 参数名显式声明（TTK XPU 服务端按名绑定）：
     绑定方法的 ``**kwargs`` 收不到名为 ``self`` 的输入（与实例槽冲突保护），
-    ``self`` 必须是绑定签名里的真实形参才能按名绑定。
+    ``self`` 必须是绑定签名里的真实形参才能按名绑定。lambd<0 已被接口层
+    拒绝，不做钳位。
     """
 
     def __init__(self, **kwargs):
@@ -138,7 +164,7 @@ class AclnnShrinkReference:
 
     def __call__(_impl, self, lambd=0.5, bias=0.0, out=None, **kwargs):
         del out
-        return [_shrink_where(self, lambd, bias)]
+        return [_shrink_sign_decomposed(self, lambd, bias)]
 
 
 class ShrinkKernelTestSpec:
