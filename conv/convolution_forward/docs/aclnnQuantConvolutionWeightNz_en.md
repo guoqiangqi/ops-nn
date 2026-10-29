@@ -349,9 +349,9 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
    <thead>
     <tr>
      <th>Constraint Type</th>
-     
+
      <th><term>Atlas A2 products</term>, <term>Atlas A3 products</term></th>
-     
+
    </tr>
    </thead>
    <tbody>

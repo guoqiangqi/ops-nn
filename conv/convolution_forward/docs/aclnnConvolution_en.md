@@ -339,18 +339,18 @@ aclnnStatus aclnnConvolution(
    <thead>
     <tr>
      <th>Constraint Type</th>
-     
+
      <th><term>Atlas A2 products</term>,<term>Atlas A3 products</term></th>
-     
-     
+
+
      <th><term>Atlas 200I/500 A2 inference products</term></th>
-     
-     
+
+
      <th><term>Atlas inference products</term></th>
-     
-     
+
+
      <th><term>Ascend 950PR&950DT products</term></th>
-     
+
    </tr>
    </thead>
    <tbody>

@@ -163,7 +163,7 @@ aclnnStatus aclnnBucketize(
     </tbody></table>
 
 - **Return Value**
-      
+
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
@@ -226,7 +226,7 @@ aclnnStatus aclnnBucketize(
     </table>
 
 - **Return Value**
-  
+
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints

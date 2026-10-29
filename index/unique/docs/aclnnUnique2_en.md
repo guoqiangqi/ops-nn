@@ -289,12 +289,12 @@ do {                               \
     return_expr;                   \
       }                                \
     } while (0)
- 
+
 #define LOG_PRINT(message, ...)     \
 do {                              \
  printf(message, ##__VA_ARGS__); \
     } while (0)
- 
+
 int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 int64_t shape_size = 1;
   for (auto i : shape) {
@@ -311,7 +311,7 @@ int Init(int32_t deviceId, aclrtStream* stream) {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
   ret = aclrtCreateStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-  
+
 return 0;
   }
 
@@ -322,17 +322,17 @@ aclDataType dataType, aclTensor** tensor) {
   // Call aclrtMalloc to allocate device memory.
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-  
+
 // Call aclrtMemcpy to copy host data to device memory.
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
 // Compute the strides of the contiguous tensor.
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
   strides[i] = shape[i + 1] * strides[i + 1];
     }
-  
+
 // Call the aclCreateTensor API to create an aclTensor.
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
   shape.data(), shape.size(), *deviceAddr);
@@ -367,7 +367,7 @@ int main() {
   bool sorted = false;
   bool returnInverse = false;
   bool returnCounts = false;
-  
+
 // Create the self aclTensor.
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -380,7 +380,7 @@ int main() {
   // Create the countsOut aclTensor.
   ret = CreateAclTensor(countsHostData, countsShape, &countsDeviceAddr, aclDataType::ACL_INT64, &countsOut);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
+
 // 3. Call the CANN operator library API.
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -408,13 +408,13 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
   LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
-  
+
 // 6. Destroy the aclTensor and aclScalar. Modify the code based on the interface definition of the specific API.
   aclDestroyTensor(self);
   aclDestroyTensor(valueOut);
   aclDestroyTensor(inverseOut);
   aclDestroyTensor(countsOut);
-  
+
 // 7. Release device resources. Modify the code based on the interface definition of the specific API.
   aclrtFree(selfDeviceAddr);
   aclrtFree(valueDeviceAddr);
