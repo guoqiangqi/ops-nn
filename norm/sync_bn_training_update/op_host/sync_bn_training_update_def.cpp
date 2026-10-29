@@ -46,6 +46,7 @@ public:
             .ExtendCfgInfo("opFile.value", "sync_bn_training_update_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig);
     }
 };
 
