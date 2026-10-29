@@ -318,6 +318,7 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
  */
 #include "reduce_common_regbase_part1.h"
 #include "reduce_common_regbase_part2.h"
+#include "reduce_common_regbase_callee.h"
 
 } // namespace NormCommon
 
