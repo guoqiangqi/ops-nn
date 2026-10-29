@@ -12,6 +12,7 @@
  * \file conv2d_v2_base_tiling_tilingkey.cpp
  * \brief
  */
+#include <algorithm>
 #include <sstream>
 #include "conv2d_v2_base_tiling.h"
 #include "../../../../common/op_kernel/arch35/conv_tilingkey.h"
@@ -168,6 +169,8 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
+    smallKernelWeightPartload_ = false;
+    smallKernelAl1Full_ = false;
     if (IsSmallKernelBlocked()) {
         return CONV_NOT_SMALL_KERNEL;
     }
@@ -192,6 +195,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
 
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
+    bool weightFull = bl1Fullload;
     bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
 
     bool al1Fullload;
@@ -217,6 +221,58 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     if (fmPartloadCond && dtypeFmPartloadOk && IsWeightNZFormat(descInfo_.weightFormat)) {
         return CONV_SMALL_KERNEL_FM_PARTLOAD;
     }
+
+    // Weight not fully loaded in L1 (kBL1 < full K and/or nBL1 < singleCoreCo).
+    // Conv2dSmallKernelWeightPartload reloads the weight block per (N block, N tile) and
+    // keeps the FM chunk/space in L1, so it requires:
+    //   - NORMAL_CONV only (group offsets are not applied by the block loader);
+    //   - fmap/weight have the same element size (k0 alignment must match);
+    //   - kL0 divides both kAL1 and kBL1 so an L0 tile never straddles a block boundary;
+    //   - bias and vector fixp params stay fully loaded in L1.
+    uint64_t kBlockMin = std::min(tilingData_.get_kAL1(), tilingData_.get_kBL1());
+    uint64_t kL0 = tilingData_.get_kL0();
+    bool vectorFixpParam = tilingData_.get_quantMode0() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
+                           tilingData_.get_reluMode0() == static_cast<uint8_t>(ReluMode::VECTORRELU) ||
+                           tilingData_.get_quantMode1() == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ||
+                           tilingData_.get_reluMode1() == static_cast<uint8_t>(ReluMode::VECTORRELU);
+    bool fixpParamOk = !vectorFixpParam || tilingData_.get_fixpParamsFullLoadFlag() != 0;
+    bool biasParamOk = !flagInfo_.hasBias || tilingData_.get_biasFullLoadFlag() != 0;
+    bool kSplitOk = kL0 != 0 && tilingData_.get_kBL1() != 0 && kBlockMin >= kL0 && kBlockMin % kL0 == 0 &&
+                    tilingData_.get_kBL1() % kL0 == 0;
+    // The kernel assumes the Load3D fmap copy mode (pinned in the tiling key SEL), so exclude
+    // the fmap-DMA tiling path (khUb/kwUb set).
+    bool fmapCopyOk = tilingData_.get_khUb() == 0 || tilingData_.get_kwUb() == 0;
+    bool weightPartloadOk = !weightFull && flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV &&
+                            descInfo_.fMapDtype == descInfo_.weightDtype && kSplitOk && fixpParamOk &&
+                            biasParamOk && fmapCopyOk;
+    if (weightPartloadOk) {
+        bool dtypeFpOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 ||
+                          descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+                          descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
+        if (al1Fullload) {
+            // FM fullload L1, weight partial: the FM-space kernel gets a weight block loader.
+            if (IsWeightNZFormat(descInfo_.weightFormat)) {
+                smallKernelWeightPartload_ = true;
+                smallKernelAl1Full_ = true;
+                return CONV_SMALL_KERNEL;
+            }
+            // NCHW/HWCN weight: same restrictions as the weight-fullload path, with
+            // nL0 == nBL1 relaxed to nL0 <= nBL1 since N may span several L1 blocks.
+            if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW &&
+                descInfo_.weightFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" && dtypeFpOk &&
+                tilingData_.get_singleCoreBatch() == 1 && tilingData_.get_nL0() <= tilingData_.get_nBL1()) {
+                smallKernelWeightPartload_ = true;
+                smallKernelAl1Full_ = true;
+                return CONV_SMALL_KERNEL;
+            }
+        } else if (dtypeFmPartloadOk && IsWeightNZFormat(descInfo_.weightFormat)) {
+            // FM partial L1 as well: NZ only, keeping the existing FmPartload dtype set.
+            smallKernelWeightPartload_ = true;
+            smallKernelAl1Full_ = false;
+            return CONV_SMALL_KERNEL_FM_PARTLOAD;
+        }
+    }
+    smallKernelWeightPartload_ = false;
 
     if (!(al1Fullload && bl1Fullload)) {
         return CONV_NOT_SMALL_KERNEL;
@@ -406,6 +462,18 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
+    if (tilingKeyPara_.smallKernel != CONV_NOT_SMALL_KERNEL && smallKernelWeightPartload_) {
+        // Conv2dSmallKernelWeightPartload does its own L1 buffering and consumes none of the
+        // schedule fields below, so they are pinned to keep the instantiation set small.
+        // Must stay in sync with CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL().
+        tilingKeyPara_.fmpTiling = smallKernelAl1Full_ ? CONV_FMAP_TILING_FULLLOAD_AL1 : CONV_FMAP_TILING_OTHER;
+        tilingKeyPara_.weightTiling = CONV_WEIGHT_TILING_OTHER;
+        tilingKeyPara_.l1PingPong = CONV_L1_PINGPONG_ALL_CLOSE;
+        tilingKeyPara_.l0PingPong = CONV_L0_PINGPONG_ALL_CLOSE;
+        tilingKeyPara_.batchOne = CONV_MULTI_BATCH;
+        tilingKeyPara_.noPad = CONV_HAS_PAD;
+        tilingKeyPara_.smallWeight = CONV_NOT_SMALL_WEIGHT;
+    }
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
