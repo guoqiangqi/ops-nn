@@ -22,6 +22,7 @@
 #include "matmul/common/op_host/math_util_nn.h"
 #include "error_util.h"
 #include "common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using AscendC::BLOCK_CUBE;   // uint32_t
 using AscendC::ONE_BLK_SIZE; // uint32_t

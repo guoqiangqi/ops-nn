@@ -19,6 +19,7 @@
 #include "weight_quant_batch_matmul_v2_white_list.h"
 #include "op_host/tiling_key.h"
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::Optiling::RecursiveSum;
 

@@ -22,6 +22,7 @@
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "base_block_calculator.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 constexpr int64_t ENABLE_UNCACHE_INDEX = 5;
 
@@ -510,7 +511,7 @@ double AdaptiveSlidingWindowTiling::EstimateMatmulMacTimeUs(uint64_t kAlignSize)
     const double macsPerCycle = static_cast<double>(
         GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
     return totalMacs / static_cast<double>(CalUsedCoreNum()) / macsPerCycle /
-           qmmv3_tiling_const::ASCEND_950_CUBE_FREQ_MHZ;
+           qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
 }
 
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum(uint32_t mTile, uint32_t nTile)

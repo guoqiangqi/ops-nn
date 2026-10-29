@@ -24,6 +24,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace optiling::batch_mat_mul_v3;
 using Ops::NN::MathUtil;

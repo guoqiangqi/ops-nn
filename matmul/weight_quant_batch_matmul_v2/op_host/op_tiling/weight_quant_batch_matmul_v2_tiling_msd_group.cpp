@@ -15,6 +15,7 @@
 #include "weight_quant_batch_matmul_v2_tiling_msd_group.h"
 
 #include "weight_quant_batch_matmul_v2_white_list.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 

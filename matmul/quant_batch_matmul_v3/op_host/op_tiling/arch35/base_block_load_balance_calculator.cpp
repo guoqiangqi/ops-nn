@@ -22,6 +22,7 @@
 #include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 // ---- DAV_9201/9202(960DT/960PR) load-balance base-block search constants ----
