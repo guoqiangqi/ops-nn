@@ -16,6 +16,7 @@
 #define COMMON_INC_ERROR_UTIL_H_
 
 #include "log/log.h"
+#include "conv_param_error_ez1001.h"
 #include "graph/operator.h"
 
 #define CUBE_INNER_ERR_REPORT(opName, errMsg, ...)                                                             \

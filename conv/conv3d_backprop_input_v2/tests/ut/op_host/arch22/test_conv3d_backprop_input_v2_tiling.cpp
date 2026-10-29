@@ -300,7 +300,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime2, negative_attr_error_codes)
          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}},
-        "EZ0025", "strides");
+        "EZ1001", "strides");
 
     // EZ0025: pads element num != 6 (kPadsDim)
     TestInputNegativeCase(
@@ -309,7 +309,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime2, negative_attr_error_codes)
          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{0, 0, 0, 0, 0})},
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}},
-        "EZ0025", "pads");
+        "EZ1001", "pads");
 
     // EZ0024: stride_n (normalized) != 1
     TestInputNegativeCase(
@@ -318,7 +318,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime2, negative_attr_error_codes)
          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}},
-        "EZ0024", "stride_n");
+        "EZ1001", "stride_n");
 
     // EZ0025: dilations element num != 5 (kDilationsDim)
     TestInputNegativeCase(
@@ -327,7 +327,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime2, negative_attr_error_codes)
          {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
          {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1})},
          {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}},
-        "EZ0025", "dilations");
+        "EZ1001", "dilations");
 
     // EZ0004: required attr pointer is empty (dilations index beyond provided attr num)
     TestInputNegativeCase("err_EZ0004_dilations_null",

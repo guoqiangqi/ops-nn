@@ -17,6 +17,7 @@
 #include <vector>
 #include <cstdint>
 #include <limits>
+#include <string>
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/conv3d_base_tiling.h"
@@ -1992,6 +1993,18 @@ protected:
         ASSERT_EQ(reports.size(), 1U);
         EXPECT_EQ(reports[0].error_id, code);
         const auto& fields = reports[0].args_map;
+        // CANN 9.3 remaps unregistered EZ0008+ to EZ1001(message).
+        if (std::string(code) == "EZ1001") {
+            ASSERT_EQ(fields.count("message"), 1U);
+            const std::string& msg = fields.at("message");
+            EXPECT_NE(msg.find("Conv3DV2"), std::string::npos);
+            EXPECT_NE(msg.find(parameter), std::string::npos);
+            EXPECT_NE(msg.find(actual), std::string::npos);
+            (void)parameterKey;
+            (void)actualKey;
+            (void)constraintKey;
+            return;
+        }
         ASSERT_EQ(fields.count("op_name"), 1U);
         EXPECT_EQ(fields.at("op_name"), "Conv3DV2");
         ASSERT_EQ(fields.count(parameterKey), 1U);
@@ -2016,21 +2029,21 @@ TEST_F(Conv3dErrorCodeTest, InvalidStrideKeepsOneReportThroughTilingWrapper)
     engine.SetStride({1, 0, 1});
     Ops::NN::Conv3dV2::Conv3DV2TilingData tilingData;
     EXPECT_FALSE(engine.GetConv3DV2TilingData(tilingData));
-    ExpectSingleReport("EZ0026", "param_name", "strides", "incorrect_value", "[1, 0, 1]", "reason");
+    ExpectSingleReport("EZ1001", "param_name", "strides", "incorrect_value", "[1, 0, 1]", "reason");
 }
 
 TEST_F(Conv3dErrorCodeTest, InvalidDilationReportsActualValues)
 {
     engine.SetDilation({1, -1, 1});
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0026", "param_name", "dilations", "incorrect_value", "[1, -1, 1]", "reason");
+    ExpectSingleReport("EZ1001", "param_name", "dilations", "incorrect_value", "[1, -1, 1]", "reason");
 }
 
 TEST_F(Conv3dErrorCodeTest, NegativePaddingReportsActualValues)
 {
     engine.SetPadding({0, 0, -1, 0, 0, 0});
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0026", "param_name", "pads", "incorrect_value", "[0, 0, -1, 0, 0, 0]", "reason");
+    ExpectSingleReport("EZ1001", "param_name", "pads", "incorrect_value", "[0, 0, -1, 0, 0, 0]", "reason");
 }
 
 TEST_F(Conv3dErrorCodeTest, DtypeCombinationReportsParameterNames)
@@ -2038,7 +2051,7 @@ TEST_F(Conv3dErrorCodeTest, DtypeCombinationReportsParameterNames)
     using Conv3dApiTiling::ConvDtype;
     engine.SetDataType(ConvDtype::BF16, ConvDtype::INT8, ConvDtype::BF16);
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0021", "param_names", "x, filter, y", "incorrect_dtypes", "[bfloat16, int8, bfloat16]",
+    ExpectSingleReport("EZ1001", "param_names", "x, filter, y", "incorrect_dtypes", "[bfloat16, int8, bfloat16]",
                        "reason");
 }
 
@@ -2047,14 +2060,14 @@ TEST_F(Conv3dErrorCodeTest, FormatCombinationReportsExpectedFormats)
     using Conv3dApiTiling::ConvFormat;
     engine.SetFormat(ConvFormat::NCDHW, ConvFormat::NCDHW, ConvFormat::NCDHW);
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0018", "param_names", "x, filter, y", "incorrect_formats", "NCDHW, NCDHW, NCDHW", "reason");
+    ExpectSingleReport("EZ1001", "param_names", "x, filter, y", "incorrect_formats", "NCDHW, NCDHW, NCDHW", "reason");
 }
 
 TEST_F(Conv3dErrorCodeTest, OutputShapeReportsActualAndExpected)
 {
     engine.SetOrgOutputShape({1, 16, 2, 3, 3});
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0008", "param_name", "y", "incorrect_shape", "[1, 16, 2, 3, 3]", "correct_shape");
+    ExpectSingleReport("EZ1001", "param_name", "y", "incorrect_shape", "[1, 16, 2, 3, 3]", "correct_shape");
 }
 
 TEST_F(Conv3dErrorCodeTest, ScalarBiasReportsRank)
@@ -2062,7 +2075,7 @@ TEST_F(Conv3dErrorCodeTest, ScalarBiasReportsRank)
     engine.SetBias(true, Conv3dApiTiling::ConvDtype::FLOAT32);
     engine.SetBiasShape({});
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0011", "param_name", "bias", "incorrect_dim", "0", "correct_dim");
+    ExpectSingleReport("EZ1001", "param_name", "bias", "incorrect_dim", "0", "correct_dim");
 }
 
 TEST_F(Conv3dErrorCodeTest, BiasLengthReportsOutputChannelConstraint)
@@ -2070,7 +2083,7 @@ TEST_F(Conv3dErrorCodeTest, BiasLengthReportsOutputChannelConstraint)
     engine.SetBias(true, Conv3dApiTiling::ConvDtype::FLOAT32);
     engine.SetBiasShape({15});
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0008", "param_name", "bias", "incorrect_shape", "[15]", "correct_shape");
+    ExpectSingleReport("EZ1001", "param_name", "bias", "incorrect_shape", "[15]", "correct_shape");
 }
 
 TEST_F(Conv3dErrorCodeTest, Load3dStrideLimitReportsAtRoot)
@@ -2078,6 +2091,6 @@ TEST_F(Conv3dErrorCodeTest, Load3dStrideLimitReportsAtRoot)
     engine.SetStride({1, 64, 1});
     engine.SetOrgOutputShape({1, 16, 3, 1, 3});
     EXPECT_FALSE(engine.CheckAllParams());
-    ExpectSingleReport("EZ0026", "param_name", "strides", "incorrect_value", "[64, 1]", "reason");
+    ExpectSingleReport("EZ1001", "param_name", "strides", "incorrect_value", "[64, 1]", "reason");
 }
 } // namespace

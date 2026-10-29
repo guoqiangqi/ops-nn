@@ -300,14 +300,16 @@ bool CheckAttrRange(gert::TilingContext* context, const int64_t* strides, const 
                     const int64_t* groups, optiling::OpTypeV2 op_type)
 {
     const auto op_name = context->GetNodeName();
-    OP_CHECK_IF(!CheckAttrRangeDilations(context, dilations, op_type), OP_LOGE(op_name, "check dilations range failed"),
-                return false);
-    OP_CHECK_IF(!CheckAttrRangeStrides(context, strides, op_type), OP_LOGE(op_name, "check strides range failed"),
-                return false);
+    // Callees already report EZ1001; use WITHOUT_REPORT so follow-up EZ9999 does not bury the first error.
+    OP_CHECK_IF(!CheckAttrRangeDilations(context, dilations, op_type),
+                OP_LOGE_WITHOUT_REPORT(op_name, "check dilations range failed"), return false);
+    OP_CHECK_IF(!CheckAttrRangeStrides(context, strides, op_type),
+                OP_LOGE_WITHOUT_REPORT(op_name, "check strides range failed"), return false);
     // Exclude (pad_u,pad_d,pad_l,pad_r) =-1 while paddings is "SAME"
     if (pads[K_CONV3D_PAD_UP_IDX] != -1 && pads[K_CONV3D_PAD_DOWN_IDX] != -1 && pads[K_CONV3D_PAD_LEFT_IDX] != -1 &&
         pads[K_CONV3D_PAD_RIGHT_IDX] != -1) {
-        OP_CHECK_IF(!CheckAttrRangePads(context, pads), OP_LOGE(op_name, "check pads range failed"), return false);
+        OP_CHECK_IF(!CheckAttrRangePads(context, pads), OP_LOGE_WITHOUT_REPORT(op_name, "check pads range failed"),
+                    return false);
     }
 
     // groups: [1, 2G - 1 ]
