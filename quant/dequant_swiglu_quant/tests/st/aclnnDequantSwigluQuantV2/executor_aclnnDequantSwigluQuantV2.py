@@ -27,6 +27,47 @@ class MethodDequantSwigluQuant(BaseApi):
         super(MethodDequantSwigluQuant, self).__init__(task_result)
         self.session = None
 
+    # dst_type -> max value used by the dynamic quantization scale (kernel
+    # scalarMaxNum_) and the finite saturation range of the destination type.
+    SCALAR_MAX_NUM = {
+        2: 127.0,  # int8
+        34: 32768.0,  # hifloat8
+        35: 57344.0,  # float8_e5m2
+        36: 448.0,  # float8_e4m3fn
+        40: 6.0,  # float4_e2m1
+        41: 1.75,  # float4_e1m2
+    }
+    ROUND_FNS = {
+        "rint": torch.round,  # torch.round is round-half-to-even (CAST_RINT)
+        "round": None,  # half away from zero, special-cased below
+        "floor": torch.floor,
+        "ceil": torch.ceil,
+        "trunc": torch.trunc,
+    }
+
+    def _round_to(self, tensor, round_mode):
+        if round_mode == "round":
+            return torch.sign(tensor) * torch.floor(torch.abs(tensor) + 0.5)
+        fn = self.ROUND_FNS.get(round_mode, torch.round)
+        return fn(tensor)
+
+    def _cast_quant(self, y_scaled, dst_type, round_mode):
+        """Saturating cast to the destination type (device SatMode::SAT).
+
+        int8: round_mode then clip [-128, 127]; fp8/hifloat8: clip to the
+        finite max norm; fp4: f32 -> bfloat16 -> fp4 grid (device two-step
+        cast). fp4/hifloat8 grids use the directed/half-away rounding on
+        representable values.
+        """
+        smax = self.SCALAR_MAX_NUM.get(int(dst_type), 127.0)
+        y_scaled = torch.nan_to_num(y_scaled, nan=0.0)
+        if int(dst_type) == 2:
+            return torch.clamp(self._round_to(y_scaled, round_mode), -128, 127).to(
+                torch.int8
+            )
+        # low-bit float types: saturate to the finite range, cast via float32
+        return torch.clamp(y_scaled, -smax, smax)
+
     def golden(
         self,
         x,
@@ -38,6 +79,9 @@ class MethodDequantSwigluQuant(BaseApi):
         group_index,
         activate_left,
         quant_mode,
+        dst_type=2,
+        round_mode="rint",
+        activate_dim=-1,
         swiglu_mode=0,
         clamp_limit=7.0,
         glu_alpha=1.702,
@@ -63,6 +107,10 @@ class MethodDequantSwigluQuant(BaseApi):
             quant_mode = "dynamic"
         elif quant_mode == 0:
             quant_mode = "static"
+
+        dst_type = int(dst_type)
+        round_mode = str(round_mode) if round_mode is not None else "rint"
+        scalar_max = self.SCALAR_MAX_NUM.get(dst_type, 127.0)
 
         res_y = torch.zeros([x.shape[0], x.shape[1] // 2], dtype=torch.float32)
         res_scale = torch.zeros([x.shape[0]], dtype=torch.float32)
@@ -90,6 +138,7 @@ class MethodDequantSwigluQuant(BaseApi):
                 res = x_tensor
 
             if swiglu_mode == 1:
+                # interleaved split: even indices gate, odd indices linear
                 self_tensor = res[..., ::2]
                 other = res[..., 1::2]
             else:
@@ -101,11 +150,20 @@ class MethodDequantSwigluQuant(BaseApi):
                     self_tensor = out[1]
                     other = out[0]
 
-            if swiglu_mode == 1:
+            if swiglu_mode in (1, 2):
+                # GPT-OSS variant: clamp gate (max=L), clamp linear (-L, L) + bias,
+                # gate * sigmoid(alpha * gate) * (linear + bias)
                 self_tensor = self_tensor.clamp(min=None, max=clamp_limit)
                 other = other.clamp(min=-clamp_limit, max=clamp_limit)
                 self_tensor = self_tensor * torch.sigmoid(glu_alpha * self_tensor)
                 output = self_tensor * (other + glu_bias)
+            elif swiglu_mode == 3:
+                # variant: SiLU(gate) then clamp(max=L); clamp linear; product (no alpha/bias)
+                gate = torch.nn.functional.silu(self_tensor).clamp(
+                    min=None, max=clamp_limit
+                )
+                up = other.clamp(min=-clamp_limit, max=clamp_limit)
+                output = gate * up
             else:
                 output = torch.nn.functional.silu(self_tensor) * other
 
@@ -119,25 +177,36 @@ class MethodDequantSwigluQuant(BaseApi):
                         quant_offset = quant_offset.unsqueeze(1).expand(
                             -1, output.shape[1]
                         )
-                    output = torch.div(output, quant_scale[g_idx].to(torch.float32))
-                    output = torch.add(output, quant_offset[g_idx].to(torch.float32))
+                    # device semantics (verified on Ascend950PR):
+                    # y * quantScale + quantOffset
+                    output = torch.mul(output, quant_scale[g_idx].to(torch.float32))
+                    if quant_offset is not None:
+                        output = torch.add(
+                            output, quant_offset[g_idx].to(torch.float32)
+                        )
 
-                    scale_out = torch.tensor(0.0)
+                    scale_out = torch.zeros([output.shape[0]], dtype=torch.float32)
                 else:
                     output = torch.mul(output, quant_scale[g_idx].to(torch.float32))
                     absd = torch.abs(output)
                     max_values = torch.amax(absd, dim=-1)
-                    scale_out = max_values / 127
-                    max_values = 127 / max_values
-                    output = output * max_values.unsqueeze(1)
+                    # device contract (verified on Ascend950PR): all-zero rows
+                    # emit scale = 0; y = 0/0 = NaN -> saturating cast to 0
+                    scale_out = max_values / scalar_max
+                    output = output / scale_out.unsqueeze(1)
+            else:
+                if quant_mode == "dynamic":
+                    absd = torch.abs(output)
+                    max_values = torch.amax(absd, dim=-1)
+                    scale_out = max_values / scalar_max
+                    output = output / scale_out.unsqueeze(1)
 
-            output = torch.clamp(output, -128, 127)
-            output = torch.round(output)
+            output = self._cast_quant(output, dst_type, round_mode)
             res_y[offset : (offset + groupIdx)] = output
             res_scale[offset : (offset + groupIdx)] = scale_out
             offset = offset + groupIdx
 
-        return res_y.to(torch.int8), res_scale
+        return res_y, res_scale
 
     def generate_random_list(self, length, total_sum):
         if length <= 0:
@@ -166,6 +235,10 @@ class MethodDequantSwigluQuant(BaseApi):
         group_index = torch.tensor(group_index, dtype=torch.int64)
         weight_scale = input_data.kwargs.get("weight_scale")
         activation_scale = input_data.kwargs.get("activation_scale")
+        # V2 attributes (GOLDEN.02/1: dstType/roundMode/activateDim were missing)
+        dst_type = input_data.kwargs.get("dst_type", 2)
+        round_mode = input_data.kwargs.get("round_mode", "rint")
+        activate_dim = input_data.kwargs.get("activate_dim", -1)
         if self.device == "cpu":
             y, scale = self.golden(
                 x,
@@ -177,14 +250,18 @@ class MethodDequantSwigluQuant(BaseApi):
                 group_index,
                 input_data.kwargs.get("activate_left", True),
                 quant_mode,
+                dst_type,
+                round_mode,
+                activate_dim,
                 input_data.kwargs.get("swiglu_mode", 0),
                 input_data.kwargs.get("clamp_limit", 7.0),
                 input_data.kwargs.get("glu_alpha", 1.702),
                 input_data.kwargs.get("glu_bias", 1.0),
             )
-
-            if quant_mode == 0:
-                scale = torch.zeros(10, dtype=torch.float)
+            # GOLDEN.08/1: keep the second output identity/shape. static mode
+            # does not compute scaleOut (per aclnnDequantSwigluQuantV2 doc), so
+            # no numeric expectation is imposed on it here; the returned scale
+            # keeps the golden-computed (zeros for static) per-row tensor.
             return y, scale
 
         if self.device == "npu":
@@ -204,8 +281,9 @@ class MethodDequantSwigluQuant(BaseApi):
                 input_data.kwargs.get("glu_alpha", 1.702),
                 input_data.kwargs.get("glu_bias", 1.0),
             )
-            if quant_mode == 0:
-                scale = torch.zeros(10, dtype=torch.float)
+            # GOLDEN.08/1: do NOT overwrite the second output with a fixed
+            # zeros(10) tensor -- the device scale output keeps its own shape;
+            # numeric comparison for static mode is skipped by contract.
             return y, scale
 
 
@@ -246,8 +324,9 @@ class DequantSwigluQuantAclnnApi(AclnnBaseApi):
         outputs = []
         for output_pack in output_packages:
             outputs.append(self.acl_tensor_to_torch(output_pack))
-        if self.quant_mode == "static":
-            outputs[1] = torch.zeros(10, dtype=torch.float)
+        # GOLDEN.08/1: preserve the device scale output identity and shape;
+        # static mode does not compute scaleOut, its comparison is skipped by
+        # contract rather than replaced with a fixed zeros(10) tensor.
         return outputs[0], outputs[1]
 
 

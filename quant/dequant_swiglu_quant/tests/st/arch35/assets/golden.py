@@ -79,12 +79,12 @@ try:
         numpy_float8_e4m3fn,
         numpy_float8_e5m2,
     )
-except ImportError:  # pragma: no cover - fall back to ml_dtypes directly
+except ImportError:  # pragma: no cover - fall back to ml_dtypes / en_dtypes
     from ml_dtypes import bfloat16 as _bf16_dtype
     from ml_dtypes import float8_e4m3fn as _f8e4m3_dtype
     from ml_dtypes import float8_e5m2 as _f8e5m2_dtype
     from ml_dtypes import float4_e2m1fn as _f4e2m1_dtype
-    from ml_dtypes import float4_e1m2 as _f4e1m2_dtype
+    from en_dtypes import float4_e1m2 as _f4e1m2_dtype
 
     def numpy_bfloat16():
         return _bf16_dtype
@@ -118,6 +118,27 @@ SCALAR_MAX_NUM = {
     DT_HIFLOAT8: 32768.0,
 }
 
+# Saturation range of the destination type (device contract: arch35 kernel uses
+# Reg::Cast with SatMode::SAT for FP8/HIFLOAT8 and a two-step
+# f32->bfloat16->fp4 conversion for FP4 -- see op_kernel/arch35/
+# dequant_swiglu_quant_common.h CAST_FP32_TO_FP8 / CAST_BF16_TO_FP4_*).
+SAT_RANGE = {
+    DT_INT8: (-128.0, 127.0),
+    DT_FLOAT8_E4M3FN: (-448.0, 448.0),
+    DT_FLOAT8_E5M2: (-57344.0, 57344.0),
+    DT_FLOAT4_E2M1: (-6.0, 6.0),
+    DT_FLOAT4_E1M2: (-1.75, 1.75),
+    DT_HIFLOAT8: (-32768.0, 32768.0),
+}
+
+ROUND_MODE_FNS = {
+    "rint": np.rint,
+    "round": np.round,
+    "floor": np.floor,
+    "ceil": np.ceil,
+    "trunc": np.trunc,
+}
+
 
 def _sigmoid(v):
     with np.errstate(over="ignore", invalid="ignore"):
@@ -140,11 +161,85 @@ def _target_np_dtype(dst_type, dtype_name):
     )
 
 
-def _cast_quant(y_scaled, np_dtype):
-    if np_dtype == np.int8:
-        return np.clip(np.rint(y_scaled), -128, 127).astype(np.int8)
-    # fp8/fp4 ml_dtypes casts already round-to-nearest-even and saturate on overflow.
-    return y_scaled.astype(np.float32).astype(np_dtype)
+def _lowbit_grid(dst_type):
+    """Non-negative representable values of the target low-bit dtype (ascending)."""
+    cache = getattr(_lowbit_grid, "_cache", None)
+    if cache is None:
+        cache = {}
+        _lowbit_grid._cache = cache
+    if dst_type in cache:
+        return cache[dst_type]
+    np_dtype = _target_np_dtype(dst_type, None)
+    raw = np.arange(256, dtype=np.uint8)
+    vals = raw.view(np_dtype).astype(np.float32)
+    vals = vals[np.isfinite(vals) & (vals > 0)]
+    vals = np.concatenate([np.zeros(1, dtype=np.float32), np.unique(vals)])
+    cache[dst_type] = vals
+    return vals
+
+
+def _grid_quantize(y, dst_type, round_mode):
+    """Directed / half-away rounding of |y| on the low-bit grid, sign restored."""
+    lo, hi = SAT_RANGE[dst_type]
+    if round_mode in ("rint", "even", None):
+        return np.clip(y, lo, hi).astype(_target_np_dtype(dst_type, None))
+    grid = _lowbit_grid(dst_type)
+    # signbit keeps the sign of -0.0 (device keeps -0 in low-bit encodings).
+    sign = np.where(np.signbit(y), -1.0, 1.0)
+    a = np.clip(np.abs(y), 0.0, hi)
+    n = grid.size
+    idx_f = np.clip(np.searchsorted(grid, a, side="right") - 1, 0, n - 1)
+    idx_c = np.clip(np.searchsorted(grid, a, side="left"), 0, n - 1)
+    g_f = grid[idx_f]
+    g_c = grid[idx_c]
+    if round_mode in ("round", "nearest"):
+        mid = (g_f + g_c) / 2.0
+        take_hi = (a > mid) | ((a == mid) & (g_c >= g_f))
+        out_mag = np.where(take_hi, g_c, g_f)
+    elif round_mode == "floor":
+        out_mag = np.where(sign < 0, g_c, g_f)
+    elif round_mode == "ceil":
+        out_mag = np.where(sign < 0, g_f, g_c)
+    elif round_mode == "trunc":
+        out_mag = g_f
+    else:
+        raise ValueError(f"Unsupported round_mode: {round_mode}")
+    return (out_mag * sign).astype(_target_np_dtype(dst_type, None))
+
+
+def _cast_quant(y_scaled, dst_type, round_mode="rint"):
+    """Saturating cast to the destination quant type (device SatMode::SAT).
+
+    INT8: round_mode -> clip [-128, 127].
+    FP8:  clip to +/-max_norm then cast (ml_dtypes would emit NaN for e4m3fn
+          on overflow, the device saturates -- verified on Ascend950PR:
+          fp16 [[1000,1000]] static scale=1 dstType=36 -> 448).
+    HIFLOAT8: CAST_ROUND (half away from zero) on the hifloat8 grid.
+    FP4:  f32 -> bfloat16 (CAST_RINT) -> fp4 grid with round_mode (device
+          two-step cast: CAST_FP32_TO_BF16 then CAST_BF16_TO_FP4_<mode>).
+    """
+    round_mode = "rint" if round_mode is None else str(round_mode)
+    # device saturating casts map NaN (0/0 from all-zero dynamic rows) to 0
+    y_scaled = np.nan_to_num(y_scaled, nan=0.0, copy=False)
+    lo, hi = SAT_RANGE[dst_type]
+    if dst_type == DT_INT8:
+        round_fn = ROUND_MODE_FNS.get(round_mode, np.rint)
+        return np.clip(round_fn(y_scaled), lo, hi).astype(np.int8)
+    if dst_type in (DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN):
+        return (
+            np.clip(y_scaled, lo, hi)
+            .astype(np.float32)
+            .astype(_target_np_dtype(dst_type, None))
+        )
+    if dst_type == DT_HIFLOAT8:
+        mode = "round" if round_mode in ("round", None) else round_mode
+        return _grid_quantize(y_scaled, dst_type, mode)
+    if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
+        from ml_dtypes import bfloat16
+
+        y_bf16 = y_scaled.astype(np.float32).astype(bfloat16).astype(np.float32)
+        return _grid_quantize(y_bf16, dst_type, round_mode)
+    raise ValueError(f"Unsupported dst_type: {dst_type}")
 
 
 def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
@@ -162,6 +257,7 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
     activate_left = bool(kwargs.get("activate_left", True))
     quant_mode = str(kwargs.get("quant_mode", "static"))
     dst_type = int(kwargs.get("dst_type", DT_INT8))
+    round_mode = str(kwargs.get("round_mode", "rint"))
     activate_dim = int(kwargs.get("activate_dim", -1))
     swiglu_mode = int(kwargs.get("swiglu_mode", 0))
     clamp_limit = float(kwargs.get("clamp_limit", 7.0))
@@ -227,14 +323,16 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
     else:
         raise ValueError(f"Unsupported swiglu_mode: {swiglu_mode}")
 
-    np_dtype = _target_np_dtype(dst_type, y_dtype_name)
+    _target_np_dtype(dst_type, y_dtype_name)  # validate dst_type/dtype consistency
 
     if quant_mode == "dynamic":
         row_max = np.max(np.abs(y), axis=-1, keepdims=True)
         scalar_max = SCALAR_MAX_NUM.get(dst_type, 127.0)
-        scale = np.where(row_max > 0, row_max / scalar_max, 1.0).astype(np.float32)
+        # device contract (verified on Ascend950PR): all-zero rows emit
+        # scale = 0 and y = 0/0 = NaN -> the saturating cast maps NaN to 0
+        scale = (row_max / scalar_max).astype(np.float32)
         y_scaled = y / scale
-        y_q = _cast_quant(y_scaled, np_dtype)
+        y_q = _cast_quant(y_scaled, dst_type, round_mode)
         scale_out = scale[..., 0].astype(np.float32)
     else:
         qs = (
@@ -247,8 +345,9 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
             if quant_offset is not None
             else np.float32(0.0)
         )
-        y_scaled = y / qs + qo
-        y_q = _cast_quant(y_scaled, np_dtype)
+        # device semantics (verified on Ascend950PR): y * quantScale + quantOffset
+        y_scaled = y * qs + qo
+        y_q = _cast_quant(y_scaled, dst_type, round_mode)
         scale_out = np.zeros(y.shape[:-1], dtype=np.float32)
 
     # Move activation axis back to its original position.

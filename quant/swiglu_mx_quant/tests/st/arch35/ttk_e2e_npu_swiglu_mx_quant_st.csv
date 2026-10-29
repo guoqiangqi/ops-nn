@@ -1,0 +1,8 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,attributes,output_tensor_indexes,input_data_ranges,precision_tolerances,absolute_precision
+smx_e2e_fp16_fp4_m0,torch_npu.npu_swiglu_mx_quant,"((64, 128),)",('float16'),('ND'),"{'dst_type': 296, 'round_mode': 'rint', 'scale_alg': 0}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
+smx_e2e_bf16_e4m3_alg1,torch_npu.npu_swiglu_mx_quant,"((64, 128),)",('bfloat16'),('ND'),"{'dst_type': 24, 'round_mode': 'rint', 'scale_alg': 1}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
+smx_e2e_fp16_e5m2_m1,torch_npu.npu_swiglu_mx_quant,"((64, 128),)",('float16'),('ND'),"{'dst_type': 23, 'round_mode': 'rint', 'scale_alg': 0, 'swiglu_mode': 1}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
+smx_e2e_fp16_fp4_group,torch_npu.npu_swiglu_mx_quant,"((256, 128),(2,))","('float16','int64')","('ND','ND')","{'dst_type': 296, 'round_mode': 'rint', 'scale_alg': 0}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
+smx_e2e_fp16_e4m3_axis2_3d,torch_npu.npu_swiglu_mx_quant,"((4, 64, 128),)",('float16'),('ND'),"{'dst_type': 24, 'round_mode': 'rint', 'scale_alg': 0, 'axis': -2}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
+smx_e2e_bf16_fp4_actdim2,torch_npu.npu_swiglu_mx_quant,"((64, 128),)",('bfloat16'),('ND'),"{'dst_type': 296, 'round_mode': 'rint', 'scale_alg': 0, 'activate_dim': -2}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
+smx_e2e_fp16_fp4_round,torch_npu.npu_swiglu_mx_quant,"((64, 128),)",('float16'),('ND'),"{'dst_type': 296, 'round_mode': 'round', 'scale_alg': 0}",,"((-8, 8),)","((0.001, 0.001), (0.001, 0.001))",1e-06
