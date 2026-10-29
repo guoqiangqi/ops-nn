@@ -39,7 +39,7 @@ extern "C" {
  * @param [in]
  * isSymmetrical：指定是否对称量化，Host侧的bool。
  * @param [in]
- * quantMode：用于指定量化的模式，Host侧的char*。当前支持"pertoken"，"pertensor"和"perchannel"。当quantMode取"pertensor"、"perchannel"时，groupIndexOptional必须是nullptr。
+ * quantMode：用于指定量化的模式，Host侧的char*。当前支持"pertoken"，"pertensor"和"perchannel"。当quantMode取"perchannel"时，groupIndexOptional必须是nullptr；quantMode取"pertensor"时支持传入groupIndexOptional，此时按专家使用smoothScalesOptional。
  * @param [in] yOut: npu
  * 量化后的输出Tensor，shape和x保持一致，类型由dstType指定。支持非连续的Tensor，数据格式支持ND。
  * @param [in] scaleOut: npu
