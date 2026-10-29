@@ -134,13 +134,33 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
     }
     const char* inputNames[] = {"var", "value", "sorted_index"};
     for (size_t i = 0; i < sizeof(inputNames) / sizeof(inputNames[0]); ++i) {
-        OP_CHECK_IF(tilingContext->GetInputShape(i) == nullptr || tilingContext->GetInputDesc(i) == nullptr,
-                    OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), inputNames[i]), return ge::GRAPH_FAILED);
+        if (tilingContext->GetInputShape(i) == nullptr) {
+            const std::string reason = "ScatterAddWithSortedTiling::Init: input shape storage for " +
+                                       std::string(inputNames[i]) + " is null; check tiling context construction";
+            const std::vector<const char*> keys = {"opName", "reason"};
+            const std::vector<const char*> values = {tilingContext->GetNodeName(), reason.c_str()};
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+            return ge::GRAPH_FAILED;
+        }
+        if (tilingContext->GetInputDesc(i) == nullptr) {
+            const std::string reason = "ScatterAddWithSortedTiling::Init: input descriptor storage for " +
+                                       std::string(inputNames[i]) + " is null; check tiling context construction";
+            const std::vector<const char*> keys = {"opName", "reason"};
+            const std::vector<const char*> values = {tilingContext->GetNodeName(), reason.c_str()};
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+            return ge::GRAPH_FAILED;
+        }
     }
 
     const char* reduce = attrs->GetAttrPointer<char>(0);
-    OP_CHECK_IF(reduce == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), "reduction"),
-                return ge::GRAPH_FAILED);
+    if (reduce == nullptr) {
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {
+            tilingContext->GetNodeName(), "ScatterAddWithSortedTiling::Init: reduction attribute storage is null; "
+                                          "check tiling context construction"};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto valueDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     uint32_t inputSize = 0;
