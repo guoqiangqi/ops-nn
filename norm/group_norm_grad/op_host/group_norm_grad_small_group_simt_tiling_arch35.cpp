@@ -32,12 +32,11 @@ constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
 constexpr uint16_t DIM0 = 0;
 constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-// 门限：CPG/HW均不超过2倍VL（A5的VL=64fp32元素，即128）
-constexpr int64_t SMALL_GROUP_SIMT_AXIS_VL_FACTOR = 2;
-// 组内元素数L=CPerG*HxW上限（线程串行工作量保护）。实测分界：L<=48时逐组SIMT全面占优
-// （bc33批HW=1全胜，L=48的bc22/bc24为before的0.51~0.66倍）；L>=62后线程内串行跨度变长，
-// stride-L跨lane访存延迟主导（bc17/19/26/27/29劣化1.4~3.4倍）——该段回落bigNG向量路径
-constexpr int64_t SMALL_GROUP_SIMT_L_MAX = 48;
+// 门限：四组合架构（kernel侧按shape分发）——
+//   组合1 cpg==1&&hw==1（VfL1）/ 组合2 cpg<=8且hw<=8（两轴各自判定，VfTree8）
+//   组合3/4 cpg<=256&&hw<=256（VfPhased单VF三相位，__ubuf__中继+asc_syncthreads）
+constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 256;
+constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 256;
 // NG上限（组数保护：SIMT为32-lane标量吞吐，超大数据（NG千万级）在大L同门限下应走bigNG；
 // 该门限内总工作量 NG*L*~8 ops 有界）
 constexpr int64_t SMALL_GROUP_SIMT_NG_MAX = 2 * 1024 * 1024;
@@ -184,15 +183,9 @@ bool GroupNormGradSmallGroupSimtTiling::IsCapable()
         return false;
     }
 
-    // 小CPG×小HW门限：两轴均不超过2VL（用户域定义："hw和cpg均小于2倍vl，甚至同时接近1或等于1"）；
-    // L=CPerG*HxW<=128约束组内串行工作量（线程一线程一组的SIMT吞吐保护）；
-    // NG<=2M约束组数（超大数据走bigNG向量路径，防SIMT标量吞吐劣化）。
+    // 四组合门限：CPerG<=256 && HxW<=256（kernel侧分发组合1~4），NG<=2M组数保护；
     // 门限外回落bigNG(120)/mix(200)，不影响既有路由
-    const int64_t axisMax = SMALL_GROUP_SIMT_AXIS_VL_FACTOR * static_cast<int64_t>(commonParams.vectorLen);
-    if (commonParams.CPerG > axisMax || commonParams.HxW > axisMax) {
-        return false;
-    }
-    if (commonParams.CPerG * commonParams.HxW > SMALL_GROUP_SIMT_L_MAX) {
+    if (commonParams.CPerG > SMALL_GROUP_SIMT_CPG_MAX || commonParams.HxW > SMALL_GROUP_SIMT_HW_MAX) {
         return false;
     }
     if (NxG_ > SMALL_GROUP_SIMT_NG_MAX) {
