@@ -47,6 +47,20 @@ struct ScatterReduceSimtTilingData {
     uint64_t scalarPath; // 1 = 整个 var + indices 能同时放进 UB, 走单核标量路径; host 按实测 UB 判定
     uint64_t sortTile;   // 排序分片元素数, host 按 UB 实测容量反解并 32 对齐(不写死)
     uint64_t ubChunkMax; // phase-3 列切分上限, host 按 UB 实测容量与每列存活开销反解
+    // ↓ 原子/分桶路径的规格, 一律由 host 按实测 UB 反解下发, 内核不再写死任何预算常量。
+    uint64_t atomicTile;  // 原子路径每轮搬入的索引数(idx + updates 两块缓冲由此定)
+    uint64_t atomicSlots; // 一批在飞的 granule 槽数(批末等待由此摊薄)
+    uint64_t bucketRows; // 分桶路径的桶内 var 行数(= UB 窗口 / 切片字节, 向下取 2 的幂), 0 表示不走分桶
+    // 分桶路径的 UB 预算(字节)。必须由 host 下发而不能在内核里用 bucketRows*rowBytes 反推 ——
+    // bucketRows 被向下取到 2 的幂(为了让"行号→桶号"退化成一次移位), 反推会把预算算小最多一半,
+    // 于是暂存深度被压到门槛以下、该进分桶的用例被挡回老路(L1_086 实测 D 算成 3 而真值是 7)。
+    uint64_t ubUsable;
+    // 选路由 host 判定并下发, 内核只照此执行 —— 入口条件集中在一处、可审计, 且结果随 tiling data
+    // 出现在跑批输出里, 可以逐例证明"这条用例确实走了那条路"(此前只能靠耗时反推, 曾因此漏掉
+    // uint8 门控没放行、优化代码全是死代码的问题)。
+    //   0 = 单核 scalar   1 = 原子 sliceSize==1   2 = 原子 sliceSize>=2
+    //   3 = 按行归属分桶   4 = 排序(行折叠/列折叠)
+    uint64_t pathId;
 };
 } // namespace ScatterReduceCommon
 
