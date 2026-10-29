@@ -2,50 +2,334 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software: you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
+"""SoftmaxCrossEntropyWithLogits 的 TTK 多路径 TestSpec golden。
 
-__golden__ = {"kernel": {"softmax_cross_entropy_with_logits": "softmax_cross_entropy_with_logits_golden"}}
+数学定义（op_api/aclnn_softmax_cross_entropy_with_logits.h、op_host def/infershape）：
+    loss     = -Σ_i (y_i * log_softmax(x)_i)
+    backprop = softmax(x)_i - y_i
+其中 x=features、y=labels，最后一维为归约轴（2D 合同）。
+
+广播域（infershape 白名单）：rank 组合 (2,2)/(2,1)/(1,2)/(4,4)，逐维一方为 1 可广播。
+输出形状（infershape 契约）：
+    2D: loss [d0], backprop [d0, d1]（广播后形状）
+    4D: loss [d0, 1, d2, d3]（dim1 归约、置 1 保秩）, backprop [d0, d1, d2, d3]
+    注意：4D 分支的 tiling 末轴处理与 infershape dim1 归约存在合同矛盾（无 4D 用例覆盖），
+    本 golden 按 infershape 公开契约实现，4D 数值语义待设备合同确认后再纳入用例。
+
+dtype 合同：FP16/BF16/FP32；低精度输入提升 FP32 计算（kernel 侧同为高精度累加），
+输出回 cast 输出 dtype；溢出/NaN/Inf 自然传播（不造 0、不限幅）。
+
+通路注册（GOLDEN.01/1、GOLDEN.13/1、GOLDEN.16/1 整改）：
+    Kernel/GEIR : softmax_cross_entropy_with_logits（numpy 入/出；GEIR 复用）
+    ACLNN       : aclnnSoftmaxCrossEntropyWithLogits（torch 入/出，双输出）
+    E2E         : torch_npu.npu_softmax_cross_entropy_with_logits（torch 入/出，仅 loss 单输出合同）
+第三方参考（独立 Torch/TF 组合，不调用 DUT）：
+    Kernel/GEIR : torch 组合 + tf 组合（gen_nn_ops，eager 直调、无全局 eager 开关）
+    ACLNN/E2E   : torch 组合
+"""
+
+import numpy as np
+import torch
+
+try:
+    from ml_dtypes import bfloat16 as _BF16
+except ImportError:  # pragma: no cover
+    _BF16 = None
+
+__spec__ = {
+    "softmax_cross_entropy_with_logits": "ScewlKernelSpec",
+    "aclnnSoftmaxCrossEntropyWithLogits": "ScewlAclnnSpec",
+    "torch_npu.npu_softmax_cross_entropy_with_logits": "ScewlTorchE2ESpec",
+}
+
+# 旧式注册保留（兼容仅支持 __golden__ 的旧 TTK；新 TTK 中 TestSpec 优先）。
+__golden__ = {
+    "kernel": {
+        "softmax_cross_entropy_with_logits": "softmax_cross_entropy_with_logits_golden"
+    },
+}
+
+_TOL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
+
+
+def _np_to_torch(array):
+    """numpy → torch CPU 张量（bf16 经 uint16 位视图无损转换）。"""
+    array = np.ascontiguousarray(array)
+    if _BF16 is not None and array.dtype == np.dtype(_BF16):
+        return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(array)
+
+
+def _torch_to_np(tensor, dtype_name):
+    """torch → numpy，cast 到输出 dtype（bf16 经 uint16 位视图）。"""
+    if tensor.dtype == torch.bfloat16:
+        if _BF16 is None:
+            raise RuntimeError("ml_dtypes is required for bfloat16 golden output")
+        return tensor.contiguous().view(torch.uint16).cpu().numpy().view(_BF16)
+    return tensor.detach().cpu().numpy().astype(dtype_name, copy=False)
+
+
+def _output_dtype_names(kwargs, fallback_tensor, output_count):
+    """逐输出 dtype 名（numpy 可接受）：优先 TTK 注入的 output_dtypes，否则回退输入 dtype。"""
+    out_dtypes = kwargs.get("output_dtypes")
+    names = []
+    for idx in range(output_count):
+        raw = None
+        if out_dtypes is not None and idx < len(out_dtypes):
+            raw = out_dtypes[idx]
+        if raw is None:
+            names.append(str(fallback_tensor.dtype).split(".")[-1])
+            continue
+        if isinstance(raw, torch.dtype):
+            names.append(str(raw).split(".")[-1])
+        else:
+            names.append(str(raw).split(".")[-1] if "." in str(raw) else str(raw))
+    return names
+
+
+def _as_torch_dtype(value):
+    """把 output_dtypes 元素（torch dtype / 字符串）归一为 torch dtype；失败返回 None。"""
+    if value is None:
+        return None
+    if isinstance(value, torch.dtype):
+        return value
+    name = str(value).split(".")[-1]
+    return getattr(torch, name, None)
+
+
+def _scewl_core(features, labels):
+    """torch 稳定实现（max 平移）；输入可为低精度（调用方负责提升）。
+
+    归约轴：4D 输入按 infershape 合同取 dim=1（loss 置 1 保秩），其余取末轴。
+    广播：labels 与 features 逐维广播到公共形状（覆盖 (2,2)/(2,1)/(1,2)）。
+    返回 (loss, backprop) torch 张量。
+    """
+    reduce_dim = 1 if features.dim() == 4 else -1
+    bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
+    x = features.expand(bcast_shape)
+    y = labels.expand(bcast_shape)
+
+    x_max = x.amax(dim=reduce_dim, keepdim=True)
+    x_sub = x - x_max
+    exp_x = x_sub.exp()
+    sum_exp = exp_x.sum(dim=reduce_dim, keepdim=True)
+    softmax = exp_x / sum_exp
+    log_softmax = x_sub - sum_exp.log()
+    loss = -(y * log_softmax).sum(dim=reduce_dim)
+    backprop = softmax - y
+    if features.dim() == 4:
+        loss = loss.unsqueeze(1)  # [d0,d2,d3] → [d0,1,d2,d3]（infershape 契约）
+    return loss, backprop
+
+
+def _scewl_loss_only(features, labels):
+    """E2E 单输出合同（torch_npu.npu_softmax_cross_entropy_with_logits 仅返回 loss）。"""
+    return _scewl_core(features, labels)[0]
+
+
+def _promote_for_compute(tensor):
+    """计算 dtype：低精度提升 FP32；fp64 保持（TTK Promote 语义防御性对齐）。"""
+    if tensor.dtype in (torch.float16, torch.bfloat16):
+        return tensor.to(torch.float32)
+    return tensor
+
+
+# ---- 独立第三方参考（torch / tf 组合；不调用 DUT） ------------------------------
+
+
+class _ScewlTorchCompose:
+    """torch 组合参考：与 golden 相同数学定义的独立包装，按输入 dtype 原生计算。"""
+
+    def __init__(self, **kwargs):
+        pass  # 本算子无属性
+
+    def __call__(self, *args, **kwargs):
+        features = args[0] if args else kwargs.get("features")
+        labels = args[1] if len(args) > 1 else kwargs.get("labels")
+        loss, backprop = _scewl_core_native(features, labels)
+        return [loss, backprop]
+
+
+def _scewl_core_native(features, labels):
+    """torch 组合独立计算路径（F.softmax/F.log_softmax + 归约），保留输入 dtype。
+
+    F.softmax/F.log_softmax 对低精度输入在内部以高精度累加、结果保持输入 dtype，
+    与算子的 dtype 流（低精度入、高精度算、低精度出）一致。
+    """
+    reduce_dim = 1 if features.dim() == 4 else -1
+    bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
+    x = features.expand(bcast_shape)
+    y = labels.expand(bcast_shape)
+    softmax = torch.nn.functional.softmax(x, dim=reduce_dim)
+    log_softmax = torch.nn.functional.log_softmax(x, dim=reduce_dim)
+    loss = -(y * log_softmax).sum(dim=reduce_dim)
+    backprop = softmax - y
+    if features.dim() == 4:
+        loss = loss.unsqueeze(1)
+    return loss, backprop
+
+
+class _ScewlTfCompose:
+    """TF 组合参考（Kernel/GEIR 通路交叉验证）：gen_nn_ops eager 直调。
+
+    gen_nn_ops.softmax_cross_entropy_with_logits 仅接受 2D（或可广播为 2D）输入；
+    广播场景由 TF 原生处理（TF 2.19 实测）。rank>2 抛错（无 4D 用例，诚实暴露）。
+    无 tf.compat.v1 session / disable_eager_execution 全局副作用。
+    """
+
+    def __init__(self, **kwargs):
+        pass
+
+    def __call__(self, *args, **kwargs):
+        from tensorflow.python.ops import gen_nn_ops
+
+        features = args[0] if args else kwargs.get("features")
+        labels = args[1] if len(args) > 1 else kwargs.get("labels")
+        if features.dim() > 2 or labels.dim() > 2:
+            raise NotImplementedError(
+                "tf third_party for softmax_cross_entropy_with_logits supports rank<=2 "
+                "(gen_nn_ops contract); 4D contract pending device confirmation"
+            )
+        f_np = features.detach().cpu().numpy()
+        l_np = labels.detach().cpu().numpy()
+        f_np = (
+            f_np.astype("float32")
+            if f_np.dtype.name in ("float16", "bfloat16")
+            else f_np
+        )
+        l_np = (
+            l_np.astype("float32")
+            if l_np.dtype.name in ("float16", "bfloat16")
+            else l_np
+        )
+        loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_np, l_np)
+        out_dtype = features.dtype
+        loss_t = torch.from_numpy(np.asarray(loss)).to(out_dtype)
+        bp_t = torch.from_numpy(np.asarray(backprop)).to(out_dtype)
+        return [loss_t, bp_t]
+
+
+class _ScewlE2ETorchCompose:
+    """E2E 通路的 torch 组合参考（单输出 loss 合同）。
+
+    F.cross_entropy 的 soft-label 形式与本题数学定义一致（class 维 = dim1 = 末轴，
+    仅 2D 语义）；reduction='none' 保持逐样本输出。labels 先广播对齐。
+    入参名 self 与保留字冲突时按位置兜底（remote bind_params 兼容）。
+    """
+
+    def __init__(self, **kwargs):
+        pass
+
+    def __call__(self, *args, **kwargs):
+        features = args[0] if args else (kwargs.get("self") or kwargs.get("features"))
+        labels = args[1] if len(args) > 1 else kwargs.get("labels")
+        if features.dim() > 2 or labels.dim() > 2:
+            raise NotImplementedError(
+                "e2e torch third_party for softmax_cross_entropy_with_logits supports rank<=2"
+            )
+        bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
+        y = labels.expand(bcast_shape)
+        loss = torch.nn.functional.cross_entropy(features, y, reduction="none")
+        return [loss]
+
+
+# ---- Kernel / GEIR（numpy.ndarray） ----------------------------------------------
 
 
 def softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
-    '''
-    Golden function for softmax_cross_entropy_with_logits.
-    All the parameters (names and order) follow @softmax_cross_entropy_with_logits_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
+    """Kernel/GEIR 旧式 golden：numpy 入/出，双输出 [loss, backprop]。"""
+    f_t = _np_to_torch(features)
+    l_t = _np_to_torch(labels)
+    loss, backprop = _scewl_core(_promote_for_compute(f_t), _promote_for_compute(l_t))
+    loss_name, bp_name = _output_dtype_names(kwargs, f_t, 2)
+    return [_torch_to_np(loss, loss_name), _torch_to_np(backprop, bp_name)]
 
-    Args:
-        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
-                  full_soc_version, short_soc_version, testcase_name
 
-    Returns:
-        Output tensor
-    '''
-    from tensorflow.python.ops import gen_nn_ops
-    import tensorflow as tf
-    tf.compat.v1.disable_eager_execution()
+class ScewlKernelSpec:
+    """Kernel/GEIR 流程 TestSpec（numpy 入/出）。"""
 
-    input_dtype = features.dtype
-    data1 = features
-    data2 = labels
-    if input_dtype.name == "bfloat16" or input_dtype.name == "float16":
-        data1 = data1.astype("float32")
-        data2 = data2.astype("float32")
+    @staticmethod
+    def golden(features, labels, **kwargs):
+        return softmax_cross_entropy_with_logits_golden(features, labels, **kwargs)
 
-    input1 = tf.compat.v1.placeholder(shape=data1.shape, dtype=data1.dtype)
-    input2 = tf.compat.v1.placeholder(shape=data2.shape, dtype=data2.dtype)
-    output_data = gen_nn_ops.softmax_cross_entropy_with_logits(input1, input2)
-    feed_dict = {input1: data1, input2: data2}
+    third_party = {
+        "torch": _ScewlTorchCompose,
+        "tf": _ScewlTfCompose,
+    }
+    tolerance = dict(_TOL)
 
-    with tf.compat.v1.Session() as sess:
-        sess.run(tf.compat.v1.global_variables_initializer())
-        result1, result2 = sess.run(output_data, feed_dict=feed_dict)
 
-    return [result1.astype(input_dtype, copy=False), result2.astype(input_dtype, copy=False)]
+# ---- ACLNN : aclnnSoftmaxCrossEntropyWithLogits(features, labels, loss, backprop) ----
+
+
+class ScewlAclnnSpec:
+    """ACLNN 流程 TestSpec（torch 入/出，双输出）。
+
+    参数跟随 aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize（不含 workspaceSize/executor）；
+    loss/backprop 为纯输出，仅用于读取输出 dtype。
+    """
+
+    @staticmethod
+    def golden(features, labels, loss=None, backprop=None, **kwargs):
+        g_loss, g_backprop = _scewl_core(
+            _promote_for_compute(features), _promote_for_compute(labels)
+        )
+        out_dtypes = kwargs.get("output_dtypes") or ()
+        # 输出 dtype 优先取纯输出张量的 dtype（op 合同：输出 dtype 与输入一致），其次 output_dtypes
+        loss_dt = (
+            loss.dtype
+            if isinstance(loss, torch.Tensor)
+            else _as_torch_dtype(out_dtypes[0] if len(out_dtypes) > 0 else None)
+        )
+        bp_dt = (
+            backprop.dtype
+            if isinstance(backprop, torch.Tensor)
+            else _as_torch_dtype(out_dtypes[1] if len(out_dtypes) > 1 else None)
+        )
+        if loss_dt is not None:
+            g_loss = g_loss.to(loss_dt)
+        if bp_dt is not None:
+            g_backprop = g_backprop.to(bp_dt)
+        return [g_loss, g_backprop]
+
+    third_party = {
+        "torch": _ScewlTorchCompose,
+    }
+    tolerance = dict(_TOL)
+
+
+# ---- E2E : torch_npu.npu_softmax_cross_entropy_with_logits(self, labels) -> Tensor ----
+
+
+class ScewlTorchE2ESpec:
+    """E2E 流程 TestSpec（torch 入/出，单输出 loss 合同）。
+
+    框架签名：npu_softmax_cross_entropy_with_logits(Tensor self, Tensor labels) -> Tensor，
+    仅返回 loss；Kernel/ACLNN 仍按双输出合同比较（各自 Spec 独立包装，不混用输出容器）。
+    """
+
+    @staticmethod
+    def golden(self, labels, **kwargs):  # noqa: N805（位置绑定，self=features）
+        source = self.detach().cpu() if self.device.type != "cpu" else self.detach()
+        loss = _scewl_loss_only(
+            _promote_for_compute(source), _promote_for_compute(labels.detach().cpu())
+        )
+        # Promote 仅用于数值稳定，输出合同保持输入 dtype
+        return [loss.to(self.dtype)]
+
+    third_party = {
+        "torch": _ScewlE2ETorchCompose,
+    }
+    tolerance = dict(_TOL)
