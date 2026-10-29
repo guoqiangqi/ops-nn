@@ -63,8 +63,9 @@ if [ "$TARGET_BRANCH" = "master" ];then
             coverage_save="true"
             ;;
         opkernel)
-            bash scripts/ci/check_kernel_ut.sh "pr_filelist.txt" "${repo_name}" "-j16" | tee output.txt
-            ret=$?
+            ASCEND_3RD_LIB_PATH="${ASCEND_3RD_LIB_PATH:-/home/jenkins/opensource}" \
+                bash scripts/ci/check_kernel_ut.sh "pr_filelist.txt" "${repo_name}" "-j16" | tee output.txt
+            ret=${PIPESTATUS[0]}
             ;;
     esac
 else
