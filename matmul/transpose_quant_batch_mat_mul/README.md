@@ -48,7 +48,7 @@
     <td>输入</td>
     <td>矩阵乘运算中的右矩阵。</td>
     <td>FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, HIFLOAT8</td>
-    <td>ND</td>
+    <td>ND/NZ（仅MXFP8、MXFP4、HIFP8支持NZ）</td>
   </tr>
   <tr>
     <td>bias</td>
@@ -122,7 +122,7 @@
   </tr>
 </tbody></table>
 
-- Ascend 950PR&950DT系列产品：只有输入x2支持FRACTAL_NZ格式（x2为NZ格式时走[aclnnTransposeQuantBatchMatMulWeightNz](docs/aclnnTransposeQuantBatchMatMulWeightNz.md)，支持MXFP8与HIFP8量化模式）。
+- Ascend 950PR&950DT系列产品：只有输入x2支持FRACTAL_NZ格式（x2为NZ格式时走[aclnnTransposeQuantBatchMatMulWeightNz](docs/aclnnTransposeQuantBatchMatMulWeightNz.md)，支持MXFP8、MXFP4与HIFP8量化模式）。FP8（K-C）量化模式不支持x2 NZ。
 
 ## 约束说明
 
