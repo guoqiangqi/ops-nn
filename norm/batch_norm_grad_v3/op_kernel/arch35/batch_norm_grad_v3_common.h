@@ -22,9 +22,13 @@
 
 namespace BatchNormGradV3 {
 using namespace AscendC;
+using AscendC::Reg::Add;
+using AscendC::Reg::Cast;
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 
 static constexpr uint32_t ONE = 1;
 static constexpr uint32_t TWO = 2;
@@ -64,8 +68,42 @@ static constexpr Reg::CastTrait castTraitB322B16 = {Reg::RegLayout::ZERO, Reg::S
                                                     Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
-__aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                     uint32_t offset)
+__simd_callee__ inline void LoadOneTensorAddrRegCallee(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
+                                                       Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), addr);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), addr);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, (__ubuf__ float*)(input), addr);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreOneTensorAddrRegCallee(const __ubuf__ void* output, Reg::RegTensor<float>& src,
+                                                        Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        StoreAlign<half, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ half*)(output), xFp16, addr, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)(output), xBf16, addr, preg);
+    } else {
+        StoreAlign((__ubuf__ float*)(output), src, addr, preg);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                          uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -81,8 +119,8 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<
 }
 
 template <typename T>
-__aicore__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                            uint32_t offset)
+__simd_callee__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTensor<float>& dst,
+                                                 Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__ubuf__ float*)src + offset);
@@ -94,8 +132,8 @@ __aicore__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTe
 }
 
 template <typename T>
-__aicore__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
-                                      uint32_t offset)
+__simd_callee__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                           uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -111,8 +149,8 @@ __aicore__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTenso
 }
 
 template <typename T>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                      uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                           uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -128,8 +166,8 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
-                                       uint32_t offset)
+__simd_callee__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                            uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -145,8 +183,8 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTens
     }
 }
 
-__aicore__ inline void LoadTwoTensorSum(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                        uint32_t offset0, uint32_t offset1)
+__simd_callee__ inline void LoadTwoTensorSum(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                             uint32_t offset0, uint32_t offset1)
 {
     Reg::RegTensor<float> a, b;
     LoadAlign(a, (__ubuf__ float*)(input) + offset0);
@@ -332,7 +370,7 @@ __aicore__ inline void PackedCopyOutput(const GlobalTensor<T>& dst, const LocalT
 }
 
 // K is a power of two. Each lane keeps its channel while the K rows are folded.
-__aicore__ inline void PackedFoldChannels(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
+__simd_callee__ inline void PackedFoldChannels(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
 {
     Reg::RegTensor<int32_t> seq;
     Reg::RegTensor<uint32_t> index;
@@ -349,7 +387,7 @@ __aicore__ inline void PackedFoldChannels(Reg::RegTensor<float>& value, uint32_t
 }
 
 // Reverse the fold's layout to broadcast the final C gradients to all K rows.
-__aicore__ inline void PackedBroadcastChannels(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
+__simd_callee__ inline void PackedBroadcastChannels(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
 {
     Reg::RegTensor<int32_t> seq, index, shifted;
     Reg::RegTensor<float> next;

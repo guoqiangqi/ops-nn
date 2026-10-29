@@ -119,7 +119,7 @@ private:
                 {0, 0, 0, 0, 0},                                      // leftPad = 0
                 {0, 0, 0, 0, (uint8_t)(blockLenAlign - blockLen)}     // rightPad, can pad bigger than 32B.
             },
-            0}; // pad value
+            0};                                                       // pad value
         DataCopy(xLocal, srcGm[gmOffset], dmaParam);
         inQueueX.EnQue(xLocal);
     }
@@ -199,8 +199,9 @@ private:
         // 1. Calc xOut
         LocalTensor<float> rstdLocal = outQueueRstd_.AllocTensor<float>();
         LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-        ReduceSumRstdMulti<T_X, true, true, true>(rstdLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local, reduceLocal, 0,
-                                                  baseNReduceAlign_, powerSplit_, realM, avgFactor_, epsilon_);
+        NormCommonRegbase::ReduceSumRstdMulti<T_X, true, true, true>(rstdLocal, xOutLocal, xOutTmpLocal, x1Local,
+                                                                     x2Local, reduceLocal, 0, baseNReduceAlign_,
+                                                                     powerSplit_, realM, avgFactor_, epsilon_);
         inQueueX1_.FreeTensor(x1Local);
         inQueueX2_.FreeTensor(x2Local);
         outQueueX_.EnQue<T_X>(xOutLocal);

@@ -20,6 +20,27 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddRmsNormQuant {
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::UpdateMask;
+
+template <typename T_X>
+__simd_vf__ inline void AddRmsNormQuantXAddVF(__ubuf__ T_X* x1InUb, __ubuf__ T_X* x2InUb, __ubuf__ T_X* xOutInUb,
+                                              __ubuf__ float* xOutTmp, uint32_t sreg, uint16_t loopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> xSum;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        uint32_t offset = i * V_LENGTH;
+        pregLoop = UpdateMask<float>(sreg);
+        LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
+        LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
+        Add(xSum, x1, x2, pregLoop);
+        StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
+    }
+}
 
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {
@@ -159,7 +180,14 @@ public:
             LocalTensor<T_X> xLocal2 = inQueueX2.DeQue<T_X>();
             LocalTensor<T_X> xLocal = outQueueX.AllocTensor<T_X>();
             LocalTensor<float> xOutTmpLocal = xOutTmpBuf.Get<float>();
-            CalculateXAdd(xLocal1, xLocal2, xLocal, xOutTmpLocal, realM);
+            __ubuf__ T_X* x1InUb = (__ubuf__ T_X*)xLocal1.GetPhyAddr();
+            __ubuf__ T_X* x2InUb = (__ubuf__ T_X*)xLocal2.GetPhyAddr();
+            __ubuf__ T_X* xOutInUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+            __ubuf__ float* xOutTmp = (__ubuf__ float*)xOutTmpLocal.GetPhyAddr();
+            uint32_t sreg = realM * baseNDtypeAlign;
+            uint16_t loopCount = (sreg + V_LENGTH - 1) / V_LENGTH;
+
+            asc_vf_call<AddRmsNormQuantXAddVF<T_X>>(x1InUb, x2InUb, xOutInUb, xOutTmp, sreg, loopCount);
             inQueueX1.FreeTensor(xLocal1);
             inQueueX2.FreeTensor(xLocal2);
             outQueueX.EnQue<T_X>(xLocal);
@@ -172,7 +200,7 @@ public:
                 xOutTmpLocal, reduceTmpLocal, reduceTmpBuf, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign), static_cast<uint32_t>(baseN), static_cast<uint32_t>(powerSplit),
                 static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
+            NormCommonRegbase::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
                                                              V_LENGTH);
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
@@ -308,53 +336,6 @@ private:
         inQueueX2.EnQue(xLocal2);
     }
 
-    template <typename T_IN>
-    __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
-                                                 uint32_t offset)
-    {
-        if constexpr (IsSameType<T_IN, float>::value) {
-            LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
-        } else if constexpr (IsSameType<T_IN, int32_t>::value) {
-            RegTensor<T_IN> xIn;
-            LoadAlign<int32_t, LoadDist::DIST_NORM>(xIn, src + offset);
-            Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
-        } else {
-            RegTensor<T_IN> xIn;
-            LoadAlign<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
-            Cast<float, T_IN, castTraitF162F32>(dst, xIn, preg);
-        }
-    }
-
-    template <typename T_OUT>
-    __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg,
-                                                   uint32_t offset)
-    {
-        if constexpr (IsSameType<T_OUT, float>::value) {
-            StoreAlign<T_OUT, StoreDist::DIST_NORM>(dst + offset, xRegFp32, preg);
-        } else if constexpr (IsSameType<T_OUT, int8_t>::value) {
-            RegTensor<T_OUT> xOut;
-            RegTensor<half> xRegFp16;
-            RegTensor<int32_t> xRegInt32;
-            Cast<int32_t, float, castTraitFp322Int32>(xRegInt32, xRegFp32, preg);
-            Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, xRegInt32, preg);
-            Cast<half, float, castTraitFp322Fp16>(xRegFp16, xRegFp32, preg);
-            Cast<T_OUT, half, castTraitFp162Int8>(xOut, xRegFp16, preg);
-            StoreAlign<T_OUT, StoreDist::DIST_PACK4_B32>(dst + offset, xOut, preg);
-        } else if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value) {
-            RegTensor<T_OUT> xOut;
-            Cast<T_OUT, float, castTraitFp322Fp8>(xOut, xRegFp32, preg);
-            StoreAlign<T_OUT, StoreDist::DIST_PACK4_B32>(dst + offset, xOut, preg);
-        } else if constexpr (IsSameType<T_OUT, hifloat8_t>::value) {
-            RegTensor<T_OUT> xOut;
-            Cast<T_OUT, float, castTraitFp322Hifp8>(xOut, xRegFp32, preg);
-            StoreAlign<T_OUT, StoreDist::DIST_PACK4_B32>(dst + offset, xOut, preg);
-        } else {
-            RegTensor<T_OUT> xOut;
-            Cast<T_OUT, float, castTraitB322B16>(xOut, xRegFp32, preg);
-            StoreAlign<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
-        }
-    }
-
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t realM)
     {
         LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
@@ -402,34 +383,6 @@ private:
         outQueueResOut.FreeTensor(resOutLocal);
     }
 
-    __aicore__ inline void CalculateXAdd(LocalTensor<T_X>& xLocal1, LocalTensor<T_X>& xLocal2, LocalTensor<T_X>& xLocal,
-                                         LocalTensor<float>& xOutTmpLocal, uint32_t realM)
-    {
-        __ubuf__ T_X* x1InUb = (__ubuf__ T_X*)xLocal1.GetPhyAddr();
-        __ubuf__ T_X* x2InUb = (__ubuf__ T_X*)xLocal2.GetPhyAddr();
-        __ubuf__ T_X* xOutInUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __ubuf__ float* xOutTmp = (__ubuf__ float*)xOutTmpLocal.GetPhyAddr();
-        uint32_t sreg = realM * baseNDtypeAlign;
-        uint16_t loopCount = (sreg + V_LENGTH - 1) / V_LENGTH;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> xSum;
-            MaskReg pregLoop;
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * V_LENGTH;
-                pregLoop = UpdateMask<float>(sreg);
-                LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
-                LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
-                Add(xSum, x1, x2, pregLoop);
-                StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
-            }
-        }
-    }
-
     // template <bool HAS_ZEROPOINTS2, bool HAS_ZEROPOINTS1, bool HAS_SCALE2, bool DIV_MODE>
     __aicore__ inline void CalculateQuant(LocalTensor<float> xLocal, LocalTensor<float> rstdLocal,
                                           LocalTensor<T_X> gammaLocal, LocalTensor<T_X> betaLocal,
@@ -472,108 +425,9 @@ private:
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
         // y = cast((x * rstd * gamma) */ scales + zeropints)
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
-            RegTensor<float> scales1Reg, zeroPoints1Reg, scales2Reg, zeroPoints2Reg;
-            RegTensor<float> mul1Reg, mul2Reg;
-            RegTensor<float> scales1ResultReg, scales2ResultReg;
-            // ld scales and zeropoints
-            for (uint16_t i = 0; i < loopsA; i++) {
-                // ld rstd
-                uint32_t sregElewiseNum = baseN;
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
-                for (uint16_t j = 0; j < loopsR; j++) {
-                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                    LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
-                    Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
-                    LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
-                    Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                    if constexpr (HAS_RESOUT) {
-                        StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop,
-                                                     (i * sregxGammaAlign + j * vectorLenB32));
-                    }
-                    if constexpr (HAS_BETA) {
-                        LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
-                        Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
-                    }
-                    LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    if constexpr (HAS_ZEROPOINTS1) {
-                        LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                        if (!divMode) {
-                            MulDstAdd<float, MaskMergeMode::ZEROING>(scales1Reg, mul2Reg, zeroPoints1Reg, pregCurLoop);
-                            StoreTensorForDtypeTOut(y1Addr, scales1Reg, pregCurLoop,
-                                                    (i * sregyAlign + j * vectorLenB32));
-                        } else {
-                            QuantDiv(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                            StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop,
-                                                    (i * sregyAlign + j * vectorLenB32));
-                        }
-                    } else
-#endif
-                    {
-                        if (divMode) {
-                            QuantDiv(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                        } else {
-                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                        }
-
-                        if constexpr (HAS_ZEROPOINTS1) {
-                            LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                        }
-
-                        StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop,
-                                                (i * sregyAlign + j * vectorLenB32));
-                    }
-
-                    if constexpr (HAS_Y2) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                        if constexpr (HAS_ZEROPOINTS2) {
-                            LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
-                            if constexpr (HAS_SCALE2) {
-                                LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                                if (!divMode) {
-                                    MulDstAdd<float>(scales2Reg, mul2Reg, zeroPoints2Reg, pregCurLoop);
-                                    StoreTensorForDtypeTOut(y2Addr, scales2Reg, pregCurLoop,
-                                                            (i * sregyAlign + j * vectorLenB32));
-                                } else {
-                                    QuantDiv(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                    Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                                    StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop,
-                                                            (i * sregyAlign + j * vectorLenB32));
-                                }
-                            } else {
-                                Axpy(zeroPoints2Reg, mul2Reg, float(1.0), pregCurLoop);
-                                StoreTensorForDtypeTOut(y2Addr, zeroPoints2Reg, pregCurLoop,
-                                                        (i * sregyAlign + j * vectorLenB32));
-                            }
-                        } else
-#endif
-                        {
-                            if constexpr (HAS_SCALE2) {
-                                LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                                if (divMode) {
-                                    QuantDiv(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                } else {
-                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                }
-                            } else {
-                                Muls(scales2ResultReg, mul2Reg, float(1.0), pregCurLoop);
-                            }
-                            if constexpr (HAS_ZEROPOINTS2) {
-                                LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
-                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                            }
-                            StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop,
-                                                    (i * sregyAlign + j * vectorLenB32));
-                        }
-                    }
-                }
-            }
-        }
+        asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>>(
+            xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr, y1Addr,
+            y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32, divMode);
     }
 
 private:

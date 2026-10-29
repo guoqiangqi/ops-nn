@@ -315,9 +315,9 @@ private:
 
         // 1. Calc xOut
         LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-        NormCommon::ReduceSumRstd<T_X, true, true, true>(rstdLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local,
-                                                         reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
-                                                         avgFactor_, epsilon_);
+        NormCommonRegbase::ReduceSumRstd<T_X, true, true, true>(rstdLocal, xOutLocal, xOutTmpLocal, x1Local, x2Local,
+                                                                reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
+                                                                avgFactor_, epsilon_);
         inQueueX1_.FreeTensor(x1Local);
         inQueueX2_.FreeTensor(x2Local);
         outQueueX_.EnQue<T_X>(xOutLocal);
