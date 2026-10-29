@@ -658,32 +658,24 @@ def _bin_compare(actual, expected, output_name):
     }
 
 
-def _mxscale_valid_rows(y_shape, axis_pos, group_index, block_size=32):
-    """Rows of the packed mxscale covered by the quantization output.
+def _mxscale_valid_pair_rows(group_index, block_size=32):
+    """Compact pair-row indices on the packed-pair axis covered by the groups.
 
-    Un-grouped: ceil(axis_dim / 64) rows starting at 0 (per leading index).
-    Grouped axis=-2: group g owns ceil(rows_g / 64) pairs placed compactly
-    from pair offset (cumsum_g//64 + g). Grouped axis=-1: every covered row.
+    Only meaningful for a grouped NON-LAST quantization axis (the packed pair
+    axis is the quantization axis position in the scale layout): group g owns
+    ceil(rows_g / (block_size * 2)) pairs placed compactly; zero/negative
+    groups own nothing (mirrors the golden grouped layout).
     """
-    axis_dim = y_shape[axis_pos]
-    n_pairs = math.ceil(axis_dim / (block_size * 2))
-    if group_index is None:
-        return np.arange(n_pairs, dtype=np.int64)
     gi = np.asarray(group_index).reshape(-1).astype(np.int64)
     rows = []
-    if axis_pos == len(y_shape) - 2:
-        pair_off = 0
-        for gv in gi:
-            gv = int(gv)
-            if gv <= 0:
-                continue
-            npair_g = math.ceil(gv / (block_size * 2))
-            rows.extend(range(pair_off, pair_off + npair_g))
-            pair_off += npair_g
-    else:
-        total_rows = _prod(y_shape[:axis_pos]) if axis_pos > 0 else 1
-        covered = int(np.clip(gi, 0, total_rows).sum())
-        rows = list(range(covered * n_pairs))
+    pair_off = 0
+    for gv in gi:
+        gv = int(gv)
+        if gv <= 0:
+            continue
+        npair_g = math.ceil(gv / (block_size * 2))
+        rows.extend(range(pair_off, pair_off + npair_g))
+        pair_off += npair_g
     return np.asarray(rows, dtype=np.int64)
 
 
@@ -728,12 +720,17 @@ def swiglu_mx_quant_compare(
     """Per-output compare for swiglu_mx_quant (all paths).
 
     Standards: y fp8 -> requant (|err| <= 1 LSB); y fp4 packed -> binary;
-    mxscale E8M0 bytes -> binary on the rows covered by the quantization
-    (padding/group gaps are zero-initialized or garbage by contract and are
-    not compared).
+    mxscale E8M0 bytes -> binary over ALL valid data:
+      - un-grouped: the whole tensor (every leading index x every packed
+        pair; odd-block padding slots are contract zeros on both sides);
+      - grouped last-axis: the first `covered` flattened leading rows (each
+        with all its pairs); trailing uncovered rows are garbage by contract;
+      - grouped non-last-axis: the compact pair chain covered by the groups
+        on the pair axis (quantization-axis position in the scale layout).
     """
     y_shape = None
     attrs = {}
+    axis_pos = None
     if compare_context is not None:
         attrs = dict(compare_context.attributes or {})
         if compare_context.input_tensors is not None and len(
@@ -755,45 +752,70 @@ def swiglu_mx_quant_compare(
             y_shape = tuple(ys)
     if y_shape is None:
         y_shape = tuple(_ensure_np(y_gold).shape)
-
-    axis_pos = len(y_shape) - 1  # default axis=-1
-    if compare_context is not None and compare_context.input_tensors:
-        ax = int(attrs.get("axis", -1))
-        axis_pos = ax % len(y_shape)
+    if axis_pos is None:
+        axis_pos = len(y_shape) - 1  # default axis=-1
 
     gi = None
     if compare_context is not None and compare_context.input_tensors is not None:
         its = compare_context.input_tensors
         if len(its) > 1 and its[1] is not None:
             gi = np.asarray(its[1]).reshape(-1).astype(np.int64)
-    valid_rows = _mxscale_valid_rows(y_shape, axis_pos, gi)
 
     results = [_mx_element_compare(y_npu, y_gold, "y")]
 
     a_scale = _ensure_np(mxscale_npu)
     e_scale = _ensure_np(mxscale_gold)
-    if a_scale.ndim >= 1 and valid_rows.size:
-        a_rows = (
-            a_scale.reshape(-1, *a_scale.shape[1:]) if a_scale.ndim > 1 else a_scale
+    if a_scale.shape != e_scale.shape:
+        results.append(
+            {
+                "pass": False,
+                "precision": 0.0,
+                "error_info": (
+                    f"mxscale shape mismatch: {a_scale.shape} vs {e_scale.shape}"
+                ),
+            }
         )
-        e_rows = (
-            e_scale.reshape(-1, *e_scale.shape[1:]) if e_scale.ndim > 1 else e_scale
-        )
-        # row axis is the packed pair axis (dim 0 of the flattened view is
-        # only valid for 2D outputs; otherwise compare the full tensor)
-        if (
-            a_rows.shape[0] >= valid_rows[-1] + 1
-            and e_rows.shape[0] >= valid_rows[-1] + 1
-        ):
+        return results
+
+    # Scale layout: (leading..., n_pairs_on_quant_axis, trailing..., 2) — the
+    # packed-pair axis sits at the quantization-axis position of y (axis=-1
+    # -> second-to-last dim of the scale; non-last axis -> that axis dim).
+    pair_axis = axis_pos
+    if gi is None:
+        # Un-grouped: every leading index owns its full packed-pair row set;
+        # odd-block padding slots are contract zeros on both sides. Compare
+        # the whole tensor (fixes the missed leading rows for axis=-1 where
+        # the pair axis is NOT dim 0).
+        results.append(_bin_compare(a_scale, e_scale, "mxscale"))
+    elif pair_axis == len(y_shape) - 1:
+        # Grouped last-axis quantization: groups segment the FLATTENED
+        # leading rows; the first `covered` rows are valid, trailing rows are
+        # zero-initialized on the golden side and garbage on the device side
+        # (contract) — compare only the covered rows, all pairs per row.
+        total_rows = int(np.prod(y_shape[:-1])) if len(y_shape) > 1 else 1
+        covered = int(min(np.clip(gi, 0, None).sum(), total_rows))
+        flat_tail = a_scale.shape[len(y_shape) - 1 :]
+        flat_a = a_scale.reshape((-1,) + flat_tail)
+        flat_e = e_scale.reshape((-1,) + flat_tail)
+        if covered >= total_rows:
+            results.append(_bin_compare(a_scale, e_scale, "mxscale"))
+        else:
             results.append(
-                _bin_compare(
-                    a_rows[valid_rows], e_rows[valid_rows], "mxscale(valid rows)"
-                )
+                _bin_compare(flat_a[:covered], flat_e[:covered], "mxscale(valid rows)")
+            )
+    else:
+        # Grouped non-last-axis quantization (2D per doc): compact pair chain
+        # on the pair axis; only the covered pairs are compared.
+        valid = _mxscale_valid_pair_rows(gi)
+        if valid.size and int(valid[-1]) < a_scale.shape[pair_axis]:
+            take = [slice(None)] * a_scale.ndim
+            take[pair_axis] = valid
+            sel = tuple(take)
+            results.append(
+                _bin_compare(a_scale[sel], e_scale[sel], "mxscale(valid rows)")
             )
         else:
             results.append(_bin_compare(a_scale, e_scale, "mxscale"))
-    else:
-        results.append(_bin_compare(a_scale, e_scale, "mxscale"))
     return results
 
 
