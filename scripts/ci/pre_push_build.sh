@@ -28,6 +28,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE="$(dirname "$(dirname "$SCRIPT_DIR")")"
 cd "$WORKSPACE"
 
+# Build dependencies must discover their own repositories, not inherit hook-local paths.
+while IFS= read -r git_env_var; do
+    unset "$git_env_var"
+done < <(git rev-parse --local-env-vars)
+unset git_env_var
+
 # ---------------------------------------------------------------------------
 # 0. 旁路控制
 # ---------------------------------------------------------------------------
