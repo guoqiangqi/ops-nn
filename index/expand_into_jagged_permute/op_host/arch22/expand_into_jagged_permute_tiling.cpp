@@ -115,7 +115,7 @@ static inline ge::graphStatus Init(gert::TilingContext* context, ExpandIntoJagge
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     if (currentWorkspace == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context, "failed to get workspace size buffer");
+        OP_LOGE(context, "failed to get workspace size buffer");
         return ge::GRAPH_FAILED;
     }
     currentWorkspace[0] = sysWorkspaceSize;
@@ -123,7 +123,7 @@ static inline ge::graphStatus Init(gert::TilingContext* context, ExpandIntoJagge
 
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context, "platform info is nullptr");
+        OP_LOGE(context, "platform info is nullptr");
         return ge::GRAPH_FAILED;
     }
     auto ascendPlaform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -197,7 +197,7 @@ static ge::graphStatus SetTilingData(gert::TilingContext* context, const ExpandI
     tilingData.set_oneTaskLen(param.oneTaskLen);
     auto rawTilingData = context->GetRawTilingData();
     if (rawTilingData == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context, "raw tiling data is nullptr");
+        OP_LOGE(context, "raw tiling data is nullptr");
         return ge::GRAPH_FAILED;
     }
     tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
@@ -224,7 +224,7 @@ static inline void PrintTilingData(const gert::TilingContext* context, const Exp
 static ge::graphStatus TilingForExpandIntoJaggedPermute(gert::TilingContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(OP_NAME, "tiling context is nullptr");
+        OP_LOGE(OP_NAME, "tiling context is nullptr");
         return ge::GRAPH_FAILED;
     }
     auto nodeName = context->GetNodeName();

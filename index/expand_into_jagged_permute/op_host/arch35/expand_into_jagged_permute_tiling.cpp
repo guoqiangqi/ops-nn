@@ -281,21 +281,21 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInf
 {
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context, "platform info is nullptr");
+        OP_LOGE(context, "platform info is nullptr");
         return ge::GRAPH_FAILED;
     }
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     info.coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
     if (info.coreNum <= 0 || info.coreNum > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE_WITHOUT_REPORT(
+        OP_LOGE(
             context->GetNodeName(),
             "Invalid internal AIV core count, actual=%s, reason=expected an integer in [1, UINT32_MAX]",
             std::to_string(info.coreNum).c_str());
         return ge::GRAPH_FAILED;
     }
     if (info.ubSize < MIN_UB_BYTES) {
-        OP_LOGE_WITHOUT_REPORT(
+        OP_LOGE(
             context->GetNodeName(),
             "Invalid internal UB size, actual=%s, reason=expected at least 40960 bytes for the DCache reserve",
             std::to_string(info.ubSize).c_str());
@@ -353,7 +353,7 @@ static ge::graphStatus SetRuntimeConfig(gert::TilingContext* context, const Expa
 {
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     if (workspaceSizes == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context, "failed to get workspace size buffer");
+        OP_LOGE(context, "failed to get workspace size buffer");
         return ge::GRAPH_FAILED;
     }
     workspaceSizes[0] = WS_SYS_SIZE;
@@ -370,7 +370,7 @@ static ge::graphStatus SetRuntimeConfig(gert::TilingContext* context, const Expa
 static ge::graphStatus ExpandIntoJaggedPermuteTilingFunc(gert::TilingContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(OP_NAME, "tiling context is nullptr");
+        OP_LOGE(OP_NAME, "tiling context is nullptr");
         return ge::GRAPH_FAILED;
     }
     int64_t segmentCount = 0;
@@ -391,11 +391,11 @@ static ge::graphStatus ExpandIntoJaggedPermuteTilingFunc(gert::TilingContext* co
     }
     auto* tiling = context->GetTilingData<ExpandIntoJaggedPermuteTilingData>();
     if (tiling == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(context, "tiling data is nullptr");
+        OP_LOGE(context, "tiling data is nullptr");
         return ge::GRAPH_FAILED;
     }
     if (memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK) {
-        OP_LOGE_WITHOUT_REPORT(context, "memset_s failed while initializing %zu-byte tiling data", sizeof(*tiling));
+        OP_LOGE(context, "memset_s failed while initializing %zu-byte tiling data", sizeof(*tiling));
         return ge::GRAPH_FAILED;
     }
     status = ComputeTiling(context, segmentCount, outputSize, outputStride, platform.coreNum, tiling);
