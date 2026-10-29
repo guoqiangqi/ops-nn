@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #define GROUP_NORM_GRAD_RECOMPUTE_H
 #pragma once
 
-#include "kernel_operator.h"
-#include "group_norm_grad_mix_base.h"
 #include "group_norm_grad_common.h"
+#include "group_norm_grad_mix_base.h"
+#include "kernel_operator.h"
 
 namespace GroupNormGrad {
 struct ComputeDxParams {
@@ -132,6 +134,123 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::Compute(int32_t taskIdx)
     }
 }
 
+template <typename T>
+__simd_vf__ inline void RecomputeMode2DbetaDsVF(__ubuf__ T* ubXMain, __ubuf__ T* ubXFold, __ubuf__ T* ubDyMain,
+                                                __ubuf__ T* ubDyFold, __ubuf__ float* ubDbeta, __ubuf__ float* ubDgamma,
+                                                __ubuf__ float* ubBinaryDbeta, __ubuf__ float* ubBinaryDgamma,
+                                                uint32_t foldAddNum, uint32_t overLapLoopTimes,
+                                                uint32_t remainerLoopTimes, uint32_t unFoldLoopTimes,
+                                                uint32_t unFoldAddNum, uint16_t binaryAddKLoop, uint16_t binaryAddLoop,
+                                                uint32_t binaryUbLastNum, uint32_t loopIdx, uint32_t sregvl)
+{
+    RegTensor<float> vregDbeta;
+    RegTensor<float> vregDgamma;
+    RegTensor<float> vregXM;
+    RegTensor<float> vregXF;
+    RegTensor<float> vregDyM;
+    RegTensor<float> vregDyF;
+    RegTensor<float> tempX;
+    RegTensor<float> tempDy;
+    uint32_t sreg0 = foldAddNum;
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+    // step1: reduce main and fold overlapping block by 64
+    for (uint16_t i = 0; i < static_cast<uint16_t>(overLapLoopTimes); i++) {
+        MaskReg pregLoop = UpdateMask<float>(sreg0);
+        LoadTwoTensorForDtypeTCallee<T>(ubXMain, ubXFold, vregXM, vregXF, pregMain, pregLoop,
+                                        static_cast<uint32_t>(i * sregvl), static_cast<uint32_t>(i * sregvl));
+        LoadTwoTensorForDtypeTCallee<T>(ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop,
+                                        static_cast<uint32_t>(i * sregvl), static_cast<uint32_t>(i * sregvl));
+        Mul(vregXF, vregXF, vregDyF, pregLoop);
+        MulDstAdd(vregXM, vregDyM, vregXF, pregMain);
+        Add(vregDyM, vregDyM, vregDyF, pregMain);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregLoop);
+        AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma, vregDgamma, arOff6, pregMerge);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregLoop);
+        AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta, vregDbeta, arOff7, pregMerge);
+    }
+    // step2:  reduce the fold  tail (last 64 or less than 64) blocks reduce
+    // to 1.
+    for (uint16_t i = 0; i < static_cast<uint16_t>(remainerLoopTimes); i++) {
+        MaskReg pregLoop = UpdateMask<float>(sreg0);
+        LoadTwoTensorForDtypeTCallee<T>(ubXMain, ubXFold, vregXM, vregXF, pregMain, pregLoop,
+                                        static_cast<uint32_t>(overLapLoopTimes * sregvl),
+                                        static_cast<uint32_t>(overLapLoopTimes * sregvl));
+        LoadTwoTensorForDtypeTCallee<T>(ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop,
+                                        static_cast<uint32_t>(overLapLoopTimes * sregvl),
+                                        static_cast<uint32_t>(overLapLoopTimes * sregvl));
+        Mul(vregXM, vregXM, vregDyM, pregMain);
+        MulDstAdd(vregXF, vregDyF, vregXM, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyM, vregDyM, vregDyF, pregLoop);
+#else
+        Add(tempDy, vregDyM, vregDyF, pregLoop);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyM, tempDy, pregLoop);
+#endif
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXM, vregXF, pregLoop);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregMain);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + overLapLoopTimes, vregDgamma, pregMerge);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregMain);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + overLapLoopTimes, vregDbeta, pregMerge);
+    }
+    // step3: non-overlapping portions of the first half reduce by 64, this part
+    // always 64 align
+    uint32_t sreg2 = unFoldAddNum;
+    for (uint16_t i = 0; i < static_cast<uint16_t>(unFoldLoopTimes); i++) {
+        MaskReg pregLoop = UpdateMask<float>(sreg2);
+        LoadOneTensorForDtypeTCallee<T>(ubXMain, vregXM, pregLoop,
+                                        static_cast<uint32_t>((i + overLapLoopTimes + remainerLoopTimes) * sregvl));
+        LoadOneTensorForDtypeTCallee<T>(ubDyMain, vregDyM, pregLoop,
+                                        static_cast<uint32_t>((i + overLapLoopTimes + remainerLoopTimes) * sregvl));
+        Mul(vregXM, vregXM, vregDyM, pregLoop);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregLoop);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ubBinaryDgamma + static_cast<uint32_t>(i + overLapLoopTimes + remainerLoopTimes), vregDgamma, pregMerge);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregLoop);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ubBinaryDbeta + static_cast<uint32_t>(i + overLapLoopTimes + remainerLoopTimes), vregDbeta, pregMerge);
+    }
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    // step4: binary folding reduce calculation
+    pregMain = CreateMask<float, MaskPattern::ALL>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / 2;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<float>(j, sregvl);
+            LoadAlign(vregXM, (__ubuf__ float*)ubBinaryDgamma, arOff8);
+            LoadAlign(vregXF,
+                      ((__ubuf__ float*)ubBinaryDgamma + static_cast<uint32_t>((j + curBinaryAddLoop) * sregvl)));
+            Add(vregXM, vregXM, vregXF, pregMain);
+            AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<float>(j, sregvl);
+            StoreAlign((__ubuf__ float*)ubBinaryDgamma, vregXM, arOff9, pregMain);
+
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<float>(j, sregvl);
+            LoadAlign(vregDyM, (__ubuf__ float*)ubBinaryDbeta, arOff10);
+            LoadAlign(vregDyF,
+                      ((__ubuf__ float*)ubBinaryDbeta + static_cast<uint32_t>((j + curBinaryAddLoop) * sregvl)));
+            Add(vregDyM, vregDyM, vregDyF, pregMain);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<float>(j, sregvl);
+            StoreAlign((__ubuf__ float*)ubBinaryDbeta, vregDyM, arOff11, pregMain);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    }
+    // step5: vcadd reduce to 1
+    {
+        uint32_t sreg3 = binaryUbLastNum;
+        uint32_t pos = loopIdx & 0xFF;
+        MaskReg pregLoop = UpdateMask<float>(sreg3);
+        LoadAlign(vregDgamma, ((__ubuf__ float*)ubBinaryDgamma));
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregLoop);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + pos, vregDgamma, pregMerge);
+        LoadAlign(vregDbeta, ((__ubuf__ float*)ubBinaryDbeta));
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregLoop);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + pos, vregDbeta, pregMerge);
+    }
+}
+
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
     const LocalTensor<T>& xMain, const LocalTensor<T>& xFold, const LocalTensor<T>& dyMain,
@@ -188,101 +307,10 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
         binaryUbLastNum = unFoldLoopTimes <= VecLen_ ? unFoldLoopTimes : VecLen_;
     }
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vregDbeta;
-        RegTensor<float> vregDgamma;
-        RegTensor<float> vregXM;
-        RegTensor<float> vregXF;
-        RegTensor<float> vregDyM;
-        RegTensor<float> vregDyF;
-        RegTensor<float> tempX;
-        RegTensor<float> tempDy;
-        uint32_t sreg0 = foldAddNum;
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        // step1: reduce main and fold overlapping block by 64
-        for (uint16_t i = 0; i < static_cast<uint16_t>(overLapLoopTimes); i++) {
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            LoadTwoTensorForDtypeT<T>(ubXMain, ubXFold, vregXM, vregXF, pregMain, pregLoop, i * sregvl, i * sregvl);
-            LoadTwoTensorForDtypeT<T>(ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop, i * sregvl, i * sregvl);
-            Mul(vregXF, vregXF, vregDyF, pregLoop);
-            MulDstAdd(vregXM, vregDyM, vregXF, pregMain);
-            Add(vregDyM, vregDyM, vregDyF, pregMain);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregDbeta, pregMerge);
-        }
-        // step2:  reduce the fold  tail (last 64 or less than 64) blocks reduce to 1.
-        for (uint16_t i = 0; i < static_cast<uint16_t>(remainerLoopTimes); i++) {
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            LoadTwoTensorForDtypeT<T>(ubXMain, ubXFold, vregXM, vregXF, pregMain, pregLoop, overLapLoopTimes * sregvl,
-                                      overLapLoopTimes * sregvl);
-            LoadTwoTensorForDtypeT<T>(ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop,
-                                      overLapLoopTimes * sregvl, overLapLoopTimes * sregvl);
-            Mul(vregXM, vregXM, vregDyM, pregMain);
-            MulDstAdd(vregXF, vregDyF, vregXM, pregLoop);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyM, vregDyM, vregDyF, pregLoop);
-#else
-            Add(tempDy, vregDyM, vregDyF, pregLoop);
-            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyM, tempDy, pregLoop);
-#endif
-            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXM, vregXF, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + overLapLoopTimes, vregDgamma,
-                                                                 pregMerge);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + overLapLoopTimes, vregDbeta,
-                                                                 pregMerge);
-        }
-        // step3: non-overlapping portions of the first half reduce by 64, this part always 64 align
-        uint32_t sreg2 = unFoldAddNum;
-        for (uint16_t i = 0; i < static_cast<uint16_t>(unFoldLoopTimes); i++) {
-            MaskReg pregLoop = UpdateMask<float>(sreg2);
-            LoadOneTensorForDtypeT<T>(ubXMain, vregXM, pregLoop, (i + overLapLoopTimes + remainerLoopTimes) * sregvl);
-            LoadOneTensorForDtypeT<T>(ubDyMain, vregDyM, pregLoop, (i + overLapLoopTimes + remainerLoopTimes) * sregvl);
-            Mul(vregXM, vregXM, vregDyM, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ubBinaryDgamma + i + overLapLoopTimes + remainerLoopTimes, vregDgamma, pregMerge);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ubBinaryDbeta + i + overLapLoopTimes + remainerLoopTimes, vregDbeta, pregMerge);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        // step4: binary folding reduce calculation
-        pregMain = CreateMask<float, MaskPattern::ALL>();
-        uint16_t curBinaryAddLoop = binaryAddLoop;
-        for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-            curBinaryAddLoop = curBinaryAddLoop / 2;
-            for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                LoadAlign(vregXM, ((__ubuf__ float*)ubBinaryDgamma + j * sregvl));
-                LoadAlign(vregXF, ((__ubuf__ float*)ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
-                Add(vregXM, vregXM, vregXF, pregMain);
-                StoreAlign(((__ubuf__ float*)ubBinaryDgamma + j * sregvl), vregXM, pregMain);
-
-                LoadAlign(vregDyM, ((__ubuf__ float*)ubBinaryDbeta + j * sregvl));
-                LoadAlign(vregDyF, ((__ubuf__ float*)ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
-                Add(vregDyM, vregDyM, vregDyF, pregMain);
-                StoreAlign(((__ubuf__ float*)ubBinaryDbeta + j * sregvl), vregDyM, pregMain);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        }
-        // step5: vcadd reduce to 1
-        {
-            uint32_t sreg3 = binaryUbLastNum;
-            uint32_t pos = loopIdx & 0xFF;
-            MaskReg pregLoop = UpdateMask<float>(sreg3);
-            LoadAlign(vregDgamma, ((__ubuf__ float*)ubBinaryDgamma));
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + pos, vregDgamma, pregMerge);
-            LoadAlign(vregDbeta, ((__ubuf__ float*)ubBinaryDbeta));
-            Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + pos, vregDbeta, pregMerge);
-        }
-    } // end VF
+    asc_vf_call<RecomputeMode2DbetaDsVF<T>>(ubXMain, ubXFold, ubDyMain, ubDyFold, ubDbeta, ubDgamma, ubBinaryDbeta,
+                                            ubBinaryDgamma, foldAddNum, overLapLoopTimes, remainerLoopTimes,
+                                            unFoldLoopTimes, unFoldAddNum, binaryAddKLoop, binaryAddLoop,
+                                            binaryUbLastNum, loopIdx, sregvl);
     this->outQueDx_.FreeTensor(binaryDbetaTensor);
 }
 
@@ -437,6 +465,26 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
     C1 = rstd * gamma
     Dx = C1 * dy + C2 * X + C3
 */
+template <typename T>
+__simd_vf__ inline void RecomputeMode2DxVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ T* ubDst, float C2, float C3,
+                                           float dyMulScalar, uint32_t calCount, uint16_t repeatTimes)
+{
+    RegTensor<float> vregX;
+    RegTensor<float> vregDy;
+    uint32_t sreg = (uint32_t)calCount;
+    MaskReg preg;
+    uint32_t sregvl = (uint32_t)VecLen_;
+    for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
+        preg = UpdateMask<float>(sreg);
+        LoadOneTensorForDtypeTCallee<T>(ubX, vregX, preg, static_cast<uint32_t>(i * sregvl));
+        LoadOneTensorForDtypeTCallee<T>(ubDy, vregDy, preg, static_cast<uint32_t>(i * sregvl));
+        Muls(vregX, vregX, C2, preg);
+        Axpy(vregX, vregDy, dyMulScalar, preg);
+        Adds(vregX, vregX, C3, preg);
+        StoreOneTensorForDtypeTCallee<T>(ubDst, vregX, preg, static_cast<uint32_t>(i * sregvl));
+    }
+}
+
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradReCompute<T, U>::VFComputeMode2Dx(const LocalTensor<T>& dstTensor,
                                                                       const LocalTensor<T>& xTensor,
@@ -453,23 +501,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFComputeMode2Dx(const Loca
     float dyMulScalar = this->rstdScalar_ * gamma;
     uint16_t repeatTimes = CeilDiv(calCount, VecLen_);
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vregX;
-        RegTensor<float> vregDy;
-        uint32_t sreg = (uint32_t)calCount;
-        MaskReg preg;
-        uint32_t sregvl = (uint32_t)VecLen_;
-        for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-            preg = UpdateMask<float>(sreg);
-            LoadOneTensorForDtypeT<T>(ubX, vregX, preg, i * sregvl);
-            LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * sregvl);
-            Muls(vregX, vregX, C2, preg);
-            Axpy(vregX, vregDy, dyMulScalar, preg);
-            Adds(vregX, vregX, C3, preg);
-            StoreOneTensorForDtypeT<T>(ubDst, vregX, preg, i * sregvl);
-        }
-    }
+    asc_vf_call<RecomputeMode2DxVF<T>>(ubX, ubDy, ubDst, C2, C3, dyMulScalar, calCount, repeatTimes);
 }
 } // namespace GroupNormGrad
 #endif
