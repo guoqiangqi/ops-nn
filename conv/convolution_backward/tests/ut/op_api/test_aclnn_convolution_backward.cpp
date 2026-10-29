@@ -2751,7 +2751,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1B1FmNDxByMm)
 }
 
 // cover aclnn_convolution_backward.cpp IsW1FmNDxTransToMm batch>1:
-// 960 3D 1x1x1 kernel + batch>1 dx broadcast bmm / dw batchN matmul, batch>1仅960准入
+// 960 3D 1x1x1 kernel + batch>1 dx broadcast bmm / dw batchN matmul
 TEST_F(convolution_backward_test, ascend960_test_Conv3DBackwardW1FmNDxByMmBatchN)
 {
     op::NpuArchManager archManager(NpuArch::DAV_9201);

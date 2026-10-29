@@ -2650,7 +2650,6 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
-    // batch>1的bmm路径仅960芯片准入, 其余芯片回退conv
     auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
     if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) > 1 && !l0op::IsSocVersion960()) {
         return false;
