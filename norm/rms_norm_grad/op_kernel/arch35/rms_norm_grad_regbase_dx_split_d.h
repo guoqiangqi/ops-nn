@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,12 +18,71 @@
 #ifndef RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
 #define RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
 
-#include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_regbase_common.h"
 
 namespace RmsNormGrad {
 using namespace AscendC;
+template <typename T_DY, typename T_X, typename T_GAMMA>
+__simd_vf__ inline void RmsNormGradDxSplitDComputeLatterVF(__ubuf__ T_GAMMA* gammaAddr, __ubuf__ T_DY* dyAddr,
+                                                           __ubuf__ T_X* xAddr, __ubuf__ float* rstdAddr,
+                                                           __ubuf__ float* meanAddr, __ubuf__ T_X* dxAddr,
+                                                           uint32_t sreg, uint16_t repeatCount)
+{
+    constexpr uint32_t oneRepeat = V_LENGTH;
+    RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
+    MaskReg maskReg;
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr);
+    for (uint16_t i = 0; i < repeatCount; i++) {
+        maskReg = UpdateMask<float>(sreg);
+        LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        Mul(mulReg2, dyReg, gammaReg, maskReg);
+        LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        Mul(mulReg0, xReg, rstdReg, maskReg);
+        // FMA: dy * gamma + (x * rstd) * (-mean).
+        AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
+        Mul(dxReg, mulReg2, rstdReg, maskReg);
+        if constexpr (IsSameType<T_X, float>::value) {
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<T_X>(i, oneRepeat);
+            StoreAlign(dxAddr, dxReg, arOff0, maskReg);
+        } else {
+            RegTensor<T_X> dxRegB16;
+            Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T_X>(i, oneRepeat);
+            StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr, dxRegB16, arOff1, maskReg);
+        }
+    }
+}
+template <bool IsBody, typename T_DY, typename T_X, typename T_GAMMA>
+__simd_vf__ inline void RmsNormGradDxSplitDComputeMulVF(__ubuf__ T_GAMMA* gammaAddr, __ubuf__ T_DY* dyAddr,
+                                                        __ubuf__ T_X* xAddr, __ubuf__ float* rstdAddr,
+                                                        __ubuf__ float* reduceAddr, uint16_t repeatCount,
+                                                        int64_t ubFactorD)
+{
+    constexpr uint32_t oneRepeat = V_LENGTH;
+    RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
+    MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
+    for (uint16_t i = 0; i < repeatCount; i++) {
+        LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        Mul(mulReg2, dyReg, gammaReg, maskReg);
+        LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        Mul(mulReg0, xReg, rstdReg, maskReg);
+        Mul(mulReg3, mulReg2, mulReg0, maskReg);
+        if constexpr (IsBody) {
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, oneRepeat);
+            StoreAlign(reduceAddr, mulReg3, arOff2, maskReg);
+        } else {
+            StoreAlign(reduceAddr + static_cast<uint32_t>(ubFactorD + i * oneRepeat), mulReg3,
+                       maskReg); // 注意补零
+        }
+    }
+}
+
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxSplitD {
 public:
@@ -201,26 +262,8 @@ public:
         __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
-            MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-            for (uint16_t i = 0; i < repeatCount; i++) {
-                LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-                LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
-                Mul(mulReg2, dyReg, gammaReg, maskReg);
-                LoadAndCast(xReg, xAddr, maskReg, i * oneRepeat);
-                Mul(mulReg0, xReg, rstdReg, maskReg);
-                Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                if constexpr (IsBody) {
-                    StoreAlign(reduceAddr + static_cast<uint32_t>(i * oneRepeat), mulReg3, maskReg);
-                } else {
-                    StoreAlign(reduceAddr + static_cast<uint32_t>(ubFactorD_ + i * oneRepeat), mulReg3,
-                               maskReg); // 注意补零
-                }
-            }
-        }
+        asc_vf_call<RmsNormGradDxSplitDComputeMulVF<IsBody, T_DY, T_X, T_GAMMA>>(gammaAddr, dyAddr, xAddr, rstdAddr,
+                                                                                 reduceAddr, repeatCount, ubFactorD_);
 
         inQueueGamma_.FreeTensor(gammaLocal);
         inQueueDy_.FreeTensor(dyLocal);
@@ -240,7 +283,30 @@ public:
                             ubFactorD_ :
                             NUM_TWO * ubFactorD_; // 等于2*UbFactorD_时设为相同大小，否则为其一半
         LocalTensor<float> workLocal = workBuf_.Get<float>();
-        ReduceSumImpl(dstLocal, srcLocal, workLocal, dstOffset, count2VLAlign, power);
+        uint32_t remainTile = count2VLAlign - power;
+        uint32_t remainSreg = remainTile;
+        uint32_t remainRepeats = remainTile / (2 * V_LENGTH);
+
+        uint32_t mergeTile = power / (2 * V_LENGTH);
+        uint32_t mergeSreg = mergeTile;
+        uint32_t mergeRepeats = mergeTile / (2 * V_LENGTH);
+
+        uint32_t masterTile = power - remainTile;
+        uint32_t masterSreg = masterTile;
+        uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
+
+        uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
+        uint32_t meanSreg = meanTile;
+
+        __ubuf__ float* mainAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
+        __ubuf__ float* tailAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + int64_t(power);
+        __ubuf__ float* masterAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + int64_t(remainTile);
+        __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+        __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+
+        asc_vf_call<RmsNormGradReduceSumImplVF>(mainAddr, tailAddr, masterAddr, workAddr, dstAddr, dstOffset,
+                                                remainRepeats, remainSreg, masterRepeats, masterSreg, mergeRepeats,
+                                                mergeSreg, meanSreg);
     }
 
     __aicore__ inline void LatterProcess(LocalTensor<float>& rstdLocal, int64_t rowIdx)
@@ -273,32 +339,8 @@ public:
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
         __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
-            MaskReg maskReg;
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr);
-            for (uint16_t i = 0; i < repeatCount; i++) {
-                maskReg = UpdateMask<float>(sreg);
-                LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-                LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
-                Mul(mulReg2, dyReg, gammaReg, maskReg);
-                LoadAndCast(xReg, xAddr, maskReg, i * oneRepeat);
-                Mul(mulReg0, xReg, rstdReg, maskReg);
-                // FMA: dy * gamma + (x * rstd) * (-mean).
-                AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
-                Mul(dxReg, mulReg2, rstdReg, maskReg);
-                if constexpr (IsSameType<T_X, float>::value) {
-                    StoreAlign(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
-                } else {
-                    RegTensor<T_X> dxRegB16;
-                    Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16,
-                                                              maskReg);
-                }
-            }
-        }
+        asc_vf_call<RmsNormGradDxSplitDComputeLatterVF<T_DY, T_X, T_GAMMA>>(gammaAddr, dyAddr, xAddr, rstdAddr,
+                                                                            meanAddr, dxAddr, sreg, repeatCount);
 
         inQueueGamma_.FreeTensor(gammaLocal);
         inQueueX_.FreeTensor(xLocal);
@@ -347,6 +389,58 @@ private:
     int64_t ubFactorD_;
     int64_t bodyPart_;
     float avgFactor1_;
+
+private:
+    static __simd_vf__ inline void RmsNormGradReduceSumImplVF(
+        __ubuf__ float* mainAddr, __ubuf__ float* tailAddr, __ubuf__ float* masterAddr, __ubuf__ float* workAddr,
+        __ubuf__ float* dstAddr, uint32_t offset, uint32_t remainRepeats, uint32_t remainSreg, uint16_t masterRepeats,
+        uint32_t masterSreg, uint32_t mergeRepeats, uint32_t mergeSreg, uint32_t meanSreg)
+    {
+        RegTensor<float> mainAReg, mainBReg, tailAReg, tailBReg, vMeanReg;
+        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+        MaskReg pregLoop;
+
+        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
+            pregLoop = UpdateMask<float>(remainSreg);
+            LoadAlign(mainAReg, mainAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainBReg, mainAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
+            LoadAlign(tailAReg, tailAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(tailBReg, tailAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
+
+            Add(mainAReg, mainAReg, tailAReg, pregLoop);
+            Add(mainBReg, mainBReg, tailBReg, pregLoop);
+            Add(mainAReg, mainAReg, mainBReg, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMeanReg, arOff3, pregMerge);
+        }
+        for (uint16_t i = 0; i < masterRepeats; ++i) {
+            pregLoop = UpdateMask<float>(masterSreg);
+            LoadAlign(mainAReg, masterAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainBReg, masterAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
+            Add(mainAReg, mainAReg, mainBReg, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i),
+                                                                 vMeanReg, pregMerge);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
+            pregLoop = UpdateMask<float>(mergeSreg);
+            LoadAlign(mainAReg, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainBReg, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
+            Add(mainAReg, mainAReg, mainBReg, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMeanReg, arOff4, pregMerge);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        {
+            pregLoop = UpdateMask<float>(meanSreg);
+            LoadAlign(mainAReg, workAddr + 0);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vMeanReg, pregMerge);
+        }
+    }
 };
 } // namespace RmsNormGrad
 #endif // RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H
