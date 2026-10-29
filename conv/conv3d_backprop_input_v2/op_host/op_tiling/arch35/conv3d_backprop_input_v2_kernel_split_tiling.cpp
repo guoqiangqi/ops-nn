@@ -954,9 +954,12 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                 }
                 coreParams.singleCoreM = bestUp;
             }
-            // singleCoreM > baseM 时尝试把 baseM 按 m0 向上对齐到 singleCoreM：
-            // 若向上对齐后超出 L0A/L0B 或 L1 容量，则改为按 m0 向下对齐到 ≤ 原 baseM 的最大 m0 倍数；
-            // 若向下对齐结果为 0（原 baseM < m0），则保留原 baseM。
+            // singleCoreM > baseM 时尝试把 baseM 按 m0 向上对齐到 singleCoreM；
+            // 若向上对齐后超出 L0A/L0B 或 L1 容量，则优先把 singleCoreM 按 splitWi 向下对齐一步（与上方
+            // “切出更多核参与计算”的意图一致），但要求 candBaseM = CeilAlign(shrunkScM, m0) 不超过原 baseM
+            // （原 baseM 已通过上游容量校验，保证不超容量），且分核数不超过 coreNum（不增加轮次）；
+            // 不满足时兜底：singleCoreM 保持不变（保持分核决策），baseM 回退为 ≤ 原 baseM 的最大 m0 倍数
+            // （原 baseM < m0 时保留原值）。
             if (coreParams.singleCoreM > l0Params.baseM) {
                 uint32_t alignedBaseM = static_cast<uint32_t>(
                     Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
@@ -970,13 +973,21 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                 if (l0Fit && l1Fit) {
                     l0Params.baseM = alignedBaseM;
                 } else {
-                    // 与注释语义一致：向上对齐超容量时，baseM 回退为 ≤ 原 baseM 的最大 m0 倍数。
-                    // 原 baseM 来自搜索且已通过容量校验，回退值必然合法，无需二次复核；
-                    // singleCoreM 保持不变（任务切分由 splitWi 对齐保证），任务内按 baseM 分多次 mma。
-                    uint32_t downBaseM = static_cast<uint32_t>(Ops::Base::FloorAlign(
-                        static_cast<uint64_t>(l0Params.baseM), static_cast<uint64_t>(tilingRunInfo_.m0)));
-                    if (downBaseM > 0) {
-                        l0Params.baseM = downBaseM;
+                    uint64_t shrunkScM = std::max(coreParams.singleCoreM / splitWi - ONE_U64, ONE_U64) * splitWi;
+                    uint32_t candBaseM = static_cast<uint32_t>(
+                        Ops::Base::CeilAlign(shrunkScM, static_cast<uint64_t>(tilingRunInfo_.m0)));
+                    uint64_t mCntCand = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, shrunkScM);
+                    uint64_t totalCntCand = batchDepthDn * groupCnt * mCntCand * nCntDn;
+                    if (shrunkScM < coreParams.singleCoreM && candBaseM <= l0Params.baseM &&
+                        totalCntCand <= static_cast<uint64_t>(coreNum_)) {
+                        coreParams.singleCoreM = shrunkScM;
+                        l0Params.baseM = candBaseM;
+                    } else {
+                        uint32_t downBaseM = static_cast<uint32_t>(Ops::Base::FloorAlign(
+                            static_cast<uint64_t>(l0Params.baseM), static_cast<uint64_t>(tilingRunInfo_.m0)));
+                        if (downBaseM > 0) {
+                            l0Params.baseM = downBaseM;
+                        }
                     }
                 }
             }
