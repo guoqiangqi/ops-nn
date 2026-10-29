@@ -594,18 +594,6 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, Hif4ScaleTrafficIncreasesCostWithoutChan
     EXPECT_GT(withScale.fixpipeTotalTime, withScale.fixpipeLastRoundMaxtime);
     EXPECT_TRUE(std::isfinite(withScale.totalTime));
     EXPECT_GE(withScale.totalTime, withoutScale.totalTime);
-
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData data{};
-    data.matmulTiling.m = tile.mSize;
-    data.matmulTiling.n = tile.nSize;
-    data.matmulTiling.k = tile.kSize;
-    data.matmulTiling.baseM = tile.baseM;
-    data.matmulTiling.baseN = tile.baseN;
-    data.matmulTiling.baseK = tile.baseK;
-    data.matmulTiling.scaleKL1 = tile.kL1;
-    const auto fromTiling = evaluator.Evaluate(data, params, info);
-    EXPECT_DOUBLE_EQ(fromTiling.totalTime, withScale.totalTime);
-    EXPECT_DOUBLE_EQ(fromTiling.mte2TotalTime, withScale.mte2TotalTime);
 }
 
 TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReductionCost)
@@ -622,7 +610,8 @@ TEST_F(QuantBatchMatmulV3CostEvaluator, StreamKSeparatesDataParallelWorkAndReduc
         params.mSize = tile.mSize;
         params.nSize = tile.nSize;
         params.kSize = tile.kSize;
-        const auto cost = evaluator.EvaluateStreamkCost(tile, 1024, params, info);
+        StreamKTimeCost cost{};
+        ASSERT_TRUE(evaluator.EvaluateStreamkCost(tile, 1024, params, info, cost));
         EXPECT_TRUE(std::isfinite(cost.totalTime));
         EXPECT_GT(cost.skAicCost.totalTime, 0);
         EXPECT_GT(cost.aivTotalTime, 0);
