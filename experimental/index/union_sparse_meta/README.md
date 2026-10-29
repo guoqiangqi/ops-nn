@@ -8,6 +8,8 @@ Build, install, ACLNN, torch extension, Python and ATK instructions are in
 [build_install_and_call.md](docs/build_install_and_call.md).
 Width semantics, validation and performance are in
 [block_y_extension.md](docs/block_y_extension.md).
+Batch, prefix/effective lengths and wider seeded validation are described in
+[generalization_validation.md](docs/generalization_validation.md).
 
 ## Interface
 

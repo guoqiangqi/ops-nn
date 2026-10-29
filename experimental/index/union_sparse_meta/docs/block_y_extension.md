@@ -52,7 +52,8 @@ load must be recorded before interpreting absolute timings.
 
 ## A5 validation, 2026-10-29
 
-The retained implementation passed 131 CPU/NPU regressions, the ACLNN C++
+The retained implementation passed 287 CPU/NPU regressions after the expanded
+[generalization suite](generalization_validation.md), the ACLNN C++
 sample for all three block widths, and full-output equality for 45 benchmark
 configurations in forward/reverse windows. The final wheel was rebuilt and
 installed into an isolated target before the final regression run.

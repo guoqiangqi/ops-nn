@@ -26,6 +26,36 @@ def cases():
     return result
 
 
+def generalization_cases():
+    """Separate fixed per-request KV from fixed total KV; exercise padded layouts."""
+    result = []
+    for by in (16, 128):
+        for u in (8, 16, 32):
+            for batch in (1, 8, 32, 128):
+                q = [16384 // batch] * batch
+                for family, kv in (("per_request_kv", [65536] * batch),
+                                   ("total_kv", [65536 // batch] * batch)):
+                    result.append(dict(name=f"by{by}_u{u}_{family}_B{batch}",
+                                       family=family, by=by, u=u, q=q, kv=kv))
+            qcap = [0, 1, 31, 33, 511, 1025, 2049] * 2 + [3, 65, 257]
+            qused = [v // 2 for v in qcap]
+            kcap = [65536] * len(qcap)
+            kused = ([0, by-1, by+3, 4097, 32769, 65535, 8193] * 2
+                     + [1, 511, 16385])
+            for optional in ("q", "kv", "both"):
+                spec = dict(name=f"by{by}_u{u}_effective_{optional}",
+                            family="effective", by=by, u=u, q=qcap, kv=kcap)
+                if optional in ("q", "both"):
+                    spec["sq"] = qused
+                if optional in ("kv", "both"):
+                    spec["sk"] = kused
+                result.append(spec)
+            result.append(dict(name=f"by{by}_u{u}_last_blocks", family="tail",
+                               by=by, u=u, q=[511, 513, 1025],
+                               kv=[65535, 65537, 131073], last_blocks=True))
+    return result
+
+
 def offsets(lengths):
     total = [0]
     for length in lengths:
@@ -138,9 +168,10 @@ def main():
     parser.add_argument('--out', required=True)
     parser.add_argument('--reverse', action='store_true')
     parser.add_argument('--case', action='append')
+    parser.add_argument('--suite', choices=('original', 'generalization'), default='original')
     args = parser.parse_args()
     torch.set_num_threads(8)
-    selected = cases()
+    selected = cases() if args.suite == 'original' else generalization_cases()
     if args.case:
         selected = [c for c in selected if c['name'] in args.case]
     if args.reverse:
@@ -151,7 +182,7 @@ def main():
     payload = dict(device=torch.npu.get_device_name(0), timestamp=time.strftime('%Y-%m-%dT%H:%M:%S%z'),
                    install_path=__import__('os').environ.get('ASCEND_CUSTOM_OPP_PATH'),
                    visible_devices=__import__('os').environ.get('ASCEND_RT_VISIBLE_DEVICES'),
-                   warmup=5, repeats=50, groups=3, results=[])
+                   suite=args.suite, warmup=5, repeats=50, groups=3, results=[])
     for spec in selected:
         begin = time.perf_counter()
         try:
