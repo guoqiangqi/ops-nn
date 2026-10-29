@@ -96,6 +96,22 @@ TEST_F(l2_dynamic_quant_v2_test, ascend910B2_dynamic_quant_v2_bf16_int32_1)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+// 非 MoE 场景 (smoothScales/groupIndex 均不传) 下 fp16 输入 + INT32 输出 (INT32 实际为 8 个 INT4 拼接), 应返回成功
+TEST_F(l2_dynamic_quant_v2_test, ascend910B2_dynamic_quant_v2_fp16_int32)
+{
+    TensorDesc x_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({16, 4}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc offset_desc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dstType = static_cast<int32_t>(ACL_INT32);
+
+    auto ut = OP_API_UT(aclnnDynamicQuantV2, INPUT(x_desc, nullptr, nullptr, dstType),
+                        OUTPUT(y_desc, scale_desc, offset_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 TEST_F(l2_dynamic_quant_v2_test, ascend950PR_9589_dynamic_quant_v2_bf16_int32_01_fail_groupindex)
 {
     TensorDesc x_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
