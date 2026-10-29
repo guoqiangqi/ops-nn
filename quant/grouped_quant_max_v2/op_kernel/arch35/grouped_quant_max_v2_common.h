@@ -33,7 +33,9 @@ public:
 protected:
     constexpr static int32_t BLOCK_SIZE = GetUbBlockSize();
 
-protected:
+    // Cast traits are consumed by the free __simd_vf__ functions, which cannot
+    // reach protected members, so they must stay public.
+public:
     constexpr static AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_FP32 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::UNKNOWN};

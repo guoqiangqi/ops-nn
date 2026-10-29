@@ -30,7 +30,6 @@ public:
     int64_t numGroups;
     int64_t isDynamic;
     int64_t hasGroupList;
-    int64_t outputAmax;
     float dstTypeMax;
 };
 

@@ -11,7 +11,7 @@
 #ifndef GROUPED_QUANT_MAX_V2_DYNAMIC_KERNEL_H
 #define GROUPED_QUANT_MAX_V2_DYNAMIC_KERNEL_H
 
-#include "grouped_quant_max_v2_regbase.h"
+#include "grouped_quant_max_v2_dynamic_regbase.h"
 
 namespace GroupedQuantMaxV2 {
 
@@ -19,15 +19,14 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void RunDynamicKernel(const GroupedQuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
                                         GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
-    GroupedQuantMaxV2Regbase<T, U, RoundMode> op(tilingData);
+    GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode> op(tilingData);
     op.Init(x, scale, groupList, y, amax, yScale, workspace);
-    op.template Process<false, true>();
+    op.template Process<false>();
     SyncAll();
     op.MergeScale();
-    op.template Process<true, false, true>();
-    if (tilingData->outputAmax) {
-        op.MergeAmax();
-    }
+    op.template Process<true>();
+    // amax is a mandatory output.
+    op.MergeAmax();
     op.EmitYScale();
 }
 

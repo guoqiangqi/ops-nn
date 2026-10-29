@@ -11,7 +11,7 @@
 #ifndef GROUPED_QUANT_MAX_V2_STATIC_KERNEL_H
 #define GROUPED_QUANT_MAX_V2_STATIC_KERNEL_H
 
-#include "grouped_quant_max_v2_regbase.h"
+#include "grouped_quant_max_v2_static_regbase.h"
 
 namespace GroupedQuantMaxV2 {
 
@@ -19,15 +19,12 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void RunStaticKernel(const GroupedQuantMaxV2TilingData* tilingData, GM_ADDR x, GM_ADDR scale,
                                        GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
-    GroupedQuantMaxV2Regbase<T, U, RoundMode> op(tilingData);
+    GroupedQuantMaxV2StaticRegbase<T, U, RoundMode> op(tilingData);
     op.Init(x, scale, groupList, y, amax, yScale, workspace);
-    if (tilingData->outputAmax) {
-        op.template Process<true, true>();
-        SyncAll();
-        op.MergeAmax();
-    } else {
-        op.template Process<true, false>();
-    }
+    // amax is a mandatory output: always reduce and emit it.
+    op.Process();
+    SyncAll();
+    op.MergeAmax();
 }
 
 } // namespace GroupedQuantMaxV2
