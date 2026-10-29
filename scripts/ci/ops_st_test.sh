@@ -181,35 +181,6 @@ parse_ops_from_filelist() {
     echo "${ops_set}"
 }
 
-# Check mode: parse ops from pr_filelist and decide whether st_950 is needed.
-# All logs go to stderr; stdout prints ONLY the machine-readable result line.
-run_ci_st_check() {
-    local pr_file="$1"
-
-    if [[ ! -f "${pr_file}" ]]; then
-        print_warning "pr_filelist not found or empty: ${pr_file}, skip st_950"
-        echo "need_st=no"
-        return 0
-    fi
-
-    local ops_list=""
-    if ! ops_list=$(parse_ops_from_filelist "${pr_file}"); then
-        print_warning "Failed to parse pr_filelist: ${pr_file}, skip st_950"
-        echo "need_st=no"
-        return 0
-    fi
-
-    if [[ -z "${ops_list}" ]]; then
-        print_warning "No operators parsed from ${pr_file}, skip st_950"
-        echo "need_st=no"
-        return 0
-    fi
-
-    print_msg "ci_st_check: parsed ops -> ${ops_list}, need_st=yes"
-    echo "need_st=yes"
-    return 0
-}
-
 # Merge two comma-separated op lists with deduplication
 merge_ops_lists() {
     local list1="$1"
@@ -247,7 +218,6 @@ usage() {
     echo "    --case_path     (Optional) Custom base path for test cases. If specified, st_path will be {case_path}/\${op_type}/\${op_name}"
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
     echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
-    echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and decide whether ST is needed; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
     echo "Examples:"
     echo "    bash ops_st_test.sh"
     echo "    bash ops_st_test.sh pr_filelist.txt"
@@ -931,7 +901,6 @@ parse_args() {
     case_path=""
     testcase_filter=""
     update_ttk=""
-    ci_st_check=""
 
     for arg in "$@"; do
         case "${arg}" in
@@ -961,9 +930,6 @@ parse_args() {
             --update_ttk)
                 update_ttk="TRUE"
                 ;;
-            --ci_st_check)
-                ci_st_check="TRUE"
-                ;;
             -h|--help)
                 usage
                 exit 0
@@ -985,20 +951,7 @@ parse_args() {
         esac
     done
 
-    if [[ -n "${ci_st_check}" ]]; then
-        if [[ -n "${ops_list}${soc_version}${test_type_list}${case_path}${testcase_filter}${update_ttk}" ]]; then
-            print_error "--ci_st_check can only be used with --pr_filelist; --ops/--soc_version/--test_type/--case_path/--testcase/--update_ttk are not allowed"
-            usage
-            exit 1
-        fi
-        if [[ -z "${pr_filelist}" ]]; then
-            print_error "--ci_st_check must be used together with --pr_filelist=<file>"
-            usage
-            exit 1
-        fi
-    fi
-
-    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" && -z "${ci_st_check}" ]]; then
+    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" ]]; then
         print_error "pr_filelist not found: ${pr_filelist}"
         exit 1
     fi
@@ -1032,9 +985,6 @@ parse_args() {
     if [[ -n "${update_ttk}" ]]; then
         print_msg "update_ttk: ${update_ttk}"
     fi
-    if [[ -n "${ci_st_check}" ]]; then
-        print_msg "ci_st_check: TRUE"
-    fi
 }
 
 # Global paths used across functions
@@ -1048,11 +998,6 @@ parse_args "$@"
 # Normalize pr_filelist to absolute path
 if [[ -n "${pr_filelist}" && "${pr_filelist}" != /* ]]; then
     pr_filelist="$(pwd)/${pr_filelist}"
-fi
-
-if [[ -n "${ci_st_check}" ]]; then
-    run_ci_st_check "${pr_filelist}"
-    exit 0
 fi
 
 rm -rf "${log_path:?}"/*
