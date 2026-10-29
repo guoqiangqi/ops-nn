@@ -68,11 +68,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     // 秩上界统一在 tiling 显式校验：DYN/CST 已由编译期 para_check(E80012, max_value=8) 拒绝，
     // BIN 复用与 aclnn 图执行路径绕过编译期检查，须在此统一拒绝（秩 0 标量合法）。
     constexpr int64_t MAX_ND_RANK = 8;
-    OP_CHECK_IF(input->GetStorageShape().GetDimNum() > MAX_ND_RANK,
-                OP_LOGE(context, "Shrink: rank of input_x must not exceed %lld (ND), got %lld",
-                        static_cast<long long>(MAX_ND_RANK),
-                        static_cast<long long>(input->GetStorageShape().GetDimNum())),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        input->GetStorageShape().GetDimNum() > MAX_ND_RANK,
+        OP_LOGE(context, "Shrink: rank of input_x must not exceed %lld (ND), got %lld",
+                static_cast<long long>(MAX_ND_RANK), static_cast<long long>(input->GetStorageShape().GetDimNum())),
+        return ge::GRAPH_FAILED);
     auto inputShape = EnsureNotScalar(input->GetStorageShape());
 
     auto output = context->GetOutputShape(0);
