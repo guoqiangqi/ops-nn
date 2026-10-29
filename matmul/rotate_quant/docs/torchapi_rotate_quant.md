@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- Ascend 950PR&950DT系列产品：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- Atlas A3系列产品：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- Atlas A2系列产品：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- Atlas 200I/500 A2推理产品：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- Atlas推理系列产品：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- Atlas训练系列产品：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -70,60 +70,61 @@ x, rotation, *, alpha=None, dst_dtype=None, axis=-1, round_mode="rint", scale_al
 | 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
 | y | Tensor | 必选 | 输出的量化结果，数据类型根据dst_dtype决定。数据格式支持ND。 | torch.int8、torch.int32、torch.uint8、torch.float8_e5m2、torch.float8_e4m3fn | INT8为(M, N)；INT4为(M, N/8)；其余场景为(*, N) |
-| scale | Tensor | 必选 | 输出的量化因子，数据类型根据dst_dtype决定。当dst_dtype为MX类型时，scale为MX格式量化因子；其他类型时，scale为pertoken量化因子。 | torch.float32、torch.uint8 | pertoken量化时为(M,)；MX量化时为(*, ceil(N/64), 2) |
+| scale | Tensor | 必选 | 输出的缩放因子。当dst_dtype为MX类型时，scale为存储E8M0编码的torch.uint8 Tensor；当dst_dtype为INT8或INT4类型时，scale为torch.float32类型的pertoken缩放因子。 | torch.float32、torch.uint8 | pertoken量化时为(M,)；MX量化时为(*, ceil(N/64), 2) |
 
 ## 约束说明
 
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - group_list支持传入nullptr。
-  - group_list不为nullptr时：
+  - group_list支持传入None。
+  - group_list不为None时：
     - group_list_type必须从[0, 1]中取值。
     - group_list的shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。
     - group_list的数值需要满足以下条件，否则无法保证输出是否符合预期：
       - 当group_list_type为0时，group_list必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
       - 当group_list_type为1时，group_list必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
-  - group_list传入nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3]。
-  - group_list不为nullptr时，x的shape为(M, N)，维度仅限二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度范围[3, 4]。
+  - group_list传入None时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3]。
+  - group_list不为None时，x的shape为(M, N)，维度仅限二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度范围[3, 4]。
   - K值仅支持取32，64，128，256。
   - x最后一维的长度(N)必须是K的整数倍。
-  - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
-  - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
+  - dst_dtype支持torch_npu.float4_e2m1fn_x2、torch.float8_e4m3fn或torch.float8_e5m2，FP8也支持对应的torch_npu类型。
+  - x和rotation的数据类型必须相同，必须同时为torch.bfloat16或torch.float16。
   - rotation最后两维的长度必须一致。
-  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
-  - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
-  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]。传入空指针或者不在有效取值范围内不做clamp处理。
+  - scale的shape为(*, ceil(N/64), 2)，维度支持2-8，返回的Tensor数据类型为torch.uint8，存储E8M0编码，对应底层ACL的FLOAT8_E8M0格式。
+  - 当dst_dtype为torch_npu.float4_e2m1fn_x2时，y以torch.uint8存储，每字节打包两个FP4值，shape为(*, N/2)；当dst_dtype为FP8类型时，y的数据类型为对应的torch.float8_e4m3fn或torch.float8_e5m2，shape与x相同。
+  - alpha为可选输入，不为None时，shape为(1,)，数据类型为torch.bfloat16，有效取值范围(0.0, 1.0)。传入None或者不在有效取值范围内不做clamp处理。
   - axis目前只支持-1或者D-1，D为x的shape的维数。
-  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
-  - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
-  - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
-  - trans目前只支持false。
+  - round_mode支持"rint"、"round"、"floor"，传入None时，采用"rint"模式。当dst_dtype为FP8类型时，round_mode仅支持"rint"。
+  - scale_alg支持取值0、1、2，当dst_dtype为FP8类型时只支持0和1，当dst_dtype为torch_npu.float4_e2m1fn_x2时只支持0和2。
+  - dst_type_max：当scale_alg=2时dst_type_max必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
+  - transpose_y目前只支持False。
 <!-- end id9 -->
 <!-- npu="A3,910b" id10 -->
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - group_list仅支持传入nullptr。
+  - group_list仅支持传入None。
   - x的shape为(M, N)，rotation的shape为(K, K)。
   - rotation的shape必须是方阵(K, K)。
   - x第二维的长度(N)必须是K的整数倍，N必须可以整除8。
-  - 当yOut的输出类型为int8时，y的shape必须和x相同(M, N)。
-  - 当yOut的输出类型为int32时，y的shape必须为(M, N//8)。
+  - 当dst_dtype为torch.int8时，y的数据类型为torch.int8，shape与x相同，为(M, N)。
+  - 当dst_dtype为torch.quint4x2时，y以torch.int32存储，每个元素打包八个INT4值，shape为(M, N//8)。
   - x和rotation的数据类型必须相同。
-  - scaleOut的shape必须是(M)，数据类型为FLOAT。
-  - alpha为可选输入，当前版本仅支持传入空指针。
+  - scale的shape为(M,)，返回的Tensor数据类型为torch.float32，对应底层ACL的FLOAT类型，表示pertoken缩放因子。
+  - alpha为可选输入，当前版本仅支持传入None。
   - axis目前只支持-1或者1。
-  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
-  - scaleAlg目前只支持0。
-  - dstTypeMax目前只支持0.0。
-  - trans目前只支持false。
+  - round_mode支持"rint"、"round"、"floor"，传入None时，采用"rint"模式。
+  - scale_alg目前只支持0。
+  - dst_type_max目前只支持0.0。
+  - transpose_y目前只支持False。
   - N的范围为[128, 16000]。
   - K的范围为[16, 1024]。
-  - scaleOut的shape仅支持1维。
+  - scale的shape仅支持1维。
+<!-- end id10 -->
 
 ## 确定性计算
 
 默认支持确定性计算
 
-## 调用说明
+## 调用示例
 
 单算子模式调用（eager）
 
