@@ -119,6 +119,9 @@ private:
     ConvAscendcTilingFlag flagInfo_;
     ConvAscendcFeatureFlag featureFlagInfo_;
     ConvTilingKeyPara tilingKeyPara_;
+    // SmallKernel with weight not fully loaded in L1 (set by GetSmallKernelVal).
+    bool smallKernelWeightPartload_ = false;
+    bool smallKernelAl1Full_ = false;
     ConvOpsConstParams convOpsConstParams_;
     conv_tiling::PlatformInfo apiInputPlatformInfo;
     ConvParamInfo paramInfo_;

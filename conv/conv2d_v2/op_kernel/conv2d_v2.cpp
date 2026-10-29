@@ -29,6 +29,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "arch35/conv2d_small_kernel.h"
 #include "arch35/conv2d_small_kernel_parallelism.h"
 #include "arch35/conv2d_small_kernel_fm_partload.h"
+#include "arch35/conv2d_small_kernel_weight_partload.h"
 #include "arch35/conv2d_v2_depthwise_simplify.h"
 #include "conv2d_v2_tiling_data.h"
 #include "arch35/full_mn_kernel/full_mn_kernel_pipeline.h"
@@ -172,20 +173,42 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
+    // Weight partially loaded in L1: the tiling side selects this path by relaxing the
+    // kBL1/nBL1 fullload flags (see Conv2dBaseTiling::GetSmallKernelVal).
+    const uint32_t weightK0 = C0_SIZE / sizeof(DTYPE_FILTER);
+    const uint32_t weightFullK = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), weightK0) *
+                                 static_cast<uint32_t>(tilingData.kernelHxkernelW);
+    const bool weightPartload = (tilingData.kBL1 < weightFullK) ||
+                                (tilingData.nBL1 < AlignB(static_cast<uint32_t>(tilingData.singleCoreCo), GN0));
 
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
-        Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, isHw> op;
-        op.Init(tilingData);
-        op.Process(x, filter, bias, y, nullptr);
+        if (weightPartload) {
+            Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                            ConvFormat::FRACTAL_Z, isHw>
+                op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y, nullptr);
+        } else {
+            Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, isHw>
+                op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y, nullptr);
+        }
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
 
-        if constexpr (weightFormat == ConvFormat::FRACTAL_Z && AscendC::IsSameType<DTYPE_X, half>::value) {
+        if (weightPartload) {
+            Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                            weightFormat, isHw>
+                op;
+            op.Init(tilingData);
+            op.Process(x, filter, bias, y, nullptr);
+        } else if constexpr (weightFormat == ConvFormat::FRACTAL_Z && AscendC::IsSameType<DTYPE_X, half>::value) {
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
             uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
             bool isParallelism = false;
@@ -199,7 +222,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
             if (isParallelism) {
                 Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                             isHw>
+                                             ConvFormat::FRACTAL_Z, isHw>
                     op;
                 op.Init(tilingData);
                 op.Process(x, filter, bias, y, nullptr);
