@@ -210,6 +210,57 @@ TEST_F(INTrainingReduceGradInferShape, infershape_reject_declared_output_mismatc
     ASSERT_EQ(inferShapeFunc(context2), ge::GRAPH_FAILED);
 }
 
+TEST_F(INTrainingReduceGradInferShape, infershape_declared_output_partial_unknown_conflict)
+{
+    // 门控为「rank 已声明」：部分未知但已知维冲突（999≠34）必须拒绝（检视 03 补漏）
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape tensorShape = {{2, 4, 8, 34}, {2, 4, 8, 34}};
+    gert::StorageShape channelShape = {{2, 4, 1, 1}, {2, 4, 1, 1}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&tensorShape, &tensorShape, &channelShape, &channelShape, &channelShape,
+                                    &channelShape, &channelShape})
+                      .OutputShapes({&tensorShape})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    gert::Shape* outShape = context->GetOutputShape(0);
+    ASSERT_NE(outShape, nullptr);
+    *outShape = gert::Shape({2, -1, 8, 999});
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+
+    // 通配一致（-1 对应维放行）仍通过
+    auto holder2 = gert::InferShapeContextFaker()
+                       .NodeIoNum(7, 1)
+                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                       .InputShapes({&tensorShape, &tensorShape, &channelShape, &channelShape, &channelShape,
+                                     &channelShape, &channelShape})
+                       .OutputShapes({&tensorShape})
+                       .Build();
+    auto context2 = holder2.GetContext<gert::InferShapeContext>();
+    gert::Shape* outShape2 = context2->GetOutputShape(0);
+    ASSERT_NE(outShape2, nullptr);
+    *outShape2 = gert::Shape({2, -1, 8, 34});
+    ASSERT_EQ(inferShapeFunc(context2), ge::GRAPH_SUCCESS);
+
+    // 声明输出为未知秩 [-2] 跳过比较（合法透传语义，防字面修法回归）
+    auto holder3 = gert::InferShapeContextFaker()
+                       .NodeIoNum(7, 1)
+                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                       .InputShapes({&tensorShape, &tensorShape, &channelShape, &channelShape, &channelShape,
+                                     &channelShape, &channelShape})
+                       .OutputShapes({&tensorShape})
+                       .Build();
+    auto context3 = holder3.GetContext<gert::InferShapeContext>();
+    gert::Shape* outShape3 = context3->GetOutputShape(0);
+    ASSERT_NE(outShape3, nullptr);
+    *outShape3 = gert::Shape({-2});
+    ASSERT_EQ(inferShapeFunc(context3), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(INTrainingReduceGradInferShape, inferdatatype_case_0)
 {
     auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceGrad")->infer_datatype;
