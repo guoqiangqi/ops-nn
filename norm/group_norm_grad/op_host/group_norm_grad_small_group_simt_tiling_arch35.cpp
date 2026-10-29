@@ -40,9 +40,10 @@ constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 256;
 // NG上限（组数保护：SIMT为32-lane标量吞吐，超大数据（NG千万级）在大L同门限下应走bigNG；
 // 该门限内总工作量 NG*L*~8 ops 有界）
 constexpr int64_t SMALL_GROUP_SIMT_NG_MAX = 2 * 1024 * 1024;
-// SIMD/SIMT混编：SIMT DataCache（32~128KB，UB高地址）保守按最大128KB预留，SIMD侧
-// （stage C的ra_reduce TBufPool）预算=平台UB-128KB，任何实际DC尺寸下均无地址重叠
-constexpr int64_t SIMT_DATA_CACHE_RESERVE = 128 * 1024;
+// SIMD/SIMT混编：SIMT DataCache按最小32KB预留（用户口径：GM读取全走MTE2搬入UB，
+// DC只需下限32K），SIMD侧（stage C的ra_reduce TBufPool + __ubuf__静态区）预算=平台UB-32K；
+// kernel侧__ubuf__静态区~208KB与TPipe池分时复用，DC=253952-220160=32K+校验下限
+constexpr int64_t SIMT_DATA_CACHE_RESERVE = 32 * 1024;
 // workspace段数：wsDb/wsDg两段[NC]
 constexpr int64_t WS_NC_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
