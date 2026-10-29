@@ -79,7 +79,8 @@ private:
     __aicore__ inline void CopyBiasL1ToBT(const LocalTensor<float>& biasBtTensor);
     __aicore__ inline void PostUpdateParams();
 
-    LocalTensor<cL0DataType> cL0Tensor_;
+    LocalTensor<cL0DataType> cL0Tensor_{TPosition::CO1, 0,
+                                        static_cast<uint32_t>(AscendC::TOTAL_L0C_SIZE / sizeof(cL0DataType))};
     LocalTensor<aL0DataType> aL0Tensor_{TPosition::A2, 0, L0A_BUFFER_SIZE / sizeof(aL0DataType)};
     LocalTensor<bL0DataType> bL0Tensor_{TPosition::B2, 0, L0B_BUFFER_SIZE / sizeof(bL0DataType)};
     LocalTensor<float> biasBtTensor_{TPosition::C2, 0, BIAS_TABLE_SIZE / sizeof(float)};
@@ -152,9 +153,6 @@ __aicore__ inline void MatmulCustomImpl<MATMUL_CUSTOM_TEMPLATE_FUNC_PARAMS>::Ini
     const TCubeTiling* __restrict matmulTiling, AscendC::TPipe* tpipe)
 {
     matmulTiling_ = matmulTiling;
-
-    cL0Tensor_ = LocalTensor<cL0DataType>{TPosition::CO1, 0,
-                                          static_cast<uint32_t>(matmulTiling_->shareL0CSize / sizeof(cL0DataType))};
 
     eventIdsMToMte1_[0] = GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>();
     eventIdsMToMte1_[1] = GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>();
@@ -292,7 +290,7 @@ __aicore__ inline void MatmulCustomImpl<MATMUL_CUSTOM_TEMPLATE_FUNC_PARAMS>::Ite
 {
     // Ping 偏移 0，Pong 偏移为 L0CSize / sizeof(float) / 2
     LocalTensor<cL0DataType>
-        cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) * matmulTiling_->shareL0CSize / sizeof(cL0DataType) / 2];
+        cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) * AscendC::TOTAL_L0C_SIZE / sizeof(cL0DataType) / 2];
     LocalTensor<aL0DataType> aL0Tensor;
     LocalTensor<bL0DataType> bL0Tensor;
     LocalTensor<float> biasBtTensor;
@@ -360,7 +358,7 @@ __aicore__ inline void MatmulCustomImpl<MATMUL_CUSTOM_TEMPLATE_FUNC_PARAMS>::Get
 {
     // Ping 偏移 0，Pong 偏移为 L0CSize / sizeof(float) / 2
     LocalTensor<cL0DataType>
-        cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) * matmulTiling_->shareL0CSize / sizeof(cL0DataType) / 2];
+        cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) * AscendC::TOTAL_L0C_SIZE / sizeof(cL0DataType) / 2];
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     fixParams.nSize = singleN_;
     fixParams.mSize = singleM_;
@@ -385,7 +383,7 @@ __aicore__ inline void MatmulCustomImpl<MATMUL_CUSTOM_TEMPLATE_FUNC_PARAMS>::Get
 {
     // Ping 偏移 0，Pong 偏移为 L0CSize / sizeof(float) / 2
     LocalTensor<cL0DataType>
-        cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) * matmulTiling_->shareL0CSize / sizeof(cL0DataType) / 2];
+        cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) * AscendC::TOTAL_L0C_SIZE / sizeof(cL0DataType) / 2];
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     fixParams.nSize = singleN_;
     fixParams.mSize = singleM_;
