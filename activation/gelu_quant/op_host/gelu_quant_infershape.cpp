@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "op_common/op_host/util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include "gelu_quant_tiling_base.h"
 
 using namespace ge;
 namespace ops {
@@ -24,7 +25,7 @@ static const int32_t DTYPE_INT8 = 2;
 static const int32_t DTYPE_HIFLOAT8 = 34;
 static const int32_t DTYPE_FLOAT8_E5M2 = 35;
 static const int32_t DTYPE_FLOAT8_E4M3 = 36;
-static constexpr size_t MAX_INPUT_RANK = 8;
+static constexpr size_t MAX_INPUT_RANK = static_cast<size_t>(optiling::INPUT_MAX_DIMENSIONS);
 
 static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 {
