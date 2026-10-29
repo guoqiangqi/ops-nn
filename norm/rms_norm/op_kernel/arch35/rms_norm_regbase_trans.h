@@ -17,6 +17,8 @@
 
 namespace RmsNorm {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using namespace AscendC::MicroAPI;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
@@ -26,6 +28,62 @@ constexpr int32_t TRANS_B16_PER_B32 = sizeof(float) / sizeof(uint16_t);
 // TransDataTo5HD 的 src/dst 地址表长度由接口规定；FP32 每个元素占两个 B16 地址槽。
 constexpr int32_t TRANS_ADDR_LIST_SIZE = NCHW_CONV_ADDR_LIST_SIZE;
 constexpr int32_t TRANS_FP32_ADDR_GROUP_SIZE = TRANS_ADDR_LIST_SIZE / TRANS_B16_PER_B32;
+
+template <typename T>
+__simd_vf__ inline void RmsNormTransComputeRstdVF(__ubuf__ T* xInUb, __ubuf__ float* xFp32InUb, __ubuf__ float* rstdTmp,
+                                                  uint16_t aChunks, uint16_t numRows, uint32_t maskCount,
+                                                  float avgFactor, float epsilon, uint32_t rowStride,
+                                                  uint32_t vectorLen)
+{
+    RegTensor<float> xReg;
+    RegTensor<float> sqReg;
+    RegTensor<float> sumReg;
+    RegTensor<float> rstdReg;
+    MaskReg pregLoop;
+    for (uint16_t a = 0; a < aChunks; ++a) {
+        uint32_t aOff = a * vectorLen;
+        pregLoop = UpdateMask<float>(maskCount);
+        Duplicate(sumReg, float(0.0), pregLoop);
+        for (uint16_t r = 0; r < numRows; ++r) {
+            AddrReg xAddr = CreateAddrReg<T>(r, rowStride, a, vectorLen);
+            AddrReg xFp32Addr = CreateAddrReg<float>(r, rowStride, a, vectorLen);
+            NormCommon::LoadRegForDtypeAddrRegCallee<T>(xInUb, xReg, pregLoop, xAddr);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32InUb, xReg, xFp32Addr, pregLoop);
+            Mul(sqReg, xReg, xReg, pregLoop);
+            Add(sumReg, sumReg, sqReg, pregLoop);
+        }
+        Muls(sumReg, sumReg, avgFactor, pregLoop);
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee<true>(sumReg, rstdReg, pregLoop, epsilon);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp + aOff, rstdReg, pregLoop);
+    }
+}
+
+template <typename T, typename G>
+__simd_vf__ inline void RmsNormTransComputeOutputVF(__ubuf__ float* xFp32InUb, __ubuf__ G* gammaInUb, __ubuf__ T* yInUb,
+                                                    __ubuf__ float* rstdTmp, uint16_t aChunks, uint16_t numRows,
+                                                    uint32_t outputMaskCount, uint32_t rowStride, uint32_t vectorLen)
+{
+    RegTensor<float> xReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> yReg;
+    RegTensor<float> rstdReg;
+    MaskReg pregLoop;
+    for (uint16_t a = 0; a < aChunks; ++a) {
+        uint32_t aOff = a * vectorLen;
+        pregLoop = UpdateMask<float>(outputMaskCount);
+        LoadAlign(rstdReg, rstdTmp + aOff);
+        for (uint16_t r = 0; r < numRows; ++r) {
+            AddrReg xFp32Addr = CreateAddrReg<float>(r, rowStride, a, vectorLen);
+            AddrReg yAddr = CreateAddrReg<T>(r, rowStride, a, vectorLen);
+            LoadAlign(xReg, xFp32InUb, xFp32Addr);
+            NormCommon::LoadRegForDtypeCallee<G, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(gammaInUb, gammaReg,
+                                                                                                 pregLoop, r);
+            Mul(yReg, xReg, rstdReg, pregLoop);
+            Mul(yReg, yReg, gammaReg, pregLoop);
+            NormCommon::StoreRegForDtypeAddrRegCallee<T>(yInUb, yReg, pregLoop, yAddr);
+        }
+    }
+}
 
 /**
  * 小 R 转置模板：将 [A,R] 搬成 UB [R,A] 后沿 A 向量化，计算完成再转回；
@@ -164,30 +222,10 @@ private:
         uint16_t numRows = static_cast<uint16_t>(numCol);
         // UpdateMask 会递减 maskCount，必须跨 A chunk 持久保存。
         uint32_t maskCount = sreg;
+        uint32_t rowStride = static_cast<uint32_t>(tileALen);
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> sqReg;
-            RegTensor<float> sumReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            for (uint16_t a = 0; a < aChunks; ++a) {
-                uint32_t aOff = a * VL_FP32;
-                pregLoop = UpdateMask<float>(maskCount);
-                Duplicate(sumReg, float(0.0), pregLoop);
-                for (uint16_t r = 0; r < numRows; ++r) {
-                    uint32_t rowOff = r * tileALen + aOff;
-                    LoadRegForDtype<T>(xInUb, xReg, pregLoop, rowOff);
-                    StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32InUb + rowOff, xReg, pregLoop);
-                    Mul(sqReg, xReg, xReg, pregLoop);
-                    Add(sumReg, sumReg, sqReg, pregLoop);
-                }
-                Muls(sumReg, sumReg, avgFactor, pregLoop);
-                NormCommon::ComputeRstdNewtonRaphsonReg<true>(sumReg, rstdReg, pregLoop, epsilon);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp + aOff, rstdReg, pregLoop);
-            }
-        }
+        asc_vf_call<RmsNormTransComputeRstdVF<T>>(xInUb, xFp32InUb, rstdTmp, aChunks, numRows, maskCount, avgFactor,
+                                                  epsilon, rowStride, VL_FP32);
 
         xQueue_.FreeTensor(xLocal);
         // 输入槽位释放后预取下一 tile。
@@ -196,28 +234,8 @@ private:
         }
 
         uint32_t outputMaskCount = sreg;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> yReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            for (uint16_t a = 0; a < aChunks; ++a) {
-                uint32_t aOff = a * VL_FP32;
-                pregLoop = UpdateMask<float>(outputMaskCount);
-                LoadAlign(rstdReg, rstdTmp + aOff);
-                for (uint16_t r = 0; r < numRows; ++r) {
-                    uint32_t rowOff = r * tileALen + aOff;
-                    LoadAlign(xReg, xFp32InUb + rowOff);
-                    LoadRegForDtype<G, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(gammaInUb, gammaReg, pregLoop,
-                                                                                       r);
-                    Mul(yReg, xReg, rstdReg, pregLoop);
-                    Mul(yReg, yReg, gammaReg, pregLoop);
-                    StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
-                }
-            }
-        }
+        asc_vf_call<RmsNormTransComputeOutputVF<T, G>>(xFp32InUb, gammaInUb, yInUb, rstdTmp, aChunks, numRows,
+                                                       outputMaskCount, rowStride, VL_FP32);
 
         yQueue_.EnQue<T>(yLocal);
         rstdQueue_.EnQue<float>(rstdLocal);

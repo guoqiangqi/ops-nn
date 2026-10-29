@@ -25,8 +25,8 @@
  *        The helpers below are local copies of the shared originals with only the
  *        association order corrected -- keep them in sync with
  *        add_layer_norm_regbase_common.h otherwise. They are __simd_callee__ helpers so
- *        they can be called from the __VEC_SCOPE__ bodies of this operator (cf.
- *        add_rms_norm_quant arch35 QuantDiv, also a callee called from __VEC_SCOPE__).
+ *        they can be called from the __simd_vf__ bodies of this operator (cf.
+ *        add_rms_norm_quant arch35 QuantDiv, also a callee called from VF bodies).
  */
 
 #ifndef ADD_LAYER_NORM_QUANT_V2_REGBASE_RESIDUAL_H
@@ -89,51 +89,49 @@ __simd_callee__ inline void LoadInputsToRegX1X2First(__ubuf__ X1_TYPE* x1Addr, _
     }
 }
 
-// local copy of AddLayerNorm::VFWelfordParallelUpdateCommon with the x order fixed;
+// local variant of AddLayerNorm::VFWelfordParallelUpdateCommon with the x order fixed;
 // the register instruction sequence is a verbatim copy of the shared original except
-// for the loader call and the address extraction done by the caller-side wrapper.
+// for the loader call, the store callee variant and the __simd_vf__ entry form
+// (asc_vf_call from the helper-side wrapper).
 template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
-__aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Local, __ubuf__ X2_TYPE* x2Local,
-                                                        __ubuf__ BIAS_TYPE* biasLocal, __ubuf__ BIAS_TYPE* xOutLocal,
-                                                        __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
-                                                        uint64_t calLen, uint16_t loopCount, float scale)
+__simd_vf__ inline void AddLayerNormQuantV2ResidualWelfordUpdateVF(
+    __ubuf__ X1_TYPE* x1Local, __ubuf__ X2_TYPE* x2Local, __ubuf__ BIAS_TYPE* biasLocal, __ubuf__ BIAS_TYPE* xOutLocal,
+    __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal, uint64_t calLen, uint16_t loopCount, float scale)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<float> x1;
-        RegTensor<float> tmpMean;
-        RegTensor<float> tmpVar;
-        RegTensor<float> delta1;
-        RegTensor<float> delta2;
-        RegTensor<float> delat4;
-        RegTensor<float> delta3;
-        MaskReg pregLoop;
-        uint32_t sreg0 = calLen;
-        for (uint16_t i = 0; i < loopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            LoadInputsToRegX1X2First<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, x1, pregLoop,
-                                                                              i * VL_FP32, i * VL_FP32, i * VL_FP32);
-            StoreRegToOutput(xOutLocal, x1, pregLoop, i * VL_FP32);
-            if constexpr (INIT) {
-                Duplicate(tmpMean, 0.0, pregLoop);
-            } else {
-                LoadAlign(tmpMean, tmpMeanLocal + i * VL_FP32);
-            }
-            Sub(delta1, x1, tmpMean, pregLoop);
-            Muls(delta2, delta1, scale, pregLoop);
-            Add(tmpMean, tmpMean, delta2, pregLoop);
-            StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
-
-            if constexpr (INIT) {
-                Duplicate(tmpVar, 0.0, pregLoop);
-            } else {
-                LoadAlign(tmpVar, tmpVarLocal + i * VL_FP32);
-            }
-            Sub(delta3, x1, tmpMean, pregLoop);
-            Mul(delat4, delta1, delta3, pregLoop);
-            Add(tmpVar, tmpVar, delat4, pregLoop);
-            StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+    RegTensor<float> x1;
+    RegTensor<float> tmpMean;
+    RegTensor<float> tmpVar;
+    RegTensor<float> delta1;
+    RegTensor<float> delta2;
+    RegTensor<float> delat4;
+    RegTensor<float> delta3;
+    MaskReg pregLoop;
+    uint32_t sreg0 = calLen;
+    for (uint16_t i = 0; i < loopCount; i++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        LoadInputsToRegX1X2First<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
+            x1Local, x2Local, biasLocal, x1, pregLoop, static_cast<uint32_t>(i * VL_FP32),
+            static_cast<uint32_t>(i * VL_FP32), static_cast<uint32_t>(i * VL_FP32));
+        StoreRegToOutputCallee(xOutLocal, x1, pregLoop, static_cast<uint32_t>(i * VL_FP32));
+        if constexpr (INIT) {
+            Duplicate(tmpMean, 0.0, pregLoop);
+        } else {
+            LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         }
+        Sub(delta1, x1, tmpMean, pregLoop);
+        Muls(delta2, delta1, scale, pregLoop);
+        Add(tmpMean, tmpMean, delta2, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
+
+        if constexpr (INIT) {
+            Duplicate(tmpVar, 0.0, pregLoop);
+        } else {
+            LoadAlign(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+        }
+        Sub(delta3, x1, tmpMean, pregLoop);
+        Mul(delat4, delta1, delta3, pregLoop);
+        Add(tmpVar, tmpVar, delat4, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
 
