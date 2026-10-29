@@ -104,6 +104,33 @@ def _group_rows(group_index, pre):
     return max(1, min(total, pre))
 
 
+def _group_index_to_numpy(group_index):
+    """group_index 归一为 numpy int64（torch 张量 / numpy / 标量兼容）。"""
+    if isinstance(group_index, torch.Tensor):
+        return group_index.detach().cpu().to(torch.int64).numpy()
+    return np.asarray(group_index).astype(np.int64)
+
+
+def _normalize_group_index(group_index, pre):
+    """契约化 group_index：展平、元素非负、和 > 0 且 ≤ pre；返回 numpy int64。
+
+    空/标量输入先重建为 1 维再规整（空数组取 [min(1, pre)]，标量 reshape 为 [n]）。
+    """
+    gi = np.asarray(group_index).astype(np.int64).reshape(-1).copy()
+    gi = np.clip(gi, 0, pre)
+    total = int(gi.sum())
+    if total > pre:
+        # 超出 pre 的分组按比例压缩到合法上界（保持"部分参与"语义而非全量）
+        gi = (gi * pre) // max(total, 1)
+        if int(gi.sum()) == 0:
+            gi[0] = min(1, pre)
+    elif gi.size == 0 or total == 0:
+        gi = np.array(
+            [min(1, pre)], dtype=np.int64
+        )  # 空数组/全零分组不合法：至少 1 行参与
+    return gi
+
+
 def _resolve_axis(shape, dim):
     """dim 归一化（支持负值），并返回合轴 (pre, cut)。"""
     ndim = len(shape)
@@ -174,8 +201,11 @@ def _record_mask_state(out_shape, pre, group_rows):
 
 
 def _pre_compare_mask_invalid_rows(*outputs):
-    """pre_compare（in-place 模式）：把 NPU 输出与 golden 的非参与行（垃圾数据区）同步置 0。
+    """pre_compare：把 NPU 输出与 golden 的非参与行（垃圾数据区）同步置 0。
 
+    Kernel/GEIR 通路钩子收到 numpy（in-place 掩膜）；ACLNN/E2E 通路钩子收到
+    torch 张量（as_strided view，可能非连续，in-place reshape 不可靠）——统一采用
+    返回值模式：返回掩膜后的新列表交回框架替换（apply_pre_compare 契约）。
     仅当模块状态与当前输出形状匹配时应用（防跨用例串扰）；无 group_index 的用例
     rows == pre，自然全量比较。
     """
@@ -183,14 +213,26 @@ def _pre_compare_mask_invalid_rows(*outputs):
     pre = _MASK_STATE.get("pre")
     rows = _MASK_STATE.get("rows")
     if shape is None or pre is None or rows is None or pre <= rows:
-        return
+        return None
+    masked = []
     for arr in outputs:
-        if not isinstance(arr, np.ndarray):
-            continue  # torch 张量（ACLNN/E2E 通路钩子收到 numpy；防御非 numpy 直接跳过）
-        if tuple(arr.shape) != shape:
-            continue
-        view = arr.reshape(pre, -1)
-        view[rows:] = 0
+        if isinstance(arr, np.ndarray):
+            if tuple(arr.shape) != shape:
+                masked.append(arr)
+                continue
+            new = arr.copy()
+            new.reshape(pre, -1)[rows:] = 0
+            masked.append(new)
+        elif isinstance(arr, torch.Tensor):
+            if tuple(arr.shape) != shape:
+                masked.append(arr)
+                continue
+            new = arr.detach().clone().reshape(pre, -1)
+            new[rows:] = 0
+            masked.append(new.reshape(arr.shape))
+        else:
+            masked.append(arr)
+    return masked
 
 
 # ---- 独立第三方参考（torch / tf 组合；不调用 DUT） ------------------------------
@@ -219,6 +261,9 @@ class _SwigluTorchCompose:
         self.clamp_mode = int(clampMode if clampMode is not None else clamp_mode)
 
     def __call__(self, x, group_index=None, **kwargs):
+        # third_party 在 Kernel/GEIR 通路由框架传入 torch.Tensor；本地直调兼容 numpy
+        if not isinstance(x, torch.Tensor):
+            x = _np_to_torch(x)
         shape = tuple(x.shape)
         dim_pos, pre, _ = _resolve_axis(shape, self.dim)
         rows = _group_rows(group_index, pre)
@@ -259,11 +304,27 @@ class _SwigluTfCompose:
     def __call__(self, x, group_index=None, **kwargs):
         import tensorflow as tf
 
-        x_t = x.detach().cpu()
-        shape = tuple(x_t.shape)
+        # 输入桥接：TTK 对 Kernel/GEIR 通路的 third_party 传入 torch.Tensor（框架已转换）；
+        # 本地直调场景可能传 numpy。bf16 张量无 numpy 视图，统一提升 fp32 进 TF
+        # （TF 侧 fp32 计算，输出 cast 回原 dtype，保留"低精度入、高精度算、原 dtype 出"的语义）。
+        if isinstance(x, torch.Tensor):
+            out_dtype = x.dtype
+            x_np = (
+                x.detach().cpu().float()
+                if x.dtype == torch.bfloat16
+                else x.detach().cpu()
+            ).numpy()
+        else:
+            x_np = np.asarray(x)
+            if x_np.dtype == np.float16:
+                out_dtype = torch.float16
+            else:
+                out_dtype = torch.float32
+        shape = tuple(x_np.shape)
         dim_pos, pre, cut = _resolve_axis(shape, self.dim)
-        rows = _group_rows(group_index, pre)
-        xf = tf.reshape(tf.convert_to_tensor(x_t.numpy()), (pre, cut))
+        gi_np = None if group_index is None else _group_index_to_numpy(group_index)
+        rows = _group_rows(gi_np, pre)
+        xf = tf.reshape(tf.convert_to_tensor(x_np), (pre, cut))
         xt = xf[:rows]
         if self.interleaved:
             a = xt[:, 0::2]
@@ -286,7 +347,8 @@ class _SwigluTfCompose:
         out_shape = list(shape)
         out_shape[dim_pos] //= 2
         out = tf.reshape(out, out_shape)
-        return [torch.from_numpy(out.numpy()).to(x.dtype)]
+        # torch.from_numpy 接收 fp32/fp16；bf16 输出经 torch cast（不经过 numpy bf16 视图）
+        return [torch.from_numpy(out.numpy()).to(out_dtype)]
 
 
 # ---- Kernel / GEIR（numpy.ndarray）----------------------------------------------
@@ -349,18 +411,15 @@ class ClippedSwigluKernelSpec:
 
     @staticmethod
     def customize_inputs(x, group_index=None, **kwargs):
-        """group_index 契约化：元素非负、和 > 0、和 ≤ pre（dim=0 时 ≤ 1）；None 原样传递。"""
+        """group_index 契约化：元素非负、和 > 0、和 ≤ pre（dim=0 时 ≤ 1）；None 原样传递。
+
+        空/标量输入先重建再规整（检视意见：空数组取 gi[0] 会 IndexError）。
+        """
         if group_index is None:
             return (x, group_index)
         dim = int(kwargs.get("dim", -1))
         _, pre, _ = _resolve_axis(np.shape(x), dim)
-        gi = np.asarray(group_index).astype(np.int64).copy()
-        gi = np.clip(gi, 0, pre)
-        if gi.size == 0 or int(gi.sum()) == 0:
-            gi[0] = min(
-                1, pre
-            )  # 全零分组不合法：至少 1 行参与（pre ≥ 1 由 dim 合法性保证）
-        return (x, gi)
+        return (x, _normalize_group_index(group_index, pre))
 
     third_party = {
         "torch": _SwigluTorchCompose,
@@ -372,6 +431,22 @@ class ClippedSwigluKernelSpec:
 
 def _torch_dtype_of(name):
     return getattr(torch, str(name).split(".")[-1], torch.float32)
+
+
+def _customize_group_torch_inplace(x, group_index, dim):
+    """ACLNN/E2E 通路的 group_index 契约化（in-place：TTK 对这两路的 input 插件忽略返回值）。
+
+    归一规则同 Kernel 通路 _normalize_group_index；torch 张量 in-place 写回
+    （ACLNN 的 as_strided view / E2E 的 from_numpy 张量均与底层 storage 共享）。
+    """
+    if group_index is None:
+        return
+    _, pre, _ = _resolve_axis(tuple(np.shape(x)), int(dim))
+    normalized = _normalize_group_index(group_index, pre)
+    if isinstance(group_index, torch.Tensor):
+        group_index.copy_(torch.from_numpy(normalized).to(group_index.dtype))
+    else:
+        np.asarray(group_index)[...] = normalized
 
 
 # ---- ACLNN V1 : aclnnClippedSwiglu(x, groupIndexOptional, dim, alpha, limit, bias, interleaved, out) ----
@@ -395,6 +470,22 @@ class AclnnClippedSwigluSpec:
         return _aclnn_golden_impl(
             x, group_index, dim, alpha, limit, bias, interleaved, 0, out, kwargs
         )
+
+    @staticmethod
+    def customize_inputs(
+        x,
+        group_index=None,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        out=None,
+        **kwargs,
+    ):
+        """ACLNN V1：group_index 契约化（in-place，随机分组和约束到 ≤ pre）。"""
+        _customize_group_torch_inplace(x, group_index, dim)
+        return (x, group_index, dim, alpha, limit, bias, interleaved, out)
 
     third_party = {
         "torch": _SwigluTorchCompose,
@@ -440,6 +531,23 @@ class AclnnClippedSwigluV2Spec:
     }
     tolerance = dict(_TOL)
     pre_compare = _pre_compare_mask_invalid_rows
+
+    @staticmethod
+    def customize_inputs(
+        x,
+        group_index=None,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clampMode=0,
+        out=None,
+        **kwargs,
+    ):
+        """ACLNN V2：group_index 契约化（in-place，随机分组和约束到 ≤ pre）。"""
+        _customize_group_torch_inplace(x, group_index, dim)
+        return (x, group_index, dim, alpha, limit, bias, interleaved, clampMode, out)
 
 
 def _aclnn_golden_impl(
@@ -516,6 +624,23 @@ class ClippedSwigluE2ESpec:
         out_t = _build_full_output(core, shape, dim_pos, rows, x.dtype)
         _record_mask_state(tuple(out_t.shape), pre, rows)
         return [out_t]
+
+    @staticmethod
+    def customize_inputs(
+        x,
+        group_index=None,
+        *,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clamp_mode=0,
+        **kwargs,
+    ):
+        """E2E：group_index 契约化（in-place，随机分组和约束到 ≤ pre）。"""
+        _customize_group_torch_inplace(x, group_index, dim)
+        return (x, group_index)
 
     third_party = {
         "torch": _SwigluTorchCompose,
