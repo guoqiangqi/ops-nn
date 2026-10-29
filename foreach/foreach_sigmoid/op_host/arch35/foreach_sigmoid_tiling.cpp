@@ -30,6 +30,7 @@ constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t MAX_TENSOR_COUNT = 256;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t MIN_PER_CORE_ELEMENTS = 1024;
+constexpr int64_t MAX_SUPPORT_DIMS_NUMS = 8;
 
 struct ForeachSigmoidCompileInfo {};
 
@@ -75,6 +76,18 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
         auto shapePtr = context->GetDynamicInputShape(0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto shape = shapePtr->GetStorageShape();
+        // 文档声明维度范围 0-8，图模式无 aclnn 校验层，此处拦截 rank>8
+        OP_CHECK_IF(shape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS),
+                    OP_LOGE(context, "x tensor[%d] dim num %lld exceeds limit %lld", i,
+                            static_cast<long long>(shape.GetDimNum()), static_cast<long long>(MAX_SUPPORT_DIMS_NUMS)),
+                    return ge::GRAPH_FAILED);
+        // TilingKey 由 x[0] 的 dtype 决定，内核按单一模板类型读取全部张量，列表内 dtype 必须一致
+        if (i > 0) {
+            auto curDesc = context->GetDynamicInputDesc(0, i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, curDesc);
+            OP_CHECK_IF(curDesc->GetDataType() != xDtype,
+                        OP_LOGE(context, "x tensor[%d] dtype does not match x tensor[0]", i), return ge::GRAPH_FAILED);
+        }
         int64_t elemCount = shape.GetShapeSize();
         maxTensorElements = std::max(maxTensorElements, elemCount);
     }
@@ -92,11 +105,28 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
 
     tiling->tensorNum = tensorNum;
     tiling->needCoreNum = needCoreNum;
+
+    // 内核按 x 的元素数写回 y[i]，图模式无 aclnn 校验层，此处按 arch22(910b) 口径校验输出 dtype 与容量。
+    // 输出数量与输入一致由 InferShape4ForeachCommon 保证，910b 亦不重复校验。
     for (int32_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto shape = shapePtr->GetStorageShape();
         tiling->tensorElements[i] = shape.GetShapeSize();
+
+        auto yDesc = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+        OP_CHECK_IF(yDesc->GetDataType() != xDtype,
+                    OP_LOGE(context, "out tensor[%d] dtype does not match x tensor[0]", i), return ge::GRAPH_FAILED);
+        auto yShapePtr = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+        auto yShape = yShapePtr->GetStorageShape();
+        // 对齐 arch22(910b)：out 的 shape size 大于等于对应 x 即合法
+        OP_CHECK_IF(yShape.GetShapeSize() < tiling->tensorElements[i],
+                    OP_LOGE(context, "out tensor[%d] shape size %lld is less than x tensor[%d] shape size %lld", i,
+                            static_cast<long long>(yShape.GetShapeSize()), i,
+                            static_cast<long long>(tiling->tensorElements[i])),
+                    return ge::GRAPH_FAILED);
     }
 
     uint64_t tilingKey = 0;
