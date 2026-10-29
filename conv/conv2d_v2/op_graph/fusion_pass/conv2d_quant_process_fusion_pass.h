@@ -76,7 +76,7 @@ protected:
 private:
     // 老 SetPadNodeDataType：rollback 时 Pad 双向 desc 改 fp16
     ge::Status SetPadNodeDataType(ge::GNode& padNode);
-    // AIPP first conv（老 IsAippWithFirstConv 链路，开关经 GE GetOptionValue 读取）
+    // AIPP first conv（老 IsAippWithFirstConv 链路，开关经 compression_optimize_conf 配置文件读取）
     bool IsFirstLayerQuantEnabled(const ge::CustomPassContext& passContext) const;
     ge::Status GetAippCfgInfo(const ge::GNode& aippNodeRef);
     bool CheckAippVarChn() const;

@@ -162,7 +162,7 @@ ge::GNodePtr FindNodeByType(const GraphPtr& graph, const std::string& type)
 } // namespace
 
 // CheckOpSupported 走 GeUtils::CheckNodeSupportOnAicore（需 GELib+ops-info 初始化），UT 环境不可用，
-// 桩化之（与基类 PR 的 UT 同法）；isCubeSupported=false 模拟能力不支持场景。
+// 桩化之；isCubeSupported=false 模拟能力不支持场景。
 class TestableConv2DQuantProcessFusionPass : public Conv2DQuantProcessFusionPass {
 public:
     static inline bool isCubeSupported = true;

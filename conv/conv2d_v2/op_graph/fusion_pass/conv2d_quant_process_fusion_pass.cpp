@@ -30,16 +30,6 @@ using namespace Conv2dQuantProcessFusion;
 namespace {
 using ops::QuantProcessMode;
 
-bool IsNodeOfType(const ge::GNodePtr& node, const ge::AscendString& type)
-{
-    if (node == nullptr) {
-        return false;
-    }
-    ge::AscendString nodeType;
-    FUSION_PASS_CHECK_NOLOG(node->GetType(nodeType) != ge::GRAPH_SUCCESS, return false);
-    return nodeType == type;
-}
-
 bool IsPadNode(const ge::GNodePtr& node) { return IsNodeOfType(node, PAD) || IsNodeOfType(node, PADV3); }
 
 // 老 UtilPlatform::isTiny：Intrinsic_set_l1 支持 f16 不支持 f32（Tiny 产品 L1 无 fp32 能力），
@@ -57,11 +47,9 @@ bool IsTinyProduct()
     return supportFp16 && !supportFp32;
 }
 
-bool FloatEqual(ge::float32_t lhs, ge::float32_t rhs) { return std::fabs(lhs - rhs) < 1.1920929e-07F; }
-
-// 老 ISAArchVersion 判定的 NpuArch 近似映射（联调确认项）：
-// V100/V220 不做 AIPP 调整 -> DAV_2002(310P)；V200/V220 才 NEED_ADJUST -> DAV_1001(910)/DAV_2201(910B)；
-// 其余（含 950=DAV_3510）-> NO_NEED_ADJUST。
+// 老 ISAArchVersion 判定的 NpuArch 映射：
+// 310P 不做 AIPP 调整（DAV_2002）；910/910B 才 NEED_ADJUST（DAV_1001/DAV_2201）；
+// 其余（含 950=DAV_3510）不做调整。
 bool ResolveAippArch(NpuArch& npuArch)
 {
     fe::PlatformInfo platformInfo;
@@ -167,7 +155,6 @@ ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodeP
 // 老 GetQuantProcessMode（conv2d 版）：基类默认判定（不支持→ROLLBACK；C unknown→跳过；
 // C>16 或不支持 fp16→BIAS_OPTIMIZE）+ conv2d 特化（tiny 产品→BIAS_OPTIMIZE；
 // AIPP first conv 判定后 ROLLBACK→BIAS_OPTIMIZE，见 ConvFusionPreImpl）。
-// AIPP first conv / tiny 分支无新框架等价设施，默认关闭（design.md §5.4 差异记录）。
 ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
                                                              const ge::GNodePtr& cubeNode,
                                                              QuantProcessMode& quantProcessMode)
@@ -216,7 +203,7 @@ void Conv2DQuantProcessFusionPass::PrintGraphStructure() const
 
 // 老 fe::Configuration::IsEnableFirstLayerQuantization 等价实现：
 // 开关值经 atc --compression_optimize_conf（ge.compressionOptimizeConf 指向的配置文件）传入，
-// 文件内格式 "enable_first_layer_quantization:true"；GEContext 不透传该键本身（实测 key 不存在）
+// 文件内格式 "enable_first_layer_quantization:true"
 bool Conv2DQuantProcessFusionPass::IsFirstLayerQuantEnabled(const ge::CustomPassContext& passContext) const
 {
     ge::AscendString confPath;
@@ -247,11 +234,8 @@ bool Conv2DQuantProcessFusionPass::IsFirstLayerQuantEnabled(const ge::CustomPass
     return false;
 }
 
-// CANN 9.2.0 受限点：GNode 未导出 NamedAttrs attr 读取（Operator::GetAttr 有 NamedAttrs 重载但
-// GNode 无桥接，NamedAttrs 定义头未导出）。AIPP 通道值暂不可读，返回失败使判定走 NONE 分支。
-// CANN 导出后按老实现补：GetAttr(ATTR_NAME_AIPP, namedAttrs) + namedAttrs.GetItem(key).GetValue<T>。
 // 老 AippGetInt64Value/AippGetFloatValue/AippGetFloatVecFirstValue 经 NamedAttrs 子属性读取的
-// 新框架等价实现：GNode::GetAttr(AttrValue) + AttrValue::GetNamedAttrValue（GE PR#5548，9.3.0+）
+// 新框架等价实现：GNode::GetAttr(AttrValue) + AttrValue::GetNamedAttrValue
 namespace {
 ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& key, int64_t& value)
 {
