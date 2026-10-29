@@ -15,6 +15,7 @@
 #include "fused_matmul_asw_basic_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
+#include "fused_matmul_tiling_key.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -276,11 +277,13 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     // 高精度FP32累加器超单AIV UB时需splitM对半切分给两个AIV.
     if (IsAddMulOpType(opType) && fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD &&
         l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY && !isSplitK_) {
+        // 重映射1V2并统一走高精度FP32累加器+splitM双AIV(B16累加器切分存在设备侧缺口):
+        // 经框架注入的key对象改写INNER字段(cfg.tilingKeyObj即FusedMatmulTilingKey).
         l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
-        const int64_t* innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
-        if (innerPrecise != nullptr && *innerPrecise == INNER_PRECISE_HIGH_PRECISION) {
-            runInfo_.splitM = true;
+        if (tilingKeyObj != nullptr) {
+            static_cast<FusedMatmulTilingKey*>(tilingKeyObj)->SetInnerPrecise(FusedInnerPrecise::HIGH_PRECISION);
         }
+        runInfo_.splitM = true;
     }
     return status;
 }
