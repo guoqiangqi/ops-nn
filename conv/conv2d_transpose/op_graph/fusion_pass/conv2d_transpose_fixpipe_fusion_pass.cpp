@@ -684,6 +684,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
     // find engine", so every post-creation check is derived from the selected passes and the
     // original graph before the graph is changed
     if (!CheckPostCubePassesPrepared(convTransposeNode, postCubeUtils.m_matchpasses_)) {
+        postCubeUtils.ResetNotSupportPostCubeFusionAttr();
         OP_LOGW(GetNodeType().GetString(), "PostCube case not supported before creation, skip this node.");
         return PostCubeFusionResult::kSkipNode;
     }

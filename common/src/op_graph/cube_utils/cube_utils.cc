@@ -359,13 +359,13 @@ bool PostCubeUtils::NeedToCutPass(PostCubePassInfo& m_pass) const
         return true;
     }
     PostCubeNodeInfo node = m_pass.m_opnodes[m_pass.m_opnodes.size() - 1];
-    if (node.GetNode()->GetOutputsSize() == 0) {
+    if (PostCubeComm::GetOutDataNodesSize(node.GetNode()) == 0) {
         OPS_LOG_D("PostCube", "GetOutDataNodes.empty");
         m_pass.m_flag = 2; // m_flag = 2 DONT NEED, 1NEED, 0 UNKNOWN
         return false;
     }
     std::string cube_type = GetMergeInputNodeType(m_pass.m_opnodes[0].GetNode());
-    if (cube_type == kConv2DTransposeD && m_pass.m_opnodes[0].GetNode()->GetOutputsSize() > 1) {
+    if (cube_type == kConv2DTransposeD && PostCubeComm::GetOutDataNodesSize(m_pass.m_opnodes[0].GetNode()) > 1) {
         if (GNodeGetType(m_pass.m_opnodes[1].GetNode()) == kAscendQuantAsc ||
             GNodeGetType(m_pass.m_opnodes[1].GetNode()) == kAscendDequantAsc) {
             OPS_LOG_D(
@@ -383,7 +383,7 @@ bool PostCubeUtils::NeedToCutPass(PostCubePassInfo& m_pass) const
             return true;
         }
     }
-    if (cube_type != CONV2D && node.GetNode()->GetOutputsSize() > 1) {
+    if (cube_type != CONV2D && PostCubeComm::GetOutDataNodesSize(node.GetNode()) > 1) {
         m_pass.m_flag = 2; // m_flag = 2 DONT NEED, 1NEED, 0 UNKNOWN
         return false;
     }
@@ -797,7 +797,7 @@ void PostCubeUtils::GenerateMatchedPassesImpl(PostCubeNodeInfo& node, PostCubeMa
               node.GetBelongUnitType().c_str(), tmp_cur_index);
 
     GenerateMatchedPassesFromStack(fp_mch_params.cur_pass, fp_mch_params.post_cube_index++, tmp_cur_index);
-    if (post_cube_node->GetOutputsSize() > 1) {
+    if (PostCubeComm::GetOutDataNodesSize(post_cube_node) > 1) {
         if (!PostCubeComm::CheckPostCubeAbilityAttr(node.GetCubeNode(), PostCubeAbilityType::SupportMultipleOutput)) {
             OPS_LOG_D("PostCube",
                       "GenerateMatchedPassesImpl node does not support multiple output post_cube name = %s type = %s",
@@ -922,7 +922,7 @@ ge::GNodePtr PostCubeUtils::FindBranchNode(const ge::GNodePtr& cube_node, int32_
         return cube_node;
     }
     for (int32_t i = 1; i < min_length; i++) {
-        if (m_matchpasses_[0].m_opnodes[i].GetNode()->GetOutputsSize() > 1) {
+        if (PostCubeComm::GetOutDataNodesSize(m_matchpasses_[0].m_opnodes[i].GetNode()) > 1) {
             return m_matchpasses_[0].m_opnodes[i].GetNode();
         }
     }
@@ -1927,14 +1927,21 @@ ge::graphStatus PostCubeUtils::CreatePostCubeNode(const string& pass_name, ge::G
     OPS_LOG_D("PostCube", "Fusion 4");
     if (InitInput() != ge::GRAPH_SUCCESS) {
         OPS_LOG_W("PostCube", "The initialization of the post_cube node construction strategy was not successful");
+        ResetNotSupportPostCubeFusionAttr();
         return ge::GRAPH_FAILED;
     }
     ge::graphStatus res = FusionImpl(pass_name, *cur_head_info_, graph, new_nodes);
+    ResetNotSupportPostCubeFusionAttr();
+    return res;
+}
+
+void PostCubeUtils::ResetNotSupportPostCubeFusionAttr()
+{
     for (auto& node : not_support_post_cube_fusion_nodes_) {
         bool not_support = false;
         GNodeSetAttr(node, kNotSupportPostCubeFusion, not_support);
     }
-    return res;
+    not_support_post_cube_fusion_nodes_.clear();
 }
 // api end
 
