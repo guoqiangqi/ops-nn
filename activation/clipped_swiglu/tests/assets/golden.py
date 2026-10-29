@@ -1,174 +1,428 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software: you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
+
 """clipped_swiglu 的 TTK 多路径 TestSpec golden。
 
-参考docs/aclnnClippedSwiglu.md：
+参考 docs/aclnnClippedSwiglu.md / aclnnClippedSwigluV2.md：
     1. 按 dim 合轴 -> [pre, cut]
     2. group = min(sum(group_index), pre); 仅前 group 行参与计算
     3. interleaved: A=x[:,::2], B=x[:,1::2]; else 前后: A=x[:,:h], B=x[:,h:]  (h=cut//2)
     4. clamp_mode 0: A=clamp(A,None,limit), B=clamp(B,-limit,limit), y=A*sigmoid(alpha*A)*(B+bias)
        clamp_mode 1: B=clamp(B,-limit,limit), y=clamp(A*sigmoid(A),None,limit)*B
+
+本版整改（issue-176）：
+    - 数学核心由 NumPy 迁移至设备感知的 torch 组合（golden 与 third_party 均不回落 NumPy 计算；
+      NumPy 仅作 Kernel 通路的容器桥接）。
+    - 非参与行（group 之后的行）按公开文档合同处理："输出 out 超出 groupIndexOptional 所有元素之和
+      的部分未进行清理处理，该部分内存为垃圾数据"（aclnnClippedSwigluV2.md 约束说明）。
+      golden / third_party 输出的非参与行为 0 占位（非数学期望）；pre_compare 将 NPU 输出的非参与行
+      同步掩为 0，即非参与行不参与判定、有定义的前 group 行全量比较（四个通路共用）。
+    - group_index 输入契约化（customize_inputs）：元素非负、和 > 0 且 ≤ pre（dim=0 时 ≤ 1）；
+      全零分组不再作为合法默认样例。
+    - 各通路 third_party 为独立 torch/tf 组合，不调用被测 cann_ops_nn.clipped_swiglu / ACLNN 自身。
+
+通路注册（保留既有注册，新增 torch.ops 4 段式别名便于 E2E schema 解析）：
+    Kernel/GEIR : clipped_swiglu（GEIR 复用）
+    ACLNN       : aclnnClippedSwiglu（V1，无 clampMode，固定 clamp 在 silu 前）
+                  aclnnClippedSwigluV2（clampMode ∈ {0,1}）
+    E2E         : cann_ops_nn.clipped_swiglu / torch.ops.cann_ops_nn.clipped_swiglu
 """
+
+import numpy as np
+import torch
+
+try:
+    from ml_dtypes import bfloat16 as _BF16
+except ImportError:  # pragma: no cover
+    _BF16 = None
 
 __spec__ = {
     "clipped_swiglu": "ClippedSwigluKernelSpec",
     "aclnnClippedSwiglu": "AclnnClippedSwigluSpec",
     "aclnnClippedSwigluV2": "AclnnClippedSwigluV2Spec",
     "cann_ops_nn.clipped_swiglu": "ClippedSwigluE2ESpec",
+    "torch.ops.cann_ops_nn.clipped_swiglu": "ClippedSwigluE2ESpec",
+    # 算子仓构建产物的包名变体（TORCH_EXTENSION_OPS 选择性构建时 setup.py 加 _custom 后缀），
+    # 与 CANN 安装包内旧版 cann_ops_nn 共存时用于 E2E 实际可执行入口。
+    "cann_ops_nn_custom.clipped_swiglu": "ClippedSwigluE2ESpec",
 }
 
-import numpy as np
+_TOL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
 
-try:
-    from ml_dtypes import bfloat16 as _bf16
-except ImportError:  # pragma: no cover
-    _bf16 = None
+_DEFAULT_ALPHA = 1.702
+_DEFAULT_LIMIT = 7.0
+_DEFAULT_BIAS = 1.0
 
 
 def _prod(seq):
-    p = 1
-    for v in seq:
-        p *= int(v)
-    return p
+    out = 1
+    for value in seq:
+        out *= int(value)
+    return out
 
 
-def _to_np(t):
-    """Normalize numpy / torch (CPU or NPU) input to a numpy ndarray (or None)."""
-    if t is None:
-        return None
-    if isinstance(t, np.ndarray):
-        return t
-    import torch
-
-    if isinstance(t, torch.Tensor):
-        t = t.detach()
-        if t.device.type != "cpu":
-            t = t.cpu()
-        # torch CPU half/bfloat16 have no stable numpy() view; lift to fp32.
-        if t.dtype in (torch.float16, torch.bfloat16):
-            return t.float().numpy()
-        return t.numpy()
-    return np.asarray(t)
+def _np_to_torch(array):
+    """numpy → torch CPU 张量（bf16 经 uint16 位视图无损转换）。"""
+    array = np.ascontiguousarray(array)
+    if _BF16 is not None and array.dtype == np.dtype(_BF16):
+        return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
+    if array.dtype == np.uint16:
+        return torch.from_numpy(array).view(torch.bfloat16)
+    return torch.from_numpy(array)
 
 
-def _acl_output_target(dtype_str):
-    """Map the input dtype string to the output cast target."""
-    dt = str(dtype_str)
-    if "bfloat16" in dt:
-        return "bfloat16"
-    if "float16" in dt:
-        return "float16"
-    return None  # float32 -> keep fp32
+def _torch_to_np(tensor, dtype_name):
+    """torch → numpy，cast 到输出 dtype（bf16 经 uint16 位视图）。"""
+    if tensor.dtype == torch.bfloat16:
+        if _BF16 is None:
+            raise RuntimeError("ml_dtypes is required for bfloat16 golden output")
+        return tensor.contiguous().view(torch.uint16).cpu().numpy().view(_BF16)
+    return tensor.detach().cpu().numpy().astype(dtype_name, copy=False)
 
 
-def _ref_clipped_swiglu(
-    x,
-    group_index,
-    dim,
-    alpha,
-    limit,
-    bias,
-    interleaved,
-    clamp_mode,
-    target=None,
-    bg_value=1.0,
+def _group_rows(group_index, pre):
+    """有效行数：group_index 缺省时全量；否则 min(sum, pre)（防御 clamping）。"""
+    if group_index is None:
+        return pre
+    if isinstance(group_index, torch.Tensor):
+        total = int(group_index.detach().cpu().sum().item())
+    else:
+        total = int(np.asarray(group_index).sum())
+    return max(1, min(total, pre))
+
+
+def _resolve_axis(shape, dim):
+    """dim 归一化（支持负值），并返回合轴 (pre, cut)。"""
+    ndim = len(shape)
+    dim_pos = int(dim) % ndim if ndim > 0 else 0
+    pre = _prod(shape[:dim_pos]) if dim_pos > 0 else 1
+    cut = _prod(shape[dim_pos:])
+    if ndim > 0 and shape[dim_pos] % 2 != 0:
+        raise ValueError(
+            f"clipped_swiglu dim axis size must be even: shape={tuple(shape)}, dim={dim} "
+            f"(axis {dim_pos} size {shape[dim_pos]} is odd; device tiling rejects it likewise)"
+        )
+    return dim_pos, pre, cut
+
+
+def _clipped_swiglu_core(
+    x, dim_pos, group_rows, alpha, limit, bias, interleaved, clamp_mode
 ):
-    """float32 CPU reference shared by all paths.
+    """设备感知 torch 数学核心：仅计算前 group_rows 参与行，返回 [group_rows, cut//2]。
 
-    bg_value is what the op leaves in the rows beyond ``group`` (the rows the
-    kernel never writes). ACLNN harness pre-fills pure outputs with dtype(1), so
-    there bg_value=1.0; E2E / GEIR output buffers read back 0, so there
-    bg_value=0.0. (Confirmed on Ascend950DT.)
+    x 为 torch 张量（任意设备、任意受支持 dtype）；不触碰非参与行。
     """
-    x = np.asarray(x)
-    if x.dtype != np.float32:
-        x = x.astype(np.float32)
-
-    group_np = _to_np(group_index)
-    orig_shape = list(x.shape)
-    ndim = len(orig_shape)
-    dim_pos = dim % ndim
-
-    pre = _prod(orig_shape[:dim_pos]) if dim_pos > 0 else 1
-    cut = _prod(orig_shape[dim_pos:])
-
+    shape = tuple(x.shape)
+    _, pre, cut = _resolve_axis(shape, dim_pos)
     xf = x.reshape(pre, cut)
-
-    group = pre
-    if group_np is not None:
-        group = min(int(np.asarray(group_np).sum()), pre)
-
-    xt = xf[:group]
+    xt = xf[:group_rows]
     if interleaved:
         a = xt[:, 0::2]
         b = xt[:, 1::2]
     else:
-        h = cut // 2
-        a = xt[:, :h]
-        b = xt[:, h:]
-
+        half = cut // 2
+        a = xt[:, :half]
+        b = xt[:, half:]
     if int(clamp_mode) == 0:
-        a = np.clip(a, None, limit)
-        b = np.clip(b, -limit, limit)
-        with np.errstate(over="ignore", invalid="ignore"):
-            sig = 1.0 / (1.0 + np.exp(-alpha * a))
-            res = a * sig * (b + bias)
+        a = torch.clamp(a, max=limit)
+        b = torch.clamp(b, min=-limit, max=limit)
+        y = a * torch.sigmoid(alpha * a) * (b + bias)
     elif int(clamp_mode) == 1:
-        b = np.clip(b, -limit, limit)
-        with np.errstate(over="ignore", invalid="ignore"):
-            sig = 1.0 / (1.0 + np.exp(-a))
-            a = a * sig
-            a = np.clip(a, None, limit)
-            res = a * b
+        b = torch.clamp(b, min=-limit, max=limit)
+        y = torch.clamp(a * torch.sigmoid(a), max=limit) * b
+    else:
+        raise ValueError(f"clamp_mode must be 0 or 1, got {clamp_mode}")
+    return y
 
-    y = np.full((pre, cut // 2), bg_value, dtype=np.float32)
-    y[:group] = res.astype(np.float32)
 
-    out_shape = list(orig_shape)
+def _build_full_output(core_result, x_shape, dim_pos, group_rows, dtype):
+    """组装完整输出：全 0 占位 + 写前 group_rows 行 + reshape 回 dim 减半形状。
+
+    非参与行的 0 是占位（非数学期望）：设备侧该区域为垃圾数据，由 pre_compare 掩膜后
+    不参与判定（见模块 docstring）。
+    """
+    _, pre, cut = _resolve_axis(x_shape, dim_pos)
+    out = torch.zeros((pre, cut // 2), dtype=dtype, device=core_result.device)
+    out[:group_rows] = core_result.to(dtype)
+    out_shape = list(x_shape)
     out_shape[dim_pos] = out_shape[dim_pos] // 2
-    y = y.reshape(out_shape)
+    return out.reshape(out_shape)
 
-    if target is not None:
-        if target == "bfloat16":
-            y = y.astype(_bf16) if _bf16 is not None else y
+
+# ---- 非参与行掩膜状态（golden 写、pre_compare 读；带形状校验防串扰） --------------
+
+_MASK_STATE = {"shape": None, "pre": None, "rows": None}
+
+
+def _record_mask_state(out_shape, pre, group_rows):
+    _MASK_STATE["shape"] = tuple(int(s) for s in out_shape)
+    _MASK_STATE["pre"] = int(pre)
+    _MASK_STATE["rows"] = int(group_rows)
+
+
+def _pre_compare_mask_invalid_rows(*outputs):
+    """pre_compare（in-place 模式）：把 NPU 输出与 golden 的非参与行（垃圾数据区）同步置 0。
+
+    仅当模块状态与当前输出形状匹配时应用（防跨用例串扰）；无 group_index 的用例
+    rows == pre，自然全量比较。
+    """
+    shape = _MASK_STATE.get("shape")
+    pre = _MASK_STATE.get("pre")
+    rows = _MASK_STATE.get("rows")
+    if shape is None or pre is None or rows is None or pre <= rows:
+        return
+    for arr in outputs:
+        if not isinstance(arr, np.ndarray):
+            continue  # torch 张量（ACLNN/E2E 通路钩子收到 numpy；防御非 numpy 直接跳过）
+        if tuple(arr.shape) != shape:
+            continue
+        view = arr.reshape(pre, -1)
+        view[rows:] = 0
+
+
+# ---- 独立第三方参考（torch / tf 组合；不调用 DUT） ------------------------------
+
+
+class _SwigluTorchCompose:
+    """torch 组合参考：相同数学定义的独立 torch 包装，按输入 dtype 原生计算。"""
+
+    def __init__(
+        self,
+        *,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clamp_mode=0,
+        clampMode=None,
+        **kwargs,
+    ):
+        self.dim = int(dim)
+        self.alpha = float(alpha)
+        self.limit = float(limit)
+        self.bias = float(bias)
+        self.interleaved = bool(interleaved)
+        self.clamp_mode = int(clampMode if clampMode is not None else clamp_mode)
+
+    def __call__(self, x, group_index=None, **kwargs):
+        shape = tuple(x.shape)
+        dim_pos, pre, _ = _resolve_axis(shape, self.dim)
+        rows = _group_rows(group_index, pre)
+        core = _clipped_swiglu_core(
+            x,
+            dim_pos,
+            rows,
+            self.alpha,
+            self.limit,
+            self.bias,
+            self.interleaved,
+            self.clamp_mode,
+        )
+        return [_build_full_output(core, shape, dim_pos, rows, x.dtype)]
+
+
+class _SwigluTfCompose:
+    """TF 组合参考（Kernel 通路交叉验证）：tf.clip_by_value / tf.sigmoid / tf.multiply 组合。"""
+
+    def __init__(
+        self,
+        *,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clamp_mode=0,
+        **kwargs,
+    ):
+        self.dim = int(dim)
+        self.alpha = float(alpha)
+        self.limit = float(limit)
+        self.bias = float(bias)
+        self.interleaved = bool(interleaved)
+        self.clamp_mode = int(clamp_mode)
+
+    def __call__(self, x, group_index=None, **kwargs):
+        import tensorflow as tf
+
+        x_t = x.detach().cpu()
+        shape = tuple(x_t.shape)
+        dim_pos, pre, cut = _resolve_axis(shape, self.dim)
+        rows = _group_rows(group_index, pre)
+        xf = tf.reshape(tf.convert_to_tensor(x_t.numpy()), (pre, cut))
+        xt = xf[:rows]
+        if self.interleaved:
+            a = xt[:, 0::2]
+            b = xt[:, 1::2]
         else:
-            y = y.astype(target)
-    return [y]
+            half = cut // 2
+            a = xt[:, :half]
+            b = xt[:, half:]
+        limit_t = tf.cast(self.limit, xt.dtype)
+        bias_t = tf.cast(self.bias, xt.dtype)
+        alpha_t = tf.cast(self.alpha, xt.dtype)
+        if self.clamp_mode == 0:
+            a = tf.clip_by_value(a, xt.dtype.min, limit_t)
+            b = tf.clip_by_value(b, -limit_t, limit_t)
+            y = a * tf.sigmoid(alpha_t * a) * (b + bias_t)
+        else:
+            b = tf.clip_by_value(b, -limit_t, limit_t)
+            y = tf.clip_by_value(a * tf.sigmoid(a), xt.dtype.min, limit_t) * b
+        out = tf.concat([y, tf.zeros((pre - rows, cut // 2), dtype=xt.dtype)], axis=0)
+        out_shape = list(shape)
+        out_shape[dim_pos] //= 2
+        out = tf.reshape(out, out_shape)
+        return [torch.from_numpy(out.numpy()).to(x.dtype)]
 
 
-# ---- Kernel / GEIR（numpy.ndarray）-------------------------------------------------
-# GEIR 复用 Kernel 的注册（op_name=clipped_swiglu）；TTK 中 GEIR golden 也走此 golden。
+# ---- Kernel / GEIR（numpy.ndarray）----------------------------------------------
+
+
 class ClippedSwigluKernelSpec:
-    """ClippedSwiglu 的 Kernel / GEIR 流程 golden（输入为 numpy.ndarray）。"""
+    """Kernel / GEIR 流程 TestSpec（numpy 入/出；GEIR 复用 op_name=clipped_swiglu）。"""
 
-    def golden(*input_arrays, **kwargs):
-        x = np.asarray(input_arrays[0])
-        group_index = None
-        if len(input_arrays) > 1 and input_arrays[1] is not None:
-            group_index = np.asarray(input_arrays[1])
-
-        dim = int(kwargs.get("dim", -1))
-        alpha = float(kwargs.get("alpha", 1.702))
-        limit = float(kwargs.get("limit", 7.0))
-        bias = float(kwargs.get("bias", 1.0))
-        interleaved = bool(kwargs.get("interleaved", True))
-        clamp_mode = int(kwargs.get("clamp_mode", 0))
-
-        output_dtypes = kwargs.get("output_dtypes")
-        if output_dtypes is not None and len(output_dtypes) > 0:
-            target = str(output_dtypes[0])
+    @staticmethod
+    def golden(
+        x,
+        group_index=None,
+        *,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clamp_mode=0,
+        **kwargs,
+    ):
+        x_t = _np_to_torch(x)
+        gi_t = (
+            None
+            if group_index is None
+            else (
+                group_index
+                if isinstance(group_index, torch.Tensor)
+                else torch.as_tensor(np.asarray(group_index), dtype=torch.int64)
+            )
+        )
+        shape = tuple(x_t.shape)
+        dim_pos, pre, _ = _resolve_axis(shape, int(dim))
+        rows = _group_rows(gi_t, pre)
+        # 低精度提升 FP32 计算（kernel 同为高精度累加），输出回 cast 输出 dtype
+        compute = (
+            x_t.to(torch.float32)
+            if x_t.dtype in (torch.float16, torch.bfloat16)
+            else x_t
+        )
+        core = _clipped_swiglu_core(
+            compute,
+            dim_pos,
+            rows,
+            float(alpha),
+            float(limit),
+            float(bias),
+            bool(interleaved),
+            int(clamp_mode),
+        )
+        out_dtypes = kwargs.get("output_dtypes")
+        if out_dtypes is not None and len(out_dtypes) > 0 and out_dtypes[0] is not None:
+            target = str(out_dtypes[0]).split(".")[-1]
         else:
-            target = str(x.dtype)
+            target = str(x_t.dtype).split(".")[-1]
+        out_t = _build_full_output(core, shape, dim_pos, rows, _torch_dtype_of(target))
+        out_np = _torch_to_np(out_t, target)
+        _record_mask_state(out_np.shape, pre, rows)
+        return [out_np]
 
-        return _ref_clipped_swiglu(
+    @staticmethod
+    def customize_inputs(x, group_index=None, **kwargs):
+        """group_index 契约化：元素非负、和 > 0、和 ≤ pre（dim=0 时 ≤ 1）；None 原样传递。"""
+        if group_index is None:
+            return (x, group_index)
+        dim = int(kwargs.get("dim", -1))
+        _, pre, _ = _resolve_axis(np.shape(x), dim)
+        gi = np.asarray(group_index).astype(np.int64).copy()
+        gi = np.clip(gi, 0, pre)
+        if gi.size == 0 or int(gi.sum()) == 0:
+            gi[0] = min(
+                1, pre
+            )  # 全零分组不合法：至少 1 行参与（pre ≥ 1 由 dim 合法性保证）
+        return (x, gi)
+
+    third_party = {
+        "torch": _SwigluTorchCompose,
+        "tf": _SwigluTfCompose,
+    }
+    tolerance = dict(_TOL)
+    pre_compare = _pre_compare_mask_invalid_rows
+
+
+def _torch_dtype_of(name):
+    return getattr(torch, str(name).split(".")[-1], torch.float32)
+
+
+# ---- ACLNN V1 : aclnnClippedSwiglu(x, groupIndexOptional, dim, alpha, limit, bias, interleaved, out) ----
+
+
+class AclnnClippedSwigluSpec:
+    """ACLNN V1 流程 TestSpec（torch 入/出；无 clampMode，固定 clamp 在 silu 前）。"""
+
+    @staticmethod
+    def golden(
+        x,
+        group_index=None,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        out=None,
+        **kwargs,
+    ):
+        return _aclnn_golden_impl(
+            x, group_index, dim, alpha, limit, bias, interleaved, 0, out, kwargs
+        )
+
+    third_party = {
+        "torch": _SwigluTorchCompose,
+    }
+    tolerance = dict(_TOL)
+    pre_compare = _pre_compare_mask_invalid_rows
+
+
+# ---- ACLNN V2 : aclnnClippedSwigluV2(..., interleaved, clampMode, out) ----
+
+
+class AclnnClippedSwigluV2Spec:
+    """ACLNN V2 流程 TestSpec（torch 入/出；clampMode 驼峰参数名跟随 C 头签名）。"""
+
+    @staticmethod
+    def golden(
+        x,
+        group_index=None,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clampMode=0,
+        out=None,
+        **kwargs,
+    ):
+        return _aclnn_golden_impl(
             x,
             group_index,
             dim,
@@ -176,105 +430,95 @@ class ClippedSwigluKernelSpec:
             limit,
             bias,
             interleaved,
-            clamp_mode,
-            target=target,
-            bg_value=0.0,
-        )
-
-
-# ---- ACLNN V1 : aclnnClippedSwiglu(x, groupIndexOptional, dim, alpha, limit, bias, interleaved, out) ----
-class AclnnClippedSwigluSpec:
-    """aclnnClippedSwiglu 的 ACLNN 流程 golden（输入为 torch.Tensor）。"""
-
-    def golden(
-        x,
-        group_index=None,
-        dim=-1,
-        alpha=1.702,
-        limit=7.0,
-        bias=1.0,
-        interleaved=True,
-        out=None,
-        **kwargs,
-    ):
-        x_np = _to_np(x)
-        target = None
-        import torch
-
-        if isinstance(x, torch.Tensor):
-            target = _acl_output_target(x.dtype)
-        return _ref_clipped_swiglu(
-            x_np,
-            group_index,
-            int(dim),
-            float(alpha),
-            float(limit),
-            float(bias),
-            bool(interleaved),
-            0,
-            target=target,
-            bg_value=1.0,
-        )
-
-
-# ---- ACLNN V2 : aclnnClippedSwigluV2(..., interleaved, clampMode, out) ----
-class AclnnClippedSwigluV2Spec:
-    """aclnnClippedSwigluV2 的 ACLNN 流程 golden（输入为 torch.Tensor）。"""
-
-    def golden(
-        x,
-        group_index=None,
-        dim=-1,
-        alpha=1.702,
-        limit=7.0,
-        bias=1.0,
-        interleaved=True,
-        clampMode=0,
-        out=None,
-        **kwargs,
-    ):
-        x_np = _to_np(x)
-        target = None
-        import torch
-
-        if isinstance(x, torch.Tensor):
-            target = _acl_output_target(x.dtype)
-        return _ref_clipped_swiglu(
-            x_np,
-            group_index,
-            int(dim),
-            float(alpha),
-            float(limit),
-            float(bias),
-            bool(interleaved),
             int(clampMode),
-            target=target,
-            bg_value=1.0,
+            out,
+            kwargs,
         )
 
+    third_party = {
+        "torch": _SwigluTorchCompose,
+    }
+    tolerance = dict(_TOL)
+    pre_compare = _pre_compare_mask_invalid_rows
 
-# ---- E2E : cann_ops_nn.clipped_swiglu(x, *, group_index=None, dim=-1, alpha=1.702, ...) ----
+
+def _aclnn_golden_impl(
+    x, group_index, dim, alpha, limit, bias, interleaved, clamp_mode, out, kwargs
+):
+    """ACLNN V1/V2 共用实现：torch 入/出（golden 在输入所在设备计算，无 NumPy 回落）。"""
+    shape = tuple(x.shape)
+    dim_pos, pre, _ = _resolve_axis(shape, int(dim))
+    rows = _group_rows(group_index, pre)
+    compute = x.to(torch.float32) if x.dtype in (torch.float16, torch.bfloat16) else x
+    core = _clipped_swiglu_core(
+        compute,
+        dim_pos,
+        rows,
+        float(alpha),
+        float(limit),
+        float(bias),
+        bool(interleaved),
+        int(clamp_mode),
+    )
+    if isinstance(out, torch.Tensor):
+        target_dt = out.dtype
+    else:
+        out_dtypes = kwargs.get("output_dtypes") or ()
+        target_dt = (
+            _torch_dtype_of(out_dtypes[0])
+            if len(out_dtypes) > 0 and out_dtypes[0]
+            else x.dtype
+        )
+    out_t = _build_full_output(core, shape, dim_pos, rows, target_dt)
+    _record_mask_state(tuple(out_t.shape), pre, rows)
+    return [out_t]
+
+
+# ---- E2E : cann_ops_nn.clipped_swiglu(x, group_index=None, *, dim=-1, ..., clamp_mode=0) ----
+
+
 class ClippedSwigluE2ESpec:
-    """cann_ops_nn.clipped_swiglu 的 E2E 流程 golden（输入为 torch.Tensor）。"""
+    """E2E 流程 TestSpec（torch 入/出；schema 见 torch_extension/clipped_swiglu.py）。
 
-    def golden(x, **kwargs):
-        group_index = kwargs.get("group_index")
-        clamp_mode = int(kwargs.get("clamp_mode", 0))
-        x_np = _to_np(x)
-        target = None
-        import torch
+    third_party 为独立 torch 组合；禁止把被测 cann_ops_nn.clipped_swiglu / ACLNN 调用
+    登记为参考。
+    """
 
-        if isinstance(x, torch.Tensor):
-            target = _acl_output_target(x.dtype)
-        return _ref_clipped_swiglu(
-            x_np,
-            group_index,
-            int(kwargs.get("dim", -1)),
-            float(kwargs.get("alpha", 1.702)),
-            float(kwargs.get("limit", 7.0)),
-            float(kwargs.get("bias", 1.0)),
-            bool(kwargs.get("interleaved", True)),
-            clamp_mode,
-            target=target,
-            bg_value=0.0,
+    @staticmethod
+    def golden(
+        x,
+        group_index=None,
+        *,
+        dim=-1,
+        alpha=_DEFAULT_ALPHA,
+        limit=_DEFAULT_LIMIT,
+        bias=_DEFAULT_BIAS,
+        interleaved=True,
+        clamp_mode=0,
+        **kwargs,
+    ):
+        shape = tuple(x.shape)
+        dim_pos, pre, _ = _resolve_axis(shape, int(dim))
+        rows = _group_rows(group_index, pre)
+        compute = (
+            x.to(torch.float32) if x.dtype in (torch.float16, torch.bfloat16) else x
         )
+        core = _clipped_swiglu_core(
+            compute,
+            dim_pos,
+            rows,
+            float(alpha),
+            float(limit),
+            float(bias),
+            bool(interleaved),
+            int(clamp_mode),
+        )
+        out_t = _build_full_output(core, shape, dim_pos, rows, x.dtype)
+        _record_mask_state(tuple(out_t.shape), pre, rows)
+        return [out_t]
+
+    third_party = {
+        "torch": _SwigluTorchCompose,
+    }
+    tolerance = dict(_TOL)
+    pre_compare = _pre_compare_mask_invalid_rows
