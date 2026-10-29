@@ -140,6 +140,7 @@ public:
         configRegbase.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", configRegbase);
         this->AICore().AddConfig("ascend960dt", configRegbase);
+        this->AICore().AddConfig("ascend960pr", configRegbase);
     }
 };
 OP_ADD(RmsNormQuantV3);
