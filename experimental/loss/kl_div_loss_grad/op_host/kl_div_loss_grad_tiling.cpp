@@ -74,6 +74,13 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& input
     inputNum = inputShapeInput.GetShapeSize();
     batchSize = inputShapeInput.GetDim(0);
 
+    // 获取输出y的shape信息，校验输出out的shape必须与输入self的shape相同
+    auto outputY = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
+    OP_CHECK_IF(inputInput->GetStorageShape() != outputY->GetStorageShape(),
+                OP_LOGE(context, "KlDivLossGrad: the shape of out must be the same as the shape of self"),
+                return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 

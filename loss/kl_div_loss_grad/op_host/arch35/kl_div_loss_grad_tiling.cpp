@@ -135,6 +135,20 @@ ge::graphStatus KlDivLossGradTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus KlDivLossGradTiling::CheckInputShape()
+{
+    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    auto outputShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    OP_CHECK_IF(inputShape->GetStorageShape() != outputShape->GetStorageShape(),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y",
+                                                      ToString(outputShape->GetStorageShape()).c_str(),
+                                                      "The shape of out must be the same as the shape of self"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 float KlDivLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
 {
     float reducationCof = 1.0;
@@ -201,6 +215,11 @@ ge::graphStatus KlDivLossGradTiling::DoOpTiling()
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "get output dtype failed"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckInputShape() == ge::GRAPH_FAILED,
+                OP_LOGE(context_->GetNodeName(), "check input shape failed, the shape of out must be the same as the "
+                                                 "shape of self"),
                 return ge::GRAPH_FAILED);
 
     auto input0Desc = context_->GetInputDesc(0);

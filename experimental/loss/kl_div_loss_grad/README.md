@@ -21,7 +21,7 @@
 
 ## 约束说明
 
-无。
+- out的shape必须与self的shape相同，不相同时报错，返回ACLNN_ERR_PARAM_INVALID（161002）。
 
 ## 调用说明
 
