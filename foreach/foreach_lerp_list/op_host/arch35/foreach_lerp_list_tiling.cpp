@@ -91,6 +91,10 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
 
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF((tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING)),
+                OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
+                return ge::GRAPH_FAILED);
+
     uint64_t endTensorNum = endInstanceInfoPtr->GetInstanceNum();
     uint64_t weightTensorNum = weightInstanceInfoPtr->GetInstanceNum();
     OP_CHECK_IF((endTensorNum != tensorNum),
@@ -165,10 +169,6 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     auto selfInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_SELF);
     OP_CHECK_NULL_WITH_CONTEXT(context, selfInstanceInfoPtr);
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
-
-    OP_CHECK_IF((tensorNum > static_cast<int64_t>(MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING)),
-                OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
-                return ge::GRAPH_FAILED);
 
     auto weightInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_WEIGHT);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
