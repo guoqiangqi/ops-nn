@@ -124,3 +124,37 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_larger_out_shape_size)
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
+
+// TensorList length 256 is the tiling upper bound and must be accepted.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_maximum_list_length)
+{
+    auto x1 = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x2 = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weight = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x1List = TensorListDesc(256, x1);
+    auto x2List = TensorListDesc(256, x2);
+    auto weightList = TensorListDesc(256, weight);
+    auto outList = TensorListDesc(256, out);
+
+    auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+}
+
+// TensorList length 257 exceeds the tiling upper bound and must be rejected with TILING_ERROR.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_excessive_list_length)
+{
+    auto x1 = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x2 = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weight = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x1List = TensorListDesc(257, x1);
+    auto x2List = TensorListDesc(257, x2);
+    auto weightList = TensorListDesc(257, weight);
+    auto outList = TensorListDesc(257, out);
+
+    auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_INNER_TILING_ERROR);
+}
