@@ -42,7 +42,7 @@
 ```Cpp
 aclnnStatus aclnnForeachTanhGetWorkspaceSize(
   const aclTensorList        *x,
-  aclTensorList              *out,
+  const aclTensorList        *out,
   uint64_t                   *workspaceSize,
   aclOpExecutor             **executor)
 ```

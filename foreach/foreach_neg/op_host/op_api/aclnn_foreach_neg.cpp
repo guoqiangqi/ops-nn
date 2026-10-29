@@ -170,7 +170,7 @@ static aclnnStatus ExecForeachNegGetWorkspaceSize(const aclTensorList* x, const 
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachNegGetWorkspaceSize(const aclTensorList* x, aclTensorList* out, uint64_t* workspaceSize,
+aclnnStatus aclnnForeachNegGetWorkspaceSize(const aclTensorList* x, const aclTensorList* out, uint64_t* workspaceSize,
                                             aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnForeachNeg, DFX_IN(x), DFX_OUT(out));
