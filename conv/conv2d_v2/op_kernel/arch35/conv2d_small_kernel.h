@@ -1752,6 +1752,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     const bool nsplitBiasRelease = tiling_->hasBias && tiling_->nL0 < tiling_->nBL1;
 
     uint32_t firstGroupIter = groupCount > 0 && IsGroupIterValid(0) ? 0 : INVALID_GROUP_ITER;
+    uint32_t secondGroupIter = firstGroupIter != INVALID_GROUP_ITER && firstGroupIter + 1 < groupCount &&
+                                       IsGroupIterValid(firstGroupIter + 1) ?
+                                   firstGroupIter + 1 :
+                                   INVALID_GROUP_ITER;
     uint32_t validGroups = firstGroupIter == INVALID_GROUP_ITER ?
                                0 :
                                (IsGroupIterValid(groupCount - 1) ? groupCount : groupCount - 1);
@@ -1774,10 +1778,20 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             LoadBiasScaleL1ForGroup(bias, extendParams, firstGroupIter);
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         }
+        bool nextFmapIssued = false;
         if (batchCount > 1) {
             curBatchIdx_ = batchStart_ + 1;
             LocalTensor<FmapT> al1Next(TPosition::A1, al1BufBytes_, al1ElemPerBuf_);
             LoadFmapL1MModeForGroup(al1Next, x, firstGroupIter);
+            nextFmapIssued = true;
+        } else if (secondGroupIter < groupCount) {
+            // Single batch per group: the next unit is the next valid group's batch 0.
+            curBatchIdx_ = batchStart_;
+            LocalTensor<FmapT> al1Next(TPosition::A1, al1BufBytes_, al1ElemPerBuf_);
+            LoadFmapL1MModeForGroup(al1Next, x, secondGroupIter);
+            nextFmapIssued = true;
+        }
+        if (nextFmapIssued) {
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF1);
         }
     }
