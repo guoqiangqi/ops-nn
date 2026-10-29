@@ -21,7 +21,23 @@
 #include "rms_norm_grad_quant_dgamma_helper.h"
 
 namespace RmsNormGradQuant {
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::UpdateMask;
+
 using namespace AscendC;
+template <typename DY_TYPE, typename X_TYPE, typename RSTD_TYPE>
+__simd_vf__ inline void RmsNormGradQuantCalcPreDgammaVF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ X_TYPE* xAddr,
+                                                        __ubuf__ RSTD_TYPE* rstdAddr, __ubuf__ float* dgammaOutAddr,
+                                                        uint16_t colsRegLoopCount, uint32_t vlFp32, int32_t curRowsNum)
+{
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    // 计算二分累加前的乘法计算
+    for (uint16_t k = 0; k < static_cast<uint16_t>(curRowsNum); k++) {
+        CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE>(dyAddr, xAddr, rstdAddr, dgammaOutAddr, pregMain,
+                                               (k * colsRegLoopCount) * vlFp32, k);
+    }
+}
+
 template <typename DY_TYPE, typename X_TYPE, typename RSTD_TYPE, bool IS_FULL_LOAD, int32_t BUFFER_NUM = 2>
 class RegbaseDgamma {
 public:
@@ -111,29 +127,13 @@ public:
         uint32_t colsPerLoop = colsPerUB_;
         uint32_t colsPerLoopAlign = colsPerLoopAlign_;
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            // 计算二分累加前的乘法计算
-            for (uint16_t k = 0; k < static_cast<uint16_t>(curRowsNum); k++) {
-                CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE>(dyAddr, xAddr, rstdAddr, dgammaOutAddr, pregMain,
-                                                       (k * colsRegLoopCount) * vlFp32_, k);
-            }
-        }
+        asc_vf_call<RmsNormGradQuantCalcPreDgammaVF<DY_TYPE, X_TYPE, RSTD_TYPE>>(dyAddr, xAddr, rstdAddr, dgammaOutAddr,
+                                                                                 colsRegLoopCount, vlFp32_, curRowsNum);
     }
 
     __aicore__ inline void VFDuplicateRows(__ubuf__ float* srcAddr, uint32_t padRowsLen, uint64_t rowsBoundLine)
     {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> tempReg;
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            uint32_t sreg0 = padRowsLen;
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            // 填充数据
-            AscendC::Reg::Duplicate(tempReg, 0);
-            AscendC::Reg::StoreAlign(srcAddr + static_cast<uint32_t>(rowsBoundLine), tempReg, pregLoop);
-        }
+        asc_vf_call<RmsNormGradQuantDuplicateRowsVF>(srcAddr, padRowsLen, rowsBoundLine);
     }
 
     __aicore__ inline void VFBinaryReduceSumWithoutTail(__ubuf__ float* dgammaOutAddr, uint16_t curUbLoopColsCount,
@@ -144,66 +144,8 @@ public:
         if (rows <= REDUCEBY8ELENUM) {
             BinaryAddNumLevel1 = 0;
         }
-        __VEC_SCOPE__
-        {
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            // 计算二分累加level2
-            for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddNumLevel2); i++) {
-                reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32_, i * vlFp32_);
-            }
-            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-            // 计算二分累加level1
-            if (BinaryAddNumLevel1 == 1) {
-                if (BinaryAddNumLevel2 == REDUCEBY8ELENUM) {
-                    reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32_, 0);
-                } else if (BinaryAddNumLevel2 == REDUCEBY4ELENUM) {
-                    reduceSumCompressedBy4(dgammaOutAddr, pregMain, vlFp32_, 0);
-                } else if (BinaryAddNumLevel2 == REDUCEBY2ELENUM) {
-                    reduceSumCompressedBy2(dgammaOutAddr, pregMain, vlFp32_, 0);
-                } else if (BinaryAddNumLevel2 == REDUCEBY1ELENUM) {
-                    reduceSumCompressedBy1(dgammaOutAddr, pregMain, vlFp32_);
-                }
-            } else {
-                for (uint16_t i = 0; i < BinaryAddNumLevel1; i++) {
-                    reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32_, i * vlFp32_);
-                }
-                // 计算二分累加level0
-                if (BinaryAddNumLevel1 == REDUCEBY8ELENUM) {
-                    reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32_, 0);
-                } else if (BinaryAddNumLevel1 == REDUCEBY4ELENUM) {
-                    reduceSumCompressedBy4(dgammaOutAddr, pregMain, vlFp32_, 0);
-                } else if (BinaryAddNumLevel1 == REDUCEBY2ELENUM) {
-                    reduceSumCompressedBy2(dgammaOutAddr, pregMain, vlFp32_, 0);
-                } else if (BinaryAddNumLevel1 == REDUCEBY1ELENUM) {
-                    reduceSumCompressedBy1(dgammaOutAddr, pregMain, vlFp32_);
-                }
-            }
-            if (rows == REDUCEBY4ELENUM) {
-                reduceSumCompressedBy4(dgammaOutAddr, pregMain, vlFp32_, 0);
-            } else if (rows == REDUCEBY2ELENUM) {
-                reduceSumCompressedBy2(dgammaOutAddr, pregMain, vlFp32_, 0);
-            } else if (rows == REDUCEBY1ELENUM) {
-                reduceSumCompressedBy1(dgammaOutAddr, pregMain, vlFp32_);
-            }
-        }
-    }
-
-    __aicore__ inline void VFHandleTailRows(__ubuf__ float* dgammaOutAddr, uint16_t rowsTail, uint64_t tailDataOffset)
-    {
-        uint32_t BinaryAddTailNum = (rowsTail + COMPRESSBY8ELENUM - 1) / COMPRESSBY8ELENUM;
-
-        __VEC_SCOPE__
-        {
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            uint64_t rowsBoundLine = rows_ * vlFp32_;
-            for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddTailNum - 1); i++) {
-                reduceSumCompressedBy8WithOutPad(dgammaOutAddr, dgammaOutAddr + tailDataOffset, pregMain,
-                                                 i * vlFp32_ * COMPRESSBY8ELENUM, vlFp32_);
-            }
-            reduceSumCompressedBy8WithPad(dgammaOutAddr, dgammaOutAddr, pregMain,
-                                          (BinaryAddTailNum - 1) * vlFp32_ * COMPRESSBY8ELENUM, rowsBoundLine, vlFp32_,
-                                          tailDataOffset);
-        }
+        asc_vf_call<RmsNormGradQuantBinaryReduceSumWithoutTailVF>(dgammaOutAddr, vlFp32_, BinaryAddNumLevel2,
+                                                                  BinaryAddNumLevel1, rows);
     }
 
     __aicore__ inline void VFHandleTailRowsWithTwoBuffer(__ubuf__ float* dgammaOutAddr, __ubuf__ float* dgammaOutAddr1,
@@ -212,18 +154,8 @@ public:
         uint32_t BinaryAddTailNum = (tailRowsNum + COMPRESSBY8ELENUM - 1) / COMPRESSBY8ELENUM;
         uint32_t tailDataOffset = 0;
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            uint64_t rowsBoundLine = tailRowsNum * vlFp32_;
-            for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddTailNum - 1); i++) {
-                reduceSumCompressedBy8WithOutPad(dgammaOutAddr, dgammaOutAddr1, pregMain,
-                                                 i * vlFp32_ * COMPRESSBY8ELENUM, vlFp32_);
-            }
-            reduceSumCompressedBy8WithPad(dgammaOutAddr, dgammaOutAddr1, pregMain,
-                                          (BinaryAddTailNum - 1) * vlFp32_ * COMPRESSBY8ELENUM, rowsBoundLine, vlFp32_,
-                                          tailDataOffset);
-        }
+        asc_vf_call<RmsNormGradQuantHandleTailRowsWithTwoBufferVF>(dgammaOutAddr, dgammaOutAddr1, vlFp32_, tailRowsNum,
+                                                                   BinaryAddTailNum, tailDataOffset);
     }
 
     __aicore__ inline void CalcDgamma(uint32_t inputOffset, uint32_t currentCols, bool isWithPad)
@@ -255,7 +187,10 @@ public:
             uint32_t mainRows = rows_ - tiling_->rowsTailDG;
             VFDuplicateRows(dgammaOutAddr, vlFp32_, rows_ * vlFp32_);
             tailDataOffset_ = mainRows * vlFp32_;
-            VFHandleTailRows(dgammaOutAddr, tiling_->rowsTailDG, tailDataOffset_);
+            uint32_t BinaryAddTailNum = (tiling_->rowsTailDG + COMPRESSBY8ELENUM - 1) / COMPRESSBY8ELENUM;
+
+            asc_vf_call<RmsNormGradQuantHandleTailRowsVF>(dgammaOutAddr, vlFp32_, rows_, tiling_->rowsTailDG,
+                                                          tailDataOffset_, BinaryAddTailNum);
             VFBinaryReduceSumWithoutTail(dgammaOutAddr, currentCols, mainRows);
         } else {
             VFBinaryReduceSumWithoutTail(dgammaOutAddr, currentCols, rows_);
@@ -510,6 +445,98 @@ private:
     TPipe* Ppipe_ = nullptr;
 
     const RmsNormGradQuantRegbaseTilingData* tiling_;
+
+private:
+    static __simd_vf__ inline void RmsNormGradQuantBinaryReduceSumWithoutTailVF(__ubuf__ float* dgammaOutAddr,
+                                                                                uint32_t vlFp32,
+                                                                                uint32_t BinaryAddNumLevel2,
+                                                                                uint32_t BinaryAddNumLevel1,
+                                                                                int64_t rows)
+    {
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        // 计算二分累加level2
+        for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddNumLevel2); i++) {
+            reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32, i * vlFp32);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        // 计算二分累加level1
+        if (BinaryAddNumLevel1 == 1) {
+            if (BinaryAddNumLevel2 == REDUCEBY8ELENUM) {
+                reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32, 0);
+            } else if (BinaryAddNumLevel2 == REDUCEBY4ELENUM) {
+                reduceSumCompressedBy4(dgammaOutAddr, pregMain, vlFp32, 0);
+            } else if (BinaryAddNumLevel2 == REDUCEBY2ELENUM) {
+                reduceSumCompressedBy2(dgammaOutAddr, pregMain, vlFp32, 0);
+            } else if (BinaryAddNumLevel2 == REDUCEBY1ELENUM) {
+                reduceSumCompressedBy1(dgammaOutAddr, pregMain, vlFp32);
+            }
+        } else {
+            for (uint16_t i = 0; i < BinaryAddNumLevel1; i++) {
+                reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32, i * vlFp32);
+            }
+            // 计算二分累加level0
+            if (BinaryAddNumLevel1 == REDUCEBY8ELENUM) {
+                reduceSumCompressedBy8(dgammaOutAddr, pregMain, vlFp32, 0);
+            } else if (BinaryAddNumLevel1 == REDUCEBY4ELENUM) {
+                reduceSumCompressedBy4(dgammaOutAddr, pregMain, vlFp32, 0);
+            } else if (BinaryAddNumLevel1 == REDUCEBY2ELENUM) {
+                reduceSumCompressedBy2(dgammaOutAddr, pregMain, vlFp32, 0);
+            } else if (BinaryAddNumLevel1 == REDUCEBY1ELENUM) {
+                reduceSumCompressedBy1(dgammaOutAddr, pregMain, vlFp32);
+            }
+        }
+        if (rows == REDUCEBY4ELENUM) {
+            reduceSumCompressedBy4(dgammaOutAddr, pregMain, vlFp32, 0);
+        } else if (rows == REDUCEBY2ELENUM) {
+            reduceSumCompressedBy2(dgammaOutAddr, pregMain, vlFp32, 0);
+        } else if (rows == REDUCEBY1ELENUM) {
+            reduceSumCompressedBy1(dgammaOutAddr, pregMain, vlFp32);
+        }
+    }
+
+    static __simd_vf__ inline void RmsNormGradQuantDuplicateRowsVF(__ubuf__ float* srcAddr, uint32_t padRowsLen,
+                                                                   uint64_t rowsBoundLine)
+    {
+        RegTensor<float> tempReg;
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        uint32_t sreg0 = padRowsLen;
+        MaskReg pregLoop = UpdateMask<float>(sreg0);
+        // 填充数据
+        AscendC::Reg::Duplicate(tempReg, 0);
+        AscendC::Reg::StoreAlign(srcAddr + static_cast<uint32_t>(rowsBoundLine), tempReg, pregLoop);
+    }
+
+    static __simd_vf__ inline void RmsNormGradQuantHandleTailRowsVF(__ubuf__ float* dgammaOutAddr, uint32_t vlFp32,
+                                                                    int64_t rowsVal, uint16_t rowsTail,
+                                                                    uint64_t tailDataOffset, uint32_t BinaryAddTailNum)
+    {
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        uint64_t rowsBoundLine = rowsVal * vlFp32;
+        for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddTailNum - 1); i++) {
+            reduceSumCompressedBy8WithOutPad(dgammaOutAddr, dgammaOutAddr + tailDataOffset, pregMain,
+                                             i * vlFp32 * COMPRESSBY8ELENUM, vlFp32);
+        }
+        reduceSumCompressedBy8WithPad(dgammaOutAddr, dgammaOutAddr, pregMain,
+                                      (BinaryAddTailNum - 1) * vlFp32 * COMPRESSBY8ELENUM, rowsBoundLine, vlFp32,
+                                      tailDataOffset);
+    }
+
+    static __simd_vf__ inline void RmsNormGradQuantHandleTailRowsWithTwoBufferVF(__ubuf__ float* dgammaOutAddr,
+                                                                                 __ubuf__ float* dgammaOutAddr1,
+                                                                                 uint32_t vlFp32, uint64_t tailRowsNum,
+                                                                                 uint32_t BinaryAddTailNum,
+                                                                                 uint32_t tailDataOffset)
+    {
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        uint64_t rowsBoundLine = tailRowsNum * vlFp32;
+        for (uint16_t i = 0; i < static_cast<uint16_t>(BinaryAddTailNum - 1); i++) {
+            reduceSumCompressedBy8WithOutPad(dgammaOutAddr, dgammaOutAddr1, pregMain, i * vlFp32 * COMPRESSBY8ELENUM,
+                                             vlFp32);
+        }
+        reduceSumCompressedBy8WithPad(dgammaOutAddr, dgammaOutAddr1, pregMain,
+                                      (BinaryAddTailNum - 1) * vlFp32 * COMPRESSBY8ELENUM, rowsBoundLine, vlFp32,
+                                      tailDataOffset);
+    }
 };
 } // namespace RmsNormGradQuant
 #endif // RMS_NORM_GRAD_REGBASE_DGAMMA_H
