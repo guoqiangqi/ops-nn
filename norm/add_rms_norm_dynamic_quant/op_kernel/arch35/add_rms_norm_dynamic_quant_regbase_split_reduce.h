@@ -351,6 +351,21 @@ private:
     __aicore__ inline void SubProcessQuant(LocalTensor<float>& scale1Local, LocalTensor<float>& scale2Local,
                                            LocalTensor<float>& rstdLocal, uint64_t mIdx)
     {
+        if constexpr (FINAL_PASS) {
+            SubProcessQuantImpl<true, false>(scale1Local, scale2Local, rstdLocal, mIdx);
+        } else {
+            if (fuseResidual_) {
+                SubProcessQuantImpl<false, true>(scale1Local, scale2Local, rstdLocal, mIdx);
+            } else {
+                SubProcessQuantImpl<false, false>(scale1Local, scale2Local, rstdLocal, mIdx);
+            }
+        }
+    }
+
+    template <bool FINAL_PASS, bool FUSE_RESIDUAL>
+    __aicore__ inline void SubProcessQuantImpl(LocalTensor<float>& scale1Local, LocalTensor<float>& scale2Local,
+                                               LocalTensor<float>& rstdLocal, uint64_t mIdx)
+    {
         LocalTensor<float> residual = xOutTmpBuf_.Get<float>();
         for (uint32_t nIdx = 0; nIdx < nCnt_; nIdx++) {
             uint32_t realN = (nIdx == nCnt_ - 1) ? tailN_ : baseN_;
@@ -364,21 +379,10 @@ private:
             }
             LocalTensor<T_X> x1Local = inQueueInputs_.DeQue<T_X>();
             LocalTensor<T_X> x2Local = x1Local[baseNReduceAlign_];
-            LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
-            LocalTensor<T_X> betaLocal, smooth1Local, smooth2Local;
-            if (hasBeta_) {
-                betaLocal = inQueueBeta_.DeQue<T_X>();
-            }
-            if (hasSmoothScale1_) {
-                smooth1Local = inQueueSmoothScale1_.DeQue<T_X>();
-            }
-            if (hasSmoothScale2_) {
-                smooth2Local = inQueueSmoothScale2_.DeQue<T_X>();
-            }
 
             // Single-output quantization fuses the add and caches its FP32 result.
             // Keep the original overflow mode for the residual before FP8 quantization.
-            if (!fuseResidual_) {
+            if constexpr (!FUSE_RESIDUAL) {
                 if (oriOverflowMode_ != 0) {
                     PipeBarrier<PIPE_V>();
                     SetOverflowMode<T_Y>(oriOverflowMode_);
@@ -390,6 +394,19 @@ private:
                 }
                 // The quantization VF now reads only residual; allow the next input copy to overlap it.
                 inQueueInputs_.FreeTensor(x1Local);
+            }
+
+            // Residual recomputation needs no parameters and can overlap their MTE2 copies.
+            LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+            LocalTensor<T_X> betaLocal, smooth1Local, smooth2Local;
+            if (hasBeta_) {
+                betaLocal = inQueueBeta_.DeQue<T_X>();
+            }
+            if (hasSmoothScale1_) {
+                smooth1Local = inQueueSmoothScale1_.DeQue<T_X>();
+            }
+            if (hasSmoothScale2_) {
+                smooth2Local = inQueueSmoothScale2_.DeQue<T_X>();
             }
 
             LocalTensor<yCopyDtype> y1Local, y2Local;
@@ -410,16 +427,17 @@ private:
                     y4Local = outQueueY4_.AllocTensor<T_X>();
                 }
             }
-            if (outQuant1Flag_ && outQuant2Flag_) {
-                DispatchSplitQuant<FINAL_PASS, true, false, false>(
-                    residual, rstdLocal, gammaLocal, betaLocal, smooth1Local, smooth2Local, scale1Local, scale2Local,
-                    y1Local, y2Local, y3Local, y4Local, realN, hasSmoothScale1_, hasSmoothScale2_, x1Local, x2Local);
-            } else if (fuseResidual_) {
+            // Fused residuals always use the single-output cache path.
+            if constexpr (FUSE_RESIDUAL) {
                 DispatchSplitQuant<FINAL_PASS, false, true, true>(
                     residual, rstdLocal, gammaLocal, betaLocal, outQuant1Flag_ ? smooth1Local : smooth2Local,
                     smooth2Local, outQuant1Flag_ ? scale1Local : scale2Local, scale2Local,
                     outQuant1Flag_ ? y1Local : y2Local, y2Local, y3Local, y4Local, realN,
                     outQuant1Flag_ ? hasSmoothScale1_ : hasSmoothScale2_, false, x1Local, x2Local);
+            } else if (outQuant1Flag_ && outQuant2Flag_) {
+                DispatchSplitQuant<FINAL_PASS, true, false, false>(
+                    residual, rstdLocal, gammaLocal, betaLocal, smooth1Local, smooth2Local, scale1Local, scale2Local,
+                    y1Local, y2Local, y3Local, y4Local, realN, hasSmoothScale1_, hasSmoothScale2_, x1Local, x2Local);
             } else {
                 DispatchSplitQuant<FINAL_PASS, false, true, false>(
                     residual, rstdLocal, gammaLocal, betaLocal, outQuant1Flag_ ? smooth1Local : smooth2Local,
@@ -427,7 +445,7 @@ private:
                     outQuant1Flag_ ? y1Local : y2Local, y2Local, y3Local, y4Local, realN,
                     outQuant1Flag_ ? hasSmoothScale1_ : hasSmoothScale2_, false, x1Local, x2Local);
             }
-            if (fuseResidual_) {
+            if constexpr (FUSE_RESIDUAL) {
                 inQueueInputs_.FreeTensor(x1Local);
             }
             if constexpr (!FINAL_PASS) {
