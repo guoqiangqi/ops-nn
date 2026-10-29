@@ -326,10 +326,12 @@ __aicore__ inline void LoadGmDataToB1ForDn2Nz(Intf* self, uint32_t curCinSize, u
                                               uint64_t out2B1SrcAddrOffset,
                                               const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
-    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
-        LoadToB1Nd2NzForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
-        LoadToB1Dn2Nz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+    if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
+        if (self->ctx.dkHkWk_ == 1) {
+            LoadToB1Nd2NzForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+        } else {
+            LoadToB1Dn2Nz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+        }
     } else {
         if (self->ctx.dkHkWk_ == 1) {
             LoadToB1TransposeForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
@@ -350,10 +352,12 @@ __aicore__ inline void LoadGmDataToB1ForNd2Nz(Intf* self, uint32_t curCinSize, u
                                               uint64_t out2B1SrcAddrOffset,
                                               const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
-    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
-        LoadToB1Nd2NzForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
-        LoadToB1Nd2Nz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+    if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
+        if (self->ctx.dkHkWk_ == 1) {
+            LoadToB1Nd2NzForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+        } else {
+            LoadToB1Nd2Nz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
+        }
     } else {
         if (self->ctx.dkHkWk_ == 1) {
             LoadToB1TransposeForDkHkWkIsOne(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
