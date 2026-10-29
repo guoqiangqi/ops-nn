@@ -16,6 +16,7 @@
 #include <utility>
 #include <gtest/gtest.h>
 
+#include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
@@ -73,6 +74,7 @@ gert::StorageShape MakeWeightShape(const PerGroupCase& param, bool batched)
 
 void InitPlatform(fe::PlatFormInfos& platform)
 {
+    platform.Init();
     const char* hardware = R"({"hardware_info": {
         "BT_SIZE": 4096, "load3d_constraints": "0", "Intrinsic_fix_pipe_l0c2out": true,
         "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true,
@@ -85,6 +87,7 @@ void InitPlatform(fe::PlatFormInfos& platform)
     std::map<std::string, std::string> version = {{"SoC_version", "MC62CM12AA"},
                                                  {"Short_SoC_version", "MC62CM12AA"}, {"NpuArch", "5102"}};
     GetPlatFormInfos(hardware, soc, spec, intrinsics);
+    intrinsics["Intrinsic_mmad"] = "s8s4";
     spec["cube_freq"] = "1800";
     platform.SetPlatformRes("SoCInfo", soc);
     platform.SetPlatformRes("AICoreSpec", spec);
@@ -158,7 +161,7 @@ void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true
     auto bias = MakeShape(gert::Shape({param.n}));
     auto out = MakeShape(batched ? gert::Shape({batchC, param.m, param.n}) : gert::Shape({param.m, param.n}));
     fe::PlatFormInfos platform;
-    InitPlatform(platform);
+    platform.Init();
     optiling::QuantBatchMatmulV3CompileInfo compileInfo{};
     auto rawTiling = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTiling, nullptr);
@@ -186,16 +189,31 @@ void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true
                     {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
         .TilingData(rawTiling.get()).Workspace(workspace).SetOpType("QuantBatchMatmulV3").Build();
     auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    auto* tilingPlatform = context->GetPlatformInfo();
+    ASSERT_NE(tilingPlatform, nullptr);
+    // Configure the platform owned by the built context, following the existing Host UT setup.
+    InitPlatform(*tilingPlatform);
     auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatmulV3");
     ASSERT_NE(impl, nullptr);
     ASSERT_NE(impl->tiling_parse, nullptr);
     ASSERT_NE(impl->tiling, nullptr);
     std::string compileJson = "{}";
     auto parseHolder = gert::KernelRunContextFaker().KernelIONum(2, 1)
-        .Inputs({const_cast<char*>(compileJson.c_str()), reinterpret_cast<void*>(&platform)})
+        .Inputs({const_cast<char*>(compileJson.c_str()), reinterpret_cast<void*>(tilingPlatform)})
         .Outputs({&compileInfo}).Build();
+    auto* parseContext = parseHolder.GetContext<gert::TilingParseContext>();
+    ASSERT_NE(parseContext, nullptr);
+    auto* parsePlatform = parseContext->GetPlatformInfo();
+    ASSERT_NE(parsePlatform, nullptr);
+    InitPlatform(*parsePlatform);
+    std::string intrinsicMmad;
+    parsePlatform->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", intrinsicMmad);
+    ASSERT_NE(intrinsicMmad.find("s8s4"), std::string::npos) << "Intrinsic_mmad=" << intrinsicMmad;
     ASSERT_EQ(impl->tiling_parse(parseHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_TRUE(compileInfo.supportMmadS8S4);
+    ASSERT_TRUE(compileInfo.supportMmadS8S4) << "Intrinsic_mmad=" << intrinsicMmad;
+    ASSERT_EQ(compileInfo.aicNum, CORE_COUNT);
+    ASSERT_EQ(compileInfo.aivNum, CORE_COUNT);
     const auto status = impl->tiling(context);
     if (!success) {
         EXPECT_EQ(status, ge::GRAPH_FAILED);
