@@ -32,7 +32,13 @@ static ge::graphStatus InferShapeValidWithDilation(const std::vector<int64_t>& i
                                                    ge::Format input_format, std::vector<int64_t>& output_dims)
 {
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPool3D")->infer_shape;
-    gert::StorageShape x_shape = {input_dims, input_dims};
+    gert::Shape input_shape;
+    for (const auto dim : input_dims) {
+        input_shape.AppendDim(dim);
+    }
+    gert::StorageShape x_shape;
+    x_shape.MutableStorageShape() = input_shape;
+    x_shape.MutableOriginShape() = input_shape;
     std::vector<gert::StorageShape> output_shapes(1);
     std::vector<void*> output_shapes_ref = {&output_shapes[0]};
 
