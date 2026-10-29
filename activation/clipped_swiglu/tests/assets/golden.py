@@ -114,7 +114,9 @@ def _group_index_to_numpy(group_index):
 def _normalize_group_index(group_index, pre):
     """契约化 group_index：展平、元素非负、和 > 0 且 ≤ pre；返回 numpy int64。
 
-    空/标量输入先重建为 1 维再规整（空数组取 [min(1, pre)]，标量 reshape 为 [n]）。
+    空/标量输入先重建为 1 维再规整；全零分组**保持原一维长度**（仅首元素置
+    min(1, pre)、其余为 0），供 in-place copy_ 回原 tensor 时不触发广播
+    （copy_ 对长度不匹配的源会广播到全量，导致 sum 超过 pre 违反合同）。
     """
     gi = np.asarray(group_index).astype(np.int64).reshape(-1).copy()
     gi = np.clip(gi, 0, pre)
@@ -124,10 +126,11 @@ def _normalize_group_index(group_index, pre):
         gi = (gi * pre) // max(total, 1)
         if int(gi.sum()) == 0:
             gi[0] = min(1, pre)
-    elif gi.size == 0 or total == 0:
-        gi = np.array(
-            [min(1, pre)], dtype=np.int64
-        )  # 空数组/全零分组不合法：至少 1 行参与
+    elif gi.size == 0:
+        gi = np.array([min(1, pre)], dtype=np.int64)  # 空分组不合法：至少 1 行参与
+    elif total == 0:
+        # 全零分组不合法：首元素置 1，其余保持 0（长度不变，sum=min(1,pre) 合法）
+        gi[0] = min(1, pre)
     return gi
 
 
@@ -302,11 +305,19 @@ class _SwigluTfCompose:
         self.clamp_mode = int(clamp_mode)
 
     def __call__(self, x, group_index=None, **kwargs):
+        """TF 组合参考（tf provider 传 tf.Tensor / torch provider 路径与本地直调传 torch/numpy）。
+
+        输入桥接（按实际类型分支）：
+        - tf.Tensor：TTK remote XPU 的 tf provider 经 tf.convert_to_tensor 构造
+          （executor._to_vendor_tensor 的 tf 分支），以 TF 原生接口计算；
+        - torch.Tensor：本地直调 / torch 通路；bf16 无 numpy 视图，先 .float() 再 .numpy()；
+        - numpy.ndarray：直接使用。
+        低精度统一提升 fp32 进 TF，输出 cast 回原 dtype（保留"低精度入、高精度算、
+        原 dtype 出"的算子语义）。
+        """
         import tensorflow as tf
 
-        # 输入桥接：TTK 对 Kernel/GEIR 通路的 third_party 传入 torch.Tensor（框架已转换）；
-        # 本地直调场景可能传 numpy。bf16 张量无 numpy 视图，统一提升 fp32 进 TF
-        # （TF 侧 fp32 计算，输出 cast 回原 dtype，保留"低精度入、高精度算、原 dtype 出"的语义）。
+        is_tf_tensor = False
         if isinstance(x, torch.Tensor):
             out_dtype = x.dtype
             x_np = (
@@ -314,18 +325,35 @@ class _SwigluTfCompose:
                 if x.dtype == torch.bfloat16
                 else x.detach().cpu()
             ).numpy()
+        elif str(type(x).__module__).startswith("tensorflow"):
+            # tf.Tensor（server 端 tf provider）：直接以 TF 原生计算，不做 torch 桥接
+            is_tf_tensor = True
+            out_dtype = x.dtype
+            x_np = None
         else:
             x_np = np.asarray(x)
-            if x_np.dtype == np.float16:
-                out_dtype = torch.float16
-            else:
-                out_dtype = torch.float32
-        shape = tuple(x_np.shape)
+            out_dtype = (
+                torch.float16
+                if x_np.dtype == np.float16
+                else torch.bfloat16
+                if "bfloat16" in str(x_np.dtype)
+                else torch.float32
+            )
+            if out_dtype != torch.float32:
+                x_np = x_np.astype("float32")
+        shape = (
+            tuple(x_np.shape) if x_np is not None else tuple(int(s) for s in x.shape)
+        )
         dim_pos, pre, cut = _resolve_axis(shape, self.dim)
         gi_np = None if group_index is None else _group_index_to_numpy(group_index)
         rows = _group_rows(gi_np, pre)
-        xf = tf.reshape(tf.convert_to_tensor(x_np), (pre, cut))
-        xt = xf[:rows]
+        if is_tf_tensor:
+            xt_all = tf.reshape(
+                tf.cast(x, tf.float32) if x.dtype != tf.float32 else x, (pre, cut)
+            )
+        else:
+            xt_all = tf.reshape(tf.convert_to_tensor(x_np), (pre, cut))
+        xt = xt_all[:rows]
         if self.interleaved:
             a = xt[:, 0::2]
             b = xt[:, 1::2]
@@ -347,7 +375,10 @@ class _SwigluTfCompose:
         out_shape = list(shape)
         out_shape[dim_pos] //= 2
         out = tf.reshape(out, out_shape)
-        # torch.from_numpy 接收 fp32/fp16；bf16 输出经 torch cast（不经过 numpy bf16 视图）
+        if is_tf_tensor:
+            # server 端 tf provider：返回 tf.Tensor（executor._outputs_to_numpy 负责 wire 转换）
+            return [tf.cast(out, out_dtype) if out_dtype != tf.float32 else out]
+        # 本地 / torch 通路：torch.from_numpy 接收 fp32/fp16；bf16 经 torch cast（不经过 numpy bf16 视图）
         return [torch.from_numpy(out.numpy()).to(out_dtype)]
 
 
@@ -438,13 +469,15 @@ def _customize_group_torch_inplace(x, group_index, dim):
 
     归一规则同 Kernel 通路 _normalize_group_index；torch 张量 in-place 写回
     （ACLNN 的 as_strided view / E2E 的 from_numpy 张量均与底层 storage 共享）。
+    长度不匹配时跳过写回（torch copy_ 会把短源广播到全量，导致 sum 越界）。
     """
     if group_index is None:
         return
     _, pre, _ = _resolve_axis(tuple(np.shape(x)), int(dim))
     normalized = _normalize_group_index(group_index, pre)
     if isinstance(group_index, torch.Tensor):
-        group_index.copy_(torch.from_numpy(normalized).to(group_index.dtype))
+        if int(np.prod(normalized.shape)) == int(np.prod(group_index.shape)):
+            group_index.copy_(torch.from_numpy(normalized).to(group_index.dtype))
     else:
         np.asarray(group_index)[...] = normalized
 

@@ -187,38 +187,81 @@ class _ScewlTfCompose:
     gen_nn_ops.softmax_cross_entropy_with_logits 仅接受 2D（或可广播为 2D）输入；
     广播场景由 TF 原生处理（TF 2.19 实测）。rank>2 抛错（无 4D 用例，诚实暴露）。
     无 tf.compat.v1 session / disable_eager_execution 全局副作用。
+
+    输入桥接（按实际传入类型分支，兼容 TTK remote XPU 的 tf provider 与本地直调）：
+    - tf.Tensor：server 端 tf provider 经 tf.convert_to_tensor 构造（TTK commit
+      202675b executor._to_vendor_tensor 的 tf 分支），直接以 TF 原生接口计算，
+      不调用 torch 的 .detach()/.dim()；bf16 输入先 tf.cast 到 fp32（gen_nn_ops 的
+      CPU bf16 路径以 fp32 计算语义对齐），输出 cast 回原 dtype。
+    - torch.Tensor：本地直调场景；bf16 无 numpy 视图，先 .float() 再 .numpy()。
+    - numpy.ndarray：直接使用。
     """
 
     def __init__(self, **kwargs):
         pass
 
     def __call__(self, *args, **kwargs):
+        import tensorflow as tf
         from tensorflow.python.ops import gen_nn_ops
 
         features = args[0] if args else kwargs.get("features")
         labels = args[1] if len(args) > 1 else kwargs.get("labels")
-        if features.dim() > 2 or labels.dim() > 2:
-            raise NotImplementedError(
-                "tf third_party for softmax_cross_entropy_with_logits supports rank<=2 "
-                "(gen_nn_ops contract); 4D contract pending device confirmation"
+
+        if isinstance(features, tf.Tensor):
+            if len(features.shape) > 2 or len(labels.shape) > 2:
+                raise NotImplementedError(
+                    "tf third_party for softmax_cross_entropy_with_logits supports rank<=2 "
+                    "(gen_nn_ops contract); 4D contract pending device confirmation"
+                )
+            in_dtype = features.dtype
+            f_t = tf.cast(features, tf.float32) if in_dtype != tf.float32 else features
+            l_t = tf.cast(labels, tf.float32) if labels.dtype != tf.float32 else labels
+            loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_t, l_t)
+            if in_dtype != tf.float32:
+                loss = tf.cast(loss, in_dtype)
+                backprop = tf.cast(backprop, in_dtype)
+            return [loss, backprop]
+
+        if isinstance(features, torch.Tensor):
+            out_dtype = features.dtype
+            f_np = (
+                features.detach().cpu().float().numpy()
+                if features.dtype in (torch.float16, torch.bfloat16)
+                else features.detach().cpu().numpy()
             )
-        f_np = features.detach().cpu().numpy()
-        l_np = labels.detach().cpu().numpy()
-        f_np = (
-            f_np.astype("float32")
-            if f_np.dtype.name in ("float16", "bfloat16")
-            else f_np
-        )
-        l_np = (
-            l_np.astype("float32")
-            if l_np.dtype.name in ("float16", "bfloat16")
-            else l_np
-        )
+            l_np = (
+                labels.detach().cpu().float().numpy()
+                if labels.dtype in (torch.float16, torch.bfloat16)
+                else labels.detach().cpu().numpy()
+            )
+            if features.dim() > 2 or labels.dim() > 2:
+                raise NotImplementedError(
+                    "tf third_party for softmax_cross_entropy_with_logits supports rank<=2"
+                )
+            loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_np, l_np)
+            # torch 输入路径：返回 torch 张量并 cast 回原 dtype（低精度经 torch cast，
+            # 不经过 numpy bf16 视图）
+            loss_t = torch.from_numpy(np.asarray(loss)).to(out_dtype)
+            bp_t = torch.from_numpy(np.asarray(backprop)).to(out_dtype)
+            return [loss_t, bp_t]
+
+        # numpy 路径（本地直调）：低精度（fp16 / ml_dtypes bf16）→ fp32 计算，输出 cast 回
+        f_np, l_np = np.asarray(features), np.asarray(labels)
+        low_prec = f_np.dtype == np.float16 or "bfloat16" in str(f_np.dtype)
+        if low_prec:
+            f_np = f_np.astype("float32")
+            l_np = l_np.astype("float32")
         loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_np, l_np)
-        out_dtype = features.dtype
-        loss_t = torch.from_numpy(np.asarray(loss)).to(out_dtype)
-        bp_t = torch.from_numpy(np.asarray(backprop)).to(out_dtype)
-        return [loss_t, bp_t]
+        if low_prec:
+            out_torch_dtype = (
+                torch.float16
+                if "float16" in str(np.asarray(features).dtype)
+                else torch.bfloat16
+            )
+            loss_t = torch.from_numpy(np.asarray(loss)).to(out_torch_dtype)
+            bp_t = torch.from_numpy(np.asarray(backprop)).to(out_torch_dtype)
+            return [loss_t, bp_t]
+        return [np.asarray(loss), np.asarray(backprop)]
 
 
 class _ScewlE2ETorchCompose:
