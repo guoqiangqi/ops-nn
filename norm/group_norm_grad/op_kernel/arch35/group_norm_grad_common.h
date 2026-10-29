@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,12 +18,14 @@
 #define GROUP_NORM_GRAD_COMMON_H
 #pragma once
 
+#include "../../norm_common/reduce_common_regbase.h"
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
-#include "../../norm_common/reduce_common_regbase.h"
 
 namespace GroupNormGrad {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LoadUnAlignPre;
@@ -177,15 +181,19 @@ __aicore__ inline void VFCastFloat2T(const __ubuf__ T* ubAddrOut, const __ubuf__
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> vregB16;
                 RegTensor<float> vregF32;
-                LoadAlign(vregF32, srcAddr + i * sregvl);
+                AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, sregvl);
+                LoadAlign(vregF32, srcAddr, arOff0);
                 Cast<half, float, castTraitB322B16>(vregB16, vregF32, preg);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(dstAddr + i * sregvl, vregB16, preg);
+                AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<T>(i, sregvl);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(dstAddr, vregB16, arOff1, preg);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> vregBF16;
                 RegTensor<float> vregF32;
-                LoadAlign(vregF32, srcAddr + i * sregvl);
+                AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, sregvl);
+                LoadAlign(vregF32, srcAddr, arOff2);
                 Cast<bfloat16_t, float, castTraitB322B16>(vregBF16, vregF32, preg);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(dstAddr + i * sregvl, vregBF16, preg);
+                AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<T>(i, sregvl);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(dstAddr, vregBF16, arOff3, preg);
             }
         }
     }
@@ -209,17 +217,80 @@ __aicore__ inline void VFCastT2Float(const __ubuf__ float* ubAddrOut, const __ub
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> vregB16;
                 RegTensor<float> vregF32;
-                LoadAlign<half, LoadDist::DIST_UNPACK_B16>(vregB16, srcAddr + i * sregvl);
+                AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<T>(i, sregvl);
+                LoadAlign<half, LoadDist::DIST_UNPACK_B16>(vregB16, srcAddr, arOff4);
                 Cast<float, half, castTraitB162B32>(vregF32, vregB16, preg);
-                StoreAlign(dstAddr + i * sregvl, vregF32, preg);
+                AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<float>(i, sregvl);
+                StoreAlign(dstAddr, vregF32, arOff5, preg);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> vregBF16;
                 RegTensor<float> vregF32;
-                LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(vregBF16, srcAddr + i * sregvl);
+                AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<T>(i, sregvl);
+                LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(vregBF16, srcAddr, arOff6);
                 Cast<float, bfloat16_t, castTraitB162B32>(vregF32, vregBF16, preg);
-                StoreAlign(dstAddr + i * sregvl, vregF32, preg);
+                AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<float>(i, sregvl);
+                StoreAlign(dstAddr, vregF32, arOff7, preg);
             }
         }
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void LoadUnAlignOneTensorCallee(__ubuf__ T*& input, RegTensor<float>& dst,
+                                                       UnalignRegForLoad& uSrc, MaskReg& preg, uint32_t count)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        RegTensor<half> xFp16UnPack;
+        LoadUnAlign(xFp16, uSrc, input, count);
+        UnPack((RegTensor<uint32_t>&)xFp16UnPack, (RegTensor<uint16_t>&)xFp16);
+        Cast<float, half, castTraitB162B32>(dst, xFp16UnPack, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        RegTensor<bfloat16_t> xBf16UnPack;
+        LoadUnAlign(xBf16, uSrc, input, count);
+        UnPack((RegTensor<uint32_t>&)xBf16UnPack, (RegTensor<uint16_t>&)xBf16);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16UnPack, preg);
+    } else {
+        LoadUnAlign(dst, uSrc, input, count);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreUnAlignOneTensorCallee(__ubuf__ T*& output, RegTensor<float>& src,
+                                                        UnalignRegForStore& uDst, MaskReg& preg, uint32_t count)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        RegTensor<half> xFp16Pack;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        Pack((RegTensor<uint16_t>&)xFp16Pack, (RegTensor<uint32_t>&)xFp16);
+        StoreUnAlign(output, xFp16Pack, uDst, count);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        RegTensor<bfloat16_t> xBf16Pack;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        Pack((RegTensor<uint16_t>&)xBf16Pack, (RegTensor<uint32_t>&)xBf16);
+        StoreUnAlign(output, xBf16Pack, uDst, count);
+    } else {
+        StoreUnAlign(output, src, uDst, count);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void LoadOneTensorForDtypeTCallee(__ubuf__ T* input, RegTensor<float>& dst, MaskReg& preg,
+                                                         uint32_t offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset)));
     }
 }
 
@@ -303,12 +374,14 @@ __aicore__ inline void UpdateCacheStage2Mode2(const LocalTensor<U>& dstTensor, c
         MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             pMask = UpdateMask<U>(sreg);
-            LoadAlign(aReg, (__ubuf__ U*)src + i * outerLoopStride);
+            AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<U>(i, outerLoopStride);
+            LoadAlign(aReg, (__ubuf__ U*)src, arOff10);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                 LoadAlign(bReg, (__ubuf__ U*)dst + i * outerLoopStride + j * innerLoopStride);
                 Add<U, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            StoreAlign((__ubuf__ U*)cache + i * outerLoopStride, aReg, pMask);
+            AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<U>(i, outerLoopStride);
+            StoreAlign((__ubuf__ U*)cache, aReg, arOff11, pMask);
         }
     }
 }

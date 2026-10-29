@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #define GROUP_NORM_GRAD_G_FULL_LOAD_H
 #pragma once
 
-#include "kernel_operator.h"
-#include "group_norm_grad_mix_base.h"
 #include "group_norm_grad_common.h"
+#include "group_norm_grad_mix_base.h"
+#include "kernel_operator.h"
 
 namespace GroupNormGrad {
 template <typename T, typename U>
@@ -181,6 +183,137 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Compute(int32_t taskIdx, co
     this->outQueDs_.FreeTensor(dsTensor);
 }
 
+template <typename T>
+__simd_vf__ inline void GroupNormGradComputeMode0DxOneHwVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ T* ubDst,
+                                                           __ubuf__ float* ubGamma, float C2, float C3,
+                                                           float rstdScalar, uint32_t sregvl, uint16_t loopCnt,
+                                                           uint32_t tailNum)
+{
+    UnalignRegForLoad uSrcX;
+    UnalignRegForLoad uSrcDy;
+    UnalignRegForStore uValue;
+    RegTensor<float> vregX;
+    RegTensor<float> vregDy;
+    RegTensor<float> vregGamma;
+    LoadUnAlignPre(uSrcX, ubX);
+    LoadUnAlignPre(uSrcDy, ubDy);
+    for (uint16_t i = 0; i < loopCnt; ++i) {
+        uint32_t dataLen = (uint32_t)loopCnt * sregvl;
+        MaskReg preg = UpdateMask<float>(dataLen);
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, sregvl);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
+        LoadOneTensorForDtypeTCallee<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(i * sregvl));
+        Muls(vregGamma, vregGamma, rstdScalar, preg);
+        Muls(vregX, vregX, C2, preg);
+        MulAddDst(vregX, vregDy, vregGamma, preg);
+        Adds(vregX, vregX, C3, preg);
+        StoreUnAlignOneTensorCallee<T>(ubDst, vregX, uValue, preg, sregvl);
+    }
+    {
+        uint32_t tail = tailNum;
+        MaskReg preg = UpdateMask<float>(tail);
+        LoadUnAlignPre(uSrcX, ubX);
+        LoadUnAlignPre(uSrcDy, ubDy);
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
+        LoadOneTensorForDtypeTCallee<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(loopCnt * sregvl));
+        Muls(vregGamma, vregGamma, rstdScalar, preg);
+        Muls(vregX, vregX, C2, preg);
+        MulAddDst(vregX, vregDy, vregGamma, preg);
+        Adds(vregX, vregX, C3, preg);
+        StoreUnAlignOneTensorCallee<T>(ubDst, vregX, uValue, preg, tailNum);
+    }
+    StoreUnAlignPost(ubDst, uValue, 0);
+}
+template <typename T>
+__simd_vf__ inline void GroupNormGradComputeMode0DxVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ T* ubDst,
+                                                      __ubuf__ float* ubGamma, float C2, float C3, float rstdScalar,
+                                                      uint32_t eleNumPerC, uint32_t sregvl, uint16_t loopCnt,
+                                                      uint32_t tailNum, uint32_t cGNum)
+{
+    UnalignRegForLoad uSrcX;
+    UnalignRegForLoad uSrcDy;
+    UnalignRegForStore uValue;
+    RegTensor<float> vregX;
+    RegTensor<float> vregDy;
+    RegTensor<float> vregGamma;
+    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+    __ubuf__ T* curUbDst;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbDy;
+    for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(cGNum); cgIdx++) {
+        MaskReg preg;
+        uint32_t ubOffSet = cgIdx * eleNumPerC;
+        curUbX = ubX + ubOffSet;
+        curUbDy = ubDy + ubOffSet;
+        curUbDst = ubDst + ubOffSet;
+        uint32_t dataLen = (uint32_t)loopCnt * sregvl;
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(cgIdx, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma, arOff0);
+        LoadUnAlignPre(uSrcX, curUbX);
+        LoadUnAlignPre(uSrcDy, curUbDy);
+        Muls(vregGamma, vregGamma, rstdScalar, pregAll);
+        for (uint16_t i = 0; i < (uint16_t)loopCnt; ++i) {
+            preg = UpdateMask<float>(dataLen);
+            LoadUnAlignOneTensorCallee<T>(curUbX, vregX, uSrcX, preg, sregvl);
+            LoadUnAlignOneTensorCallee<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+            Muls(vregX, vregX, C2, preg);
+            MulAddDst(vregX, vregDy, vregGamma, preg);
+            Adds(vregX, vregX, C3, preg);
+            StoreUnAlignOneTensorCallee<T>(curUbDst, vregX, uValue, preg, sregvl);
+        }
+        {
+            uint32_t tail = tailNum;
+            preg = UpdateMask<float>(tail);
+            LoadUnAlignPre(uSrcX, curUbX);
+            LoadUnAlignPre(uSrcDy, curUbDy);
+            LoadUnAlignOneTensorCallee<T>(curUbX, vregX, uSrcX, preg, tailNum);
+            LoadUnAlignOneTensorCallee<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
+            Muls(vregX, vregX, C2, preg);
+            MulAddDst(vregX, vregDy, vregGamma, preg);
+            Adds(vregX, vregX, C3, preg);
+            StoreUnAlignOneTensorCallee<T>(curUbDst, vregX, uValue, preg, tailNum);
+        }
+        StoreUnAlignPost(curUbDst, uValue, 0);
+    }
+}
+template <typename T>
+__simd_vf__ inline void GroupNormGradMode0DbetaDsOneHwVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ float* ubDbeta,
+                                                         __ubuf__ float* ubDgamma, uint32_t cGCount, uint32_t sregvl,
+                                                         uint16_t loopCnt, uint32_t tailNum)
+{
+    UnalignRegForLoad uSrcX;
+    UnalignRegForLoad uSrcDy;
+    UnalignRegForStore uDbeta;
+    UnalignRegForStore uDgamma;
+    RegTensor<float> vregX;
+    RegTensor<float> vregDy;
+    LoadUnAlignPre(uSrcX, ubX);
+    LoadUnAlignPre(uSrcDy, ubDy);
+    uint32_t sreg = (uint32_t)cGCount;
+    for (uint16_t i = 0; i < loopCnt; i++) {
+        MaskReg preg = UpdateMask<float>(sreg);
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, sregvl);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
+        Mul(vregX, vregX, vregDy, preg);
+        StoreUnAlignOneTensorCallee<float>(ubDbeta, vregDy, uDbeta, preg, sregvl);
+        StoreUnAlignOneTensorCallee<float>(ubDgamma, vregX, uDgamma, preg, sregvl);
+    }
+    {
+        uint32_t tail = tailNum;
+        MaskReg preg = UpdateMask<float>(tail);
+        LoadUnAlignPre(uSrcX, ubX);
+        LoadUnAlignPre(uSrcDy, ubDy);
+        LoadUnAlignOneTensorCallee<T>(ubX, vregX, uSrcX, preg, tailNum);
+        LoadUnAlignOneTensorCallee<T>(ubDy, vregDy, uSrcDy, preg, tailNum);
+        Mul(vregX, vregX, vregDy, preg);
+        StoreUnAlignOneTensorCallee<float>(ubDbeta, vregDy, uDbeta, preg, tailNum);
+        StoreUnAlignOneTensorCallee<float>(ubDgamma, vregX, uDgamma, preg, tailNum);
+    }
+    StoreUnAlignPost(ubDbeta, uDbeta, 0);
+    StoreUnAlignPost(ubDgamma, uDgamma, 0);
+}
+
 /*
   this->C_G_ < 65535, limited in tiling
   dbeta = reducesum(dy)
@@ -200,39 +333,8 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFMode0DbetaDsOneHw(const L
     uint16_t loopCnt = this->C_G_ / sregvl;
     uint32_t tailNum = this->C_G_ % sregvl;
 
-    __VEC_SCOPE__
-    {
-        UnalignRegForLoad uSrcX;
-        UnalignRegForLoad uSrcDy;
-        UnalignRegForStore uDbeta;
-        UnalignRegForStore uDgamma;
-        RegTensor<float> vregX;
-        RegTensor<float> vregDy;
-        LoadUnAlignPre(uSrcX, ubX);
-        LoadUnAlignPre(uSrcDy, ubDy);
-        uint32_t sreg = (uint32_t)this->C_G_;
-        for (uint16_t i = 0; i < loopCnt; i++) {
-            MaskReg preg = UpdateMask<float>(sreg);
-            LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
-            LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
-            Mul(vregX, vregX, vregDy, preg);
-            StoreUnAlignOneTensor(ubDbeta, vregDy, uDbeta, preg, sregvl);
-            StoreUnAlignOneTensor(ubDgamma, vregX, uDgamma, preg, sregvl);
-        }
-        {
-            uint32_t tail = tailNum;
-            MaskReg preg = UpdateMask<float>(tail);
-            LoadUnAlignPre(uSrcX, ubX);
-            LoadUnAlignPre(uSrcDy, ubDy);
-            LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, tailNum);
-            LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, tailNum);
-            Mul(vregX, vregX, vregDy, preg);
-            StoreUnAlignOneTensor(ubDbeta, vregDy, uDbeta, preg, tailNum);
-            StoreUnAlignOneTensor(ubDgamma, vregX, uDgamma, preg, tailNum);
-        }
-        StoreUnAlignPost(ubDbeta, uDbeta, 0);
-        StoreUnAlignPost(ubDgamma, uDgamma, 0);
-    }
+    asc_vf_call<GroupNormGradMode0DbetaDsOneHwVF<T>>(ubX, ubDy, ubDbeta, ubDgamma, this->C_G_, sregvl, loopCnt,
+                                                     tailNum);
 }
 
 /*
@@ -281,44 +383,8 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0DxOneHw(
     uint16_t loopCnt = this->C_G_ / sregvl;
     uint32_t tailNum = this->C_G_ % sregvl;
 
-    __VEC_SCOPE__
-    {
-        UnalignRegForLoad uSrcX;
-        UnalignRegForLoad uSrcDy;
-        UnalignRegForStore uValue;
-        RegTensor<float> vregX;
-        RegTensor<float> vregDy;
-        RegTensor<float> vregGamma;
-        LoadUnAlignPre(uSrcX, ubX);
-        LoadUnAlignPre(uSrcDy, ubDy);
-        for (uint16_t i = 0; i < loopCnt; ++i) {
-            uint32_t dataLen = (uint32_t)loopCnt * sregvl;
-            MaskReg preg = UpdateMask<float>(dataLen);
-            LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
-            LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
-            LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, i * sregvl);
-            Muls(vregGamma, vregGamma, rstdScalar, preg);
-            Muls(vregX, vregX, C2, preg);
-            MulAddDst(vregX, vregDy, vregGamma, preg);
-            Adds(vregX, vregX, C3, preg);
-            StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, sregvl);
-        }
-        {
-            uint32_t tail = tailNum;
-            MaskReg preg = UpdateMask<float>(tail);
-            LoadUnAlignPre(uSrcX, ubX);
-            LoadUnAlignPre(uSrcDy, ubDy);
-            LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
-            LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
-            LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, loopCnt * sregvl);
-            Muls(vregGamma, vregGamma, rstdScalar, preg);
-            Muls(vregX, vregX, C2, preg);
-            MulAddDst(vregX, vregDy, vregGamma, preg);
-            Adds(vregX, vregX, C3, preg);
-            StoreUnAlignOneTensor<T>(ubDst, vregX, uValue, preg, tailNum);
-        }
-        StoreUnAlignPost(ubDst, uValue, 0);
-    }
+    asc_vf_call<GroupNormGradComputeMode0DxOneHwVF<T>>(ubX, ubDy, ubDst, ubGamma, C2, C3, rstdScalar, sregvl, loopCnt,
+                                                       tailNum);
 }
 
 /*
@@ -343,54 +409,9 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(const Loca
     uint32_t sregvl = (uint32_t)VecLen_;
     uint16_t loopCnt = eleNumPerC / sregvl;
     uint32_t tailNum = eleNumPerC % sregvl;
-    __ubuf__ T* curUbDst;
-    __ubuf__ T* curUbX;
-    __ubuf__ T* curUbDy;
 
-    __VEC_SCOPE__
-    {
-        UnalignRegForLoad uSrcX;
-        UnalignRegForLoad uSrcDy;
-        UnalignRegForStore uValue;
-        RegTensor<float> vregX;
-        RegTensor<float> vregDy;
-        RegTensor<float> vregGamma;
-        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-        for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(this->C_G_); cgIdx++) {
-            MaskReg preg;
-            uint32_t ubOffSet = cgIdx * eleNumPerC;
-            curUbX = ubX + ubOffSet;
-            curUbDy = ubDy + ubOffSet;
-            curUbDst = ubDst + ubOffSet;
-            uint32_t dataLen = (uint32_t)loopCnt * sregvl;
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + cgIdx);
-            LoadUnAlignPre(uSrcX, curUbX);
-            LoadUnAlignPre(uSrcDy, curUbDy);
-            Muls(vregGamma, vregGamma, rstdScalar, pregAll);
-            for (uint16_t i = 0; i < (uint16_t)loopCnt; ++i) {
-                preg = UpdateMask<float>(dataLen);
-                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
-                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                Muls(vregX, vregX, C2, preg);
-                MulAddDst(vregX, vregDy, vregGamma, preg);
-                Adds(vregX, vregX, C3, preg);
-                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
-            }
-            {
-                uint32_t tail = tailNum;
-                preg = UpdateMask<float>(tail);
-                LoadUnAlignPre(uSrcX, curUbX);
-                LoadUnAlignPre(uSrcDy, curUbDy);
-                LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
-                LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
-                Muls(vregX, vregX, C2, preg);
-                MulAddDst(vregX, vregDy, vregGamma, preg);
-                Adds(vregX, vregX, C3, preg);
-                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
-            }
-            StoreUnAlignPost(curUbDst, uValue, 0);
-        }
-    }
+    asc_vf_call<GroupNormGradComputeMode0DxVF<T>>(ubX, ubDy, ubDst, ubGamma, C2, C3, rstdScalar, eleNumPerC, sregvl,
+                                                  loopCnt, tailNum, this->C_G_);
 }
 } // namespace GroupNormGrad
 #endif
