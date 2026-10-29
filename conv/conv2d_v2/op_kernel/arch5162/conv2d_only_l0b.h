@@ -122,24 +122,23 @@ private:
     // ---------------- Init ----------------
     __aicore__ inline void InitDims()
     {
-        const Conv2DTilingData& t = *tiling_;
-        cin_ = static_cast<uint32_t>(t.orgCi);
-        co_ = static_cast<uint32_t>(t.orgCo);
+        cin_ = static_cast<uint32_t>(tiling_->orgCi);
+        co_ = static_cast<uint32_t>(tiling_->orgCo);
         k0_ = C0_SIZE / sizeof(WeightT); // b16 -> 16, b8 -> 32
         cinAlign_ = static_cast<uint32_t>(AlignB(cin_, k0_));
         coAlign_ = static_cast<uint32_t>(AlignB(co_, OL0B_N0));
-        khkw_ = t.kernelHxkernelW;
+        khkw_ = tiling_->kernelHxkernelW;
         kTotalAlign_ = cinAlign_ * khkw_;
         kL0_ = k0_ * khkw_;                 // K extent per ConvFix (PR 5162 semantics)
         kIters_ = kTotalAlign_ / kL0_;      // == cinAlign_ / k0_
         cinTailBlk_ = cin_ % k0_;
         cinTailBlk_ = cinTailBlk_ == 0 ? k0_ : cinTailBlk_;
-        nL0_ = t.nL0;
-        hoL0_ = t.hoL0;
-        woL0_ = t.woL0;
-        ho_ = static_cast<uint32_t>(t.singleCoreHo);
-        wo_ = static_cast<uint32_t>(t.singleCoreWo);
-        batch_ = t.batch;
+        nL0_ = tiling_->nL0;
+        hoL0_ = tiling_->hoL0;
+        woL0_ = tiling_->woL0;
+        ho_ = static_cast<uint32_t>(tiling_->singleCoreHo);
+        wo_ = static_cast<uint32_t>(tiling_->singleCoreWo);
+        batch_ = tiling_->batch;
         hChunks_ = static_cast<uint32_t>(CeilDiv(ho_, hoL0_));
         wChunks_ = static_cast<uint32_t>(CeilDiv(wo_, woL0_));
         hoTail_ = ho_ % hoL0_;
@@ -152,26 +151,25 @@ private:
 
     __aicore__ inline void InitWindow()
     {
-        const Conv2DTilingData& t = *tiling_;
-        const uint32_t dilKH = 1 + (t.kernelH - 1) * t.dilationH;
-        const uint32_t dilKW = 1 + (t.kernelW - 1) * t.dilationW;
+        const uint32_t dilKH = 1 + (tiling_->kernelH - 1) * tiling_->dilationH;
+        const uint32_t dilKW = 1 + (tiling_->kernelW - 1) * tiling_->dilationW;
         // Full L1 window over the whole output extent (single chunk at L1 level)
-        const uint32_t extentH = (ho_ - 1) * t.strideH + dilKH;
-        const uint32_t extentW = (wo_ - 1) * t.strideW + dilKW;
-        padTopL1_ = t.padTop < extentH ? t.padTop : extentH;
-        const int32_t hiBottom = static_cast<int32_t>(extentH) - static_cast<int32_t>(t.padTop);
-        padBottomL1_ = hiBottom > static_cast<int32_t>(t.orgHi) ?
-            static_cast<uint32_t>(hiBottom - static_cast<int32_t>(t.orgHi)) : 0;
+        const uint32_t extentH = (ho_ - 1) * tiling_->strideH + dilKH;
+        const uint32_t extentW = (wo_ - 1) * tiling_->strideW + dilKW;
+        padTopL1_ = tiling_->padTop < extentH ? tiling_->padTop : extentH;
+        const int32_t hiBottom = static_cast<int32_t>(extentH) - static_cast<int32_t>(tiling_->padTop);
+        padBottomL1_ = hiBottom > static_cast<int32_t>(tiling_->orgHi) ?
+            static_cast<uint32_t>(hiBottom - static_cast<int32_t>(tiling_->orgHi)) : 0;
         hiLoad_ = extentH - padTopL1_ - padBottomL1_;
-        hiLoad_ = hiLoad_ > static_cast<uint32_t>(t.orgHi) ? static_cast<uint32_t>(t.orgHi) : hiLoad_;
-        padLeftL1_ = t.padLeft < extentW ? t.padLeft : extentW;
-        const int32_t wiRight = static_cast<int32_t>(extentW) - static_cast<int32_t>(t.padLeft);
-        padRightL1_ = wiRight > static_cast<int32_t>(t.orgWi) ?
-            static_cast<uint32_t>(wiRight - static_cast<int32_t>(t.orgWi)) : 0;
+        hiLoad_ = hiLoad_ > static_cast<uint32_t>(tiling_->orgHi) ? static_cast<uint32_t>(tiling_->orgHi) : hiLoad_;
+        padLeftL1_ = tiling_->padLeft < extentW ? tiling_->padLeft : extentW;
+        const int32_t wiRight = static_cast<int32_t>(extentW) - static_cast<int32_t>(tiling_->padLeft);
+        padRightL1_ = wiRight > static_cast<int32_t>(tiling_->orgWi) ?
+            static_cast<uint32_t>(wiRight - static_cast<int32_t>(tiling_->orgWi)) : 0;
         wiLoad_ = extentW - padLeftL1_ - padRightL1_;
         // GM row start skips the fully-padded top/left rows of the window
-        hiStart_ = t.padTop - padTopL1_;
-        wiStart_ = t.padLeft - padLeftL1_;
+        hiStart_ = tiling_->padTop - padTopL1_;
+        wiStart_ = tiling_->padLeft - padLeftL1_;
         cinBlkElems_ = k0_ * hiLoad_ * wiLoad_; // A1 stride between cin C0-blocks (elements)
         // Stage-1 scope guards: no relu/quant/clip inputs reach conv2d_v2, and the
         // window must contain at least one real row/col (pad >= kernel is rejected
@@ -215,15 +213,14 @@ private:
 
     __aicore__ inline void InitGlobalConfigs()
     {
-        const Conv2DTilingData& t = *tiling_;
         // Kernel geometry: set once here, KernelNum updated per N tile
         ConvKernelBitModeParams kernelParams;
-        kernelParams.SetWStride(t.strideW);
-        kernelParams.SetHStride(t.strideH);
-        kernelParams.SetWKernel(t.kernelW);
-        kernelParams.SetHKernel(t.kernelH);
-        kernelParams.SetWDilation(t.dilationW);
-        kernelParams.SetHDilation(t.dilationH);
+        kernelParams.SetWStride(tiling_->strideW);
+        kernelParams.SetHStride(tiling_->strideH);
+        kernelParams.SetWKernel(tiling_->kernelW);
+        kernelParams.SetHKernel(tiling_->kernelH);
+        kernelParams.SetWDilation(tiling_->dilationW);
+        kernelParams.SetHDilation(tiling_->dilationH);
         kernelParams.SetKernelNum(nL0_);
         SetConvKernel(kernelParams);
         // L1 window fmatrix + padding value (a8w8: offsetx, a16w16: 0)
@@ -237,7 +234,7 @@ private:
         SetConvFMatrix(fMatrixParams);
         FmapT padValue = 0;
         if constexpr (IsSameType<FmapT, int8_t>::value) {
-            padValue = static_cast<FmapT>(t.offsetx);
+            padValue = static_cast<FmapT>(tiling_->offsetx);
         }
         ConvPaddingBitModeParams<FmapT> paddingParams;
         paddingParams.SetPaddingValue(padValue);
@@ -258,13 +255,12 @@ private:
     // ---------------- Quant / Relu (ExtendConv2D support) ----------------
     __aicore__ inline void InitQuantRelu(const ExtendParams* ep)
     {
-        const Conv2DTilingData& t = *tiling_;
-        const uint8_t qMode = t.quantMode0;
-        const uint8_t rMode = t.reluMode0;
+        const uint8_t qMode = tiling_->quantMode0;
+        const uint8_t rMode = tiling_->reluMode0;
         if (ep == nullptr) {
             // conv2d_v2 (no scale/relu/clip tensors): only hardware-only
             // modes allowed — NORELU(0)/NORMALRELU(1), NO_QUANT(0)
-            ascendc_assert((rMode <= 1 && t.clipMode0 == 0 && qMode == 0),
+            ascendc_assert((rMode <= 1 && tiling_->clipMode0 == 0 && qMode == 0),
                            "only_l0b: SCALAR/VECTOR relu, clip, quant need ExtendConv2D tensors");
             return;
         }
@@ -302,7 +298,7 @@ private:
             SetFixPipeReluAlpha(reluAlpha);
         }
         // Clip (scalar): read the clip value once
-        if (t.clipMode0 == 1) { // ClipMode::SCALARCLIPRELU
+        if (tiling_->clipMode0 == 1) { // ClipMode::SCALARCLIPRELU
             GlobalTensor<uint16_t> clipGm;
             clipGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(ep->clipValue0));
             FixpipeClipReluParams<uint16_t, uint16_t> clipParam;
@@ -319,9 +315,8 @@ private:
         if (ep == nullptr) {
             return;
         }
-        const Conv2DTilingData& t = *tiling_;
-        const bool isVecQuant = t.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
-        const bool isVecRelu = t.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
+        const bool isVecQuant = tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT);
+        const bool isVecRelu = tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU);
         if (!isVecQuant && !isVecRelu) {
             return;
         }
@@ -361,34 +356,33 @@ private:
     {
         LocalTensor<FmapT> al1(TPosition::A1, 0, al1Bytes_ / sizeof(FmapT));
         GlobalTensor<FmapT> fmapGm;
-        const Conv2DTilingData& t = *tiling_;
         if constexpr (IsNHWCin) {
             // NHWC [N,H,W,C]: channel contiguous; full-width window is one Nd
-            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * t.hin * t.win * t.cin +
-                                   static_cast<uint64_t>(hiStart_) * t.win * t.cin +
-                                   static_cast<uint64_t>(wiStart_) * t.cin;
+            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * tiling_->hin * tiling_->win * tiling_->cin +
+                                   static_cast<uint64_t>(hiStart_) * tiling_->win * tiling_->cin +
+                                   static_cast<uint64_t>(wiStart_) * tiling_->cin;
             fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + gmOff);
             Nd2NzParams p;
             p.ndNum = 1;
             p.nValue = hiLoad_ * wiLoad_;
             p.dValue = cin_;
             p.srcNdMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(t.cin);
+            p.srcDValue = static_cast<uint32_t>(tiling_->cin);
             p.dstNzMatrixStride = 0;
             p.dstNzNStride = 1;
             p.dstNzC0Stride = hiLoad_ * wiLoad_;
             DataCopy<FmapT>(al1, fmapGm[0], p);
         } else {
             // NCHW [N,C,H,W]: channel-plane stride hin*win; full-width window is one Dn
-            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * t.cin * t.hin * t.win +
-                                   static_cast<uint64_t>(hiStart_) * t.win + wiStart_;
+            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * tiling_->cin * tiling_->hin * tiling_->win +
+                                   static_cast<uint64_t>(hiStart_) * tiling_->win + wiStart_;
             fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + gmOff);
             Dn2NzParams p;
             p.dnNum = 1;
             p.nValue = hiLoad_ * wiLoad_;
             p.dValue = cin_;
             p.srcDnMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(t.hin * t.win);
+            p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
             p.dstNzMatrixStride = 0;
             p.dstNzNStride = 1;
             p.dstNzC0Stride = hiLoad_ * wiLoad_;
@@ -465,13 +459,12 @@ private:
                                       uint32_t curNAlign, uint32_t hi, uint32_t wi, uint32_t curHo,
                                       uint32_t curWo, LocalTensor<WeightT>* bl0First)
     {
-        const Conv2DTilingData& t = *tiling_;
         // L0-window fmatrix stepping: incremental start positions per M chunk
         ConvFMatrixStepPosBitModeParams stepPosParams;
-        stepPosParams.SetHStartPos(static_cast<uint16_t>(hi * hoL0_ * t.strideH));
-        stepPosParams.SetWStartPos(static_cast<uint16_t>(wi * woL0_ * t.strideW));
-        stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * t.strideH + 1));
-        stepPosParams.SetWStep(static_cast<uint16_t>((curWo - 1) * t.strideW + 1));
+        stepPosParams.SetHStartPos(static_cast<uint16_t>(hi * hoL0_ * tiling_->strideH));
+        stepPosParams.SetWStartPos(static_cast<uint16_t>(wi * woL0_ * tiling_->strideW));
+        stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * tiling_->strideH + 1));
+        stepPosParams.SetWStep(static_cast<uint16_t>((curWo - 1) * tiling_->strideW + 1));
         SetConvFMatrixStepPos(stepPosParams);
         // A-side im2col stepping strides for this tile size (PR SetupParams)
         ConvStrideBitModeParams strideParams;
@@ -638,7 +631,6 @@ private:
     __aicore__ inline void DoFixpipe(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN,
                                       uint32_t hi, uint32_t wi, uint32_t curHo, uint32_t curWo)
     {
-        const Conv2DTilingData& t = *tiling_;
         const uint32_t curM = curHo * curWo;
         const bool wSplit = woL0_ < wo_;
         // final K block wrote half (resFlag_ - 1) & 1 == (resFlag_ & 1) ^ 1
@@ -660,18 +652,17 @@ private:
         }
         fp.nSize = curN;
         fp.srcStride = curM; // CO1 m-row stride: PR uses raw currentML0_ (not m0-aligned)
-        fp.dstStride = static_cast<uint32_t>(t.orgHo * t.orgWo); // NCHW out: N plane stride
+        fp.dstStride = static_cast<uint32_t>(tiling_->orgHo * tiling_->orgWo); // NCHW out: N plane stride
         // conv_util.h file-scope constant (field count tracks the arch macro); PR reuses it too
         Fixpipe<OutT, OutT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm[0], l1Res, fp);
     }
 
     __aicore__ inline uint64_t CalcOutOffset(uint32_t batchIdx, uint32_t nOff, uint32_t hi, uint32_t wi)
     {
-        const Conv2DTilingData& t = *tiling_;
         // NCHW out: [batch][co][ho][wo]
-        return static_cast<uint64_t>(batchIdx) * t.orgHo * t.orgWo * co_ +
-               static_cast<uint64_t>(nOff) * t.orgHo * t.orgWo +
-               static_cast<uint64_t>(hi) * hoL0_ * t.orgWo +
+        return static_cast<uint64_t>(batchIdx) * tiling_->orgHo * tiling_->orgWo * co_ +
+               static_cast<uint64_t>(nOff) * tiling_->orgHo * tiling_->orgWo +
+               static_cast<uint64_t>(hi) * hoL0_ * tiling_->orgWo +
                static_cast<uint64_t>(wi) * woL0_;
     }
 
