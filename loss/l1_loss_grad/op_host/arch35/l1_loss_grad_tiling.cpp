@@ -12,6 +12,8 @@
  * \file l1_loss_grad_tiling.cpp
  * \brief l1_loss_grad tiling source file
  */
+#include <algorithm>
+
 #include <graph/utils/type_utils.h>
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "../../op_kernel/arch35/l1_loss_grad_dag.h"
@@ -95,6 +97,66 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
+ge::graphStatus L1LossGradTiling::CheckShapeInfo()
+{
+    constexpr size_t INPUT_NUM = 3;
+    static const size_t inputIndexes[INPUT_NUM] = {INPUT_GRADS_INDEX, INPUT_PREDICT_INDEX, INPUT_LABEL_INDEX};
+    static const char* inputNames[INPUT_NUM] = {"grads", "predict", "label"};
+    const gert::Shape* inputShapes[INPUT_NUM] = {nullptr, nullptr, nullptr};
+
+    // 三个输入校验：EnsureNotScalar 后任一维为 0 即空张量，报错返回
+    for (size_t i = 0; i < INPUT_NUM; i++) {
+        auto inputStorageShape = context_->GetInputShape(inputIndexes[i]);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, inputStorageShape);
+        const gert::Shape& inputShape = EnsureNotScalar(inputStorageShape->GetStorageShape());
+        OP_CHECK_IF(inputShape.GetShapeSize() == 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), inputNames[i],
+                                                          ToString(inputShape).c_str(), "Input tensor cannot be empty"),
+                    return ge::GRAPH_FAILED);
+        inputShapes[i] = &inputShape;
+    }
+
+    auto outputStorageShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputStorageShape);
+    const gert::Shape& outputShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
+
+    // 输出须为三个输入 broadcast 后的结果：右对齐补 1 逐维比对，
+    // 非 1 维须相等、broadcast 维取 max；输入间不可 broadcast 或输出与 broadcast 结果不一致均报错
+    size_t maxRank = outputShape.GetDimNum();
+    for (size_t i = 0; i < INPUT_NUM; i++) {
+        maxRank = std::max(maxRank, inputShapes[i]->GetDimNum());
+    }
+    for (int64_t d = static_cast<int64_t>(maxRank) - 1; d >= 0; d--) {
+        int64_t broadcastDim = 1;
+        for (size_t i = 0; i < INPUT_NUM; i++) {
+            const int64_t inputDimNum = static_cast<int64_t>(inputShapes[i]->GetDimNum());
+            const int64_t inputDim = (d < inputDimNum) ? inputShapes[i]->GetDim(inputDimNum - 1 - d) : 1;
+            if (inputDim > 1) {
+                OP_CHECK_IF(broadcastDim > 1 && inputDim != broadcastDim,
+                            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                                context_->GetNodeName(), "grads, predict and label",
+                                (ToString(*inputShapes[0]) + ", " + ToString(*inputShapes[1]) + " and " +
+                                 ToString(*inputShapes[2]))
+                                    .c_str(),
+                                "Input shapes are not broadcastable"),
+                            return ge::GRAPH_FAILED);
+                broadcastDim = inputDim;
+            }
+        }
+        const int64_t outputDimNum = static_cast<int64_t>(outputShape.GetDimNum());
+        const int64_t outputDim = (d < outputDimNum) ? outputShape.GetDim(outputDimNum - 1 - d) : 1;
+        OP_CHECK_IF(outputDim != broadcastDim,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "y",
+                        (ToString(outputShape) + " and broadcast result of " + ToString(*inputShapes[0]) + ", " +
+                         ToString(*inputShapes[1]) + " and " + ToString(*inputShapes[2]))
+                            .c_str(),
+                        "Output shape must be the broadcast result of the three input shapes"),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus L1LossGradTiling::CaluateReduceElts()
 {
     float reduceEltsTemp = 1.0;
@@ -110,36 +172,13 @@ ge::graphStatus L1LossGradTiling::CaluateReduceElts()
                 return ge::GRAPH_FAILED);
 
     if (strcmp(reduction, "mean") == 0) {
-        // label 空张量校验：任一维为 0 视为非法输入（与修复前行为一致）
-        auto labelStorageShape = context_->GetInputShape(INPUT_LABEL_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, labelStorageShape);
-        const gert::Shape& inputLabelShape = EnsureNotScalar(labelStorageShape->GetStorageShape());
-        const size_t labelDimLen = inputLabelShape.GetDimNum();
-        for (uint32_t i = 0; i < labelDimLen; i++) {
-            if (inputLabelShape.GetDim(i) == 0) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "label",
-                                                      ToString(inputLabelShape).c_str(),
-                                                      "Input label cannot be an empty tensor");
-                return ge::GRAPH_FAILED;
-            }
-        }
-
-        // mean 的除数为输出（broadcast 后）元素数：reduceElts_ = 1 / numel(output)
+        // mean 的除数为输出（三输入 broadcast 后）元素数：reduceElts_ = 1 / numel(output)。
+        // CheckShapeInfo 已校验输出非空且为三输入 broadcast 结果，除数直接由输出 shape 计算
         auto outputStorageShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, outputStorageShape);
         const gert::Shape& outputShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
-        const size_t outputDimLen = outputShape.GetDimNum();
-        for (uint32_t i = 0; i < outputDimLen; i++) {
-            if (outputShape.GetDim(i) != 0) {
-                reduceEltsTemp = reduceEltsTemp / outputShape.GetDim(i);
-            } else {
-                // 输出元素数为 0 时除数无意义，reduceElts_ 置 1.0 静默通过（空输出无元素写出，
-                // 该值不参与实际计算，与修复前静默通过的行为等价；修复前该值误取 1/numel(label)）
-                reduceEltsTemp = 1.0;
-                break;
-            }
-        }
-        this->reduceElts_ = reduceEltsTemp;
+        this->reduceElts_ = 1.0f / static_cast<float>(outputShape.GetShapeSize());
+        reduceEltsTemp = this->reduceElts_;
     }
     OP_LOGD(context_->GetNodeName(), "[TilingData] : reduceElts=%f", reduceEltsTemp);
     return ge::GRAPH_SUCCESS;
@@ -211,6 +250,8 @@ ge::graphStatus L1LossGradTiling::DoTiling()
 ge::graphStatus L1LossGradTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "L1LossGradTiling RunTiling enter.");
+    OP_CHECK_IF(CheckShapeInfo() == ge::GRAPH_FAILED,
+                OP_LOGE(context_->GetNodeName(), "check input and output shape failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckGradsIsScalar() == ge::GRAPH_FAILED,
                 OP_LOGE(context_->GetNodeName(), "check inputGrads is scalar failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CaluateReduceElts() == ge::GRAPH_FAILED,
