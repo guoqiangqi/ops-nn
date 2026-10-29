@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #include "gtest/gtest.h"
 #ifndef private
 #define private public
@@ -16,7 +20,6 @@
 #include "utils/aicpu_test_utils.h"
 #include "cpu_kernel_utils.h"
 #include "node_def_builder.h"
-#include <cmath>
 #undef private
 #undef protected
 
@@ -223,4 +226,30 @@ TEST_F(TEST_BUCKETIZE_UT, DOUBLE_VALUES_ADJACENT_TO_BOUNDARY)
     run(linearBoundaries, 1.0, true, expectedLinearRight);
     run(binaryBoundaries, 128.0, false, expectedBinaryLeft);
     run(binaryBoundaries, 128.0, true, expectedBinaryRight);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, INT64_VALUES_PRESERVE_INTEGER_PRECISION)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32};
+    vector<vector<int64_t>> shapes = {{2}, {2}};
+    int64_t input[2] = {16777217, 16777216};
+    int32_t output[2] = {-1, -1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({16777216.0F}), DT_INT32, false);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[2] = {1, 0};
+    EXPECT_EQ(CompareResult(output, outputExp, 2), true);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, NAN_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
+{
+    vector<DataType> dataTypes = {DT_FLOAT, DT_INT32};
+    vector<vector<int64_t>> shapes = {{1}, {1}};
+    float input[1] = {std::numeric_limits<float>::quiet_NaN()};
+    int32_t output[1] = {-1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({1.0F}), DT_INT32, true);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[1] = {0};
+    EXPECT_EQ(CompareResult(output, outputExp, 1), true);
 }
