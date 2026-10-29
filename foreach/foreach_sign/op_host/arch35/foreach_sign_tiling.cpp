@@ -56,6 +56,7 @@ static bool IsSupportedInputDtype(ge::DataType dtype)
 
 static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t tensorNum)
 {
+    // 校验 x 与 y 的 Tensor 数量一致
     OP_CHECK_IF(context->GetComputeNodeOutputNum() != static_cast<uint64_t>(tensorNum),
                 OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
                     context->GetNodeName(), "x and y",
@@ -66,10 +67,13 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
     ge::DataType listDtype = ge::DT_UNDEFINED;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context->GetDynamicInputDesc(0, i);
+        // 校验 x 的 desc 非空
         OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
         auto inputShape = context->GetDynamicInputShape(0, i);
+        // 校验 x 的 shape 非空
         OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        // 校验 x 的维度不超过 8 维
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         context->GetNodeName(), "x", std::to_string(inputStorageShape.GetDimNum()).c_str(),
@@ -77,6 +81,7 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
                          "th tensor in the tensor list should be less than or equal to " + std::to_string(MAX_DIM_NUM))
                             .c_str()),
                     return ge::GRAPH_FAILED);
+        // 校验 x 的元素数非负
         OP_CHECK_IF(inputStorageShape.GetShapeSize() < 0,
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                         context->GetNodeName(), "x", std::to_string(inputStorageShape.GetShapeSize()).c_str(),
@@ -85,6 +90,7 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
                             .c_str()),
                     return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
+        // 校验 x 的 dtype 在支持范围内
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
                     OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
                                               ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
@@ -93,6 +99,7 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;
         } else {
+            // 校验 x 列表内各 Tensor 的 dtype 一致
             OP_CHECK_IF(inputDtype != listDtype,
                         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                             context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
@@ -105,13 +112,28 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
         }
 
         auto outputDesc = context->GetOutputDesc(i);
+        // 校验 y 的 desc 非空
         OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        auto outputShape = context->GetOutputShape(i);
+        // 校验 y 的 shape 非空
+        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context, "y[%d] shape is null", i), return ge::GRAPH_FAILED);
+        // 校验 y 的 dtype 与 x 一致
         OP_CHECK_IF(
             outputDesc->GetDataType() != listDtype,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
                 "The dtype of y must be the same as x"),
             return ge::GRAPH_FAILED);
+        const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
+        // 校验 y 的 shape 与对应位置的 x 严格一致
+        OP_CHECK_IF(outputStorageShape != inputStorageShape,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "y", Ops::Base::ToString(outputStorageShape).c_str(),
+                        ("The shape of the tensor y[" + std::to_string(i) +
+                         "]:" + Ops::Base::ToString(outputStorageShape) + " must be same as that of the tensor x[" +
+                         std::to_string(i) + "]:" + Ops::Base::ToString(inputStorageShape))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
