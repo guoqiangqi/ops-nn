@@ -249,7 +249,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                         IssueB1LoadFast<Intf>(self, kp[ni].srcBOff, kp[ni].coutSizeB);
                     }
                 } else if (isLastKd && self->ctx.isLastIter_ != 0) {
-                    CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
+                    CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
                 }
             }
         }

@@ -28,7 +28,7 @@ namespace Convolution3DBackpropFunc {
 
 // 跨块A1预取的前向声明(实现在conv3d_bp_func_arch35.h)
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void CrossBlockPreloadA1(Intf* self);
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
 
 using TypeFalse = struct {
     __uint128_t _[1024];
@@ -139,7 +139,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
         // 仅最后iterate+最后kd的末K窗口头触发跨块预取: dk>1时每kd的K循环末都达此条件,
         // 非尾kd触发会被后续kd错消费; isLastKd经传参链传入(不加ctx字段, 布局敏感UB规避)
         if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd) {
-            Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
+            Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
         }
         return;
     }

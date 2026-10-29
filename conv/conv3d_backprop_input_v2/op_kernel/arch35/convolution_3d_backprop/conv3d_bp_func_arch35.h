@@ -1228,8 +1228,14 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 // 预计算, 此处仅AllocTensor+DataCopy+EnQue(~40条指令), 不做ctx换入换出与参数重算,
 // 避免K循环关键路径标量膨胀(真机scalar反压会吃掉MTE2重叠收益)。
 // B侧搬运较慢(DHWCN/分片权重碎片化访问), 是块间隙的主要构成, 必须与A侧一并提前。
+//
+// [fix] B1头预取死锁修复: 触发点(A侧预载耗尽)可能早于B侧预载耗尽(stepKb<stepKa时),
+// 此时B1队列需同时容纳当前窗口+B头+同迭代的B预载窗口 = 3槽 > 2槽深度 → AllocTensor
+// 自旋等待永不满足(FreeTensor在同一标量线程的后续迭代, 循环等待死锁)。
+// 修复: 仅当 kIdx+stepKb >= kIter(B侧预载窗口同迭代已耗尽, 无后续B预载冲突)时
+// 才执行B1头预取; 否则跳过, 下一块正常自装载。
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void CrossBlockPreloadA1(Intf* self)
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
 {
     if (unlikely(self->ctx.xblkPreloadValid_ == 0)) {
         return;
@@ -1252,7 +1258,8 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self)
         self->ctx.inQueL1A_.EnQue(useA1Buf);
         self->ctx.a1HeadPreloaded_ = 1;
         // B1头部: B ping slot与A ping同时释放
-        if (likely(self->ctx.xblkB1Ok_ != 0)) {
+        // [fix] B1头安全条件: kIdx+stepKb >= kIter(同迭代B侧无预载冲突)
+        if (likely(self->ctx.xblkB1Ok_ != 0 && kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
             auto savedWeightB = self->ctx.weightGlobal_;
             self->ctx.weightGlobal_ = self->ctx.xblkWeightB_;
             auto useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
