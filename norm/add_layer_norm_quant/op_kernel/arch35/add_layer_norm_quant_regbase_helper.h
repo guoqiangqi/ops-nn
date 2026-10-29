@@ -25,6 +25,8 @@
 namespace AddLayerNormQuantRegbase {
 using namespace AddLayerNorm;
 using namespace AscendC;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::StoreAlign;
 using AscendC::Reg::Truncate;
 
 #define SCALE1_CODE 0x8
