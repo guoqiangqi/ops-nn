@@ -3060,16 +3060,6 @@
   </tr>
   <tr>
     <td>matmul</td>
-    <td><a href="../../matmul/fused_weight_quant_mat_mul/README.md">fused_weight_quant_mat_mul</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>伪量化矩阵乘与Relu（可选AscendQuant输出量化）的融合计算，仅图模式（融合pass生成）。</td>
-  </tr>
-  <tr>
-    <td>matmul</td>
     <td><a href="../../matmul/gemm/README.md">gemm</a></td>
     <td>✗</td>
     <td>✓</td>
