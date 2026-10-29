@@ -245,6 +245,7 @@ aclnnStatus aclnnShrink(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -305,10 +306,11 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main() {
+int main(int argc, char** argv) {
   // 1. （固定写法）device/stream初始化，参考acl API手册
-  // 根据自己的实际device填写deviceId
-  int32_t deviceId = 0;
+  // deviceId 可由命令行参数指定（如 ./test_aclnn_shrink 6），缺省为 0；
+  // 亦可用环境变量 ASCEND_RT_VISIBLE_DEVICES 把逻辑设备映射到物理设备
+  int32_t deviceId = (argc > 1) ? static_cast<int32_t>(strtol(argv[1], nullptr, 10)) : 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   // check根据自己的需要处理
@@ -330,12 +332,12 @@ int main() {
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建lambd aclTensor
+  // 创建lambd aclScalar
   lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(lambd != nullptr, return ret);
-  // 创建bias aclTensor
+  CHECK_RET(lambd != nullptr, LOG_PRINT("aclCreateScalar(lambd) failed.\n"); return 1);
+  // 创建bias aclScalar
   bias = aclCreateScalar(&biasValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(bias != nullptr, return ret);
+  CHECK_RET(bias != nullptr, LOG_PRINT("aclCreateScalar(bias) failed.\n"); return 1);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
