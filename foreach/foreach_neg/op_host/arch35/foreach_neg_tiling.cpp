@@ -74,7 +74,7 @@ static ge::graphStatus ValidateForeachNeg(gert::TilingContext* context, uint64_t
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
                     OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
                                               ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                              "FP32, FP16, INT32 or BF16"),
+                                              "DT_FLOAT, DT_FLOAT16, DT_INT32 or DT_BF16"),
                     return ge::GRAPH_FAILED);
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;

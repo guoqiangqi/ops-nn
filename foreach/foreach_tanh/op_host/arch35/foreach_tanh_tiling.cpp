@@ -68,11 +68,11 @@ static ge::graphStatus ValidateForeachTanh(gert::TilingContext* context, int32_t
         auto inputShape = context->GetDynamicInputShape(INPUT_IDX, i);
         OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
-        OP_CHECK_IF(
-            !IsSupportedInputDtype(inputDtype),
-            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
-                                      ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(), "FP32, FP16 or BF16"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                              ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                              "DT_FLOAT, DT_FLOAT16 or DT_BF16"),
+                    return ge::GRAPH_FAILED);
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;
         } else {
