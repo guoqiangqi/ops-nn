@@ -3263,9 +3263,6 @@ TEST_F(BatchMatmulL0OpDirectTest, Util_NeedCubeGoHF32_TwoStates)
     }
 }
 
-// matmul_util.cpp L990~1003 PrintIndex：
-// 仅由 CheckTransposeNonContiguousStridePattern 在"非连续转置 stride 合法但 index 顺序不在白名单"时调用，
-// 现有用例只覆盖 [1,0,2]/[2,0,1] 两种合法顺序，PrintIndex 实际未执行。
 TEST_F(BatchMatmulL0OpDirectTest, Util_PrintIndex_Format)
 {
     EXPECT_EQ(Ops::NN::PrintIndex(std::vector<int>{0, 2, 1}), "[0,2,1]");
@@ -3273,8 +3270,6 @@ TEST_F(BatchMatmulL0OpDirectTest, Util_PrintIndex_Format)
     EXPECT_EQ(Ops::NN::PrintIndex(std::vector<int>{}), "[]");
 }
 
-// 通过真实调用点覆盖 PrintIndex：viewShape {2,3,4}、viewStrides {12,1,3}，
-// 按 stride 降序的 index 顺序为 [0,2,1]（非白名单），触发 PrintIndex 并返回 false。
 TEST_F(BatchMatmulL0OpDirectTest, Util_CheckTransposeNonContigStride_UnsupportedIndex)
 {
     op::Shape viewShape{2, 3, 4};

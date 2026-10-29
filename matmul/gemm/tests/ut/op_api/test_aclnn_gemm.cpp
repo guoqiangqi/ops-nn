@@ -549,8 +549,6 @@ TEST_F(l2_gemm_test, gemm_950_route_addmm_use_fp32_add)
 #include "opdev/format_utils.h"
 #include "opdev/op_executor.h"
 
-// 仅预包含 CANN/opdev 头文件；matmul 工程头文件统一放到下方隔离命名空间内，
-// 避免与其它 UT TU（如 test_aclnn_batch_matmul.cpp）重复编译 matmul_util.cpp 时产生符号冲突。
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -650,7 +648,6 @@ bool MmCheckHitV3Shape(const aclTensor*, const aclTensor*, const aclTensor*, boo
 } // namespace gemm_util_whitebox
 
 namespace gemm_util_whitebox {
-// matmul_util.cpp 的 ProcessEmptyTensorWithTrans 定义在匿名命名空间，wrapper 对外提供直调入口。
 const aclTensor* ExecProcessEmptyTensorWithTrans(const aclTensor* self, const aclTensor* mat2, int64_t transSelf,
                                                  int64_t transMat2, aclOpExecutor* executor)
 {
@@ -674,9 +671,6 @@ aclTensor* MakeTensor(aclOpExecutor* executor, const std::initializer_list<int64
 
 class GemmUtilWhiteboxTest : public testing::Test {};
 
-// matmul_util.cpp L235~257 ProcessEmptyTensorWithTrans：
-// 唯一入口 ExecMmOpWithTrans 的空 tensor 分支，被 aclnnGemmGetWorkspaceSize（aclnn_gemm.cpp:260/287）提前拦截，
-// 公开接口不可达，故通过白盒直调覆盖。
 TEST_F(GemmUtilWhiteboxTest, ProcessEmptyTensorWithTrans_EmptyOut)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -706,12 +700,11 @@ TEST_F(GemmUtilWhiteboxTest, ProcessEmptyTensorWithTrans_NonEmptyOut)
     ASSERT_NE(mat2, nullptr);
 
     auto* out = gemm_util_whitebox::ExecProcessEmptyTensorWithTrans(self, mat2, 0, 0, executor);
-    EXPECT_EQ(out, nullptr); // 本 TU Fill 桩返回 nullptr
+    EXPECT_EQ(out, nullptr);
 }
 
 class GemmV3UtilWhiteboxTest : public testing::Test {};
 
-// 6 参数重载（matmul_util.cpp:1793）当前无生产调用方，属死代码；此处直接白盒覆盖各返回分支。
 TEST_F(GemmV3UtilWhiteboxTest, CheckGemmV3Support_ShapeInvalid)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
