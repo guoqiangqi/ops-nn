@@ -19,6 +19,82 @@
 #include "add_rms_norm_dynamic_mx_quant_common.h"
 
 namespace AddRmsNormDynamicMxQuant {
+// y = x * rstd * gamma (+ beta)，双行展开 + 尾行
+template <typename T_X, typename T_GAMMA, bool hasBeta>
+__simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T_GAMMA* gammaInUb,
+                                                        __ubuf__ T_X* yInUb, __ubuf__ float* rstdInUb,
+                                                        __ubuf__ T_GAMMA* betaInUb, uint32_t numCol,
+                                                        uint32_t numColAlign, uint16_t loopCols, uint16_t loopRowsFold,
+                                                        uint16_t loopRowsHasLast)
+{
+    RegTensor<float> x1Reg, x2Reg, gammaReg, betaReg, rstd1Reg, rstd2Reg, mul1Reg, mul1UnrollReg, mul2Reg,
+        mul2UnrollReg;
+
+    for (uint16_t i = 0; i < loopRowsFold; ++i) {
+        uint32_t sregCount = numCol;
+        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg,
+                                                                    rstdInUb + static_cast<uint32_t>(DIGIT_TWO * i));
+        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(
+            rstd2Reg, rstdInUb + static_cast<uint32_t>((DIGIT_TWO * i + 1)));
+        for (uint16_t r = 0; r < loopCols; ++r) {
+            uint32_t offset1 = (DIGIT_TWO * i) * numColAlign + r * VL_F32;
+            uint32_t offset2 = (DIGIT_TWO * i + 1) * numColAlign + r * VL_F32;
+            MaskReg regCurLoop = UpdateMask<float>(sregCount);
+            LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
+            LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
+            AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
+            AscendC::MicroAPI::Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
+            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AddRmsNormDynMxQuantFullLoadMulBeta960Callee<T_GAMMA, hasBeta>(betaInUb, betaReg, mul1Reg, mul1UnrollReg,
+                                                                           gammaReg, mul2Reg, mul2UnrollReg, regCurLoop,
+                                                                           static_cast<uint32_t>(r * VL_F32));
+#else
+            AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+            AscendC::MicroAPI::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
+            if constexpr (hasBeta) {
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
+                AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
+                AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
+            }
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            if constexpr (hasBeta) {
+                AddRmsNormDynMxQuantFullLoadBetaStore960Callee<T_X>(yInUb, betaReg, mul2UnrollReg, regCurLoop, offset1,
+                                                                    offset2);
+            } else
+#endif
+            {
+                StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
+                StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+            }
+        }
+    }
+    for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
+        uint32_t sregCount = numCol;
+        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(
+            rstd1Reg, rstdInUb + static_cast<uint32_t>(DIGIT_TWO * loopRowsFold));
+        for (uint16_t r = 0; r < loopCols; ++r) {
+            uint32_t offset = (DIGIT_TWO * loopRowsFold) * numColAlign + r * VL_F32;
+            MaskReg regCurLoop = UpdateMask<float>(sregCount);
+            LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
+            AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
+            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AddRmsNormDynMxQuantFullLoadLastBeta960Callee<T_GAMMA, T_X, hasBeta>(
+                betaInUb, yInUb, betaReg, mul1Reg, gammaReg, mul2Reg, regCurLoop, static_cast<uint32_t>(r * VL_F32),
+                offset);
+#else
+            AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+            if constexpr (hasBeta) {
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
+                AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
+            }
+            StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
+#endif
+        }
+    }
+}
 
 template <typename T_X, typename T_GAMMA, typename T_Y, bool HAS_X3>
 class AddRmsNormDynamicMxQuantRFullLoad {
@@ -231,7 +307,7 @@ private:
         __ubuf__ T_GAMMA* gammaInUb = (__ubuf__ T_GAMMA*)gammaLocal_.GetPhyAddr();
         __ubuf__ T_X* yInUb = (__ubuf__ T_X*)yLocal.GetPhyAddr();
         __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ T_GAMMA* betaInUb;
+        __ubuf__ T_GAMMA* betaInUb = nullptr;
         if constexpr (hasBeta) {
             betaInUb = (__ubuf__ T_GAMMA*)betaLocal_.GetPhyAddr();
         }
@@ -241,87 +317,9 @@ private:
         uint16_t loopRowsFold = loopRows / DIGIT_TWO;
         uint16_t loopRowsHasLast = loopRows % DIGIT_TWO;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1Reg, x2Reg, gammaReg, betaReg, rstd1Reg, rstd2Reg, mul1Reg, mul1UnrollReg, mul2Reg,
-                mul2UnrollReg;
-
-            for (uint16_t i = 0; i < loopRowsFold; ++i) {
-                uint32_t sregCount = numCol;
-                AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + DIGIT_TWO * i);
-                AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (DIGIT_TWO * i + 1));
-                for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset1 = (DIGIT_TWO * i) * numColAlign + r * VL_F32;
-                    uint32_t offset2 = (DIGIT_TWO * i + 1) * numColAlign + r * VL_F32;
-                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
-                    AscendC::Reg::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    AscendC::Reg::Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-                    LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    if constexpr (hasBeta) {
-                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
-                        AscendC::Reg::Move(mul2UnrollReg, betaReg);
-                        AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaReg, mul1Reg, gammaReg,
-                                                                                             regCurLoop);
-                        AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                            mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    } else {
-                        AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                        AscendC::Reg::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    }
-#else
-                    AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    AscendC::Reg::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    if constexpr (hasBeta) {
-                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
-                        AscendC::Reg::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
-                        AscendC::Reg::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
-                    }
-#endif
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    if constexpr (hasBeta) {
-                        StoreTensorForDtypeTOut<T_X>(yInUb, betaReg, regCurLoop, offset1);
-                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
-                    } else
-#endif
-                    {
-                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
-                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
-                    }
-                }
-            }
-            for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
-                uint32_t sregCount = numCol;
-                AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + DIGIT_TWO * loopRowsFold);
-                for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset = (DIGIT_TWO * loopRowsFold) * numColAlign + r * VL_F32;
-                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
-                    AscendC::Reg::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    if constexpr (hasBeta) {
-                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
-                        AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaReg, mul1Reg, gammaReg,
-                                                                                             regCurLoop);
-                        StoreTensorForDtypeTOut<T_X>(yInUb, betaReg, regCurLoop, offset);
-                    } else {
-                        AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
-                    }
-#else
-                    AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    if constexpr (hasBeta) {
-                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
-                        AscendC::Reg::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
-                    }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
-#endif
-                }
-            }
-        }
+        asc_vf_call<AddRmsNormDynMxQuantFullLoadYVF<T_X, T_GAMMA, hasBeta>>(xFp32Tmp, gammaInUb, yInUb, rstdInUb,
+                                                                            betaInUb, numCol, numColAlign, loopCols,
+                                                                            loopRowsFold, loopRowsHasLast);
     }
 
     template <AscendC::RoundMode roundMode>

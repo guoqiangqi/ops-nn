@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,9 +18,9 @@
 #ifndef LAYER_NORM_V3_COMMON_H
 #define LAYER_NORM_V3_COMMON_H
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../../inc/platform.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 
 namespace LayerNormV3 {
 using namespace AscendC;
@@ -52,6 +54,11 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+// __simd_vf__ bodies of this directory's kernels.
+// Internal section file: included here (after the shared constants above are
+// defined) so every layer_norm_v3 kernel that includes this file compiles them.
+#include "vf/layer_norm_v3_vf.h"
+
 template <typename T>
 __aicore__ inline void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize)
 {
@@ -74,51 +81,31 @@ __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTens
     DataCopyPad(dstTensor, srcTensor, params);
 }
 
+// sizeof(float), following the "GetVRegSize is evaluated in the wrapper" rule).
+__simd_vf__ inline void LayerNormV3WelfordInitializeVF(__ubuf__ float* meanPtr, __ubuf__ float* variancePtr,
+                                                       uint32_t count, uint16_t loopTimes, uint32_t vlB32)
+{
+    Reg::RegTensor<float> xReg;
+    Reg::MaskReg pMask;
+    Duplicate(xReg, 0.0f);
+    for (uint16_t i = 0; i < loopTimes; ++i) {
+        pMask = Reg::UpdateMask<float>(count);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, vlB32);
+        StoreAlign(meanPtr, xReg, arOff0, pMask);
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, vlB32);
+        StoreAlign(variancePtr, xReg, arOff1, pMask);
+    }
+}
+
 __aicore__ inline void WelfordInitialize(const LocalTensor<float>& mean, const LocalTensor<float>& variance,
                                          const int64_t elemCnt)
 {
     constexpr static uint32_t VL_B32 = platform::GetVRegSize() / sizeof(float);
     uint16_t loopTimes = (elemCnt + VL_B32 - 1) / VL_B32;
-    __VEC_SCOPE__
-    {
-        __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
-        __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
-        uint32_t count = static_cast<uint32_t>(elemCnt);
-        Reg::RegTensor<float> xReg;
-        Reg::MaskReg pMask;
-        Duplicate(xReg, 0.0f);
-        for (uint16_t i = 0; i < loopTimes; ++i) {
-            pMask = Reg::UpdateMask<float>(count);
-            StoreAlign(meanPtr + i * VL_B32, xReg, pMask);
-            StoreAlign(variancePtr + i * VL_B32, xReg, pMask);
-        }
-    }
-}
-
-template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, AscendC::Reg::RegTensor<float>& dst,
-                                             AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
-{
-    if constexpr (IsSameType<T_IN, float>::value) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, src, addrReg);
-    } else {
-        AscendC::Reg::RegTensor<T_IN> xIn;
-        LoadAlign<T_IN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xIn, src, addrReg);
-        Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
-    }
-}
-
-template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, AscendC::Reg::RegTensor<float>& src,
-                                               AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
-{
-    if constexpr (IsSameType<T_OUT, float>::value) {
-        StoreAlign<T_OUT, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, addrReg, preg);
-    } else {
-        AscendC::Reg::RegTensor<T_OUT> xOut;
-        Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
-        StoreAlign<T_OUT, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, xOut, addrReg, preg);
-    }
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
+    uint32_t count = static_cast<uint32_t>(elemCnt);
+    asc_vf_call<LayerNormV3WelfordInitializeVF>(meanPtr, variancePtr, count, loopTimes, VL_B32);
 }
 
 template <typename T>
@@ -144,41 +131,6 @@ __aicore__ inline void ProcessWelfordUpdate(TQue<QuePosition::VECIN, 1>& inQueue
 }
 
 template <typename M>
-__aicore__ inline void CastBatchMeanLastout(LocalTensor<float>& meanTensor, LocalTensor<float>& lastoutTensor,
-                                            uint64_t currentANum)
-{
-    constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
-    constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(M);
-
-    __ubuf__ float* batchMeanInAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
-    __ubuf__ float* batchLastoutInAddr = (__ubuf__ float*)lastoutTensor.GetPhyAddr();
-    __ubuf__ M* batchMeanOutAddr = (__ubuf__ M*)meanTensor.GetPhyAddr();
-    __ubuf__ M* batchLastoutOutAddr = (__ubuf__ M*)lastoutTensor.GetPhyAddr();
-
-    uint32_t castCount = static_cast<uint32_t>(currentANum);
-    uint16_t castLoops = static_cast<uint32_t>((castCount + VL_F32 - 1) / VL_F32);
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<float> input_mean;
-        Reg::RegTensor<float> input_lastout;
-        Reg::RegTensor<M> output_mean;
-        Reg::RegTensor<M> output_lastout;
-        Reg::MaskReg pregLoop;
-        for (uint16_t i = 0; i < castLoops; i++) {
-            pregLoop = Reg::UpdateMask<float>(castCount);
-            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout, batchLastoutInAddr + VL_F32 * i);
-            Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-            Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
-            Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchMeanOutAddr + i * VL_MEAN),
-                                                              output_mean, pregLoop);
-            Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchLastoutOutAddr + i * VL_MEAN),
-                                                              output_lastout, pregLoop);
-        }
-    }
-}
-
-template <typename M>
 __aicore__ inline void RefreshCache(int64_t& cacheCount, int64_t& paramAddr, LocalTensor<float>& meanTensor,
                                     LocalTensor<float>& lastoutTensor, TQue<QuePosition::VECOUT, 1>& outQueueMean,
                                     TQue<QuePosition::VECOUT, 1>& outQueueLastout, const GlobalTensor<M>& meanGm,
@@ -188,7 +140,13 @@ __aicore__ inline void RefreshCache(int64_t& cacheCount, int64_t& paramAddr, Loc
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(M);
 
     if constexpr (!IsSameType<M, float>::value) {
-        CastBatchMeanLastout<M>(meanTensor, lastoutTensor, cacheCount);
+        __ubuf__ float* batchMeanInAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* batchLastoutInAddr = (__ubuf__ float*)lastoutTensor.GetPhyAddr();
+        __ubuf__ M* batchMeanOutAddr = (__ubuf__ M*)meanTensor.GetPhyAddr();
+        __ubuf__ M* batchLastoutOutAddr = (__ubuf__ M*)lastoutTensor.GetPhyAddr();
+
+        asc_vf_call<LayerNormV3CastBatchMeanLastoutVF<M>>(batchMeanInAddr, batchLastoutInAddr, batchMeanOutAddr,
+                                                          batchLastoutOutAddr, cacheCount);
         outQueueMean.EnQue(meanTensor);
         outQueueLastout.EnQue(lastoutTensor);
         meanTensor = outQueueMean.template DeQue<float>();

@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -18,6 +20,130 @@
 
 namespace RmsNorm {
 using namespace AscendC;
+// yLocal = xLocal * rstd * gammaLocal，单行
+template <typename DX, typename DG, bool IS_GEMMA>
+__simd_vf__ inline void RmsNormLatterYVF(__ubuf__ DX* xAddr1, __ubuf__ DX* xAddr2, __ubuf__ DG* gammaAddr1,
+                                         __ubuf__ DG* gammaAddr2, __ubuf__ float* srcAddr2, __ubuf__ DX* yAddr1,
+                                         __ubuf__ DX* yAddr2, uint32_t sreg, uint16_t repeatTimes, uint32_t offset)
+{
+    if constexpr (!IsSameType<DX, float>::value and !IsSameType<DG, float>::value) {
+        RegTensor<DX> xB16Reg1, yB16Reg1, xB16Reg2, yB16Reg2;
+        RegTensor<DG> gammaReg1, gammaReg2;
+        RegTensor<float> rstdReg;
+        RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
+        RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
+        MaskReg maskReg;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
+        for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+            maskReg = UpdateMask<float>(sreg);
+            AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            LoadAlign<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg1, xAddr1, arOff0);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            LoadAlign<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg2, xAddr2, arOff1);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+            LoadAlign<DG, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1, arOff2);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+            LoadAlign<DG, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2, arOff3);
+            if constexpr (IS_GEMMA) {
+                RegTensor<float> gammaTmp1, gammaTmp2;
+                Cast<float, DG, castTraitB162B32>(gammaTmp1, gammaReg1, maskReg);
+                Cast<float, DG, castTraitB162B32>(gammaTmp2, gammaReg2, maskReg);
+                Adds(gammaFp32Reg1, gammaTmp1, 1.0f, maskReg);
+                Adds(gammaFp32Reg2, gammaTmp2, 1.0f, maskReg);
+            } else {
+                Cast<float, DG, castTraitB162B32>(gammaFp32Reg1, gammaReg1, maskReg);
+                Cast<float, DG, castTraitB162B32>(gammaFp32Reg2, gammaReg2, maskReg);
+            }
+            Cast<float, DX, castTraitB162B32>(xReg1, xB16Reg1, maskReg);
+            Cast<float, DX, castTraitB162B32>(xReg2, xB16Reg2, maskReg);
+            Mul(dst1Reg, xReg1, rstdReg, maskReg);
+            Mul(dst2Reg, xReg2, rstdReg, maskReg);
+            Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
+            Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
+            Cast<DX, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
+            Cast<DX, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
+            AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr1, yB16Reg1, arOff4, maskReg);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr2, yB16Reg2, arOff5, maskReg);
+        }
+    } else if constexpr (!IsSameType<DX, float>::value and IsSameType<DG, float>::value) {
+        RegTensor<DX> xB16Reg1, yB16Reg1, xB16Reg2, yB16Reg2;
+        RegTensor<float> rstdReg;
+        RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
+        RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
+        MaskReg maskReg;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
+        for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+            maskReg = UpdateMask<float>(sreg);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            LoadAlign<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg1, xAddr1, arOff6);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            LoadAlign<DX, LoadDist::DIST_UNPACK_B16>(xB16Reg2, xAddr2, arOff7);
+            if constexpr (IS_GEMMA) {
+                RegTensor<float> gammaTmp1, gammaTmp2;
+                AscendC::Reg::AddrReg arOff8 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaTmp1, gammaAddr1, arOff8);
+                AscendC::Reg::AddrReg arOff9 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaTmp2, gammaAddr2, arOff9);
+                Adds(gammaFp32Reg1, gammaTmp1, 1.0f, maskReg);
+                Adds(gammaFp32Reg2, gammaTmp2, 1.0f, maskReg);
+            } else {
+                AscendC::Reg::AddrReg arOff10 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaFp32Reg1, gammaAddr1, arOff10);
+                AscendC::Reg::AddrReg arOff11 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaFp32Reg2, gammaAddr2, arOff11);
+            }
+            Cast<float, DX, castTraitB162B32>(xReg1, xB16Reg1, maskReg);
+            Cast<float, DX, castTraitB162B32>(xReg2, xB16Reg2, maskReg);
+            Mul(dst1Reg, xReg1, rstdReg, maskReg);
+            Mul(dst2Reg, xReg2, rstdReg, maskReg);
+            Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
+            Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
+            Cast<DX, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
+            Cast<DX, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
+            AscendC::Reg::AddrReg arOff12 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr1, yB16Reg1, arOff12, maskReg);
+            AscendC::Reg::AddrReg arOff13 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr2, yB16Reg2, arOff13, maskReg);
+        }
+    } else {
+        RegTensor<float> rstdReg;
+        RegTensor<float> xReg1, gammaReg1, yReg1, vRegTmp1;
+        RegTensor<float> xReg2, gammaReg2, yReg2, vRegTmp2;
+        MaskReg maskReg;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
+        for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+            maskReg = UpdateMask<float>(sreg);
+            AscendC::Reg::AddrReg arOff14 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            LoadAlign(xReg1, xAddr1, arOff14);
+            AscendC::Reg::AddrReg arOff15 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            LoadAlign(xReg2, xAddr2, arOff15);
+            if constexpr (IS_GEMMA) {
+                RegTensor<float> gammaTmp1, gammaTmp2;
+                AscendC::Reg::AddrReg arOff16 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaTmp1, gammaAddr1, arOff16);
+                AscendC::Reg::AddrReg arOff17 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaTmp2, gammaAddr2, arOff17);
+                Adds(gammaReg1, gammaTmp1, 1.0f, maskReg);
+                Adds(gammaReg2, gammaTmp2, 1.0f, maskReg);
+            } else {
+                AscendC::Reg::AddrReg arOff18 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaReg1, gammaAddr1, arOff18);
+                AscendC::Reg::AddrReg arOff19 = AscendC::Reg::CreateAddrReg<DG>(i, V_LENGTH);
+                LoadAlign(gammaReg2, gammaAddr2, arOff19);
+            }
+            Mul(vRegTmp1, xReg1, rstdReg, maskReg);
+            Mul(vRegTmp2, xReg2, rstdReg, maskReg);
+            Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
+            Mul(yReg2, vRegTmp2, gammaReg2, maskReg);
+            AscendC::Reg::AddrReg arOff20 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            StoreAlign(yAddr1, yReg1, arOff20, maskReg);
+            AscendC::Reg::AddrReg arOff21 = AscendC::Reg::CreateAddrReg<DX>(i, V_LENGTH);
+            StoreAlign(yAddr2, yReg2, arOff21, maskReg);
+        }
+    }
+}
 
 template <typename DX, typename DG, bool IS_GEMMA>
 class KernelRmsNormRegBaseSplitD {
@@ -127,7 +253,30 @@ private:
         if (calNum - calCount > 0) {
             Duplicate(xLocal[calCount], (DX)0.0, calNum - calCount);
         }
-        ComputeFormerImplV2(dstLocal, xLocal, workLocal, dstOffset, calNum, power);
+        uint32_t remainTile = calNum - power;
+        uint32_t remainSreg = remainTile;
+        uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
+
+        uint32_t masterTile = power - remainTile;
+        uint32_t masterSreg = masterTile;
+        uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
+
+        uint32_t mergeTile = power / (2 * V_LENGTH);
+        uint32_t mergeSreg = mergeTile;
+        uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
+
+        uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
+        uint32_t meanSreg = meanTile;
+
+        __ubuf__ DX* mainAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
+        __ubuf__ DX* tailAddr = (__ubuf__ DX*)xLocal.GetPhyAddr() + int64_t(power);
+        __ubuf__ DX* masterAddr = (__ubuf__ DX*)xLocal.GetPhyAddr() + int64_t(remainTile);
+
+        __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+        __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+
+        asc_vf_call<RmsNormFormerV2VF<DX>>(mainAddr, tailAddr, masterAddr, workAddr, dstAddr, remainSreg, masterSreg,
+                                           mergeSreg, meanSreg, remainRepeats, masterRepeats, mergeRepeats, dstOffset);
         inQueueX.FreeTensor(xLocal);
     }
 
@@ -200,7 +349,20 @@ private:
             LocalTensor<DX> xLocal = inQueueX.DeQue<DX>();
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
             uint32_t calCount = CeilAlign((uint64_t)(calColNum * sizeof(DX)), ALIGN_512_FACTOR) / sizeof(DX);
-            ComputeLatterY<DX, DG, IS_GEMMA>(xLocal, gammaLocal, yLocal, rstdLocal, row, calCount);
+            uint32_t halfCount = calCount / 2;
+            uint32_t sreg = (uint32_t)halfCount;
+            uint16_t repeatTimes = CeilDivision(halfCount, V_LENGTH);
+
+            __ubuf__ DX* xAddr1 = (__ubuf__ DX*)xLocal.GetPhyAddr();
+            __ubuf__ DX* xAddr2 = (__ubuf__ DX*)xLocal.GetPhyAddr() + halfCount;
+            __ubuf__ DG* gammaAddr1 = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+            __ubuf__ DG* gammaAddr2 = (__ubuf__ DG*)gammaLocal.GetPhyAddr() + halfCount;
+            __ubuf__ float* srcAddr2 = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+            __ubuf__ DX* yAddr1 = (__ubuf__ DX*)yLocal.GetPhyAddr();
+            __ubuf__ DX* yAddr2 = (__ubuf__ DX*)yLocal.GetPhyAddr() + halfCount;
+
+            asc_vf_call<RmsNormLatterYVF<DX, DG, IS_GEMMA>>(xAddr1, xAddr2, gammaAddr1, gammaAddr2, srcAddr2, yAddr1,
+                                                            yAddr2, sreg, repeatTimes, row);
             inQueueX.FreeTensor(xLocal);
             outQueueY.EnQue<DX>(yLocal);
             CopyOutY(rowRepeat * rowFactor + row, colRepeat, calColNum);
@@ -250,6 +412,58 @@ private:
     float avgFactor;
     uint32_t rowWork{1};
     uint32_t workLocalLen{0};
+
+private:
+    template <typename T>
+    static __simd_vf__ inline void RmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* tailAddr, __ubuf__ T* masterAddr,
+                                                     __ubuf__ float* workAddr, __ubuf__ float* dstAddr,
+                                                     uint32_t remainSreg, uint32_t masterSreg, uint32_t mergeSreg,
+                                                     uint32_t meanSreg, uint16_t remainRepeats, uint16_t masterRepeats,
+                                                     uint16_t mergeRepeats, uint32_t offset)
+    {
+        RegTensor<float> mainA, mainB, tailA, tailB, vMean, vDupReg, rstdReg;
+        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+        MaskReg pregLoop;
+
+        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
+            pregLoop = UpdateMask<float>(remainSreg);
+            LoadSquareRemainTile<T, false>(mainAddr, tailAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                           static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, tailA, tailB,
+                                           pregLoop);
+            Add(mainA, mainA, tailA, pregLoop);
+            Add(mainB, mainB, tailB, pregLoop);
+            Add(mainA, mainA, mainB, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
+            AscendC::Reg::AddrReg arOff22 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff22, pregMerge);
+        }
+        for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
+            pregLoop = UpdateMask<float>(masterSreg);
+            LoadSquareMasterTile<T, false>(masterAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                           static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, pregLoop);
+            Add(mainA, mainA, mainB, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i),
+                                                                 vMean, pregMerge);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
+            pregLoop = UpdateMask<float>(mergeSreg);
+            LoadAlign(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
+            Add(mainA, mainA, mainB, pregLoop);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
+            AscendC::Reg::AddrReg arOff23 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr, vMean, arOff23, pregMerge);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        {
+            pregLoop = UpdateMask<float>(meanSreg);
+            LoadAlign(mainA, workAddr + 0);
+            Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vMean, pregMerge);
+        }
+    }
 };
 } // namespace RmsNorm
 #endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_SPLIT_D_H
