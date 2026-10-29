@@ -219,6 +219,8 @@ def _cast_quant(y_scaled, dst_type, round_mode="rint"):
           two-step cast: CAST_FP32_TO_BF16 then CAST_BF16_TO_FP4_<mode>).
     """
     round_mode = "rint" if round_mode is None else str(round_mode)
+    # device saturating casts map NaN (0/0 from all-zero dynamic rows) to 0
+    y_scaled = np.nan_to_num(y_scaled, nan=0.0, copy=False)
     lo, hi = SAT_RANGE[dst_type]
     if dst_type == DT_INT8:
         round_fn = ROUND_MODE_FNS.get(round_mode, np.rint)
@@ -326,7 +328,9 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
     if quant_mode == "dynamic":
         row_max = np.max(np.abs(y), axis=-1, keepdims=True)
         scalar_max = SCALAR_MAX_NUM.get(dst_type, 127.0)
-        scale = np.where(row_max > 0, row_max / scalar_max, 1.0).astype(np.float32)
+        # device contract (verified on Ascend950PR): all-zero rows emit
+        # scale = 0 and y = 0/0 = NaN -> the saturating cast maps NaN to 0
+        scale = (row_max / scalar_max).astype(np.float32)
         y_scaled = y / scale
         y_q = _cast_quant(y_scaled, dst_type, round_mode)
         scale_out = scale[..., 0].astype(np.float32)

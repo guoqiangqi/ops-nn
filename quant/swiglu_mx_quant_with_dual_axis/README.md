@@ -31,7 +31,7 @@
   act = swish * hidden
   </p>
 
-  其中，当`activate_left=True`时，左半部分为hidden，右半部分为gate；当`activate_left=False`时，右半部分为hidden，左半部分为gate。
+  其中，当`activate_left=True`时，左半部分为gate（被Swish激活），右半部分为hidden；当`activate_left=False`时，右半部分为gate（被Swish激活），左半部分为hidden。与aclnnSwigluMxQuantWithDualAxis接口文档及kernel实现一致。
 
   **阶段2：双轴动态块量化**
 
@@ -107,7 +107,7 @@
     <tr>
       <td>activate_left</td>
       <td>属性</td>
-      <td>SwiGLU激活侧选择。True表示左半部分为hidden，右半部分为gate；False表示右半部分为hidden，左半部分为gate。默认值为True。</td>
+      <td>SwiGLU激活侧选择。True表示左半部分为gate（被Swish激活），右半部分为hidden；False表示右半部分为gate（被Swish激活），左半部分为hidden。默认值为True。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>

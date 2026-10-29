@@ -60,6 +60,7 @@ class MethodDequantSwigluQuant(BaseApi):
         representable values.
         """
         smax = self.SCALAR_MAX_NUM.get(int(dst_type), 127.0)
+        y_scaled = torch.nan_to_num(y_scaled, nan=0.0)
         if int(dst_type) == 2:
             return torch.clamp(self._round_to(y_scaled, round_mode), -128, 127).to(
                 torch.int8
@@ -189,25 +190,15 @@ class MethodDequantSwigluQuant(BaseApi):
                     output = torch.mul(output, quant_scale[g_idx].to(torch.float32))
                     absd = torch.abs(output)
                     max_values = torch.amax(absd, dim=-1)
+                    # device contract (verified on Ascend950PR): all-zero rows
+                    # emit scale = 0; y = 0/0 = NaN -> saturating cast to 0
                     scale_out = max_values / scalar_max
-                    scale_out = torch.where(
-                        max_values > 0,
-                        max_values / scalar_max,
-                        torch.ones_like(max_values),
-                    )
-                    max_values = scalar_max / torch.where(
-                        max_values > 0, max_values, torch.ones_like(max_values)
-                    )
-                    output = output * max_values.unsqueeze(1)
+                    output = output / scale_out.unsqueeze(1)
             else:
                 if quant_mode == "dynamic":
                     absd = torch.abs(output)
                     max_values = torch.amax(absd, dim=-1)
-                    scale_out = torch.where(
-                        max_values > 0,
-                        max_values / scalar_max,
-                        torch.ones_like(max_values),
-                    )
+                    scale_out = max_values / scalar_max
                     output = output / scale_out.unsqueeze(1)
 
             output = self._cast_quant(output, dst_type, round_mode)

@@ -229,6 +229,8 @@ def _grid_quantize(y, dst_type, round_mode):
 def _cast_quant(y_scaled, dst_type, round_mode):
     """Saturating cast to the destination quant type (device SatMode::SAT)."""
     round_mode = "rint" if round_mode is None else str(round_mode)
+    # device saturating casts map NaN (0/0 from all-zero dynamic rows) to 0
+    y_scaled = np.nan_to_num(y_scaled, nan=0.0, copy=False)
     lo, hi = SAT_RANGE[dst_type]
     if dst_type == 2:
         round_fn = ROUND_MODE_MAP.get(round_mode, np.rint)
@@ -334,8 +336,10 @@ def _torch_quant_last_axis(
     if quant_scale_part is not None:
         yv = yv * quant_scale_part
     row_max = torch.max(torch.abs(yv), dim=-1, keepdim=True).values
-    scale = torch.where(row_max > 0, row_max / scalar_max, torch.ones_like(row_max))
-    scale = scale.to(torch.float32)
+    # device contract (kernel Reduce-MAX over an abs buffer seeded with 0,
+    # then Div by scalarMax; verified on Ascend950PR): an all-zero row yields
+    # scale = 0 and y = 0/0 = NaN, which the saturating cast maps to 0.
+    scale = (row_max / scalar_max).to(torch.float32)
     return yv / scale, scale
 
 
@@ -458,9 +462,9 @@ def _torch_run(
         if quant_scale_t is not None:
             yv = yv * quant_scale_t
         row_max = torch.max(torch.abs(yv), dim=-1, keepdim=True).values
-        scale = torch.where(
-            row_max > 0, row_max / scalar_max, torch.ones_like(row_max)
-        ).to(torch.float32)
+        # device contract: all-zero row -> scale = 0 (no guard), y = 0/0 = NaN
+        # -> saturating cast maps NaN to 0 (verified on Ascend950PR)
+        scale = (row_max / scalar_max).to(torch.float32)
         y = yv / scale
         scale = scale[:, 0]
     if out_raw_shape is not None:
@@ -1138,8 +1142,10 @@ class DequantSwigluQuantTorchRef:
         if dynamic:
             row_max = y.abs().amax(dim=-1, keepdim=True)
             smax = SCALAR_MAX_NUM.get(int(dst_type), 127.0)
-            scale = torch.where(row_max > 0, row_max / smax, torch.ones_like(row_max))
+            # device contract: all-zero rows emit scale = 0 (no guard)
+            scale = row_max / smax
             yq = y / scale
+            yq = torch.nan_to_num(yq, nan=0.0)
             scale = scale[..., 0].float()
         else:
             qs = f32(quant_scale) if quant_scale is not None else torch.tensor(1.0)
