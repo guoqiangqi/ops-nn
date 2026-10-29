@@ -1,24 +1,26 @@
 # aclnnRmsNorm
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/rms_norm)
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：支持
+- <term>Atlas 推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas 训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -123,7 +125,7 @@ aclnnStatus aclnnRmsNorm(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的均方根（RMS）倒数，用于归一化操作，对应公式中的`Rms(x)`的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>维度数与`x`保持一致，其中不需要norm的维度与`x`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。rstdOut shape与x shape、gamma shape关系举例：若x shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>维度数与`x`保持一致，其中不需要norm的维度与`x`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。rstdOut shape与x shape，gamma shape关系举例：若x shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -153,7 +155,7 @@ aclnnStatus aclnnRmsNorm(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas推理系列产品</term>：参数`x`、`gamma`、`yOut`的数据类型不支持BFLOAT16。
+  - <term>Atlas 推理系列产品</term>：参数`x`、`gamma`、`yOut`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
@@ -238,21 +240,21 @@ aclnnStatus aclnnRmsNorm(
 ## 约束说明
 
 <!-- npu="310p" id8 -->
-- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
+- <term>Atlas 推理系列产品</term>：x、gamma输入的尾轴长度必须大于等于32 Bytes。
 <!-- end id8 -->
 - 边界值场景说明：
 
   <!-- npu="310p" id9 -->
-  - <term>Atlas推理系列产品</term>：输入不支持包含Inf和NaN。
+  - <term>Atlas 推理系列产品</term>：输入不支持包含Inf和NaN。
   <!-- end id9 -->
   <!-- npu="950,A3,910b" id10 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
   <!-- end id10 -->
 
 - 各平台支持数据类型说明：
 
   <!-- npu="950,A3,910b" id11 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
 
     | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
     | -------- | -------- | -------- | -------- |
@@ -264,7 +266,7 @@ aclnnStatus aclnnRmsNorm(
   <!-- end id11 -->
 
   <!-- npu="310p" id12 -->
-  - <term>Atlas推理系列产品</term>：
+  - <term>Atlas 推理系列产品</term>：
 
     | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
     | -------- | -------- | -------- | -------- |
@@ -312,11 +314,9 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
-        aclrtResetDevice(deviceId); aclFinalize(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
 
     return 0;
 }
@@ -401,7 +401,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
     }
     // 调用aclnnRmsNorm第二段接口
     ret = aclnnRmsNorm(workspaceAddr, workspaceSize, executor, stream);

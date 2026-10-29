@@ -47,7 +47,6 @@ constexpr uint32_t ALIGN_WEIGHT = 100;
 constexpr uint32_t DTYPE_WEIGHT = 10;
 constexpr uint32_t DIV_TO_HALF = 2;
 constexpr uint32_t SMALL_REDUCE_NUM = 2000;
-constexpr uint32_t FP16_MERGE_N_COL_NUM = 128;
 constexpr uint32_t MODE_MERGE_N = 2;
 constexpr uint32_t MODE_SINGLE_ROW = 3;
 constexpr size_t MAX_DIM_NUM = 8;
@@ -314,12 +313,9 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     uint32_t xDtypeKey = DTYPE_KEY_FP16;
 
     size_t usrSize = 256;
+    size_t sysWorkspaceSize = 16UL * 1024UL * 1024UL;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    currentWorkspace[0] = usrSize + ascendcPlatform.GetLibApiWorkSpaceSize();
-
+    currentWorkspace[0] = usrSize + sysWorkspaceSize;
     uint32_t SocVersion = 0;
     uint64_t numColAlign = 0;
     uint64_t onceReduceMaxCols;
@@ -449,7 +445,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
         }
 
         if ((numColAlign <= SMALL_REDUCE_NUM && curSocVersion == platform_ascendc::SocVersion::ASCEND910B) ||
-            (xDtypeKey == DTYPE_KEY_FP16 && numCol == FP16_MERGE_N_COL_NUM &&
+            (xDtypeKey == DTYPE_KEY_FP16 && numCol == 128 &&
              curSocVersion == platform_ascendc::SocVersion::ASCEND310P && numRow % BYTE_SIZE_2_BLOCK_ALIGN_NUM == 0)) {
             modeKey = MODE_MERGE_N;
         }
