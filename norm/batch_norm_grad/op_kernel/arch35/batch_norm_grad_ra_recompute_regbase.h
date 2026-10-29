@@ -25,6 +25,175 @@ using namespace AscendC;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MemType;
 
+template <typename DY_TYPE>
+__simd_vf__ inline void RaRecomputeProcessMainBlockVF(__ubuf__ float* xMainAddr, __ubuf__ float* dyMainAddr,
+                                                      __ubuf__ float* xFoldAddr, __ubuf__ float* dyFoldAddr,
+                                                      __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                      uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                      uint16_t outerLoopStride, uint16_t innerLoopStride,
+                                                      uint32_t factor)
+{
+    AscendC::Reg::MaskReg pMask;
+    uint32_t count = factor;
+    AscendC::Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyMainReg, pMask, offset);
+            AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
+            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+        }
+    }
+}
+
+template <typename DY_TYPE>
+__simd_vf__ inline void RaRecomputeProcessFoldBlockVF(__ubuf__ float* dyMainAddr, __ubuf__ float* dyFoldAddr,
+                                                      __ubuf__ float* xMainAddr, __ubuf__ float* xFoldAddr,
+                                                      __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                      uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                      uint16_t outerLoopStride, uint16_t innerLoopStride,
+                                                      uint32_t factor)
+{
+    AscendC::Reg::MaskReg pMask;
+    uint32_t count = factor;
+    AscendC::Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg, pMask);
+            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+            LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
+            AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
+            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+        }
+    }
+}
+
+__simd_vf__ inline void RaRecomputeProcessSummationVF(__ubuf__ float* dbetaAddr, __ubuf__ float* dgammaAddr,
+                                                      __ubuf__ float* dyMainAddr, __ubuf__ float* xMainAddr,
+                                                      uint16_t outerLoopTimes, uint16_t cacheIdLoop,
+                                                      uint16_t outerLoopStride, uint16_t innerLoopStride,
+                                                      uint32_t factor)
+{
+    AscendC::Reg::MaskReg pMask;
+    uint32_t count = factor;
+    AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
+    AscendC::Reg::RegTensor<float> dbetaCacheReg, dgammaCacheReg;
+    AscendC::Reg::RegTensor<float> dyMainReg, xMainReg;
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        uint16_t recursionTimes = 5;
+        uint16_t loopTimes = 64;
+        for (uint16_t k = 0; k < recursionTimes; ++k) {
+            loopTimes = loopTimes >> 1;
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            for (uint16_t j = 0; j < loopTimes; ++j) {
+                LoadTwoTensorSum(dyMainAddr, dyMainReg, pMask,
+                                 static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride),
+                                 static_cast<uint32_t>(i * outerLoopStride + (j + loopTimes) * innerLoopStride));
+                StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask,
+                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+                LoadTwoTensorSum(xMainAddr, xMainReg, pMask,
+                                 static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride),
+                                 static_cast<uint32_t>(i * outerLoopStride + (j + loopTimes) * innerLoopStride));
+                StoreOneTensor<float>(xMainAddr, xMainReg, pMask,
+                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            }
+        }
+        {
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            LoadTwoTensorSum(dyMainAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride),
+                             static_cast<uint32_t>(i * outerLoopStride + innerLoopStride));
+            LoadTwoTensorSum(xMainAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride),
+                             static_cast<uint32_t>(i * outerLoopStride + innerLoopStride));
+        }
+
+        for (uint16_t j = 0; j < cacheIdLoop; ++j) { // update cache
+            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<float>(dbetaAddr, dbetaCacheReg, pMask, offset);
+            LoadOneTensor<float>(dgammaAddr, dgammaCacheReg, pMask, offset);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dbetaCacheReg, pMask);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dgammaCacheReg, pMask);
+        }
+        StoreOneTensor<float>(dbetaAddr, dbetaReg, pMask,
+                              static_cast<uint32_t>(i * outerLoopStride + cacheIdLoop * innerLoopStride));
+        StoreOneTensor<float>(dgammaAddr, dgammaReg, pMask,
+                              static_cast<uint32_t>(i * outerLoopStride + cacheIdLoop * innerLoopStride));
+    }
+}
+
+template <typename DY_TYPE, typename WEIGHT_TYPE>
+__simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ float* xAddr, __ubuf__ float* meanAddr,
+                                               __ubuf__ float* rstdAddr, __ubuf__ float* gammaAddr,
+                                               __ubuf__ float* dxAddr, __ubuf__ float* dbetaAddr,
+                                               __ubuf__ float* dgammaAddr, uint16_t outerLoopTimes,
+                                               uint16_t innerLoopTimes, uint16_t outerLoopStride,
+                                               uint16_t innerLoopStride, uint32_t factor, float reciprocal)
+{
+    AscendC::Reg::MaskReg pMask;
+    uint32_t count = factor;
+    AscendC::Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
+            AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
+            AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
+            AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
+            StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
+        }
+    }
+}
+
+template <typename WEIGHT_TYPE>
+__simd_vf__ inline void RaRecomputeCastDbetaDgammaVF(__ubuf__ float* dbetaAddr, __ubuf__ float* dgammaAddr,
+                                                     __ubuf__ WEIGHT_TYPE* dbetaTypeAddr,
+                                                     __ubuf__ WEIGHT_TYPE* dgammaTypeAddr)
+{
+    AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
+    LoadOneTensor<float>(dbetaAddr, dbetaReg, pFull, 0);
+    LoadOneTensor<float>(dgammaAddr, dgammaReg, pFull, 0);
+    StoreOneTensor<WEIGHT_TYPE>(dbetaTypeAddr, dbetaReg, pFull, 0);
+    StoreOneTensor<WEIGHT_TYPE>(dgammaTypeAddr, dgammaReg, pFull, 0);
+}
+
+} // namespace BatchNormGrad
+
+namespace BatchNormGrad {
+using namespace AscendC;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MemType;
+
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradRARecompute {
 public:
@@ -133,34 +302,15 @@ public:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
-            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
-            __ubuf__ float* xFoldAddr = (__ubuf__ float*)xFold.GetPhyAddr();
-            __ubuf__ float* dyFoldAddr = (__ubuf__ float*)dyFold.GetPhyAddr();
-            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
-            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-            AscendC::Reg::MaskReg pMask;
-            uint32_t count = factor;
-            AscendC::Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(dyFoldAddr, dyMainReg, pMask, offset);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg,
-                                                                                   pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
-                    StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-                    StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-                }
-            }
-        }
+        __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
+        __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
+        __ubuf__ float* xFoldAddr = (__ubuf__ float*)xFold.GetPhyAddr();
+        __ubuf__ float* dyFoldAddr = (__ubuf__ float*)dyFold.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        asc_vf_call<RaRecomputeProcessMainBlockVF<DY_TYPE>>(xMainAddr, dyMainAddr, xFoldAddr, dyFoldAddr, meanAddr,
+                                                            rstdAddr, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                                            innerLoopStride, factor);
         dyInQue_.FreeTensor(dyFold);
         xInQue_.FreeTensor(xFold);
     }
@@ -185,39 +335,15 @@ public:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
-            __ubuf__ float* dyFoldAddr = (__ubuf__ float*)dyFold.GetPhyAddr();
-            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
-            __ubuf__ float* xFoldAddr = (__ubuf__ float*)xFold.GetPhyAddr();
-            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
-            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-            AscendC::Reg::MaskReg pMask;
-            uint32_t count = factor;
-            AscendC::Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg,
-                                                                                   pMask);
-                    StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-                    LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg,
-                                                                                   pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
-                    StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-                }
-            }
-        }
+        __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
+        __ubuf__ float* dyFoldAddr = (__ubuf__ float*)dyFold.GetPhyAddr();
+        __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
+        __ubuf__ float* xFoldAddr = (__ubuf__ float*)xFold.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        asc_vf_call<RaRecomputeProcessFoldBlockVF<DY_TYPE>>(dyMainAddr, dyFoldAddr, xMainAddr, xFoldAddr, meanAddr,
+                                                            rstdAddr, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                                            innerLoopStride, factor);
         dyInQue_.FreeTensor(dyFold);
         xInQue_.FreeTensor(xFold);
     }
@@ -232,56 +358,12 @@ public:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
-            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
-            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
-            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
-            AscendC::Reg::MaskReg pMask;
-            uint32_t count = factor;
-            AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
-            AscendC::Reg::RegTensor<float> dbetaCacheReg, dgammaCacheReg;
-            AscendC::Reg::RegTensor<float> dyMainReg, xMainReg;
-            AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                uint16_t recursionTimes = 5;
-                uint16_t loopTimes = 64;
-                for (uint16_t k = 0; k < recursionTimes; ++k) {
-                    loopTimes = loopTimes >> 1;
-                    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                    for (uint16_t j = 0; j < loopTimes; ++j) {
-                        LoadTwoTensorSum(dyMainAddr, dyMainReg, pMask, i * outerLoopStride + j * innerLoopStride,
-                                         i * outerLoopStride + (j + loopTimes) * innerLoopStride);
-                        StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, i * outerLoopStride + j * innerLoopStride);
-                        LoadTwoTensorSum(xMainAddr, xMainReg, pMask, i * outerLoopStride + j * innerLoopStride,
-                                         i * outerLoopStride + (j + loopTimes) * innerLoopStride);
-                        StoreOneTensor<float>(xMainAddr, xMainReg, pMask, i * outerLoopStride + j * innerLoopStride);
-                    }
-                }
-                {
-                    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                    LoadTwoTensorSum(dyMainAddr, dbetaReg, pMask, i * outerLoopStride,
-                                     i * outerLoopStride + innerLoopStride);
-                    LoadTwoTensorSum(xMainAddr, dgammaReg, pMask, i * outerLoopStride,
-                                     i * outerLoopStride + innerLoopStride);
-                }
-
-                for (uint16_t j = 0; j < cacheIdLoop; ++j) { // update cache
-                    uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<float>(dbetaAddr, dbetaCacheReg, pMask, offset);
-                    LoadOneTensor<float>(dgammaAddr, dgammaCacheReg, pMask, offset);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dbetaCacheReg,
-                                                                                   pMask);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dgammaCacheReg,
-                                                                                   pMask);
-                }
-                StoreOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride + cacheIdLoop * innerLoopStride);
-                StoreOneTensor<float>(dgammaAddr, dgammaReg, pMask,
-                                      i * outerLoopStride + cacheIdLoop * innerLoopStride);
-            }
-        }
+        __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
+        __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
+        __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
+        __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
+        asc_vf_call<RaRecomputeProcessSummationVF>(dbetaAddr, dgammaAddr, dyMainAddr, xMainAddr, outerLoopTimes,
+                                                   cacheIdLoop, outerLoopStride, innerLoopStride, factor);
         dyInQue_.FreeTensor(dyMain);
         xInQue_.FreeTensor(xMain);
     }
@@ -306,43 +388,17 @@ public:
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
         uint32_t gammaBetaOffset = resultCacheId * aLoopFactorAligned;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* dyAddr = (__ubuf__ float*)dyTensor.GetPhyAddr();
-            __ubuf__ float* xAddr = (__ubuf__ float*)xTensor.GetPhyAddr();
-            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
-            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-            __ubuf__ float* gammaAddr = (__ubuf__ float*)gammaTensor.GetPhyAddr();
-            __ubuf__ float* dxAddr = (__ubuf__ float*)dxTensor.GetPhyAddr();
-            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + gammaBetaOffset;
-            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + gammaBetaOffset;
-            AscendC::Reg::MaskReg pMask;
-            uint32_t count = factor;
-            AscendC::Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-                LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal,
-                                                                                           pMask);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
-                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
-                    StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
-                }
-            }
-        }
+        __ubuf__ float* dyAddr = (__ubuf__ float*)dyTensor.GetPhyAddr();
+        __ubuf__ float* xAddr = (__ubuf__ float*)xTensor.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        __ubuf__ float* gammaAddr = (__ubuf__ float*)gammaTensor.GetPhyAddr();
+        __ubuf__ float* dxAddr = (__ubuf__ float*)dxTensor.GetPhyAddr();
+        __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + gammaBetaOffset;
+        __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + gammaBetaOffset;
+        asc_vf_call<RaRecomputeProcessDxVF<DY_TYPE, WEIGHT_TYPE>>(dyAddr, xAddr, meanAddr, rstdAddr, gammaAddr, dxAddr,
+                                                                  dbetaAddr, dgammaAddr, outerLoopTimes, innerLoopTimes,
+                                                                  outerLoopStride, innerLoopStride, factor, reciprocal);
         dyInQue_.FreeTensor(dyTensor);
         xInQue_.FreeTensor(xTensor);
         // Copy Out dxTensor
@@ -402,19 +458,11 @@ public:
         }
 
         int64_t resultOffset = resultCacheId * aLoopFactorAligned;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + resultOffset;
-            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + resultOffset;
-            __ubuf__ WEIGHT_TYPE* dbetaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dbetaTensor.GetPhyAddr();
-            __ubuf__ WEIGHT_TYPE* dgammaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dgammaTensor.GetPhyAddr();
-            AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
-            LoadOneTensor<float>(dbetaAddr, dbetaReg, pFull, 0);
-            LoadOneTensor<float>(dgammaAddr, dgammaReg, pFull, 0);
-            StoreOneTensor<WEIGHT_TYPE>(dbetaTypeAddr, dbetaReg, pFull, 0);
-            StoreOneTensor<WEIGHT_TYPE>(dgammaTypeAddr, dgammaReg, pFull, 0);
-        }
+        __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + resultOffset;
+        __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + resultOffset;
+        __ubuf__ WEIGHT_TYPE* dbetaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dbetaTensor.GetPhyAddr();
+        __ubuf__ WEIGHT_TYPE* dgammaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dgammaTensor.GetPhyAddr();
+        asc_vf_call<RaRecomputeCastDbetaDgammaVF<WEIGHT_TYPE>>(dbetaAddr, dgammaAddr, dbetaTypeAddr, dgammaTypeAddr);
 
         dbetaOutQue_.EnQue(dbetaTensor);
         dbetaTensor = dbetaOutQue_.template DeQue<float>();
