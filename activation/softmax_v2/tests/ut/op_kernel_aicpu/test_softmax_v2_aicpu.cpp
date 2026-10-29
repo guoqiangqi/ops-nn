@@ -30,8 +30,8 @@ using namespace aicpu;
 class TEST_SOFTMAXV2_AICPU_UT : public testing::Test {};
 
 auto CreateSoftmaxV2NodeDef(const vector<vector<int64_t>>& shapes, const vector<DataType>& data_types,
-                            const vector<void*>& datas,
-                            const vector<int64_t>& axes) -> decltype(CpuKernelUtils::CreateNodeDef())
+                            const vector<void*>& datas, const vector<int64_t>& axes)
+    -> decltype(CpuKernelUtils::CreateNodeDef())
 {
     auto node_def = CpuKernelUtils::CreateNodeDef();
     NodeDefBuilder(node_def.get(), "SoftmaxV2", "SoftmaxV2")
@@ -143,46 +143,51 @@ vector<float> SoftmaxRefAxes02(const vector<float>& input)
 template <typename T>
 vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>& dims, const vector<int64_t>& axes)
 {
-    vector<bool> reduced(dims.size(), false);
     int64_t reduce_size = 1;
     for (int64_t axis : axes) {
         const int64_t normalized = axis < 0 ? axis + static_cast<int64_t>(dims.size()) : axis;
-        reduced[static_cast<size_t>(normalized)] = true;
         reduce_size *= dims[static_cast<size_t>(normalized)];
-    }
-    const int64_t group_count = static_cast<int64_t>(input.size()) / reduce_size;
-    vector<T> maxima(static_cast<size_t>(group_count));
-    vector<T> sums(static_cast<size_t>(group_count), T(0));
-    vector<int64_t> strides(dims.size(), 1);
-    for (int64_t dim = static_cast<int64_t>(dims.size()) - 2; dim >= 0; --dim) {
-        strides[static_cast<size_t>(dim)] = strides[static_cast<size_t>(dim + 1)] * dims[static_cast<size_t>(dim + 1)];
-    }
-    auto group_for = [&](int64_t index) {
-        int64_t group = 0;
-        for (size_t dim = 0; dim < dims.size(); ++dim) {
-            if (!reduced[dim]) {
-                group = group * dims[dim] + (index / strides[dim]) % dims[dim];
-            }
-        }
-        return group;
-    };
-    vector<bool> initialized(static_cast<size_t>(group_count), false);
-    for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
-        const int64_t group = group_for(index);
-        if (!initialized[static_cast<size_t>(group)] || input[static_cast<size_t>(index)] > maxima[group]) {
-            maxima[group] = input[static_cast<size_t>(index)];
-            initialized[static_cast<size_t>(group)] = true;
-        }
-    }
-    for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
-        const int64_t group = group_for(index);
-        sums[group] += SoftmaxExp(input[static_cast<size_t>(index)] - maxima[group]);
     }
     vector<T> output(input.size());
     for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
-        const int64_t group = group_for(index);
-        output[static_cast<size_t>(index)] = SoftmaxExp(input[static_cast<size_t>(index)] - maxima[group]) /
-                                             sums[group];
+        vector<int64_t> coordinates(dims.size());
+        int64_t remainder = index;
+        for (size_t dim = dims.size(); dim-- > 0;) {
+            coordinates[dim] = remainder % dims[dim];
+            remainder /= dims[dim];
+        }
+        auto reduced_flat_index = [&](int64_t reduced_index) {
+            vector<int64_t> reduced_coordinates = coordinates;
+            int64_t reduced_remainder = reduced_index;
+            for (size_t axis_index = axes.size(); axis_index-- > 0;) {
+                const int64_t axis = axes[axis_index] < 0 ? axes[axis_index] + static_cast<int64_t>(dims.size()) :
+                                                            axes[axis_index];
+                reduced_coordinates[static_cast<size_t>(axis)] = reduced_remainder % dims[static_cast<size_t>(axis)];
+                reduced_remainder /= dims[static_cast<size_t>(axis)];
+            }
+            int64_t flat_index = 0;
+            for (size_t dim = 0; dim < dims.size(); ++dim) {
+                flat_index = flat_index * dims[dim] + reduced_coordinates[dim];
+            }
+            return flat_index;
+        };
+
+        T maximum = input[static_cast<size_t>(index)];
+        bool initialized = false;
+        T sum = T(0);
+        for (int64_t reduced_index = 0; reduced_index < reduce_size; ++reduced_index) {
+            const int64_t flat_index = reduced_flat_index(reduced_index);
+            const T value = input[static_cast<size_t>(flat_index)];
+            if (!initialized || value > maximum) {
+                maximum = value;
+                initialized = true;
+            }
+        }
+        for (int64_t reduced_index = 0; reduced_index < reduce_size; ++reduced_index) {
+            const int64_t flat_index = reduced_flat_index(reduced_index);
+            sum += SoftmaxExp(input[static_cast<size_t>(flat_index)] - maximum);
+        }
+        output[static_cast<size_t>(index)] = SoftmaxExp(input[static_cast<size_t>(index)] - maximum) / sum;
     }
     return output;
 }

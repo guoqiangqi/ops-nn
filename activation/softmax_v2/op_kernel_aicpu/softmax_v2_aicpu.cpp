@@ -47,6 +47,10 @@ uint32_t NormalizeMultiAxes(std::vector<int64_t>& axes, int64_t dim_size)
         }
     }
     std::sort(axes.begin(), axes.end());
+    if (std::adjacent_find(axes.begin(), axes.end()) != axes.end()) {
+        KERNEL_LOG_ERROR("SoftmaxV2 axes must not contain duplicate dimensions.");
+        return aicpu::KERNEL_STATUS_PARAM_INVALID;
+    }
     return aicpu::KERNEL_STATUS_OK;
 }
 } // namespace
@@ -175,11 +179,6 @@ uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
     if (ret != KERNEL_STATUS_OK) {
         return ret;
     }
-    if (std::adjacent_find(axes.begin(), axes.end()) != axes.end()) {
-        KERNEL_LOG_ERROR("SoftmaxV2 axes must not contain duplicate dimensions.");
-        return KERNEL_STATUS_PARAM_INVALID;
-    }
-
     std::vector<int64_t> dims = ctx.Input(0)->GetTensorShape()->GetDimSizes();
     int64_t total = static_cast<int64_t>(ctx.Input(0)->NumElements());
     int64_t inner_size = 1;
@@ -197,7 +196,6 @@ uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
     KERNEL_CHECK_FALSE(CheckInt64MulOverflow(inner_size, outer_size), KERNEL_STATUS_INNER_ERROR,
                        "the product of inner_size %ld and outer_size %ld exceeds INT64_MAX", inner_size, outer_size);
     bool is_suffix_axes = axes.size() <= dims.size();
-    bool is_unique_axes = std::adjacent_find(axes.begin(), axes.end()) == axes.end();
     int64_t expected_axis = static_cast<int64_t>(dims.size()) - static_cast<int64_t>(axes.size());
     for (int64_t axis : axes) {
         if (axis != expected_axis++) {
@@ -205,7 +203,7 @@ uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
             break;
         }
     }
-    if (!is_suffix_axes && is_unique_axes) {
+    if (!is_suffix_axes) {
         return MultiAxesComputeStridedResult<T>(input, output, total, dims, axes, inner_size);
     }
 
@@ -434,6 +432,13 @@ KernelStatus SoftmaxV2ExtraCheck(const CpuKernelContext& ctx)
         }
         if (((axes[0] != kDefaultAxis) && (axes[0] != 0)) && ((target_axis < 0) || (target_axis >= size))) {
             KERNEL_LOG_ERROR("The Attributes axis:%ld is out of range of input size %ld.", target_axis, size);
+            return KERNEL_STATUS_PARAM_INVALID;
+        }
+    }
+    // Normalize once at the admission boundary so duplicate axes cannot reach the kernel.
+    if (size > 0) {
+        std::vector<int64_t> normalized_axes = axes;
+        if (NormalizeMultiAxes(normalized_axes, size) != KERNEL_STATUS_OK) {
             return KERNEL_STATUS_PARAM_INVALID;
         }
     }
