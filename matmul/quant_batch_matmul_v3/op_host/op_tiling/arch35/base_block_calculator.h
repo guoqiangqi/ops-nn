@@ -102,7 +102,7 @@ private:
                                      bool isSplite) const;
     double CalBalanceRate(uint64_t baseM, uint64_t baseN) const;
     bool IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const;
-    void GetBaseK(BaseBlockRes& baseBlockTemp);
+    bool GetBaseK(BaseBlockRes& baseBlockTemp);
     bool IsBaseK64Aligned(ge::DataType dtype) const;
     bool IsDoubleEqual(double a, double b) const;
     bool IsMxKOdd() const;
