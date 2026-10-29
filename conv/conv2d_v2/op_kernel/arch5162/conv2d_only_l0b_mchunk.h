@@ -234,11 +234,9 @@ protected:
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
         SetFixPipeConfig(fixpParams);
-        // ReluMode: NORELU(0)/NORMALRELU(1) are hardware-only (max(0,x)), no
-        // tensor needed — always allowed. SCALARRELU(2)/VECTORRELU(3) and clip
-        // require ExtendConv2D tensors (reluWeight0/clipValue0).
-        ascendc_assert((t.reluMode0 <= 1 && t.clipMode0 == 0),
-                       "only_l0b_mc: SCALAR/VECTOR relu and clip need ExtendConv2D; NORELU/NORMALRELU ok");
+        // ReLU/clip/quant mode check is deferred to InitQuantRelu (in Process)
+        // where extendParams availability is known: with ExtendConv2D tensors
+        // all modes are supported; without, only hardware-only modes.
         // Event priming: B2 halves + BT are free; A1 buffer 1 is free (buffer 0
         // is loaded before the chunk loop and consumed by its own MTE2_M set).
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
@@ -327,6 +325,11 @@ protected:
     __aicore__ inline void InitQuantRelu(const ExtendParams* ep)
     {
         if (ep == nullptr) {
+            // conv2d_v2 (no scale/relu/clip tensors): only hardware-only
+            // modes allowed — NORELU(0)/NORMALRELU(1), NO_QUANT(0)
+            const Conv2DTilingData& t0 = *tiling_;
+            ascendc_assert((t0.reluMode0 <= 1 && t0.clipMode0 == 0 && t0.quantMode0 == 0),
+                           "only_l0b_mc: SCALAR/VECTOR relu, clip, quant need ExtendConv2D tensors");
             return;
         }
         const Conv2DTilingData& t = *tiling_;
