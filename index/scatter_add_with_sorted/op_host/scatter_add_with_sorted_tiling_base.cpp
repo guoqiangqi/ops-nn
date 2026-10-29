@@ -59,10 +59,14 @@ static std::string ToString(const T* value, size_t size)
 ge::graphStatus ScatterAddWithSortedBaseTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_IF(
-        platformInfo == nullptr,
-        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(opName, "tiling", "platform_info", "null", "fail to get platform info"),
-        return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {
+            opName, "ScatterAddWithSortedBaseTiling::GetPlatformInfo: platform info is null; check tiling context "
+                    "construction"};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     // 960系列NPU架构号为9201，兼容看护环境的旧op_common无开放常量，直接比较架构号数值
     static constexpr uint64_t ASCEND960_NPU_ARCH = 9201;
@@ -111,7 +115,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
         OP_CHECK_IF(static_cast<uint64_t>(posShape.GetShapeSize()) != indicesNum_,
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         opName, "pos, sorted_index",
-                        (std::to_string(posShape.GetShapeSize()) + ", " + std::to_string(indicesNum_)).c_str(),
+                        (Ops::Base::ToString(posShape) + ", " + Ops::Base::ToString(indiceShape)).c_str(),
                         "pos and sorted_index must have the same element count"),
                     return ge::GRAPH_FAILED);
         hasPos_ = true;
@@ -212,7 +216,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(const gert::Sh
             (static_cast<uint32_t>(updatesShape.GetDim(i)) != static_cast<uint32_t>(indicesShape.GetDim(i))),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 opName, "value, sorted_index",
-                (std::to_string(updatesShape.GetDim(i)) + ", " + std::to_string(indicesShape.GetDim(i))).c_str(),
+                (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(indicesShape)).c_str(),
                 "first indicesDimNum dimensions of updates must equal indices dimensions"),
             return ge::GRAPH_FAILED);
     }
@@ -223,8 +227,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(const gert::Sh
              static_cast<uint32_t>(varShape.GetDim(i))),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 opName, "value, var",
-                (std::to_string(updatesShape.GetDim(i + indicesDimNum - 1)) + ", " + std::to_string(varShape.GetDim(i)))
-                    .c_str(),
+                (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(varShape)).c_str(),
                 "remaining dimensions of updates must equal var dimensions (excluding first dim)"),
             return ge::GRAPH_FAILED);
     }
