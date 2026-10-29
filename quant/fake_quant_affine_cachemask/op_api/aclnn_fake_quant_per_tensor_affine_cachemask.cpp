@@ -158,10 +158,6 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(const aclTens
         return ACLNN_SUCCESS;
     }
 
-    // rank=0 is a valid scalar tensor (docs: rank 0-8). The kernel tiling handles it as one
-    // element, but Cast/ViewCopy on a rank-0 tensor is a no-op in the aclnn graph, leaving
-    // the user's out/mask buffers untouched. Use rank-1 [1] views for the internal op and
-    // final copies so the scalar element is actually written back.
     const aclTensor* selfForOp = self;
     const aclTensor* outForCopy = out;
     const aclTensor* maskForCopy = mask;
