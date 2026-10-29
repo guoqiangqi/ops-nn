@@ -24,6 +24,14 @@ namespace optiling {
 
 using Ops::NN::MathUtil;
 
+// CaseInfo 关键除数非零校验，避免评估时除零。
+bool IsValidCaseInfo(const CaseInfo& caseInfo)
+{
+    return caseInfo.baseM != 0UL && caseInfo.baseN != 0UL && caseInfo.baseK != 0UL &&
+           caseInfo.usedCoreNum != 0UL && caseInfo.mSize != 0UL && caseInfo.nSize != 0UL &&
+           caseInfo.kSize != 0UL;
+}
+
 static constexpr uint64_t DATA_SIZE_FP32 = 4UL;
 static constexpr double SECONDS_TO_US = 1e6;
 
@@ -347,6 +355,13 @@ void TilingCostEvaluator::EstimateFixpTime(const CaseInfo& caseInfo, const Quant
 void TilingCostEvaluator::EvaluateAicTime(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo,
                                           const QuantBatchMatmulV3CompileInfo& compileInfo, AicTimeCost& res)
 {
+    // 非零校验：除数为 0 的非法输入清零返回，避免除零。
+    if (!IsValidCaseInfo(caseInfo) || compileInfo.aicNum == 0 || socParams_.freq == 0.0 ||
+        socParams_.l2Bw == 0.0 || socParams_.hbmBw == 0.0 || socParams_.l0Bw == 0.0 ||
+        socParams_.l0mxBw == 0.0 || socParams_.l0BwB4KoutterAxis == 0.0) {
+        res = {};
+        return;
+    }
     // 1. 分段耗时估算
     EsitmateMmadTime(caseInfo, inputInfo, res);
     EstimateMte1Time(caseInfo, inputInfo, res);
@@ -427,6 +442,7 @@ void TilingCostEvaluator::EstimateStreamkAivTime(const CaseInfo& caseInfo, const
     //   mBurstCnt  = CeilDiv(curML1InAiv, mBurstBase)  <- 真正干活的 AIV 任务数
     //   kCntIndex < mBurstCnt 的 AIV 才搬运，其余 mBurst=0 直接返回
     uint64_t taskRation = (aicNum == 0UL) ? 1UL : aivNum / aicNum;
+    taskRation = (taskRation == 0UL) ? 1UL : taskRation;
     constexpr uint64_t ONE_BLK_ELEMS_FP32 = 32UL; // AscendC::ONE_BLK_SIZE / sizeof(fp32)
     constexpr uint64_t UB2GM_SRCGAP_UNIT = 32UL;
 
@@ -482,7 +498,7 @@ void TilingCostEvaluator::EstimateStreamkAivTime(const CaseInfo& caseInfo, const
     // 4. vecCalCost
     res.vecCalCost = static_cast<double>(maxSKblockPerCore) /
                      (VEC_CAL_BYTES_PER_CYCLE * static_cast<double>(socParams_.freq * GHZ_TO_MHZ) *
-                      (compileInfo.aivNum / compileInfo.aicNum));
+                      static_cast<double>(taskRation));
 
     // 5. ub2GMCost
     uint64_t cDtypeBytes = GetSizeWithDataType(1UL, inputInfo.cDtype);
@@ -499,6 +515,11 @@ StreamKTimeCost TilingCostEvaluator::EvaluateStreamkCost(const CaseInfo& caseInf
                                                          const QuantBatchMatmulInfo& inputInfo,
                                                          const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
+    // 非零校验：除数为 0 的非法输入返回空结果，避免除零。
+    if (!IsValidCaseInfo(caseInfo) || compileInfo.aicNum == 0 || compileInfo.aivNum == 0 ||
+        skSingleCoreK == 0UL || socParams_.freq == 0.0 || socParams_.l2Bw == 0.0) {
+        return StreamKTimeCost{};
+    }
     StreamKTimeCost res;
 
     uint64_t mCnt = MathUtil::CeilDivision(caseInfo.mSize, caseInfo.baseM);
@@ -589,6 +610,11 @@ AicTimeCost TilingCostEvaluator::Evaluate(const DequantBmm::QuantBatchMatmulV3Ba
                                           const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
     auto& mt = tilingData.matmulTiling;
+    // 非零校验：除数为 0 的非法输入返回空结果，避免除零。
+    if (mt.baseM == 0UL || mt.baseN == 0UL || mt.baseK == 0UL || mt.m == 0UL || mt.n == 0UL ||
+        mt.k == 0UL || compileInfo.aicNum == 0) {
+        return AicTimeCost{};
+    }
     uint64_t mCnt = MathUtil::CeilDivision(mt.m, mt.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(mt.n, mt.baseN);
     uint64_t usedCoreNum = std::min(mCnt * nCnt, static_cast<uint64_t>(compileInfo.aicNum));
