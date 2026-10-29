@@ -21,6 +21,7 @@
 #include <cstdarg>
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "securec.h"
@@ -49,7 +50,8 @@ bool IsArchAfter35(const gert::TilingContext* context)
 {
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
            context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_5162;
 }
 
 static bool IsSocVersion960(const gert::TilingContext* context)
@@ -57,6 +59,12 @@ static bool IsSocVersion960(const gert::TilingContext* context)
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
            context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
 }
+
+bool IsSocVersionV516(const gert::TilingContext* context)
+{
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_5162;
+}
+
 static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
 {
     return ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
@@ -1852,10 +1860,11 @@ bool CalScale(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& 
     }
     const char* opName = context->GetNodeName();
     if (otherParams.a_dtype == ge::DT_INT8) {
-        if (static_cast<uint64_t>(runInfoV2.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) > FB_BUFFER_SIZE) {
+        uint64_t fbBufferSize = IsSocVersionV516(context) ? V516_FB_BUFFER_SIZE : FB_BUFFER_SIZE;
+        if (static_cast<uint64_t>(runInfoV2.dedx_cin) * ge::GetSizeByDataType(ge::DT_INT64) > fbBufferSize) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 opName, "scale_size", std::to_string(runInfoV2.dedx_cin * ge::GetSizeByDataType(ge::DT_INT64)),
-                FormatString("The value of scale_size must be less than or equal to FB_BUFFER_SIZE(%d)", FB_BUFFER_SIZE)
+                FormatString("The value of scale_size must be less than or equal to FB_BUFFER_SIZE(%d)", fbBufferSize)
                     .c_str());
             return false;
         }

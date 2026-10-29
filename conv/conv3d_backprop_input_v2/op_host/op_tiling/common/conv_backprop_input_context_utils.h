@@ -23,8 +23,13 @@ namespace NN {
 namespace Conv {
 using namespace optiling;
 
-constexpr uint64_t BT_BUFFER_SIZE = static_cast<uint64_t>(4 * 1024); // Bias Buffer size
-constexpr uint64_t FB_BUFFER_SIZE = static_cast<uint64_t>(6 * 1024); // Scale Buffer size
+constexpr uint64_t BT_BUFFER_SIZE = static_cast<uint64_t>(4 * 1024);      // Bias Buffer size
+constexpr uint64_t V516_BT_BUFFER_SIZE = static_cast<uint64_t>(1 * 1024); // 5162 BT(Bias Buffer) size
+constexpr uint64_t FB_BUFFER_SIZE = static_cast<uint64_t>(6 * 1024);      // Scale Buffer size
+constexpr uint64_t V516_FB_BUFFER_SIZE = static_cast<uint64_t>(2 * 1024); // 5162 ppbuf(Scale Buffer) size
+constexpr uint64_t V516_L1_SIZE = static_cast<uint64_t>(512 * 1024);
+constexpr uint64_t V516_L0B_SIZE = static_cast<uint64_t>(16 * 1024);
+constexpr uint64_t V516_L0C_RESERVED_SIZE = static_cast<uint64_t>(256 * 1024);
 
 struct Conv3dBpInputV2RunInfo {
     // Batch and group related
@@ -110,6 +115,7 @@ enum class QuantMode : std::uint8_t {
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType);
 bool IsSocVersionFuse(const gert::TilingContext* context);
 bool IsArchAfter35(const gert::TilingContext* context);
+bool IsSocVersionV516(const gert::TilingContext* context);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

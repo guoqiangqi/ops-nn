@@ -74,7 +74,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
-    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
+    if ((!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) || IsSocVersionV516(context_)) {
         return false;
     }
 

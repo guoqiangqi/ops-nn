@@ -169,13 +169,17 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf* self, FixpipeParamsArch35
         SetQuantInt32ToHalf<Intf, layout>(self, fixPipeParams);
     } else if constexpr (std::is_same<typename Intf::DstT, half>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322F16;
-    } else if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value) {
+    }
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
+    else if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322HIF8_PRE; // Half to Away Round
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
     } else if constexpr (std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::QF322FP8_PRE;
         fixPipeParams.deqScalar = DQ_SCALAR_ONE;
-    } else if constexpr (std::is_same<typename Intf::DstT, int8_t>::value) {
+    }
+#endif
+    else if constexpr (std::is_same<typename Intf::DstT, int8_t>::value) {
         SetQuantInt8<Intf, layout>(self, fixPipeParams);
     }
 }
