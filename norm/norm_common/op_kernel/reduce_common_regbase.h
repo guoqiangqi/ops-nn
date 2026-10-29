@@ -316,6 +316,7 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
  *        If IS_RSTD is true, dstLocal = 1.0 / sqrt(avgFactor * reduceSum((x1+x2)^2) + epsilon)
  *        Use float32 VL_LENGTH
  */
+#include "reduce_common_regbase_vf.h"
 #include "reduce_common_regbase_part1.h"
 #include "reduce_common_regbase_part2.h"
 
