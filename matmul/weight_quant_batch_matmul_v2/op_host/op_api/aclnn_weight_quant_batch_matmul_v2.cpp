@@ -1332,7 +1332,7 @@ static bool CheckOptionalNotNull(const aclTensor* quantScaleOptional, const aclT
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P ||
         op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         if (quantScaleOptional != nullptr || quantOffsetOptional != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Current Soc does not support quantScaleOptional or quantOffsetOptional");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current Soc does not support quantScaleOptional or quantOffsetOptional.");
             return false;
         }
     }

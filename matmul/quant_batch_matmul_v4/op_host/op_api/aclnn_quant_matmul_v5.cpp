@@ -275,22 +275,27 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
     return true;
 }
 
-static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out,
-                                       bool& isA8W4)
+static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out)
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     // 必选参数
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(x2Scale, return false);
     OP_CHECK_NULL(out, return false);
+    return true;
+}
+
+static inline bool CheckInputValid(TupleInput& inputTensors, TupleQuant& quantTensors, bool& isA8W4)
+{
+    auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
 
     // 不支持参数
@@ -1074,7 +1079,8 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputValid(inputTensors, quantTensors, isA8W4), ACLNN_ERR_PARAM_INVALID);
 
     bool tempTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
@@ -1177,7 +1183,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     bool& transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
-    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputValid(inputTensors, quantTensors, isA8W4), ACLNN_ERR_PARAM_INVALID);
     const bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
     if (isA8W8Perblock) {
         CHECK_RET(CheckA8W8PerblockBiasDtype(bias), ACLNN_ERR_PARAM_INVALID);
