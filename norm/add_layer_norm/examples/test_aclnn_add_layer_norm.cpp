@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <vector>
+#include <cstdint>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_add_layer_norm.h"
 
@@ -86,15 +87,15 @@ int main()
     float eps = 1e-6;
     bool additionalOutput = true;
 
-    std::vector<int64_t> x1Shape = {1, 2, 8};
-    std::vector<int64_t> x2Shape = {1, 2, 8};
-    std::vector<int64_t> gammaShape = {8};
-    std::vector<int64_t> betaShape = {8};
-    std::vector<int64_t> biasOptionalShape = {8};
+    std::vector<int64_t> x1Shape = {7196, 3265};
+    std::vector<int64_t> x2Shape = {7196, 3265};
+    std::vector<int64_t> gammaShape = {3265};
+    std::vector<int64_t> betaShape = {3265};
+    std::vector<int64_t> biasOptionalShape = {3265};
 
-    std::vector<int64_t> outputYShape = {1, 2, 8};
-    std::vector<int64_t> outputMeanShape = {1, 2, 1};
-    std::vector<int64_t> outputRstdShape = {1, 2, 1};
+    std::vector<int64_t> outputYShape = {7196, 3265};
+    std::vector<int64_t> outputMeanShape = {7196, 1};
+    std::vector<int64_t> outputRstdShape = {7196, 1};
     std::vector<int64_t> outputXShape = {1, 2, 8};
 
     void* x1DeviceAddr = nullptr;

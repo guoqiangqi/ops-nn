@@ -295,41 +295,17 @@ private:
         yQueue.FreeTensor(yOutUb);
     }
 
-    __aicore__ inline void CastBatchMeanLastout(uint64_t currentANum)
-    {
-        __ubuf__ float* batchMeanInAddr = (__ubuf__ float*)batchMeanOutUb.GetPhyAddr();
-        __ubuf__ float* batchLastoutInAddr = (__ubuf__ float*)batchLastoutOutUb.GetPhyAddr();
-        __ubuf__ M* batchMeanOutAddr = (__ubuf__ M*)batchMeanOutUb.GetPhyAddr();
-        __ubuf__ M* batchLastoutOutAddr = (__ubuf__ M*)batchLastoutOutUb.GetPhyAddr();
-
-        uint32_t castCount = static_cast<uint32_t>(currentANum);
-        uint16_t castLoops = static_cast<uint32_t>((castCount + VL_F32 - 1) / VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> input_mean;
-            RegTensor<float> input_lastout;
-            RegTensor<M> output_mean;
-            RegTensor<M> output_lastout;
-            Reg::MaskReg pregLoop;
-            for (uint16_t i = 0; i < castLoops; i++) {
-                pregLoop = Reg::UpdateMask<float>(castCount);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout, batchLastoutInAddr + VL_F32 * i);
-                Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-                Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
-                StoreAlign<M, StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchMeanOutAddr + i * VL_MEAN), output_mean,
-                                                        pregLoop);
-                StoreAlign<M, StoreDist::DIST_PACK_B32>(((__ubuf__ M*)batchLastoutOutAddr + i * VL_MEAN),
-                                                        output_lastout, pregLoop);
-            }
-        }
-    }
-
     __aicore__ inline void CopyOutBatchMeanLastout(int64_t offset, int64_t currentANum)
     {
         if constexpr (!IsSameType<M, float>::value) {
             // float to bfloat16 or float16, input continue and output each repeat have only half value
-            CastBatchMeanLastout(currentANum);
+            __ubuf__ float* batchMeanInAddr = (__ubuf__ float*)batchMeanOutUb.GetPhyAddr();
+            __ubuf__ float* batchLastoutInAddr = (__ubuf__ float*)batchLastoutOutUb.GetPhyAddr();
+            __ubuf__ M* batchMeanOutAddr = (__ubuf__ M*)batchMeanOutUb.GetPhyAddr();
+            __ubuf__ M* batchLastoutOutAddr = (__ubuf__ M*)batchLastoutOutUb.GetPhyAddr();
+
+            asc_vf_call<LayerNormV3CastBatchMeanLastoutVF<M>>(batchMeanInAddr, batchLastoutInAddr, batchMeanOutAddr,
+                                                              batchLastoutOutAddr, currentANum);
             batchMeanQueue.EnQue(batchMeanOutUb);
             batchLastoutQueue.EnQue(batchLastoutOutUb);
             LocalTensor<M> batchMeanInUb = batchMeanQueue.template DeQue<M>();

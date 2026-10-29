@@ -77,8 +77,7 @@ struct BatchNormV3FullReduceTilingData {
 #pragma pack()
 
 #ifdef __NPU_TILING__
-inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, BatchNormV3WelfordTilingData* const_data)
-{
+inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, BatchNormV3WelfordTilingData* const_data) {
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(BatchNormV3WelfordTilingData) / 4; i++)
@@ -92,8 +91,7 @@ inline void InitTilingData(uint8_t* tiling, BatchNormV3WelfordTilingData* const_
 #endif
 
 #ifdef __NPU_TILING__
-inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, BatchNormV3FullReduceTilingData* const_data)
-{
+inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, BatchNormV3FullReduceTilingData* const_data) {
     const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
     uint32_t* dst = (uint32_t*)const_data;
     for (auto i = 0; i < sizeof(BatchNormV3FullReduceTilingData) / 4; i++)
