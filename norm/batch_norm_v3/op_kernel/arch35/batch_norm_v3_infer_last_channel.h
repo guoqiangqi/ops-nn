@@ -19,14 +19,101 @@
 #include "batch_norm_v3.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+
 namespace BatchNormV3Ops {
 using namespace AscendC;
 
 using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
+
+/**
+ * @brief VF body of BatchNormV3InferLastChannel::VFNormalize.
+ *        epsilon / tileBlockALen are the tiling values passed in by the entry wrapper;
+ *        the CeilDiv call is expanded to plain arithmetic.
+ */
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::MaskMergeMode;
+template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
+__simd_vf__ inline void InferLastChannelVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_GAMMA* gammaLocal,
+                                                        __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
+                                                        __ubuf__ T_RUNNING_MEAN* varLocal, __ubuf__ T* yLocal,
+                                                        uint16_t curTileBLen, uint16_t curTileALen, float epsilon,
+                                                        uint32_t tileBlockALen)
+{
+    constexpr uint16_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
+
+    RegTensor<float> x;
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> mean;
+    RegTensor<float> var;
+    RegTensor<float> y;
+
+    RegTensor<float> rstd;
+
+    MaskReg pregMaskFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+
+    uint16_t loopNum = (curTileALen + VL_FP32 - 1) / VL_FP32; // CeilDiv(curTileALen, VL_FP32) 展开
+    for (uint16_t i = 0; i < loopNum; i++) {
+        uint32_t offset = i * VL_FP32;
+
+        // load var
+        if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
+            // 需要把T_RUNNING_MEAN的输入cast到float
+            AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningVarTmp;
+            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(runningVarTmp,
+                                                                                             (varLocal + offset));
+            AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp, pregMaskFp32);
+        } else {
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(var, varLocal + offset);
+        }
+
+        AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, pregRstdAll1, epsilon);
+
+        // load mean
+        if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
+            // 需要把T_RUNNING_MEAN的输入cast到float
+            AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
+            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(runningMeanTmp,
+                                                                                             (meanLocal + offset));
+            AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp, pregMaskFp32);
+        } else {
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(mean, meanLocal + offset);
+        }
+        // load gamma、beta
+        LoadTensorForDtypeTCallee<T, T_GAMMA>(gammaLocal, gamma, pregMaskFp32, offset);
+        LoadTensorForDtypeTCallee<T, T_GAMMA>(betaLocal, beta, pregMaskFp32, offset);
+
+        for (uint16_t j = 0; j < curTileBLen; j++) {
+            uint32_t xOffset = j * tileBlockALen + offset;
+            // load x
+            LoadTensorForDtypeTCallee<T, T>(xLocal, x, pregMaskFp32, xOffset);
+
+            // compute
+            Sub(x, x, mean, pregMaskFp32);
+            Mul(x, x, gamma, pregMaskFp32);
+            Mul(x, x, rstd, pregMaskFp32);
+            Add(y, x, beta, pregMaskFp32);
+
+            // copy out
+            if constexpr (IsSameType<T, float>::value) {
+                StoreAlign(((__ubuf__ float*)yLocal) + xOffset, y, pregMaskFp32);
+            } else { // fp16、bf16
+                RegTensor<T> xFp16;
+                Cast<T, float, NormCommon::castTraitB322B16>(xFp16, y, pregMaskFp32);
+                StoreAlign<T, StoreDist::DIST_PACK_B32>((yLocal) + xOffset, xFp16, pregMaskFp32);
+            }
+        }
+    }
+}
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferLastChannel {
@@ -142,7 +229,9 @@ private:
         __ubuf__ T_RUNNING_MEAN* varLocal = (__ubuf__ T_RUNNING_MEAN*)var.GetPhyAddr();
         __ubuf__ T* yLocal = (__ubuf__ T*)y.GetPhyAddr();
 
-        VFNormalize(xLocal, gammaLocal, betaLocal, meanLocal, varLocal, yLocal, curTileBLen, curTileALen);
+        asc_vf_call<InferLastChannelVFNormalizeBody<T, T_GAMMA, T_RUNNING_MEAN>>(
+            xLocal, gammaLocal, betaLocal, meanLocal, varLocal, yLocal, curTileBLen, curTileALen, tilingData_->epsilon,
+            static_cast<uint32_t>(tilingData_->tileBlockALen));
 
         yQueue_.EnQue(y);
 
@@ -151,95 +240,6 @@ private:
         gammaQueue_.FreeTensor<T_GAMMA>(gamma);
         meanQueue_.FreeTensor<T_RUNNING_MEAN>(mean);
         varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
-    }
-
-    __aicore__ inline void VFNormalize(__ubuf__ T* xLocal, __ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal,
-                                       __ubuf__ T_RUNNING_MEAN* meanLocal, __ubuf__ T_RUNNING_MEAN* varLocal,
-                                       __ubuf__ T* yLocal, uint16_t curTileBLen, uint16_t curTileALen)
-    {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> gamma;
-            RegTensor<float> beta;
-            RegTensor<float> mean;
-            RegTensor<float> var;
-            RegTensor<float> y;
-
-            RegTensor<float> rstd;
-
-            MaskReg pregMaskFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-
-            uint16_t loopNum = CeilDiv(curTileALen, VL_FP32);
-            for (uint16_t i = 0; i < loopNum; i++) {
-                uint32_t offset = i * VL_FP32;
-
-                // load var
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把T_RUNNING_MEAN的输入cast到float
-                    AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningVarTmp;
-                    AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)varLocal + offset));
-                    AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp,
-                                                                                            pregMaskFp32);
-                } else {
-                    AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(var, varLocal + offset);
-                }
-
-                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
-
-                // load mean
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把T_RUNNING_MEAN的输入cast到float
-                    AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
-                    AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                        runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)meanLocal + offset));
-                    AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp,
-                                                                                            pregMaskFp32);
-                } else {
-                    AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(mean, meanLocal + offset);
-                }
-                // load gamma、beta
-                LoadTensorForDtypeT(gammaLocal, gamma, pregMaskFp32, offset);
-                LoadTensorForDtypeT(betaLocal, beta, pregMaskFp32, offset);
-
-                uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
-                for (uint16_t j = 0; j < curTileBLen; j++) {
-                    uint32_t xOffset = j * tileBlockALenTmp + offset;
-                    // load x
-                    LoadTensorForDtypeT(xLocal, x, pregMaskFp32, xOffset);
-
-                    // compute
-                    Sub(x, x, mean, pregMaskFp32);
-                    Mul(x, x, gamma, pregMaskFp32);
-                    Mul(x, x, rstd, pregMaskFp32);
-                    Add(y, x, beta, pregMaskFp32);
-
-                    // copy out
-                    if constexpr (IsSameType<T, float>::value) {
-                        StoreAlign(((__ubuf__ float*)yLocal) + xOffset, y, pregMaskFp32);
-                    } else { // fp16、bf16
-                        RegTensor<T> xFp16;
-                        Cast<T, float, NormCommon::castTraitB322B16>(xFp16, y, pregMaskFp32);
-                        StoreAlign<T, StoreDist::DIST_PACK_B32>(((__ubuf__ T*)yLocal) + xOffset, xFp16, pregMaskFp32);
-                    }
-                }
-            }
-        }
-    }
-
-    template <typename T_SRC>
-    __aicore__ inline void LoadTensorForDtypeT(__ubuf__ T_SRC* src, RegTensor<float>& dst, MaskReg& preg,
-                                               uint32_t offset)
-    {
-        if constexpr (IsSameType<T_SRC, float>::value) {
-            LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
-        } else { // fp16、bf16
-            RegTensor<T> xFp16;
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
-            Cast<float, T, NormCommon::castTraitB162B32>(dst, xFp16, preg);
-        }
     }
 
     __aicore__ inline void CopyOutY(int64_t yGmOffset, int64_t curTileBLen, int64_t curTileALen, int64_t ubStrideT)

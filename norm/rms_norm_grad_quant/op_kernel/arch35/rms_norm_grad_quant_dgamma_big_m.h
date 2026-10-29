@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /* !
@@ -16,13 +18,67 @@
 #ifndef RMS_NORM_GRAD_QUANT_DGAMMA_BIG_M_
 #define RMS_NORM_GRAD_QUANT_DGAMMA_BIG_M_
 
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
-#include "rms_norm_grad_quant_dgamma_helper.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "rms_norm_grad_quant_common.h"
+#include "rms_norm_grad_quant_dgamma_helper.h"
 
 namespace RmsNormGradQuant {
+template <typename T>
+__simd_vf__ inline void RmsNormGradQuantDgammaTmpFoldVF(__ubuf__ float* dst, __ubuf__ T* x, __ubuf__ T* dy,
+                                                        __ubuf__ float* rstd, uint16_t outerLoopTimes,
+                                                        uint16_t innerLoopTimes, uint32_t outerStride,
+                                                        uint32_t innerStride, uint32_t colSize)
+{
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        uint32_t count = static_cast<uint32_t>(colSize);
+        AscendC::Reg::RegTensor<float> rstdReg;
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd, arOff0);
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            uint32_t offset = i * outerStride + j * innerStride;
+            LoadOneTensor<T>(xReg, x, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            LoadOneTensor<T>(dyReg, dy, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            LoadOneTensor<float>(dyReg, dst, pMask, offset);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            StoreAlign(dst + offset, xReg, pMask);
+        }
+    }
+}
+template <typename T>
+__simd_vf__ inline void RmsNormGradQuantDgammaTmpMainVF(__ubuf__ float* dst, __ubuf__ T* x, __ubuf__ T* dy,
+                                                        __ubuf__ float* rstd, uint16_t outerLoopTimes,
+                                                        uint16_t innerLoopTimes, uint32_t outerStride,
+                                                        uint32_t innerStride, uint32_t colSize)
+{
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        uint32_t count = static_cast<uint32_t>(colSize);
+        AscendC::Reg::RegTensor<float> rstdReg;
+        AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd, arOff1);
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            uint32_t offset = i * outerStride + j * innerStride;
+            LoadOneTensor<T>(xReg, x, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            LoadOneTensor<T>(dyReg, dy, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            StoreAlign(dst + offset, xReg, pMask);
+        }
+    }
+}
 
 template <typename T>
 class RmsNormGradQuantDgammaBigM {
@@ -165,7 +221,19 @@ private:
         LocalTensor<T> dyTensor = inQueueDy_.template DeQue<T>();
         LocalTensor<T> xTensor = inQueueX_.template DeQue<T>();
         LocalTensor<float> rstdTensor = inQueueRstd_.template DeQue<float>();
-        ComputeDgammaTmpMain(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor, td_->dgammaNfactorBlockAligned);
+        uint16_t outerLoopTimes = static_cast<uint16_t>(mfactor);
+        uint16_t innerLoopTimes = ops::CeilDiv(static_cast<int64_t>(td_->dgammaNfactorBlockAligned),
+                                               static_cast<int64_t>(VL_FP32));
+        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
+        uint32_t innerStride = VL_FP32;
+
+        __ubuf__ float* dst = (__ubuf__ float*)dgammaCalcTensor_.GetPhyAddr();
+        __ubuf__ T* x = (__ubuf__ T*)xTensor.GetPhyAddr();
+        __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
+        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+
+        asc_vf_call<RmsNormGradQuantDgammaTmpMainVF<T>>(dst, x, dy, rstd, outerLoopTimes, innerLoopTimes, outerStride,
+                                                        innerStride, td_->dgammaNfactorBlockAligned);
         inQueueDy_.FreeTensor(dyTensor);
         inQueueX_.FreeTensor(xTensor);
         inQueueRstd_.FreeTensor(rstdTensor);
@@ -184,7 +252,19 @@ private:
         LocalTensor<T> dyTensor = inQueueDy_.template DeQue<T>();
         LocalTensor<T> xTensor = inQueueX_.template DeQue<T>();
         LocalTensor<float> rstdTensor = inQueueRstd_.template DeQue<float>();
-        ComputeDgammaTmpFold(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor, td_->dgammaNfactorBlockAligned);
+        uint16_t outerLoopTimes = static_cast<uint16_t>(mfactor);
+        uint16_t innerLoopTimes = ops::CeilDiv(static_cast<int64_t>(td_->dgammaNfactorBlockAligned),
+                                               static_cast<int64_t>(VL_FP32));
+        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
+        uint32_t innerStride = VL_FP32;
+
+        __ubuf__ float* dst = (__ubuf__ float*)dgammaCalcTensor_.GetPhyAddr();
+        __ubuf__ T* x = (__ubuf__ T*)xTensor.GetPhyAddr();
+        __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
+        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+
+        asc_vf_call<RmsNormGradQuantDgammaTmpFoldVF<T>>(dst, x, dy, rstd, outerLoopTimes, innerLoopTimes, outerStride,
+                                                        innerStride, td_->dgammaNfactorBlockAligned);
         inQueueDy_.FreeTensor(dyTensor);
         inQueueX_.FreeTensor(xTensor);
         inQueueRstd_.FreeTensor(rstdTensor);
@@ -199,98 +279,15 @@ private:
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(reduceOutTmpTensor_, dgammaCalcTensor_, srcShape,
                                                                       false);
 
-        UpdateCache(reduceCacheTensor_, reduceOutTmpTensor_, cacheID, td_->dgammaNfactorBlockAligned, nfactor);
-    }
-
-    __aicore__ inline void ComputeDgammaTmpMain(const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor,
-                                                const LocalTensor<T>& xTensor, const LocalTensor<float>& rstdTensor,
-                                                const int64_t rowSize, const int64_t colSize)
-    {
-        uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
-        uint16_t innerLoopTimes = ops::CeilDiv(colSize, static_cast<int64_t>(VL_FP32));
-        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
-        uint32_t innerStride = VL_FP32;
-
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ T* x = (__ubuf__ T*)xTensor.GetPhyAddr();
-        __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
-        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-
-        __VEC_SCOPE__
-        {
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                uint32_t count = static_cast<uint32_t>(colSize);
-                AscendC::Reg::RegTensor<float> rstdReg;
-                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
-                    rstdReg, (__ubuf__ float*)rstd + static_cast<uint32_t>(i));
-
-                AscendC::Reg::RegTensor<float> xReg;
-                AscendC::Reg::RegTensor<float> dyReg;
-                AscendC::Reg::MaskReg pMask;
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = AscendC::Reg::UpdateMask<float>(count);
-                    uint32_t offset = i * outerStride + j * innerStride;
-                    LoadOneTensor<T>(xReg, x, pMask, offset);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    LoadOneTensor<T>(dyReg, dy, pMask, offset);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    StoreAlign((__ubuf__ float*)dst + offset, xReg, pMask);
-                }
-            }
-        }
-    }
-
-    __aicore__ inline void ComputeDgammaTmpFold(const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor,
-                                                const LocalTensor<T>& xTensor, const LocalTensor<float>& rstdTensor,
-                                                const int64_t rowSize, const int64_t colSize)
-    {
-        uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
-        uint16_t innerLoopTimes = ops::CeilDiv(colSize, static_cast<int64_t>(VL_FP32));
-        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
-        uint32_t innerStride = VL_FP32;
-
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ T* x = (__ubuf__ T*)xTensor.GetPhyAddr();
-        __ubuf__ T* dy = (__ubuf__ T*)dyTensor.GetPhyAddr();
-        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-
-        __VEC_SCOPE__
-        {
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                uint32_t count = static_cast<uint32_t>(colSize);
-                AscendC::Reg::RegTensor<float> rstdReg;
-                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
-                    rstdReg, (__ubuf__ float*)rstd + static_cast<uint32_t>(i));
-
-                AscendC::Reg::RegTensor<float> xReg;
-                AscendC::Reg::RegTensor<float> dyReg;
-                AscendC::Reg::MaskReg pMask;
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = AscendC::Reg::UpdateMask<float>(count);
-                    uint32_t offset = i * outerStride + j * innerStride;
-                    LoadOneTensor<T>(xReg, x, pMask, offset);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    LoadOneTensor<T>(dyReg, dy, pMask, offset);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    LoadOneTensor<float>(dyReg, dst, pMask, offset);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    StoreAlign((__ubuf__ float*)dst + offset, xReg, pMask);
-                }
-            }
-        }
-    }
-
-    template <typename T1>
-    __aicore__ inline void LoadOneTensor(Reg::RegTensor<float>& dst, const __ubuf__ void* input, Reg::MaskReg& preg,
-                                         uint32_t offset)
-    {
-        if constexpr (!IsSameType<T1, float>::value) {
-            Reg::RegTensor<T1> xFp16;
-            LoadAlign<T1, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ T1*)(input) + offset);
-            Cast<float, T1, castTraitB162B32>(dst, xFp16, preg);
-        } else {
-            LoadAlign(dst, (__ubuf__ float*)(input) + offset);
-        }
+        uint16_t outerLoopTimes = ops::CeilDiv(static_cast<uint32_t>(nfactor), VL_FP32);
+        uint16_t innerLoopTimes = cacheID;
+        uint32_t outerLoopStride = VL_FP32;
+        uint32_t innerLoopStride = td_->dgammaNfactorBlockAligned;
+        __ubuf__ float* dstBase = (__ubuf__ float*)reduceCacheTensor_.GetPhyAddr();
+        __ubuf__ float* srcBase = (__ubuf__ float*)reduceOutTmpTensor_.GetPhyAddr();
+        asc_vf_call<RmsNormGradQuantUpdateCacheBigMVF>(dstBase, srcBase, cacheID, td_->dgammaNfactorBlockAligned,
+                                                       outerLoopTimes, innerLoopTimes, outerLoopStride, innerLoopStride,
+                                                       nfactor);
     }
 
     __aicore__ inline void CopyOutDgammaTmpStg0(int64_t offset, const int64_t curAInnerLen)
@@ -339,34 +336,6 @@ private:
         LocalTensor<float> rstdTensor = inQueueRstd_.template AllocTensor<float>();
         DataCopyPad<float, PaddingMode::Normal>(rstdTensor, rstdInGm_[gmOffset], params, padParams);
         inQueueRstd_.EnQue(rstdTensor);
-    }
-
-    __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                       const int64_t cacheID, const int64_t stride, const int64_t count)
-    {
-        uint16_t outerLoopTimes = ops::CeilDiv(static_cast<uint32_t>(count), VL_FP32);
-        uint16_t innerLoopTimes = cacheID;
-        uint32_t outerLoopStride = VL_FP32;
-        uint32_t innerLoopStride = stride;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-            __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
-            __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
-            uint32_t sreg = static_cast<uint32_t>(count);
-            AscendC::Reg::RegTensor<float> aReg, bReg;
-            AscendC::Reg::MaskReg pMask;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(sreg);
-                LoadAlign(aReg, (__ubuf__ float*)src + static_cast<uint32_t>(i * outerLoopStride));
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    LoadAlign(bReg,
-                              (__ubuf__ float*)dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-                }
-                StoreAlign((__ubuf__ float*)cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
-            }
-        }
     }
 
     __aicore__ inline void CopyUB2UB(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
@@ -485,6 +454,32 @@ private:
     TBuf<TPosition::VECCALC> dgammaCalcBuf_;
     TBuf<TPosition::VECCALC> reduceCacheBuffer_;
     TBuf<TPosition::VECCALC> reduceOutTmpBuffer_;
+
+private:
+    static __simd_vf__ inline void RmsNormGradQuantUpdateCacheBigMVF(__ubuf__ float* dstBase, __ubuf__ float* srcBase,
+                                                                     int64_t cacheID, int64_t stride,
+                                                                     uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                                     uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                                     uint32_t count)
+    {
+        __ubuf__ float* cah = dstBase + cacheID * stride;
+
+        uint32_t sreg = static_cast<uint32_t>(count);
+        AscendC::Reg::RegTensor<float> aReg, bReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            LoadAlign(aReg, srcBase, arOff2);
+            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                AddrReg bOff = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+                LoadAlign(bReg, dstBase, bOff);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+            }
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+            StoreAlign((__ubuf__ float*)cah, aReg, arOff3, pMask);
+        }
+    }
 }; // RmsNormGradQuantDgammaBigM
 
 } // namespace RmsNormGradQuant
