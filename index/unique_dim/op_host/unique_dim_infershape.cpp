@@ -57,7 +57,6 @@ static ge::graphStatus InferShape4UniqueDim(gert::InferShapeContext* context)
     }
 
     size_t xDimNum = xShape->GetDimNum();
-    int64_t xSize = xShape->GetShapeSize();
     if (xShape->GetDim(0) == 0) {
         // empty input → all outputs are empty
         // Unique(dim=0) keeps every non-selected dimension. Only the selected
