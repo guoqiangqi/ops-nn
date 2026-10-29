@@ -30,7 +30,7 @@
 
 ## 约束说明
 
-- self的shape与out的shape必须相同，否则aclnnKlDivBackward接口报ACLNN_ERR_PARAM_INVALID（错误码161002）。
+- self的shape与out的shape必须相同。
 
 ## 调用说明
 
