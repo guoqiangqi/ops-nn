@@ -1309,6 +1309,15 @@ bool CallCheckAscendCScenario2(const aclTensor* x1, const aclTensor* x2, const O
 }
 } // namespace matmul_util_whitebox
 
+namespace matmul_util_whitebox {
+// PromoteOutputAndBiasDtype 是 DefaultMatMulRule 的私有方法，UT 编译开启 -fno-access-control。
+op::DataType CallPromoteOutputAndBiasDtype(op::DataType outputDtype, op::DataType biasDtype)
+{
+    Ops::NN::DefaultMatMulRule rule(::NpuArch::DAV_1001);
+    return rule.PromoteOutputAndBiasDtype(outputDtype, biasDtype);
+}
+} // namespace matmul_util_whitebox
+
 using namespace op;
 
 namespace {
@@ -1501,4 +1510,25 @@ TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_TransposeTrue_True)
     EXPECT_TRUE(CheckAscendCScenario2Case({3000, 4000}, {4000, 3000}, op::DataType::DT_FLOAT16,
                                           op::DataType::DT_FLOAT16, op::Format::FORMAT_ND,
                                           op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND, true, true));
+}
+
+// ===================== matmul_util.cpp PromoteOutputAndBiasDtype =====================
+// DefaultMatMulRule::PromoteOutputAndBiasDtype L2790~2796 的三条返回分支：
+//   1) bias 为 FP32 -> FP32；2) bias 非 FP32 且 output 为 FP32 -> FP32；3) 其余 -> FP16。
+TEST_F(MatmulUtilWhiteboxTest, PromoteOutputAndBiasDtype_BiasFp32)
+{
+    EXPECT_EQ(matmul_util_whitebox::CallPromoteOutputAndBiasDtype(op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT),
+              op::DataType::DT_FLOAT);
+}
+
+TEST_F(MatmulUtilWhiteboxTest, PromoteOutputAndBiasDtype_OutputFp32)
+{
+    EXPECT_EQ(matmul_util_whitebox::CallPromoteOutputAndBiasDtype(op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16),
+              op::DataType::DT_FLOAT);
+}
+
+TEST_F(MatmulUtilWhiteboxTest, PromoteOutputAndBiasDtype_BothFp16)
+{
+    EXPECT_EQ(matmul_util_whitebox::CallPromoteOutputAndBiasDtype(op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT16),
+              op::DataType::DT_FLOAT16);
 }
