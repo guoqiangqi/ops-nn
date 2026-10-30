@@ -45,6 +45,7 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 const int32_t enabelHF32Index = 3;
+constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
 } // namespace
 
 namespace Ops {
@@ -56,9 +57,14 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35()
            platformInfo_.npuArch == NpuArch::DAV_9202;
 }
 
+bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
+{
+    return platformInfo_.npuArch == NpuArch::DAV_9201 || platformInfo_.npuArch == NpuArch::DAV_9202;
+}
+
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
-    if (!IsArchAfter35()) {
+    if (!IsSocVersion91095()) {
         return true;
     }
 
@@ -71,14 +77,9 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aicAivRatio = 1;
-    if (platformInfo_.npuArch == NpuArch::DAV_3510) {
-        aicAivRatio = 2;
-    }
-    if (aivCoreCount < aicCoreCount * aicAivRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aicAivRatio);
+    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
+                aivCoreCount, aicCoreCount);
         return false;
     }
     return true;
@@ -279,9 +280,6 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * static_cast<uint64_t>(BLOCK_CUBE);
     mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g *
                      static_cast<uint64_t>(BLOCK_CUBE);
-    if (!IsArchAfter35()) {
-        mmInfo_.nValue *= runInfo_.kd;
-    }
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
     blockTiling_.usedCoreNum = platformInfo_.core_num;
 }
@@ -361,12 +359,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
     return blockBaseK;
 }
 
-void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK()
-{
-    if (IsArchAfter35()) {
-        InitBaseBlock();
-    }
-}
+void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK() { InitBaseBlock(); }
 
 void Conv3DDWV2BasicBlockTilingArch35::UpdateStepMNK()
 {

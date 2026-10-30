@@ -57,9 +57,6 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
-constexpr uint64_t SMALL_BLOCK_SIZE_LIMIT = static_cast<int64_t>(256 * 256); // 最优基本块限制
-constexpr uint64_t BIG_BLOCK_SIZE_LIMIT = static_cast<int64_t>(2 * 256 * 256);
-constexpr uint8_t KERNEL_SPLIT_HW = 1;
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
@@ -130,6 +127,39 @@ bool IsStrictOneDimShape(const Conv3dBpInputV2RunInfo& runInfo)
            runInfo.dilation_h == 1 && runInfo.backprop_pad_u == 0 && runInfo.backprop_pad_d == 0;
 }
 
+bool IsOutputPaddingAllZero(gert::TilingContext* context, optiling::OpTypeV2 opType)
+{
+    const bool hasOutputPadding = opType == optiling::OpTypeV2::kConv3DTransposeV2 ||
+                                  opType == optiling::OpTypeV2::kExtendConvTranspose ||
+                                  opType == optiling::OpTypeV2::kExtendConvTransposeV2;
+    // Conv3DBackpropInputV2 has no output_padding attribute; transpose variants do.
+    if (!hasOutputPadding) {
+        return true;
+    }
+
+    const auto outputPadding = GetAttrVector(context, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
+    if (outputPadding.size() != static_cast<size_t>(kConv3DbpDim)) {
+        return false;
+    }
+    for (const auto& value : outputPadding) {
+        if (value != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsSplitAdmissionAttrsValid(const Conv3dBpInputV2RunInfo& runInfo, gert::TilingContext* context,
+                                optiling::OpTypeV2 opType)
+{
+    const bool isUnitDilation = runInfo.dilation_d == 1 && runInfo.dilation_h == 1 && runInfo.dilation_w == 1;
+    const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 && runInfo.pad_d == 0 &&
+                               runInfo.pad_l == 0 && runInfo.pad_r == 0;
+    const int32_t maxStrideW = std::min(runInfo.kernel_w, PAD_DIM_UP);
+    // splitW/balanceM当前只支持dilation=1,pad=0,outputpadding=0,stride<min(kw,255)场景
+    return isUnitDilation && isZeroPadding && IsOutputPaddingAllZero(context, opType) && runInfo.stride_w < maxStrideW;
+}
+
 bool IsNcdhwOnly(const Conv3dBpInputV2RunInfo& runInfo)
 {
     return runInfo.outBackpropFormat == ge::FORMAT_NCDHW && runInfo.filterFormat == ge::FORMAT_NCDHW &&
@@ -150,6 +180,7 @@ constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK_WIDE = 48;
 constexpr int32_t LOCAL_W_G1_WIDE_MIN_W = 2 * 1024;
 constexpr uint32_t LOCAL_W_BASE_N_CAP = 128;
+constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
 } // namespace
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
@@ -691,7 +722,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
     if (aicCoreCount && (aivCoreCount >= aicCoreCount)) {
         return aivCoreCount / aicCoreCount;
     }
-    return 2; // v100, v120 C:V=1:2
+    return AIC_AIV_RATIO_1_2; // v100, v120 C:V=1:2
 }
 
 bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
@@ -706,7 +737,7 @@ bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
 
 bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
 {
-    if (!IsArchAfter35(context_)) {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510) {
         return true;
     }
 
@@ -724,14 +755,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aicAivRatio = 1;
-    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
-        aicAivRatio = 2;
-    }
-    if (aivCoreCount < aicCoreCount * aicAivRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aicAivRatio);
+    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
+                aivCoreCount, aicCoreCount);
         return false;
     }
     return true;
@@ -877,11 +903,6 @@ bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Para
 bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params,
                                                       CoreTilingParams& coreParams)
 {
-    (void)CalcKSegment();
-    if (tilingRunInfo_.enableSplitK) {
-        // 优先split K
-        return false;
-    }
     InitBaseMNK(l0Params);
     if (!ChooseLocalWTile(l0Params)) {
         return false;
@@ -949,9 +970,24 @@ void Conv3DDXV2InnerProductTiling::RestoreLocalWAttempt(const LocalWAttemptState
     localWSplitTileW_ = state.localWSplitTileW;
 }
 
-bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
+uint64_t Conv3DDXV2InnerProductTiling::GetStrategyCriticalWork(uint64_t baseM, uint64_t singleCoreCin,
+                                                               uint64_t singleCoreM) const
 {
-    if (!IsJointLocalWSplitCapable()) {
+    if (baseM == 0 || singleCoreCin == 0 || singleCoreM == 0) {
+        return UINT64_MAX;
+    }
+    const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
+    const uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                                  nCnt;
+    // 复用balanceM评分
+    const MSplitChoice current = EvaluateMSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, parallelWork,
+                                                static_cast<uint64_t>(coreNum_), singleCoreM);
+    return current.criticalWork;
+}
+
+bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCriticalWork)
+{
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsJointLocalWSplitCapable()) {
         return false;
     }
 
@@ -973,15 +1009,26 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
         restore();
         return false;
     }
+    // 与当前已决定的tiling策略对比评分，仅当切w严格更优时才启用
+    const uint64_t localWCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                coreParams.singleCoreM);
+    if (localWCriticalWork >= baselineCriticalWork) {
+        OP_LOGD(context_->GetNodeName(),
+                "Skip joint local-W tiling: criticalWork=%ld not better than current tiling criticalWork=%ld",
+                static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
+        restore();
+        return false;
+    }
     SetTilingData(coreParams, l1Params, l0Params);
     const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), localWSplitTileW_);
     OP_LOGW(
         context_->GetNodeName(),
         "Enable joint local-W tiling: W=%ld, mCnt=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
-        "localL1W=%ld, coreNum=%ld",
+        "localL1W=%ld, coreNum=%ld, criticalWork=%ld, baselineCriticalWork=%ld",
         static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(mCnt), static_cast<int64_t>(localWSplitTileW_),
         l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
-        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()));
+        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()),
+        static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
     return true;
 }
 
@@ -1020,8 +1067,8 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
 {
-    if (!IsBalancedMSplitCapable() || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
-        l0Params.baseM == 0) {
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsBalancedMSplitCapable() ||
+        coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 || l0Params.baseM == 0) {
         return false;
     }
 
@@ -1259,6 +1306,11 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
     uint8_t reserved[4] = {0};
     dxt.set_reserved(reserved);
+    dxt.set_polyphaseMode(0);
+    dxt.set_polyphaseStrategy(0);
+    dxt.set_polyphaseDense(0);
+    dxt.set_polyphaseDualAiv(0);
+    dxt.set_polyphaseBulkFilter(0);
     if (enableLocalWSplit_ || tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
@@ -1316,6 +1368,11 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
     uint8_t reserved[4] = {0};
     tilingData_.set_reserved(reserved);
+    tilingData_.set_polyphaseMode(0);
+    tilingData_.set_polyphaseStrategy(0);
+    tilingData_.set_polyphaseDense(0);
+    tilingData_.set_polyphaseDualAiv(0);
+    tilingData_.set_polyphaseBulkFilter(0);
     if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
@@ -1526,11 +1583,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    if (TryJointLocalWSplit()) {
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
-
     // 计算K轴分段大小实现Cout轴切分，判断是否需要切分
     if (CalcKSegment() == ge::GRAPH_SUCCESS && tilingRunInfo_.enableSplitK) {
         OP_LOGD(opName_, "Enable Split K.");
@@ -1568,8 +1620,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
+
     ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+    // 切w与当前tiling结果对比
+    const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                  coreParams.singleCoreM);
+    TryJointLocalWSplit(baselineCriticalWork);
+
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
@@ -1588,6 +1646,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = GetSysWorkspaceSize();
+    if (IsSocVersion960()) {
+        workspaces[0] += WORKSIZE;
+    }
 
     if (isGetTilingFromRepo) {
         workspaces[0] = usrSpaceSize;
@@ -1787,13 +1848,6 @@ void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
     l0Params.cl0Pbuffer = DB_OFF;
 }
 
-bool Conv3DDXV2InnerProductTiling::CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer)
-{
-    uint64_t l0aSize = static_cast<uint64_t>(baseM) * baseK * dtypeByteL0a_ * l0Pbuffer;
-    uint64_t l0bSize = static_cast<uint64_t>(baseN) * baseK * dtypeByteL0b_ * l0Pbuffer;
-    return l0aSize <= platformInfo_.l0_ab_size && l0bSize <= platformInfo_.l0_ab_size;
-}
-
 void Conv3DDXV2InnerProductTiling::InitLocalWBaseMNK(L0TilingParams& l0Params)
 {
     // 局部 A1 窗口解除了整行 W 的 L1 限制，M 块取满足 L0A/L0C 的最大值。
@@ -1879,8 +1933,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMWhenSmallN(uint32_t& baseM, uint32
                                                          const L0TilingParams& l0Params,
                                                          const TilingRunInfo& tilingRunInfo)
 {
-    uint32_t l0cMaxNum = std::min(platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT),
-                                  SMALL_BLOCK_SIZE_LIMIT);
+    uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t alignedMValue = Ops::Base::CeilAlign(tilingRunInfo.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
     uint32_t maxBaseM = CalculateMaxBaseM(baseN);
     int64_t bpPadRight = runInfo_.dedx_w - (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
@@ -1904,8 +1957,7 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseNWhenSmallM(uint32_t& baseN, uint32
                                                          const L0TilingParams& l0Params,
                                                          const TilingRunInfo& tilingRunInfo)
 {
-    uint32_t l0cMaxNum = std::min(platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT),
-                                  SMALL_BLOCK_SIZE_LIMIT);
+    uint32_t l0cMaxNum = platformInfo_.l0_c_size / l0Params.cl0Pbuffer / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint32_t nL0cMax = ONE_U32;
     if (baseM > 0 && tilingRunInfo_.m0 > 0) {
         nL0cMax = std::max(l0cMaxNum / baseM / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
@@ -1954,434 +2006,6 @@ void Conv3DDXV2InnerProductTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
     } else {
         l0Params.cl0Pbuffer = DB_OFF;
     }
-}
-
-/*
- * SearchOptimalBaseMN —— 搜索最优的 (baseM, baseN) 组合
- *
- * 整体思路：
- *   1. 计算搜索上下文（hwI / nVal / batchDepth 等）和自适应 blockLimit
- *   2. 判断是否需要搜索：
- *      - B 矩阵全载时直接返回
- *      - 初始方案完美分核（totalIter % coreNum == 0，按真实任务数）时直接返回
- *   3. 在 BIG_BLOCK_SIZE_LIMIT 约束下遍历 baseM×baseN（按 m0/n0 步长），
- *      通过 IsBetterSearchScheme 选出最优方案
- */
-void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t& baseN, const L0TilingParams& l0Params)
-{
-    // B矩阵全载时不搜索
-    if (tilingRunInfo_.enableFullLoadTiling) {
-        return;
-    }
-    SearchMNContext ctx;
-    ctx.preferLargeM = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1);
-    ctx.hwI = Ops::Base::CeilAlign(tilingRunInfo_.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
-    ctx.nVal = tilingRunInfo_.nValue;
-    ctx.batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
-    ctx.groupCnt = static_cast<uint64_t>(runInfo_.real_g);
-    ctx.dedxW = static_cast<uint64_t>(runInfo_.dedx_w);
-    ctx.splitWi = (kernelSplitMode_ == KERNEL_SPLIT_HW) ?
-                      static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w)) :
-                      0;
-    if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
-        uint64_t splitHiWi = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
-                             Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
-        ctx.hwI = splitHiWi;
-        // KERNEL_SPLIT_HW 的 hwI 为切分后的虚拟视图, 与 kernel 实际按真实 M 轴(dedx_h*dedx_w)切任务
-        // 相差 stride_h*stride_w 倍; 轮次约束/均衡评估必须按真实任务数计算, 否则会在
-        // 真实任务已完美分核时仍触发搜索(sw_0008: 真实384块=6整轮, 虚拟96块=1.5轮被误判不均衡)
-        ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h) * runInfo_.stride_w;
-    }
-    uint64_t initTotalIter = CalcSearchTotalIter(ctx, baseM, baseN);
-    uint64_t initTasksPerCore = (initTotalIter + coreNum_ - 1) / coreNum_;
-    // 完美分核：totalIter 是 coreNum 的整数倍且无尾块浪费，不进行后续搜索
-    if (initTotalIter > 0 && initTotalIter % static_cast<uint64_t>(coreNum_) == 0) {
-        return;
-    }
-    // mValue<256 且 nValue>256 时允许 initTasksPerCore+1，寻找更均衡的方案
-    uint64_t maxTasksPerCore = initTasksPerCore;
-    if (((tilingRunInfo_.mValue < BASIC_BLOCK_SIZE_256 && tilingRunInfo_.nValue > BASIC_BLOCK_SIZE_256)) ||
-        (initTasksPerCore == 1 && kernelSplitMode_ != KERNEL_SPLIT_HW)) {
-        maxTasksPerCore = initTasksPerCore + 1;
-    }
-    // 动态调整轮次上界：原轮次大于 1 且尾轮使用的核数小于等于总核数的一半时，轮次上界加一，
-    // 允许搜索通过缩小基本块多跑一轮，换取更均衡的分核；单轮方案不拆分
-    if (initTotalIter > 0 && initTasksPerCore > 1) {
-        uint64_t tailRoundCores = initTotalIter - (initTasksPerCore - 1) * static_cast<uint64_t>(coreNum_);
-        if (tailRoundCores <= static_cast<uint64_t>(coreNum_) / 2) {
-            maxTasksPerCore = initTasksPerCore + 1;
-        }
-    }
-    // 极端shape 不放宽轮次
-    if (ctx.hwI <= tilingRunInfo_.m0 || ctx.nVal <= tilingRunInfo_.n0) {
-        maxTasksPerCore = initTasksPerCore;
-    }
-    CandidateScheme best = DoSearchWithBlockLimit(ctx, baseM, baseN, BIG_BLOCK_SIZE_LIMIT, l0Params, maxTasksPerCore);
-    // KERNEL_SPLIT_HW 真实任务数已完美分核时的 B 流量否决：虚拟视图的轮次判断不可靠，
-    // 不能仅凭真实任务完美就放弃搜索(搜索可能在均衡/块大小上仍有真实收益, sd_0182/0234)；
-    // 但搜索结果使 baseN/baseM 增大(B 矩阵重复装载流量上升)时，真实任务已完美分核的场景
-    // 不存在流量换均衡的空间，回退初始方案(sw_0008: 搜索结果 B 流量+80% 被实测劣化)
-    bool vetoKernelSplitSearch = false;
-    if (kernelSplitMode_ == KERNEL_SPLIT_HW && best.schemeM != 0 && best.schemeN != 0) {
-        uint64_t initRealIter = initTotalIter * ctx.iterScale;
-        bool realPerfect = (initRealIter > 0 && initRealIter % static_cast<uint64_t>(coreNum_) == 0);
-        bool bTrafficWorse = static_cast<uint64_t>(best.schemeN) * baseM > static_cast<uint64_t>(best.schemeM) * baseN;
-        vetoKernelSplitSearch = realPerfect && bTrafficWorse;
-    }
-    // 搜索失败(两者任一为 0)时保留搜索前的 baseM/baseN,避免下发非法 tiling
-    if (!vetoKernelSplitSearch && best.schemeM != 0 && best.schemeN != 0) {
-        baseM = best.schemeM;
-        baseN = best.schemeN;
-    }
-}
-
-/*
- * CalcSearchTotalIter —— 计算给定 (tryM, tryN) 下的总迭代次数
- *
- * totalIter = batchDepth × groupCnt × ceilDiv(hwI, singleCoreM) × ceilDiv(nVal, tryN)
- *   - KernelSplit HW 模式下 singleCoreM 按 splitWi 向下对齐
- *   - 非 KernelSplit 且任务不足以填满所有核时，按 m0 对齐 singleCoreM 减少碎片搬运
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcSearchTotalIter(const SearchMNContext& ctx, uint32_t tryM,
-                                                           uint32_t tryN) const
-{
-    uint64_t singleCoreM = static_cast<uint64_t>(tryM);
-    // KernelSplit HW: 参考 splitWi 将 singleCoreM 向下对齐到 splitWi 倍数
-    if (ctx.splitWi > 0) {
-        singleCoreM = (singleCoreM / ctx.splitWi) * ctx.splitWi;
-        if (singleCoreM == 0) {
-            singleCoreM = static_cast<uint64_t>(tilingRunInfo_.m0);
-        }
-    }
-    uint64_t mCnt = Ops::Base::CeilDiv(ctx.hwI, singleCoreM);
-    uint64_t nCnt = Ops::Base::CeilDiv(ctx.nVal, static_cast<uint64_t>(tryN));
-    uint64_t rawTotal = ctx.batchDepth * ctx.groupCnt * mCnt * nCnt;
-    // 总任务数不足以填满所有核时，按 m0 对齐 singleCoreM 以减少碎片
-    if (ctx.splitWi == 0 && rawTotal <= static_cast<uint64_t>(coreNum_) && ctx.dedxW > 0) {
-        uint64_t realSCM = Ops::Base::CeilAlign(ctx.hwI / mCnt, static_cast<uint64_t>(tilingRunInfo_.m0));
-        mCnt = Ops::Base::CeilDiv(ctx.hwI, realSCM);
-    }
-    uint64_t total = ctx.batchDepth * ctx.groupCnt * mCnt * nCnt;
-    return total;
-}
-
-/*
- * CheckSearchL0Constraint —— 检查候选 (tryM, tryN) 是否满足 L0 Buffer 空间约束
- *
- * 约束条件（任一不满足则返回 false）：
- *   1. tryM ≤ L0A 能容纳的最大 M（L0A_SIZE / (k0 × al0Pbuffer × dtypeByte)）
- *   2. tryN ≤ L0B 能容纳的最大 N（L0AB_SIZE / (k0 × bl0Pbuffer × dtypeByte)）
- *   3. tryM × tryN ≤ L0C 有效上限（物理容量 ≥ BIG_BLOCK 时直接用物理容量，否则扣除 ping-pong 帧数）
- *   4. tryM × tryN ≤ blockLimit（自适应或 BIG 分块约束）
- *   5. tryM ≤ CeilAlign(hwI, m0)（不超出按 m0 对齐后的 M 维范围）
- *   6. tryN ≤ nVal（不超出实际 N 维范围）
- */
-bool Conv3DDXV2InnerProductTiling::CheckSearchL0Constraint(const SearchMNContext& ctx, uint32_t tryM, uint32_t tryN,
-                                                           uint64_t blockLimit, const L0TilingParams& l0Params) const
-{
-    uint32_t l0cPhysicalMax = static_cast<uint32_t>(platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT));
-    // L0C 有效上限：物理容量 ≥ BIG_BLOCK 时直接使用物理容量，否则扣除 ping-pong 帧数
-    uint32_t l0cMaxNum = (l0cPhysicalMax >= BIG_BLOCK_SIZE_LIMIT) ?
-                             l0cPhysicalMax :
-                             std::min(l0cPhysicalMax / l0Params.cl0Pbuffer,
-                                      static_cast<uint32_t>(SMALL_BLOCK_SIZE_LIMIT));
-    uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
-    uint32_t maxL0BBaseN = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.bl0Pbuffer * dtypeByteL0b_);
-    uint64_t tryMN = static_cast<uint64_t>(tryM) * tryN;
-    if (tryM > maxL0ABaseM || tryN > maxL0BBaseN || tryMN > l0cMaxNum || tryMN > blockLimit ||
-        tryM > Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(tilingRunInfo_.m0)) || tryN > ctx.nVal) {
-        return false;
-    }
-    return true;
-}
-
-/*
- * CalcBlockCompute —— 计算单个 block 的等效计算量
- *
- * 当前直接返回 blockM × blockN；原先对小于 64 的维度按 256×256/2 补齐的
- * 逻辑已验证无收益暂时关闭，保留说明供后续调优参考。
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcBlockCompute(uint64_t blockM, uint64_t blockN) { return blockM * blockN; }
-
-/*
- * CalcMaxBaseK —— 计算 baseK：L0A/L0B 单 buffer 能容纳的最大 K 元素数（kValue 上限保护）
- */
-uint32_t Conv3DDXV2InnerProductTiling::CalcMaxBaseK(uint32_t baseM, uint32_t baseN,
-                                                    const L0TilingParams& l0Params) const
-{
-    uint32_t l0abMaxNum = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_;
-    uint32_t maxBaseK = std::max(l0abMaxNum / std::max(baseM, baseN) / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
-    maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo_.kValue);
-    uint32_t ret = maxBaseK < tilingRunInfo_.k0 ? tilingRunInfo_.k0 : maxBaseK;
-    return ret;
-}
-
-/*
- * CalcKAxisTaskCnt —— 计算 K 轴任务数 = ceilDiv(kValue, baseK)
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcKAxisTaskCnt(uint32_t baseM, uint32_t baseN,
-                                                        const L0TilingParams& l0Params) const
-{
-    uint32_t baseK = CalcMaxBaseK(baseM, baseN, l0Params);
-    if (baseK == 0) {
-        return 1ULL;
-    }
-    return Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(baseK));
-}
-
-/*
- * CalcKAxisCompute —— 计算 K 轴总计算量 = kAxisTaskCnt × baseK
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcKAxisCompute(uint32_t baseM, uint32_t baseN,
-                                                        const L0TilingParams& l0Params) const
-{
-    uint32_t baseK = CalcMaxBaseK(baseM, baseN, l0Params);
-    uint64_t kAxisTaskCnt = CalcKAxisTaskCnt(baseM, baseN, l0Params);
-    uint64_t kAxisCompute = std::min(kAxisTaskCnt * baseK, tilingRunInfo_.kValue);
-    return kAxisCompute;
-}
-
-/*
- * CalcSchemeWorkload —— 计算方案的等效工作量（IsBetterSearchScheme 专用，含完整 K 轴计算量）
- *
- * workload = tasksPerCore × CalcBlockCompute(baseM, baseN) × kAxisCompute
- *   - kAxisCompute 由 CalcKAxisCompute 提供（= kAxisTaskCnt × baseK）
- */
-uint64_t Conv3DDXV2InnerProductTiling::CalcSchemeWorkload(uint64_t tasksPerCore, uint32_t baseM, uint32_t baseN,
-                                                          const L0TilingParams& l0Params) const
-{
-    uint64_t kAxisCompute = CalcKAxisCompute(baseM, baseN, l0Params);
-    uint64_t blockCompute = CalcBlockCompute(baseM, baseN);
-    uint64_t workload = tasksPerCore * blockCompute * kAxisCompute;
-    return workload;
-}
-
-/*
- * IsBetterSearchScheme —— 判断候选方案 cand 是否优于当前最优方案 best
- *
- * 优先级（从高到低）：
- *   (1) 轮次相同：waste → workload → KTaskCnt → baseM
- *       - waste 小者更优（尾块浪费少）
- *       - workload 小者更优（先粗算 baseM×baseN，再精算，翻转时回退粗算）
- *       - KTaskCnt×tasksPerCore 小者更优
- *       - baseM：fp32&!hf32 选更大；否则按 preferLargeM 取 512/256 阈值，
- *         一个≤阈值另一个不满足选满足的，都满足/都不满足选更大
- *   (2) 轮次不同：workload → KTaskCnt → waste → 轮次（少者更优）
- */
-bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& cand, const CandidateScheme& best,
-                                                        const SearchMNContext& ctx,
-                                                        const L0TilingParams& l0Params) const
-{
-    uint64_t candTasksPerCore = (cand.schemeTotalIter + coreNum_ - 1) / coreNum_;
-    uint64_t bestTasksPerCore = (best.schemeTotalIter + coreNum_ - 1) / coreNum_;
-
-    // 公共计算
-    uint64_t candWaste = candTasksPerCore * coreNum_ - cand.schemeTotalIter;
-    uint64_t bestWaste = bestTasksPerCore * coreNum_ - best.schemeTotalIter;
-    // 缓存 baseK，避免下游重复调用 CalcMaxBaseK
-    uint32_t candBaseK = CalcMaxBaseK(cand.schemeM, cand.schemeN, l0Params);
-    uint32_t bestBaseK = CalcMaxBaseK(best.schemeM, best.schemeN, l0Params);
-    // K 轴任务数 = ceilDiv(kValue, baseK)
-    uint64_t candKTaskCnt = (candBaseK == 0) ?
-                                1ULL :
-                                Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(candBaseK));
-    uint64_t bestKTaskCnt = (bestBaseK == 0) ?
-                                1ULL :
-                                Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(bestBaseK));
-    // workload = tasksPerCore × blockCompute × kAxisCompute, kAxisCompute = min(kTaskCnt×baseK, kValue)
-    uint64_t candKAxisCompute = std::min(candKTaskCnt * candBaseK, tilingRunInfo_.kValue);
-    uint64_t bestKAxisCompute = std::min(bestKTaskCnt * bestBaseK, tilingRunInfo_.kValue);
-    uint64_t candWorkload = candTasksPerCore * CalcBlockCompute(cand.schemeM, cand.schemeN) * candKAxisCompute;
-    uint64_t bestWorkload = bestTasksPerCore * CalcBlockCompute(best.schemeM, best.schemeN) * bestKAxisCompute;
-    bool isFp32NoHf32 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT) &&
-                        !runInfo_.hf32_flag;
-
-    // (1) 轮次相同：waste → 极小块过滤 → workload → KTaskCnt → baseM
-    if (candTasksPerCore == bestTasksPerCore) {
-        if (candWaste != bestWaste) {
-            return candWaste < bestWaste;
-        }
-        // 优选 baseM 整除 hwI 且 baseN 整除 nVal 的方案（无尾部碎片）
-        bool candAligned = (ctx.hwI % static_cast<uint64_t>(cand.schemeM) == 0) &&
-                           (ctx.nVal % static_cast<uint64_t>(cand.schemeN) == 0);
-        bool bestAligned = (ctx.hwI % static_cast<uint64_t>(best.schemeM) == 0) &&
-                           (ctx.nVal % static_cast<uint64_t>(best.schemeN) == 0);
-        if (candAligned != bestAligned) {
-            return candAligned;
-        }
-        // 极小块过滤：baseM*baseN*baseK ≤ 1024*64*k0 时受 scalar bound 限制，
-        // 若仅一方极小则选另一方，都极小或都不极小则继续比较
-        uint64_t tinyThreshold = 1024UL * 64UL * static_cast<uint64_t>(tilingRunInfo_.k0);
-        uint64_t candBlockVol = static_cast<uint64_t>(cand.schemeM) * cand.schemeN * candBaseK;
-        uint64_t bestBlockVol = static_cast<uint64_t>(best.schemeM) * best.schemeN * bestBaseK;
-        bool candTiny = (candBlockVol <= tinyThreshold);
-        bool bestTiny = (bestBlockVol <= tinyThreshold);
-        if (candTiny != bestTiny && candBaseK != bestBaseK && !isFp32NoHf32) {
-            return !candTiny;
-        }
-        if (candWorkload != bestWorkload) {
-            return candWorkload < bestWorkload;
-        }
-        if (candKTaskCnt != bestKTaskCnt) {
-            if (candKTaskCnt * candTasksPerCore < bestKTaskCnt * bestTasksPerCore) {
-                return true;
-            }
-        }
-        // KTaskCnt 相同：fp32&!hf32 选更大 baseM；非 fp32&!hf32 时，
-        // preferLargeM 用 512 阈值，!preferLargeM 用 256 阈值：
-        //   一个满足≤阈值另一个不满足 → 选满足的；都满足 → 选较大；都不满足 → 选较大
-        if (cand.schemeM != best.schemeM) {
-            if (isFp32NoHf32) {
-                return cand.schemeM > best.schemeM;
-            }
-            constexpr uint32_t THRESHOLD_LARGE = BASIC_BLOCK_SIZE_512;
-            constexpr uint32_t THRESHOLD_SMALL = BASIC_BLOCK_SIZE_256;
-            uint32_t threshold = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w > 1) ? THRESHOLD_LARGE :
-                                                                                                   THRESHOLD_SMALL;
-            bool candWithin = cand.schemeM <= threshold;
-            bool bestWithin = best.schemeM <= threshold;
-            if (candWithin != bestWithin) {
-                return candWithin;
-            }
-            return cand.schemeM > best.schemeM;
-        }
-        return false;
-    }
-
-    // (2) 轮次不同：workload → waste → KTaskCnt → 轮次
-    // waste(空闲核槽数)优先于 KTaskCnt: 多轮方案若尾轮利用率更差, 不应仅凭 K 迭代次数少而胜出
-    // (sw_0020: 2轮尾轮50%方案曾凭 KTaskCnt 优势击败 1轮75%方案, CI 实测劣化)
-    if (candWorkload != bestWorkload) {
-        return candWorkload < bestWorkload;
-    }
-    if (candWaste != bestWaste) {
-        return candWaste < bestWaste;
-    }
-    if (candBaseK != bestBaseK) {
-        if (candKTaskCnt * candTasksPerCore < bestKTaskCnt * bestTasksPerCore) {
-            return true;
-        }
-    }
-    return candTasksPerCore < bestTasksPerCore;
-}
-
-/*
- * DoSearchWithBlockLimit —— 在 blockLimit 约束下搜索最优 (baseM, baseN)
- *
- * baseM/baseN 按 m0/n0 步长在 [minBaseM, maxBaseM] × [minBaseN, maxBaseN] 范围内
- * 从大到小遍历，通过 IsBetterSearchScheme 选出最优方案。
- * splitWi 对齐在 CalcSearchTotalIter 内部处理，搜索覆盖所有可切出的 baseM。
- */
-Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSearchWithBlockLimit(
-    const SearchMNContext& ctx, uint32_t baseM, uint32_t baseN, uint64_t blockLimit, const L0TilingParams& l0Params,
-    uint64_t maxTasksPerCore) const
-{
-    constexpr uint32_t SEARCH_MIN_BLOCK = 64;
-    uint32_t m0 = tilingRunInfo_.m0;
-    uint32_t n0 = tilingRunInfo_.n0;
-    uint32_t minBaseM = (ctx.hwI < SEARCH_MIN_BLOCK) ?
-                            static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(m0))) :
-                            SEARCH_MIN_BLOCK;
-    uint32_t minBaseN = (ctx.nVal < SEARCH_MIN_BLOCK) ?
-                            static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(n0))) :
-                            SEARCH_MIN_BLOCK;
-    // baseM/baseN 搜索范围上界，按 m0/n0 对齐
-    uint32_t maxBaseM = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(m0)));
-    uint32_t maxBaseN = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(n0)));
-    // DAV_9201 且 cin>64 时限制搜索上界 baseM<=512，避免 baseM 过大导致 baseK 被压低
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 &&
-        runInfo_.dedx_cin > 64) {
-        maxBaseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_512);
-    }
-
-    // 预计算 L0 约束不变量，避免内层循环重复调用 CheckSearchL0Constraint
-    uint32_t l0cPhysicalMax = static_cast<uint32_t>(platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT));
-    uint32_t l0cMaxNum = (l0cPhysicalMax >= BIG_BLOCK_SIZE_LIMIT) ?
-                             l0cPhysicalMax :
-                             std::min(l0cPhysicalMax / l0Params.cl0Pbuffer,
-                                      static_cast<uint32_t>(SMALL_BLOCK_SIZE_LIMIT));
-    uint32_t maxL0BBaseN = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.bl0Pbuffer * dtypeByteL0b_);
-    // maxBaseM 已含 CeilAlign(hwI,m0) 约束；maxL0ABaseM 通常 >= maxBaseM，不额外限制
-
-    CandidateScheme initScheme{baseM, baseN, CalcSearchTotalIter(ctx, baseM, baseN),
-                               CalcSearchTotalIter(ctx, baseM, baseN) % coreNum_};
-    bool limitBaseN256Init = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w == 1) &&
-                             (baseN > BASIC_BLOCK_SIZE_256);
-    bool initSchemeValid = (static_cast<uint64_t>(baseM) * baseN <= blockLimit) && !limitBaseN256Init &&
-                           CheckSearchL0Constraint(ctx, baseM, baseN, blockLimit, l0Params);
-    CandidateScheme best = initSchemeValid ? initScheme : CandidateScheme{0, 0, UINT64_MAX, 0};
-    bool bestInitialized = initSchemeValid;
-    // hkwkdk=1 时约束 baseN <= 256
-    bool limitBaseN256 = (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w == 1);
-    if (limitBaseN256) {
-        maxBaseN = std::min(maxBaseN, BASIC_BLOCK_SIZE_256);
-    }
-    // baseN 按 n0 步长从大到小搜索
-    for (uint32_t candBaseN = maxBaseN; candBaseN >= minBaseN; candBaseN -= n0) {
-        // L0B 容量约束 + nVal 上界
-        if (candBaseN > maxL0BBaseN || candBaseN > ctx.nVal) {
-            continue;
-        }
-        // preferLargeM 时跳过 baseN >= hwI 的候选(希望 M 方向更大);
-        // 但 hwI 较小(小 M shape)时该条件会误杀全部候选,仅对 hwI >= 128 启用
-        if (ctx.preferLargeM && candBaseN >= ctx.hwI && ctx.hwI >= BASIC_BLOCK_SIZE_128) {
-            continue;
-        }
-
-        // 预算内层 baseM 上界: L0C 容量(l0cMaxNum/candBaseN) + blockLimit/candBaseN，向下对齐 m0
-        uint32_t innerMaxBaseM = std::min(
-            {maxBaseM, static_cast<uint32_t>(l0cMaxNum / candBaseN), static_cast<uint32_t>(blockLimit / candBaseN)});
-        innerMaxBaseM = (innerMaxBaseM / m0) * m0;
-        if (innerMaxBaseM < minBaseM) {
-            continue;
-        }
-
-        // baseM 按 m0 步长从大到小搜索
-        for (uint32_t candBaseM = innerMaxBaseM; candBaseM >= minBaseM; candBaseM -= m0) {
-            // 除非用例M太小，否则不允许切出来BaseN比BaseM大2倍以上的基本块
-            if (ctx.preferLargeM && candBaseM * 1.5 < candBaseN && ctx.hwI >= BASIC_BLOCK_SIZE_128) {
-                continue;
-            }
-            // 跳过 baseM 或 baseN < 64 的候选，除非 mValue 或 nValue < 64
-            if ((candBaseM < BASIC_BLOCK_SIZE_64 || candBaseN < BASIC_BLOCK_SIZE_64) &&
-                tilingRunInfo_.mValue >= BASIC_BLOCK_SIZE_64 && tilingRunInfo_.nValue >= BASIC_BLOCK_SIZE_64) {
-                continue;
-            }
-
-            uint64_t candTotalIter = CalcSearchTotalIter(ctx, candBaseM, candBaseN);
-            CandidateScheme cand{candBaseM, candBaseN, candTotalIter, candTotalIter % coreNum_};
-            if (maxTasksPerCore > 0) {
-                uint64_t candTasksPerCore = (candTotalIter + coreNum_ - 1) / coreNum_;
-                if (candTasksPerCore > maxTasksPerCore) {
-                    continue;
-                }
-            }
-            if (!bestInitialized) {
-                best = cand;
-                bestInitialized = true;
-            } else if (IsBetterSearchScheme(cand, best, ctx, l0Params)) {
-                best = cand;
-            }
-        }
-    }
-
-    // MTE2 带宽保护：初始方案有效且搜索结果的 baseN×baseK 乘积较初始方案缩减超过 30% 时回退初始方案。
-    // 乘积大幅缩减意味着 B 矩阵单次装载量（baseN×baseK）与 K 轴覆盖能力的乘积下降，
-    // memory bound 用例会导致 B 重复装载次数增加而恶化。
-    // baseK 放大 / coreNum 提升的优化路径乘积不缩减，不受影响；初始方案无效时（如 1x1 kernel
-    // 限制 baseN<=256 导致初始方案超界）无回退基准，保持搜索结果。
-    // KERNEL_SPLIT_HW 不生效：搜索在 splitWi 虚拟视图上运行，(M,N) 语义与真实 M 轴不同，乘积判据
-    // 不可靠；CI 实测 split 用例的搜索结果多为真实改善(轮次/均衡收益)，盲回退会丢失收益(sd_0130 等)
-    if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0 && kernelSplitMode_ != KERNEL_SPLIT_HW) {
-        uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
-        uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),
-                                      tilingRunInfo_.k0);
-        if (static_cast<uint64_t>(best.schemeN) * searchBaseK * 10 <
-            static_cast<uint64_t>(initScheme.schemeN) * initBaseK * 7) {
-            best = initScheme;
-        }
-    }
-    return best;
 }
 
 void Conv3DDXV2InnerProductTiling::AdjustBaseMNCommon(L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo,
@@ -2464,11 +2088,6 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     uint32_t baseK = l0Params.baseK;
 
     AdjustBaseMNCommon(l0Params, tilingRunInfo, baseM, baseN, baseK);
-
-    if (IsSocVersion960() && tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK && !enableLocalWSplit_ &&
-        !tilingRunInfo_.enableC04Flag) {
-        SearchOptimalBaseMN(baseM, baseN, l0Params);
-    }
 
     baseK = CalculateOptimalBaseK(baseM, baseN, l0Params, tilingRunInfo);
 
@@ -2628,46 +2247,7 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     LadderMatchStepMNK(params2, l0Params);
 
     // 优选基本块个数多的，载入一次尽可能多算
-    // 当 L1A/L1B 均开乒乓且 EqualL1 方案 stepKa/stepKb 严重不对称时, A1/B1 流水失衡会导致性能下降,
-    // 此时改选 Ladder 方案(stepKa==stepKb, 天然平衡); 单 buffer 无乒乓流水, 保留原逻辑
-    constexpr uint32_t STEP_K_RATIO_LIMIT = 3;
-    bool isDoubleBuffer = (params1.al1Pbuffer == DB_ON) && (params1.bl1Pbuffer == DB_ON);
-    bool isParams1Balanced = !isDoubleBuffer || std::max(params1.stepKa, params1.stepKb) <=
-                                                    STEP_K_RATIO_LIMIT * std::min(params1.stepKa, params1.stepKb);
-    bool preferParams1;
-    if (IsSocVersion960() && !isParams1Balanced) {
-        // A6 B 主导(memory bound)场景的流量加权决策: 4:1 均衡门超限且 B 流量占比高(>75%)时,
-        // 不再无条件选 Ladder, 而按 MTE2 传输成本择优 ——
-        //   B 矩阵(weight)按 M 任务数重复装载: B_traffic ∝ mValue × baseN/baseM
-        //   A 矩阵(dedy)  按 N 任务数重复装载: A_traffic ∝ nValue × baseM/baseN
-        //   cost = B_traffic × ceil(KTaskCnt/stepKb) + A_traffic × ceil(KTaskCnt/stepKa)
-        // B 强主导时 A 大块驻留方案(stepKa 覆盖长 K, A 传输次数少)是 MTE2 最优, 不应被均衡门拒绝;
-        // A 主导(compute bound)时均衡方案的流水收益大于传输差异, 维持原 4:1 均衡门(CI 实测验证)
-        const uint64_t bTraffic = tilingRunInfo_.mValue * l0Params.baseN / l0Params.baseM;
-        const uint64_t aTraffic = tilingRunInfo_.nValue * l0Params.baseM / l0Params.baseN;
-        const bool isBDominant = bTraffic > 3 * aTraffic;
-        if (isBDominant) {
-            const uint64_t kTaskCnt = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(l0Params.baseK));
-            auto reloadCost = [&kTaskCnt, &bTraffic, &aTraffic](const L1TilingParams& p) -> uint64_t {
-                uint64_t aReload = (p.stepKa == 0) ? kTaskCnt :
-                                                     Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(p.stepKa));
-                uint64_t bReload = (p.stepKb == 0) ? kTaskCnt :
-                                                     Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(p.stepKb));
-                return bTraffic * bReload + aTraffic * aReload;
-            };
-            const uint64_t cost1 = reloadCost(params1);
-            const uint64_t cost2 = reloadCost(params2);
-            preferParams1 = IsL1ParamsValid(params1, l0Params) &&
-                            (cost1 < cost2 ||
-                             (cost1 == cost2 && params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb));
-        } else {
-            preferParams1 = false;
-        }
-    } else {
-        preferParams1 = IsL1ParamsValid(params1, l0Params) && (!IsSocVersion960() || isParams1Balanced) &&
-                        (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb);
-    }
-    if (preferParams1) {
+    if (IsL1ParamsValid(params1, l0Params) && (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb)) {
         l1Params.stepKa = params1.stepKa;
         l1Params.stepKb = params1.stepKb;
     } else {
