@@ -82,8 +82,8 @@ TEST(QuantBatchMatmulV3GraphInfer, AcceptsEverySupportedOutputDtype)
 
 TEST(QuantBatchMatmulV3GraphInfer, RejectsUnsupportedDtypeValues)
 {
-    for (int64_t dtype : {static_cast<int64_t>(ge::DT_UINT8), static_cast<int64_t>(ge::DT_DOUBLE),
-                          static_cast<int64_t>(999999)}) {
+    for (int64_t dtype :
+         {static_cast<int64_t>(ge::DT_UINT8), static_cast<int64_t>(ge::DT_DOUBLE), static_cast<int64_t>(999999)}) {
         SCOPED_TRACE(dtype);
         auto holder = BuildContext();
         auto* context = holder.GetContext();
