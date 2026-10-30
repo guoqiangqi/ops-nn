@@ -111,7 +111,6 @@ TEST_F(l2_shrink_test, case_6)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-
 TEST_F(l2_shrink_test, case_7)
 {
     // lambd/bias 的 ACL dtype 必须为 FLOAT（INT64 应返回 161002）

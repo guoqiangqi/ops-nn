@@ -344,7 +344,6 @@ TEST_F(l2_softshrink_test, case_26)
     // ut.TestPrecision();
 }
 
-
 TEST_F(l2_softshrink_test, case_27)
 {
     // lambd 的 ACL dtype 必须为 FLOAT（INT64 应返回 161002）
