@@ -15,6 +15,7 @@
 #include "common/op_host/matmul_common_infershape.h"
 #include "log/log.h"
 #include "runtime/infer_datatype_context.h"
+#include "platform/platform_info.h"
 
 namespace {
 constexpr size_t QUANT_BATCH_MATMUL_V4_MAX_SHAPE_SIZE = 6;
@@ -22,6 +23,22 @@ constexpr size_t QUANT_BATCH_MATMUL_V4_MIN_SHAPE_SIZE = 2;
 constexpr int64_t B_FRAC_K = 64;
 constexpr int64_t B_FRAC_N = 16;
 constexpr size_t FRACTAL_Z_DIM_NUM = 4U;
+
+static std::set<std::string> Arch31SupportSoc = {"KirinX90", "Kirin9030"};
+
+static bool IsArch31Platform()
+{
+    static bool isSupported = []() -> bool {
+        fe::PlatformInfo platformInfo;
+        fe::OptionalInfo optionalInfo;
+        auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
+        if (ret != ge::GRAPH_SUCCESS) {
+            return false;
+        }
+        return Arch31SupportSoc.count(platformInfo.str_info.short_soc_version) > 0;
+    }();
+    return isSupported;
+}
 
 static ge::graphStatus InferShapeFracZ(gert::InferShapeContext* context, const gert::Shape* shape_x1,
                                        const gert::Shape* shape_x2)
@@ -113,7 +130,11 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV4(gert::InferShapeContext* 
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x2", "null", "x2 desc is null");
         return ge::GRAPH_FAILED;
     }
-    return InferShapeFracZ(context, shape_x1, shape_x2);
+    if (IsArch31Platform()) {
+        return InferShapeFracZ(context, shape_x1, shape_x2);
+    }
+    // first transpose attr is transpose_x1, its index is 2 and bias input tensor index is 2, is_x2_packed is true
+    return Ops::NN::InferShapeForBatchMatMul(context, 2, 2, true);
 }
 
 // 由于编译期InferShapeRange在InferShape之后，因此该函数无需重复InferShape的dtype校验

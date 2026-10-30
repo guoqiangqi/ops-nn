@@ -49,6 +49,19 @@ constexpr int QUANT_BATCH_MATMUL_V4_TO_V3_CAPTURE_TENSOR_INDEX = 0;
 const std::map<int, int> V4_V3_INDEX_MAP{{V4_X1_INDEX, V3_X1_INDEX},         {V4_X2_INDEX, V3_X2_INDEX},
                                          {V4_BIAS_INDEX, V3_BIAS_INDEX},     {V4_X1SCALE_INDEX, V3_PERTOKENSCALE_INDEX},
                                          {V4_X2SCALE_INDEX, V3_SCALE_INDEX}, {V4_X2OFFSET_INDEX, V3_OFFSET_INDEX}};
+static const std::set<std::string> ARCH31_SUPPORT_SOC = {"KirinX90", "Kirin9030"};
+
+static bool IsArch31Platform()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_W(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "Failed to get platform info.");
+        return false;
+    }
+    return ARCH31_SUPPORT_SOC.count(platformInfo.str_info.short_soc_version) > 0;
+}
 } // namespace
 
 std::vector<PatternUniqPtr> QuantBatchMatmulV4ToV3FusionPass::Patterns()
@@ -114,10 +127,8 @@ bool QuantBatchMatmulV4ToV3FusionPass::MeetRequirements(const std::unique_ptr<Ma
         return false;
     }
     auto x2Shape = x2Desc.GetOriginShape();
-    if (x2Dtype == DT_INT4 && x2Shape.GetDimNum() == 4 && x2Shape.GetDim(2) == 16 && x2Shape.GetDim(3) == 64) {
-        OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME,
-                  "x2's type is INT32 (S8S4 int4 packed) with FRACTAL_Z shape [K/64, N/16, 16, 8], no V3 equivalent "
-                  "kernel, skip fusion");
+    if (IsArch31Platform()) {
+        OPS_LOG_D(QUANT_BATCH_MATMUL_V4_TO_V3_FUSION_PASS_NAME, "Arch31 no need fallback to V3.");
         return false;
     }
     TensorDesc x1ScaleDesc;
