@@ -288,17 +288,15 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInf
     info.coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
     if (info.coreNum <= 0 || info.coreNum > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE(
-            context->GetNodeName(),
-            "Invalid internal AIV core count, actual=%s, reason=expected an integer in [1, UINT32_MAX]",
-            std::to_string(info.coreNum).c_str());
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal AIV core count, actual=%s, reason=expected an integer in [1, UINT32_MAX]",
+                std::to_string(info.coreNum).c_str());
         return ge::GRAPH_FAILED;
     }
     if (info.ubSize < MIN_UB_BYTES) {
-        OP_LOGE(
-            context->GetNodeName(),
-            "Invalid internal UB size, actual=%s, reason=expected at least 40960 bytes for the DCache reserve",
-            std::to_string(info.ubSize).c_str());
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal UB size, actual=%s, reason=expected at least 40960 bytes for the DCache reserve",
+                std::to_string(info.ubSize).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
