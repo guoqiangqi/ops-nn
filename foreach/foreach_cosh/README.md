@@ -55,7 +55,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行双曲余弦函数运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行双曲余弦函数运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，`x` 与 `y` 的列表成员数量必须相等，逐成员shape需与入参`x`对应成员shape完全相等。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -65,11 +65,15 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输出支持非连续Tensor（实现会先连续化输出，计算后回写到调用者的原始输出张量）。
+- 维度：`x` 与 `y` 中每个 Tensor 支持 0-8 维；超过 8 维时在 Tiling 阶段返回失败。
+- TensorList 成员上限为 256：Ascend 950PR/950DT 系列产品在 Tiling 阶段对超过 256 的成员返回失败；Atlas A3/A2、Kirin X90/9030 当前只处理前 256 个成员，超出成员不参与计算、不回写输出，接口不保证返回失败。
+- 空 TensorList（成员数量为 0）视为无操作：接口成功返回且不写入输出。
+- 容量与视图：未对单成员的元素数/字节数设额外上限，受设备内存与 UB 容量约束；Kernel 按成员元素逐元素访问，不依赖额外对齐。零 stride、非零 storage offset、storage 大小大于逻辑 shape 的视图未定义额外语义。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_cosh](examples/test_aclnn_foreach_cosh.cpp) | 通过[aclnnForeachCosh](docs/aclnnForeachCosh.md)接口方式调用ForeachCosh算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_cosh_proto.h)构图方式调用ForeachCosh算子。         |
+| aclnn API  | [test_aclnn_foreach_cosh](examples/test_aclnn_foreach_cosh.cpp) | 通过[aclnnForeachCosh](docs/aclnnForeachCosh.md)接口方式调用ForeachCosh算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/foreach_cosh_proto.h)构图方式调用ForeachCosh算子。         |
