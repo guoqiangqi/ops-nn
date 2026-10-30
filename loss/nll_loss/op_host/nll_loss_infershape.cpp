@@ -46,24 +46,31 @@ static ge::graphStatus CheckTargetShape(const gert::InferShapeContext* context, 
                                    (x_dim_num == INPUT_SIZE_TWO && (target_dim_num == 0 || target_dim_num == 1)) ||
                                    (x_dim_num == INPUT_SIZE_FOUR && target_dim_num == NUMBER_THREE);
     OP_CHECK_IF(!target_rank_valid,
-                OP_LOGE(context->GetNodeName(), "target rank %zu is invalid for x rank %zu", target_dim_num, x_dim_num),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "target", std::to_string(target_dim_num).c_str(),
+                                             x_dim_num == 1 ? "0D" : (x_dim_num == INPUT_SIZE_TWO ? "0D or 1D" : "3D")),
                 return ge::GRAPH_FAILED);
 
     auto is_dim_compatible = [](int64_t x_dim, int64_t target_dim) {
         return x_dim == -1 || target_dim == -1 || x_dim == target_dim;
     };
     bool target_dims_valid = true;
-    if (x_dim_num == INPUT_SIZE_TWO && target_dim_num == 1) {
+    if (x_dim_num == INPUT_SIZE_TWO && target_dim_num == 0) {
+        target_dims_valid = x_shape->GetDim(0) == -1 || x_shape->GetDim(0) == 1;
+    } else if (x_dim_num == INPUT_SIZE_TWO && target_dim_num == 1) {
         target_dims_valid = is_dim_compatible(x_shape->GetDim(0), target_shape->GetDim(0));
     } else if (x_dim_num == INPUT_SIZE_FOUR) {
         target_dims_valid = is_dim_compatible(x_shape->GetDim(0), target_shape->GetDim(0)) &&
                             is_dim_compatible(x_shape->GetDim(NUMBER_TWO), target_shape->GetDim(1)) &&
                             is_dim_compatible(x_shape->GetDim(NUMBER_THREE), target_shape->GetDim(NUMBER_TWO));
     }
-    OP_CHECK_IF(!target_dims_valid,
-                OP_LOGE(context->GetNodeName(), "target shape %s is incompatible with x shape %s",
-                        ToString(*target_shape).c_str(), ToString(*x_shape).c_str()),
-                return ge::GRAPH_FAILED);
+    if (!target_dims_valid) {
+        const auto shape_msg = ToString(*target_shape) + " and " + ToString(*x_shape);
+        const auto reason_msg = (x_dim_num == INPUT_SIZE_TWO && target_dim_num == 0) ?
+                                    "target must be scalar only when the 0th dimension of x is 1 or unknown" :
+                                    "target dimensions must match the corresponding x dimensions";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "target and x", shape_msg.c_str(), reason_msg);
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -99,7 +106,8 @@ static ge::graphStatus InferShapeForNLLLoss(gert::InferShapeContext* context)
     if (!IsUnknownRank(x_shape)) {
         OP_CHECK_IF((x_shape->GetDimNum() != 1) && (x_shape->GetDimNum() != INPUT_SIZE_TWO) &&
                         (x_shape->GetDimNum() != INPUT_SIZE_FOUR),
-                    OP_LOGE(context->GetNodeName(), "x_shape->GetDimNum() only support 1, 2 and 4"),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
+                                                 std::to_string(x_shape->GetDimNum()).c_str(), "1D, 2D or 4D"),
                     return GRAPH_FAILED);
     }
 
