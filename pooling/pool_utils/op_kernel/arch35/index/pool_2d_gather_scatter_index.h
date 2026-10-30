@@ -69,7 +69,7 @@ __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wF
         AscendC::Reg::Duplicate(v5, (U)batchElemtsIn, p0);
         AscendC::Reg::Duplicate(v6, (U)batchElemtsOut, p0);
 
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         // dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 结果错误（i/kW 返回错误商导致 gather 窗口索引偏移 → vgather2 读穿 UB），5162 走移位法 UintDivs
         UintDivs(vd1, v0, (U)(hFactorOut * wFactorOut), p0);
 #else
@@ -79,7 +79,7 @@ __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wF
         AscendC::Reg::Mul(vd3, vd1, v6, p0); // (i / wFactorOut * wIn * hStride)
         AscendC::Reg::Sub(vd4, v0, vd3, p0); // i % (rows * cols)
 
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         UintDivs(vd5, vd4, (U)wFactorOut, p0);
 #else
         AscendC::Reg::Div(vd5, vd4, v1, p0);    // hwoffset / cols
@@ -127,7 +127,7 @@ __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn,
         AscendC::Reg::Duplicate(v3, (U)hStride, p0);
         AscendC::Reg::Duplicate(v4, (U)wStride, p0);
 
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         // dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 结果错误（i/kW 返回错误商导致 gather 窗口索引偏移 → vgather2 读穿 UB），5162 走移位法 UintDivs
         UintDivs(vd1, v0, (U)wFactorOut, p0);
 #else
@@ -187,11 +187,11 @@ __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uin
             AscendC::Reg::Duplicate(v1, (U)kW, p0);
             AscendC::Reg::Duplicate(v2, (U)wIn, p0);
 
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
             // dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 结果错误（i/kW 返回错误商导致 gather 窗口索引偏移 → vgather2 读穿 UB），5162 走移位法 UintDivs
             UintDivs(vd1, v0, (U)kW, p0);
 #else
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
             UintDivs(vd1, v0, (U)wIn, p0);
 #else
             AscendC::Reg::Div(vd1, v0, v1, p0);
@@ -276,13 +276,13 @@ __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, ui
             AscendC::Reg::Duplicate(v2, (U)wInDstElms, p0);
             AscendC::Reg::Duplicate(v3, (U)channels, p0);
 
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
             // dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 结果错误（i/kW 返回错误商导致 gather 窗口索引偏移 → vgather2 读穿 UB），5162 走移位法 UintDivs
             UintDivs(vd1, v0, (U)channels, p0);
 #else
             AscendC::Reg::Div(vd1, v0, v3, p0);  // i / channels
 #endif
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
             UintDivs(vd2, vd1, (U)wIn, p0);
 #else
             AscendC::Reg::Div(vd2, vd1, v1, p0); // i / channels / win
@@ -329,7 +329,7 @@ __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t ch
         AscendC::Reg::Arange((AscendC::Reg::RegTensor<regType>&)v0, 0);
         AscendC::Reg::Duplicate(v1, (U)wStride, p0);
         AscendC::Reg::Duplicate(v2, (U)channels, p0); // channels
-#if (__NPU_ARCH__ == 5162)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         // dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 结果错误（i/kW 返回错误商导致 gather 窗口索引偏移 → vgather2 读穿 UB），5162 走移位法 UintDivs
         UintDivs(vd0, v0, (U)channels, p0);
 #else

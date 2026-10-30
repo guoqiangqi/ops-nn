@@ -19,10 +19,7 @@
 #include "util/platform_util.h"
 #include "util/math_util.h"
 #include "gather_nd_tiling_arch35.h"
-
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+#include "op_host/npu_arch_util_tiling.h"
 
 using namespace AscendC;
 using namespace Ops::Base;
@@ -256,7 +253,7 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
     // dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT/MIX分支，tiling统一走GA全载/SIMD行拷贝
-    isAscend5162A_ = ascendcPlatform.GetCurNpuArch() == NPU_ARCH_DAV_5162;
+    isAscend5162A_ = ops::IsDav5162Arch(context_);
     return ge::GRAPH_SUCCESS;
 }
 

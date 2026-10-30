@@ -23,10 +23,7 @@
 #include "op_common/op_host/util/math_util.h"
 #include "error_util.h"
 #include "../../../../common/inc/op_host/op_const_def_nn.h"
-
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+#include "op_host/npu_arch_util_tiling.h"
 
 using namespace AscendC;
 namespace optiling {
@@ -88,7 +85,7 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     // 5162A 的 ccec 不支持 kernel_operator 与 __simt_callee__ 混合编程，kernel 仅编译 SIMD 路径，
     // tiling 侧同步禁用 SIMT 分发（isSimtWithSort/isDeterminSimt 恒 0，非确定场景强制 SIMD，
     // 确定性场景强制走 PCIE SplitCol 路径）
-    isSimtUnsupported_ = (ascendcPlatform.GetCurNpuArch() == NPU_ARCH_DAV_5162);
+    isSimtUnsupported_ = ops::IsDav5162Arch(context_);
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "ScatterNdUpdateTiling fail to get totalCoreNum_."),
                 return ge::GRAPH_FAILED);

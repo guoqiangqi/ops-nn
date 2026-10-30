@@ -20,10 +20,7 @@
 #include "op_host/tiling_key.h"
 #include "util/const_util.h"
 #include "op_common/op_host/util/math_util.h"
-
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+#include "op_host/npu_arch_util_tiling.h"
 
 namespace optiling {
 
@@ -756,26 +753,14 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
 // dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT分支，tiling统一回退到SIMD类路径
 static bool IsSimtUnsupportedSoc(const gert::TilingContext* context)
 {
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return false;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    return ascendcPlatform.GetCurNpuArch() == NPU_ARCH_DAV_5162;
+    return ops::IsDav5162Arch(context);
 }
 
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
-    // dav-516r2 (Ascend5162A)：VL 经平台属性 AICoreSpec/vector_reg_width 动态获取（950/350=256B，5162A=32B），
-    // 查询失败回退公共接口
-    uint32_t vecRegLen = 0U;
-    auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo != nullptr) {
-        vecRegLen = platform_ascendc::PlatformAscendC(platformInfo).GetVecRegLen();
-    }
-    vRegSize_ = (vecRegLen != 0U) ? static_cast<int32_t>(vecRegLen) :
-                                    static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
+    // dav-516r2 (Ascend5162A)：opbase GetVRegSize 已按架构隔离（5162A=32B，其余 256B），统一走公共接口
+    vRegSize_ = static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }

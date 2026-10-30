@@ -19,6 +19,7 @@
 #include "platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_big_kernel_nhwc_tiling.h"
+#include "op_host/npu_arch_util_tiling.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 
 namespace optiling {
@@ -50,12 +51,7 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
     if (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * inputData_.channels * inputData_.dtypeSize <
         MIN_KERNEL) {
         // dav-516r2 (Ascend5162A)：无SIMT单元，小kernel尺寸让位SIMT的条件不走（仍用本模板处理）
-        auto davPlatformPtr = context_->GetPlatformInfo();
-        if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() !=
-                   static_cast<NpuArch>(5162);
-        }
-        return false;
+        return ops::IsSupportSimt(context_);
     }
     return true;
 }

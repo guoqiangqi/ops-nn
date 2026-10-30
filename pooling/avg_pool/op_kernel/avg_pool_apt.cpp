@@ -19,7 +19,7 @@
 #include "arch35/avg_pool_nhwc_small_kernel.h"
 #include "arch35/avg_pool_nhwc_small_kernel_pad.h"
 #include "arch35/avg_pool_nchw_small_kernel.h"
-#if (__NPU_ARCH__ != 5162)
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
 #include "arch35/avg_pool_simt.h"
 #endif
 #include "arch35/avg_pool_nchw_small_kernel_pad.h"
@@ -104,7 +104,7 @@ extern "C" __global__ __aicore__ void avg_pool(GM_ADDR x, GM_ADDR y, GM_ADDR wor
         op.Init(x, y);
         op.Process();
     }
-#if (__NPU_ARCH__ != 5162)
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
     // Ascend5162A（dav-516r2）编译器不支持SIMT编程模型（__CCE_AICORE_SUPPORT_SIMT__未定义，
     // blockIdx/threadIdx等内建变量与SIMT向量类型不可用），不编译SIMT分支；
     // tiling侧（PoolSimtTiling::IsCapable）在5162A上也不会选择SIMT模板下发9111xx tiling key。

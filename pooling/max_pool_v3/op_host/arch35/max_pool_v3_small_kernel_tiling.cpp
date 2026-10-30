@@ -13,6 +13,7 @@
  * \brief
  */
 #include "max_pool_v3_small_kernel_tiling.h"
+#include "op_host/npu_arch_util_tiling.h"
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
@@ -74,7 +75,7 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     // 叠加 TPipe 各 buffer 的 32B 对齐开销后真机 UB 溢出（(1,64,112,112) k3x3 pads1 复现）；
     // 5162A 追加 4KB 安全余量压低 availableUb_，由二分逻辑自动缩小切分
     int64_t ubReservedSize = UB_RESVERVED_SIZE;
-    if (GetVecRegWidthByPlatform(context_) == 32) { // 5162A 独有 VL=32B
+    if (ops::IsDav5162Arch(context_)) { // dav-516r2 (Ascend5162A) 架构隔离：UB 仅 120KB，需安全余量
         ubReservedSize += DAV5162_UB_MARGIN;
     }
     availableUb_ = static_cast<int64_t>(ubSize - ubReservedSize - indiceUbSize_) / dtypeSize;

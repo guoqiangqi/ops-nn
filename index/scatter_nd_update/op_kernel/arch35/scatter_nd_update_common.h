@@ -18,7 +18,7 @@
 // dav_5162(NPU_ARCH 5162) 的 ccec 不支持 kernel_operator 与 __simt_callee__ 混合编程：
 // SIMT 向量类型(long2 等)与 threadIdx/blockDim intrinsic 均不可用，该芯片仅编译 SIMD 路径，
 // tiling 侧同步禁用 SIMT 分发（isSimtWithSort/isDeterminSimt 恒 0，非确定场景强制 SIMD）
-#if (__NPU_ARCH__ == 5162)
+#ifndef __CCE_AICORE_SUPPORT_SIMT__
 #define SCATTER_ND_UPDATE_SIMT_UNAVAILABLE 1
 #endif
 

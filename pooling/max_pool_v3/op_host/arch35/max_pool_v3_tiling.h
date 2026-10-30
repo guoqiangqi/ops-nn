@@ -47,14 +47,7 @@ const int32_t INPUT_STRIDES_IDX = 2;
 // 保证掩码长度、循环切分等下发给kernel的参数不超过硬件单条向量指令的处理能力。
 inline uint32_t GetVecRegWidthByPlatform(const gert::TilingContext* context)
 {
-    auto platformPtr = context->GetPlatformInfo();
-    if (platformPtr != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        uint32_t vecRegLen = ascendcPlatform.GetVecRegLen();
-        if (vecRegLen != 0) {
-            return vecRegLen;
-        }
-    }
+    // dav-516r2 (Ascend5162A)：opbase GetVRegSize 已按架构隔离（5162A=32B，其余 256B），统一走公共接口
     return Ops::Base::GetVRegSize(context);
 }
 

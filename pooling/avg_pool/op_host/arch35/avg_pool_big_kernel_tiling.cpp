@@ -19,6 +19,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 #include "avg_pool_big_kernel_tiling.h"
+#include "op_host/npu_arch_util_tiling.h"
 
 namespace optiling {
 using namespace AscendC;
@@ -47,12 +48,7 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
         (inputData_.batches * inputData_.channels * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] >
          NCHW_THREHOLD)) {
         // dav-516r2 (Ascend5162A)：无SIMT单元，tiling不走SIMT让位条件（仍用本模板处理）
-        auto davPlatformPtr = context_->GetPlatformInfo();
-        if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() !=
-                   static_cast<NpuArch>(5162);
-        }
-        return false;
+        return ops::IsSupportSimt(context_);
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
         static_cast<int64_t>(coreNum_ * TWO)) {
