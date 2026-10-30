@@ -12,16 +12,14 @@
 
 /*!
  * \file apply_ftrl_v2_tiling_key.h
- * \brief TilingKey 定义：Key 0 = FP32 直算，Key 1 = FP16/BF16 升精度
+ * \brief TilingKey 说明：本算子不使用运行时 TilingKey 派发。
  *
- * DTYPE_X 由 opFile 路径驱动，框架按 dtype 自动注入并实例化，不进 TilingKey。
- * TilingKey 仅编码计算路径分支（数值式），entry 用 TILING_KEY_IS 判断。
+ * 计算路径 SCH_MODE（0 = FP32 直算，1 = FP16/BF16 升精度）为编译期模板参数，
+ * 由 kernel 入口按 SchModeTrait<DTYPE_VAR>（dtype 经 DTYPE_X 宏注入）实例化
+ * 选择；tiling 过程不调用 SetTilingKey，entry 亦不使用 TILING_KEY_IS。
  */
 
 #ifndef APPLY_FTRL_V2_TILING_KEY_H
 #define APPLY_FTRL_V2_TILING_KEY_H
-
-#define TILING_KEY_SCH_MODE_FP32   0
-#define TILING_KEY_SCH_MODE_UPCAST 1
 
 #endif // APPLY_FTRL_V2_TILING_KEY_H
