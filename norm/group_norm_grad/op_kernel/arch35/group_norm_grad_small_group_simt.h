@@ -513,7 +513,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::FuseStageComputeMainTi
     {
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
-        for (int64_t r = 0; r < CPerG; r++) {
+        for (uint16_t r = 0; r < static_cast<uint16_t>(CPerG); r++) {
             __ubuf__ T* rowDy = ubDy + r * fusedHwAlign;
             __ubuf__ T* rowX = ubX + r * fusedHwAlign;
             __ubuf__ float* rowDs = ubDs + r * fusedHwAlign;
@@ -585,7 +585,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::FuseStageComputeDgamma
         RegTensor<float> dbReg;
         RegTensor<float> meanReg;
         RegTensor<float> rstdReg;
-        for (int64_t g = 0; g < curG; g++) {
+        for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
             // mean/rstd按行取单元素BRC广播（vector方式）
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, ubMean + g);
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + g);
@@ -636,7 +636,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::FuseStageMulBlockByGam
     {
         RegTensor<float> vReg;
         RegTensor<float> gammaReg;
-        for (int64_t g = 0; g < curG; g++) {
+        for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
             uint32_t sreg = static_cast<uint32_t>(CPerG);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
@@ -733,7 +733,7 @@ __aicore__ inline void GroupNormGradSmallGroupSimt<T, U>::FuseStageComputeDxTile
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + gi);
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c2Reg, ubC2 + gi);
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c3Reg, ubC3 + gi);
-        for (int64_t c = 0; c < CPerG; c++) {
+        for (uint16_t c = 0; c < static_cast<uint16_t>(CPerG); c++) {
             // gamma搬入一个数，brc到VL；乘出该c的rstd*gamma（行内各VL共用，全lane有效）
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + gi * fusedCpgAlign + c);
             Mul(rstdGammaReg, gammaReg, rstdReg, pregAll);
