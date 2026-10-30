@@ -22,14 +22,47 @@ namespace ops {
 using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
+static constexpr int64_t IDX_2 = 2;
 
 static ge::graphStatus InferDataTypeInplaceUpdate(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeInplaceUpdate");
 
+    // 校验1: x dtype 白名单（公开契约 README 参数表: x 支持 FLOAT16/FLOAT32；
+    // 推理门与 tiling 门须独立拦截，构图期框架注册校验为补充性不能替代本回调）
+    ge::DataType xDtype = context->GetInputDataType(IDX_0);
+    OP_CHECK_IF(xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                          std::to_string(static_cast<int32_t>(xDtype)).c_str(), "float16, float32"),
+                return ge::GRAPH_FAILED);
+    // 校验2: indices dtype 必须为 int32
+    ge::DataType indicesDtype = context->GetInputDataType(IDX_1);
+    OP_CHECK_IF(indicesDtype != ge::DT_INT32,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "indices",
+                                          std::to_string(static_cast<int32_t>(indicesDtype)).c_str(), "int32"),
+                return ge::GRAPH_FAILED);
+    // 校验3: v.dtype 必须与 x.dtype 一致
+    OP_CHECK_IF(
+        context->GetInputDataType(IDX_2) != xDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, v",
+                                               (std::to_string(static_cast<int32_t>(xDtype)) + ", " +
+                                                std::to_string(static_cast<int32_t>(context->GetInputDataType(IDX_2))))
+                                                   .c_str(),
+                                               "v dtype must equal x dtype"),
+        return ge::GRAPH_FAILED);
+    // 校验4: y 声明 dtype 与 x 不一致时拒绝（未声明 DT_UNDEFINED 时由本回调推导）
+    ge::DataType yDtype = context->GetOutputDataType(IDX_0);
+    OP_CHECK_IF(yDtype != ge::DT_UNDEFINED && yDtype != xDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "x, y",
+                    (std::to_string(static_cast<int32_t>(xDtype)) + ", " + std::to_string(static_cast<int32_t>(yDtype)))
+                        .c_str(),
+                    "y dtype must equal x dtype"),
+                return ge::GRAPH_FAILED);
+
     // 设置输出的dtype，输出 y 的 dtype 与输入 x 相同
-    ge::DataType sizeDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, sizeDtype);
+    context->SetOutputDataType(IDX_0, xDtype);
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeInplaceUpdate");
     return GRAPH_SUCCESS;

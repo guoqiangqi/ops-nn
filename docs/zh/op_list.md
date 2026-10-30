@@ -2076,7 +2076,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>根据indices将 updates 中的值更新到 x 中，实现原地更新操作。</td>
+    <td>根据indices将v中的值更新到x的副本中，通过输出y返回更新结果。</td>
   </tr>
   <tr>
     <td>index</td>
