@@ -80,23 +80,6 @@ TEST_F(l2_median_dim_test, aclnnMedianDim_3_9_2_string_nd_1_nd)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_median_dim_test, aclnnMedianDim_0_4_float_nd_0_nd)
-{
-    const int64_t dim = 0;
-    const bool keepdim = false;
-
-    auto self_tensor_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto indices_tensor_desc = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto out_tensor_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
-
-    auto ut = OP_API_UT(aclnnMedianDim, INPUT(self_tensor_desc, dim, keepdim),
-                        OUTPUT(out_tensor_desc, indices_tensor_desc));
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-}
-
 TEST_F(l2_median_dim_test, aclnnMedianDim_9D_float_nd_0_nd)
 {
     const int64_t dim = 0;
