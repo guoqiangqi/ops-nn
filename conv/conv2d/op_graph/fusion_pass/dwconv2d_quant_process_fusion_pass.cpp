@@ -251,9 +251,7 @@ ge::Status DWConv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode
     FUSION_PASS_CHECK(padNode.GetInputDesc(INPUT_FMAP_INDEX, padInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get pad input desc failed."), return FAILED);
     padInDesc.SetDataType(ge::DT_FLOAT16);
-#if GE_COMPILER_VERSION_NUM >= 90300000U
     padInDesc.SetOriginDataType(ge::DT_FLOAT16);
-#endif
     FUSION_PASS_CHECK(padNode.UpdateInputDesc(INPUT_FMAP_INDEX, padInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Fail to update input desc of pad node."), return FAILED);
 
@@ -261,9 +259,7 @@ ge::Status DWConv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode
     FUSION_PASS_CHECK(padNode.GetOutputDesc(OUTPUT_INDEX, padOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get pad output desc failed."), return FAILED);
     padOutDesc.SetDataType(ge::DT_FLOAT16);
-#if GE_COMPILER_VERSION_NUM >= 90300000U
     padOutDesc.SetOriginDataType(ge::DT_FLOAT16);
-#endif
     FUSION_PASS_CHECK(padNode.UpdateOutputDesc(OUTPUT_INDEX, padOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Fail to update output desc of pad node."), return FAILED);
 
