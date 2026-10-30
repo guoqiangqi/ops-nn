@@ -236,6 +236,8 @@ aclnnStatus aclnnMedianDim(
 
 ## 约束说明
 
+- 当归约维长度为0且输出非空时，接口返回成功并记录warning。valuesOut沿用aclnnMedian空输入的填充值：FLOAT、FLOAT16、BFLOAT16为NaN，INT32、INT64为对应类型最小值，UINT8、INT8、INT16为0；indicesOut填充0，该索引不对应输入元素。若非归约维长度为0且输出为空，则不执行计算。
+
 - 确定性计算：
   - aclnnMedianDim默认确定性实现。
 
