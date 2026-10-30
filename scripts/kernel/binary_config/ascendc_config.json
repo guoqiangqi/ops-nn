@@ -21,6 +21,8 @@
     {"name":"ApplyAdamWV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "ascend960dt", "ascend350"], "auto_sync" : false},
     {"name": "ApplyMomentum", "compute_units": ["ascend950", "ascend350", "ascend960dt"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-simd-vf-fusion=true"], "ascend350": ["--cce-simd-vf-fusion=true"], "ascend960dt": ["--cce-simd-vf-fusion=true"]}},
     {"name":"ApplyFtrl", "compute_units": ["ascend950", "ascend350", "ascend960dt"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true"], "ascend350":["--cce-simd-vf-fusion=true"], "ascend960dt":["--cce-simd-vf-fusion=true"]}},
+    {"name":"FusedSgd", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "ascend960dt"], "auto_sync" : true},
+    {"name":"FusedAdamw", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "ascend960dt"], "auto_sync" : true},
     {"name":"ApplyTopKTopPWithSorted", "compute_units": ["ascend310p", "ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : true},
     {"name":"ExpandIntoJaggedPermute", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"DequantRopeQuantKvcache", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
