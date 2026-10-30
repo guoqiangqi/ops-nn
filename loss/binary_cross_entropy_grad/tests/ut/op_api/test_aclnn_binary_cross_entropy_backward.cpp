@@ -17,6 +17,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -579,6 +580,79 @@ TEST_F(l2_binary_cross_entropy_backward_test, ascend910B2_case_bf16_reduce_sum)
                         OUTPUT(output));
 
     // SAMPLE: only test GetWorkspaceSize
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 非 RegBase：target 可广播但与 self 不同形时拒绝，避免 legacy kernel 越界读
+TEST_F(l2_binary_cross_entropy_backward_test, case_target_shape_not_equal_self)
+{
+    auto gradOutput = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto target = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0.1, 0.3, 0.5, 0.7});
+    auto output = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t reduction = None;
+
+    auto ut = OP_API_UT(aclnnBinaryCrossEntropyBackward, INPUT(gradOutput, input, target, nullptr, reduction),
+                        OUTPUT(output));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 非 RegBase：weight 为标量或行向量时拒绝
+TEST_F(l2_binary_cross_entropy_backward_test, case_weight_shape_not_equal_self)
+{
+    auto gradOutput = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto target = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(8, 0.3f));
+    auto weight = TensorDesc({1, 1}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{2.0f});
+    auto output = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t reduction = None;
+
+    auto ut = OP_API_UT(aclnnBinaryCrossEntropyBackward, INPUT(gradOutput, input, target, weight, reduction),
+                        OUTPUT(output));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+
+    auto weightRow = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1.0f, 2.0f, 0.5f, 1.5f});
+    auto utRow = OP_API_UT(aclnnBinaryCrossEntropyBackward, INPUT(gradOutput, input, target, weightRow, reduction),
+                           OUTPUT(output));
+    aclRet = utRow.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// gradOutput 广播仍然允许
+TEST_F(l2_binary_cross_entropy_backward_test, case_grad_output_broadcast_still_ok)
+{
+    auto gradOutput = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1.0f, 0.5f, 2.0f, -1.0f});
+    auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto target = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(8, 0.3f));
+    auto weight = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(8, 1.0f));
+    auto output = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t reduction = None;
+
+    auto ut = OP_API_UT(aclnnBinaryCrossEntropyBackward, INPUT(gradOutput, input, target, weight, reduction),
+                        OUTPUT(output));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// RegBase：target 可广播到 self 时仍放行
+TEST_F(l2_binary_cross_entropy_backward_test, ascend950_target_broadcast_still_ok)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto gradOutput = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto target = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0.1f, 0.3f, 0.5f, 0.7f});
+    auto output = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t reduction = None;
+
+    auto ut = OP_API_UT(aclnnBinaryCrossEntropyBackward, INPUT(gradOutput, input, target, nullptr, reduction),
+                        OUTPUT(output));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);

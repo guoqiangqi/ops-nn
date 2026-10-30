@@ -27,6 +27,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 #include "op_api/level2_base_nn.h"
 
 using namespace op;
@@ -140,15 +141,21 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     }
 
     OP_CHECK_SHAPE_NOT_EQUAL(out, self, return false);
-    // gradOutput、target和weightOptional应能broadcast到self
     const op::Shape& selfShape = self->GetViewShape();
     op::Shape broadcastShape;
-    OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, target, broadcastShape, return false);
-    CHECK_RET(selfShape == broadcastShape, false);
-
-    if (weightOptional) {
-        OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, weightOptional, broadcastShape, return false);
+    // 非 RegBase 走 legacy kernel，只广播 gradOutput。target / weight 不同形时会按 self 的元素数读取。
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_SHAPE_NOT_EQUAL(target, self, return false);
+        if (weightOptional != nullptr) {
+            OP_CHECK_SHAPE_NOT_EQUAL(weightOptional, self, return false);
+        }
+    } else {
+        OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, target, broadcastShape, return false);
         CHECK_RET(selfShape == broadcastShape, false);
+        if (weightOptional != nullptr) {
+            OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, weightOptional, broadcastShape, return false);
+            CHECK_RET(selfShape == broadcastShape, false);
+        }
     }
 
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, gradOutput, broadcastShape, return false);

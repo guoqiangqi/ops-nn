@@ -125,7 +125,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>target（aclTensor*）</td>
       <td>输入</td>
       <td>样本的标签值。数据类型需要与其它参数一起转换到promotion类型。</td>
-      <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
+      <td>shape必须与self相同。<term>Ascend 950PR&950DT系列产品</term>上，shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>需要与self保持一致。</td>
       <td>0-8</td>
@@ -135,7 +135,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>结果的权重。</td>
-      <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，需要以self的shape创建一个全1的Tensor。</li></ul></td>
+      <td><ul><li>shape必须与self相同。<term>Ascend 950PR&950DT系列产品</term>上，shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，需要以self的shape创建一个全1的Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>需要与self保持一致。</td>
       <td>0-8</td>
@@ -220,7 +220,10 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>self为标量，gradOutput为非标量的场景不在支持范围内。</td>
       </tr>
       <tr>
-      <td>gradOutput、target和weightOptional的shape不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
+      <td>gradOutput的shape不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。<term>Ascend 950PR&950DT系列产品</term>上，target和weightOptional同样适用该限制。</td>
+      </tr>
+      <tr>
+      <td>Atlas A2系列产品、Atlas A3系列产品、Atlas训练系列产品、Atlas推理系列产品上，target的shape与self不一致，或weightOptional非空且其shape与self不一致。</td>
       </tr>
       <tr>
       <td>reduction的值非0、1、2三值之一。</td>

@@ -127,7 +127,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>target (aclTensor*)</td>
       <td>Input</td>
       <td>Label value of the sample. The data type needs to be converted to the promotion type together with other parameters.</td>
-      <td>The shape can be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self.</td>
+      <td>The shape must be the same as self. On <term>Ascend 950PR&950DT</term>, the shape can be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>Must be the same as that of self.</td>
       <td>0-8</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>weightOptional (aclTensor*)</td>
       <td>Input</td>
       <td>Weight of the result.</td>
-      <td><ul><li>The shape can <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self.</li><li>When weightOptional is null, a tensor of all ones must be created with the shape of self.</li></ul></td>
+      <td><ul><li>The shape must be the same as self. On <term>Ascend 950PR&950DT</term>, the shape can be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self.</li><li>When weightOptional is null, a tensor of all ones must be created with the shape of self.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>Must be the same as that of self.</td>
       <td>0-8</td>
@@ -222,7 +222,10 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>The use case where self is a scalar but gradOutput is a non-scalar is not supported.</td>
       </tr>
       <tr>
-      <td>The shapes of gradOutput, target, and weightOptional cannot be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self.</td>
+      <td>The shape of gradOutput cannot be <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast</a> to the shape of self. On <term>Ascend 950PR&950DT</term>, the same restriction applies to target and weightOptional.</td>
+      </tr>
+      <tr>
+      <td>On Atlas A2, Atlas A3, Atlas training, and Atlas inference products, the shape of target differs from self, or weightOptional is not null and its shape differs from self.</td>
       </tr>
       <tr>
       <td>The value of reduction is not 0, 1, or 2.</td>
