@@ -19,20 +19,20 @@ import configparser
 def _read_ini_keep_first(config, ini_file):
     """逐行解析ini, 遇到重复section跳过后续重复内容(保留首个)."""
     current = None
-    with open(ini_file, encoding='utf-8') as f:
+    with open(ini_file, encoding="utf-8") as f:
         for raw in f:
             line = raw.strip()
-            if not line or line.startswith(('#', ';')):
+            if not line or line.startswith(("#", ";")):
                 continue
-            if line.startswith('[') and line.endswith(']'):
+            if line.startswith("[") and line.endswith("]"):
                 current = line[1:-1].strip()
                 if not config.has_section(current):
                     config.add_section(current)
                 continue
             if current is None or not config.has_section(current):
                 continue
-            if '=' in line:
-                key, value = line.split('=', 1)
+            if "=" in line:
+                key, value = line.split("=", 1)
                 if not config.has_option(current, key.strip()):
                     config.set(current, key.strip(), value.strip())
     return config
@@ -60,7 +60,7 @@ def merge_ini_files(ini_files, output_file):
             # 兼容同一ops-info.ini中重复的section(如同一optype多个实现目录),
             # 重复section读取异常时降级为按行解析并保留首个section
             try:
-                temp_config.read(ini_file, encoding='utf-8')
+                temp_config.read(ini_file, encoding="utf-8")
             except configparser.DuplicateSectionError:
                 temp_config = _read_ini_keep_first(temp_config, ini_file)
 
@@ -70,18 +70,20 @@ def merge_ini_files(ini_files, output_file):
                     for key, value in temp_config.items(section):
                         merged_config.set(section, key, value)
                 else:
-                    print(f"[Info] ini file {ini_file} section {section} has existed, skip")
+                    print(
+                        f"[Info] ini file {ini_file} section {section} has existed, skip"
+                    )
         except Exception as e:
             print(f"[ERROR] read ini file {ini_file} failed, reason: {e}, skip")
             continue
 
     try:
-        with open(output_file, "w", encoding='utf-8') as f:
+        with open(output_file, "w", encoding="utf-8") as f:
             for section in merged_config.sections():
                 f.write(f"[{section}]\n")
                 for key, value in merged_config.items(section):
                     f.write(f"{key}={value}\n")
-                f.write(f"\n")
+                f.write("\n")
         print(f"[Info] ini files success merged to {output_file}")
     except Exception as e:
         print(f"[ERROR] merge ini files failed: {e}")
@@ -89,9 +91,10 @@ def merge_ini_files(ini_files, output_file):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser()
-    parser.add_argument("argv", nargs='+')
+    parser.add_argument("argv", nargs="+")
     parser.add_argument("--output-file", nargs=1, default=None)
     return parser.parse_args(argv)
+
 
 if __name__ == "__main__":
     args = parse_args(sys.argv)
