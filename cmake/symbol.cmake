@@ -330,6 +330,12 @@ function(gen_cust_proto_symbol)
     cust_proto
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     ge_compiler
+    # cube_utils 公共源码在 GE_COMPILER_VERSION_NUM>=9 分支调用 aclsysGetVersionNum
+    # （该符号由 $ASCEND_HOME_PATH/lib64/libascendcl.so 导出）。共享库链接允许未解析
+    # 符号，运行时由宿主进程（已加载 libascendcl）解析；但安装器在裸进程 dlopen 校验
+    # 共享库时该符号无法解析，导致 .run 标准安装失败（交付阻塞）。显式链入 ascendcl
+    # 使 DT_NEEDED 记录依赖，安装校验与运行时均可正确解析。
+    ascendcl
     )
 
   if(NOT ENABLE_OP_KERNEL)
