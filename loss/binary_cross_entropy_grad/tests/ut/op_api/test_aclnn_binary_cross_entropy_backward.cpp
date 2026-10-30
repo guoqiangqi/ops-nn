@@ -588,6 +588,7 @@ TEST_F(l2_binary_cross_entropy_backward_test, ascend910B2_case_bf16_reduce_sum)
 // 非 RegBase：target 可广播但与 self 不同形时拒绝，避免 legacy kernel 越界读
 TEST_F(l2_binary_cross_entropy_backward_test, case_target_shape_not_equal_self)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
     auto gradOutput = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
     auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
     auto target = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0.1, 0.3, 0.5, 0.7});
@@ -604,6 +605,7 @@ TEST_F(l2_binary_cross_entropy_backward_test, case_target_shape_not_equal_self)
 // 非 RegBase：weight 为标量或行向量时拒绝
 TEST_F(l2_binary_cross_entropy_backward_test, case_weight_shape_not_equal_self)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
     auto gradOutput = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
     auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
     auto target = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(8, 0.3f));
@@ -624,9 +626,10 @@ TEST_F(l2_binary_cross_entropy_backward_test, case_weight_shape_not_equal_self)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// gradOutput 广播仍然允许
+// 非 RegBase：gradOutput 广播仍然允许
 TEST_F(l2_binary_cross_entropy_backward_test, case_grad_output_broadcast_still_ok)
 {
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
     auto gradOutput = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1.0f, 0.5f, 2.0f, -1.0f});
     auto input = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
     auto target = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>(8, 0.3f));
