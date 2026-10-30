@@ -265,7 +265,9 @@ private:
         rLocal = inQue_.DeQue<float>();
         auto cLocal = rLocal[BUFFER_SIZE_FP32];
         const float denom = beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_);
-        rcWeight_ = (denom > 0.0f) ? (1 / denom) : 0.0f;
+        // 不 clamp；denom==0 时 rcWeight_=inf，r_out*c_out>0 时 u=0、sum_square_u=0，
+        // r_out*c_out==0 或 denom<0 时为 NaN。
+        rcWeight_ = 1 / denom;
 
         auto cTmp = ub1Buf_.Get<float>();
         auto rTmp = ub2Buf_.Get<float>();

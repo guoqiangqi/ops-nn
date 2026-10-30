@@ -706,9 +706,11 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ProcessU()
     }
 
     // calc denominator, not in cycle
-    // denominator<=0 时置 rcCoefficient_=0，u=0、sum_square_u=0（README 全零梯度输出为 0）
+    // 不做 clamp，直接取 1/denominator：denominator==0 时 rcCoefficient_=inf，
+    // r_out*c_out>0 时 u = grad/sqrt(inf) = 0、sum_square_u=0；
+    // r_out*c_out==0 或 denominator<0 时 sqrt 得到 NaN，u/sum_square_u 为 NaN（与 golden 一致）。
     float denominator = beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_);
-    rcCoefficient_ = (denominator > 0.0f) ? (1 / denominator) : 0.0f;
+    rcCoefficient_ = 1 / denominator;
 
     rRcBlockOffset_ = blockIdx_ * tilingData_.rRcNumPerCore;
 

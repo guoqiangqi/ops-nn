@@ -14,7 +14,7 @@
 ## 功能说明
 
 - 算子功能：CAME（Confidence-guided Adaptive Memory Efficient Stochastic Optimizer，置信度引导的自适应内存高效随机优化器）优化器 4-Part 拆分的第二部分（Part2）。在前一部分（ApplyCamePart1）已计算出 grad 的行/列/总和统计（sum_grad_r、sum_grad_c、sum_grad_rc）后，本算子对上一 step 的行/列二阶矩估计 r、c 做 EMA 更新，并用置信度归一化计算归一化更新方向 u，同时累加 u 的平方和 sum_square_u 供 Part3（裁剪 + 一阶矩 + 残差统计）继续消费。其中 r、c 为原地（in-place）更新。
-- 计算公式（对齐 kernel 实现 `op_kernel/apply_came_part2.cpp` `ProcessU`/`ComputeR`/`ComputeC`，记 $N=\text{grad.shape}[0]$ 行数、$M=\text{grad.shape}[1]$ 列数）：
+- 计算公式（对齐 kernel 实现 `op_kernel/apply_came_part2.cpp` `ProcessU`/`ComputeR`/`ComputeC`；记 $N$、$M$ 为归一化使用的行/列数：提供 `global_shape` 时取该输入，缺省时取 `grad.shape`，而 `r`/`c`/`sum_grad_r`/`sum_grad_c` 的长度始终等于 `grad` 的 N/M）：
 
   $$
   r_{\text{out}} = \beta_2 \cdot r + (1 - \beta_2) \cdot \frac{\text{sum\_grad\_r}}{M}
@@ -64,7 +64,7 @@
 - sum_r 为可选输入，缺省时算子内部计算 $\sum r$；global_shape 为可选输入，缺省时取 grad 的 shape。
 - 支持空 Tensor（N=0 或 M=0 时返回空结果，sum_square_u=0），不报错。
 - 支持含 size-1 维广播（N=1 或 M=1）。
-- 全零梯度时 u 与 sum_square_u 输出为 0，r/c 保持 EMA 更新；sum_square_u 始终非负。
+- 全零梯度时 u 与 sum_square_u 输出为 0（`r_out·c_out>0` 时），r/c 保持 EMA 更新；`denom` 按 `1/denom` 直接计算、不做 clamp，`r_out·c_out=0` 或 `denom<0` 时 `sqrt` 为 NaN，u 与 sum_square_u 为 NaN；有限值场景下 sum_square_u 始终非负。
 
 ## 调用说明
 
