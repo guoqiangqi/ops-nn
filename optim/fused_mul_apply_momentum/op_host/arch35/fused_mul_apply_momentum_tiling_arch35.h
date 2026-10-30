@@ -46,6 +46,8 @@ private:
     std::vector<std::vector<int64_t>> normalOutputShapes_;
     int64_t rank_ = 0;
     int64_t dtypeSize_ = 4;
+    uint64_t ubSize_ = 0;
+    int64_t coreNum_ = 0;
     bool isEmpty_ = false;
 };
 

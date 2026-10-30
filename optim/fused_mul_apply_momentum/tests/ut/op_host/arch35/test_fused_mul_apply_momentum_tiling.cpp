@@ -50,7 +50,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
 }
 
 static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataType inputDtype, ge::Format inputFormat,
-                         bool use_nesterov)
+                         bool use_nesterov, bool staleCompileInfo = false)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -60,8 +60,9 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     optiling::FusedMulApplyMomentumCompileInfo compileInfo{};
-    compileInfo.ubSize = 245760; // 与 InitPlatForm 的 UB_SIZE 一致（TilingParse 未在 UT 中执行，手动注入）
-    compileInfo.coreNum = 64;
+    // Deliberately stale values must not override the current runtime platform.
+    compileInfo.ubSize = staleCompileInfo ? 0 : 245760;
+    compileInfo.coreNum = staleCompileInfo ? 0 : 64;
     std::string opType("FusedMulApplyMomentum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -250,4 +251,10 @@ TEST_F(TestFusedMulApplyMomentumTiling, null_tiling_context_rejected)
     ASSERT_NE(impl, nullptr);
     ASSERT_NE(impl->tiling, nullptr);
     EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, runtime_platform_overrides_stale_compile_info)
+{
+    std::initializer_list<int64_t> inputShape = {1048576};
+    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false, true);
 }

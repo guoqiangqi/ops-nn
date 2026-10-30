@@ -295,8 +295,16 @@ FusedMulApplyMomentumTiling::FusedMulApplyMomentumTiling(gert::TilingContext* ct
 ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 {
     const char* opName = ctx_->GetNodeName();
-    auto compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
+    auto* platformInfo = ctx_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, platformInfo);
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    coreNum_ = platform.GetCoreNumAiv();
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
+    if (coreNum_ <= 0 || ubSize_ < static_cast<uint64_t>(kScalarBufBytes + kPhysNodes * kUBAlignBytes)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "runtime platform resources", "coreNum or ubSize",
+                                              "requires positive AIV cores and sufficient UB");
+        return ge::GRAPH_FAILED;
+    }
     size_t numInputs = ctx_->GetComputeNodeInfo()->GetInputsNum();
     size_t numOutputs = ctx_->GetComputeNodeInfo()->GetOutputsNum();
 
@@ -439,7 +447,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     }
 
     OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
-            static_cast<unsigned long long>(compileInfo->ubSize), compileInfo->coreNum);
+            static_cast<unsigned long long>(ubSize_), static_cast<unsigned long>(coreNum_));
 
     if (!CheckBroadcastShape(normalInputShapes_, normalOutputShapes_, rank_)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "broadcast_shape", "incompatible",
@@ -469,14 +477,13 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
     auto* tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<R>>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
-    auto* compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
-    int64_t ub_per_core = static_cast<int64_t>(compileInfo->ubSize);
+    int64_t ub_per_core = static_cast<int64_t>(ubSize_);
     int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / kPhysNodes) & ~(kUBAlignBytes - 1);
 
     int64_t comp_dtype_size = kCompDtypeSize;
     FindSplitAxis(maxBroShape_, comp_dtype_size, dtypeSize_, ub_per_core, kPhysNodes, tiling->split);
-    if (!MultiCoreSplit(maxBroShape_, tiling->split, static_cast<int64_t>(compileInfo->coreNum), tiling->multicore)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "coreNum", std::to_string(compileInfo->coreNum),
+    if (!MultiCoreSplit(maxBroShape_, tiling->split, coreNum_, tiling->multicore)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "coreNum", std::to_string(coreNum_),
                                               "must be positive");
         return ge::GRAPH_FAILED;
     }
