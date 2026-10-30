@@ -27,6 +27,8 @@
 
   其中`lambd`为阈值参数（默认0.5），`bias`为偏移量参数（默认0.0）。`lambd < 0`时的行为分通路：Kernel/GEIR（图模式）tiling 阶段内部钳位为0后计算；aclnn 调用（aclnnShrink）则按参数校验拒绝并返回161002（见[aclnnShrink](./docs/aclnnShrink.md)）。
 
+  **dtype 语义**：FLOAT16 输入时，`lambd`/`bias` 先转换为 FLOAT16（`static_cast<T>`）后再参与阈值比较与加减——阈值附近与按实数公式构造的参考实现可能不同（如 `x=fp16(0.5009765625)`、`lambd=0.5008` 时实数公式判正区输出约 0.50098，设备判死区输出 0）；FLOAT 输入无此差异。
+
 ## 参数说明
 
 <table style="table-layout: fixed; width: 1500px"><colgroup>
