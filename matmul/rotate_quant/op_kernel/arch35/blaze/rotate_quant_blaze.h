@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file rotate_quant.h
+ * \file rotate_quant_blaze.h
  * \brief
  */
 

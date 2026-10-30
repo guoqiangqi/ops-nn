@@ -21,7 +21,7 @@
 #include "rotate_quant_basic_cmct.h"
 #else
 #define ROTATE_QUANT_BLAZE_KERNEL 1
-#include "blaze/rotate_quant.h"
+#include "blaze/rotate_quant_blaze.h"
 #endif
 
 using namespace AscendC;
