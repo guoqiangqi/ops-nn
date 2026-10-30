@@ -35,9 +35,9 @@ static ge::graphStatus MatmulEmuSplitWeightTilingFunc(gert::TilingContext* conte
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT("MatmulEmuSplitWeight", "platformInfo is null"),
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion == platform_ascendc::SocVersion::ASCEND950 ||
-        socVersion == platform_ascendc::SocVersion::ASCEND350) {
+    // ascend950/350(DAV_3510)与ascend960dt/960pr(DAV_9201/DAV_9202)共用arch35 tiling路径
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
         return MatmulEmuSplitWeightTiling(context).DoTiling();
     }
 
