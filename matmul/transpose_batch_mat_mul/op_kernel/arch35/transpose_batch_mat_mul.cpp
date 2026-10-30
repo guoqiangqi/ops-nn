@@ -44,9 +44,7 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     constexpr bool bTran = (PERM_X2 == 1);
     constexpr bool IS_INT_8_OUTPUT = std::is_same_v<DTYPE_Y, signed char>;
 
-    // __FIXED_POINT_ONLY_CUBE_TO_L0C__ (supportMmadS8S4 / DAV_RESV) platforms use the legacy
-    // non-arch35 kernel and tiling, where mmadParam carries fixedShiftValue. Keep this arch35
-    // tensor path disabled there so it cannot be instantiated with the HF32 mmadParam semantics.
+    // Fixed-point (supportMmadS8S4 / DAV_RESV) configs use the legacy kernel/tiling.
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     using layoutA = AscendC::Std::conditional_t<aTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
     using layoutB = AscendC::Std::conditional_t<
