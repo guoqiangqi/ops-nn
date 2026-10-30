@@ -171,8 +171,8 @@ aclnnStatus aclnnShrink(
       <td>传入的self、lambd、bias或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>self、lambd或out的数据类型不在支持的范围之内（lambd、bias仅支持FLOAT标量）。</td>
     </tr>
     <tr>
@@ -183,6 +183,9 @@ aclnnStatus aclnnShrink(
     </tr>
     <tr>
       <td>self和out的格式不一致。</td>
+    </tr>
+    <tr>
+      <td>self或out使用私有存储格式（如FRACTAL_NZ；本算子仅支持ND）。</td>
     </tr>
     <tr>
       <td>self或out的秩超过8（ND 秩范围 0~8）。</td>

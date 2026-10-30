@@ -86,9 +86,15 @@ static inline bool CheckLambdValue(const aclScalar* lambd)
 
 inline static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
-    if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        OP_LOGW("Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL. Actual: self:[%s], output:[%s] ",
-                op::ToString(self->GetViewFormat()).GetString(), op::ToString(out->GetViewFormat()).GetString());
+    // 公开契约（DESIGN.md/REQUIREMENTS.md/README/aclnnShrink.md）声明数据格式仅 ND；
+    // 私有存储格式（FRACTAL_NZ 等 blocked 布局）的物理元素序与线性序不同，而 Kernel
+    // 按线性 ND 寻址（TilingData 仅 totalNum/blockFactor/ubFactor），接受即静默错排。
+    // 对齐仓内同类元素级算子（celu_v2/hard_shrink）的 Regbase 架构行为：self/out
+    // 存储格式任一私有即按文档返回 161002。
+    if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(out->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, self [%s], out [%s].",
+                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+        return false;
     }
     OP_CHECK(self->GetViewFormat() == out->GetViewFormat(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input and output should be equal, self [%s], output [%s].",
