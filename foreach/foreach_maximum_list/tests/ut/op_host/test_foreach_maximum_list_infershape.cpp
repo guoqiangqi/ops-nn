@@ -39,21 +39,18 @@ TEST_F(ForeachMaximumListTest, infer_shape_known_success)
     gert::StorageShape x_shape_3 = {{1}, {}};
     gert::StorageShape x_shape_4 = {{2}, {}};
     gert::StorageShape x_shape_5 = {{3}, {}};
-    // alpha
-    gert::StorageShape x_shape_6 = {{}, {}};
 
     gert::StorageShape y_shape_0 = {{}, {}};
     gert::StorageShape y_shape_1 = {{}, {}};
     gert::StorageShape y_shape_2 = {{}, {}};
 
-    std::vector<void*> input_shape_ref(7);
+    std::vector<void*> input_shape_ref(6);
     input_shape_ref[0] = &x_shape_0;
     input_shape_ref[1] = &x_shape_1;
     input_shape_ref[2] = &x_shape_2;
     input_shape_ref[3] = &x_shape_3;
     input_shape_ref[4] = &x_shape_4;
     input_shape_ref[5] = &x_shape_5;
-    input_shape_ref[6] = &x_shape_6;
 
     std::vector<void*> output_shape_ref(3);
     output_shape_ref[0] = &y_shape_0;
@@ -61,7 +58,7 @@ TEST_F(ForeachMaximumListTest, infer_shape_known_success)
     output_shape_ref[2] = &y_shape_2;
 
     auto holder = gert::InferShapeContextFaker()
-                      .IrInstanceNum({3, 3, 1}, {3})
+                      .IrInstanceNum({3, 3}, {3})
                       .InputShapes(input_shape_ref)
                       .OutputShapes(output_shape_ref)
                       .Build();
@@ -93,22 +90,19 @@ TEST_F(ForeachMaximumListTest, infer_dtype_test_1)
     ge::DataType x_dtype_3 = ge::DT_FLOAT16;
     ge::DataType x_dtype_4 = ge::DT_FLOAT16;
     ge::DataType x_dtype_5 = ge::DT_FLOAT16;
-    // alpha
-    ge::DataType x_dtype_6 = ge::DT_FLOAT16;
 
-    std::vector<void*> input_dtype_ref(7);
+    std::vector<void*> input_dtype_ref(6);
     input_dtype_ref[0] = &x_dtype_0;
     input_dtype_ref[1] = &x_dtype_1;
     input_dtype_ref[2] = &x_dtype_2;
     input_dtype_ref[3] = &x_dtype_3;
     input_dtype_ref[4] = &x_dtype_4;
     input_dtype_ref[5] = &x_dtype_5;
-    input_dtype_ref[6] = &x_dtype_6;
 
     std::vector<void*> output_dtype_ref(3);
 
     auto holder = gert::InferDataTypeContextFaker()
-                      .IrInstanceNum({3, 3, 1}, {3})
+                      .IrInstanceNum({3, 3}, {3})
                       .InputDataTypes(input_dtype_ref)
                       .OutputDataTypes(output_dtype_ref)
                       .Build();
