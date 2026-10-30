@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cmath>
 #include "gtest/gtest.h"
 #ifndef private
 #define private public
@@ -89,9 +88,8 @@ TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_preserve_precision)
 
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
 
-    const double expectedNegative = static_cast<double>(alpha) * static_cast<double>(scale) *
-                                    (std::exp(-1.0e6 * static_cast<double>(inputScale)) - 1.0);
-    EXPECT_NEAR(output[0], expectedNegative, 1e-8);
+    constexpr double expectedNegative = -0.39346933952169527;
+    EXPECT_NEAR(output[0], expectedNegative, 1e-12);
     EXPECT_NEAR(output[1], 2.0, 1e-12);
 }
 
@@ -100,9 +98,9 @@ TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_regular_decimal_control)
     vector<int64_t> shapes{2};
     double input[2] = {-1.5, 2.0};
     double output[2] = {0};
-    constexpr float alpha = 0.75F;
-    constexpr float scale = 0.5F;
-    constexpr float inputScale = 0.25F;
+    constexpr float alpha = 0.1234567F;
+    constexpr float scale = 0.7654321F;
+    constexpr float inputScale = 0.2345678F;
 
     auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
     NodeDefBuilder(node_def.get(), "Elu", "Elu")
@@ -114,10 +112,9 @@ TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_regular_decimal_control)
 
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
 
-    const double expectedNegative = static_cast<double>(alpha) * static_cast<double>(scale) *
-                                    (std::exp(-1.5 * static_cast<double>(inputScale)) - 1.0);
+    constexpr double expectedNegative = -0.028029497474701397;
     EXPECT_NEAR(output[0], expectedNegative, 1e-12);
-    EXPECT_NEAR(output[1], 1.0, 1e-12);
+    EXPECT_NEAR(output[1], 2.0 * static_cast<double>(scale), 1e-12);
 }
 
 TEST_F(TEST_ELU_UT, TestElu_attr_not_default_with_bf16)

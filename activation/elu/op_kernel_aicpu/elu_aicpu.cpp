@@ -31,12 +31,6 @@ T TransType(float& val)
     return T(val);
 }
 
-template <>
-double TransType(float& val)
-{
-    return static_cast<double>(val);
-}
-
 template <typename T>
 void EluDoCompute(const T* input, T* output, EluAttrInfo& eluInfo, int64_t start, int64_t end)
 {
