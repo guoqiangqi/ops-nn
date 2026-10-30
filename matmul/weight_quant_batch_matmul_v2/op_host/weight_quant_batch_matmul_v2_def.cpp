@@ -839,6 +839,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend960dt", aicore_config_960DT);
+        this->AICore().AddConfig("ascend960pr", aicore_config_960DT);
     }
 };
 
