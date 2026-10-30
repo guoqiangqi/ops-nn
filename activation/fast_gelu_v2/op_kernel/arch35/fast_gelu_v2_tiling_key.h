@@ -13,11 +13,6 @@
 /*!
  * \file fast_gelu_v2_tiling_key.h
  * \brief FastGeluV2 TilingKey 定义（arch35 = Ascend950）
- *
- * dtype 不进入 TilingKey：由 def 文件（DataType 列表）驱动，构建系统注入
- * DTYPE_X 宏，Kernel 直接使用 DTYPE_X 获取类型（与 relu6/celu 同模式）。
- * TilingKey 仅编码调度模式：
- *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
  */
 
 #ifndef __FAST_GELU_V2_TILING_KEY_H__

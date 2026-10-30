@@ -15,15 +15,12 @@ import sys
 
 import numpy as np
 
-# UT 子进程环境下 torch_npu 后端自动加载会失败（缺驱动/CANN 库路径），
-# 本脚本仅用 CPU torch 组合参考，显式关闭设备后端自动加载保证可执行。
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
 import torch
 
 
 def fast_gelu_v2_torch(x):
-    """Torch 组合参考实现，与 kernel 多项式公式逐项一致（sgn 带 1e-12 微扰并饱和到 [-1, 1]）。"""
     eps = 1.0e-12
     x_eps = x + eps
     sgn_x = torch.clamp(x_eps / torch.abs(x_eps), min=-1.0, max=1.0)
@@ -44,13 +41,11 @@ def gen_golden_data_simple(shape_str, dtype):
         raise ValueError("unsupported dtype: %s" % dtype)
 
     data_fp32 = torch.from_numpy(np.random.uniform(-5, 5, shape).astype(np.float32))
-    # 与 kernel 一致：先量化到目标 dtype（RNE），再精确升 FP32 计算，输出 RNE 舍回
     data_x = data_fp32.to(dtype_dict[dtype])
     x_compute = data_x.to(torch.float32)
     golden = fast_gelu_v2_torch(x_compute).to(dtype_dict[dtype])
 
     if dtype == "bfloat16":
-        # numpy 无 bfloat16，按 int16 位视图落盘
         data_x.view(torch.int16).numpy().tofile("./input_x.bin")
         golden.view(torch.int16).numpy().tofile("./golden.bin")
     else:

@@ -82,7 +82,6 @@ TEST_F(fast_gelu_v2_test, test_case_fp32)
     ICPU_RUN_KF(KernelFastGeluV2, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/fast_gelu_v2_data/output.bin", y, yByteSize);
 
-    // 批卷：读取 golden.bin 与 kernel 输出逐元素比对
     uint8_t* goldenBuf = (uint8_t*)AscendC::GmAlloc(yByteSize);
     ASSERT_NE(goldenBuf, nullptr);
     ASSERT_TRUE(ReadFile(path + "/fast_gelu_v2_data/golden.bin", yByteSize, goldenBuf, yByteSize))
@@ -136,15 +135,12 @@ TEST_F(fast_gelu_v2_test, test_case_fp16)
     ICPU_RUN_KF(KernelFastGeluV2, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/fast_gelu_v2_data/output.bin", y, yByteSize);
 
-    // 批卷：读取 golden.bin 与 kernel 输出逐元素比对
     uint8_t* goldenBuf = (uint8_t*)AscendC::GmAlloc(yByteSize);
     ASSERT_NE(goldenBuf, nullptr);
     ASSERT_TRUE(ReadFile(path + "/fast_gelu_v2_data/golden.bin", yByteSize, goldenBuf, yByteSize))
         << "golden.bin missing";
     half* outH = reinterpret_cast<half*>(y);
     half* goldH = reinterpret_cast<half*>(goldenBuf);
-    // 容差取 1 个 fp16 ulp（值域 [4,8) 区间 ulp≈0.0039），避免 fp32 中间量 1ulp
-    // 差异落在 RNE 舍入边界时偶发翻转；与交付 bf16 判据 4e-3 同尺度
     for (size_t i = 0; i < dataNum; i++) {
         ASSERT_NEAR(static_cast<float>(outH[i]), static_cast<float>(goldH[i]), 4e-3) << "mismatch at index " << i;
     }
