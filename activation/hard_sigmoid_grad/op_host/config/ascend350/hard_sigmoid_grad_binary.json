@@ -1,0 +1,161 @@
+{
+    "op_type": "HardSigmoidGrad",
+    "op_list": [
+        {
+            "bin_filename": "HardSigmoidGrad_e803b8a659f78fe06ebb8551bc3b9179",
+            "inputs": [
+                {
+                    "name": "grads",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                },
+                {
+                    "name": "input_x",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "alpha",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "beta",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        },
+        {
+            "bin_filename": "HardSigmoidGrad_9e310f6ee66c0c6f7a22f631d79fb819",
+            "inputs": [
+                {
+                    "name": "grads",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                },
+                {
+                    "name": "input_x",
+                    "index": 1,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "alpha",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "beta",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        },
+        {
+            "bin_filename": "HardSigmoidGrad_e89942e21ec96455cae984df6c6dbc53",
+            "inputs": [
+                {
+                    "name": "grads",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                },
+                {
+                    "name": "input_x",
+                    "index": 1,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "alpha",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "beta",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        }
+    ]
+}

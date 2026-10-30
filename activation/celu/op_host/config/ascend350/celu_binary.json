@@ -1,0 +1,97 @@
+{
+    "op_type": "Celu",
+    "op_list": [
+        {
+            "bin_filename": "Celu_cce369f53eb0c741dc95630bdefa9b4a",
+            "inputs": [
+                {
+                    "name": "x",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "alpha1",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "alpha2",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "alpha3",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        },
+        {
+            "bin_filename": "Celu_d05ab6af4776c74cc3ea2d6b4377421e",
+            "inputs": [
+                {
+                    "name": "x",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "alpha1",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "alpha2",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "alpha3",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        }
+    ]
+}
