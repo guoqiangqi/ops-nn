@@ -281,7 +281,8 @@ private:
             CopyInBrc(coord, IN_X1, UB0, a_i_seg, rowStart, rowCount);
             CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg, rowStart, rowCount);
             CopyInBrc(coord, IN_VAR, UB2, a_i_seg, rowStart, rowCount);
-            AscendC::PipeBarrier<PIPE_MTE2>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
                 int64_t gmElem = gmBase + r * rowLen;
                 if (!IsPlainRow(gmElem, rowLen, totalElems)) {
@@ -365,7 +366,8 @@ private:
             CopyInBrc(coord, IN_X1, UB0, a_i_seg, rowStart, rowCount);
             CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg, rowStart, rowCount);
             CopyInBrc(coord, IN_VAR, UB2, a_i_seg, rowStart, rowCount);
-            AscendC::PipeBarrier<PIPE_MTE2>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
                 int64_t gmElem = gmBase + r * rowLen;
                 if (!IsPlainRow(gmElem, rowLen, totalElems)) {
