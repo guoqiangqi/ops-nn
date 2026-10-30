@@ -24,7 +24,7 @@
 ## 功能说明
 
 - **与V1版本的差异**：
-  - V2版本新增了`groupListOptional`、`groupListType`参数，用于指定量化分组情况。
+  - V2版本新增了`groupList`、`groupListType`参数，用于指定量化分组情况。
 
 - **用户选择建议**：
   - 若需要指定量化的分组情况，请选择V2版本。
@@ -165,11 +165,11 @@
 aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(
   const aclTensor   *x,
   const aclTensor   *rotation,
-  const aclTensor   *alphaOptional,
-  const aclTensor   *groupListOptional,
+  const aclTensor   *alpha,
+  const aclTensor   *groupList,
   int64_t            groupListType,
   int64_t            axis,
-  const char        *roundMode,
+  char              *roundMode,
   int64_t            scaleAlg,
   double             dstTypeMax,
   bool               trans,
@@ -235,7 +235,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>alphaOptional(aclTensor*)</td>
+      <td>alpha(aclTensor*)</td>
       <td>输入</td>
       <td>clamp需要限制的范围的缩放系数</td>
       <td>可选参数。shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)，不在有效取值范围内不做clamp处理。</td>
@@ -245,7 +245,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>groupListOptional（aclTensor*）</td>
+      <td>groupList（aclTensor*）</td>
       <td>可选输入</td>
       <td>代表输入`x`的量化分组大小分布。</td>
       <td>不支持空Tensor。</td>
@@ -257,8 +257,8 @@ aclnnStatus aclnnRotateQuantV2(
     <tr>
       <td>groupListType(int64_t)</td>
       <td>输入</td>
-      <td>代表groupListOptional输入的分组方式。</td>
-      <td>当groupListOptional不为nullptr时支持取值0，1。</td>
+      <td>代表groupList输入的分组方式。</td>
+      <td>当groupList不为nullptr时支持取值0，1。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -275,7 +275,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>roundMode(const char*)</td>
+      <td>roundMode(char*)</td>
       <td>输入</td>
       <td>表示数据转换的模式</td>
       <td>支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。</td>
@@ -436,23 +436,23 @@ aclnnStatus aclnnRotateQuantV2(
 
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - groupListOptional支持传入nullptr。
-  - groupListOptional不为nullptr时：
+  - groupList支持传入nullptr。
+  - groupList不为nullptr时：
     - groupListType必须从[0, 1]中取值。
-    - groupListOptional的shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。
-    - groupListOptional的数值需要满足以下条件，否则无法保证输出是否符合预期：
-      - 当groupListType为0时，groupListOptional必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
-      - 当groupListType为1时，groupListOptional必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
+    - groupList的shape为(E,)，E表示分组数，E需要大于等于1且小于等于1024。
+    - groupList的数值需要满足以下条件，否则无法保证输出是否符合预期：
+      - 当groupListType为0时，groupList必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
+      - 当groupListType为1时，groupList必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
     - 不支持rotation为空Tensor。
-  - groupListOptional传入nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128，256。
-  - groupListOptional不为nullptr时，x的shape为(M, N)，维度仅限二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度范围[3, 4], K当前版本仅支持取32，64，128，256。
+  - groupList传入nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128，256。
+  - groupList不为nullptr时，x的shape为(M, N)，维度仅限二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度范围[3, 4], K当前版本仅支持取32，64，128，256。
   - x最后一维的长度(N)必须是K的整数倍。
   - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
   - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
   - rotation最后两维的长度必须一致。
   - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
   - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
-  - alphaOptional为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)。传入空指针或者不在有效取值范围内不做clamp处理。
+  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)。传入空指针或者不在有效取值范围内不做clamp处理。
   - axis目前只支持-1或者D-1，D为x的shape的维数。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
   - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
@@ -461,7 +461,7 @@ aclnnStatus aclnnRotateQuantV2(
 <!-- end id9 -->
 <!-- npu="A3,910b" id10 -->
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - groupListOptional仅支持传入nullptr。
+  - groupList仅支持传入nullptr。
   - x的shape为(M, N)，rotation的shape为(K, K)。
   - rotation的shape必须是方阵(K, K)。
   - x第二维的长度(N)必须是K的整数倍，N必须可以整除8。
@@ -469,7 +469,7 @@ aclnnStatus aclnnRotateQuantV2(
   - 当yOut的输出类型为int32时，y的shape必须为(M, N//8)。
   - x和rotation的数据类型必须相同。
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
-  - alphaOptional为可选输入，当前版本仅支持传入空指针。
+  - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
   - scaleAlg目前只支持0。
@@ -487,7 +487,7 @@ aclnnStatus aclnnRotateQuantV2(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-本示例使用V2接口执行普通RotateQuant：groupListOptional传入nullptr，groupListType设为0。根据运行设备选择受支持的输出数据类型和scale布局，不启用分组量化。
+本示例使用V2接口执行普通RotateQuant：groupList传入nullptr，groupListType设为0。根据运行设备选择受支持的输出数据类型和scale布局，不启用分组量化。
 
 ```cpp
 #include <algorithm>
@@ -636,7 +636,7 @@ int main()
                                                  scaleHostData, scaleBytes, &scaleDevice);
 
         int64_t axis = -1;
-        const char* roundMode = "rint";
+        char roundMode[] = "rint";
         int64_t scaleAlg = 0;
         double dstTypeMax = 0.0;
         bool trans = false;

@@ -151,7 +151,7 @@ int main()
                                                  scaleHostData, scaleBytes, &scaleDevice);
 
         int64_t axis = -1;
-        const char* roundMode = "rint";
+        char roundMode[] = "rint";
         int64_t scaleAlg = 0;
         double dstTypeMax = 0.0;
         bool trans = false;

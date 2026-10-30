@@ -118,7 +118,7 @@ std::tuple<at::Tensor, at::Tensor> rotate_quant(const at::Tensor& x, const at::T
     const double dst_type_max_value = dst_type_max.value_or(0.0);
     const bool transpose_y_value = transpose_y.value_or(false);
     std::string round_mode_value = round_mode.value_or("rint");
-    const char* round_mode_ptr = round_mode_value.c_str();
+    char* round_mode_ptr = round_mode_value.data();
     // Preserve input strides: ACLNN performs the same Contiguous conversion as ordinary RotateQuant.
     ACLNN_CMD(aclnnRotateQuantV2, x, rotation, alpha, group_list, group_list_type, axis_value, round_mode_ptr,
               scale_alg_value, dst_type_max_value, transpose_y_value, y_wrapper, scale_wrapper);
