@@ -47,8 +47,7 @@ static ge::graphStatus InferShape4ApplyKerasMomentum(gert::InferShapeContext* co
 
     const gert::Shape* lrShape = context->GetInputShape(LR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
-    OP_CHECK_IF(!IsScalarInput(lrShape),
-                OP_LOGE(context->GetNodeName(), "lr must be scalar tensor (shape [] or [1])"),
+    OP_CHECK_IF(!IsScalarInput(lrShape), OP_LOGE(context->GetNodeName(), "lr must be scalar tensor (shape [] or [1])"),
                 return ge::GRAPH_FAILED);
 
     const gert::Shape* momentumShape = context->GetInputShape(MOMENTUM_INDEX);
