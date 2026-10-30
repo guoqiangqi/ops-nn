@@ -18,14 +18,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-
-// aclnn 两段式接口（由构建系统基于算子定义自动生成；此处手动声明以便 example 独立编译，
-// 避免依赖 autogen 头文件的 include 路径）
-extern "C" aclnnStatus aclnnMaskedScatterV2GetWorkspaceSize(const aclTensor* self, const aclTensor* mask,
-                                                            const aclTensor* updates, aclTensor* out,
-                                                            uint64_t* workspaceSize, aclOpExecutor** executor);
-extern "C" aclnnStatus aclnnMaskedScatterV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                            aclrtStream stream);
+#include "aclnnop/aclnn_masked_scatter_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
