@@ -64,7 +64,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
-    if (!IsSocVersion91095()) {
+    if (platformInfo_.npuArch != NpuArch::DAV_3510) {
         return true;
     }
 
