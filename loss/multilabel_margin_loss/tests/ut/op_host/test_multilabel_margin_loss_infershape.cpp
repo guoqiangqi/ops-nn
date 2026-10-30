@@ -39,7 +39,7 @@ static std::vector<int64_t> ShapeToVec(const gert::Shape& s)
 
 // withReductionAttr=false: 不下发 reduction 属性。
 static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reduction, gert::Shape& y, gert::Shape& isTgt,
-                                const gert::Shape* targetInput = nullptr, bool withReductionAttr = true)
+                                bool withReductionAttr = true, const gert::Shape* targetInput = nullptr)
 {
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("MultilabelMarginLoss");
     EXPECT_NE(opImpl, nullptr);
@@ -77,7 +77,7 @@ TEST_F(MultilabelMarginLossInferShapeTest, reduction_attr_absent_must_fail)
 {
     gert::Shape y, isTgt;
     const gert::Shape x{8, 16};
-    EXPECT_EQ(RunInfer(x, "mean", y, isTgt, nullptr, false), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInfer(x, "mean", y, isTgt, false), ge::GRAPH_FAILED);
 }
 
 TEST_F(MultilabelMarginLossInferShapeTest, none_2d_y_eq_n_istarget_eq_x)
@@ -158,5 +158,5 @@ TEST_F(MultilabelMarginLossInferShapeTest, multilabelmarginloss_infer_datatype)
 TEST_F(MultilabelMarginLossInferShapeTest, target_shape_mismatch_rejected)
 {
     gert::Shape x = {2, 4}, target = {2, 1}, y, it;
-    EXPECT_EQ(RunInfer(x, "none", y, it, &target), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInfer(x, "none", y, it, true, &target), ge::GRAPH_FAILED);
 }

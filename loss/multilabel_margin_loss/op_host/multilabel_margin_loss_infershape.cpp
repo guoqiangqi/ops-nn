@@ -43,6 +43,9 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
 
     // The graph contract requires target to have the same shape as x. Dynamic
     // dimensions remain compatible here; concrete mismatches must fail before tiling.
+    // ParseShapeAndReduction in the tiling path repeats this check on resolved storage
+    // shapes because InferShape may still see dynamic dimensions; keep both checks so
+    // invalid static graphs fail early while runtime-resolved shapes remain guarded.
     if (!IsUnknownRank(x1_shape) && !IsUnknownRank(target_shape)) {
         if (x1_shape->GetDimNum() != target_shape->GetDimNum()) {
             OP_LOGE(context->GetNodeName(), "x and target must have the same rank (%zu vs %zu).", x1_shape->GetDimNum(),
