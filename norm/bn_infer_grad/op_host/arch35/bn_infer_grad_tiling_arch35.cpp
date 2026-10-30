@@ -438,6 +438,9 @@ ge::graphStatus BNInferGradTiling::GetShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, attrs);
     const float* epsPtr = attrs->GetFloat(0);
     epsilon_ = (epsPtr != nullptr) ? *epsPtr : 0.0001f;
+    OP_CHECK_IF(epsilon_ <= 0.0f,
+                OP_LOGE(ctx_->GetNodeName(), "BNInferGrad: epsilon %f must be greater than 0", epsilon_),
+                return ge::GRAPH_FAILED);
 
     // 归一化：去 size-1 维 + 前补 1
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
