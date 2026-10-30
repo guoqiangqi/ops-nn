@@ -16,6 +16,28 @@ import argparse
 import configparser
 
 
+def _read_ini_keep_first(config, ini_file):
+    """逐行解析ini, 遇到重复section跳过后续重复内容(保留首个)."""
+    current = None
+    with open(ini_file, encoding='utf-8') as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith(('#', ';')):
+                continue
+            if line.startswith('[') and line.endswith(']'):
+                current = line[1:-1].strip()
+                if not config.has_section(current):
+                    config.add_section(current)
+                continue
+            if current is None or not config.has_section(current):
+                continue
+            if '=' in line:
+                key, value = line.split('=', 1)
+                if not config.has_option(current, key.strip()):
+                    config.set(current, key.strip(), value.strip())
+    return config
+
+
 def merge_ini_files(ini_files, output_file):
     """
     将多个ini文件合并成一个, 如果有重复的section, 则跳过该section
@@ -35,7 +57,12 @@ def merge_ini_files(ini_files, output_file):
         try:
             temp_config = configparser.RawConfigParser()
             temp_config.optionxform = str
-            temp_config.read(ini_file, encoding='utf-8')
+            # 兼容同一ops-info.ini中重复的section(如同一optype多个实现目录),
+            # 重复section读取异常时降级为按行解析并保留首个section
+            try:
+                temp_config.read(ini_file, encoding='utf-8')
+            except configparser.DuplicateSectionError:
+                temp_config = _read_ini_keep_first(temp_config, ini_file)
 
             for section in temp_config.sections():
                 if not merged_config.has_section(section):
