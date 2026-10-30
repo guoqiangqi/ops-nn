@@ -31,6 +31,8 @@ static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPP
 
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
+static constexpr uint64_t MAX_TENSOR_COUNT = 256;
+
 static inline bool CheckNotNull(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* out)
 {
     OP_CHECK_NULL(x1, return false);
@@ -99,8 +101,15 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
 {
     // tensorlist size检查
     if (x1->Size() != x2->Size() || x1->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors, got %lu and %lu",
-                x1->Size(), x2->Size());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Tensor lists must have the same number of tensors, got x1=%lu, x2=%lu, out=%lu", x1->Size(),
+                x2->Size(), out->Size());
+        return false;
+    }
+    // 成员数上限与 arch35 Tiling 的 MAX_TENSOR_NUM 保持一致，保证各形态均在第一段接口以 161002 拒绝
+    if (x1->Size() > MAX_TENSOR_COUNT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The number of tensors in each tensor list must not exceed %lu, got %lu",
+                MAX_TENSOR_COUNT, x1->Size());
         return false;
     }
 

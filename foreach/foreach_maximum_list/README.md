@@ -62,7 +62,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，成员数与逐成员shape均与入参`x1`一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -72,11 +72,16 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输出支持非连续Tensor（内部先连续化计算，再回写输出）。
+- 数据格式仅支持 ND 等公开格式，不支持私有格式（FRACTAL_NZ、FRACTAL_Z 等），否则第一段接口返回参数错误。
+- x1、x2、y 三个张量列表的成员数必须相等，且逐个成员的 shape、数据类型、数据格式必须一致。
+- 单个张量列表的成员数不超过 256；超出时 aclnn 第一段接口返回 161002，图模式/Tiling 路径返回 Tiling 失败。
+- 支持空 Tensor：shape 中含 0 的成员按逐元素计算，输出 shape 与输入一致。
+- 成员 Tensor 的维度范围为 0~8 维，超过 8 维返回参数错误。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_maximum_list](examples/test_aclnn_foreach_maximum_list.cpp) | 通过[aclnnForeachMaximumList](docs/aclnnForeachMaximumList.md)接口方式调用ForeachMaximumList算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_maximum_list_proto.h)构图方式调用ForeachMaximumList算子。         |
+| aclnn API  | [test_aclnn_foreach_maximum_list](examples/test_aclnn_foreach_maximum_list.cpp) | 通过[aclnnForeachMaximumList](docs/aclnnForeachMaximumList.md)接口方式调用ForeachMaximumList算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/foreach_maximum_list_proto.h)构图方式调用ForeachMaximumList算子。         |
