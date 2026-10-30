@@ -33,6 +33,7 @@ bool IsSupportedYDtypeValue(const int64_t dtypeValue)
            dtypeValue == static_cast<int64_t>(ge::DT_INT8) || dtypeValue == static_cast<int64_t>(ge::DT_INT32) ||
            dtypeValue == static_cast<int64_t>(ge::DT_BF16);
 }
+} // namespace
 
 ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context)
 {
@@ -62,8 +63,6 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* c
             ge::TypeUtils::DataTypeToSerialString(outDtype).c_str());
     return ge::GRAPH_SUCCESS;
 }
-
-} // namespace
 
 // op_host infershape.cpp already occupies IMPL_OP_INFERSHAPE for this operator, so the graph-level
 // callback is registered through the IMPL_OP chain to keep a single registration unit.

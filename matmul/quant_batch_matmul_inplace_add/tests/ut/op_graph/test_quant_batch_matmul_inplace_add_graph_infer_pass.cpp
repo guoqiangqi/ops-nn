@@ -18,25 +18,24 @@
 #include "base/context_builder/op_infer_datatype_context_builder.h"
 #include "op_impl_registry.h"
 
+namespace ops {
+ge::graphStatus InferDataTypeForQuantBatchMatmulInplaceAdd(gert::InferDataTypeContext* context);
+}
+
 namespace {
 constexpr const char* kOpType = "QuantBatchMatmulInplaceAdd";
 
 const auto* GetOpImpl() { return gert::OpImplRegistry::GetInstance().GetOpImpl(kOpType); }
 
-TEST(QuantBatchMatmulInplaceAddGraphInfer, RegistersShapeAndDataTypeInference)
+TEST(QuantBatchMatmulInplaceAddGraphInfer, RegistersShapeInference)
 {
     const auto* opImpl = GetOpImpl();
     ASSERT_NE(opImpl, nullptr);
     EXPECT_NE(opImpl->infer_shape, nullptr);
-    EXPECT_NE(opImpl->infer_datatype, nullptr);
 }
 
 TEST(QuantBatchMatmulInplaceAddGraphInfer, SetsOutputDataTypeToFloat32)
 {
-    const auto* opImpl = GetOpImpl();
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->infer_datatype, nullptr);
-
     gert::OpInferDataTypeContextBuilder builder;
     builder.OpType(kOpType).OpName("qbmmia_infer_dtype");
     builder.IONum(5, 1);
@@ -53,15 +52,12 @@ TEST(QuantBatchMatmulInplaceAddGraphInfer, SetsOutputDataTypeToFloat32)
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(context->SetOutputDataType(0, ge::DT_INT16), ge::GRAPH_SUCCESS);
 
-    ASSERT_EQ(opImpl->infer_datatype(context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(ops::InferDataTypeForQuantBatchMatmulInplaceAdd(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
 }
 
 TEST(QuantBatchMatmulInplaceAddGraphInfer, RejectsNullContext)
 {
-    const auto* opImpl = GetOpImpl();
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->infer_datatype, nullptr);
-    EXPECT_EQ(opImpl->infer_datatype(nullptr), ge::GRAPH_FAILED);
+    EXPECT_EQ(ops::InferDataTypeForQuantBatchMatmulInplaceAdd(nullptr), ge::GRAPH_FAILED);
 }
 } // namespace

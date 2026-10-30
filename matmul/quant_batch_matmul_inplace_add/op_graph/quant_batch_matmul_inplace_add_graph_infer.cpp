@@ -22,6 +22,7 @@ namespace ops {
 namespace {
 constexpr size_t kOutputIdx = 0U;
 constexpr const char* kOpName = "QuantBatchMatmulInplaceAdd";
+} // namespace
 
 ge::graphStatus InferDataTypeForQuantBatchMatmulInplaceAdd(gert::InferDataTypeContext* context)
 {
@@ -37,7 +38,6 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulInplaceAdd(gert::InferDataTypeCo
             ge::TypeUtils::DataTypeToSerialString(ge::DT_FLOAT).c_str());
     return ge::GRAPH_SUCCESS;
 }
-} // namespace
 
 // op_host infershape.cpp already occupies IMPL_OP_INFERSHAPE for this operator, so the graph-level
 // callback is registered through the IMPL_OP chain to keep a single registration unit.
