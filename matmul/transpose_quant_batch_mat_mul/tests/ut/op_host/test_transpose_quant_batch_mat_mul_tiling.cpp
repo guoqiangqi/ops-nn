@@ -304,7 +304,7 @@ TEST_P(TransposeQuantBatchMatMulTilingRuntime, general_cases)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     if (param.tiling_data.empty()) {
-        // golden为空表示期望值待回填(如9201/9202新增case)，打印实际值便于补充tiling_key/block_dim/tiling_data
+        // Empty golden prints actual tiling_key/block_dim/tiling_data for later completion.
         cout << "case[" << param.case_name << "] golden not set, actual: tiling_key=" << tiling_key
              << ", block_dim=" << block_dim << ", tiling_data=" << tiling_data_result << std::endl;
         return;
@@ -569,9 +569,7 @@ static TilingTestParam ascend950_cases_params[] = {
 INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend950, TransposeQuantBatchMatMulTilingRuntime,
                         testing::ValuesIn(ascend950_cases_params));
 
-// 9201(ascend960dt)回归case：DAV_9201共用qbmm负载均衡基块搜索后golden期望值留空待回填，
-// 首次运行时打印实际tiling_key/block_dim/tiling_data，校验后填入param的对应字段。
-// hardware_info中CORE_NUM与vector_core_cnt按9201的aiv:aic=1:1配置，buffer规格暂按950占位，需按真实960规格调整。
+// DAV_9201 regression cases for qbmm load-balance tiling reuse.
 static TilingTestParam ascend960dt_cases_params[] = {
     {"TransposeQuantBatchMatMul_960dt_test_1_mxfp8",
      "TransposeQuantBatchMatMul",
@@ -999,41 +997,46 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
     };
     const uint32_t shapes[][4] = {{2752, 2, 1280, 1472}};
     for (auto& s : shapes) {
-        string res = runCase(s[0], s[1], s[2], s[3]);
-        if (res.empty()) {
+        string tilingDataStr = runCase(s[0], s[1], s[2], s[3]);
+        if (tilingDataStr.empty()) {
             printf("m=%u b=%u k=%u n=%u : FAILED\n", s[0], s[1], s[2], s[3]);
             continue;
         }
-        auto toks = res;
-        int idx = 0;
-        int baseM = 0, baseN = 0, nSplit = 0, nTailMain = 0, mSplit = 0, mTailMain = 0;
-        size_t p1 = 0, p2 = 0;
-        for (int i = 0; i <= 56 && p1 != string::npos; i++) {
-            p2 = toks.find(' ', p1);
-            string tk = toks.substr(p1, p2 - p1);
-            if (i == 8)
-                baseM = atoi(tk.c_str());
-            if (i == 9)
-                baseN = atoi(tk.c_str());
-            if (i == 53)
-                mSplit = atoi(tk.c_str());
-            if (i == 54)
-                nSplit = atoi(tk.c_str());
-            if (i == 55)
-                mTailMain = atoi(tk.c_str());
-            if (i == 56)
-                nTailMain = atoi(tk.c_str());
-            p1 = (p2 == string::npos) ? p2 : p2 + 1;
+        const string& tokens = tilingDataStr;
+        int baseM = 0;
+        int baseN = 0;
+        int mBaseTailSplitCnt = 0;
+        int nBaseTailSplitCnt = 0;
+        int mTailMain = 0;
+        int nTailMain = 0;
+        size_t tokenPos = 0;
+        for (int i = 0; i <= 56 && tokenPos != string::npos; i++) {
+            size_t nextTokenPos = tokens.find(' ', tokenPos);
+            string token = tokens.substr(tokenPos, nextTokenPos - tokenPos);
+            if (i == 8) {
+                baseM = atoi(token.c_str());
+            } else if (i == 9) {
+                baseN = atoi(token.c_str());
+            } else if (i == 53) {
+                mBaseTailSplitCnt = atoi(token.c_str());
+            } else if (i == 54) {
+                nBaseTailSplitCnt = atoi(token.c_str());
+            } else if (i == 55) {
+                mTailMain = atoi(token.c_str());
+            } else if (i == 56) {
+                nTailMain = atoi(token.c_str());
+            }
+            tokenPos = (nextTokenPos == string::npos) ? nextTokenPos : nextTokenPos + 1;
         }
-        printf("m=%u b=%u k=%u n=%u : base=%dx%d mSplit=%d/mMain=%d nSplit=%d/nMain=%d %s\n", s[0], s[1], s[2], s[3],
-               baseM, baseN, mSplit, mTailMain, nSplit, nTailMain, (nSplit > 1 || mSplit > 1) ? "  <== TRIGGERED" : "");
-        ASSERT_TRUE(nSplit > 1);
-        ASSERT_TRUE(nSplit == 4 && nTailMain == 240);
-        string golden_tiling_data = "64 2752 1472 1280 1280 176 256 1280 176 256 128 8 8 1 1 0 0 0 0 327680 98304 0 1 "
-                                    "1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-                                    "0 0 0 16843523 1 1 1 1 4 0 240 0 8 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 176 "
-                                    "256 512 16843264 176 1 0 1 1 4 4 1 1536 ";
-        ASSERT_EQ(toks, golden_tiling_data);
+        printf("m=%u b=%u k=%u n=%u : base=%dx%d mSplit=%d/mMain=%d nSplit=%d/nMain=%d\n", s[0], s[1], s[2], s[3],
+               baseM, baseN, mBaseTailSplitCnt, mTailMain, nBaseTailSplitCnt, nTailMain);
+        ASSERT_TRUE(nBaseTailSplitCnt > 1);
+        ASSERT_TRUE(nBaseTailSplitCnt == 4 && nTailMain == 240);
+        string goldenTilingData = "64 2752 1472 1280 1280 176 256 1280 176 256 128 8 8 1 1 0 0 0 0 327680 98304 0 1 "
+                                  "1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                                  "0 0 0 16843523 1 1 1 1 4 0 240 0 8 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 176 "
+                                  "256 512 16843264 176 1 0 1 1 4 4 1 1536 ";
+        ASSERT_EQ(tokens, goldenTilingData);
     }
     SUCCEED();
 }

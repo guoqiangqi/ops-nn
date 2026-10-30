@@ -25,6 +25,7 @@
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
@@ -56,10 +57,13 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
             QuantBatchMatmulInfo qbmmParams;
             BuildQbmmParams(qbmmParams);
             QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
-            BuildQbmmCompileInfo(qbmmCompileInfo);
-            ApplyQbmmLoadBalanceBaseBlock(qbmmParams, qbmmCompileInfo);
-            ApplyQbmmMxTailWindow();
-            ApplyQbmmMxL1Tiling(qbmmParams, qbmmCompileInfo);
+            if (!BuildQbmmCompileInfo(qbmmCompileInfo)) {
+                CalL1Tiling();
+            } else {
+                ApplyQbmmLoadBalanceBaseBlock(qbmmParams, qbmmCompileInfo);
+                ApplyQbmmMxTailWindow(qbmmCompileInfo);
+                ApplyQbmmMxL1Tiling(qbmmParams, qbmmCompileInfo);
+            }
         } else {
             CalL1Tiling();
         }
@@ -185,18 +189,31 @@ void TransposeQuantBatchMatMulAswTiling::BuildQbmmParams(QuantBatchMatmulInfo& q
     qbmmParams.batchC = batchInfo_->batchC;
 }
 
-void TransposeQuantBatchMatMulAswTiling::BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const
+bool TransposeQuantBatchMatMulAswTiling::BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const
 {
-    qbmmCompileInfo.ubSize = compileInfo_.ubSize;
-    qbmmCompileInfo.l1Size = compileInfo_.l1Size;
-    qbmmCompileInfo.l2Size = compileInfo_.l2Size;
-    qbmmCompileInfo.l0cSize = compileInfo_.l0CSize;
-    qbmmCompileInfo.l0aSize = compileInfo_.l0ASize;
-    qbmmCompileInfo.l0bSize = compileInfo_.l0BSize;
-    qbmmCompileInfo.aicNum = static_cast<uint32_t>(compileInfo_.aicNum);
-    qbmmCompileInfo.aivNum = static_cast<uint32_t>(compileInfo_.aivNum);
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        OP_LOGE(args_.opName, "platformInfo is null, skip qbmm tiling.");
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    qbmmCompileInfo.ubSize = 0UL;
+    qbmmCompileInfo.l1Size = 0UL;
+    qbmmCompileInfo.l2Size = 0UL;
+    qbmmCompileInfo.l0cSize = 0UL;
+    qbmmCompileInfo.l0aSize = 0UL;
+    qbmmCompileInfo.l0bSize = 0UL;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, qbmmCompileInfo.ubSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, qbmmCompileInfo.l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, qbmmCompileInfo.l2Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, qbmmCompileInfo.l0cSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, qbmmCompileInfo.l0aSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, qbmmCompileInfo.l0bSize);
+    qbmmCompileInfo.aicNum = ascendcPlatform.GetCoreNumAic();
+    qbmmCompileInfo.aivNum = ascendcPlatform.GetCoreNumAiv();
     qbmmCompileInfo.npuArch = compileInfo_.npuArch;
     qbmmCompileInfo.socVersion = compileInfo_.socVersion;
+    return true;
 }
 
 void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock(
@@ -204,7 +221,7 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock(
 {
     BaseBlockCalculator calculator(qbmmParams, qbmmCompileInfo, batchInfo_->batchC, context_->GetPlatformInfo());
     if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
-        OP_LOGD(args_.opName, "TQBMM qbmm load balance base block search failed, keep default base block.");
+        OP_LOGD(args_.opName, "qbmm load balance base block search failed, keep default base block.");
         return;
     }
     const BaseBlockRes& baseBlock = calculator.GetOutput();
@@ -215,9 +232,9 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock(
     runInfo_.singleCoreN = baseBlock.baseN;
 }
 
-void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow()
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow(const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo)
 {
-    const uint64_t aicNum = compileInfo_.aicNum;
+    const uint64_t aicNum = qbmmCompileInfo.aicNum;
     const uint64_t baseM = runInfo_.baseM;
     const uint64_t baseN = runInfo_.baseN;
     const uint64_t mBlockCnt = ops::CeilDiv(args_.mValue, baseM);
@@ -229,6 +246,7 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow()
     const uint64_t tailWinBlockCnt = totalBlockCnt % aicNum;
     const uint64_t windowLen = optiling::GetAswWindowLen(compileInfo_.npuArch, aicNum);
     constexpr uint64_t balanceFixpKThreshold = 1024UL;
+    constexpr uint64_t minNBlockCntFixpBalanced = 8UL;
 
     uint64_t mBaseTailSplitCnt = 1UL;
     uint64_t nBaseTailSplitCnt = 1UL;
@@ -239,7 +257,7 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow()
     const uint64_t nBaseTail = args_.nValue % baseN;
     const bool isInnerAxisAlign = args_.kValue * args_.aDtypeSize % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
     const bool balanceAfterFixp = args_.kValue < balanceFixpKThreshold ||
-                                  (args_.kValue == balanceFixpKThreshold && nBlockCnt >= 8UL);
+                                  (args_.kValue == balanceFixpKThreshold && nBlockCnt >= minNBlockCntFixpBalanced);
     if (mBlockCnt != 1UL && nBlockCnt != 1UL) {
         if (mBaseTail > 0UL && (isInnerAxisAlign || args_.mValue >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD)) {
             const uint64_t baseTailCntMax = std::min((baseM - mBaseTail) / BASIC_BLOCK_SIZE_16, mBlockCnt);
@@ -403,12 +421,12 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxL1Tiling(const QuantBatchMat
     const bool isScaleInvalid = !isUbQuant && runInfo_.baseN > maxScaleBaseNWithDb;
     const bool l0cEnough = runInfo_.baseM * runInfo_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
                                qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
-                           compileInfo_.l0CSize;
+                           qbmmCompileInfo.l0cSize;
     runInfo_.dbL0C = (l0cEnough && !isScaleInvalid) ? qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1UL;
 
     L1TilingDataCalculator l1Calculator(qbmmParams, qbmmCompileInfo, runInfo_.baseM, runInfo_.baseN, runInfo_.baseK);
     if (!l1Calculator.Compute(L1TilingMode::DEFAULT)) {
-        OP_LOGD(args_.opName, "TQBMM qbmm L1 tiling failed, fallback to tqbmm CalL1Tiling.");
+        OP_LOGD(args_.opName, "qbmm L1 tiling failed, fallback to legacy CalL1Tiling path.");
         CalL1Tiling();
         return;
     }
@@ -440,8 +458,8 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxL1Tiling(const QuantBatchMat
     usedL1Size += getSizeWithDtype(runInfo_.baseM * ops::CeilDiv(static_cast<uint64_t>(scaleKL1_), scaleGroupSize),
                                    qbmmParams.perTokenScaleDtype) *
                   qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-    runInfo_.l1BufferNum = usedL1Size < compileInfo_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
-                                                              qmmv3_tiling_const::L1_TWO_BUFFER;
+    runInfo_.l1BufferNum = usedL1Size < qbmmCompileInfo.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
+                                                                 qmmv3_tiling_const::L1_TWO_BUFFER;
     isMxL1Tiled_ = true;
 }
 
