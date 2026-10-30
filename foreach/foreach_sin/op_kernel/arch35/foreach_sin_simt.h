@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "simt_api/common_functions.h"
 #include "simt_api/math_functions.h"
 #include "foreach_sin_tiling_data.h"
 #include "foreach_sin_tiling_key.h"
@@ -49,9 +50,8 @@ template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachSinSimt(__gm__ T* xPtr, __gm__ T* yPtr,
                                                                              int64_t elemCount)
 {
-    for (uint64_t idx = static_cast<uint64_t>(Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
-         idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+    for (uint64_t idx = static_cast<uint64_t>(blockIdx.x * blockDim.x + threadIdx.x);
+         idx < static_cast<uint64_t>(elemCount); idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         T val = xPtr[idx];
         yPtr[idx] = ComputeSin(val);
     }
@@ -75,7 +75,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, const ForeachSinTilingData*
         __gm__ T* xPtr = xList.GetDataPtr<T>(i);
         __gm__ T* yPtr = yList.GetDataPtr<T>(i);
 
-        Simt::VF_CALL<OpForeachSinSimt<T>>(Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+        asc_vf_call<OpForeachSinSimt<T>>(dim3(THREAD_NUM), xPtr, yPtr, count);
     }
 }
 

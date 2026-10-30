@@ -165,9 +165,11 @@ static aclnnStatus ExecForeachSinGetWorkspaceSize(const aclTensorList* x, const 
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachSinGetWorkspaceSize(const aclTensorList* x, aclTensorList* out, uint64_t* workspaceSize,
+aclnnStatus aclnnForeachSinGetWorkspaceSize(const aclTensorList* x, const aclTensorList* out, uint64_t* workspaceSize,
                                             aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
     L2_DFX_PHASE_1(aclnnForeachSin, DFX_IN(x), DFX_OUT(out));
     return ExecForeachSinGetWorkspaceSize(x, out, workspaceSize, executor);
 }
