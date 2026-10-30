@@ -33,11 +33,9 @@ ge::graphStatus BucketizeV2BaseTiling::GetPlatformInfo()
         OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
-        npuArch_ = compileInfoPtr->npuArch;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
         coreNum_ = ascendcPlatform.GetCoreNumAiv();
-        npuArch_ = static_cast<int32_t>(ascendcPlatform.GetCurNpuArch());
 
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);

@@ -16,6 +16,7 @@
 #include "bucketize_v2_simt_tiling.h"
 #include "../../op_kernel/arch35/bucketize_v2_struct.h"
 #include "../../op_kernel/arch35/bucketize_v2_tiling_key.h"
+#include "op_host/npu_arch_util_tiling.h"
 #include "tiling/tiling_api.h"
 
 namespace optiling {
@@ -31,8 +32,11 @@ static constexpr int64_t B64_VEC_BUND_THREHOLD = 8;
 using namespace BucketizeV2;
 bool BucketizeV2SimtTiling::IsCapable()
 {
-    // dav_5162：kernel 侧 simt 模板为串行标量实现（bucketize_v2_simt.h），可正常实例化运行，
-    // 不做架构拦截；cascade 模板 5162 未实例化，其拦截在 cascade_tiling.cpp
+    // dav_5162 (Ascend5162A)：ccec 无 simt-vf 线程模型，kernel 侧未编译 simt 模板
+    // （bucketize_v2_apt.cpp 按 __NPU_ARCH__ 裁剪），tiling 侧同步禁用，避免下发 kernel 无法处理的 key
+    if (!ops::IsSupportSimt(context_)) {
+        return false;
+    }
     if (boundSize_ == 0) {
         return true;
     }

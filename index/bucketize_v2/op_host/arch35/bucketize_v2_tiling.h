@@ -32,7 +32,6 @@ namespace optiling {
 struct BucketizeV2CompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
-    int32_t npuArch;
 };
 
 class BucketizeV2BaseTiling : public Ops::NN::Optiling::TilingBaseClass {
@@ -67,7 +66,6 @@ public:
     int64_t ySize_ = 0;
     int64_t coreNum_ = 1;
     uint32_t ubSize_ = 0;
-    int32_t npuArch_ = 0;
     bool right_ = false;
     bool outInt32_ = false;
 };

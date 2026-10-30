@@ -27,8 +27,6 @@
 #define TPL_MODE_USE_INT64 1
 
 namespace BucketizeV2 {
-// dav_5162 (Ascend5162A)：统一使用完整声明与注册（8 条映射），使 tilingKey 编码与 tiling so 一致；
-// simt 模板 kernel 侧为串行标量实现（bucketize_v2_simt.h），cascade 模板 tiling 侧 IsCapable 不下发
 ASCENDC_TPL_ARGS_DECL(BucketizeV2,
                       ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_MODE_TEMPLATE_CASCADE,
                                             TPL_MODE_FULL_LOAD, TPL_MODE_TEMPLATE_SIMT),

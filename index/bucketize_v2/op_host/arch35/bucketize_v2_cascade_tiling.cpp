@@ -16,11 +16,8 @@
 #include "bucketize_v2_cascade_tiling.h"
 #include "../../op_kernel/arch35/bucketize_v2_struct.h"
 #include "../../op_kernel/arch35/bucketize_v2_tiling_key.h"
+#include "op_host/npu_arch_util_tiling.h"
 #include "tiling/tiling_api.h"
-
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
 
 namespace optiling {
 
@@ -36,11 +33,9 @@ static constexpr uint64_t TEMPLATE_MODE = 2;
 using namespace BucketizeV2;
 bool BucketizeV2CascadeTiling::IsCapable()
 {
-    if (npuArch_ == static_cast<int32_t>(NPU_ARCH_DAV_5162)) {
-        // dav_5162 不支持 simt-vf 线程模型，kernel 侧未编译 cascade 模板
-        return false;
-    }
-    return true;
+    // dav_5162 (Ascend5162A)：ccec 无 simt-vf 线程模型，kernel 侧未编译 cascade 模板
+    // （bucketize_v2_apt.cpp 按 __NPU_ARCH__ 裁剪），tiling 侧同步禁用，避免下发 kernel 无法处理的 key
+    return ops::IsSupportSimt(context_);
 }
 
 uint64_t BucketizeV2CascadeTiling::GetTilingKey() const

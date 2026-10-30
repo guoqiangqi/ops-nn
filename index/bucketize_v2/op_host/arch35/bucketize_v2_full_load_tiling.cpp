@@ -95,15 +95,7 @@ void BucketizeV2FullLoadTiling::SetTilingData()
 ge::graphStatus BucketizeV2FullLoadTiling::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
-    // dav-516r2 (Ascend5162A)：VL 经平台属性 AICoreSpec/vector_reg_width 动态获取（950/350=256B，5162A=32B），
-    // 查询失败回退公共接口
-    uint32_t vecRegLen = 0U;
-    auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo != nullptr) {
-        vecRegLen = platform_ascendc::PlatformAscendC(platformInfo).GetVecRegLen();
-    }
-    vRegLength_ = (vecRegLen != 0U) ? static_cast<int64_t>(vecRegLen) :
-                                      static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
+    vRegLength_ = static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
     DoBlockTiling();
     DoUBTiling();
     SetTilingData();
