@@ -31,13 +31,13 @@ $$
 Z_{m,b}=X_{m,b}R_b.
 $$
 
-普通模式下，rotation 为 (K,K) 时所有段共享同一旋转矩阵；为 (B,K,K) 时第 b 段使用 rotation[b]。分组模式沿 M 轴连续划分 X，第 e 组为 $X_e$，计算规则为：
+rotation 为 (K,K) 时所有段共享同一旋转矩阵；为 (B,K,K) 时第 b 段使用 rotation[b]。分组模式沿 M 轴连续划分 X，第 e 组为 $X_e$，计算规则为：
 
 $$
 Z_{e,m,b}=X_{e,m,b}R_{e,b}.
 $$
 
-rotation 为 (E,K,K) 时，组内所有段共享 rotation[e]；为 (E,B,K,K) 时使用 rotation[e,b]。各组的旋转结果按原 M 轴位置组成输出。
+rotation 为 (E,K,K) 时组内所有段共享 rotation[e]；为 (E,B,K,K) 时使用 rotation[e,b]。各组的旋转结果按原 M 轴位置组成输出。
 
 完整数学语义分别见 [aclnnRotateQuant](aclnnRotateQuant.md) 和 [aclnnRotateQuantV2](aclnnRotateQuantV2.md)。
 
