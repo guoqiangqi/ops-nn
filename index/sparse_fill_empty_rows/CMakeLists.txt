@@ -10,4 +10,4 @@
 
 # Register the operator at root level. There is no op_host infershape module.
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
-                    OPTYPE sparse_fill_empty_rows ACLNNTYPE aclnn_exclude)
+                    OPTYPE sparse_fill_empty_rows ACLNNTYPE aclnn_exclude HOSTCPU TRUE)
