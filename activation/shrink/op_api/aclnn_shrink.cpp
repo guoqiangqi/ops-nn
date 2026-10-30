@@ -20,6 +20,7 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_shrink.h"
 
 using namespace op;
@@ -50,8 +51,23 @@ static inline bool CheckNotNull(const aclTensor* self, const aclScalar* lambd, c
 static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
+
+    // self和out的维度必须小于等于8
+    OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
     return true;
 }
+
+static inline bool CheckScalarDtypeValid(const aclScalar* scalar, const char* name)
+{
+    // 标量的ACL dtype必须为FLOAT，与接口资料的参数表和错误码表保持一致
+    if (scalar->GetDataType() != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s dtype should be DT_FLOAT, but found to be [%s].", name,
+                op::ToString(scalar->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckLambdValue(const aclScalar* lambd)
 {
     if (lambd->ToFloat() < 0.0f) {
@@ -80,6 +96,8 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
 {
     CHECK_RET(CheckNotNull(self, lambd, bias, out), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScalarDtypeValid(lambd, "lambd"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScalarDtypeValid(bias, "bias"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);

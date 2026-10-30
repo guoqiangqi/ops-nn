@@ -63,6 +63,17 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
+// 检查标量的ACL dtype是否为FLOAT（与接口资料的参数表和错误码表保持一致）
+static inline bool CheckScalarDtypeValid(const aclScalar* scalar, const char* name)
+{
+    if (scalar->GetDataType() != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s dtype should be DT_FLOAT, but found to be [%s].", name,
+                op::ToString(scalar->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
 // 检查输入和输出是否是空指针
 static inline bool CheckNotNull(const aclTensor* self, const aclScalar* lambd, const aclTensor* out)
 {
@@ -117,11 +128,13 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
     CHECK_RET(CheckNotNull(self, lambd, out), ACLNN_ERR_PARAM_NULLPTR);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
-    // 3. 检查输入的数据的值是否合理
+    // 3. 检查标量lambd的数据类型是否为FLOAT
+    CHECK_RET(CheckScalarDtypeValid(lambd, "lambd"), ACLNN_ERR_PARAM_INVALID);
+    // 4. 检查输入的数据的值是否合理
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查输入的lambd的值是否大于等于0
+    // 5. 检查输入的lambd的值是否大于等于0
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
-    // 5. Check private format.
+    // 6. Check private format.
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }

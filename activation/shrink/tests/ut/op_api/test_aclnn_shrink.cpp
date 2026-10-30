@@ -110,3 +110,46 @@ TEST_F(l2_shrink_test, case_6)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
+
+
+TEST_F(l2_shrink_test, case_7)
+{
+    // lambd/bias 的 ACL dtype 必须为 FLOAT（INT64 应返回 161002）
+    auto tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-20, 20);
+    auto lambd = ScalarDesc(static_cast<int64_t>(1));
+    auto bias = ScalarDesc(0.0f);
+    auto out_tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnShrink, INPUT(tensor_desc, lambd, bias), OUTPUT(out_tensor_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_shrink_test, case_8)
+{
+    // bias 的 ACL dtype 必须为 FLOAT（DOUBLE 应返回 161002）
+    auto tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-20, 20);
+    auto lambd = ScalarDesc(1.0f);
+    auto bias = ScalarDesc(0.5);
+    auto out_tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnShrink, INPUT(tensor_desc, lambd, bias), OUTPUT(out_tensor_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_shrink_test, case_9)
+{
+    // self 维数大于 8 应返回 161002
+    auto tensor_desc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-20, 20);
+    auto lambd = ScalarDesc(1.0f);
+    auto bias = ScalarDesc(0.0f);
+    auto out_tensor_desc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnShrink, INPUT(tensor_desc, lambd, bias), OUTPUT(out_tensor_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

@@ -343,3 +343,30 @@ TEST_F(l2_softshrink_test, case_26)
     // SAMPLE: precision simulate
     // ut.TestPrecision();
 }
+
+
+TEST_F(l2_softshrink_test, case_27)
+{
+    // lambd 的 ACL dtype 必须为 FLOAT（INT64 应返回 161002）
+    auto tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-20, 20);
+    auto lambd = ScalarDesc(static_cast<int64_t>(1));
+    auto out_tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnSoftshrink, INPUT(tensor_desc, lambd), OUTPUT(out_tensor_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_softshrink_test, case_28)
+{
+    // lambd 的 ACL dtype 必须为 FLOAT（DOUBLE 应返回 161002）
+    auto tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-20, 20);
+    auto lambd = ScalarDesc(0.5);
+    auto out_tensor_desc = TensorDesc({5, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnSoftshrink, INPUT(tensor_desc, lambd), OUTPUT(out_tensor_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
