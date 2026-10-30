@@ -161,6 +161,22 @@ static bool CheckFormat(const aclTensor* self, const aclTensorList* indices, con
     return true;
 }
 
+static bool CheckIndicesNotAllEmpty(const aclTensorList* indices, const aclTensor* out)
+{
+    bool hasNonEmptyIndex = false;
+    for (size_t i = 0; i < indices->Size(); i++) {
+        if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+            hasNonEmptyIndex = true;
+            break;
+        }
+    }
+    if (!hasNonEmptyIndex && !out->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "all indices tensors are empty but out is non-empty.");
+        return false;
+    }
+    return true;
+}
+
 static void CheckShape(const aclTensor* self, const aclTensorList* indices)
 {
     // 索引个数不能大于self维度数量
@@ -197,6 +213,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indic
     CHECK_RET(CheckDtypeValid(self, indices, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查格式是否支持
     CHECK_RET(CheckFormat(self, indices, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckIndicesNotAllEmpty(indices, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查shape是否支持
     CheckShape(self, indices);
     CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
