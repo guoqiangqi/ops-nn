@@ -75,6 +75,7 @@ public:
     uint64_t CalcC04UbLoadMaxNsize(const ConvC04Info& c04Info) const;
     void GetWeightUBTiling(ConvWeightUbTransParams& params);
     void GetDmaUbTiling(ConvDmaParams& params);
+    void GetWeight5HDTiling(ConvWeight5HDParams& params);
 
 private:
     std::shared_ptr<ConvTilingAlgorithmBase> algoPtr;

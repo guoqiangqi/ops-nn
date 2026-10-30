@@ -130,7 +130,38 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
                 full_mn::Conv2dFullMNKernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,                       \
                                                     Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling>                 \
                     pipeline;                                                                                          \
-                pipeline(tilingData, x, filter, bias, y);                                                              \
+                pipeline(tilingData, x, filter, bias, y, workspace);                                                   \
+            }                                                                                                          \
+            return;                                                                                                    \
+        } else if constexpr (SmallKernel == CONV_NOT_SMALL_KERNEL &&                                                   \
+                             FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 &&                                 \
+                             WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 &&                             \
+                             L1PingPong == CONV_L1_PINGPONG_ALL_OPEN && L0PingPong == CONV_L0_PINGPONG_ALL_OPEN &&     \
+                             OutputOrder == CONV_OUTPUT_ORDER_M_MODE && GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&    \
+                             EnableSmallChannel == CONV_ENABLE_SMALL_CHANNEL_CLOSE &&                                  \
+                             WeightUbTrans == CONV_WEIGHT_UB_TRANS_OPEN && FmapCopyMode == CONV_FMAP_LOAD3D_MODE &&    \
+                             InnerBatch == CONV_INNER_BATCH_SINGLE && fmapFormat == ConvFormat::NCHW &&                \
+                             outputFormat == ConvFormat::NCHW && weightFormat == ConvFormat::NCHW) {                   \
+            REGISTER_TILING_FOR_TILINGKEY("FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 && "                 \
+                                          "WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 && "             \
+                                          "L1PingPong == CONV_L1_PINGPONG_ALL_OPEN &&"                                 \
+                                          "L0PingPong == CONV_L0_PINGPONG_ALL_OPEN &&"                                 \
+                                          "OutputOrder == CONV_OUTPUT_ORDER_M_MODE &&"                                 \
+                                          "GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&"                                \
+                                          "EnableSmallChannel == CONV_ENABLE_SMALL_CHANNEL_CLOSE &&"                   \
+                                          "WeightUbTrans == CONV_WEIGHT_UB_TRANS_OPEN &&"                              \
+                                          "FmapCopyMode == CONV_FMAP_LOAD3D_MODE &&"                                   \
+                                          "InnerBatch == CONV_INNER_BATCH_SINGLE",                                     \
+                                          Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling);                          \
+            GET_TILING_DATA_WITH_STRUCT(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling, tilingData, tiling);        \
+            if ASCEND_IS_AIC_CONV {                                                                                    \
+                full_mn::Conv2dFullMNKernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,                       \
+                                                    Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling, true>           \
+                    pipeline;                                                                                          \
+                pipeline(tilingData, x, filter, bias, y, workspace);                                                   \
+            }                                                                                                          \
+            if ASCEND_IS_AIV_CONV {                                                                                    \
+                Conv2dFunc::RunWeight5HDVec<DTYPE_FILTER>(tilingData, filter, workspace);                              \
             }                                                                                                          \
             return;                                                                                                    \
         }                                                                                                              \
@@ -214,7 +245,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
                                      EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
                                      SmallWeight>>
                 baseConv2d;
-            baseConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
+            baseConv2d.RunConv2dKernel(x, filter, bias, y, workspace, tilingData);
         } else if constexpr (GroupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
             DepthwiseConv2dSimplifiedKernel<
                 Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,

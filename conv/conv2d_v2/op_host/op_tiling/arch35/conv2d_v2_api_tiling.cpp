@@ -174,6 +174,33 @@ void Conv2dTiling::GetWeightUBTiling(ConvWeightUbTransParams& params)
     params.bUbKStep = static_cast<uint32_t>(ci1UbRange[ci1UbIndex] * kernelHxkernelW * params.k0);
 }
 
+void Conv2dTiling::GetWeight5HDTiling(ConvWeight5HDParams& params)
+{
+    uint64_t kernelHxkernelW = params.orgkH * params.orgkW;
+    uint64_t alignedHW = AlignB(kernelHxkernelW, params.k0);
+    uint64_t kStep = std::min(params.curKBL1 / kernelHxkernelW, AlignB(params.orgCi, params.k0));
+    // c1 tile 按 k0 粒度切分，kStep 必须为 k0 的倍数（kBL1/hw 不保证）
+    kStep = kStep / params.k0 * params.k0;
+    if (kStep == 0) {
+        return;
+    }
+    uint64_t needUbSize = kStep * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
+    while (needUbSize > platformInfo.ubSize / 2 && kStep > params.k0) {
+        needUbSize -= params.k0 * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
+        kStep -= params.k0;
+    }
+    if (needUbSize > platformInfo.ubSize / 2) {
+        // 单 cout 的一个 cin 段仍放不下（kStep 已减到 k0），不支持 5HD
+        return;
+    }
+    uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(params.orgCo, platformInfo.aicoreNum));
+    while (nStep > 1 && nStep * needUbSize > platformInfo.ubSize / 2) {
+        nStep--;
+    }
+    params.bUbNStep = static_cast<uint32_t>(nStep);
+    params.bUbKStep = static_cast<uint32_t>(kStep);
+}
+
 uint64_t Conv2dTiling::CalcDmaUBSize(ConvDmaParams& params, uint64_t khUb, uint64_t kwUb) const
 {
     uint64_t fmapDtypeSize = DTYPE_SIZE_TAB.at(params.fmapDtype);
@@ -291,6 +318,28 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
     }
 
     uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
+    if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
+        // srcDValue（5HD 全局 cout 行距）受 Nd2Nz 硬约束 65535 元素，超限场景回落 NCHW 直读
+        bool isWeight5HD = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
+                           kernelHxkernelW > 1 && shapeInfo.orgCi > 64 && shapeInfo.orgCo > 64 &&
+                           AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW * cubeInfo.k0 <=
+                               WEIGHT_5HD_MAX_SRC_DVALUE;
+        if (!isWeight5HD) {
+            return;
+        }
+        ConvWeight5HDParams params = {l1TilingInfo.kBL1,
+                                      static_cast<uint64_t>(shapeInfo.orgCo),
+                                      static_cast<uint64_t>(shapeInfo.orgCi),
+                                      static_cast<uint64_t>(shapeInfo.orgkH),
+                                      static_cast<uint64_t>(shapeInfo.orgkW),
+                                      cubeInfo.k0,
+                                      descInfo.weightType.dtype};
+        GetWeight5HDTiling(params);
+        tiling.set_bUbNStep(params.bUbNStep);
+        tiling.set_bUbKStep(params.bUbKStep);
+        return;
+    }
+
     uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW;
     bool weightUbSizeLimit = kernelHxkernelW * cubeInfo.k0 * cubeInfo.n0 * platformInfo.aivPerAic *
                                  DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) <=
@@ -856,9 +905,7 @@ bool Conv2dTiling::CheckFormat()
 {
     std::set<std::pair<ConvFormat, ConvFormat>> conv2dSupportFormatSet;
     if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
-        conv2dSupportFormatSet = {{ConvFormat::NCHW, ConvFormat::NCHW},
-                                  {ConvFormat::NCHW, ConvFormat::NHWC},
-                                  {ConvFormat::NHWC, ConvFormat::HWCN}};
+        conv2dSupportFormatSet = {{ConvFormat::NCHW, ConvFormat::NCHW}, {ConvFormat::NHWC, ConvFormat::HWCN}};
     } else {
         conv2dSupportFormatSet = {
             {ConvFormat::NCHW, ConvFormat::NCHW},      {ConvFormat::NHWC, ConvFormat::HWCN},

@@ -204,6 +204,9 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
         CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
         self->ctx.pingPongFlag ^= 1;
         self->ctx.loadUB2L1Iter++;
+    } else if constexpr (Intf::weight5HDFlag) {
+        // 5HD 模式：TQue 路径，Alloc -> 首访 Wait/装载/回执 -> EnQue（均由 BL1SyncLoad 编排）
+        self->ctx.weight5HDProcessTools.BL1SyncLoad(self, self->ctx.kBL1Iter, self->ctx.nBL1Iter);
     } else if constexpr (Intf::weightUbTrans) {
         self->ctx.bl1 = self->ctx.bL1Tensor[self->ctx.pingPongFlag * self->ctx.bL1SpaceSize];
         CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
@@ -238,6 +241,12 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
 template <class Intf>
 __aicore__ inline void LoadBL1BaseModule(Intf* self, TempIters& tempIters)
 {
+    if constexpr (Intf::weight5HDFlag) {
+        // 5HD 模式：TQue 路径，Alloc -> 首访 Wait/装载/回执 -> EnQue（均由 BL1SyncLoad 编排）
+        self->ctx.weight5HDProcessTools.BL1SyncLoad(self, tempIters.kBL1Iter, tempIters.nBL1Iter);
+        self->ctx.loadBL1Flag = false; // Only k directrion can be reloaded in LoopK
+        return;
+    }
     self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
     if constexpr (!Intf::c04NDFlag) {
         self->ctx.loadBL1Ins.LoadBL1(tempIters.kBL1Iter, tempIters.nBL1Iter);
@@ -316,7 +325,8 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf* self, const uint64_t& kIter,
         OptGroupSyncSet<Intf>(self, kIter);
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
-    } else if constexpr (Intf::weightUbTrans) {
+    } else if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
+        // 5HD 的 BL1 消费保护由 TQue Free 配对完成，不发 950 的 pingpong 回执
         self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
     }
 
@@ -366,7 +376,8 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf* self, const uint64_t& kIter,
         OptGroupSyncSet<Intf>(self, kIter);
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
-    } else if constexpr (Intf::weightUbTrans) {
+    } else if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
+        // 5HD 的 BL1 消费保护由 TQue Free 配对完成，不发 950 的 pingpong 回执
         self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
     }
 
@@ -401,7 +412,8 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf* self, const uint64_t& kIter,
         OptGroupSyncSet<Intf>(self, kIter);
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
-    } else if constexpr (Intf::weightUbTrans) {
+    } else if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
+        // 5HD 的 BL1 消费保护由 TQue Free 配对完成，不发 950 的 pingpong 回执
         self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
     }
 
@@ -453,7 +465,8 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf* self, const uint64_t& kIt
         OptGroupSyncSet<Intf>(self, kIter);
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
-    } else if constexpr (Intf::weightUbTrans) {
+    } else if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
+        // 5HD 的 BL1 消费保护由 TQue Free 配对完成，不发 950 的 pingpong 回执
         self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
@@ -549,7 +562,8 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         }
     }
 
-    if constexpr (!Intf::weightUbTrans) {
+    // 5HD 走 queueBL1 TQue 路径，需与 Alloc/EnQue 配对 Free；950 weightUbTrans 使用 bL1Tensor 非 TQue，跳过
+    if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
         if (!self->ctx.kBL1fullload) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }

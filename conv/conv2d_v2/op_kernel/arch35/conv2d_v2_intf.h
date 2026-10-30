@@ -137,8 +137,10 @@ struct Conv2dIntf {
         ConvParam::enableSmallChannel == static_cast<int8_t>(ConvEnableSmallChannel::OPEN) ||
         ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) ||
         ConvParam::fmapCopyMode == static_cast<int8_t>(ConvFmapCopyMode::DMA));
+    constexpr static bool weight5HDFlag = weightUbTrans;
 #else
     constexpr static bool preAllocateFlag = false;
+    constexpr static bool weight5HDFlag = false;
 #endif
     constexpr static bool isDeQuantFlag = false;
 
