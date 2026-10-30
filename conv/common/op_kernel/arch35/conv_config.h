@@ -199,6 +199,8 @@ public:
         // GM Tensor
         GlobalTensor<typename ConvDataType::FmapT> agm;
         GlobalTensor<typename ConvDataType::WeightT> bgm;
+        GlobalTensor<typename ConvDataType::WeightT> weight5HDGM;
+        GlobalTensor<typename ConvDataType::WeightT> weight5HDSrcGm; // 5HD 转换源：全量 NCHW weight 基址（无块偏移）
         GlobalTensor<typename ConvDataType::BiasT> biasgm;
         GlobalTensor<typename ConvDataType::ScaleT> scalegm;
         GlobalTensor<typename ConvDataType::ScaleT> scale1gm;

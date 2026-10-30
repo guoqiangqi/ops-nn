@@ -70,6 +70,7 @@ struct ConvType {
 };
 
 struct PlatformInfo {
+    uint32_t aicoreNum = 0;
     uint32_t abL1mte2BandWidthCof = 0;
     uint64_t l1Size = 0;
     uint64_t l0CSize = 0;
@@ -111,6 +112,22 @@ struct ConvWeightUbTransParams {
     uint32_t bUbNStep = 0;
     uint32_t bUbKStep = 0;
 };
+
+struct ConvWeight5HDParams {
+    uint64_t curKBL1 = 0;
+    uint64_t orgCo = 0;
+    uint64_t orgCi = 0;
+    uint64_t orgkH = 0;
+    uint64_t orgkW = 0;
+    uint64_t k0 = 0;
+    ConvDtype weightDtype = ConvDtype::UNDEFINED;
+
+    uint32_t bUbNStep = 0;
+    uint32_t bUbKStep = 0;
+};
+
+// Nd2Nz srcDValue（5HD 布局的 cout 行距，单位元素）的硬件上限
+constexpr uint64_t WEIGHT_5HD_MAX_SRC_DVALUE = 65535;
 
 struct ConvDmaParams {
     uint64_t curHoL1 = 0;

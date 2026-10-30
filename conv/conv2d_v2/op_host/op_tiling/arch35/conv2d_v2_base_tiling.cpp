@@ -60,6 +60,7 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
 
 void Conv2dBaseTiling::SetApiInputPlatformInfo()
 {
+    apiInputPlatformInfo.aicoreNum = opInfo_->aicoreNum;
     apiInputPlatformInfo.npuArch = opInfo_->npuArch;
     apiInputPlatformInfo.isCubeVectorFuse = opInfo_->isCubeVectorFuse;
     apiInputPlatformInfo.l1Size = opInfo_->l1Size;
@@ -257,7 +258,7 @@ bool Conv2dBaseTiling::IsEnableC04()
         return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
     }
 
-    if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG || descInfo_.weightFormat == ge::Format::FORMAT_NHWC) {
+    if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG) {
         return false;
     }
 
@@ -622,15 +623,13 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
 bool Conv2dBaseTiling::IsMNFullLoadKPartia()
 {
     return (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
-           descInfo_.fMapFormat == ge::Format::FORMAT_NCHW && descInfo_.weightFormat == ge::Format::FORMAT_NHWC &&
-           descInfo_.outFormat == ge::Format::FORMAT_NCHW && tilingKeyPara_.fmpTiling == ONLY_M_FULLLOAD_AL1_AL0 &&
+           tilingKeyPara_.fmpTiling == ONLY_M_FULLLOAD_AL1_AL0 &&
            tilingKeyPara_.weightTiling == ONLY_N_FULLLOAD_BL1_BL0 && tilingKeyPara_.l1PingPong == L1_PB_ALL_OPEN &&
            tilingKeyPara_.l0PingPong == L0_PB_ALL_OPEN && flagInfo_.mSplitModeFlag && // OutputOrder
            tilingKeyPara_.iterOrder == static_cast<uint64_t>(IterateMNOrder::ITER_M_FST) &&
            tilingKeyPara_.groupType == static_cast<uint64_t>(ConvGroupType::NORMAL_CONV) &&
-           !flagInfo_.enableC04Flag && // enableSmallChannel
-           tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_CLOSE && tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE &&
-           tilingKeyPara_.innerBatch == CONV_INNER_BATCH_SINGLE && !flagInfo_.disContinuousFlag && !flagInfo_.isASWT;
+           tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN && tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE &&
+           tilingKeyPara_.innerBatch == CONV_INNER_BATCH_SINGLE && !flagInfo_.disContinuousFlag;
 }
 
 void Conv2dBaseTiling::FillMNFullLoadKPartialTiling(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling& tiling)
@@ -720,6 +719,8 @@ void Conv2dBaseTiling::CalcASWTStrategy()
     // ASWT re-deciding the core allocation policy first.
     ASWTDecision();
     if (flagInfo_.isASWT) {
+        tilingData_.set_bUbKStep = 0;
+        tilingData_.set_bUbNStep = 0;
         return;
     }
     tilingData_.set_mWindows(0);
@@ -781,6 +782,22 @@ ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()
         OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: Fuse workspace size is 0.");
     } else {
         workspaces[0] = MIN_WORKSPACE_SIZE;
+        if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+            tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
+            auto weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
+            if (weightShapePtr != nullptr) {
+                auto weightShape = GetWeightShape(weightShapePtr);
+                if (weightShape.GetDimNum() == FORMAT_NCHW_DIM && weightShape.GetDim(FORMAT_NCHW_N_INDEX) > 0 &&
+                    weightShape.GetDim(FORMAT_NCHW_C_INDEX) > 0 && weightShape.GetDim(FORMAT_NCHW_H_INDEX) > 0 &&
+                    weightShape.GetDim(FORMAT_NCHW_W_INDEX) > 0) {
+                    auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
+                    workspaces[0] += weightShape.GetDim(FORMAT_NCHW_N_INDEX) *
+                                     ConvAlignB(weightShape.GetDim(FORMAT_NCHW_C_INDEX), k0) *
+                                     weightShape.GetDim(FORMAT_NCHW_H_INDEX) * weightShape.GetDim(FORMAT_NCHW_W_INDEX) *
+                                     dtypeSizeTab.at(descInfo_.weightDtype);
+                }
+            }
+        }
     }
 
     return ge::GRAPH_SUCCESS;

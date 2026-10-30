@@ -235,16 +235,29 @@ void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling
         tilingData_.set_bUbNStep(static_cast<uint32_t>(conv2dApiTiling_.CalcC04UbLoadNsize(c04Info_)));
         tilingData_.set_bUbKStep(0);
     } else if (convRepoTiling->isWeightUbTransFlag != 0) {
-        conv_tiling::ConvWeightUbTransParams params = {convRepoTiling->nBL1,
-                                                       convRepoTiling->kBL1,
-                                                       static_cast<uint64_t>(convRepoTiling->kernelH),
-                                                       static_cast<uint64_t>(convRepoTiling->kernelW),
-                                                       convOpsConstParams_.k0,
-                                                       convOpsConstParams_.n0,
-                                                       dtypeMap.at(descInfo_.weightDtype)};
-        conv2dApiTiling_.GetWeightUBTiling(params);
-        tilingData_.set_bUbNStep(params.bUbNStep);
-        tilingData_.set_bUbKStep(params.bUbKStep);
+        if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+            ConvWeight5HDParams params = {l1TilingInfo.kBL1,
+                                          static_cast<uint64_t>(shapeInfo.orgCo),
+                                          static_cast<uint64_t>(shapeInfo.orgCi),
+                                          static_cast<uint64_t>(shapeInfo.orgkH),
+                                          static_cast<uint64_t>(shapeInfo.orgkW),
+                                          cubeInfo.k0,
+                                          descInfo.weightType.dtype};
+            conv2dApiTiling_.GetWeight5HDTiling(params);
+            tilingData_.set_bUbNStep(params.bUbNStep);
+            tilingData_.set_bUbKStep(params.bUbKStep);
+        } else {
+            conv_tiling::ConvWeightUbTransParams params = {convRepoTiling->nBL1,
+                                                           convRepoTiling->kBL1,
+                                                           static_cast<uint64_t>(convRepoTiling->kernelH),
+                                                           static_cast<uint64_t>(convRepoTiling->kernelW),
+                                                           convOpsConstParams_.k0,
+                                                           convOpsConstParams_.n0,
+                                                           dtypeMap.at(descInfo_.weightDtype)};
+            conv2dApiTiling_.GetWeightUBTiling(params);
+            tilingData_.set_bUbNStep(params.bUbNStep);
+            tilingData_.set_bUbKStep(params.bUbKStep);
+        }
     } else {
         tilingData_.set_bUbNStep(0);
         tilingData_.set_bUbKStep(0);
