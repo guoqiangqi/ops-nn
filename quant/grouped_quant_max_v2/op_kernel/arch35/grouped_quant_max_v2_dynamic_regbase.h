@@ -184,9 +184,14 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
 
     Duplicate<float>(maxLocal, 0.0f, groupStride_);
 
+    // groupList is consumed by scalar GetValue in Process; MTE2_V alone does
+    // not order the copy against the scalar pipe (RED-7).
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -371,6 +376,17 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+
+    // Drain the copy-out before SyncAll: MergeScale/MergeAmax overwrite
+    // maxBuf_ on the vector (and the G<8 scalar) pipe right after the
+    // barrier, and SyncAll does not flush this core's MTE3 reads (KERNEL-10
+    // WAR hazard).
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -553,6 +569,12 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
     if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) {
         return;
     }
+    // Scalar-to-vector ordering: for 2 <= numGroups <= 7 MergeScale writes
+    // merged on the scalar pipe and this VF reads it — MergeAmax's S_V pair
+    // only runs on core 0, so this path needs its own (RED-7 / KERNEL-10).
+    int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+    SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+    WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
     // T-2: the per-group scalar GetValue/SetValue loop became one named VF.

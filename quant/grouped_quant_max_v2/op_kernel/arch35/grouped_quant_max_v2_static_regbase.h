@@ -161,9 +161,14 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Init(GM_
 
     Duplicate<float>(maxLocal, 0.0f, groupStride_);
 
+    // scale/groupList are consumed by scalar GetValue in Process; MTE2_V
+    // alone does not order the copies against the scalar pipe (RED-7).
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+    int32_t eventIDMTE2ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -275,6 +280,16 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Process(
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+
+    // Drain the copy-out before SyncAll: MergeAmax overwrites maxBuf_ on the
+    // vector (and G<8 scalar) pipe right after the barrier, and SyncAll does
+    // not flush this core's MTE3 reads (KERNEL-10 WAR hazard).
+    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+    int32_t eventIDMTE3ToS = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
