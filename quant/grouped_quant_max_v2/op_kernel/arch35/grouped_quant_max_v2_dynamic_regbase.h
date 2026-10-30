@@ -555,12 +555,13 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
-    // T-2: the per-group scalar GetValue/SetValue loop became two vector ops.
+    // T-2: the per-group scalar GetValue/SetValue loop became one named VF.
     // amax is a max of absolute values, so clamping at zero is the only
     // special case; dstTypeMax <= 0 means "no scaling" and yields all zeros.
     if (tilingData_->dstTypeMax > 0.0f) {
-        Maxs(yScale, merged, 0.0f, static_cast<int32_t>(numGroups_));
-        Muls(yScale, yScale, 1.0f / tilingData_->dstTypeMax, static_cast<int32_t>(numGroups_));
+        asc_vf_call<GroupedQuantEmitYScaleVf<T, U, RoundMode>>(
+            (__ubuf__ float*)merged.GetPhyAddr(), (__ubuf__ float*)yScale.GetPhyAddr(),
+            static_cast<uint32_t>(numGroups_), 1.0f / tilingData_->dstTypeMax, VL_);
     } else {
         Duplicate<float>(yScale, 0.0f, static_cast<int32_t>(numGroups_));
     }

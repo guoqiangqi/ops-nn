@@ -60,6 +60,14 @@ template <typename T, typename U, uint64_t RoundMode>
 __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubuf__ T* amaxAddr, uint32_t numGroups,
                                                uint32_t vl);
 
+// Dynamic y_scale output: y_scale[g] = max(amax[g], 0) * invDstTypeMax.
+// amax is a max of absolute values, so clamping at zero is the only special
+// case; a multiply by the positive reciprocal keeps that exact.
+// Template-mounted like the other VFs that take a float scalar argument.
+template <typename T, typename U, uint64_t RoundMode>
+__simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
+                                                 uint32_t numGroups, float invDstTypeMax, uint32_t vl);
+
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
                                               float scaleValue, uint32_t dataCount, int64_t groupIndex, uint32_t vl)
@@ -356,6 +364,32 @@ __simd_vf__ inline void GroupedQuantCastAmaxVf(__ubuf__ float* mergedAddr, __ubu
         } else {
             AscendC::Reg::StoreAlign<T>(amaxAddr + i * vl, vregFloat, mask);
         }
+    }
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__simd_vf__ inline void GroupedQuantEmitYScaleVf(__ubuf__ float* amaxAddr, __ubuf__ float* yScaleAddr,
+                                                 uint32_t numGroups, float invDstTypeMax, uint32_t vl)
+{
+    AscendC::Reg::RegTensor<float> vregAmax;
+    AscendC::Reg::RegTensor<float> vregScale;
+    AscendC::Reg::RegTensor<float> vregZero;
+    AscendC::Reg::RegTensor<float> vregInv;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::Duplicate<float>(vregZero, 0.0f, maskAll);
+    AscendC::Reg::Duplicate<float>(vregInv, invDstTypeMax, maskAll);
+    const uint16_t loops = static_cast<uint16_t>((numGroups + vl - 1) / vl);
+    for (uint16_t i = 0; i < loops; ++i) {
+        // Per-iteration remaining keeps the tail mask exact (the constant-
+        // count variant would full-mask the last block and read past the
+        // groupStride-padded buffer).
+        uint32_t remaining = numGroups - i * vl;
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregAmax, amaxAddr + i * vl);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregAmax, vregAmax, vregZero, mask);
+        AscendC::Reg::Mul(vregScale, vregAmax, vregInv, mask);
+        AscendC::Reg::StoreAlign<float>(yScaleAddr + i * vl, vregScale, mask);
     }
 }
 
