@@ -5,7 +5,6 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |<term>Ascend 950PR&950DT系列产品</term>   |     √    |
-| <term>Ascend 5162A系列产品</term>     |    √     |
 | <term>Atlas A3系列产品</term>    |    √     |
 | <term>Atlas A2系列产品</term>     |    √     |
 | <term>Atlas 200I/500 A2推理产品</term>                     |    x     |
@@ -122,9 +121,6 @@
   </tbody></table>
 
 ## 约束说明
-
-- **数据类型说明：**
-  - <term>Ascend 5162A系列产品</term>：不支持INT64数据类型。
 
 - **值域限制说明：**
   - ksize：长度为4的列表。H和W维度的ksize必须大于0，N和C维度的ksize必须为1。H和W维度的ksize乘积应小于等于255。
