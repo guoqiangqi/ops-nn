@@ -86,6 +86,7 @@ struct Conv3dIntf {
     constexpr static bool c04Flag = false;
     constexpr static bool c04NDFlag = false;
     constexpr static bool weightUbTrans = false;
+    constexpr static bool weight5HDFlag = false;
     constexpr static bool isDmaFlag = false;
     constexpr static bool isInnerBatchFlag = false;
     constexpr static bool groupOptFlag = ConvParam::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV);

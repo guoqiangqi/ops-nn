@@ -85,6 +85,41 @@ struct LoadBL1SegTool {
     }
 };
 
+// ---- 2b. LoadBL1Seg5HDTool: weight K-segment 5HD workspace → L1 NZ (Nd2Nz) ----
+// weight5HDGm 为 workspace 5HD 区域基址（无块偏移）；本核 n 窗口由 bc.nIdxStart 计算入 nBase。
+// 段布局契约与主路径 LoadBL1From5HD 一致：[k1=(c1,r)][cout][c0]，
+// C1total = CeilDiv(cin, GK0)、c1PerChunk = kBL1/(hw*GK0)，每 c1 一次 Nd2Nz。
+template <typename BlockCtx, typename TilingData>
+struct LoadBL1Seg5HDTool {
+    using WeightT = typename BlockCtx::WeightType;
+
+    __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling,
+                                      const GlobalTensor<WeightT>& weight5HDGm, uint32_t kBL1Iter,
+                                      LocalTensor<WeightT>& bl1) const
+    {
+        constexpr uint32_t k0 = BlockCtx::GK0;
+        const uint64_t hw = static_cast<uint64_t>(tiling.kh) * tiling.kw;
+        const uint64_t c1Total = CeilDiv(static_cast<uint64_t>(tiling.cin), static_cast<uint64_t>(k0));
+        const uint64_t c1PerChunk = static_cast<uint64_t>(tiling.kBL1) / (hw * k0);
+        const uint64_t c1Base = static_cast<uint64_t>(kBL1Iter) * c1PerChunk;
+        const uint64_t c1Cnt = c1PerChunk < (c1Total - c1Base) ? c1PerChunk : (c1Total - c1Base);
+        const uint64_t nBase = static_cast<uint64_t>(bc.nIdxStart) * c1Total * hw * k0;
+
+        Nd2NzParams p;
+        p.ndNum = 1;
+        p.nValue = bc.actualCo; // 行 = 本核 cout 窗口
+        p.dValue = hw * k0;     // 列 = (hw, c0) 平面（源上连续）
+        p.srcNdMatrixStride = 0;
+        p.srcDValue = c1Total * hw * k0; // 5HD 全局 cout 行距（超 65535 场景待 ndNum 拆分实现）
+        p.dstNzC0Stride = tiling.nBL1;   // 32B：相邻 hw 行 → k1 步距
+        p.dstNzNStride = 1;              // 32B：相邻 cout → 1 块
+        p.dstNzMatrixStride = 0;
+        for (uint64_t c = 0; c < c1Cnt; ++c) {
+            DataCopy<WeightT>(bl1[c * hw * tiling.nBL1 * k0], weight5HDGm[nBase + (c1Base + c) * hw * k0], p);
+        }
+    }
+};
+
 // ---- 3. LoadBiasL1Tool: bias GM → L1 full load (InitConstValue + DataCopyPad) ----
 template <typename BlockCtx, typename TilingData>
 struct LoadBiasL1Tool {
