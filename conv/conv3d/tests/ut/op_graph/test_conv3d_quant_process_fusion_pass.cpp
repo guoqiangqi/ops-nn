@@ -9,6 +9,8 @@
  */
 
 #include <functional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "../../../../common/tests/ut/op_graph/test_conv_fusion_pass_framework.h"
@@ -34,7 +36,7 @@ const std::vector<int64_t> FMAP_SHAPE_ROLLBACK = {1, 8, 8, 32, 32};
 const std::vector<int64_t> FILTER_SHAPE_ROLLBACK = {3, 8, 3, 3, 3};
 const std::vector<int64_t> OUT_SHAPE_ROLLBACK = {1, 3, 8, 32, 32};
 const std::vector<int64_t> FMAP_SHAPE_BIAS_OPT = {1, 32, 8, 32, 32};
-const std::vector<int64_t> FILTER_SHAPE_BIAS_OPT_4D = {32, 8, 3, 3};  // NCHW 4D，N 轴 = co
+const std::vector<int64_t> FILTER_SHAPE_BIAS_OPT_4D = {32, 8, 3, 3}; // NCHW 4D，N 轴 = co
 const std::vector<int64_t> OUT_SHAPE_BIAS_OPT = {1, 3, 8, 32, 32};
 
 struct PadConfig : public NodeConfig {
@@ -79,62 +81,67 @@ struct ConstConfig : public NodeConfig {
 // deq_scale 源规范化：框架 autoScale 默认建 Data 源，而基类 JudgeDeqscaleShape 依赖
 // GetInputConstData（要求对端为带 value 的 Const，对齐真实网络的 Const 权重，同事 UT 的 CreateConst 同款做法）。
 // 统一在 Run 前将 AscendDequant 的 deq_scale 源替换为带数据 Const；图中无 AscendDequant 时跳过。
-void NormalizeDeqScaleSource(GraphPtr& graph)
+static void NormalizeDeqScaleSource(GraphPtr& graph)
 {
-    GNode dequantNode;
-    bool found = false;
-    for (auto& n : graph->GetDirectNode()) {
+    // 先收集节点，避免在遍历图节点容器时增删节点。
+    std::vector<GNode> dequantNodes;
+    std::set<std::string> nodeNames;
+    for (auto& node : graph->GetDirectNode()) {
+        AscendString nodeName;
+        if (node.GetName(nodeName) == GRAPH_SUCCESS) {
+            nodeNames.insert(nodeName.GetString());
+        }
         AscendString type;
-        if (n.GetType(type) == GRAPH_SUCCESS && type == "AscendDequant") {
-            dequantNode = n;
-            found = true;
-            break;
+        if (node.GetType(type) == GRAPH_SUCCESS && type == "AscendDequant") {
+            dequantNodes.emplace_back(node);
         }
     }
-    if (!found) {
-        return;
-    }
-    auto scalePair = dequantNode.GetInDataNodesAndPortIndexs(1);
-    if (scalePair.first != nullptr) {
-        AscendString srcType;
-        if (scalePair.first->GetType(srcType) != GRAPH_SUCCESS ||
-            (srcType != "Data" && srcType != "RefData")) {
-            return;  // 已是 Const 等合法源
+    size_t scaleIndex = 0;
+    for (auto& dequantNode : dequantNodes) {
+        auto scalePair = dequantNode.GetInDataNodesAndPortIndexs(1);
+        if (scalePair.first != nullptr) {
+            AscendString srcType;
+            if (scalePair.first->GetType(srcType) != GRAPH_SUCCESS || (srcType != "Data" && srcType != "RefData")) {
+                continue; // 已是 Const 等合法源，继续处理其他 Dequant
+            }
+            FUSION_PASS_CHECK(graph->RemoveEdge(*scalePair.first, scalePair.second, dequantNode, 1) != GRAPH_SUCCESS,
+                              OP_LOGW("NormalizeDeqScaleSource", "Remove auto scale edge failed."), return);
+            if (scalePair.first->GetOutDataNodesAndPortIndexs(0).empty()) {
+                FUSION_PASS_CHECK(graph->RemoveNode(*scalePair.first) != GRAPH_SUCCESS,
+                                  OP_LOGW("NormalizeDeqScaleSource", "Remove auto scale node failed."), return);
+            }
         }
-        FUSION_PASS_CHECK(graph->RemoveEdge(*scalePair.first, scalePair.second, dequantNode, 1) != GRAPH_SUCCESS,
-                          OP_LOGW("NormalizeDeqScaleSource", "Remove auto scale edge failed."), return);
-        if (scalePair.first->GetOutDataNodesAndPortIndexs(0).empty()) {
-            FUSION_PASS_CHECK(graph->RemoveNode(*scalePair.first) != GRAPH_SUCCESS,
-                              OP_LOGW("NormalizeDeqScaleSource", "Remove auto scale node failed."), return);
-        }
+        std::string constName;
+        do {
+            constName = "deq_scale_const_" + std::to_string(scaleIndex++);
+        } while (nodeNames.count(constName) != 0U);
+        nodeNames.insert(constName);
+        ge::TensorDesc desc(ge::Shape({1}), ge::FORMAT_ND, ge::DT_UINT64);
+        ge::Tensor tensor(desc);
+        uint64_t deqVal = 1;
+        tensor.SetData(reinterpret_cast<const uint8_t*>(&deqVal), sizeof(deqVal));
+        ge::AttrValue attrValue;
+        (void)attrValue.SetAttrValue(tensor);
+        ge::GNode constNode = es::CompliantNodeBuilder(graph.get())
+                                  .OpType("Const")
+                                  .Name(constName.c_str())
+                                  .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                  .IrDefAttrs(
+                                      {{"value", es::CompliantNodeBuilder::kEsAttrOptional, "VT_TENSOR", attrValue}})
+                                  .InstanceOutputShape("y", std::vector<int64_t>{1})
+                                  .InstanceOutputDataType("y", ge::DT_UINT64)
+                                  .InstanceOutputFormat("y", ge::FORMAT_ND)
+                                  .Build();
+        FUSION_PASS_CHECK(graph->AddDataEdge(constNode, 0, dequantNode, 1) != GRAPH_SUCCESS,
+                          OP_LOGW("NormalizeDeqScaleSource", "Add deq_scale const edge failed."), return);
     }
-    ge::TensorDesc desc(ge::Shape({1}), ge::FORMAT_ND, ge::DT_UINT64);
-    ge::Tensor tensor(desc);
-    uint64_t deqVal = 1;
-    tensor.SetData(reinterpret_cast<const uint8_t*>(&deqVal), sizeof(deqVal));
-    ge::AttrValue attrValue;
-    (void)attrValue.SetAttrValue(tensor);
-    ge::GNode constNode = es::CompliantNodeBuilder(graph.get())
-                              .OpType("Const")
-                              .Name("deq_scale_const")
-                              .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                              .IrDefAttrs({{"value", es::CompliantNodeBuilder::kEsAttrOptional, "VT_TENSOR", attrValue}})
-                              .InstanceOutputShape("y", std::vector<int64_t>{1})
-                              .InstanceOutputDataType("y", ge::DT_UINT64)
-                              .InstanceOutputFormat("y", ge::FORMAT_ND)
-                              .Build();
-    FUSION_PASS_CHECK(graph->AddDataEdge(constNode, 0, dequantNode, 1) != GRAPH_SUCCESS,
-                      OP_LOGW("NormalizeDeqScaleSource", "Add deq_scale const edge failed."), return);
 }
 
 // 结构UT固定能力查询成功，不依赖真实AI Core算子库初始化。
 // 生产pass仍使用功能基类的真实能力检查。
 class Conv3DQuantProcessFusionPassForUT : public Conv3DQuantProcessFusionPass {
 protected:
-    bool CheckOpSupported(const ge::GNode&) const override
-    {
-        return true;
-    }
+    bool CheckOpSupported(const ge::GNode&) const override { return true; }
 };
 
 class Conv3DQuantProcessFusionPassTest : public testing::Test {
@@ -180,17 +187,16 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_no_bias_succ
         .AddInput(DT_INT8, FORMAT_NCHW, FILTER_SHAPE_BIAS_OPT_4D, "Conv3D_filter")
         .AddOutput(DT_INT32, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT, "y");
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                              FMAP_SHAPE_BIAS_OPT),
-                                     true)
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), true)
                      .AddConv3D(convConfig, false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_BIAS_OPT_4D),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_BIAS_OPT_4D), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_BIAS_OPT))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -221,7 +227,7 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_no_bias_succ
     GNode convNode = GetFirstNodeByType(graph, "Conv3D");
     std::string biasProducer;
     EXPECT_TRUE(GraphChecker::GetInputProducerType(convNode, 2, biasProducer));
-    EXPECT_EQ(biasProducer, "QuantBiasOptimization");  // HostOp 接管 bias 口（老语义）
+    EXPECT_EQ(biasProducer, "QuantBiasOptimization"); // HostOp 接管 bias 口（老语义）
 }
 
 // ==========================================================================================
@@ -231,20 +237,19 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_with_bias_su
 {
     TestGraph builder("conv3d_quant_bias_optimize_with_bias_success");
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                              FMAP_SHAPE_BIAS_OPT),
-                                     true)
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), true)
                      .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_BIAS_OPT)
                                     .WithBias(),
-                      false, false, true)
+                                false, false, true)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_BIAS_OPT))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -273,14 +278,14 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_no_bias_success)
                          AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), true)
                      .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                                false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -324,14 +329,14 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_with_bias_success
                      .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK)
                                     .WithBias(),
-                      false, false, true)
+                                false, false, true)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -363,14 +368,14 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_with_pad_success)
                      .AddNode(PadConfig::Basic("Pad", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), {})
                      .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                                false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .Connect("AscendQuant", 0, "Pad", 0)
                      .Connect("Pad", 0, "Conv3D", 0)
@@ -405,9 +410,8 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_with_pad_suc
         .AddInput(DT_INT8, FORMAT_NCHW, FILTER_SHAPE_BIAS_OPT_4D, "Conv3D_filter")
         .AddOutput(DT_INT32, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT, "y");
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                              FMAP_SHAPE_BIAS_OPT),
-                                     true)
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), true)
                      .AddNode(PadConfig::Basic("Pad", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), {})
                      .AddConv3D(convConfig, false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
@@ -415,8 +419,8 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_with_pad_suc
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_BIAS_OPT_4D), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_BIAS_OPT))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .Connect("AscendQuant", 0, "Pad", 0)
                      .Connect("Pad", 0, "Conv3D", 0)
@@ -460,17 +464,16 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_5d_filter_wi
         .AddOutput(DT_INT32, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT, "y");
     convConfig.WithBias();
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                              FMAP_SHAPE_BIAS_OPT),
-                                     true)
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), true)
                      .AddConv3D(convConfig, false, false, true)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCDHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCDHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_BIAS_OPT))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -500,17 +503,16 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_nd_filter_no
         .AddInput(DT_INT8, FORMAT_ND, FILTER_SHAPE_ROLLBACK, "Conv3D_filter")
         .AddOutput(DT_INT32, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT, "y");
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                              FMAP_SHAPE_BIAS_OPT),
-                                     true)
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), true)
                      .AddConv3D(convConfig, false, false, false)
-                     .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_ND,
-                                                             FILTER_SHAPE_ROLLBACK),
-                              {})
+                     .AddNode(
+                         AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_ND, FILTER_SHAPE_ROLLBACK),
+                         {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_ND, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_BIAS_OPT))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -547,16 +549,16 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_c0_boundary)
             .AddInput(DT_INT8, FORMAT_NCHW, filterShape4D, "Conv3D_filter")
             .AddOutput(DT_INT32, FORMAT_NCHW, fmapShape, "y");
         auto graph = builder.SetSocAscend950()
-                         .AddAscendQuant(
-                             AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, fmapShape), true)
+                         .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, fmapShape),
+                                         true)
                          .AddConv3D(convConfig, false, false, false)
-                         .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
-                                                                 filterShape4D),
-                                  {})
+                         .AddNode(
+                             AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW, filterShape4D),
+                             {})
                          .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, filterShape4D), {})
                          .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                         .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                      fmapShape))
+                         .AddAscendDequant(
+                             AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, fmapShape))
                          .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, fmapShape))
                          .Connect("AscendQuant", 0, "Conv3D", 0)
                          .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -581,16 +583,16 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_c0_boundary)
             .AddInput(DT_INT8, FORMAT_NCHW, filterShape4D, "Conv3D_filter")
             .AddOutput(DT_INT32, FORMAT_NCHW, fmapShape, "y");
         auto graph = builder.SetSocAscend950()
-                         .AddAscendQuant(
-                             AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, fmapShape), true)
+                         .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, fmapShape),
+                                         true)
                          .AddConv3D(convConfig, false, false, false)
-                         .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
-                                                                 filterShape4D),
-                                  {})
+                         .AddNode(
+                             AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW, filterShape4D),
+                             {})
                          .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, filterShape4D), {})
                          .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                         .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                      fmapShape))
+                         .AddAscendDequant(
+                             AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, fmapShape))
                          .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, fmapShape))
                          .Connect("AscendQuant", 0, "Conv3D", 0)
                          .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -624,17 +626,16 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_5d_filter_no
         .AddInput(DT_INT8, FORMAT_NCDHW, FILTER_SHAPE_ROLLBACK, "Conv3D_filter")
         .AddOutput(DT_INT32, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT, "y");
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                              FMAP_SHAPE_BIAS_OPT),
-                                     true)
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPT), true)
                      .AddConv3D(convConfig, false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCDHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCDHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_BIAS_OPT))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_BIAS_OPT))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
                      .Connect("weight_const", 0, "AscendWeightQuant", 0)
@@ -663,10 +664,10 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_no_fusion)
              return builder.SetSocAscend950()
                  .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                 FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                            false, false, false)
                  .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
-                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                              OUT_SHAPE_ROLLBACK))
+                 .AddAscendDequant(
+                     AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .Connect("weight_const", 0, "Conv3D", 0)
                  .Connect("Conv3D", 0, "AscendDequant", 0)
@@ -678,11 +679,11 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_no_fusion)
          [this]() {
              TestGraph builder("conv3d_quant_no_fusion_no_dequant_consumer");
              return builder.SetSocAscend950()
-                 .AddAscendQuant(
-                     AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), true)
+                 .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK),
+                                 true)
                  .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                 FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                            false, false, false)
                  .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                  .AddRelu(ReluConfig::Basic("Relu", DT_INT32, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .Connect("AscendQuant", 0, "Conv3D", 0)
@@ -695,15 +696,14 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_no_fusion)
          [this]() {
              TestGraph builder("conv3d_quant_no_fusion_unknown_shape");
              return builder.SetSocAscend950()
-                 .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW,
-                                                          {1, -1, 8, 32, 32}),
+                 .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, {1, -1, 8, 32, 32}),
                                  true)
                  .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                 FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                            false, false, false)
                  .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
-                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                              OUT_SHAPE_ROLLBACK))
+                 .AddAscendDequant(
+                     AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .Connect("AscendQuant", 0, "Conv3D", 0)
                  .Connect("weight_const", 0, "Conv3D", 1)
@@ -720,10 +720,10 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_no_fusion)
                  .AddNode(PadConfig::Basic("Pad", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), {})
                  .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                 FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                            false, false, false)
                  .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
-                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                              OUT_SHAPE_ROLLBACK))
+                 .AddAscendDequant(
+                     AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                  .Connect("input_const", 0, "Pad", 0)
                  .Connect("Pad", 0, "Conv3D", 0)
@@ -755,14 +755,14 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_multi_consumer_qu
                          AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), true)
                      .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                                false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("ReluAfterDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
@@ -783,7 +783,8 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_multi_consumer_qu
     EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 0);
     // 旁路保护：quant -> Relu 边原样保留
     GNode quantNode = GetFirstNodeByType(graph, "AscendQuant");
-    GNode reluNode = GetFirstNodeByType(graph, "Relu");
+    GNode reluNode;
+    ASSERT_TRUE(GraphChecker::FindNodeByNameSuffix(graph, "Relu", reluNode));
     EXPECT_TRUE(GraphChecker::HasOutEdgeTo(quantNode, 0, reluNode, 0));
 }
 
@@ -799,14 +800,14 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_multi_consumer_de
                          AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), true)
                      .AddConv3D(Conv3DConfig::Basic("Conv3D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                                false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .Connect("AscendQuant", 0, "Conv3D", 0)
@@ -849,11 +850,9 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_bias_optimize_nhwc_success
         .AddInput(DT_INT8, FORMAT_NCHW, filterShape4D, "Conv3D_filter")
         .AddOutput(DT_INT32, FORMAT_NHWC, fmapShape, "y");
     auto graph = builder.SetSocAscend950()
-                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NHWC, fmapShape),
-                                     true)
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NHWC, fmapShape), true)
                      .AddConv3D(convConfig, false, false, false)
-                     .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW,
-                                                             filterShape4D),
+                     .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_NCHW, filterShape4D),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_NCHW, filterShape4D), {})
                      .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
@@ -889,26 +888,26 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_reentrant)
                          AscendQuantConfig::Basic("AscendQuant1", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), true)
                      .AddConv3D(Conv3DConfig::Basic("Conv3D1", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                                false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant1", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const_1", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const_1", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant1", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant1", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddAscendQuant(
                          AscendQuantConfig::Basic("AscendQuant2", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK), false)
                      .AddConv3D(Conv3DConfig::Basic("Conv3D2", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_ROLLBACK,
                                                     FILTER_SHAPE_ROLLBACK, OUT_SHAPE_ROLLBACK),
-                      false, false, false)
+                                false, false, false)
                      .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant2", DT_INT8, FORMAT_NCHW,
                                                              FILTER_SHAPE_ROLLBACK),
                               {})
                      .AddNode(ConstConfig::Basic("weight_const_2", DT_INT8, FORMAT_NCHW, FILTER_SHAPE_ROLLBACK), {})
                      .AddNode(ConstConfig::Basic("offset_const_2", DT_INT8, FORMAT_ND, {1}), {})
-                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant2", DT_FLOAT16, FORMAT_NCHW,
-                                                                  OUT_SHAPE_ROLLBACK))
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant2", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, OUT_SHAPE_ROLLBACK))
                      .Connect("AscendQuant1", 0, "Conv3D1", 0)
                      .Connect("weight_const_1", 0, "AscendWeightQuant1", 0)
@@ -924,6 +923,21 @@ TEST_F(Conv3DQuantProcessFusionPassTest, conv3d_quant_rollback_reentrant)
                      .Connect("AscendDequant2", 0, "Relu", 0)
                      .SetOutput("Relu")
                      .Build();
+
+    // 两条链都必须拥有带数据的 Const scale；TestTotalPass 中再次规范化也应安全。
+    NormalizeDeqScaleSource(graph);
+    size_t normalizedDequantCount = 0;
+    for (auto& node : graph->GetDirectNode()) {
+        AscendString type;
+        if (node.GetType(type) != GRAPH_SUCCESS || type != "AscendDequant") {
+            continue;
+        }
+        Tensor scale;
+        ASSERT_EQ(node.GetInputConstData(1, scale), GRAPH_SUCCESS);
+        ASSERT_NE(scale.GetData(), nullptr);
+        ++normalizedDequantCount;
+    }
+    ASSERT_EQ(normalizedDequantCount, 2U);
 
     TestTotalPass("conv3d_quant_rollback_reentrant", graph, SUCCESS);
 

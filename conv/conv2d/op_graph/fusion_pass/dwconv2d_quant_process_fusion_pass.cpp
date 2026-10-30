@@ -35,8 +35,7 @@ bool IsNodeType(const ge::GNodePtr& node, const ge::AscendString& expectType)
 }
 
 // 对齐旧仓 PadShapeTo4Dim：不足 4 维时按 filter 格式补 1（ND 补 0，其余格式不支持补维）
-bool PadShapeTo4Dim(ge::Format filterFormat, const std::vector<int64_t>& filterDims,
-                    std::vector<int64_t>& filterDims4D)
+bool PadShapeTo4Dim(ge::Format filterFormat, const std::vector<int64_t>& filterDims, std::vector<int64_t>& filterDims4D)
 {
     size_t sizeOfFilter = filterDims.size();
     for (size_t i = 0; i <= LAST_AXIS_INDEX; ++i) {
@@ -64,11 +63,11 @@ bool CheckInt64MulOverflow(int64_t left, int64_t right)
         return false;
     }
     if (left > 0) {
-        return right > 0 ? left > std::numeric_limits<int64_t>::max() / right
-                         : right < std::numeric_limits<int64_t>::min() / left;
+        return right > 0 ? left > std::numeric_limits<int64_t>::max() / right :
+                           right < std::numeric_limits<int64_t>::min() / left;
     }
-    return right > 0 ? left < std::numeric_limits<int64_t>::min() / right
-                     : right < std::numeric_limits<int64_t>::max() / left;
+    return right > 0 ? left < std::numeric_limits<int64_t>::min() / right :
+                       right < std::numeric_limits<int64_t>::max() / left;
 }
 } // namespace
 
@@ -115,8 +114,7 @@ ge::Status DWConv2DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContex
         // [主流程] 功能基类主干（同事版契约）：SetGroupInfo → GetQuantProcessMode → BiasOptimize/QuantRollback
         // 参数序 quant/dequant/cube；QUANT_UNDEFINED 返回 SUCCESS 且 fusionNodes 为空 → 跳过该节点
         ge::GNodePtr cubeNodePtr = ConvFusionUtilsPass::GetNodePtr(cubeNode, convDescInfo);
-        FUSION_PASS_CHECK(cubeNodePtr == nullptr,
-                          OP_LOGE(FUSION_NAME, "Get cube node ptr failed."), return FAILED);
+        FUSION_PASS_CHECK(cubeNodePtr == nullptr, OP_LOGE(FUSION_NAME, "Get cube node ptr failed."), return FAILED);
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
         auto status = OptimizeMainProc(graph, quantNode_, dequantNode_, cubeNodePtr, fusionNodes, nodesToRemove);

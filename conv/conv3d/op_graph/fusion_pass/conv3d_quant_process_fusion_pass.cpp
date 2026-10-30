@@ -74,8 +74,7 @@ ge::Status Conv3DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContext&
         // [主流程] 功能基类主干（同事版契约）：SetGroupInfo → GetQuantProcessMode → BiasOptimize/QuantRollback
         // 参数序 quant/dequant/cube；QUANT_UNDEFINED 返回 SUCCESS 且 fusionNodes 为空 → 跳过该节点
         ge::GNodePtr cubeNodePtr = ConvFusionUtilsPass::GetNodePtr(cubeNode, convDescInfo);
-        FUSION_PASS_CHECK(cubeNodePtr == nullptr,
-                          OP_LOGE(FUSION_NAME, "Get cube node ptr failed."), return FAILED);
+        FUSION_PASS_CHECK(cubeNodePtr == nullptr, OP_LOGE(FUSION_NAME, "Get cube node ptr failed."), return FAILED);
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
         auto status = OptimizeMainProc(graph, quantNode_, dequantNode_, cubeNodePtr, fusionNodes, nodesToRemove);

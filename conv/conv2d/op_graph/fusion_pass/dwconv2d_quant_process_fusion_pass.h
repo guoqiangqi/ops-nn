@@ -29,8 +29,8 @@ const std::string FUSION_NAME = "DWConv2DQuantProcessFusionPass";
 const ge::AscendString PAD = "Pad";
 
 class __attribute__((visibility("default"))) DWConv2DQuantProcessFusionPass
-    : public ConvFusionBasePass,                       // conv 域基类：图/节点访问与工具能力
-      public ops::BiasOptimizeQuantRollbackBase {           // 迁移功能基类：OptimizeMainProc/功能函数/虚定制点
+    : public ConvFusionBasePass,                  // conv 域基类：图/节点访问与工具能力
+      public ops::BiasOptimizeQuantRollbackBase { // 迁移功能基类：OptimizeMainProc/功能函数/虚定制点
 public:
     // 重写 Run：锚点匹配等价旧双 pattern（Quant→DepthwiseConv2D→Dequant / Quant→Pad→DepthwiseConv2D→Dequant），
     // 主干复用功能基类 OptimizeMainProc（原 Fusion()）。
@@ -44,9 +44,9 @@ protected:
     void PrintGraphStructure() const override;
 
     // ---- BiasOptimizeQuantRollbackBase 定制点（原 override 关系保留）----
-    ge::Status GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co) override;            // filter "N" 轴 × groups（dw 特有）
-    ge::Status SetDataTypeOfNodes(const ge::GNodePtr& cubeNode) override;                 // 含 Pad dtype 刷新
-    ge::GNodePtr GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const override;       // 依据 padNode_ 返回 Pad 或 cube
+    ge::Status GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co) override; // filter "N" 轴 × groups（dw 特有）
+    ge::Status SetDataTypeOfNodes(const ge::GNodePtr& cubeNode) override;      // 含 Pad dtype 刷新
+    ge::GNodePtr GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const override; // 依据 padNode_ 返回 Pad 或 cube
 
 private:
     // 等价旧 DefinePatterns 双 pattern 的拓扑检查（仅支持 Pad，与旧 dwconv2d 一致）
@@ -56,7 +56,7 @@ private:
 
     ge::GNodePtr quantNode_ = nullptr;
     ge::GNodePtr dequantNode_ = nullptr;
-    ge::GNodePtr padNode_ = nullptr;  // 替代旧 pattern PATTERN_PAD
+    ge::GNodePtr padNode_ = nullptr; // 替代旧 pattern PATTERN_PAD
 };
 
 } // namespace Conv
