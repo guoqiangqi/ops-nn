@@ -1,7 +1,5 @@
 # aclnnLeakyRelu&aclnnInplaceLeakyRelu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/leaky_relu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -309,7 +307,9 @@ aclnnStatus aclnnInplaceLeakyRelu(
   </tbody>
   </table>
 
+   <!-- npu="910" id8 -->
    - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
+   <!-- end id8 -->
 
 - **返回值：**
 

@@ -508,10 +508,9 @@ ge::graphStatus AvgPoolCommonNCHWSmallKernelTiling::DoLibApiTiling() { return ge
 
 ge::graphStatus AvgPoolCommonNCHWSmallKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = 0; // 模板均不读写 workspace，显式置 0
 
     return ge::GRAPH_SUCCESS;
 }
