@@ -28,6 +28,7 @@ constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
 constexpr size_t OUTPUT_Y_SCALE_INDEX = 2;
 constexpr size_t ATTR_DST_TYPE_INDEX = 1;
+constexpr int64_t MAX_GROUP_NUM = 384;
 constexpr int64_t DST_TYPE_HIFLOAT8 = 34;
 constexpr int64_t DST_TYPE_FLOAT8_E5M2 = 35;
 constexpr int64_t DST_TYPE_FLOAT8_E4M3FN = 36;

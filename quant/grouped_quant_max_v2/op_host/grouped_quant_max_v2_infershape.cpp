@@ -14,7 +14,7 @@
  *
  * Shape inference:
  * - Output y: same shape as input x
- * - Output amax: shape [num_groups]
+ * - Output amax: shape [numGroupsLocal]
  *
  * Dtype inference:
  * - Output y: determined by dst_type attribute (34=HIFLOAT8, 35=FLOAT8_E5M2, 36=FLOAT8_E4M3FN)
@@ -33,6 +33,7 @@ namespace ops {
 
 constexpr size_t INPUT_X_INDEX = 0;
 constexpr size_t INPUT_SCALE_INDEX = 1;
+constexpr int64_t MAX_GROUP_NUM = 384;
 constexpr size_t INPUT_GROUP_LIST_INDEX = 2;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
@@ -77,13 +78,13 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
             return ge::GRAPH_FAILED;
         }
         const int64_t groups = groupListShape->GetDim(0);
-        if (groups != -1 && (groups < 1 || groups > 384)) {
+        if (groups != -1 && (groups < 1 || groups > MAX_GROUP_NUM)) {
             OP_LOGE("GroupedQuantMaxV2", "group_list dim0 must be in [1, 384] or dynamic, got %ld.", groups);
             return ge::GRAPH_FAILED;
         }
     }
 
-    // 检查y、amax的shape是否正确
+    // Validate the y/amax output shapes.
     gert::Shape* outputYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     if (outputYShape == nullptr) {
         OP_LOGE("GroupedQuantMaxV2", "InferShape got nullptr y output shape.");
@@ -93,13 +94,13 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
 
     // amax is a mandatory output: always [numGroups] ([1] for per-tensor).
     gert::Shape* outputAmaxShape = context->GetOutputShape(OUTPUT_AMAX_INDEX);
-    auto num_groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
+    auto numGroupsLocal = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     if (outputAmaxShape == nullptr) {
         OP_LOGE("GroupedQuantMaxV2", "InferShape got nullptr amax output shape.");
         return ge::GRAPH_FAILED;
     }
     outputAmaxShape->SetDimNum(1);
-    outputAmaxShape->SetDim(0, num_groups);
+    outputAmaxShape->SetDim(0, numGroupsLocal);
 
     gert::Shape* outputYScaleShape = context->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
     // y_scale is optional: static quantization leaves it unconnected, so the
@@ -113,7 +114,7 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
     return ge::GRAPH_SUCCESS;
 }
 
-// 检查输入和输出参数的类型是否在可支持范围内，输出y的参数是否和dstType相对应
+// Register the shape inference function (dtype inference lives in op_graph).
 // Register shape and dtype inference functions
 IMPL_OP_INFERSHAPE(GroupedQuantMaxV2).InferShape(InferShape4GroupedQuantMaxV2);
 

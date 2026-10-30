@@ -21,7 +21,7 @@
 #include "op_kernel/platform_util.h"
 #include "grouped_quant_max_v2_struct.h"
 
-namespace GroupedQuantMaxV2 {
+namespace NsGroupedQuantMaxV2 {
 using namespace AscendC;
 using namespace Ops::Base;
 
@@ -74,5 +74,5 @@ public:
     }();
 };
 
-} // namespace GroupedQuantMaxV2
+} // namespace NsGroupedQuantMaxV2
 #endif
