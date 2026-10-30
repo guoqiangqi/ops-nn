@@ -82,3 +82,4 @@ $$
 | 调用方式   | 样例代码 | 说明 |
 | ---------------- | -------- | ---- |
 | GE图模式  | [test_geir_softplus_grad.cpp](examples/arch35/test_geir_softplus_grad.cpp) | 通过GE IR构建图方式调用SoftplusGrad算子，算子IR定义见[softplus_grad_proto.h](op_graph/softplus_grad_proto.h)。 |
+| TensorFlow图模式调用 | [softplus_grad_tf_plugin.cpp](framework/softplus_grad_tf_plugin.cpp) | 通过TensorFlow插件将TensorFlow算子SoftplusGrad映射到本算子。 |
