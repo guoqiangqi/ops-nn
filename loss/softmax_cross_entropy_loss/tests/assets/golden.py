@@ -169,14 +169,18 @@ def _sce_core(scores_t, labels_t, weights_t, ignore_index, reduction):
     orig_dtype = scores_t.dtype
     n = scores_t.numel() // scores_t.shape[-1] if scores_t.shape[-1] else 0
     c = scores_t.shape[-1]
-    x = scores_t.reshape(n, c).to(torch.float32)  # widen at entry
+    # 计算精度跟随输入：fp64 输入按 fp64 计算（TTK golden-mode Enable/Promote 会把
+    # fp32 用例升精度为 fp64 喂给 golden，即"CPU 高精度标杆"契约）；fp16/fp32 输入
+    # 统一 fp32 计算，与 kernel 片上 FP32 累积链同口径
+    work_dtype = torch.float64 if orig_dtype == torch.float64 else torch.float32
+    x = scores_t.reshape(n, c).to(work_dtype)  # widen at entry
     target = labels_t.reshape(n).to(torch.int64)
 
     log_prob = torch.nn.functional.log_softmax(x, dim=-1)
 
     w32 = None
     if weights_t is not None:
-        w32 = weights_t.to(torch.float32)
+        w32 = weights_t.to(work_dtype)
 
     # loss 语义与 PyTorch F.cross_entropy 一致：nll_loss 对 ignore_index 置 0
     # 且不计入归约分母；mean 分母 = Σ weight[y_i]（无权时为有效样本数）；
@@ -184,11 +188,11 @@ def _sce_core(scores_t, labels_t, weights_t, ignore_index, reduction):
     # 空样本（N=0）显式短路：none -> 空；sum -> 0；mean -> NaN。
     if n == 0:
         if reduction == "none":
-            loss = torch.zeros(labels_t.shape, dtype=torch.float32)
+            loss = torch.zeros(labels_t.shape, dtype=work_dtype)
         elif reduction == "sum":
-            loss = torch.zeros(1, dtype=torch.float32)
+            loss = torch.zeros(1, dtype=work_dtype)
         else:
-            loss = torch.full((1,), float("nan"), dtype=torch.float32)
+            loss = torch.full((1,), float("nan"), dtype=work_dtype)
     else:
         loss = torch.nn.functional.nll_loss(
             log_prob, target, weight=w32,
@@ -310,7 +314,8 @@ class SoftmaxCrossEntropyLossTestSpec:
         Returns:
             [loss, log_prop]: list of numpy.ndarray; loss follows labels shape
             when reduction == "none", else shape (1,); log_prop equals scores
-            shape; both follow the scores dtype.
+            shape; both follow the scores dtype (TTK Promote 升精度用例下为
+            float64/float32，与 promoted output_dtypes 对齐)。
         """
         _real_torch()
         if scores is None:
@@ -318,9 +323,11 @@ class SoftmaxCrossEntropyLossTestSpec:
         scores_np = np.asarray(scores)
         labels_np = np.asarray(labels)
         weights_np = None if weights is None else np.asarray(weights)
-        if scores_np.dtype not in (np.float16, np.float32):
+        # TTK golden-mode Enable/Promote 按 DTYPE_PROMOTE_MAP 升精度喂入：
+        # fp32 用例 -> float64、fp16 用例 -> float32；golden 按到达精度接受并计算
+        if scores_np.dtype not in (np.float16, np.float32, np.float64):
             raise ValueError(
-                f"bad params: scores dtype must be float16/float32, got {scores_np.dtype}")
+                f"bad params: scores dtype must be float16/float32/float64, got {scores_np.dtype}")
         if labels_np.dtype not in (np.int32, np.int64):
             raise ValueError(
                 f"bad params: labels dtype must be int32/int64, got {labels_np.dtype}")
