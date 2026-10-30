@@ -13,7 +13,7 @@
  */
 
 /*!
- * @file shrink_apt.cpp
+ * @file shrink.cpp
  * @brief Shrink kernel entry (arch35)
  *
  * def 驱动 dtype 模式：dtype 由 _def.cpp 的 DataType 列表经构建系统注入
