@@ -14,20 +14,53 @@
  */
 
 #include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
+#include "infer_datatype_context_faker.h"
 #include "op_impl_registry.h"
 
 namespace ops {
 ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context);
-bool IsSupportedYDtypeValue(int64_t dtypeValue);
 } // namespace ops
 
 namespace {
 constexpr const char* kOpType = "QuantBatchMatmulV3";
+constexpr ge::DataType kInitialOutputDtype = ge::DT_INT16;
 
 const auto* GetOpImpl() { return gert::OpImplRegistry::GetInstance().GetOpImpl(kOpType); }
+
+struct InferDataTypeResult {
+    ge::graphStatus status;
+    ge::DataType outputDtype;
+};
+
+InferDataTypeResult RunInferDataType(bool hasDtypeAttr, int64_t dtypeValue)
+{
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (hasDtypeAttr) {
+        attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtypeValue));
+    }
+    auto holder = gert::InferDataTypeContextFaker()
+                      .SetOpType(kOpType)
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(attrs)
+                      .Build();
+    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    EXPECT_NE(context, nullptr);
+    if (context == nullptr) {
+        return {ge::GRAPH_FAILED, kInitialOutputDtype};
+    }
+    EXPECT_EQ(context->SetOutputDataType(0, kInitialOutputDtype), ge::GRAPH_SUCCESS);
+    const auto status = ops::InferDataTypeForQuantBatchMatmulV3(context);
+    return {status, context->GetOutputDataType(0)};
+}
 
 TEST(QuantBatchMatmulV3GraphInfer, RegistersShapeInference)
 {
@@ -41,22 +74,41 @@ TEST(QuantBatchMatmulV3GraphInfer, RejectsNullContext)
     EXPECT_EQ(ops::InferDataTypeForQuantBatchMatmulV3(nullptr), ge::GRAPH_FAILED);
 }
 
-TEST(QuantBatchMatmulV3GraphInfer, AcceptsSupportedDtypeValues)
+TEST(QuantBatchMatmulV3GraphInfer, AcceptsEverySupportedOutputDtype)
 {
-    for (int64_t dtype :
-         {static_cast<int64_t>(ge::DT_FLOAT), static_cast<int64_t>(ge::DT_FLOAT16), static_cast<int64_t>(ge::DT_INT8),
-          static_cast<int64_t>(ge::DT_INT32), static_cast<int64_t>(ge::DT_BF16)}) {
-        SCOPED_TRACE(dtype);
-        EXPECT_TRUE(ops::IsSupportedYDtypeValue(dtype));
+    for (ge::DataType dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT32, ge::DT_BF16}) {
+        SCOPED_TRACE(static_cast<int32_t>(dtype));
+        const auto result = RunInferDataType(true, static_cast<int64_t>(dtype));
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.outputDtype, dtype);
     }
+}
+
+TEST(QuantBatchMatmulV3GraphInfer, RejectsMissingDtypeAttribute)
+{
+    const auto result = RunInferDataType(false, 0);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_EQ(result.outputDtype, kInitialOutputDtype);
 }
 
 TEST(QuantBatchMatmulV3GraphInfer, RejectsUnsupportedDtypeValues)
 {
-    for (int64_t dtype : {static_cast<int64_t>(ge::DT_UINT8), static_cast<int64_t>(ge::DT_DOUBLE),
-                          static_cast<int64_t>(999999), int64_t{4294967297}, int64_t{-4294967295}}) {
+    for (int64_t dtype :
+         {static_cast<int64_t>(ge::DT_UINT8), static_cast<int64_t>(ge::DT_DOUBLE), static_cast<int64_t>(999999)}) {
         SCOPED_TRACE(dtype);
-        EXPECT_FALSE(ops::IsSupportedYDtypeValue(dtype));
+        const auto result = RunInferDataType(true, dtype);
+        EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+        EXPECT_EQ(result.outputDtype, kInitialOutputDtype);
+    }
+}
+
+TEST(QuantBatchMatmulV3GraphInfer, RejectsValuesOutside32BitRange)
+{
+    for (int64_t dtype : {int64_t{4294967297}, int64_t{-4294967295}}) {
+        SCOPED_TRACE(dtype);
+        const auto result = RunInferDataType(true, dtype);
+        EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+        EXPECT_EQ(result.outputDtype, kInitialOutputDtype);
     }
 }
 } // namespace
