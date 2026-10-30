@@ -238,6 +238,8 @@ aclnnStatus aclnnMedianDim(
 
 ## Constraints
 
+- When the reduction dimension has size 0 and the outputs are nonempty, the API returns success and logs a warning. valuesOut uses the same empty-input fill values as aclnnMedian: NaN for FLOAT, FLOAT16, and BFLOAT16; the minimum value of the corresponding type for INT32 and INT64; and 0 for UINT8, INT8, and INT16. indicesOut is filled with 0, which does not refer to an input element. If a non-reduction dimension has size 0 and the outputs are empty, no computation is performed.
+
 - Deterministic computation:
   - aclnnMedianDim defaults to a deterministic implementation.
 
