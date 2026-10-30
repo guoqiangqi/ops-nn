@@ -26,8 +26,8 @@ namespace full_mn {
 
 template <typename Scheduler, typename Processor, typename BlockCtx, typename TilingData>
 struct Conv2dFullMNKernel {
-    __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
-                                      GM_ADDR y) const
+    __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                                      GM_ADDR workspace) const
     {
         if (!isActive(tiling))
             return;
@@ -36,7 +36,7 @@ struct Conv2dFullMNKernel {
         if (bc.actualCo == 0 || bc.actualM == 0)
             return;
         Processor processor;
-        processor(bc, tiling, x, filter, bias, y);
+        processor(bc, tiling, x, filter, bias, y, workspace);
     }
 
     __aicore__ inline bool isActive(const TilingData& tiling) const
@@ -47,18 +47,20 @@ struct Conv2dFullMNKernel {
     }
 };
 
-template <typename FmapT, typename WeightT, typename OutputT, typename BiasT, typename TilingData>
+// Is5HD：weight 内置 transpose（NCHW weight 经 UB 转换写 workspace 5HD 区域，cube 从 5HD 区域装 BL1，
+// 每段装载与 AIV 按双 eventId 奇偶信用同步）。false 时保持 NHWC 直读原路径。
+template <typename FmapT, typename WeightT, typename OutputT, typename BiasT, typename TilingData, bool Is5HD = false>
 struct Conv2dFullMNKernelPipeline {
     using BlockCtxT = BlockCtx<FmapT, WeightT, OutputT, BiasT>;
 
-    __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
-                                      GM_ADDR y) const
+    __aicore__ inline void operator()(const TilingData& tiling, GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                                      GM_ADDR workspace) const
     {
         Conv2dFullMNKernel<BlockScheduler<BlockCtxT, TilingData>,
-                           BatchProcessor<BlockCtxT, TilingData, FullMNKernelProcessor<BlockCtxT, TilingData>>,
+                           BatchProcessor<BlockCtxT, TilingData, FullMNKernelProcessor<BlockCtxT, TilingData, Is5HD>>,
                            BlockCtxT, TilingData>
             kernel;
-        kernel(tiling, x, filter, bias, y);
+        kernel(tiling, x, filter, bias, y, workspace);
     }
 };
 
