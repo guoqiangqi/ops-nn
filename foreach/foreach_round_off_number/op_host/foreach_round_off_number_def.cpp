@@ -74,6 +74,7 @@ public:
             .UnknownShapeFormat(format_list_950)
             .AutoContiguous();
         this->AICore().AddConfig("ascend950", aicoreConfig950);
+        this->AICore().AddConfig("ascend350", aicoreConfig950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);

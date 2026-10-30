@@ -51,6 +51,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_shrink_grad_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig910B);
+        this->AICore().AddConfig("ascend350", aicoreConfig910B);
     }
 };
 OP_ADD(HardShrinkGrad);
