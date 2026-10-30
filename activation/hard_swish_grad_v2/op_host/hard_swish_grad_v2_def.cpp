@@ -45,31 +45,31 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
-        OpAICoreConfig config910A;
-        config910A.Input("gradOutput")
+        OpAICoreConfig config910A350; // ascend950/ascend350 shared regbase config
+        config910A350.Input("gradOutput")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        config910A.Input("self")
+        config910A350.Input("self")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        config910A.Output("out")
+        config910A350.Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        config910A.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        config910A350.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
 
-        this->AICore().AddConfig("ascend910", config910A);
+        this->AICore().AddConfig("ascend910", config910A350);
 
         OpAICoreConfig config950;
         config950.Input("gradOutput")
@@ -98,9 +98,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_swish_grad_v2");
-        this->AICore().AddConfig("mc62", config950);
-        this->AICore().AddConfig("ascend950", config950);
-        this->AICore().AddConfig("ascend350", config950);
+        this->AICore().AddConfig("mc62", config910A350);
+        this->AICore().AddConfig("ascend950", config910A350);
+        this->AICore().AddConfig("ascend350", config910A350);
     }
 };
 

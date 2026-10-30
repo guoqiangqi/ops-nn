@@ -45,12 +45,12 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig regbaseCfg;
-        regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        OpAICoreConfig regbaseCfg350; // ascend950/ascend350 shared regbase config
+        regbaseCfg350.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
 
-        this->AICore().AddConfig("ascend950", regbaseCfg);
+        this->AICore().AddConfig("ascend950", regbaseCfg350);
 
-        this->AICore().AddConfig("ascend350", regbaseCfg);
+        this->AICore().AddConfig("ascend350", regbaseCfg350);
     }
 };
 

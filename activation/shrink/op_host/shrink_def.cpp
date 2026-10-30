@@ -39,16 +39,16 @@ public:
         this->Attr("lambd").Float(0.5f);
         this->Attr("bias").Float(0.0f);
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig350; // ascend950/ascend350 shared regbase config
+        aicoreConfig350.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "shrink_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig350);
+        this->AICore().AddConfig("ascend350", aicoreConfig350);
     }
 };
 OP_ADD(Shrink);

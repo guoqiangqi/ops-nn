@@ -37,16 +37,16 @@ public:
         // lambd 作为 Attr 传递到 Tiling
         this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
 
-        OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aiCoreConfig350; // ascend950/ascend350 shared regbase config
+        aiCoreConfig350.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_shrink");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
-        this->AICore().AddConfig("ascend350", aiCoreConfig);
+        this->AICore().AddConfig("ascend950", aiCoreConfig350);
+        this->AICore().AddConfig("ascend350", aiCoreConfig350);
     }
 };
 OP_ADD(HardShrink);
