@@ -57,14 +57,14 @@
     <tr>
       <td>scalars</td>
       <td>输入</td>
-      <td>表示取最大值运算的输入标量列表，对应公式中的`scalars`。元素个数与`x`中Tensor的个数相等。数据类型与输入`x`的数据类型具有一定对应关系：当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32；当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</td>
-      <td>FLOAT32、INT64</td>
+      <td>表示取最大值运算的输入标量列表，对应公式中的`scalars`。元素个数与`x`中Tensor的个数相等。数据类型与输入`x`的数据类型具有一定对应关系：当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（DOUBLE 仅作为 aclnn 接口入参类型，内部会转换为 FLOAT32 后参与计算）；当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</td>
+      <td>FLOAT32、DOUBLE、INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型、数据格式和shape与入参`x`一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -74,7 +74,10 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输入`x`、输出`y`支持包含的最大Tensor个数均为256，且`y`的TensorList长度需要与`x`的TensorList长度相等。
+- 输入`scalars`的ScalarList长度需要与`x`的TensorList长度相等，支持的最大元素个数为256。
+- 非连续Tensor支持情况：aclnn接口支持非连续的输入`x`和输出`y`（非连续输入先转换为连续Tensor参与计算，非连续输出由连续结果回写）；图模式由算子原型`AutoContiguous`在框架层处理；kernel直调仅支持连续Tensor。
+- 输入`scalars`的DOUBLE数据类型仅在aclnn接口路径支持（内部转换为FLOAT32参与计算）；图模式（算子IR）下`scalars`仅支持FLOAT32、INT64。
 
 ## 调用说明
 
