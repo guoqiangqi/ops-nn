@@ -26,6 +26,7 @@ _TOLERANCE = {
     "bfloat16": {"standard": "cross_check", "level": "L1"},
 }
 
+
 def _remote_third_party(x1, x2, weight, **kwargs):
     return list(torch._foreach_lerp(x1, x2, weight))
 
@@ -37,6 +38,7 @@ class _TorchForeachLerpListE2EImpl:
 
 _THIRD_PARTY = {"torch": _remote_third_party}
 _E2E_THIRD_PARTY = {"torch": _TorchForeachLerpListE2EImpl}
+
 
 class ForeachLerpListKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。公式: y[i]=x1[i]+weight[i]*(x2[i]-x1[i])"""

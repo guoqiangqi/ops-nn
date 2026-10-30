@@ -30,7 +30,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         print("FAILED! No golden or output bin files found.")
         return False
     if len(golden_file_lists) != len(output_file_lists):
-        print(f"FAILED! golden file count {len(golden_file_lists)} != output file count {len(output_file_lists)}")
+        print(
+            f"FAILED! golden file count {len(golden_file_lists)} != output file count {len(output_file_lists)}"
+        )
         return False
     dtype_map = {
         "float16": np.float16,
