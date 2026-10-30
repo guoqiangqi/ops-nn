@@ -25,8 +25,7 @@
 
 namespace ops {
 
-class AveragePoolingGrad : public OpDef
-{
+class AveragePoolingGrad : public OpDef {
 public:
     explicit AveragePoolingGrad(const char* name) : OpDef(name)
     {
