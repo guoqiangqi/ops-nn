@@ -1060,6 +1060,12 @@ void CheckTilingValidation(const TilingValidationInput& input, const char* expec
     }
     ASSERT_EQ(errors.size(), 1U);
     EXPECT_EQ(errors[0].error_id, expectedCode);
+    if (std::string(expectedCode) == "EZ1008") {
+        EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
+        for (const auto* detail : {"compileInfo", "compile info", "compiled info", "totalCoreNum"}) {
+            EXPECT_EQ(errors[0].error_message.find(detail), std::string::npos);
+        }
+    }
     EXPECT_NE(errors[0].error_message.find(context->GetNodeName()), std::string::npos);
     EXPECT_NE(errors[0].error_message.find(expectedDetail), std::string::npos) << errors[0].error_message;
     if (std::string(expectedCode) == "EZ0026") {
@@ -1075,7 +1081,7 @@ TEST_F(EmbeddingDenseGradV2Tiling, zero_platform_cores_report_tiling_error)
         TilingValidationInput input;
         input.totalCoreNum = 0;
         input.scaleGrad = scaleGrad;
-        CheckTilingValidation(input, "EZ1008", "totalCoreNum=0");
+        CheckTilingValidation(input, "EZ1008", "tiling execution failed");
     }
 }
 
@@ -1083,7 +1089,7 @@ TEST_F(EmbeddingDenseGradV2Tiling, missing_compile_info_reports_tiling_error)
 {
     TilingValidationInput input;
     input.hasCompileInfo = false;
-    CheckTilingValidation(input, "EZ1008", "compile info is null");
+    CheckTilingValidation(input, "EZ1008", "tiling execution failed");
 }
 
 TEST_F(EmbeddingDenseGradV2Tiling, empty_grad_rows_report_shape_size_error)

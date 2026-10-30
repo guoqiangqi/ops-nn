@@ -69,6 +69,13 @@ protected:
         }
         ASSERT_EQ(errors.size(), 1U);
         EXPECT_EQ(errors[0].error_id, expectedCode);
+        if (expectedCode == "EZ1008" || expectedCode == "EZ1014") {
+            EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
+            for (const auto* detail : {"compileInfo", "compile info", "compiled info", "platformInfo", "platform info",
+                                       "attrs is null", "shape is null", "totalCoreNum"}) {
+                EXPECT_EQ(errors[0].error_message.find(detail), std::string::npos);
+            }
+        }
         for (const auto& part : messageParts) {
             EXPECT_NE(errors[0].error_message.find(part), std::string::npos) << errors[0].error_message;
         }
@@ -291,4 +298,14 @@ TEST_F(TopKTopPSampleTiling, TOP_K_TOP_P_SAMPLE_002_BFLOAT16)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1027);
+}
+
+TEST_F(TopKTopPSampleTiling, framework_context_failure_reports_execution_failure)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("TopKTopPSample");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    ResetErrorReports();
+    EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ1008", {"tiling execution failed"});
 }

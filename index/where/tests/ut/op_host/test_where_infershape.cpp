@@ -53,6 +53,13 @@ protected:
         }
         ASSERT_EQ(errors.size(), 1U);
         EXPECT_EQ(errors[0].error_id, expectedCode);
+        if (expectedCode == "EZ1008" || expectedCode == "EZ1014") {
+            EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
+            for (const auto* detail : {"compileInfo", "compile info", "compiled info", "platformInfo", "platform info",
+                                       "attrs is null", "shape is null", "totalCoreNum"}) {
+                EXPECT_EQ(errors[0].error_message.find(detail), std::string::npos);
+            }
+        }
         for (const auto& part : messageParts) {
             EXPECT_NE(errors[0].error_message.find(part), std::string::npos) << errors[0].error_message;
         }
@@ -115,4 +122,27 @@ TEST_F(WhereUT, invalid_rank_reports_one_formal_error)
         EXPECT_EQ(inferShape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
         ExpectSingleErrorReport("EZ0012", {"x", std::to_string(input.GetDimNum()), "rank"});
     }
+}
+
+TEST_F(WhereUT, missing_output_reports_shape_inference_execution_failure)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Where");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::Shape input{2, 3};
+    gert::Shape output;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInputNum(1)
+                      .InputShapes({&input})
+                      .OutputShapes({&output})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    auto* kernelContext = reinterpret_cast<gert::KernelContext*>(context);
+    kernelContext->GetOutput(0)->Set(nullptr, nullptr);
+    ASSERT_EQ(context->GetOutputShape(0), nullptr);
+    ResetErrorReports();
+    EXPECT_EQ(impl->infer_shape(context), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ1014", {"shape inference execution failed"});
 }
