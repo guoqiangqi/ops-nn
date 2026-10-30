@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file threshold_relu_proto.h
+ * \file threshold_v2_proto.h
  * \brief
  */
 #ifndef OP_GRAPH_THREASHOLD_V2_OPS_H_
