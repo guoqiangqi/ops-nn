@@ -23,7 +23,10 @@ namespace ops {
 
 static ge::graphStatus InferDataType4HardSigmoidGrad(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(0, context->GetInputDataType(0));
+    // FR-05 fix: the proto declares y with the same dtype as input_x (input 1);
+    // deriving from grads (input 0) made mixed-width inputs emit the wrong output
+    // dtype and clash with framework-side NetOutput types in graph mode.
+    context->SetOutputDataType(0, context->GetInputDataType(1));
     return ge::GRAPH_SUCCESS;
 }
 
