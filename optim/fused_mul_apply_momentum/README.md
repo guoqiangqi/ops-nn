@@ -77,27 +77,20 @@
 
 ### 示例编译与运行
 
-示例 `examples/test_geir_fused_mul_apply_momentum.cpp` 演示通过 GE 图模式构图调用本算子。
+在算子目录下执行。先加载已安装CANN和算子包的环境，并激活已安装CANN所需Python依赖的环境。`CANN_HOME`为CANN安装目录，`CUSTOM_OPP_PATH`为本算子包的vendor目录。
 
-- 依赖来源：
-  - GE 图模式公开头文件（`ge_api.h`、`graph.h`、`tensor.h`、`ge_ir_build.h`、`array_ops.h` 等）由 CANN 开发环境提供，位于 CANN 安装目录的 `include/`（及其子目录）下，无需单独下载。
-  - 算子原型头 `fused_mul_apply_momentum_proto.h` 位于本算子目录 `op_graph/` 下，示例以相对路径引用，无需额外安装。
-  - 链接依赖 GE 图模式运行库（如 `libge_runner` 等），随 CANN 开发环境安装在 `lib64/` 下，具体库名以所用 CANN 版本为准。
-- 编译步骤（以已配置 CANN 环境变量 `${ASCEND_HOME_PATH}` 为例）：
+```bash
+source "${CANN_HOME}/set_env.sh"
+source "${CUSTOM_OPP_PATH}/bin/set_env.bash"
+export PYTHONHOME="$(python3 -c 'import sys; print(sys.prefix)')"
+export LD_LIBRARY_PATH="${PYTHONHOME}/lib:${LD_LIBRARY_PATH}"
+g++ -std=c++17 -D_GLIBCXX_USE_CXX11_ABI=0 examples/test_geir_fused_mul_apply_momentum.cpp \
+    -I"${CANN_HOME}/include" -I"${CANN_HOME}/include/graph" -I"${CANN_HOME}/include/ge" \
+    -I"${CANN_HOME}/opp/built-in/op_graph/inc" -L"${CANN_HOME}/lib64" \
+    -lge_runner -lgraph -lgraph_base -o fused_mul_apply_momentum_demo
+./fused_mul_apply_momentum_demo
+```
 
-  ```bash
-  g++ -std=c++17 examples/test_geir_fused_mul_apply_momentum.cpp \
-      -I${ASCEND_HOME_PATH}/include \
-      -I${ASCEND_HOME_PATH}/include/ops/op_proto \
-      -L${ASCEND_HOME_PATH}/lib64 \
-      -lge_runner -o fused_mul_apply_momentum_demo
-  ```
+示例默认使用设备0。独立C++程序会加载Python运行时；应使其Python库与依赖环境一致。若GE初始化提示缺少Python模块，应先修正该环境，再运行示例。
 
-  不同 CANN 版本下 GE 头文件所在子目录与链接库名可能不同，请以实际安装的 CANN 开发环境为准。
-- 运行步骤：示例在源码内设置设备（`ge.exec.deviceId=0`）并完成 `GEInitialize` → 构图 → `AddGraph` → `RunGraph` → `GEFinalize` 全流程，无需外部输入文件，直接执行生成的二进制即可：
-
-  ```bash
-  ./fused_mul_apply_momentum_demo
-  ```
-
-- 输入说明：示例的 6 个输入数据均在源码内生成——`var`、`accum`、`x1` 为 shape `{8, 16}` 的全 2.0 常量张量，`lr`、`momentum`、`x2` 为 shape `{1}` 的全 2.0 常量标量，输入 dtype 为 FP16（`CreateOppInGraph(DT_FLOAT16, ...)`）；运行成功时打印输出 shape 与 dtype。
+示例使用FP16输入：var、accum、x1为shape {8,16}的全2.0张量，lr、momentum、x2为shape {1}的全2.0单元素张量，use_nesterov=false；运行后输出两个更新结果的shape和dtype。
