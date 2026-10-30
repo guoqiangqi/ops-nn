@@ -18,7 +18,7 @@
 #include <gtest/gtest.h>
 
 #include "base/context_builder/op_infer_datatype_context_builder.h"
-#include "register/op_impl_registry.h"
+#include "op_impl_registry.h"
 
 namespace {
 constexpr const char* kOpType = "QuantBatchMatmulV3";
@@ -56,7 +56,7 @@ InferDataTypeResult RunInferDataType(bool hasDtypeAttr, int64_t dtypeValue)
     if (opImpl == nullptr || opImpl->infer_datatype == nullptr) {
         return {ge::GRAPH_FAILED, kInitialOutputDtype};
     }
-    const auto status = opImpl->infer_datatype(context);
+    const auto status = static_cast<ge::graphStatus>(opImpl->infer_datatype(context));
     return {status, context->GetOutputDataType(0)};
 }
 

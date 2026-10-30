@@ -16,7 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "base/context_builder/op_infer_datatype_context_builder.h"
-#include "register/op_impl_registry.h"
+#include "op_impl_registry.h"
 
 namespace {
 constexpr const char* kOpType = "QuantBatchMatmulInplaceAdd";
