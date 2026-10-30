@@ -386,14 +386,14 @@ static void SetMatMulOutputDesc(const EsTensorHolder& out, const TensorDesc& x1D
 }
 
 // Build matmul-like node via the official ES API generated from the IR proto definition.
-// The ES API (es::BatchMatMul / es::BatchMatMulV2) already declares the full IR
+// The ES API (es::BatchMatMul / es::BatchMatMulV2 / es::MatMulV2) already declares the full IR
 // (inputs / optional inputs / attrs) per the registered proto, so no manual IrDef is needed.
 // It also wires the input edges automatically; the output desc (batch dims + m + n) is still
 // computed manually here since the ES builder does not infer it.
-// MatMulV2 has no ES wrapper in newer CANN releases, so it is built through the shared helper.
-EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opType, const EsTensorHolder& x1,
+EsTensorHolder CreateMatMulNode(const EsGraphBuilder& builder, const std::string& opType, const EsTensorHolder& x1,
                                 const EsTensorHolder& x2, bool adjX1, bool adjX2)
 {
+    (void)builder; // owner builder is resolved from the input tensors by the ES API
     GNode x1Producer = *x1.GetProducer();
     GNode x2Producer = *x2.GetProducer();
     TensorDesc x1Desc;
@@ -417,10 +417,7 @@ EsTensorHolder CreateMatMulNode(EsGraphBuilder& builder, const std::string& opTy
         SetMatMulOutputDesc(out, x1Desc, x2Desc, adjX1, adjX2);
         return out;
     }
-    auto out = CreateMatMulLikeNode(builder, kMatMul.c_str(), x1, x2, EsTensorHolder(), EsTensorHolder());
-    GNode matmulNode = *out.GetProducer();
-    matmulNode.SetAttr("transpose_x1", adjX1);
-    matmulNode.SetAttr("transpose_x2", adjX2);
+    auto out = es::MatMulV2(x1, x2, nullptr, nullptr, adjX1, adjX2, 0);
     SetMatMulOutputDesc(out, x1Desc, x2Desc, adjX1, adjX2);
     return out;
 }
