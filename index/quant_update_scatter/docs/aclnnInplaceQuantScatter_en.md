@@ -191,6 +191,8 @@ aclnnStatus aclnnInplaceQuantScatter(
 
   <!-- end id8 -->
 
+  - `axis` supports only -2, `quantAxis` supports only -1 or `len(updates.shape) - 1`, and `reduction` supports only 1 (update). Values outside these ranges produce additional warning logs for diagnosis without changing the existing return codes or execution behavior. The operation always uses update semantics regardless of `reduction`; execution results for unsupported `axis` or `quantAxis` values are not guaranteed.
+
 - **Return value**
 
     aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).

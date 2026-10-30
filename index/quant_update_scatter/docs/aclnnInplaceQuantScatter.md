@@ -189,6 +189,8 @@ aclnnStatus aclnnInplaceQuantScatter(
 
   <!-- end id8 -->
 
+  - `axis`仅支持-2，`quantAxis`仅支持-1或`len(updates.shape) - 1`，`reduction`仅支持1（update）。对于支持范围之外的值，接口新增warning日志用于诊断，不改变原有返回码和执行行为。无论`reduction`取值如何，均执行update操作；不支持的`axis`或`quantAxis`取值不保证执行结果。
+
 - **返回值：**
 
     aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。

@@ -153,6 +153,21 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensor* updates
     return true;
 }
 
+static void WarnUnsupportedAttrs(const aclTensor* updates, int64_t axis, int64_t quantAxis, int64_t reduction)
+{
+    if (reduction != 1) {
+        OP_LOGW("Only reduction=1 (update) is supported, but got %ld. The update operation will be used.", reduction);
+    }
+    if (axis != -2) {
+        OP_LOGW("Only axis=-2 is supported, but got %ld. Execution results are not guaranteed.", axis);
+    }
+    const int64_t lastDim = static_cast<int64_t>(updates->GetViewShape().GetDimNum()) - 1;
+    if (quantAxis != -1 && quantAxis != lastDim) {
+        OP_LOGW("Only quantAxis=-1 or %ld is supported, but got %ld. Execution results are not guaranteed.", lastDim,
+                quantAxis);
+    }
+}
+
 static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates,
                                const aclTensor* quantScales, const aclTensor* quantZeroPoints, const char* roundMode)
 {
@@ -192,6 +207,9 @@ aclnnStatus aclnnInplaceQuantScatterV2GetWorkspaceSize(aclTensor* selfRef, const
     // 参数检查
     auto ret = CheckParams(selfRef, indices, updates, quantScales, quantZeroPoints, roundMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // Warn without changing the existing validation and execution behavior.
+    WarnUnsupportedAttrs(updates, axis, quantAxis, reduction);
 
     if (selfRef->IsEmpty() || indices->IsEmpty() || updates->IsEmpty() || quantScales->IsEmpty()) {
         *workspaceSize = 0;

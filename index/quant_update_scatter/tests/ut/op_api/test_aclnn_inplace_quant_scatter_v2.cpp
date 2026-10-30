@@ -10,6 +10,7 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
+#include "opdev/platform.h"
 
 #include "../../../op_api/aclnn_quant_scatter_v2.h"
 
@@ -257,4 +258,46 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_abnormal_shape_invalid)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_unsupported_attrs_preserve_compatibility)
+{
+    op::SocVersionManager platform(op::SocVersion::ASCEND950);
+    // Unsupported attributes are diagnostic warnings, not new validation errors.
+    const std::vector<std::array<int64_t, 3>> attrs = {{-2, -1, 0}, {-2, -1, 2}, {-2, -1, -1},
+                                                       {0, -1, 1},  {-2, 0, 1},  {-2, 2, 1}};
+    for (const auto& attr : attrs) {
+        auto selfRefDesc = TensorDesc({1, 1, 32}, ACL_INT8, ACL_FORMAT_ND);
+        auto indicesDesc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+        auto updatesDesc = TensorDesc({1, 1, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto quantScalesDesc = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(
+            aclnnInplaceQuantScatterV2,
+            INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, attr[0], attr[1], attr[2], "rint"),
+            OUTPUT());
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_empty_attrs_rank_boundaries)
+{
+    op::SocVersionManager platform(op::SocVersion::ASCEND950);
+    // Empty scales keep scalar and one-dimensional tensors on the existing no-op path.
+    const std::vector<std::vector<int64_t>> shapes = {{}, {0}, {1, 1, 0}, {1, 1, 1, 1, 1, 1, 1, 0}};
+    for (const auto& shape : shapes) {
+        for (int64_t quantAxis : std::array<int64_t, 2>{-1, static_cast<int64_t>(shape.size()) - 1}) {
+            auto selfRefDesc = TensorDesc(shape, ACL_INT8, ACL_FORMAT_ND);
+            auto indicesDesc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+            auto updatesDesc = TensorDesc(shape, ACL_FLOAT16, ACL_FORMAT_ND);
+            auto quantScalesDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto ut = OP_API_UT(
+                aclnnInplaceQuantScatterV2,
+                INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, -2, quantAxis, 1, "rint"),
+                OUTPUT());
+            uint64_t workspaceSize = 1;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+            EXPECT_EQ(workspaceSize, 0);
+        }
+    }
 }
