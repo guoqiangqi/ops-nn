@@ -38,25 +38,25 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
-#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                        \
-    vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                    \
-    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0);                           \
-    TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), inputFormat,  \
-                                                           inputDtype);                                              \
-    placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                 \
-    placeholder##inputIndex##_desc.SetFormat(inputFormat);                                                           \
-    Tensor tensor_placeholder##inputIndex;                                                                        \
-    ret = GenOnesDataFloat32(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                     \
-                             placeholder##inputIndex##_desc, 2);                                                  \
-    if (ret != SUCCESS) {                                                                                         \
-        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                            \
-        return FAILED;                                                                                            \
-    }                                                                                                             \
-    placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                  \
-    placeholder##inputIndex.update_output_desc_y(placeholder##inputIndex##_desc);                                 \
-    input.push_back(tensor_placeholder##inputIndex);                                                              \
-    graph.AddOp(placeholder##inputIndex);                                                                         \
-    batchNorm_1.set_input_##inputName(placeholder##inputIndex);                                                   \
+#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                       \
+    vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                   \
+    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0);                          \
+    TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), inputFormat, \
+                                                           inputDtype);                                             \
+    placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                \
+    placeholder##inputIndex##_desc.SetFormat(inputFormat);                                                          \
+    Tensor tensor_placeholder##inputIndex;                                                                          \
+    ret = GenOnesDataFloat32(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                       \
+                             placeholder##inputIndex##_desc, 2);                                                    \
+    if (ret != SUCCESS) {                                                                                           \
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
+        return FAILED;                                                                                              \
+    }                                                                                                               \
+    placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                    \
+    placeholder##inputIndex.update_output_desc_y(placeholder##inputIndex##_desc);                                   \
+    input.push_back(tensor_placeholder##inputIndex);                                                                \
+    graph.AddOp(placeholder##inputIndex);                                                                           \
+    batchNorm_1.set_input_##inputName(placeholder##inputIndex);                                                     \
     inputs.push_back(placeholder##inputIndex);
 
 #define ADD_INPUT_ATTR(attrName, attrValue) batchNorm_1.set_attr_##attrName(attrValue);
@@ -82,7 +82,7 @@ using std::vector;
     batchNorm_1.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                         \
     inputs.push_back(placeholder##inputIndex);
 
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape, outputFormat)                           \
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape, outputFormat)                             \
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), outputFormat, outputDtype); \
     batchNorm_1.update_output_desc_##outputName(outputName##outputIndex##_desc_);
 
