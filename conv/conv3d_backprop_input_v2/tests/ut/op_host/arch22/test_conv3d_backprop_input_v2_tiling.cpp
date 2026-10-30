@@ -207,7 +207,9 @@ static void TestInputNegativeCase(const string& case_name,
                                   const string& expect_code, const string& expect_field)
 {
     std::cout << "run negative case " << case_name << std::endl;
-    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    // PROCESS_MODE: UT process-level ErrorManager; INTERNAL_MODE is context-scoped and
+    // often yields empty GetErrMgrErrorMessage() under CI ASAN ophost UT.
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE);
     (void)error_message::GetErrMgrErrorMessage(); // clear cached error message
 
     static const char* kCompileInfo =

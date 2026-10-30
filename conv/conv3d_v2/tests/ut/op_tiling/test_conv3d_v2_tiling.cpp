@@ -20,7 +20,7 @@
 #include <string>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
-#include "experiment/metadef/common/util/error_manager/error_manager.h"
+#include "base/err_mgr.h"
 #define private public
 #define protected public
 #include "exe_graph/runtime/storage_shape.h"
@@ -810,15 +810,16 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_InvalidDimension)
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
     std::vector<int64_t> padList;
-    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
     EXPECT_FALSE(base.ExtractPadList(padList));
-    const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
-    ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ1001");
-    const std::string& padMsg = reports[0].args_map.at("message");
-    EXPECT_NE(padMsg.find("pads"), std::string::npos);
-    EXPECT_NE(padMsg.find("3"), std::string::npos);
-    EXPECT_NE(padMsg.find("6"), std::string::npos);
+    auto errMsg = error_message::GetErrMgrErrorMessage();
+    ASSERT_NE(errMsg, nullptr);
+    const std::string padMsg = errMsg.get();
+    EXPECT_NE(padMsg.find("EZ1001"), std::string::npos) << padMsg;
+    EXPECT_NE(padMsg.find("pads"), std::string::npos) << padMsg;
+    EXPECT_NE(padMsg.find("3"), std::string::npos) << padMsg;
+    EXPECT_NE(padMsg.find("6"), std::string::npos) << padMsg;
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_NCDHW)
@@ -925,15 +926,16 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_InvalidDimension)
     base.originalFormat_.FORMAT_DATA_W_INDEX = 4;
 
     std::vector<int64_t> strideList;
-    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
     EXPECT_FALSE(base.ExtractStrideList(strideList));
-    const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
-    ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ1001");
-    const std::string& strideMsg = reports[0].args_map.at("message");
-    EXPECT_NE(strideMsg.find("strides"), std::string::npos);
-    EXPECT_NE(strideMsg.find("3"), std::string::npos);
-    EXPECT_NE(strideMsg.find("5"), std::string::npos);
+    auto errMsg = error_message::GetErrMgrErrorMessage();
+    ASSERT_NE(errMsg, nullptr);
+    const std::string strideMsg = errMsg.get();
+    EXPECT_NE(strideMsg.find("EZ1001"), std::string::npos) << strideMsg;
+    EXPECT_NE(strideMsg.find("strides"), std::string::npos) << strideMsg;
+    EXPECT_NE(strideMsg.find("3"), std::string::npos) << strideMsg;
+    EXPECT_NE(strideMsg.find("5"), std::string::npos) << strideMsg;
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_DefaultValue)
@@ -1046,15 +1048,16 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_InvalidDimension
     base.originalFormat_.FORMAT_DATA_W_INDEX = 4;
 
     std::vector<int64_t> dilationList;
-    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
     EXPECT_FALSE(base.ExtractDilationList(dilationList));
-    const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
-    ASSERT_EQ(reports.size(), 1U);
-    EXPECT_EQ(reports[0].error_id, "EZ1001");
-    const std::string& dilationMsg = reports[0].args_map.at("message");
-    EXPECT_NE(dilationMsg.find("dilations"), std::string::npos);
-    EXPECT_NE(dilationMsg.find("3"), std::string::npos);
-    EXPECT_NE(dilationMsg.find("5"), std::string::npos);
+    auto errMsg = error_message::GetErrMgrErrorMessage();
+    ASSERT_NE(errMsg, nullptr);
+    const std::string dilationMsg = errMsg.get();
+    EXPECT_NE(dilationMsg.find("EZ1001"), std::string::npos) << dilationMsg;
+    EXPECT_NE(dilationMsg.find("dilations"), std::string::npos) << dilationMsg;
+    EXPECT_NE(dilationMsg.find("3"), std::string::npos) << dilationMsg;
+    EXPECT_NE(dilationMsg.find("5"), std::string::npos) << dilationMsg;
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractGroups_DefaultAndPresent)

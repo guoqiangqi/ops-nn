@@ -131,7 +131,9 @@ static void TestTransposeNegativeCase(const std::string& case_name,
                                       ge::Format x_format = FORMAT_NCDHW, ge::Format filter_format = FORMAT_NCDHW)
 {
     std::cout << "run negative case " << case_name << std::endl;
-    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    // PROCESS_MODE: UT process-level ErrorManager; INTERNAL_MODE is context-scoped and
+    // often yields empty GetErrMgrErrorMessage() under CI ASAN ophost UT.
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE);
     (void)error_message::GetErrMgrErrorMessage(); // 读取一次以清空容器，避免其它用例遗留的首错干扰
 
     auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTransposeV2");
