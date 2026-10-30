@@ -8,7 +8,7 @@
 - <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 products</term>: Not supported
+- <term>Atlas A3 products</term>: Supported
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2 products</term>: Not supported
@@ -42,11 +42,13 @@
   $$
 
   If use_nesterov = true:
+
   $$
   var_t = var_{t-1} - lr_t \times \frac{\beta_1 \times m_t + (1 - \beta_1) \times g_t}{\sqrt{v_t} + \epsilon}
   $$
 
   If use_nesterov = false:
+
   $$
   var_t = var_{t-1} - lr_t \times \frac{m_t}{\sqrt{v_t} + \epsilon}
   $$
@@ -110,8 +112,8 @@ aclnnStatus aclnnApplyAdam(
     <tr>
       <td class="tg-0lax">varRef (aclTensor*)</td>
       <td class="tg-0lax">Input/Output</td>
-      <td class="tg-0lax">The weight to be computed is both the input and output, corresponding to var in the formula.</td>
-      <td class="tg-0lax"></td>
+      <td class="tg-0lax"><ul><li>Empty Tensor is not supported.</li><li>The weight to be computed is both the input and output, corresponding to var in the formula.</li></ul></td>
+      <td class="tg-0lax">-</td>
       <td class="tg-0lax">FLOAT16, BFLOAT16, FLOAT32</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1-8</td>
@@ -119,8 +121,8 @@ aclnnStatus aclnnApplyAdam(
     </tr>
     <tr>
       <td class="tg-0lax">m (aclTensor*)</td>
-      <td class="tg-0lax">Input</td>
-      <td class="tg-0lax">The m parameter in the Adam optimizer, corresponding to m in the formula.</td>
+      <td class="tg-0lax">Input/Output</td>
+      <td class="tg-0lax"><ul><li>Empty Tensor is not supported.</li><li>The m parameter in the Adam optimizer, corresponding to m in the formula. It is updated in place after the operator is executed.</li></ul></td>
       <td class="tg-0lax">The shape requirements and input varRef must remain consistent.</td>
       <td class="tg-0lax">Remains consistent with varRef</td>
       <td class="tg-0lax">ND</td>
@@ -129,8 +131,8 @@ aclnnStatus aclnnApplyAdam(
     </tr>
     <tr>
       <td class="tg-0pky">v(aclTensor*)</td>
-      <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">The v parameter in the Adam optimizer, that is, v in the formula.</td>
+      <td class="tg-0pky">Input/Output</td>
+      <td class="tg-0pky"><ul><li>Empty Tensor is not supported.</li><li>The v parameter in the Adam optimizer, that is, v in the formula. It is updated in place after the operator is executed.</li></ul></td>
       <td class="tg-0pky">The shape requirements and input varRef remain consistent.</td>
       <td class="tg-0pky">Remains consistent with varRef</td>
       <td class="tg-0pky">ND</td>
@@ -140,67 +142,67 @@ aclnnStatus aclnnApplyAdam(
     <tr>
       <td class="tg-0pky">beta1Power (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">The t-th power of beta1.</td>
-      <td class="tg-0pky">The shape is required to be [1].</td>
+      <td class="tg-0pky"><ul><li>Empty Tensor is not supported.</li><li>The t-th power of beta1.</li></ul></td>
+      <td class="tg-0pky">The shape must be [] (rank-0 scalar) or [1], that is, the element count must be 1.</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta2Power (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">The t-th power of beta2.</td>
-      <td class="tg-0pky">The shape is required to be [1].</td>
+      <td class="tg-0pky"><ul><li>Empty Tensor is not supported.</li><li>The t-th power of beta2.</li></ul></td>
+      <td class="tg-0pky">The shape must be [] (rank-0 scalar) or [1], that is, the element count must be 1.</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">lr (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">Learning rate, which is lr in the formula.</td>
-      <td class="tg-0pky">Shape required to be [1].</td>
+      <td class="tg-0pky"><ul><li>Empty Tensor is not supported.</li><li>Learning rate, which is lr in the formula.</li></ul></td>
+      <td class="tg-0pky">The shape must be [] (rank-0 scalar) or [1], that is, the element count must be 1.</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta1 (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">beta1 parameter.</td>
-      <td class="tg-0pky">Shape required to be [1].</td>
+      <td class="tg-0pky"><ul><li>Empty Tensor is not supported.</li><li>beta1 parameter.</li></ul></td>
+      <td class="tg-0pky">The shape must be [] (rank-0 scalar) or [1], that is, the element count must be 1.</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta2 (aclTensor*)</td>
       <td class="tg-0pky">Input</td>
-      <td class="tg-0pky">beta2 parameter.</td>
-      <td class="tg-0pky">shape is required to be [1].</td>
+      <td class="tg-0pky"><ul><li>Empty Tensor is not supported.</li><li>beta2 parameter.</li></ul></td>
+      <td class="tg-0pky">The shape must be [] (rank-0 scalar) or [1], that is, the element count must be 1.</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0lax">epsilon (aclTensor*)</td>
       <td class="tg-0lax">Input</td>
-      <td class="tg-0lax">Prevents division by zero.</td>
-      <td class="tg-0lax">Shape is required to be [1].</td>
+      <td class="tg-0lax"><ul><li>Empty Tensor is not supported.</li><li>Prevents division by zero.</li></ul></td>
+      <td class="tg-0lax">The shape must be [] (rank-0 scalar) or [1], that is, the element count must be 1.</td>
       <td class="tg-0lax">FLOAT32</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1</td>
-      <td class="tg-0lax">√</td>
+      <td class="tg-0lax">-</td>
     </tr>
     <tr>
       <td class="tg-0lax">grad (aclTensor*)</td>
       <td class="tg-0lax">Input</td>
-      <td class="tg-0lax">Gradient data, g in the formula.</td>
+      <td class="tg-0lax"><ul><li>Empty Tensor is not supported.</li><li>Gradient data, g in the formula.</li></ul></td>
       <td class="tg-0lax">shape requirements and input varRef remain consistent.</td>
       <td class="tg-0lax">Remain consistent with varRef</td>
       <td class="tg-0lax">ND</td>
@@ -287,10 +289,16 @@ aclnnStatus aclnnApplyAdam(
       <td class="tg-0pky">The data type of beta1Power, beta2Power, lr, beta1, beta2, or epsilon is not FLOAT32.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">The shape size of beta1Power, beta2Power, lr, beta1, beta2, or epsilon is not 1.</td>
+      <td class="tg-0pky">The shape element count of beta1Power, beta2Power, lr, beta1, beta2, or epsilon is not 1 (that is, the shape is neither [] nor [1], including empty Tensors).</td>
     </tr>
   </tbody>
   </table>
+
+  For violations other than the scenarios with error codes declared in the table above, the error reporting behavior is **undefined** (the current implementation performs no mandatory check, and the actual behavior may change between versions; do not rely on it):
+
+  - varRef, m, v, or grad is passed in a non-ND logical format such as FRACTAL_NZ;
+  - the dimension of varRef, m, v, or grad exceeds the dimension range declared in the table above;
+  - varRef, m, v, or grad is an empty Tensor.
 
 ## aclnnApplyAdam
 
@@ -339,6 +347,9 @@ aclnnStatus aclnnApplyAdam(
 
 - Deterministic computation:
   - aclnnApplyAdam defaults to a deterministic implementation.
+- Special values: if varRef, m, v, or grad contains inf or nan, the output behavior is undefined; no extra precision guarantee is provided for subnormal inputs.
+- Element count: the upper limit of the element count of a single tensor input is not declared.
+- Dynamic shape: the input shape may contain the -1 (unknown dimension) marker; dynamic rank (-2 marker) support is enabled in the operator registration.
 
 ## Example
 

@@ -6,7 +6,7 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2系列产品</term>：不支持
@@ -40,11 +40,13 @@
   $$
 
   若use_nesterov = true:
+
   $$
   var_t = var_{t-1} - lr_t \times \frac{\beta_1 \times m_t + (1 - \beta_1) \times g_t}{\sqrt{v_t} + \epsilon}
   $$
 
   若use_nesterov = false:
+
   $$
   var_t = var_{t-1} - lr_t \times \frac{m_t}{\sqrt{v_t} + \epsilon}
   $$
@@ -108,8 +110,8 @@ aclnnStatus aclnnApplyAdam(
     <tr>
       <td class="tg-0lax">varRef（aclTensor*）</td>
       <td class="tg-0lax">输入/输出</td>
-      <td class="tg-0lax">待计算的权重输入同时也是输出，公式中的var。</td>
-      <td class="tg-0lax"></td>
+      <td class="tg-0lax"><ul><li>不支持空Tensor。</li><li>待计算的权重输入同时也是输出，公式中的var。</li></ul></td>
+      <td class="tg-0lax">-</td>
       <td class="tg-0lax">FLOAT16、BFLOAT16、FLOAT32</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1-8</td>
@@ -117,8 +119,8 @@ aclnnStatus aclnnApplyAdam(
     </tr>
     <tr>
       <td class="tg-0lax">m（aclTensor*）</td>
-      <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">Adam优化器中m参数，公式中的m。</td>
+      <td class="tg-0lax">输入/输出</td>
+      <td class="tg-0lax"><ul><li>不支持空Tensor。</li><li>Adam优化器中m参数，公式中的m，算子执行后被原地更新。</li></ul></td>
       <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
@@ -127,8 +129,8 @@ aclnnStatus aclnnApplyAdam(
     </tr>
     <tr>
       <td class="tg-0pky">v（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">Adam优化器中v参数，公式中的v。</td>
+      <td class="tg-0pky">输入/输出</td>
+      <td class="tg-0pky"><ul><li>不支持空Tensor。</li><li>Adam优化器中v参数，公式中的v，算子执行后被原地更新。</li></ul></td>
       <td class="tg-0pky">shape要求与输入varRef保持一致。</td>
       <td class="tg-0pky">与varRef保持一致</td>
       <td class="tg-0pky">ND</td>
@@ -138,67 +140,67 @@ aclnnStatus aclnnApplyAdam(
     <tr>
       <td class="tg-0pky">beta1Power（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">beta1的t次幂。</td>
-      <td class="tg-0pky">shape要求为[1]。</td>
+      <td class="tg-0pky"><ul><li>不支持空Tensor。</li><li>beta1的t次幂。</li></ul></td>
+      <td class="tg-0pky">shape须为[]（0维标量）或[1]，即元素个数必须为1。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta2Power（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">beta2的t次幂。</td>
-      <td class="tg-0pky">shape要求为[1]。</td>
+      <td class="tg-0pky"><ul><li>不支持空Tensor。</li><li>beta2的t次幂。</li></ul></td>
+      <td class="tg-0pky">shape须为[]（0维标量）或[1]，即元素个数必须为1。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">lr（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">学习率，公式中的lr。</td>
-      <td class="tg-0pky">shape要求为[1]。</td>
+      <td class="tg-0pky"><ul><li>不支持空Tensor。</li><li>学习率，公式中的lr。</li></ul></td>
+      <td class="tg-0pky">shape须为[]（0维标量）或[1]，即元素个数必须为1。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta1（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">beta1参数。</td>
-      <td class="tg-0pky">shape要求为[1]。</td>
+      <td class="tg-0pky"><ul><li>不支持空Tensor。</li><li>beta1参数。</li></ul></td>
+      <td class="tg-0pky">shape须为[]（0维标量）或[1]，即元素个数必须为1。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">beta2（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">beta2参数。</td>
-      <td class="tg-0pky">shape要求为[1]。</td>
+      <td class="tg-0pky"><ul><li>不支持空Tensor。</li><li>beta2参数。</li></ul></td>
+      <td class="tg-0pky">shape须为[]（0维标量）或[1]，即元素个数必须为1。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0lax">epsilon（aclTensor*）</td>
       <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">防止除数为0。</td>
-      <td class="tg-0lax">shape要求为[1]。</td>
+      <td class="tg-0lax"><ul><li>不支持空Tensor。</li><li>防止除数为0。</li></ul></td>
+      <td class="tg-0lax">shape须为[]（0维标量）或[1]，即元素个数必须为1。</td>
       <td class="tg-0lax">FLOAT32</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">1</td>
-      <td class="tg-0lax">√</td>
+      <td class="tg-0lax">-</td>
     </tr>
     <tr>
       <td class="tg-0lax">grad（aclTensor*）</td>
       <td class="tg-0lax">输入</td>
-      <td class="tg-0lax">梯度数据，公式中的g</td>
+      <td class="tg-0lax"><ul><li>不支持空Tensor。</li><li>梯度数据，公式中的g。</li></ul></td>
       <td class="tg-0lax">shape要求与输入varRef保持一致。</td>
       <td class="tg-0lax">与varRef保持一致</td>
       <td class="tg-0lax">ND</td>
@@ -285,10 +287,16 @@ aclnnStatus aclnnApplyAdam(
       <td class="tg-0pky">beta1Power、beta2Power、lr、beta1、beta2、epsilon的数据类型不为FLOAT32时。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">beta1Power、beta2Power、lr、beta1、beta2、epsilon的shape大小不为1时。</td>
+      <td class="tg-0pky">beta1Power、beta2Power、lr、beta1、beta2、epsilon的shape元素个数不为1（即shape不为[]或[1]，含空Tensor）时。</td>
     </tr>
   </tbody>
   </table>
+
+  除上表已声明错误码的场景外，以下违反行为的报错方式**未定义**（当前实现不做强制校验，实际行为可能随版本变化，不应依赖）：
+
+  - varRef、m、v、grad传入FRACTAL_NZ等非ND逻辑格式；
+  - varRef、m、v、grad的维度超出上表声明的维度范围；
+  - varRef、m、v、grad为空Tensor。
 
 ## aclnnApplyAdam
 
@@ -337,6 +345,9 @@ aclnnStatus aclnnApplyAdam(
 
 - 确定性计算：
   - aclnnApplyAdam默认确定性实现。
+- 特殊数值：varRef、m、v、grad输入包含inf或nan时，输出行为未定义；对次正规数（subnormal）输入不承诺额外的精度保证。
+- 元素规模：单个张量输入的元素规模上界未声明。
+- 动态shape：输入shape可含-1（未知维度）标记；算子注册已启用动态秩（-2标记）支持。
 
 ## 调用示例
 

@@ -35,12 +35,18 @@ namespace ge {
  *     Should be from a Variable().
  *@li v: A mutable Tensor of the same type as "var".
  *     Should be from a Variable().
- *@li beta1_power: A scalar of type DT_FLOAT32.
- *@li beta2_power: A scalar of type DT_FLOAT32.
- *@li lr: learning_rate. A scalar of type DT_FLOAT32.
- *@li beta1: A scalar of type DT_FLOAT32.
- *@li beta2: A scalar of type DT_FLOAT32.
- *@li epsilon: A scalar of type DT_FLOAT32.
+ *@li beta1_power: A scalar of type DT_FLOAT32. The shape must be [] (rank-0) or [1],
+ *     that is, the element count must be 1.
+ *@li beta2_power: A scalar of type DT_FLOAT32. The shape must be [] (rank-0) or [1],
+ *     that is, the element count must be 1.
+ *@li lr: learning_rate. A scalar of type DT_FLOAT32. The shape must be [] (rank-0) or [1],
+ *     that is, the element count must be 1.
+ *@li beta1: A scalar of type DT_FLOAT32. The shape must be [] (rank-0) or [1],
+ *     that is, the element count must be 1.
+ *@li beta2: A scalar of type DT_FLOAT32. The shape must be [] (rank-0) or [1],
+ *     that is, the element count must be 1.
+ *@li epsilon: A scalar of type DT_FLOAT32. The shape must be [] (rank-0) or [1],
+ *     that is, the element count must be 1.
  *@li grad: A Tensor of the same type as "var", for the gradient.
  *
  *@par Attributes:
@@ -61,12 +67,12 @@ REG_OP(ApplyAdam)
     .INPUT(var, TensorType::NumberType())
     .INPUT(m, TensorType::NumberType())
     .INPUT(v, TensorType::NumberType())
-    .INPUT(beta1_power, TensorType::NumberType())
-    .INPUT(beta2_power, TensorType::NumberType())
-    .INPUT(lr, TensorType::NumberType())
-    .INPUT(beta1, TensorType::NumberType())
-    .INPUT(beta2, TensorType::NumberType())
-    .INPUT(epsilon, TensorType::NumberType())
+    .INPUT(beta1_power, TensorType(DT_FLOAT))
+    .INPUT(beta2_power, TensorType(DT_FLOAT))
+    .INPUT(lr, TensorType(DT_FLOAT))
+    .INPUT(beta1, TensorType(DT_FLOAT))
+    .INPUT(beta2, TensorType(DT_FLOAT))
+    .INPUT(epsilon, TensorType(DT_FLOAT))
     .INPUT(grad, TensorType::NumberType())
     .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)

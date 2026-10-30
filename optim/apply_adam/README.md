@@ -6,10 +6,10 @@
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>  |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>     |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -41,6 +41,8 @@
     var = var - lr \times \frac{m}{\epsilon + \sqrt{v}}
     $$
 
+- 参数更新方式：var、m、v 均被原地更新。其中 var 同时作为显式输出返回；m、v 为输入/输出参数，算子执行后其内容更新为公式中的 m、v，与更新后的 var 一同构成新的优化器状态。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
@@ -61,22 +63,22 @@
 <tbody>
     <tr>
     <td>var</td>
-    <td>输入</td>
+    <td>输入/输出</td>
     <td>待更新的参数张量，应来自Variable。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>m</td>
-    <td>输入</td>
-    <td>一阶矩估计，应来自Variable。</td>
+    <td>输入/输出</td>
+    <td>一阶矩估计，应来自Variable，算子执行后被原地更新。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>v</td>
-    <td>输入</td>
-    <td>二阶矩估计，应来自Variable。</td>
+    <td>输入/输出</td>
+    <td>二阶矩估计，应来自Variable，算子执行后被原地更新。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
     </tr>
@@ -84,48 +86,55 @@
     <td>beta1_power</td>
     <td>输入</td>
     <td>beta1的幂次，标量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>beta2_power</td>
     <td>输入</td>
     <td>beta2的幂次，标量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>lr</td>
     <td>输入</td>
     <td>学习率，标量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>beta1</td>
     <td>输入</td>
     <td>一阶矩估计的衰减率，标量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>beta2</td>
     <td>输入</td>
     <td>二阶矩估计的衰减率，标量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>epsilon</td>
     <td>输入</td>
     <td>用于数值稳定性的小常数，标量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>FLOAT</td>
     <td>ND</td>
     </tr>
     <tr>
     <td>grad</td>
     <td>输入</td>
     <td>梯度张量。</td>
+    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>ND</td>
+    </tr>
+    <tr>
+    <td>var</td>
+    <td>输出</td>
+    <td>更新后的参数张量。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
     </tr>
@@ -143,21 +152,19 @@
     <td>Bool</td>
     <td>-</td>
     </tr>
-    <tr>
-    <td>var</td>
-    <td>输出</td>
-    <td>更新后的参数张量。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
-    <td>ND</td>
-    </tr>
 </tbody></table>
 
 ## 约束说明
 
-输入张量必须具有相同的形状。
+- var、m、v、grad 四个张量输入必须具有相同的形状。
+- beta1_power、beta2_power、lr、beta1、beta2、epsilon 六个标量输入的数据类型必须为FLOAT（FLOAT32），形状必须为0维标量或元素个数为1（shape为[]或[1]）。
+- 单个张量输入的元素规模上界未声明。
+- 支持动态shape：输入shape可含-1（未知维度）标记；算子注册已启用动态秩（-2标记）支持。
+- 上述约束被违反时的报错行为：数据类型、shape不一致等已声明场景的错误码见[aclnnApplyAdam](./docs/aclnnApplyAdam.md)的错误码说明；未在该文档中声明错误码的违反行为（如非ND格式、维度越界）未定义。
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
+| 调用方式 | 样例代码                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| 图模式调用 | [test_geir_apply_adam](./examples/test_geir_apply_adam.cpp)   | 通过[算子IR](./op_graph/apply_adam_proto.h)构图方式调用ApplyAdam算子。 |
+| GE图模式 | [test_geir_apply_adam](./examples/test_geir_apply_adam.cpp)   | 通过[算子IR](./op_graph/apply_adam_proto.h)构图方式调用ApplyAdam算子。 |
+| aclnn调用 | [test_aclnn_apply_adam](./examples/arch35/test_aclnn_apply_adam.cpp) | 通过[aclnnApplyAdam](./docs/aclnnApplyAdam.md)接口方式调用ApplyAdam算子。 |
