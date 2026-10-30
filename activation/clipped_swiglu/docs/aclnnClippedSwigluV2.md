@@ -6,10 +6,10 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持，`clampMode`参数不生效，计算逻辑同`clampMode`为0
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：支持，`clampMode`参数不生效，计算逻辑同`clampMode`为0
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
@@ -164,21 +164,21 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td><ul><li>不支持空指针，维度必须大于0且shape必须在入参dim对应维度上是偶数。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>不支持空指针，维度数（rank）必须大于0且shape必须在入参dim对应维度上是偶数。</li><li>空Tensor支持情况见下方产品差异说明。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>参见约束说明</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</li><li>支持的group分组数量由UB空间大小决定。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</li><li>支持的group分组数量由UB空间大小决定。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>参见约束说明</td>
     </tr>
     <tr>
       <td>dim（int64_t）</td>
@@ -244,11 +244,11 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td><ul><li>不支持空指针，shape在入参dim对应的维度上为x的一半，其他维度上与x一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>不支持空指针，shape在入参dim对应的维度上为x的一半，其他维度上与x一致。</li><li>空Tensor支持情况见下方产品差异说明。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>参见约束说明</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -272,6 +272,20 @@ aclnnStatus aclnnClippedSwigluV2(
     </tr>
   </tbody>
   </table>
+
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - 入参`x`、`out`不支持空Tensor，元素个数为0时报错（错误码561002）。
+    - 入参`groupIndexOptional`，不支持空tensor，支持的group分组数量由UB空间大小决定，且元素个数须大于0且不超过8192。
+    - 入参`x`、`out`的维度数（rank）须为1-8，超出范围时报错（错误码561002）。
+  <!-- end id7 -->
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+    - 入参`x`、`out`支持空Tensor。
+    - 入参`groupIndexOptional`，支持空tensor，支持的group分组数量由UB空间大小决定。
+    - 入参`x`、`out`的维度数（rank）以1-8为契约，当前版本未对rank上限做强制校验，超出1-8的输入不受支持。
+    - `clampMode`参数不生效，计算逻辑同`clampMode`为0。
+  <!-- end id8 -->
 
 - **返回值**
 
@@ -368,6 +382,19 @@ aclnnStatus aclnnClippedSwigluV2(
 
 - 确定性计算：aclnnClippedSwigluV2默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
 - 输出out超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
+- `clampMode`参数在<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>上不生效，计算逻辑同`clampMode`为0。
+- 内存语义：输出out与输入x、groupIndexOptional不支持内存重叠（别名）；本接口为非原地接口，调用完成后输入x与groupIndexOptional的内容保持不变。
+- 计算精度：FLOAT16、BFLOAT16输入提升至FLOAT32完成中间计算（clamp、sigmoid、乘加），结果回写为原数据类型；FLOAT32输入全程以FLOAT32计算。按公式clamp语义，Inf输入被收敛至clamp边界（clampMode为0时A仅有上界limit、clampMode为1时y_glu仅有上界limit，B始终有±limit边界）；NaN输入的行为当前版本不做保证，建议输入为有限值。
+- 动态shape与动态rank：<term>Ascend 950PR&950DT系列产品</term>的GE图模式支持动态shape与动态rank：未知维以-1表示、未知rank以[-2]表示；x的任意维度允许为未知维，输出y的对应维度亦为未知维；输入为未知rank时输出y为未知rank，不做shape推导；shape具体化后须满足参数说明中的维度与取值约束。本aclnn接口按具体shape执行校验与计算。
+- 张量参数非连续性说明：
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - 所有输入张量参数支持非连续Tensor，输出张量参数不支持非连续tensor。
+  <!-- end id9 -->
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+    - 所有输入/输出张量参数均不支持非连续Tensor。
+  <!-- end id10 -->
 
 ## 调用示例
 
