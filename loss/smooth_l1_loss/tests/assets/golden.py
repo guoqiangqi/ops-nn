@@ -46,8 +46,7 @@ class SmoothL1LossTestSpec:
 
     def golden(predict, label, sigma=1.0, **kwargs):
         if predict.size == 0:
-            p_t = torch.from_numpy(predict)
-            return [torch.zeros_like(p_t).numpy()]
+            return [np.zeros(predict.shape, dtype=predict.dtype)]
 
         if isinstance(sigma, str):
             sigma = float(sigma)
