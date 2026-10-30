@@ -151,11 +151,11 @@
 **Ascend 950PR&950DT系列产品：**
 
 - 支持ND与NCHW格式（tiling对两者都放行；dim0=N、dim1=C、后导维为归一化轴R，rank 2~8；图模式下NCHW标签会被框架归一化下发，布局相同）。
-- 支持NHWC格式（x任意rank≥2，C=最后一维，num=numel/C；统计量仍按元素数=C校验）。NHWC下通道数C无上限：C为64的倍数时按向量窗口流式处理，C非64倍数且整行预算内按整行tile处理，超大C按c窗口流式处理（系数按窗重建，UB占用与C无关）。NC1HWC0/NDC1HWC0来源格式在本产品被tiling拒收（GRAPH_FAILED）——Atlas A2系列产品、Atlas A3系列产品 上按这些格式下发的BN图迁移到 Ascend 950PR&950DT系列产品 前需先转ND/NCHW/NHWC。
+- 支持NHWC格式（x任意rank≥2，C=最后一维，num=numel/C；统计量仍按元素数=C校验）。NHWC下通道数C无上限：C为64的倍数时按向量窗口流式处理，C非64倍数且整行预算内按整行tile处理，超大C按c窗口流式处理（系数按窗重建，UB占用与C无关）。NC1HWC0/NDC1HWC0来源格式在本产品被tiling拒收（GRAPH_FAILED）——迁移到 Ascend 950PR&950DT系列产品 前需先转ND/NCHW/NHWC。
 - x维度数须≥2；x为FLOAT16/FLOAT32/BFLOAT16。
 - 输入与输出均须为连续Tensor（数据按shape线性连续排布）：不支持转置/切片/带存储偏移等非连续视图，非连续输入需先转为连续后传入；输出由算子按shape全量写回，不支持非连续输出与原地修改；各输入与输出的存储区域不得重叠或别名。
 - tiling阶段要求shape全为确定正值：任一维为0拒绝（空tensor），任一维为负/未知动态维报"dynamic shape dim is not supported in tiling"拒绝。
-- 不支持BN FFTS切分场景（Ascend 950PR&950DT系列产品 与 Atlas A2系列产品、Atlas A3系列产品 差异点）：before_split_ori_shape/before_split_ori_format不属于算子原型输入，与FFTS切分特性强相关且该特性已废弃——Ascend 950PR&950DT系列产品 的代码与原型不包含这两个入参，num按实际输入shape计算。历史背景：Atlas A2系列产品、Atlas A3系列产品 侧将其注册为可选属性用于按切分前原始shape计算num，见下方「其余产品」约束说明。
+- 不支持BN FFTS切分场景。
 - sum/square_sum/scale/offset恒为FLOAT32，元素数必须等于通道数C（ND/NCHW布局下即x的dim1，NHWC布局下为x的最后一维；shape推荐为[C]，按元素数校验）。
 - batch_mean/batch_variance/reserve_1/reserve_2的shape与scale一致。
 - 不支持空tensor：x任一维为0时算子拒绝执行（num=N*R作为分母无法定义）。
