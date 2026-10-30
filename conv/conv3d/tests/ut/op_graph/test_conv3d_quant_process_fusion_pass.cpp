@@ -127,6 +127,16 @@ void NormalizeDeqScaleSource(GraphPtr& graph)
                       OP_LOGW("NormalizeDeqScaleSource", "Add deq_scale const edge failed."), return);
 }
 
+// 结构UT固定能力查询成功，不依赖真实AI Core算子库初始化。
+// 生产pass仍使用功能基类的真实能力检查。
+class Conv3DQuantProcessFusionPassForUT : public Conv3DQuantProcessFusionPass {
+protected:
+    bool CheckOpSupported(const ge::GNode&) const override
+    {
+        return true;
+    }
+};
+
 class Conv3DQuantProcessFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() {}
@@ -137,7 +147,7 @@ protected:
     {
         CustomPassContext passContext;
         passContext.SetPassName(passName.c_str());
-        Conv3DQuantProcessFusionPass pass;
+        Conv3DQuantProcessFusionPassForUT pass;
 
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString((passName + "_before").c_str()));

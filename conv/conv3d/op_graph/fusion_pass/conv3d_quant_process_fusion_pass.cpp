@@ -149,14 +149,6 @@ bool Conv3DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
     return true;
 }
 
-// 等价旧 conv3d GetCoValue：filter 非 ND 时取 "N" 轴；不乘 groups、不补 4D（保持老码行为）
-bool Conv3DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
-{
-    (void)node;
-    return true;
-}
-
-
 ge::Status Conv3DQuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
 {
     ge::TensorDesc filterDesc;

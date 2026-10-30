@@ -43,9 +43,6 @@ protected:
     std::set<ge::AscendString> GetNodeTypes() const override;
     void PrintGraphStructure() const override;
 
-    // SOC 白名单门控下视为恒支持（UT/离线环境 GELib 未初始化时能力检测必失败，沿 DWConv2D 先例）
-    bool CheckOpSupported(const ge::GNode& node) const override;
-
     // ---- BiasOptimizeQuantRollbackBase 定制点（原 override 关系保留）----
     ge::Status GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co) override;            // filter "N" 轴，不乘 groups
     ge::Status SetDataTypeOfNodes(const ge::GNodePtr& cubeNode) override;              // 含 Pad dtype 刷新

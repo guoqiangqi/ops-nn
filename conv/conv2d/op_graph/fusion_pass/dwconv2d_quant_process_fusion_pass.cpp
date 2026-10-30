@@ -191,14 +191,6 @@ bool DWConv2DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
     return true;
 }
 
-// 等价旧 dwconv2d GetCoValue：filter 非 ND 时补 4D 后取 "N" 轴，乘 groups（带溢出检查）
-bool DWConv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
-{
-    (void)node;
-    return true;
-}
-
-
 ge::Status DWConv2DQuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
 {
     ge::TensorDesc filterDesc;
