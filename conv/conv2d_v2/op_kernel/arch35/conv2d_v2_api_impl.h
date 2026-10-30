@@ -125,6 +125,10 @@ public:
         LocalTensor<typename Intf::FmapT> img2ColTensor;
 #endif
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Conv2dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
+#endif
+
         uint16_t aL1LoadTimes = 0;
         uint16_t vecCi1Iter = 0;
         uint16_t maxVecCi1Iter = 0;

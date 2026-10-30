@@ -214,7 +214,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
                                      EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
                                      SmallWeight>>
                 baseConv2d;
-            baseConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
+            baseConv2d.RunConv2dKernel(x, filter, bias, y, workspace, tilingData);
         } else if constexpr (GroupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
             DepthwiseConv2dSimplifiedKernel<
                 Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,

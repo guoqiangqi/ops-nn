@@ -61,6 +61,8 @@ struct Iterate {
                 return OptGroupVecImpl<Intf>(self);
             } else if constexpr (Intf::c04NDFlag) {
                 return self->ctx.c04ProcessTools.C04VecImpl(self);
+            } else if constexpr (Intf::weight5HDFlag) {
+                return self->ctx.weight5HDProcessTools.Weight5HDVecImpl(self);
             } else if constexpr (Intf::weightUbTrans) {
                 return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
             } else if constexpr (Intf::isDmaFlag) {
@@ -655,7 +657,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, MmadParams& mmadPar
         }
         self->ctx.loadAL0Flag = true;
     }
-    if constexpr (Intf::weightUbTrans) {
+    if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
         LoadBL1Module<Intf>(self, kIter);
         self->ctx.loadBL0Flag = true;
     } else {
@@ -684,7 +686,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, MmadParams& mmadPar
 
     uint64_t loadAkIter = self->ctx.kAL1fullload ? self->ctx.ddr2l0LoopK : multiKAL1;
     uint64_t loadBkIter = self->ctx.kBL1fullload ? self->ctx.ddr2l0LoopK : multiKBL1;
-    if constexpr (Intf::weightUbTrans) {
+    if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
         loadBkIter = multiKBL1;
     }
 
@@ -702,11 +704,11 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, MmadParams& mmadPar
             posK = 0;
         }
         if (kIter == loadBkIter) {
-            if constexpr (!Intf::weightUbTrans) {
+            if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
                 self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
             }
             LoadBL1Module<Intf>(self, kIter);
-            if constexpr (!Intf::weightUbTrans) {
+            if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
                 self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
             }
             loadBkIter += multiKBL1;
@@ -753,11 +755,11 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, MmadParams& mmadPar
         posK = 0;
     }
     if (kIter == loadBkIter) {
-        if constexpr (!Intf::weightUbTrans) {
+        if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }
         LoadBL1Module<Intf>(self, kIter);
-        if constexpr (!Intf::weightUbTrans) {
+        if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
         }
         self->ctx.loadBL0Flag = true;
@@ -922,7 +924,9 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf* self)
     } else if constexpr (Intf::kl0FullLoadFlag) {
         ReduceOneK(self, mmadParams);
     } else if constexpr (Intf::kPreLoadFlag) {
-        if constexpr (Intf::weightUbTrans) {
+        if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
+            // ReduceKFmapPreload 为 950 专用（BL1 走 bL1Tensor pingpong，无 TQue 配对）；
+            // 5HD 走 TQue 路径，必须选择带 Free/DeQue 配对的 ReduceKPreload
             ReduceKFmapPreload(self, mmadParams);
         } else {
             ReduceKPreload(self, mmadParams);
