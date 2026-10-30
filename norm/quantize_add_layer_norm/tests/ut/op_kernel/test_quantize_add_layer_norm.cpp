@@ -122,10 +122,15 @@ TEST_F(quantize_add_layer_norm_test, fp16_per_channel_float32_quant_params)
     // This independently checks that optional FLOAT32 zero_points are read as FLOAT32.
     std::vector<uint16_t> zeroInput(kWidth, 0);
     std::vector<uint16_t> zeroGamma(kWidth, 0);
-    std::vector<float> zeroPoints(kWidth, 0.1f);
+    // Vary offsets by channel so a wrong element type or channel index is observable.
+    std::vector<float> zeroPoints(kWidth);
+    for (uint32_t i = 0; i < kWidth; ++i) {
+        zeroPoints[i] = (i % 2 == 0) ? 1.499f : 0.25f;
+    }
     auto offsetOutput = RunFp16PerChannelFloatParams(zeroInput, zeroGamma, scales, zeroPoints);
     for (uint32_t i = 0; i < kWidth; ++i) {
-        EXPECT_EQ(offsetOutput[i], 0) << "zero point channel " << i;
+        const int8_t expected = (i % 2 == 0) ? 1 : 0;
+        EXPECT_EQ(offsetOutput[i], expected) << "zero point channel " << i;
     }
 }
 
