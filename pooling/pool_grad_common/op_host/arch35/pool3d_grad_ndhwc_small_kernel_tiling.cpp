@@ -207,19 +207,22 @@ bool Pool3DGradNDHWCSmallKernelCommonTiling::TrySplitAlignC()
     splitData.cOutputInner = tmpCAligned;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
-        int64_t right = inputData->cX / baseData.moveDataNumCacheLine;
+        int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.moveDataNumCacheLine);
         int64_t bestInner = tmpCAligned;
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
             splitData.cOutputInner = mid * baseData.moveDataNumCacheLine;
-            if (splitData.cOutputInner <= inputData->cX && IsMeetUBSize() && IsMeetTargetCoreNum()) {
+            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
                 bestInner = splitData.cOutputInner;
                 left = mid + 1;
             } else {
                 right = mid - 1;
             }
         }
-        splitData.cOutputInner = std::min(bestInner, baseData.proDataNumInOneBeat);
+        splitData.cOutputInner = std::min(bestInner, inputData->cX);
+        if (splitData.cOutputInner > baseData.proDataNumInOneBeat) {
+            splitData.cOutputInner = baseData.proDataNumInOneBeat;
+        }
         return true;
     }
     return false;
