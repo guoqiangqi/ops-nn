@@ -17,6 +17,7 @@
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "graph/utils/type_utils.h"
 #include "op_common/log/log.h"
+#include "error_util.h"
 
 namespace ops {
 namespace {
@@ -26,10 +27,7 @@ constexpr const char* kOpName = "QuantBatchMatmulInplaceAdd";
 
 ge::graphStatus InferDataTypeForQuantBatchMatmulInplaceAdd(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr) {
-        OP_LOGE(kOpName, "[InferDataType] context is null.");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(context == nullptr, OP_LOGE_WITH_INVALID_INPUT("nil", "context"), return ge::GRAPH_FAILED);
     if (context->SetOutputDataType(kOutputIdx, ge::DT_FLOAT) != ge::GRAPH_SUCCESS) {
         OP_LOGE(kOpName, "[InferDataType] set output dtype failed.");
         return ge::GRAPH_FAILED;
