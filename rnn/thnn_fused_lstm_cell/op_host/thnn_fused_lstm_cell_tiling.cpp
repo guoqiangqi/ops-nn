@@ -18,6 +18,8 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "error_util.h"
+#include <string>
 
 namespace optiling {
 namespace {
@@ -39,11 +41,12 @@ struct ThnnFusedLstmCellTilingInfo {
 const uint32_t bufCnt = 17;
 const uint32_t BUFFER_NUM = 2;
 const size_t INDEX_2 = 2;
+const size_t CX_DIM_NUM = 2;
 const uint32_t SIZE_UNIT_BYTE = 256;
 const uint32_t FP32CNT_UNIT = SIZE_UNIT_BYTE / sizeof(float);
 const uint32_t UB_RSV_SIZE = 8 * 1024;
 
-ge::graphStatus GetInfo(gert::TilingContext* context, ThnnFusedLstmCellTilingInfo* info)
+ge::graphStatus GetInfo(const gert::TilingContext* context, ThnnFusedLstmCellTilingInfo* info)
 {
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
@@ -60,19 +63,20 @@ ge::graphStatus GetInfo(gert::TilingContext* context, ThnnFusedLstmCellTilingInf
     info->sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     auto cxShape = context->GetInputShape(INDEX_2);
     if (cxShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "Failed to get input shape at index %zu.", INDEX_2);
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "cx");
         return ge::GRAPH_FAILED;
     }
     auto cxOriginShape = cxShape->GetOriginShape();
-    if (cxOriginShape.GetDimNum() < 2) {
-        OP_LOGE(context->GetNodeName(), "cx shape rank %zu is less than 2.", cxOriginShape.GetDimNum());
+    if (cxOriginShape.GetDimNum() < CX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "cx",
+                                                 std::to_string(cxOriginShape.GetDimNum()), "rank of cx must be 2");
         return ge::GRAPH_FAILED;
     }
     info->cxShape = cxOriginShape;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FillTilingInfo(gert::TilingContext* context, ThnnFusedLstmCellTilingInfo* info)
+ge::graphStatus FillTilingInfo(const gert::TilingContext* context, ThnnFusedLstmCellTilingInfo* info)
 {
     info->B = static_cast<uint64_t>(info->cxShape[0]);
     info->H = static_cast<uint64_t>(info->cxShape[1]);
@@ -96,7 +100,7 @@ ge::graphStatus FillTilingInfo(gert::TilingContext* context, ThnnFusedLstmCellTi
     return ge::GRAPH_SUCCESS;
 }
 
-void PrintTilingData(gert::TilingContext* context, const ThnnFusedLstmCellTilingInfo& info)
+void PrintTilingData(const gert::TilingContext* context, const ThnnFusedLstmCellTilingInfo& info)
 {
     OP_LOGD(context->GetNodeName(), "Start PrintTilingData()");
     OP_LOGD(context->GetNodeName(), "B = %llu.", info.B);

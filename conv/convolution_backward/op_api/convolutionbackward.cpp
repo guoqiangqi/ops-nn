@@ -11,6 +11,7 @@
 #include "convolutionbackward.h"
 #include "convolution_backward_white_list.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
@@ -71,7 +72,24 @@ constexpr int64_t BATCH_TRANSPOSE_LIMIT = 2;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 256;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
+constexpr uint64_t PRE_TRANSPOSE_MAX_CIN_RATIO = 2;
+constexpr uint64_t PRE_TRANSPOSE_MIN_FILTER_BYTES = 1UL << 20; // filter字节数小于1M,前置transpose无收益
 static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackward";
+
+namespace {
+// 合法输入下 InferShape 执行失败：使用正式语义码 EZ1014 (Execution_Error) 在根因层首报。
+// Arglist 与 opbase OP_LOGE_FOR_EXECUTION_INFERSHAPE_ERROR 保持一致：{opName, reason}。
+void ReportInferShapeFailure(const char* inferShapeName)
+{
+    std::string opName = op::internal::GetLogApiInfo();
+    std::string reason = std::string(inferShapeName) + " InferShape failed.";
+    std::string msg = "Failed to execute operator " + opName + ". Reason: " + reason + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1014", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 static void AddAclIntArrayToCaseInfo(const aclIntArray& seg, vector<int64_t>& caseInfo)
 {
@@ -438,7 +456,7 @@ static aclnnStatus Conv2DBackpropInputWithFlag(const aclTensor* input, const acl
     auto ret = INFER_SHAPE(Conv2DBackpropInput, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
                            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv2DBackpropInput InferShape failed.");
+        ReportInferShapeFailure("Conv2DBackpropInput");
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
     // useHf32Flag的值为0x40 : 表示HF32
@@ -461,8 +479,8 @@ const aclTensor* Conv2DBackpropInputFp162Fp16(const aclTensor* input, const aclT
     int64_t useHf32Flag = 0x0;
     aclnnStatus ret = Conv2DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                   useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropInputFp162Fp16 get aclTensor* output failed."),
-             return nullptr);
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropInputFp162Fp16 get aclTensor* output failed."), return nullptr);
     return output;
 }
 
@@ -477,8 +495,8 @@ const aclTensor* Conv2DBackpropInputFp322Fp32(const aclTensor* input, const aclT
     int64_t useHf32Flag = 0x0;
     aclnnStatus ret = Conv2DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                   useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropInputFp322Fp32 get aclTensor* output failed."),
-             return nullptr);
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropInputFp322Fp32 get aclTensor* output failed."), return nullptr);
     return output;
 }
 
@@ -492,7 +510,7 @@ const aclTensor* Conv2DBackpropInputHf32(const aclTensor* input, const aclTensor
     int64_t useHf32Flag = 0x40;
     aclnnStatus ret = Conv2DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                   useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropInputHf32 get aclTensor* output failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropInputHf32 get aclTensor* output failed."),
              return nullptr);
     return output;
 }
@@ -507,8 +525,8 @@ const aclTensor* Conv2DBackpropInputBf162Bf16(const aclTensor* input, const aclT
     int64_t useHf32Flag = 0x0;
     aclnnStatus ret = Conv2DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                   useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropInputBf162Bf16 get aclTensor* output failed."),
-             return nullptr);
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropInputBf162Bf16 get aclTensor* output failed."), return nullptr);
     return output;
 }
 const aclTensor* Conv2DBackpropInput(const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop,
@@ -521,7 +539,8 @@ const aclTensor* Conv2DBackpropInput(const aclTensor* input, const aclTensor* we
     int64_t useHf32 = useHf32Flag == true ? 0x40 : 0;
     aclnnStatus ret = Conv2DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                   useHf32, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropInput get aclTensor output failed."), return nullptr);
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropInput get aclTensor output failed."),
+             return nullptr);
     return output;
 }
 OP_TYPE_REGISTER(Conv2DBackpropFilter);
@@ -552,7 +571,7 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor* input, const ac
         Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
         OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv2DBackpropFilter InferShape failed.");
+        ReportInferShapeFailure("Conv2DBackpropFilter");
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
     // useHf32Flag的值为0x40 : 表示HF32
@@ -577,7 +596,8 @@ const aclTensor* Conv2DBackpropFilterFp162Fp32(const aclTensor* input, const acl
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                    useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterFp162Fp32 get aclTensor* output failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropFilterFp162Fp32 get aclTensor* output failed."),
              return nullptr);
     return output;
 }
@@ -593,7 +613,8 @@ const aclTensor* Conv2DBackpropFilterFp322Fp32(const aclTensor* input, const acl
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                    useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterFp322Fp32 get aclTensor* output failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropFilterFp322Fp32 get aclTensor* output failed."),
              return nullptr);
     return output;
 }
@@ -608,8 +629,8 @@ const aclTensor* Conv2DBackpropFilterHf32(const aclTensor* input, const aclTenso
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                    useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterHf32 get aclTensor* output failed."),
-             return nullptr);
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropFilterHf32 get aclTensor* output failed."), return nullptr);
     return output;
 }
 
@@ -624,7 +645,8 @@ const aclTensor* Conv2DBackpropFilterBf162Fp32(const aclTensor* input, const acl
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups,
                                                    useHf32Flag, output, executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterBf162Fp32 get aclTensor* output failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropFilterBf162Fp32 get aclTensor* output failed."),
              return nullptr);
     return output;
 }
@@ -933,19 +955,15 @@ static aclnnStatus TransposeConv3DBackpropFilterInputs(const aclTensor*& input, 
     // change input format
     input = l0op::Transpose(input, permAfter, executor);
     OP_CHECK(input != nullptr, OP_LOGD("input transpose return null."), return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
-    // l0op返回const指针，此处仅需修改tensor的format元数据
-    aclTensor* mutableInput = const_cast<aclTensor*>(input);
-    mutableInput->SetOriginalFormat(Format::FORMAT_NDHWC);
-    mutableInput->SetStorageFormat(Format::FORMAT_NDHWC);
-    mutableInput->SetViewFormat(Format::FORMAT_NDHWC);
+    input = l0op::ReFormat(input, Format::FORMAT_NDHWC);
+    OP_CHECK(input != nullptr, OP_LOGD("input reformat return null."), return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
     // change output format
     outBackprop = l0op::Transpose(outBackprop, permAfter, executor);
     OP_CHECK(outBackprop != nullptr, OP_LOGD("outBackprop transpose return null."),
              return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
-    aclTensor* mutableOutBackprop = const_cast<aclTensor*>(outBackprop);
-    mutableOutBackprop->SetOriginalFormat(Format::FORMAT_NDHWC);
-    mutableOutBackprop->SetStorageFormat(Format::FORMAT_NDHWC);
-    mutableOutBackprop->SetViewFormat(Format::FORMAT_NDHWC);
+    outBackprop = l0op::ReFormat(outBackprop, Format::FORMAT_NDHWC);
+    OP_CHECK(outBackprop != nullptr, OP_LOGD("outBackprop reformat return null."),
+             return ACLNN_ERR_INNER_INFERSHAPE_ERROR);
     // change stride
     if (stride5->Size() == CONV3D_DIM) {
         auto oriStrideData = stride5->GetData();
@@ -986,7 +1004,7 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
     auto ret = INFER_SHAPE(Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv3DBackpropFilter InferShape failed.");
+        ReportInferShapeFailure("Conv3DBackpropFilter");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -1033,8 +1051,8 @@ const aclTensor* Conv3DBackpropFilterFp162Fp32(const aclTensor* input, const acl
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, outputPadding,
                                           useHf32, output, executor) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "Conv3DBackpropFilterFp162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropFilterFp162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
              return nullptr);
     return output;
 }
@@ -1050,7 +1068,7 @@ const aclTensor* Conv3DBackpropFilterFp322Fp32(const aclTensor* input, const acl
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, outputPadding,
                                           useHf32, output, executor) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterWithFlag failed."), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterWithFlag failed."), return nullptr);
     return output;
 }
 
@@ -1063,11 +1081,11 @@ const aclTensor* Conv3DBackpropFilterHf32(const aclTensor* input, const aclTenso
     L0_DFX(Conv3DBackpropFilterHf32, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32 = 0x40;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
-    OP_CHECK(
-        Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, outputPadding,
-                                     useHf32, output, executor) == ACLNN_SUCCESS,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropFilterHf32 fail due to Conv3DBackpropFilterWithFlag error."),
-        return nullptr);
+    OP_CHECK(Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, outputPadding,
+                                          useHf32, output, executor) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropFilterHf32 fail due to Conv3DBackpropFilterWithFlag error."),
+             return nullptr);
     return output;
 }
 
@@ -1082,8 +1100,8 @@ const aclTensor* Conv3DBackpropFilterBf162Fp32(const aclTensor* input, const acl
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(Conv3DBackpropFilterWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, outputPadding,
                                           useHf32, output, executor) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
              return nullptr);
     return output;
 }
@@ -1101,8 +1119,8 @@ const aclTensor* Conv3DBackpropFilter(ConvolutionBackwardInputTensor& inputTenso
     OP_CHECK(Conv3DBackpropFilterWithFlag(inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride,
                                           params.padding, params.dilation, params.groups, params.outputPadding, useHf32,
                                           output, executor) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
              return nullptr);
     return output;
 }
@@ -1201,6 +1219,36 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
     return CheckN2HNativeAttrAvailable(weight, output);
 }
 
+static bool IsSocVersion960()
+{
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+
+static bool CheckPreTransposeGainOn960(uint64_t cout, uint64_t cin, uint64_t dk, uint64_t hk, uint64_t wk,
+                                       op::DataType dataType)
+{
+    const uint64_t dtypeSize = (dataType == op::DataType::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
+    if (cout * cin * dk * hk * wk * dtypeSize < PRE_TRANSPOSE_MIN_FILTER_BYTES) {
+        return false;
+    }
+    return (cout > cin) ? (cout <= PRE_TRANSPOSE_MAX_CIN_RATIO * cin) : (cin <= PRE_TRANSPOSE_MAX_CIN_RATIO * cout);
+}
+
+static bool CheckStrideTransposeConstraint(int64_t strideH, op::DataType dataType, uint64_t dk, uint64_t di,
+                                           uint64_t hi, uint64_t wi, uint64_t batch)
+{
+    if (strideH < STRIDEH_TRANSPOSE_LIMIT) {
+        // 16bit只支持dk>1且di>1
+        bool isTrans16bit = dataType != op::DataType::DT_FLOAT && (dk <= 1 || di <= 1);
+        bool isMmadCoverMte2 = hi * wi >= BASEM_TRANSPOSE_LIMIT && batch <= BATCH_TRANSPOSE_LIMIT;
+        if (isTrans16bit || isMmadCoverMte2) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,
                                    int groups)
 {
@@ -1239,13 +1287,8 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
 
     auto strideData = stride5->GetData();
     auto strideH = strideData[H_DIM_NCDHW_INDEX];
-    if (strideH < STRIDEH_TRANSPOSE_LIMIT) {
-        // 16bit只支持dk>1且di>1
-        bool isTrans16bit = dataType != op::DataType::DT_FLOAT && (dk <= 1 || di <= 1);
-        bool isMmadCoverMte2 = hi * wi >= BASEM_TRANSPOSE_LIMIT && batch <= BATCH_TRANSPOSE_LIMIT;
-        if (isTrans16bit || isMmadCoverMte2) {
-            return false;
-        }
+    if (!CheckStrideTransposeConstraint(strideH, dataType, dk, di, hi, wi, batch)) {
+        return false;
     }
 
     if (dk * hk * wk <= 1) {
@@ -1253,6 +1296,9 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
     }
     if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
         return false;
+    }
+    if (IsSocVersion960()) {
+        return CheckPreTransposeGainOn960(cout, cin, dk, hk, wk, dataType);
     }
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
 }
@@ -1342,7 +1388,7 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor* input, const acl
     auto ret = INFER_SHAPE(Conv3DBackpropInput, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv3DBackpropInput InferShape failed.");
+        ReportInferShapeFailure("Conv3DBackpropInput");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -1382,11 +1428,11 @@ const aclTensor* Conv3DBackpropInputFp162Fp16(const aclTensor* input, const aclT
     L0_DFX(Conv3DBackpropInputFp162Fp16, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32Flag = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT16, input->GetStorageFormat(), op::Format::FORMAT_NCDHW);
-    OP_CHECK(
-        Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output,
-                                    executor, adptParams) == ACLNN_SUCCESS,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputFp162Fp16 fail due to Conv3DBackpropInputWithFlag error."),
-        return nullptr);
+    OP_CHECK(Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag,
+                                         output, executor, adptParams) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropInputFp162Fp16 fail due to Conv3DBackpropInputWithFlag error."),
+             return nullptr);
     return output;
 }
 // 1971 6HD->FZ with Fp32
@@ -1400,7 +1446,8 @@ const aclTensor* Conv3DBackpropInputFp322Fp32(const aclTensor* input, const aclT
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag,
                                          output, executor, adptParams) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputFp322Fp32 due to Conv3DBackpropInputWithFlag error."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropInputFp322Fp32 due to Conv3DBackpropInputWithFlag error."),
              return nullptr);
     return output;
 }
@@ -1415,7 +1462,8 @@ const aclTensor* Conv3DBackpropInputHf32(const aclTensor* input, const aclTensor
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, input->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag,
                                          output, executor, adptParams) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputHf32 fail due to Conv3DBackpropInputWithFlag error."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropInputHf32 fail due to Conv3DBackpropInputWithFlag error."),
              return nullptr);
     return output;
 }
@@ -1428,11 +1476,11 @@ const aclTensor* Conv3DBackpropInputBf162Bf16(const aclTensor* input, const aclT
     L0_DFX(Conv3DBackpropInputBf162Bf16, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32Flag = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_BF16, input->GetStorageFormat(), op::Format::FORMAT_NCDHW);
-    OP_CHECK(
-        Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output,
-                                    executor, adptParams) == ACLNN_SUCCESS,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInputBf162Bf16 fail due to Conv3DBackpropInputWithFlag error."),
-        return nullptr);
+    OP_CHECK(Conv3DBackpropInputWithFlag(input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag,
+                                         output, executor, adptParams) == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropInputBf162Bf16 fail due to Conv3DBackpropInputWithFlag error."),
+             return nullptr);
     return output;
 }
 
@@ -1449,7 +1497,8 @@ const aclTensor* Conv3DBackpropInput(ConvolutionBackwardInputTensor& inputTensor
     OP_CHECK(Conv3DBackpropInputWithFlag(inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride,
                                          params.padding, params.dilation, params.groups, useHf32, output, executor,
                                          adptParams) == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInput fail due to Conv3DBackpropInputWithFlag error."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Conv3DBackpropInput fail due to Conv3DBackpropInputWithFlag error."),
              return nullptr);
     return output;
 }
