@@ -40,6 +40,8 @@
 
 ## 参数说明
 
+以下参数和约束适用于Ascend 950PR/950DT系列产品。
+
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 |:-------|:--------------|:-----|:--------|:--------|
 | var | 输入 | 待更新的模型参数，对应公式中 var<sub>t-1</sub>。 | FLOAT、FLOAT16 | ND |
@@ -56,15 +58,14 @@
 ## 约束说明
 
 - var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
-- lr、momentum、x2 为标量（0 维或单元素 shape [1]），数据类型必须与 Tensor 的数据类型一致。
+- lr、momentum、x2 为单元素Tensor（可为0维或其他元素数为1的shape），数据类型必须与 Tensor 的数据类型一致。
 - 仅 lr、momentum、x2 三个标量支持广播参与计算；var、accum、x1 之间不支持广播，shape 必须完全一致。
 - 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入/输出在Host侧报错）。
-- FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16，以保证长期训练中动量累积器的精度。
 - use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
 - 算子默认确定性实现，相同输入产生相同输出。
 - 支持空 Tensor（0 元素）输入：Host 侧 Tiling 短路直接返回，输出为同 shape 空 Tensor（自动处理）。
 - Tensor rank 范围 0~8。
-- 动态 shape 支持情况：Kernel 模式支持 -1/-2（未知维度）；GEIR 模式不支持 -1/-2，因为 canndev 内置 infershape 无法将未知维度正确传播到 inplace 输出。
+- Kernel直接处理具体shape。图模式可用-1描述动态维度、-2描述未知rank，执行时需具体化并满足上述输入约束。
 
 ## 调用说明
 
