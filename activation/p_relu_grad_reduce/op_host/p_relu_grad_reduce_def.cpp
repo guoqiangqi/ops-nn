@@ -62,6 +62,7 @@ public:
         this->AICore().AddConfig("ascend950", aicoreConfig);          // 其他的soc版本补充部分配置项
         this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig);
     }
 };
 OP_ADD(PReluGradReduce); // 添加算子信息库
