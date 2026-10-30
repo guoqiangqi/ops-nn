@@ -61,7 +61,7 @@ aclnnStatus aclnnForeachErfc(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <table style="table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachErfc(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示按元素返回从x到无穷大积分的互补误差函数运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>张量列表长度上限为256，即len(x) ≤ 256，超限时tiling校验失败并返回561002。</li><li>支持与输出`out`传入同一张量（内存重叠/别名用法），适用于原地计算场景（如`torch._foreach_erfc_`）。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnForeachErfc(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <table style="table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
@@ -159,15 +159,9 @@ aclnnStatus aclnnForeachErfc(
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>x与out的shape不满足约束。</td>
-    </tr>
-    <tr>
-      <td>x或out中的Tensor的数据类型不一致。</td>
-    </tr>
-    <tr>
-      <td>x或out中的Tensor维度超过8维。</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>x或out的张量列表长度超过上限256。</td>
     </tr>
   </tbody></table>
 
@@ -175,7 +169,7 @@ aclnnStatus aclnnForeachErfc(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <table style="table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
   <col style="width: 668px">
@@ -216,6 +210,10 @@ aclnnStatus aclnnForeachErfc(
 
 ## 约束说明
 
+- 张量列表长度约束：
+  - 输入`x`与输出`out`的张量列表长度上限为256（len(x) ≤ 256），超限时tiling校验失败并返回561002。
+- 内存重叠（别名）约束：
+  - 支持输入`x`与输出`out`传入同一张量（内存重叠/别名用法），适用于原地计算场景（如`torch._foreach_erfc_`）。
 - 确定性计算：
   - aclnnForeachErfc默认确定性实现。
 
