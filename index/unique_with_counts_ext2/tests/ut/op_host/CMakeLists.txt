@@ -20,6 +20,8 @@ if(UT_TEST_ALL OR OP_API_UT)
     add_executable(${UNIQUE_DIM_ERROR_CODE_UT}
         ${CMAKE_CURRENT_SOURCE_DIR}/unique_dim_error_code_ut.cpp
         $<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>
+        $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
+        ${UT_PATH}/common/legacy_common_manager_stub.cpp
         ${UT_PATH}/op_api/stub/opdev/platform.cpp
         ${UT_PATH}/op_api/stub/opdev/op_executor.cpp)
     target_include_directories(${UNIQUE_DIM_ERROR_CODE_UT} PRIVATE
@@ -49,7 +51,9 @@ if(UT_TEST_ALL OR OP_API_UT)
         platform
         register
         opp_registry
-        rt2_registry)
+        rt2_registry
+        acl_rt
+        runtime)
     add_dependencies(${UNIQUE_DIM_ERROR_CODE_UT} json)
     add_dependencies(${OP_API_MODULE_NAME}_cases_obj ${UNIQUE_DIM_ERROR_CODE_UT})
 
