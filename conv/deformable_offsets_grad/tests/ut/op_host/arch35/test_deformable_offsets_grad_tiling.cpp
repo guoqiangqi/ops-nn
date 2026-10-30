@@ -57,6 +57,41 @@ TEST_F(DeformableOffsetsGradTiling, deformable_offsets_grad_test_0)
         &compileInfo);
     uint64_t expectTilingKey = 1000;
     string expectTilingData = "1000 64 64 64 1 2 2 1 1 2 2 5 72 64 17 1 1 9 8 810 0 1224 0 2430 0 78336 155520 ";
-    std::vector<size_t> expectWorkspaces = {16777216};
+    // af885a2ac 清理 16M 系统 workspace 预留后，tiling 写入的 workspace 为 0
+    std::vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
+}
+
+// grad/x 元素数恰为 2^31（2147483648，超 INT32 上限 1），见证 tilingKey=1001 的 int64 索引路径分支
+TEST_F(DeformableOffsetsGradTiling, deformable_offsets_grad_test_int64_tiling_key_1001)
+{
+    optiling::TilingPrepareForDeformableOffsetsGradCompileInfo compileInfo = {64, 245760};
+    gert::TilingContextPara tilingContextPara(
+        "DeformableOffsetsGrad",
+        {
+            {{{2, 16384, 16384, 4}, {2, 16384, 16384, 4}}, ge::DT_FLOAT16, ge::FORMAT_NHWC},
+            {{{2, 16384, 16384, 4}, {2, 16384, 16384, 4}}, ge::DT_FLOAT16, ge::FORMAT_NHWC},
+            {{{2, 16384, 16384, 3}, {2, 16384, 16384, 3}}, ge::DT_FLOAT16, ge::FORMAT_NHWC},
+        },
+        {
+            {{{2, 16384, 16384, 4}, {2, 16384, 16384, 4}}, ge::DT_FLOAT16, ge::FORMAT_NHWC},
+            {{{2, 16384, 16384, 3}, {2, 16384, 16384, 3}}, ge::DT_FLOAT16, ge::FORMAT_NHWC},
+        },
+        {
+            gert::TilingContextPara::OpAttr("strides",
+                                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})),
+            gert::TilingContextPara::OpAttr("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})),
+            gert::TilingContextPara::OpAttr("ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})),
+            gert::TilingContextPara::OpAttr("dilations",
+                                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})),
+            gert::TilingContextPara::OpAttr("data_format", Ops::NN::AnyValue::CreateFrom<string>("NHWC")),
+            gert::TilingContextPara::OpAttr("deformable_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)),
+            gert::TilingContextPara::OpAttr("modulated", Ops::NN::AnyValue::CreateFrom<bool>(true)),
+        },
+        &compileInfo);
+    uint64_t expectTilingKey = 1001;
+    string expectTilingData = "1001 64 64 64 1 1 1 1 0 0 1 1 2 4 16384 16384 16384 16384 1 8388608 0 33554432 0 "
+                              "25165824 0 2147483648 1610612736 ";
+    std::vector<size_t> expectWorkspaces = {0};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
