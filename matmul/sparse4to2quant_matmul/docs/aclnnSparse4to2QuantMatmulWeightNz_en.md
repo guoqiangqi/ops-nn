@@ -179,7 +179,7 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -191,9 +191,36 @@ aclnnStatus aclnnSparse4to2QuantMatmulWeightNz(
       <td>The required input x, sparseWeight, index, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>The data type, shape, format, or dtype of the input or output is out of the supported range.</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
+      <td>The data types of the input or output do not match the parameter description.</td>
+    </tr>
+    <tr>
+      <td>The data format of x, index, xScale, sparseWeightScale, out, or a non-empty biasOptional is not ND.</td>
+    </tr>
+    <tr>
+      <td>The ViewShape of x, sparseWeight, index, or out is not 2-D, or the ViewShape of xScale, sparseWeightScale, or a non-empty biasOptional is not 1-D.</td>
+    </tr>
+    <tr>
+      <td>The k dimension of x exceeds 65535.</td>
+    </tr>
+    <tr>
+      <td>The k dimensions of x and sparseWeight do not match, or the shapes of xScale, sparseWeightScale, biasOptional, and out do not match the parameter description.</td>
+    </tr>
+    <tr>
+      <td>The StorageShape of sparseWeight does not match the parameter description.</td>
+    </tr>
+    <tr>
+      <td>The ViewShape or StorageShape of index does not match the parameter description, or index is a non-contiguous tensor.</td>
+    </tr>
+    <tr>
+      <td>The input is an empty tensor, that is, any of m, n, or k is 0.</td>
+    </tr>
+    <tr>
+      <td>x is represented by a transposed stride.</td>
+    </tr>
+    <tr>
+      <td>The current running platform is not supported.</td>
     </tr>
   </tbody></table>
 

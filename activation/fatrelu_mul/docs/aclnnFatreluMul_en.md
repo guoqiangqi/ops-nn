@@ -172,7 +172,7 @@ aclnnStatus aclnnFatreluMul(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -184,9 +184,29 @@ aclnnStatus aclnnFatreluMul(
       <td>input, threshold, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>The data type of input is not supported.</td>
+    </tr>
+    <tr>
+      <td>The data type of threshold is not supported.</td>
+    </tr>
+    <tr>
+      <td>The data type of out is not supported.</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
+      <td>The rank of input is less than 2.</td>
+    </tr>
+    <tr>
+      <td>The last dimension of input is not even.</td>
+    </tr>
+    <tr>
+      <td>The number of elements in threshold is not 1.</td>
+    </tr>
+    <tr>
+      <td>The shape of out does not match the shape of input (leading dimensions differ or the last dimension is not half of the last dimension of input).</td>
     </tr>
   </tbody></table>
 
