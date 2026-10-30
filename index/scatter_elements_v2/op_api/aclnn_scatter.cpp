@@ -19,6 +19,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "scatter_elements.h"
 #include "../common/scatter_elements_v2_low_memory_policy.h"
+#include "../common/scatter_reduce_workspace_policy.h"
 #include "level0/maximum.h"
 #include "level0/minimum.h"
 #include "level0/squeeze.h"
@@ -573,6 +574,99 @@ static bool IsMeetScatterAddShape(const op::Shape& selfShape, const op::Shape& i
     return true;
 }
 
+static bool ScatterStorageOverlaps(const aclTensor* input, const aclTensor* output, uint64_t inputBytes)
+{
+    const auto inputStart = reinterpret_cast<uintptr_t>(input->GetData());
+    const auto outputStart = reinterpret_cast<uintptr_t>(output->GetData());
+    const auto inputSize = static_cast<uint64_t>(input->GetStorageShape().GetShapeSize()) * inputBytes;
+    const auto outputSize = static_cast<uint64_t>(output->GetStorageShape().GetShapeSize()) * sizeof(float);
+    return inputStart <= outputStart ? outputStart - inputStart < inputSize : inputStart - outputStart < outputSize;
+}
+
+static uint64_t GetScatterReduceTileColumns(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                            const aclTensor* out, int64_t dim, int64_t reduce, bool includeSelf)
+{
+    if (includeSelf || reduce != REDUCE_ADD ||
+        !ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion()) ||
+        self->GetDataType() != op::DataType::DT_FLOAT || src->GetDataType() != op::DataType::DT_FLOAT ||
+        out->GetDataType() != op::DataType::DT_FLOAT || self->GetViewShape().GetDimNum() != TWO_DIM ||
+        (dim != 0 && dim != -TWO_DIM) || index->GetViewShape() != src->GetViewShape() ||
+        self->GetViewShape()[1] != src->GetViewShape()[1]) {
+        return 0;
+    }
+    // Dense data/output columns are disjoint, including when self and out alias.
+    // Other views keep their original copy and dispatch semantics.
+    if (!op::IsContiguous(self) || !op::IsContiguous(src) || !op::IsContiguous(out) ||
+        self->GetStorageFormat() != op::Format::FORMAT_ND || src->GetStorageFormat() != op::Format::FORMAT_ND ||
+        index->GetStorageFormat() != op::Format::FORMAT_ND || out->GetStorageFormat() != op::Format::FORMAT_ND ||
+        ScatterStorageOverlaps(src, out, sizeof(float)) ||
+        ScatterStorageOverlaps(index, out,
+                               index->GetDataType() == op::DataType::DT_INT64 ? sizeof(int64_t) : sizeof(int32_t)) ||
+        (ScatterStorageOverlaps(self, out, sizeof(float)) &&
+         (self->GetData() != out->GetData() || self->GetViewOffset() != out->GetViewOffset()))) {
+        return 0;
+    }
+    const auto& strides = index->GetViewStrides();
+    const bool rowIndex = strides[0] == 1 && strides[1] == 0;
+    if (!rowIndex && !op::IsContiguous(index)) {
+        return 0;
+    }
+    return ScatterReduceWorkspace::GetTileColumns(
+        self->GetViewShape()[0], src->GetViewShape()[0], src->GetViewShape()[1],
+        index->GetDataType() == op::DataType::DT_INT64 ? sizeof(int64_t) : sizeof(int32_t),
+        GetCurrentPlatformInfo().GetVectorCoreNum());
+}
+
+static aclTensor* CreateScatterColumnView(const aclTensor* tensor, int64_t column, int64_t width, bool transpose,
+                                          aclOpExecutor* executor)
+{
+    auto shape = tensor->GetViewShape();
+    auto strides = tensor->GetViewStrides();
+    const auto offset = tensor->GetViewOffset() + column * strides[1];
+    shape.SetDim(1, width);
+    if (transpose) {
+        std::swap(shape[0], shape[1]);
+        std::swap(strides[0], strides[1]);
+    }
+    // Keep the storage base fixed: CreateView's offset also advances its data
+    // pointer, whereas Contiguous/ViewCopy consume the view offset separately.
+    auto view = executor->CreateView(tensor, shape, tensor->GetStorageShape(), strides, 0);
+    CHECK_RET(view != nullptr, nullptr);
+    view->SetViewOffset(offset);
+    return view;
+}
+
+static aclnnStatus ExecScatterReduceColumns(const aclTensor* self, const aclTensor* index, const aclTensor* src,
+                                            aclTensor* out, int64_t tileColumns, aclOpExecutor* executor)
+{
+    const int64_t columns = self->GetViewShape()[1];
+    const int64_t perm[] = {1, 0};
+    auto permArray = executor->AllocIntArray(perm, TWO_DIM);
+    CHECK_RET(permArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    for (int64_t column = 0; column < columns; column += tileColumns) {
+        const int64_t width = std::min(tileColumns, columns - column);
+        auto inputView = CreateScatterColumnView(self, column, width, true, executor);
+        auto indexView = CreateScatterColumnView(index, column, width, true, executor);
+        auto updateView = CreateScatterColumnView(src, column, width, true, executor);
+        auto outputView = CreateScatterColumnView(out, column, width, false, executor);
+        CHECK_RET(inputView && indexView && updateView && outputView, ACLNN_ERR_INNER_NULLPTR);
+        auto input = l0op::Contiguous(inputView, executor);
+        auto indices = l0op::Contiguous(indexView, executor);
+        auto updates = l0op::Contiguous(updateView, executor);
+        CHECK_RET(input && indices && updates, ACLNN_ERR_INNER_NULLPTR);
+        indices = l0op::LinearIndex(indices, input, -1, false, executor);
+        CHECK_RET(indices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // Each tile contains every update for its output columns. The legacy
+        // kernel keeps first-hit state across all index blocks in this call.
+        auto result = l0op::ScatterElementsNoTranspose(input, indices, updates, 1, REDUCTION_ADD, executor, false);
+        CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        result = l0op::Transpose(result, permArray, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(l0op::ViewCopy(result, outputView, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src,
                                    int64_t reduce, aclTensor* out, aclOpExecutor* executor, bool includeSelf = true)
 {
@@ -597,6 +691,12 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
 
     ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const auto tileColumns = GetScatterReduceTileColumns(self, index, src, out, dim, reduce, includeSelf);
+    if (tileColumns != 0) {
+        OP_LOGD("ScatterReduce column workspace path, tile columns: %lu.", tileColumns);
+        return ExecScatterReduceColumns(self, index, src, out, static_cast<int64_t>(tileColumns), executor);
+    }
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool aicoreSupport = true;
