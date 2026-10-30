@@ -235,8 +235,11 @@ bool Conv2DQuantProcessFusionPass::IsFirstLayerQuantEnabled(const ge::CustomPass
 }
 
 // 老 AippGetInt64Value/AippGetFloatValue/AippGetFloatVecFirstValue 经 NamedAttrs 子属性读取的
-// 新框架等价实现：GNode::GetAttr(AttrValue) + AttrValue::GetNamedAttrValue
+// 新框架等价实现：GNode::GetAttr(AttrValue) + AttrValue::GetNamedAttrValue（GE 9.3.0 导出）；
+// 老 toolkit 未导出该接口时编译期裁剪为恒失败，AIPP first conv 判定走 NONE 分支降级，
+// 不影响 rollback/biasopt 主链融合
 namespace {
+#if GE_COMPILER_VERSION_NUM >= 90300000U
 ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& key, int64_t& value)
 {
     ge::AttrValue subValue;
@@ -263,6 +266,23 @@ ge::Status GetAippFloatValue(const ge::AttrValue& aippValue, const std::string& 
     value = valueVec.front();
     return ge::SUCCESS;
 }
+#else
+ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& key, int64_t& value)
+{
+    (void)aippValue;
+    (void)key;
+    (void)value;
+    return ge::FAILED;
+}
+
+ge::Status GetAippFloatValue(const ge::AttrValue& aippValue, const std::string& key, ge::float32_t& value)
+{
+    (void)aippValue;
+    (void)key;
+    (void)value;
+    return ge::FAILED;
+}
+#endif
 } // namespace
 
 ge::Status Conv2DQuantProcessFusionPass::GetAippCfgInfo(const ge::GNode& aippNodeRef)
