@@ -42,7 +42,7 @@
 ```Cpp
 aclnnStatus aclnnForeachCoshGetWorkspaceSize(
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -85,7 +85,7 @@ aclnnStatus aclnnForeachCosh(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行双曲余弦函数运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>TensorList成员数量上限为256，超过时在图/Tiling阶段返回失败。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnForeachCosh(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行双曲余弦函数运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，逐成员shape需与入参`x`对应成员shape完全相等。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -157,8 +157,8 @@ aclnnStatus aclnnForeachCosh(
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
@@ -166,6 +166,14 @@ aclnnStatus aclnnForeachCosh(
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
+      <td>x或out的列表成员为空指针（区别于列表指针为空，后者返回161001）。</td>
+    </tr>
+    <tr>
+      <td>x或out使用了私有数据格式（不支持）。</td>
     </tr>
   </tbody></table>
 
@@ -216,6 +224,10 @@ aclnnStatus aclnnForeachCosh(
 
 - 确定性计算：
   - aclnnForeachCosh默认确定性实现。
+- 空TensorList：`x` 与 `out` 的成员数量为 0 时视为无操作，第一段接口返回成功且 `workspaceSize=0`，不写入任何输出。
+- 动态shape标记：接口不定义 `-1/-2` 等动态标记的特殊语义，维度按调用方传入的 shape 原样推导；动态 shape 依据框架的 DynamicShape 支持声明，本算子未额外定义拒绝规则。
+- TensorList 成员上限为 256；超过上限时在图/Tiling阶段返回失败。
+- 数据格式：公开声明为 ND；实现同时接受 ND/NCHW/NHWC/HWCN/NDHWC/NCDHW，私有格式按上表返回 161002。
 
 ## 调用示例
 
