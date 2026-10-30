@@ -89,11 +89,3 @@
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_shrink](./examples/test_aclnn_shrink.cpp) | 通过[aclnnShrink](./docs/aclnnShrink.md)接口方式调用Shrink算子。 |
 | 图模式 | - | 通过[算子IR](./op_graph/shrink_proto.h)构图方式调用Shrink算子。 |
-
-样例构建与运行（需先完成自定义算子包安装并 source 其 set_env）：
-
-```bash
-bash build.sh --run_example shrink eager cust --soc=ascend950
-```
-
-样例设备号可通过命令行参数指定（如 `./test_aclnn_shrink 6`），缺省为 0；亦可用 `ASCEND_RT_VISIBLE_DEVICES` 环境变量映射逻辑设备。
