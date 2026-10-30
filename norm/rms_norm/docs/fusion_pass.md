@@ -1,0 +1,121 @@
+# RMSNorm 小算子融合
+
+## 作用与入口
+
+JD 推荐业务的 GE 图可将下述小算子链替换为 `RmsNorm(x, gamma, epsilon).y`：
+
+```text
+q = x * x
+m = mean(q, axes, keepdims=True)
+rstd = rsqrt(m + epsilon)
+y = (x * rstd) * gamma
+```
+
+实现位于 `op_graph/fusion_pass/rms_norm_fusion_pass.cpp`，通过
+`REG_FUSION_PASS(RmsNormFusionPass)` 注册到 `kAfterInferShape`。仓库构建规则递归收集
+`op_graph/*.cpp`，无需增加独立的生产构建入口。目标算子已有 kernel、tiling 和接口保持不变。
+
+Pass 从最终 `Mul` 或 `Cast` 向前解析各阶段，避免为所有表达式组合建立大量重复 Pattern。
+匹配、语义检查、目标能力检查全部成功后，才调用 `SubgraphRewriter::Replace`。
+不满足条件返回 `GRAPH_NOT_CHANGED`，不得修改原图；图替换自身出错则向 GE 返回错误。
+
+## 支持边界
+
+| 阶段 | 默认支持 | 必须满足的条件 |
+| --- | --- | --- |
+| 平方 Q1–Q3 | `Square`、`Mul(x,x)`、`Pow(x,2)` | 同一数据源且输出端口相同；指数精确为 2 |
+| 均值 A1/A2 | `ReduceMean[D]`、`ReduceSum[D] * (1/N)`、`ReduceSum[D] / N` | 非空、无重复的连续尾轴；A2 仅静态 Shape，N 为归约维乘积 |
+| EPS E1–E3 | `Add`、`AddV2`、`Adds.value` | 常量可广播标量，转换为 FP32 后有限、非负且无损 |
+| 倒数平方根 R1–R4 | `Rsqrt`、`Reciprocal(Sqrt)`、`1/Sqrt`、`Pow(-0.5)` | 精确常量，除法方向正确 |
+| RMS R5/R6 | `Sqrt`、`Pow(0.5)` | 仅匹配 `x/RMS` |
+| gamma G1 | `(x*rstd)*gamma` 或 `(x/RMS)*gamma` | `Mul` 可交换输入；gamma 右对齐广播后必须恰好覆盖归约尾轴 |
+| keepdims K0–K2 | 保留维度、显式恢复维度、可证明的隐式广播 | 恢复后的归约因子逐维等于非归约前缀加尾部全 1 |
+| 精度 T0/T2/T3/T4 | FP32、FP32 归一化的混合精度路径 | 输入/输出 dtype 映射明确，最终 Shape、dtype、Format 完全一致 |
+
+`Div` 和 `RealDiv` 均可解析。轴支持 INT32/INT64 常量及 `Reduce*D.axes` 属性。
+`Reshape` 仅接受正整数常量目标 Shape，`Unsqueeze` / `UnsqueezeV2` / `ExpandDims`
+仅接受可证明的插入单维操作，不接受任意重排数据的变换。
+
+gamma 的多余前导单维通过 `Reshape` 规范化为归约尾维 Shape，不生成 gamma 数据副本。
+同尺寸但不同位置的维度不能互换。动态非归约维允许为 `-1`，归约维及 gamma 必须静态可知。
+输入秩为 1–8，格式为 ND；未支持的格式、FP64、整数及空维均保留原图。
+
+常量按其实际 dtype 解码。指数和除数使用精确比较；`1/N` 与正确舍入到常量 dtype 的值
+精确比较，不使用浮点宽松容差。动态 epsilon、动态 Shape 计算的分母、反向除法均拒绝。
+
+以下形式默认不融合：无 gamma 的 G0、重关联 G2/G3、RSTD 先降精度的 T5、带 beta 的结果。
+全链路 FP16/BF16 的 T1 由单独的 `RmsNormLowPrecisionFusionPass` 控制，默认关闭；
+仅在对应业务精度回归通过后显式开启。G0/G2/G3 不提供开启入口。
+
+```json
+{
+  "Switch": {
+    "GraphFusion": {
+      "RmsNormFusionPass": "on",
+      "RmsNormLowPrecisionFusionPass": "off"
+    }
+  }
+}
+```
+
+具体 x/gamma dtype 组合及 Soc 能力最终由 `GeUtils::CheckNodeSupportOnAicore` 判断，
+Pass 内没有芯片白名单。允许的浮点误差不等同于 bitwise 一致承诺。
+
+## 图边界与切分
+
+中间节点存在外部数据消费者或控制依赖时不融合，防止误删活跃张量或改变执行依赖。
+边界输入按“生产者 + 输出端口”去重；共享常量留在原图，替换子图通过控制边保留边界关系。
+连续匹配多个 RMSNorm 时每次改写后重新获取节点，重复执行 Pass 应当无变化。
+
+对归约轴 `A=[r-k,...,r-1]`，只有 `[0,...,r-k-1]` 是独立的 Elementwise 切分轴；
+gamma 在这些轴上广播，归约轴不可作为独立的图切分轴。本 Pass 不新增切片或跨归约轴拆分，
+以完整 `RmsNorm` 节点交给 GE 后续调度，沿用目标算子的实现与切分约束。
+
+`AddRmsNorm + Cast -> AddRmsNormCast` 属于另一条规则，不在本 Pass 中实现。
+
+## 验证方法
+
+图级 UT 位于 `tests/ut/op_graph/test_rms_norm_fusion_pass.cpp`，覆盖公式组合、交换输入、
+多轴/gamma 规范化、keepdims、混合精度、动态前缀、非法常量/广播/轴、输出端口身份、
+外部消费者、控制依赖、目标 checker 拒绝及幂等性。UT 的目标 checker 使用替身；
+真实 checker 和设备运行由以下 GE 集成测试验证。
+
+```bash
+source /path/to/cann/set_env.sh
+cmake -S norm/rms_norm/tests/st/fusion_pass -B build-rms-fusion \
+  -DCANN_PATH="$ASCEND_HOME_PATH" -DBUILD_GRAPH_UT=ON -DGTest_DIR=/path/to/abi0/gtest/lib/cmake/GTest
+cmake --build build-rms-fusion --parallel 8
+ctest --test-dir build-rms-fusion --output-on-failure
+
+python3 norm/rms_norm/tests/st/fusion_pass/validate.py \
+  --runner build-rms-fusion/rms_norm_fusion_runner \
+  --ttk-root /path/to/ops-test-kit --pc=1 --level L2 --output /path/to/new-results
+```
+
+设备测试依赖完整 CANN、可用 NPU、NumPy、ml_dtypes 及提供 `cross_check` 的 TTK。
+使用环境必须隔离其他任务的 vendor，核对实际 CANN/OPP 和算子加载路径。测试 runner 的
+`SOC_VERSION` 可设置目标完整型号，默认 `Ascend950PR_9579`；该默认值只用于测试。
+
+精度测试固定 seed 并保存原始输入，小算子、Pass 融合和原生算子复用同一份输入字节。
+Golden 复用本算子 `tests/assets/golden.py`，将已量化的输入提升为 FP64 后计算。
+使用 TTK 精度 2.0 `cross_check`，以小算子结果作为对照，显式记录 L2 的三误差比及小值域检查；
+另检查融合结果与同环境原生 RmsNorm 的字节一致性。所有结果、命令、版本与输入 SHA 写入
+`report.json`，任一用例失败返回非零。
+
+性能需分别采集小算子、融合及原生图的完整设备 kernel 序列，不能使用主机调用耗时代替。
+runner 支持 `--probe-warmup-op ArgMax` 探测和 `RMS_NORM_PROFILE=1` 采集：先执行一次
+目标图完成准备，再执行固定 10 组“256 MiB FP16 ArgMax 预热 → 同步 → 目标图 → 同步”。
+结合 `msprof` 的逐任务记录和执行清单，核对 kernel 序列、剔除准备/预热角色，取 10 次目标
+总耗时的中位数。以原生 RmsNorm 为算子基准，同时要求融合图对小算子图不回退；
+代表性测例的通过结果不能替代实际 JD 图和目标设备上的验收。
+
+若两个 `RunGraph` 之间的主机调度间隙影响测量，可同时设置 `RMS_NORM_EMBEDDED_WARMUP=1`，
+在同一 GE 图内通过控制边实现预热完成后再执行目标节点。该测试插桩在 Pass 改写完成后进行，
+仅支持 small/fused/native 模式；自动触发需要使用未插桩的 auto 模式另行验证。
+预热增加的输出只用于测试，最终比较仍取原始 y。此模式的准备序列包含一次完整的预热和目标，
+随后固定 10 组，不删除样本，也不能与其他预热方式混合比较。
+
+`tests/st/fusion_pass/perf_adapter.py` 对接 `collect_perf_application.py` 的执行清单协议。
+配置中固定 runner SHA、输入 SHA、用例参数和诊断采集确认的逐 kernel 名称；
+`conditioning=graph_control` 对应上述图内同步模式。GE 每进程导出独立 PROF 目录，
+采集器应按精确 topology 将每个会话限制为一个用例，不能手工拼接不匹配的采集记录。

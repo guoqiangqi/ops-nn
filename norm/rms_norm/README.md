@@ -22,6 +22,11 @@
   \operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
   $$
 
+## GE 图融合
+
+`RmsNormFusionPass` 支持将符合约束的平方、归约、加 epsilon、归一化和 gamma 小算子链融合为
+RmsNorm。支持范围、混合精度开关及测试方法见 [融合 Pass 说明](docs/fusion_pass.md)。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
