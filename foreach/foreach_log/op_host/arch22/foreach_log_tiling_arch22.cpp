@@ -20,6 +20,24 @@ static ge::graphStatus Tiling4ForeachLogTiling(gert::TilingContext* context)
     if (tilingObject.Init(SOLO_LOG_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    // Reject an oversized tensor list explicitly instead of silently truncating at
+    // MAX_TENSOR_CONT (consistent with the arch35 entry).
+    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
+    if (computeNodeInfoPtr == nullptr) {
+        OP_LOGE(context, "GetComputeNodeInfo failed");
+        return ge::GRAPH_FAILED;
+    }
+    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(0);
+    if (idxInstanceInfoPtr == nullptr) {
+        OP_LOGE(context, "GetInputInstanceInfo failed");
+        return ge::GRAPH_FAILED;
+    }
+    constexpr uint64_t kMaxTensorNum = 256;
+    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    if (tensorNum > kMaxTensorNum) {
+        OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %lu", tensorNum, kMaxTensorNum);
+        return ge::GRAPH_FAILED;
+    }
     return tilingObject.RunBigKernelTiling();
 }
 
