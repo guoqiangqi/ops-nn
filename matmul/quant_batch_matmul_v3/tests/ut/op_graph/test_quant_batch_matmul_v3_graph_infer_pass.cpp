@@ -22,7 +22,7 @@
 namespace ops {
 ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context);
 bool IsSupportedYDtypeValue(int64_t dtypeValue);
-}
+} // namespace ops
 
 namespace {
 constexpr const char* kOpType = "QuantBatchMatmulV3";
@@ -43,9 +43,9 @@ TEST(QuantBatchMatmulV3GraphInfer, RejectsNullContext)
 
 TEST(QuantBatchMatmulV3GraphInfer, AcceptsSupportedDtypeValues)
 {
-    for (int64_t dtype : {static_cast<int64_t>(ge::DT_FLOAT), static_cast<int64_t>(ge::DT_FLOAT16),
-                          static_cast<int64_t>(ge::DT_INT8), static_cast<int64_t>(ge::DT_INT32),
-                          static_cast<int64_t>(ge::DT_BF16)}) {
+    for (int64_t dtype :
+         {static_cast<int64_t>(ge::DT_FLOAT), static_cast<int64_t>(ge::DT_FLOAT16), static_cast<int64_t>(ge::DT_INT8),
+          static_cast<int64_t>(ge::DT_INT32), static_cast<int64_t>(ge::DT_BF16)}) {
         SCOPED_TRACE(dtype);
         EXPECT_TRUE(ops::IsSupportedYDtypeValue(dtype));
     }
