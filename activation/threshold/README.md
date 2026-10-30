@@ -9,7 +9,7 @@
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
 |  <term>Atlas推理系列产品</term>     |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -70,11 +70,13 @@ $$
 - NaN输入输出0.0（NaN 与任意值比较恒为False）。
 - +Inf输入输出1.0（+Inf > threshold 恒为True）。
 - -Inf输入输出0.0（-Inf > threshold 恒为False）。
+- 支持动态shape：输入shape可含-1（未知维度）或-2（未知rank）标记，输出shape与输入一致（标记原样传播）。
+- 上述约束及参数说明中的数据类型、数据格式由框架在构图与编译阶段校验；算子资料不声明独立的参数校验拒绝错误码，直接调用算子kernel入口时不承诺上述约束的拒绝行为。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_threshold](./examples/test_aclnn_threshold.cpp) | 通过[aclnnThreshold&aclnnInplaceThreshold](./docs/aclnnThreshold&aclnnInplaceThreshold.md)接口方式调用Threshold算子。    |
-| aclnn调用 | [test_aclnn_inplace_threshold](./examples/test_aclnn_inplace_threshold.cpp) | 通过[aclnnThreshold&aclnnInplaceThreshold](./docs/aclnnThreshold&aclnnInplaceThreshold.md)接口方式调用Threshold算子。    |
+| aclnn调用 | [test_aclnn_threshold](./examples/test_aclnn_threshold.cpp) | 通过[aclnnThreshold&aclnnInplaceThreshold](./docs/aclnnThreshold&aclnnInplaceThreshold.md)接口方式调用。    |
+| aclnn调用 | [test_aclnn_inplace_threshold](./examples/test_aclnn_inplace_threshold.cpp) | 通过[aclnnThreshold&aclnnInplaceThreshold](./docs/aclnnThreshold&aclnnInplaceThreshold.md)接口方式调用（结果写回输入张量）。    |
 | 图模式调用 | [test_geir_threshold](./examples/test_geir_threshold.cpp)   | 通过<a href="op_graph/threshold_relu_proto.h">算子IR</a>构图方式调用Threshold算子。 |
