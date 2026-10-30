@@ -385,6 +385,7 @@ private:
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
                 // delta = grad * lr + accum_new * momentum * lr (accumulate in b0)
                 AscendC::Muls(b1[r * rowA], b1[r * rowA], momVal, rl);
+                AscendC::Muls(b1[r * rowA], b1[r * rowA], lrVal, rl);
                 AscendC::Muls(b0[r * rowA], b0[r * rowA], lrVal, rl);
                 AscendC::Add(b0[r * rowA], b0[r * rowA], b1[r * rowA], rl);
                 // var_new = var - delta (in b2)
