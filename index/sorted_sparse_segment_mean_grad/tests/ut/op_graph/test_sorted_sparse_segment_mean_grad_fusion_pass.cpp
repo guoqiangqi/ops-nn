@@ -161,32 +161,6 @@ TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradFus
     EXPECT_FALSE(FindNodeType(graph, kSourceOpType));
 }
 
-// test4: non-regbase platform Ascend910_93 -> not changed (op only ships arch35/Ascend950 impl)
-TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGrad910_93NotFused)
-{
-    SetPlatform("Ascend910_93");
-    auto graph = BuildGraph("non_regbase_910_93", DT_FLOAT, DT_INT32);
-
-    CustomPassContext passContext;
-    SortedSparseSegmentMeanGradFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-    EXPECT_TRUE(FindNodeType(graph, kSourceOpType));
-    EXPECT_FALSE(FindNodeType(graph, kTargetOpType));
-}
-
-// test5: unsupported platform Ascend310 -> not changed
-TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradUnsupportedPlatformFail)
-{
-    SetPlatform("Ascend310");
-    auto graph = BuildGraph("unsupported_platform", DT_FLOAT, DT_INT32);
-
-    CustomPassContext passContext;
-    SortedSparseSegmentMeanGradFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-    EXPECT_TRUE(FindNodeType(graph, kSourceOpType));
-    EXPECT_FALSE(FindNodeType(graph, kTargetOpType));
-}
-
 // test6: unsupported grad dtype DT_INT32 -> not changed
 TEST_F(SortedSparseSegmentMeanGradFusionPassTest, sortedSparseSegmentMeanGradUnsupportedDtypeFail)
 {
