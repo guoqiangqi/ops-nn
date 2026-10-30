@@ -42,6 +42,7 @@ public:
         // ASCEND910B, so a single ascend910b registration covers both A2 and A3.
         // Ascend 950PR/950DT (A5, DAV_3510) is not verified and stays unregistered.
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 OP_ADD(Nonzero);

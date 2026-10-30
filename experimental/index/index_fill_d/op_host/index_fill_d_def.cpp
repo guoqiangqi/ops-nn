@@ -28,7 +28,8 @@ public:
         this->Output("y").ParamType(REQUIRED).DataType(xDataType).Format(xFormat).UnknownShapeFormat(xFormat);
         this->Attr("dim").AttrType(REQUIRED).Int();
 
-        this->AICore().AddConfig("ascend910b"); // 其他的soc版本补充部分配置项
+        this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93"); // 其他的soc版本补充部分配置项
     }
 };
 

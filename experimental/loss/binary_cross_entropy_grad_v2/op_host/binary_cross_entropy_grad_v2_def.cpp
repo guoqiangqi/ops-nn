@@ -74,6 +74,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "binary_cross_entropy_grad_v2");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 OP_ADD(BinaryCrossEntropyGradV2); // 添加算子信息库

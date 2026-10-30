@@ -39,6 +39,7 @@ public:
         this->Attr("is_result").AttrType(OPTIONAL).Bool(false);
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 OP_ADD(EluGradV2);
