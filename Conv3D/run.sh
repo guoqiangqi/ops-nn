@@ -67,4 +67,10 @@ if [ "${ACTUAL_REAL}" != "${EXPECTED_REAL}" ]; then
 fi
 
 # 3. 上板运行(剩余参数透传, 支持 -d <device_id> / --device <device_id>)
-"${APP}" "$@"
+#    完整打屏输出同时记录到 run_<时间戳>.log(tee); 退出码透传用例退出码(供 loop_run/dvfs_run 统计)
+RUN_LOG="${SCRIPT_DIR}/run_$(date +%Y%m%d_%H%M%S).log"
+echo "[run.sh] console log: ${RUN_LOG}"
+set +e
+stdbuf -oL "${APP}" "$@" 2>&1 | tee "${RUN_LOG}"
+APP_RC=${PIPESTATUS[0]}
+exit "${APP_RC}"

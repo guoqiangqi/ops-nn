@@ -22,8 +22,8 @@
 #
 # 说明:
 #   - 随机选档将待测电压尽量分散到不同时间段, 避免同一档位集中在某段时间测试;
-#   - 每轮测试 RESULT 段(带轮次与电压标注)打屏并追加 dvfs.log;
-#     err.log 备份到 ${CASE_DIR}/dvfs_err_log_<时间戳>/err.round.N.log(每次运行独立目录);
+#   - 每次运行创建独立日志目录 ${CASE_DIR}/dvfs_log_<时间戳>/, 其中存放:
+#     dvfs.log(每轮 RESULT 记录与统计表) 与 err.round.N.log(FAIL 轮的不一致条目备份);
 #   - 某轮测试 FAIL 不中止流程(正是待捕获现象); 调压失败则恢复 RESTORE_VOLT 并跳过该轮继续;
 #   - 脚本中断(EXIT trap)时会尝试恢复 RESTORE_VOLT.
 #
@@ -40,12 +40,12 @@ TEST_COUNT=30                     # 随机选档执行的总轮数
 RANDOM_SEED=0                     # 随机种子(0=不固定, 每次运行序列不同; >0 固定种子可复现轮次序列)
 RESTORE_VOLT=840                  # 结束/调压失败/中断时恢复到的正常工作电压
 DEVICE_ID=1                       # run.sh 使用的 device id
-CASE_DIR="/path/to/Conv3Dcase"    # Conv3D 用例目录(run.sh / dvfs.log / err.log 所在)
+CASE_DIR="/path/to/Conv3Dcase"    # Conv3D 用例目录(日志目录 dvfs_log_<时间戳>/ 创建在此)
 TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
 LPTEST_FIXED_ARGS="dvfsbus 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
 # ====================================================================
 
-LOG_FILE="${CASE_DIR}/dvfs.log"
+LOG_FILE=""  # dvfs.log 路径(主流程创建日志目录后赋值)
 RESTORE_DONE=0
 SET_FAIL_CNT=0
 declare -A ROUNDS_CNT ITER_CNT FAIL_ITER_CNT  # 档位统计: key=电压值, 值=选中轮数/总迭代数/失败迭代数
@@ -118,10 +118,10 @@ run_test()
         echo "-------- [${label}] voltage=${volt} --------"
         echo "${result_section}"
     } >> "${LOG_FILE}"
-    # err.log 备份(用例 FAIL 时生成): err.log -> ${ERR_DIR}/err.{label}.log
+    # err.log 备份(用例 FAIL 时生成): err.log -> ${RUN_LOG_DIR}/err.{label}.log
     if [ -f "${CASE_DIR}/err.log" ]; then
-        mv "${CASE_DIR}/err.log" "${ERR_DIR}/err.${label}.log"
-        echo "[dvfs] inconsistent elements of [${label}] backed up to ${ERR_DIR}/err.${label}.log"
+        mv "${CASE_DIR}/err.log" "${RUN_LOG_DIR}/err.${label}.log"
+        echo "[dvfs] inconsistent elements of [${label}] backed up to ${RUN_LOG_DIR}/err.${label}.log"
     fi
     return "${rc}"
 }
@@ -132,17 +132,17 @@ VOLTS=()
 for i in $(seq 0 $((LEVEL_COUNT - 1))); do
     VOLTS+=($((MIN_VOLT + i * VOLT_STEP)))
 done
-# err 备份目录(每次运行独立, 避免多次运行的同名备份互相覆盖)
-ERR_DIR="${CASE_DIR}/dvfs_err_log_$(date +%Y%m%d_%H%M%S)"
-mkdir -p "${ERR_DIR}"
+# 本次运行日志目录(每次独立, 存放 dvfs.log 与 err.round.N.log 备份)
+RUN_LOG_DIR="${CASE_DIR}/dvfs_log_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "${RUN_LOG_DIR}"
+LOG_FILE="${RUN_LOG_DIR}/dvfs.log"
 echo "[dvfs] start at $(date '+%F %T')"
 echo "[dvfs] min_voltage=${MIN_VOLT}, step=${VOLT_STEP}, level_count=${LEVEL_COUNT}, random_rounds=${TEST_COUNT}, seed=${RANDOM_SEED}"
 echo "[dvfs] candidate voltages: ${VOLTS[*]}"
 echo "[dvfs] restore voltage: ${RESTORE_VOLT}"
 echo "[dvfs] case_dir=${CASE_DIR}"
 echo "[dvfs] tool_dir=${TOOL_DIR}"
-echo "[dvfs] log file: ${LOG_FILE}"
-echo "[dvfs] err backup dir: ${ERR_DIR}"
+echo "[dvfs] log dir: ${RUN_LOG_DIR}"
 
 # 随机选档执行 TEST_COUNT 轮
 for n in $(seq 1 "${TEST_COUNT}"); do
@@ -183,6 +183,6 @@ restore_init
     done
     echo "------------------------------------------------"
     echo "random rounds: ${TEST_COUNT}, executed rounds: ${total_rounds}, total iterations: ${total_iters}, failed iterations: ${total_fails}, set-voltage skipped: ${SET_FAIL_CNT}"
-    echo "[dvfs] err backups in ${ERR_DIR}"
+    echo "[dvfs] err backups in ${RUN_LOG_DIR}"
     echo "[dvfs] finished at $(date '+%F %T'), all RESULT records in ${LOG_FILE}"
 } | tee -a "${LOG_FILE}"
