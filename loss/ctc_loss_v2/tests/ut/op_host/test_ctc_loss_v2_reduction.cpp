@@ -1,0 +1,21 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details in the root directory of the software repository.
+ */
+
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include "graph/operator.h"
+#include "../../../op_graph/ctc_loss_v2_proto.h"
+
+TEST(CTCLossV2ReductionTest, default_reduction_is_mean)
+{
+    ge::Operator op("CTCLossV2");
+    std::string reduction;
+    ASSERT_EQ(op.GetAttr("reduction", reduction), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(reduction, "mean");
+}

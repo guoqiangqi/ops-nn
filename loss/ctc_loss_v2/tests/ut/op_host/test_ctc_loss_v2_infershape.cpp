@@ -14,7 +14,6 @@
  */
 
 #include <iostream>
-#include <string>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
@@ -33,14 +32,6 @@ protected:
 
     static void TearDownTestCase() { std::cout << "CTCLossV2 Proto Test TearDown" << std::endl; }
 };
-
-TEST_F(CTCLossV2ProtoTest, ctc_loss_v2_reduction_default_is_mean)
-{
-    ge::Operator op("CTCLossV2");
-    std::string reduction;
-    ASSERT_EQ(op.GetAttr("reduction", reduction), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(reduction, "mean");
-}
 
 //   pass cases
 TEST_F(CTCLossV2ProtoTest, ctc_loss_v2_infer_shape_test1_success)
