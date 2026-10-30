@@ -265,10 +265,6 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     # add op graph ut test cases obj
     add_library(${OP_GRAPH_MODULE_NAME}_cases_obj OBJECT)
 
-    target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
-        ${UT_COMMON_INC}/infer_datatype_context_faker.cpp
-    )
-
     target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
         ${JSON_INCLUDE}
