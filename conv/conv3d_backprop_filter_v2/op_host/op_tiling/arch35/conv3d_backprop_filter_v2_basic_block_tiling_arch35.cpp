@@ -44,7 +44,7 @@ const int32_t kPadsDim = 6;
 const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
-const int32_t enabelHF32Index = 3;
+const int32_t enableHf32Index = 5;
 constexpr uint64_t AIV_AIC_RATIO_1 = 1;
 constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 } // namespace
@@ -1402,13 +1402,15 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
     auto dilationsShape = GetAttrVector(context_, dilationIndex, kConv3DbpDim, "dilations"); // dilation idx 2
 
     auto attrs = context_->GetAttrs();
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE(opName_, "get attrs from context fail."), return false);
     const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex);       // groups idx 3
-    const auto enableHf32 = attrs->GetAttrPointer<bool>(enabelHF32Index); // enable_hf32 idx 5
+    const auto enableHf32 = attrs->GetAttrPointer<bool>(enableHf32Index); // enable_hf32 idx 5
     OP_CHECK_IF(groups == nullptr, OP_LOGE(opName_, "get groups from context fail."), return false);
+    OP_CHECK_IF(enableHf32 == nullptr, OP_LOGE(opName_, "get enable_hf32 from context fail."), return false);
 
     OP_LOGD(opName_, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.",
             DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),
-            *groups, *enableHf32);
+            *groups, static_cast<int32_t>(*enableHf32));
     return true;
 }
 
