@@ -65,7 +65,9 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输出支持非连续Tensor（内部先转换为连续张量再回写结果）。
+- 输入/输出张量列表的成员个数必须一致；单个 TensorList 最多 256 个成员。
+- 支持空 Tensor（含零个元素的 Tensor）；成员数为 0 的空 TensorList 在 aclnn 接口直接返回成功、workspaceSize 为 0。
 
 ## 调用说明
 
