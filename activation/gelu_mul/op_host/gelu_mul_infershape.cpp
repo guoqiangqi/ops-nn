@@ -26,6 +26,7 @@ namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
 static constexpr size_t SIZE_2 = 2;
+static constexpr size_t MAX_RANK = 8;
 
 static ge::graphStatus InferShape4GeluMul(gert::InferShapeContext* context)
 {
@@ -61,14 +62,19 @@ static ge::graphStatus InferShape4GeluMul(gert::InferShapeContext* context)
     }
 
     size_t xDimNum = xShape->GetDimNum();
-    OP_CHECK_IF(xDimNum < SIZE_2, OP_LOGE(context->GetNodeName(), "Input shape rank should be no less than 2."),
-                return GRAPH_FAILED);
-    OP_CHECK_IF(xDimNum > 8, OP_LOGE(context->GetNodeName(), "Input shape rank should be no greater than 8."),
+    OP_CHECK_IF(
+        xDimNum < SIZE_2,
+        OP_LOGE(context->GetNodeName(), "Input shape rank should be no less than %zu, but got %zu.", SIZE_2, xDimNum),
+        return GRAPH_FAILED);
+    OP_CHECK_IF(xDimNum > MAX_RANK,
+                OP_LOGE(context->GetNodeName(), "Input shape rank should be no greater than %zu, but got %zu.",
+                        MAX_RANK, xDimNum),
                 return GRAPH_FAILED);
 
     const int64_t lastDim = xShape->GetDim(xDimNum - 1);
     OP_CHECK_IF(lastDim >= 0 && lastDim % SIZE_2 != 0,
-                OP_LOGE(context->GetNodeName(), "Input shape last dimension should be even."), return GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "Input shape last dimension should be even, but got %ld.", lastDim),
+                return GRAPH_FAILED);
 
     *yShape = *xShape;
     if (lastDim >= 0) {

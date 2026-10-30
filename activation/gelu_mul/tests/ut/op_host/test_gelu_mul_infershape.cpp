@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
+#include <vector>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/gelu_mul_proto.h"
@@ -27,6 +28,7 @@ TEST_F(GeluMul, GeluMul_infershape_case_0)
     op.UpdateInputDesc("x", create_desc({4, 1, 1280}, ge::DT_FLOAT16));
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({4, 1, 640}));
     EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
 }
 
@@ -60,6 +62,7 @@ TEST_F(GeluMul, GeluMul_infershape_preserves_dynamic_last_dimension)
     op.UpdateInputDesc("x", create_desc({4, 8, -1}, ge::DT_FLOAT16));
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({4, 8, -1}));
 }
 
 TEST_F(GeluMul, GeluMul_infershape_rejects_rank_nine)
