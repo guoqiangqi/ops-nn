@@ -11,7 +11,7 @@
 # A5(arch35) 使用 arch35 目录下的 gather_v2_apt.cpp 作为 kernel 入口
 add_kernel_sources(
     KERNEL_SRC arch35/gather_v2_apt.cpp
-    COMPUTE_UNITS ascend950 ascend350 mc62
+    COMPUTE_UNITS ascend950 ascend350 mc62 ascend5162a
     IMPL_MODE high_performance,high_precision,support_out_of_bound_index
     OPTIONS "--cce-no-dcache-flush"
 )

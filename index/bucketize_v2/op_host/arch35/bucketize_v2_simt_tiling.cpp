@@ -31,6 +31,8 @@ static constexpr int64_t B64_VEC_BUND_THREHOLD = 8;
 using namespace BucketizeV2;
 bool BucketizeV2SimtTiling::IsCapable()
 {
+    // dav_5162：kernel 侧 simt 模板为串行标量实现（bucketize_v2_simt.h），可正常实例化运行，
+    // 不做架构拦截；cascade 模板 5162 未实例化，其拦截在 cascade_tiling.cpp
     if (boundSize_ == 0) {
         return true;
     }

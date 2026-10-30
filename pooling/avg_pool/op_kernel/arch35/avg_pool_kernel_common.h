@@ -1021,6 +1021,9 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
         case 3:
             ComputeDivisorImplB32<true, true>(dstAddr, param, start, num);
             break;
+#if (__NPU_ARCH__ != 5162)
+        // Ascend5162A的Reg类算术指令不支持int64（B64）数据类型，不编译B64除数计算分支；
+        // tiling侧（IsCapable）在5162A上已排除需要int64除数计算的shape，不会下发mode 4-7。
         case 4:
             ComputeDivisorImplB64<false, false>(dstAddr, param, start, num);
             break;
@@ -1033,6 +1036,7 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
         case 7:
             ComputeDivisorImplB64<true, true>(dstAddr, param, start, num);
             break;
+#endif
     }
 }
 
