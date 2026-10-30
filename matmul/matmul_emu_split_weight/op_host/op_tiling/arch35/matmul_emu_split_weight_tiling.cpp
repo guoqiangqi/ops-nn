@@ -33,7 +33,8 @@ static constexpr uint64_t HARDCODED_BASE_M = 256UL;
 static constexpr uint64_t HARDCODED_BASE_N = 112;
 static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t NUM_FOUR = 4UL;
-static constexpr uint64_t AIV_PER_AIC = 2UL; // 要求 AIC:AIV = 1:2
+static constexpr uint64_t AIV_PER_AIC_950 = 2UL; // 950: AIC:AIV = 1:2
+static constexpr uint64_t AIV_PER_AIC_960 = 1UL; // 960: AIC:AIV = 1:1
 static constexpr float EXPECTED_SCALE = 0.00390625f;
 } // namespace
 
@@ -42,10 +43,11 @@ namespace matmul_emu_split_weight {
 
 bool MatmulEmuSplitWeightTiling::IsCapable()
 {
-    if (aicNum_ == 0 || aivNum_ != aicNum_ * AIV_PER_AIC) {
+    // 3510: AIC:AIV = 1:2; 9201/9202: AIC:AIV = 1:1
+    if (aicNum_ == 0 || aivNum_ != aicNum_ * aivPerAic_) {
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                              "MatmulEmuSplitWeight is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
-                              aicNum_, aivNum_);
+                              "MatmulEmuSplitWeight is only supported for aicNum:aivNum=1:%lu, aicNum=%lu, aivNum=%lu",
+                              aivPerAic_, aicNum_, aivNum_);
         return false;
     }
     return true;
@@ -58,12 +60,14 @@ ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    OP_TILING_CHECK(npuArch != Ops::Base::DAV_3510,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                                          "MatmulEmuSplitWeight only supports dav3510, "
-                                          "current npuArch is %d",
-                                          static_cast<int32_t>(npuArch)),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "MatmulEmuSplitWeight only supports Ascend950, Ascend350, Ascend960DT and Ascend960PR, "
+                              "current npuArch is %u",
+                              static_cast<uint32_t>(npuArch)),
+        return ge::GRAPH_FAILED);
+    aivPerAic_ = (npuArch == NpuArch::DAV_3510) ? AIV_PER_AIC_950 : AIV_PER_AIC_960;
     aicNum_ = ascendcPlatform.GetCoreNumAic();
     aivNum_ = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size_);
