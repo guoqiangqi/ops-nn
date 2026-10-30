@@ -156,6 +156,16 @@ __aicore__ inline void Shrink<T, BUFFER_MODE>::Compute(int64_t currentNum)
     int64_t computeAlignment = 256 / typeSize;
     int64_t computeNum = ((currentNum + computeAlignment - 1) / computeAlignment) * computeAlignment;
 
+    // 对齐尾区填充：CopyIn 只搬运 currentNum 个有效元素，Compares 按 computeNum 读取，
+    // [currentNum, computeNum) 区间未写入即被读取（尾块/小形状必触发）。用标量写 0 消除
+    // 未初始化读：不能对 inLocal[currentNum] 整块 Duplicate——其字节偏移未必 32B 对齐
+    // （向量级 API 要求目标地址对齐，实测未对齐触发 aivec VEC_ERROR），而标量写无对齐
+    // 要求。尾区长度 < computeAlignment（fp32 64 / fp16 128）且仅尾块触发，开销可忽略。
+    // 填充值不进入输出（Adds/Select/CopyOut 均以 currentNum 为界），死区语义下 0 为中性值。
+    for (int64_t i = currentNum; i < computeNum; i++) {
+        inLocal.SetValue(i, static_cast<T>(0));
+    }
+
     // Phase 1: Compute masks from original self
     Compares(maskNeg, inLocal, static_cast<T>(-lambd_), CMPMODE::LT, computeNum);
     Compares(maskPos, inLocal, static_cast<T>(lambd_), CMPMODE::GT, computeNum);

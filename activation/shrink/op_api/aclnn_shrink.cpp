@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "shrink.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn/opdev/make_op_executor.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -130,10 +130,10 @@ static aclnnStatus ExecShrinkGetWorkspaceSize(const aclTensor* self, const aclSc
     auto shrinkOutRet = l0op::Shrink(selfContiguous, lambd->ToFloat(), bias->ToFloat(), uniqueExecutor.get());
     CHECK_RET(shrinkOutRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto castOut = l0op::Cast(shrinkOutRet, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+    // CheckDtypeValid 已强制 self/out dtype 一致（161002），l0op::Shrink 按输入 dtype
+    // 分配输出，shrinkOutRet 与 out 的 dtype 恒同；此处原有的 l0op::Cast 为恒等转换，
+    // 只会额外下发一次无意义 Cast 并误导维护者，已删除。
+    auto viewCopyResult = l0op::ViewCopy(shrinkOutRet, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
