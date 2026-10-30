@@ -116,6 +116,14 @@ VA_MASK_0 = VA_OUT + RED_BYTES
 VA_MASK_1 = VA_MASK_0 + IN_BYTES
 VA_ONE = VA_MASK_1 + IN_BYTES  # all-ones fp32 [TR,W] (P0)
 VA_ONE_I32 = VA_ONE + IN_BYTES  # int32 scratch for the deterministic ones
+VA_BLK_ACC = VA_ONE_I32 + IN_BYTES  # path1 block accumulator ([1,TR] RM fp32)
+
+
+# path1 三级归约的第 2 级块长（见 path 1 注释）：跨 tile 累加由纯线性改为
+# "块内 <=ACC_BLOCK 线性 + 块间线性"，舍入误差 sqrt(r_blocks)*u ->
+# sqrt(ACC_BLOCK + r_blocks/ACC_BLOCK)*u。ACC_BLOCK=8 时 r_blocks<=8 的
+# 归约顺序与纯线性版逐位一致（主流小 R 场景零行为变化）。
+ACC_BLOCK = 8
 
 
 @pl.jit(
@@ -533,9 +541,15 @@ def lp_norm_reduce_v2(
             )
             y_tensor = pl.make_tensor(y, [1, outer], [outer, 1], dtype=data_dtype)
             acc_group = pl.make_tile_group(type=rm_type, addrs=[VA_ACC], mutex_ids=[12])
+            blk_group = pl.make_tile_group(
+                type=rm_type, addrs=[VA_BLK_ACC], mutex_ids=[16]
+            )
             out_group = pl.make_tile_group(
                 type=out_type, addrs=[VA_OUT], mutex_ids=[13]
             )
+
+            # 三级归约的块数：ceil(r_blocks / ACC_BLOCK)
+            outer_blocks = (r_blocks + ACC_BLOCK - 1) // ACC_BLOCK
 
             # All-ones tile for the P0 indicator, built once per launch. The
             # int32 intermediate is mandatory: int arithmetic has no NaN, so
@@ -559,72 +573,98 @@ def lp_norm_reduce_v2(
             for row_tile in pl.range(core_id, row_tiles, num_cores):
                 row_off = row_tile * TILE_ROWS
                 valid_rows = pl.min(TILE_ROWS, outer - row_off)
-                for rb in pl.range(0, r_blocks, 1):
-                    col_off = rb * TILE_W
-                    valid_cols = pl.min(TILE_W, r_total - col_off)
+                # 三级归约（精度设计）：
+                #   L1 tile 内：[TR,128] 128 列 pl.sum 硬件树（不动）
+                #   L2 块内：<=ACC_BLOCK 个 tile 部分和线性累加进 blk_acc
+                #   L3 块间：outer_blocks 个块部分和线性累加进 acc
+                # 误差 ~sqrt(ACC_BLOCK + r_blocks/ACC_BLOCK)*u，1e-4 容差越界
+                # 边界由 R≈4e8 推至 R≈3e9（11GB fp32 全归约）。r_blocks<=8 时
+                # outer_blocks==1，归约顺序与旧版逐位一致。确定性保持：固定
+                # 块序 + 固定块内序；PInf/PNegInf 经块级 max/min 合并语义不变。
+                for ob in pl.range(0, outer_blocks, 1):
+                    # 尾块自动截短（运行时 bound，避免块内条件跳过——tile 组
+                    # next() 必须无条件调用）
+                    tiles_this_block = pl.min(ACC_BLOCK, r_blocks - ob * ACC_BLOCK)
+                    for s in pl.range(0, tiles_this_block, 1):
+                        rb = ob * ACC_BLOCK + s
+                        col_off = rb * TILE_W
+                        valid_cols = pl.min(TILE_W, r_total - col_off)
 
-                    in_slot = in_group.next()
-                    f32_slot = f32_group.next()
-                    term_slot = term_group.next()
-                    tmp_slot = tmp_group.next()
-                    red_slot = red_group.next()
-                    mask_slot = mask_group.next()
+                        in_slot = in_group.next()
+                        f32_slot = f32_group.next()
+                        term_slot = term_group.next()
+                        tmp_slot = tmp_group.next()
+                        red_slot = red_group.next()
+                        mask_slot = mask_group.next()
 
-                    pl.set_validshape(in_slot, [valid_rows, valid_cols])
-                    pl.load(in_slot, x_tensor, [row_off, col_off], order=[0, 1])
+                        pl.set_validshape(in_slot, [valid_rows, valid_cols])
+                        pl.load(in_slot, x_tensor, [row_off, col_off], order=[0, 1])
 
-                    pl.set_validshape(f32_slot, [valid_rows, valid_cols])
-                    if data_dtype == pl.DT_FP32:
-                        pl.move(f32_slot, in_slot)
-                    else:
-                        pl.cast(f32_slot, in_slot, mode=pl.RoundMode.CAST_NONE)
+                        pl.set_validshape(f32_slot, [valid_rows, valid_cols])
+                        if data_dtype == pl.DT_FP32:
+                            pl.move(f32_slot, in_slot)
+                        else:
+                            pl.cast(f32_slot, in_slot, mode=pl.RoundMode.CAST_NONE)
 
-                    pl.set_validshape(term_slot, [valid_rows, valid_cols])
-                    pl.set_validshape(tmp_slot, [valid_rows, valid_cols])
-                    pl.set_validshape(mask_slot, [valid_rows, valid_cols])
-                    pl.set_validshape(red_slot, [valid_rows, 1])
+                        pl.set_validshape(term_slot, [valid_rows, valid_cols])
+                        pl.set_validshape(tmp_slot, [valid_rows, valid_cols])
+                        pl.set_validshape(mask_slot, [valid_rows, valid_cols])
+                        pl.set_validshape(red_slot, [valid_rows, 1])
 
-                    if Mode == MODE_P0:
-                        # count(x != 0): bool mask from ne, then select the
-                        # ones tile. ne into an fp32 tile writes garbage
-                        # (measured), and bool->fp32 cast has no codegen path.
-                        pl.ne(mask_slot, f32_slot, 0.0)
-                        pl.select(term_slot, mask_slot, one_slot, 0.0, tmp_slot)
-                        pl.sum(red_slot, term_slot, tmp_slot, dim=0)
-                    elif Mode == MODE_P1:
-                        pl.abs(term_slot, f32_slot)
-                        pl.sum(red_slot, term_slot, tmp_slot, dim=0)
-                    elif Mode == MODE_P2:
-                        pl.abs(term_slot, f32_slot)
-                        pl.mul(term_slot, term_slot, term_slot)
-                        pl.sum(red_slot, term_slot, tmp_slot, dim=0)
-                    elif Mode == MODE_PINF:
-                        pl.abs(term_slot, f32_slot)
-                        pl.maximum(red_slot, term_slot, tmp_slot, dim=0)
-                    elif Mode == MODE_PNEGINF:
-                        pl.abs(term_slot, f32_slot)
-                        pl.minimum(red_slot, term_slot, tmp_slot, dim=0)
-                    else:
-                        # PGen: |x|^p = exp(p * ln|x|), p from TilingData.
-                        pl.abs(term_slot, f32_slot)
-                        pl.log(term_slot, term_slot)
-                        pl.mul(term_slot, term_slot, tiling.p_val)
-                        pl.exp(term_slot, term_slot)
-                        pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                        if Mode == MODE_P0:
+                            # count(x != 0): bool mask from ne, then select the
+                            # ones tile. ne into an fp32 tile writes garbage
+                            # (measured), and bool->fp32 cast has no codegen path.
+                            pl.ne(mask_slot, f32_slot, 0.0)
+                            pl.select(term_slot, mask_slot, one_slot, 0.0, tmp_slot)
+                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                        elif Mode == MODE_P1:
+                            pl.abs(term_slot, f32_slot)
+                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                        elif Mode == MODE_P2:
+                            pl.abs(term_slot, f32_slot)
+                            pl.mul(term_slot, term_slot, term_slot)
+                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                        elif Mode == MODE_PINF:
+                            pl.abs(term_slot, f32_slot)
+                            pl.maximum(red_slot, term_slot, tmp_slot, dim=0)
+                        elif Mode == MODE_PNEGINF:
+                            pl.abs(term_slot, f32_slot)
+                            pl.minimum(red_slot, term_slot, tmp_slot, dim=0)
+                        else:
+                            # PGen: |x|^p = exp(p * ln|x|), p from TilingData.
+                            pl.abs(term_slot, f32_slot)
+                            pl.log(term_slot, term_slot)
+                            pl.mul(term_slot, term_slot, tiling.p_val)
+                            pl.exp(term_slot, term_slot)
+                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
 
-                    red_rm = redrm_group.next()
-                    pl.set_validshape(red_rm, [1, valid_rows])
+                        red_rm = redrm_group.next()
+                        pl.set_validshape(red_rm, [1, valid_rows])
+                        blk_rm = blk_group.next()
+                        pl.set_validshape(blk_rm, [1, valid_rows])
+                        if s == 0:
+                            pl.move(blk_rm, red_rm)
+                        else:
+                            if Mode == MODE_PINF:
+                                pl.maximum(blk_rm, blk_rm, red_rm)
+                            elif Mode == MODE_PNEGINF:
+                                pl.minimum(blk_rm, blk_rm, red_rm)
+                            else:
+                                pl.add(blk_rm, blk_rm, red_rm)
+
+                    # L3 块间累加（固定 ob 顺序）
                     acc_rm = acc_group.next()
                     pl.set_validshape(acc_rm, [1, valid_rows])
-                    if rb == 0:
-                        pl.move(acc_rm, red_rm)
+                    if ob == 0:
+                        pl.move(acc_rm, blk_group.current())
                     else:
                         if Mode == MODE_PINF:
-                            pl.maximum(acc_rm, acc_rm, red_rm)
+                            pl.maximum(acc_rm, acc_rm, blk_group.current())
                         elif Mode == MODE_PNEGINF:
-                            pl.minimum(acc_rm, acc_rm, red_rm)
+                            pl.minimum(acc_rm, acc_rm, blk_group.current())
                         else:
-                            pl.add(acc_rm, acc_rm, red_rm)
+                            pl.add(acc_rm, acc_rm, blk_group.current())
 
                 if data_dtype == pl.DT_FP32:
                     pl.store(y_tensor, acc_group.current(), [0, row_off], order=[0, 1])
