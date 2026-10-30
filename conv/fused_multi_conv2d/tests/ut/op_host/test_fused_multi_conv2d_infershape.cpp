@@ -38,7 +38,6 @@ ge::graphStatus InferShape(const std::vector<int64_t>& filter1, const std::vecto
     auto placeholder = MakeShape({1});
     gert::InferShapeContextFaker faker;
     faker.SetOpType("FusedMultiConv2d")
-        .NodeIoNum(9, 1)
         .IrInstanceNum({1, 2, 2, 2, 2}, {1})
         .InputShapes({&x, &w1, &w2, &placeholder, &placeholder, &placeholder, &placeholder, &placeholder, &placeholder})
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW);
@@ -72,7 +71,7 @@ ge::graphStatus InferShape(const std::vector<int64_t>& filter1, const std::vecto
 ge::graphStatus InferDataType(ge::DataType input, int64_t dtype, bool useDefault, ge::DataType& output)
 {
     gert::InferDataTypeContextFaker faker;
-    faker.SetOpType("FusedMultiConv2d").NodeIoNum(9, 1).IrInstanceNum({1, 2, 2, 2, 2}, {1});
+    faker.SetOpType("FusedMultiConv2d").IrInstanceNum({1, 2, 2, 2, 2}, {1});
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
         {"bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({false, false})}};
     if (!useDefault) {
