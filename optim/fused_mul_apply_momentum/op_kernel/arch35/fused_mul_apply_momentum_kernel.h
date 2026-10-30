@@ -331,6 +331,7 @@ private:
         constexpr int IN_X2 = 5;
         constexpr int OUT_VAR = 0;
         constexpr int OUT_ACCUM = 1;
+        int32_t evMTE3toV = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::MTE3_V));
 
         int64_t rowLen;
         int64_t rows;
@@ -383,8 +384,8 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
                 CopyOutRow(coord, OUT_ACCUM, UB1, a_i_seg, r);
-                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
                 // delta = grad * lr + accum_new * momentum * lr (accumulate in b0)
                 AscendC::Muls(b1[r * rowA], b1[r * rowA], momVal, rl);
                 AscendC::Muls(b1[r * rowA], b1[r * rowA], lrVal, rl);
