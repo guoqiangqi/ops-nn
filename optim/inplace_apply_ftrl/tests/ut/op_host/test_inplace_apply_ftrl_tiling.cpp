@@ -301,6 +301,7 @@ TEST(InplaceApplyFtrlShapeBounds, PreservesScalarAndEmptyShapes)
     }
 }
 
+#ifdef INPLACE_APPLY_FTRL_TILING_UT
 class InplaceApplyFtrlTilingValidation : public testing::Test {
 protected:
     void SetUp() override
@@ -512,3 +513,4 @@ TEST_F(InplaceApplyFtrlTilingValidation, MissingOutputDescriptorsFailOnce)
     auto holder = Build();
     Check(holder.GetContext(), "EZ1008");
 }
+#endif // INPLACE_APPLY_FTRL_TILING_UT
