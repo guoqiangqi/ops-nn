@@ -638,6 +638,15 @@ private:
         if (needCoreNum == 0) {
             needCoreNum = 1;
         }
+        // All members empty: the split loop below would increment coreIndex once per
+        // member and overrun the MAX_CORE_CONT arrays. Emit one empty core instead.
+        if (totalDataCount <= 0) {
+            tensorStartList[0] = static_cast<uint16_t>(0);
+            tensorStartOffsetList[0] = 0;
+            tensorEndList[0] = totalTensorCount > 0 ? static_cast<uint16_t>(totalTensorCount - 1) : 0;
+            tensorEndOffsetList[0] = totalTensorCount > 0 ? tensorDataCountList[totalTensorCount - 1] - 1 : -1;
+            return;
+        }
         int64_t tempPerCoreCount = blockCount / needCoreNum * static_cast<int64_t>(elementsPerBlock);
         int64_t remainderCount = blockCount % needCoreNum; // remainder.
         uint16_t coreIndex = 0;
@@ -666,6 +675,9 @@ private:
             cursorPosition = cursorPosition + curCmpCount - dataCount;
             tensorEndOffsetList[coreIndex] = cursorPosition - 1;
             dataCount = 0;
+            if (coreIndex + 1 >= MAX_CORE_CONT) {
+                break;
+            }
             coreIndex++;
             if (cursorPosition < tensorDataCountList[i]) {
                 tensorStartList[coreIndex] = i;
@@ -679,7 +691,7 @@ private:
         }
         /* The temporary count variable is not 0, which means that the last tensor is truncated,
             and you need to manually set the offset of the last core. */
-        if (dataCount) {
+        if (dataCount && coreIndex < MAX_CORE_CONT) {
             tensorEndList[coreIndex] = static_cast<uint16_t>(totalTensorCount - 1);
             tensorEndOffsetList[coreIndex] = tensorDataCountList[totalTensorCount - 1] - 1;
         }
