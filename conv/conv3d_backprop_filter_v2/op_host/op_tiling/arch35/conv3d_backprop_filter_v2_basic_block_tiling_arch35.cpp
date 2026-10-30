@@ -1406,7 +1406,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv
     const auto groups = attrs->GetAttrPointer<int64_t>(groupIndex);       // groups idx 3
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enableHf32Index); // enable_hf32 idx 5
     OP_CHECK_IF(groups == nullptr, OP_LOGE(opName_, "get groups from context fail."), return false);
-    OP_CHECK_IF(enableHf32 == nullptr, OP_LOGE(opName_, "get enable_hf32 from context fail."), return false);
 
     OP_LOGD(opName_, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.",
             DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(),
