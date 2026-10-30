@@ -28,8 +28,6 @@ using namespace op;
 
 constexpr int64_t ACLNN_MIN_SHAPE_RANK = 2;
 constexpr int64_t ACLNN_MAX_SHAPE_RANK = 8;
-constexpr int IDX_0 = 0;
-constexpr int IDX_1 = 1;
 
 static constexpr const char* kOpName = "aclnnGroupedQuantMaxV2";
 

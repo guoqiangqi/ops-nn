@@ -35,7 +35,7 @@ using namespace AscendC;
 template <typename T, typename U, uint64_t RoundMode>
 class GroupedQuantMaxV2StaticRegbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline GroupedQuantMaxV2StaticRegbase(const GroupedQuantMaxV2TilingData* tilingData)
+    __aicore__ inline explicit GroupedQuantMaxV2StaticRegbase(const GroupedQuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                 GM_ADDR yScale, GM_ADDR workspace);

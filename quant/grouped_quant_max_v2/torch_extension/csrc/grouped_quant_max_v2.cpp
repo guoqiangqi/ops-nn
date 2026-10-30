@@ -15,7 +15,7 @@ namespace {
 // group_list values only change when the tensor is rebuilt or modified in
 // place; both are captured by (impl ptr, data ptr, version, numel). A cache
 // hit skips the per-call synchronous D2H copy that dominates grouped-call
-// host time (P1-5). The guard is defense-in-depth: a miss simply revalidates.
+// host time. The guard is defense-in-depth: a miss simply revalidates.
 struct GroupListKey {
     const void* impl;
     const void* data;

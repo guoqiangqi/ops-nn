@@ -26,9 +26,7 @@ public:
     int64_t blockTailFactor;
     int64_t ubFactor;
     int64_t dim1;
-    int64_t roundMode;
     int64_t numGroups;
-    int64_t isDynamic;
     int64_t hasGroupList;
     float dstTypeMax;
 };

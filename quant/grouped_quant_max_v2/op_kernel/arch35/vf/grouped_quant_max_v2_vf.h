@@ -27,6 +27,9 @@
 namespace GroupedQuantMaxV2 {
 using namespace AscendC;
 
+// Bit mask clearing the bf16/fp16 sign bit: |x| compares equal as uint16.
+constexpr uint16_t BF16_ABS_MASK = 0x7fff;
+
 // Main quantize path shared by the static kernel and the dynamic second pass.
 template <typename T, typename U, uint64_t RoundMode, bool WriteY, bool ComputeMax>
 __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* outAddr, __ubuf__ float* maxAddr,
@@ -163,7 +166,7 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
     uint32_t one = 1;
     AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<uint16_t>(one);
 
-    AscendC::Reg::Duplicate<uint16_t>(vregAbsMask, 0x7fff, maskAll);
+    AscendC::Reg::Duplicate<uint16_t>(vregAbsMask, BF16_ABS_MASK, maskAll);
     AscendC::Reg::Duplicate<uint16_t>(vregTileMax0, 0, maskAll);
     AscendC::Reg::Duplicate<uint16_t>(vregTileMax1, 0, maskAll);
     AscendC::Reg::Duplicate<uint16_t>(vregTileMax2, 0, maskAll);
@@ -189,23 +192,14 @@ __simd_vf__ inline void GroupedQuantBf16TileMaxVf(__ubuf__ uint16_t* xAddr, __ub
     }
     uint16_t tailStart = fullLoopNum;
     for (uint16_t i = tailStart; i < loopNum; ++i) {
+        // No runtime branch inside a VF body (KERNEL-13): the tail is at most
+        // 3 blocks, so it accumulates into a single chain — Max is
+        // associative, the merged result is bit-identical.
         uint32_t remaining = static_cast<uint32_t>(dataCount - i * vlB16);
         mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
         AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xAddr + i * vlB16);
         AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, mask);
-        if ((i & 3) == 0) {
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
-                                                                              mask);
-        } else if ((i & 3) == 1) {
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
-                                                                              mask);
-        } else if ((i & 3) == 2) {
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
-                                                                              mask);
-        } else {
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
-                                                                              mask);
-        }
+        AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs, mask);
     }
 
     AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregTileMax1,
@@ -302,18 +296,12 @@ __simd_vf__ inline void GroupedQuantMergeScaleVf(__ubuf__ float* groupMaxAddr, _
             AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax3, vregMax3, vregPart, mask);
         }
         for (uint16_t core = fullCoreNum; core < actualCoreNum; ++core) {
+            // No runtime branch inside a VF body (KERNEL-13): the remainder is
+            // at most 3 cores, accumulated into one chain; Max is associative.
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregPart,
                                                                               groupMaxAddr + core * groupStride +
                                                                                   i * vl);
-            if ((core & 3) == 0) {
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
-            } else if ((core & 3) == 1) {
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax1, vregMax1, vregPart, mask);
-            } else if ((core & 3) == 2) {
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax2, vregMax2, vregPart, mask);
-            } else {
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax3, vregMax3, vregPart, mask);
-            }
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregPart, mask);
         }
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax, vregMax, vregMax1, mask);
         AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(vregMax2, vregMax2, vregMax3, mask);

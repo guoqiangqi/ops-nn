@@ -39,6 +39,9 @@ constexpr size_t BYTES_OF_INPUT_GROUP_LIST_TYPE = 8;
 constexpr size_t BYTES_OF_TMP_AMAX_TYPE = 4;
 constexpr int64_t ALIGN_BYTES = 32;
 constexpr int64_t VREG_BYTES = 256;
+constexpr int64_t FLOAT_ALIGN_ELEM = 8; // groupStride float alignment
+constexpr int64_t BF16_DYNAMIC_X_BUFFER_NUM = 4;
+constexpr int64_t BF16_DYNAMIC_Y_BUFFER_NUM = 3;
 constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
@@ -65,7 +68,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::DoTiling()
 
 ge::graphStatus GroupedQuantMaxV2Regbase::GetPlatform()
 {
-    OP_LOGD("GroupedQuantMaxV2Tiling", "Enter arch3510 GroupedQuantMaxV2Tiling");
+    OP_LOGD(context_->GetNodeName(), "Enter arch3510 GroupedQuantMaxV2Tiling");
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -306,8 +309,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t groupListSize = ((num_groups * BYTES_OF_INPUT_GROUP_LIST_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) *
                             ALIGN_BYTES;
     int64_t maxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
-    int64_t groupStride = ((num_groups + 7) / 8) * 8;
-    int64_t groupMaxSize = coreNum_ * groupStride * BYTES_OF_TMP_AMAX_TYPE + 256;
+    int64_t groupStride = ((num_groups + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM) * FLOAT_ALIGN_ELEM;
+    int64_t groupMaxSize = coreNum_ * groupStride * BYTES_OF_TMP_AMAX_TYPE + VREG_BYTES;
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
@@ -408,10 +411,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     context_->SetScheduleMode(1);
     // amax is mandatory, so the cross-core merge workspace is always required.
     context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ + SYNC_RESERVE_BYTES +
-                                        coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float);
+                                        coreNum_ * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float);
 
     GroupedQuantMaxV2TilingData* tilingData_ = context_->GetTilingData<GroupedQuantMaxV2TilingData>();
-    tilingData_->roundMode = static_cast<int64_t>(roundMode_);
 
     OP_LOGD(context_->GetNodeName(),
             "totalCoreNum:%ld, actualCoreNum:%ld, blockTailCoreNum_:%ld, blockFactor:%ld, blockTailFactor:%ld, "
@@ -425,7 +427,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     tilingData_->ubFactor = ubFactor_;
     tilingData_->dim1 = dim1_;
     tilingData_->numGroups = numGroups_;
-    tilingData_->isDynamic = !hasScale_;
     tilingData_->hasGroupList = hasGroupList_;
     tilingData_->dstTypeMax = dstTypeMax_;
 

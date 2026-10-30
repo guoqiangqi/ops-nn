@@ -31,7 +31,6 @@ public:
     __aicore__ inline GroupedQuantMaxV2Base(){};
 
 protected:
-    constexpr static int32_t BLOCK_SIZE = GetUbBlockSize();
 
     // Cast traits are consumed by the free __simd_vf__ functions, which cannot
     // reach protected members, so they must stay public.

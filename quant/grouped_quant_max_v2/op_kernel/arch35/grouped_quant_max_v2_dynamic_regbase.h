@@ -37,7 +37,7 @@ using namespace AscendC;
 template <typename T, typename U, uint64_t RoundMode>
 class GroupedQuantMaxV2DynamicRegbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline GroupedQuantMaxV2DynamicRegbase(const GroupedQuantMaxV2TilingData* tilingData)
+    __aicore__ inline explicit GroupedQuantMaxV2DynamicRegbase(const GroupedQuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                 GM_ADDR yScale, GM_ADDR workspace);
@@ -290,7 +290,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
             // Prefetch depth must track the input queue depth: with 2 buffers a
             // third in-flight AllocTensor blocks until a Compute that has not
             // been reached yet, deadlocking fp16/fp32 dynamic quantization
-            // (P0-1). bf16 keeps depth 3 / delay 2 exactly as before.
+            // deadlock hazard. bf16 keeps depth 3 / delay 2 exactly as before.
             constexpr int64_t prefetchDepth = bufferNum_ - 1;
             constexpr int64_t outputDelay = outputBufferNum_ - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
