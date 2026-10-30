@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 namespace platform {
@@ -39,16 +40,8 @@ inline uint32_t GetUbBlockSize(T* context)
 template <typename T>
 inline uint32_t GetVRegSize(T* context)
 {
-    if (context != nullptr) {
-        auto platformInfo = context->GetPlatformInfo();
-        if (platformInfo != nullptr) {
-            uint32_t vecRegLen = platform_ascendc::PlatformAscendC(platformInfo).GetVecRegLen();
-            if (vecRegLen != 0U) {
-                return vecRegLen;
-            }
-        }
-    }
-    return 256U;
+    // dav-516r2 (Ascend5162A)：opbase GetVRegSize 已按架构隔离（5162A=32B，其余 256B），统一走公共接口
+    return Ops::Base::GetVRegSize(context);
 }
 
 /**
