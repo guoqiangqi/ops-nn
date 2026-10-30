@@ -71,6 +71,9 @@ class FusedMulApplyMomentumKernel {
     int32_t evStoMTE3_;
     int32_t evMTE3toS_;
     int32_t evMTE3toV_;
+    T x2Value_;
+    T momentumValue_;
+    T learningRateValue_;
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
@@ -252,13 +255,69 @@ public:
         int64_t end;
         GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
 
+        if (start == end) {
+            return;
+        }
+        x2Value_ = ReadScalar(5);
+        momentumValue_ = ReadScalar(4);
+        learningRateValue_ = ReadScalar(2);
         int64_t coord[kMaxRank] = {};
         for (int64_t flat = start; flat < end; flat++) {
-            ProcessTile(flat, start, coord, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+            ProcessFlatTile(flat, coord, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
         }
+        AscendC::PipeBarrier<PIPE_ALL>();
     }
 
 private:
+    __aicore__ inline void ProcessFlatTile(int64_t flat, int64_t* coord, int32_t evMTE2toV, int32_t evVtoMTE3,
+                                           int32_t evMTE3toMTE2)
+    {
+        int64_t segment = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i, td_->split.a_i_tail);
+        FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
+        int64_t base = CalcOffset(coord, td_->input_strides[0], RANK);
+        int64_t elements = segment;
+        for (int64_t axis = td_->split.axis + 1; axis < RANK; ++axis) {
+            elements *= td_->max_bro_shape[axis];
+        }
+        auto gradient = buf_[0].template Get<T>();
+        auto oldAccum = buf_[1].template Get<T>();
+        auto variable = buf_[2].template Get<T>();
+        auto newAccum = buf_[3].template Get<T>();
+        constexpr int64_t tileElements = 4096;
+        T negativeRate = static_cast<T>(-static_cast<float>(learningRateValue_));
+        for (int64_t offset = 0; offset < elements; offset += tileElements) {
+            int32_t count = static_cast<int32_t>(elements - offset < tileElements ? elements - offset : tileElements);
+            uint8_t padding = static_cast<uint8_t>((kE - count % kE) % kE);
+            AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<T> pad{true, 0, padding, static_cast<T>(0)};
+            AscendC::DataCopyPad(gradient, gmIn_[3][base + offset], params, pad);
+            AscendC::DataCopyPad(oldAccum, gmIn_[1][base + offset], params, pad);
+            AscendC::DataCopyPad(variable, gmIn_[0][base + offset], params, pad);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::Muls(gradient, gradient, x2Value_, count);
+            uint32_t copyElements = static_cast<uint32_t>((count + kE - 1) / kE * kE);
+            AscendC::DataCopy(newAccum, gradient, copyElements);
+            // TensorFlow ApplyMomentum fuses accum*momentum+gradient, then stores T.
+            AscendC::Axpy(newAccum, oldAccum, momentumValue_, count);
+            if (td_->use_nesterov) {
+                // The two momentum products store T; gradient*lr joins the sum as FMA.
+                AscendC::Muls(oldAccum, newAccum, momentumValue_, count);
+                AscendC::Muls(oldAccum, oldAccum, learningRateValue_, count);
+                AscendC::Axpy(oldAccum, gradient, learningRateValue_, count);
+                AscendC::Sub(variable, variable, oldAccum, count);
+            } else {
+                AscendC::Axpy(variable, newAccum, negativeRate, count);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            AscendC::DataCopyPad(gmOut_[0][base + offset], variable, params);
+            AscendC::DataCopyPad(gmOut_[1][base + offset], newAccum, params);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+        }
+    }
+
     __aicore__ inline void ProcessStandard(int64_t flat, int64_t coreStart, const int64_t* coord, int64_t a_i_seg,
                                            int32_t evMTE2toV, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {

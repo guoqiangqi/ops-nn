@@ -19,7 +19,7 @@
 
 constexpr int64_t kMaxInputSlots = 6;   // var, accum, lr, x1, momentum, x2
 constexpr int64_t kMaxOutputSlots = 2;  // out_var, out_accum
-constexpr int64_t kPhysNodes = 3;       // Physical survival nodes P (= TBuf slots)
+constexpr int64_t kPhysNodes = 4;       // Physical survival nodes P (= TBuf slots)
 constexpr int64_t kScalarBufBytes = 32; // UB staging buffer for GM scalar loads (excluded from per-buf budget)
 constexpr int64_t kMaxRank = 8;         // Maximum supported tensor rank
 constexpr int64_t kMaxNDDMA = 5;        // Maximum NDDMA loop dimensions
