@@ -832,10 +832,8 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
 {
     PipeBarrier<PIPE_ALL>();
     LocalTensor<float> scratchLocal = gradXBuf_.template Get<float>();
-    auto scratchAddr = (__ubuf__ float*)scratchLocal.GetPhyAddr();
     const int64_t totalRows = tilingData_->totalRows;
     const int64_t batchTokens = gradWeightTileTokens_;
-    const int64_t chunks = ops::CeilDiv(dimN_, gradWeightTileH_);
     const int64_t rowStep = tilingData_->usedCoreNum * batchTokens;
     const int64_t firstRow = blockIdx_ * batchTokens;
     if (firstRow >= totalRows) {
@@ -847,24 +845,17 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
         const int64_t batchRows = (totalRows - rowStart > batchTokens) ? batchTokens : totalRows - rowStart;
         LocalTensor<weightDtype> outputLocal = outQueue1_.template AllocTensor<weightDtype>();
         auto outputAddr = (__ubuf__ weightDtype*)outputLocal.GetPhyAddr();
-        for (int64_t chunk = 0; chunk < chunks; ++chunk) {
-            LocalTensor<xDtype> gradYLocal = inQueue_.template DeQue<xDtype>();
-            LocalTensor<xDtype> yOriginLocal = gradYQueue_.template DeQue<xDtype>();
-            // Issue the next transfer while the current pair remains resident in the other queue slots.
-            if (chunk + 1 < chunks) {
-                PrefetchGradWeightInput(rowStart, chunk + 1, batchRows);
-            } else if (rowStart + rowStep < totalRows) {
-                const int64_t nextRow = rowStart + rowStep;
-                const int64_t nextRows = (totalRows - nextRow > batchTokens) ? batchTokens : totalRows - nextRow;
-                PrefetchGradWeightInput(nextRow, 0, nextRows);
-            }
-            const int64_t offset = chunk * gradWeightTileH_;
-            const int64_t count = (dimN_ - offset > gradWeightTileH_) ? gradWeightTileH_ : dimN_ - offset;
-            ComputeGradWeightChunk(gradYLocal, yOriginLocal, scratchLocal, outputLocal,
-                                   count, batchRows, chunk, chunks);
-            inQueue_.template FreeTensor(gradYLocal);
-            gradYQueue_.template FreeTensor(yOriginLocal);
+        LocalTensor<xDtype> gradYLocal = inQueue_.template DeQue<xDtype>();
+        LocalTensor<xDtype> yOriginLocal = gradYQueue_.template DeQue<xDtype>();
+        if (rowStart + rowStep < totalRows) {
+            const int64_t nextRow = rowStart + rowStep;
+            const int64_t nextRows = (totalRows - nextRow > batchTokens) ? batchTokens : totalRows - nextRow;
+            PrefetchGradWeightInput(nextRow, 0, nextRows);
         }
+        ComputeGradWeightChunk(gradYLocal, yOriginLocal, scratchLocal, outputLocal,
+                               dimN_, batchRows, 0, 1);
+        inQueue_.template FreeTensor(gradYLocal);
+        gradYQueue_.template FreeTensor(yOriginLocal);
         if (batchRows > 1) {
             PipeBarrier<PIPE_V>();
             PackGradWeight(outputAddr, static_cast<uint32_t>(batchRows));
