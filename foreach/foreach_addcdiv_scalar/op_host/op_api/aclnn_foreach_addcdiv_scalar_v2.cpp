@@ -178,16 +178,21 @@ static inline bool ForeachAddcdivScalarV2CheckShape(const aclTensorList* self, c
         return false;
     }
 
-    // 空Tensor检查：文档声明不支持空Tensor，此处显式拒绝，避免依赖shape相等校验的副作用
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        if ((*self)[i]->GetViewShape().GetShapeSize() == 0) {
-            const std::string reason = ("The " + std::to_string(i) +
-                                        "th tensor in x1 is empty. Empty tensor is not supported.");
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-            REPORT_PREDEFINED_ERR_MSG(
-                "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
-                (std::vector<const char*>{"x1", "aclnnForeachAddcdivScalarV2", "0", reason.c_str()}));
-            return false;
+    // 空Tensor检查：文档声明x1/x2/x3/out均不支持空Tensor，显式拒绝，避免依赖shape校验的副作用
+    const aclTensorList* tensorLists[4] = {self, x2, x3, out};
+    const char* listNames[4] = {"x1", "x2", "x3", "out"};
+    for (uint32_t listIdx = 0; listIdx < 4; ++listIdx) {
+        for (uint64_t i = 0; i < tensorLists[listIdx]->Size(); i++) {
+            if ((*tensorLists[listIdx])[i]->GetViewShape().GetShapeSize() == 0) {
+                const std::string reason = ("The " + std::to_string(i) + "th tensor in " +
+                                            std::string(listNames[listIdx]) +
+                                            " is empty. Empty tensor is not supported.");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                    (std::vector<const char*>{listNames[listIdx], "aclnnForeachAddcdivScalarV2", "0", reason.c_str()}));
+                return false;
+            }
         }
     }
 
