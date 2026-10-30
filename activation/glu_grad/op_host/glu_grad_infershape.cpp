@@ -107,8 +107,10 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
 
     int64_t split_dim_size = self_shape->GetDim(static_cast<size_t>(split_dim));
     OP_CHECK_IF(split_dim_size >= 0 && split_dim_size % 2 != 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("GLUGrad", "self", std::to_string(split_dim_size),
-                                                          "The split-axis dimension must be even."),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    "GLUGrad", "self", std::to_string(split_dim_size),
+                    ("The split-axis dimension at dim [" + std::to_string(*split_dim_ptr) + "] (normalized [" +
+                     std::to_string(split_dim) + "]) must be even; self rank [" + std::to_string(self_dim_num) + "].")),
                 return GRAPH_FAILED);
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*grad_shape),
                 OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), return GRAPH_SUCCESS);
@@ -127,8 +129,10 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
         int64_t grad_dim = grad_shape->GetDim(i);
         OP_CHECK_IF(
             expected_dim >= 0 && grad_dim >= 0 && expected_dim != grad_dim,
-            OP_LOGE("GLUGrad", "input y_grad dimension at index [%zu] does not match: expected [%ld], got [%ld]", i,
-                    expected_dim, grad_dim),
+            OP_LOGE("GLUGrad",
+                    "input y_grad dimension at index [%zu] does not match for dim [%ld]: expected [%ld], got [%ld] "
+                    "(y_grad rank [%zu], self rank [%zu])",
+                    i, *split_dim_ptr, expected_dim, grad_dim, grad_shape->GetDimNum(), self_dim_num),
             return GRAPH_FAILED);
     }
 
