@@ -42,14 +42,7 @@ public:
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
-        OpAICoreConfig config_kirin = GetKirinCoreConfig();
-        this->AICore().AddConfig("kirinx90", config_kirin);
-        this->AICore().AddConfig("kirin9030", config_kirin);
-    }
 
-private:
-    OpAICoreConfig GetKirinCoreConfig() const
-    {
         OpAICoreConfig config_kirin;
         config_kirin.Input("x")
             .ParamType(REQUIRED)
@@ -68,7 +61,8 @@ private:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "gelu_apt");
-        return config_kirin;
+        this->AICore().AddConfig("kirinx90", config_kirin);
+        this->AICore().AddConfig("kirin9030", config_kirin);
     }
 };
 

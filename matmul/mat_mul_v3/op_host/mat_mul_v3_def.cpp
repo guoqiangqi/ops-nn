@@ -168,47 +168,40 @@ public:
         this->AICore().AddConfig("ascend960dt", aicConfig);
         this->AICore().AddConfig("ascend960pr", aicConfig);
 
-        OpAICoreConfig configArch31 = GetArch31CoreConfig();
-        this->AICore().AddConfig("kirin9030", configArch31);
-        this->AICore().AddConfig("kirinx90", configArch31);
-    }
-
-private:
-    OpAICoreConfig GetArch31CoreConfig() const
-    {
-        OpAICoreConfig config;
-        config.DynamicCompileStaticFlag(true)
+        OpAICoreConfig config_kirin;
+        config_kirin.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false);
-        config.Input("x1")
+        config_kirin.Input("x1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        config.Input("x2")
+        config_kirin.Input("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        config.Input("bias")
+        config_kirin.Input("bias")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        config.Input("offset_w")
+        config_kirin.Input("offset_w")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        config.Output("y")
+        config_kirin.Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        return config;
+        this->AICore().AddConfig("kirin9030", config_kirin);
+        this->AICore().AddConfig("kirinx90", config_kirin);
     }
 };
 

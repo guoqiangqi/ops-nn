@@ -196,18 +196,11 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForMatMulV3(InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
 } // namespace
 
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(MatMulV3)
     .InferShape(InferShapeForMatMulV3)
-    .InferDataType(InferDataTypeForMatMulV3)
     .PrivateAttr("enable_uncache", static_cast<int64_t>(0))
     .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
 }
