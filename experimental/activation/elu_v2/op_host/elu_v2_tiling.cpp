@@ -55,7 +55,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputDataNum, ge::DataType& dataType)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputDataNum, ge::DataType& dataType)
 {
     // 获取输入x的shape信息
     auto inputX = context->GetInputShape(0);
@@ -91,7 +91,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputDa
 
     return ge::GRAPH_SUCCESS;
 }
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     // 获取工作空间大小数组
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);

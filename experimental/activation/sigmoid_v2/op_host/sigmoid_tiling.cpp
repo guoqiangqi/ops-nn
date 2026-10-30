@@ -161,5 +161,6 @@ static ge::graphStatus TilingParseForSigmoid([[maybe_unused]] gert::TilingParseC
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Sigmoid).Tiling(SigmoidTilingFunc).TilingParse<SigmoidCompileInfo>(TilingParseForSigmoid);
+static gert::OpImplRegisterV2 sigmoid_v2_optiling_reg = gert::OpImplRegisterV2("Sigmoid").Tiling(SigmoidTilingFunc).TilingParse<SigmoidCompileInfo>(TilingParseForSigmoid); 
+// was: IMPL_OP_OPTILING(Sigmoid)... — static避免与sigmoid目录注册符号撞名
 } // namespace optiling

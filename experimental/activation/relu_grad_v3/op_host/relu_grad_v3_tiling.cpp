@@ -139,7 +139,7 @@ static ge::graphStatus BuildBroadcastInfo(gert::TilingContext* context, const ge
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType,
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType,
                                   std::array<uint64_t, 8>& outShape, std::array<uint64_t, 8>& xStrides,
                                   std::array<uint64_t, 8>& yStrides, uint64_t& dimNum, uint64_t& xElementNum,
                                   uint64_t& yElementNum, bool& broadcastMode)
@@ -183,7 +183,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
