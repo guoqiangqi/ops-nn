@@ -248,7 +248,7 @@ aclnnStatus aclnnGroupNormSwish(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -260,9 +260,21 @@ aclnnStatus aclnnGroupNormSwish(
       <td>Returned when x, gamma, beta, yOut, meanOut, or rstdOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data types of x, gamma, beta, yOut, meanOut, and rstdOut are not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>The dimensions of the input or output parameters are not within the supported range.</td>
+    </tr>
+    <tr>
+      <td>The shapes or data types of the input and output parameters are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>The 0th and 1st dimensions of x are 0, which does not meet the requirements.</td>
+    </tr>
+    <tr>
+      <td>The 1st dimension (C) of x is not divisible by numGroups.</td>
     </tr>
   </tbody></table>
 
