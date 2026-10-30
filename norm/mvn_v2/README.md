@@ -1,4 +1,4 @@
-#MVNV2
+# MVNV2
 
 ## 产品支持情况
 
@@ -44,7 +44,7 @@ $$
 - 数据类型仅支持FLOAT16与FLOAT，输出shape和数据类型必须与输入一致；冲突描述若到达tiling会被拒绝。
 - 输入输出逻辑格式为NCHW；OpDef为输入输出声明AutoContiguous，由框架在需要时完成连续化；tiling接受NCHW或GE派生的dense ND storage，裸Kernel仍要求连续storage。
 - 4-D shape乘积必须可由INT64表示，arch35 DMA行stride必须小于2^40字节，否则tiling拒绝。实际可执行规模还受图框架张量描述能力、设备可用内存和运行时资源限制。实现内部使用INT64表示shape、stride和元素偏移。
-- rank、维度、shape乘积、输入输出描述、DMA stride、UB预算和axes等非法场景会在GE图校验、编译或operator tiling中的最早可达阶段被拒绝。到达tiling时返回GRAPH_FAILED，运行时通常呈现EZ9999；框架提前拒绝时错误码由对应GE阶段定义。算子自身日志使用“MVNV2”前缀并包含非法参数与实际取值。
+- rank、维度、shape乘积、输入输出描述、DMA stride、UB预算和axes等非法场景会在GE图校验、编译或operator tiling中的最早可达阶段被拒绝。到达tiling时返回GRAPH_FAILED，运行时通常呈现EZ9999；框架提前拒绝时错误码由对应GE阶段定义。算子自身日志使用算子名作为前缀并包含非法参数与实际取值。
 
 ## 调用说明
 
