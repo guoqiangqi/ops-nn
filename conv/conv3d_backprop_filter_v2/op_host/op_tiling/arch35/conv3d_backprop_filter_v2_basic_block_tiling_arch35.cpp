@@ -44,8 +44,7 @@ constexpr int32_t STRIDE_INDEX = 0;
 constexpr int32_t DILATION_INDEX = 2;
 constexpr int32_t GROUPS_INDEX = 3;
 constexpr int32_t ENABLE_HF32_INDEX = 5;
-constexpr uint64_t AIV_AIC_RATIO_1 = 1;
-constexpr uint64_t AIV_AIC_RATIO_2 = 2;
+constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
 } // namespace
 
 namespace Ops {
@@ -64,6 +63,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
+    if (platformInfo_.npuArch != NpuArch::DAV_3510) {
+        return true;
+    }
+
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(opName_, "platformInfoPtr is null"), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -73,14 +76,9 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    uint64_t aivAicRatio = AIV_AIC_RATIO_1;
-    if (platformInfo_.npuArch == NpuArch::DAV_3510) {
-        aivAicRatio = AIV_AIC_RATIO_2;
-    }
-    if (aivCoreCount < aicCoreCount * aivAicRatio) {
-        OP_LOGE(opName_,
-                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, aivAicRatio);
+    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
+                aivCoreCount, aicCoreCount);
         return false;
     }
     return true;
