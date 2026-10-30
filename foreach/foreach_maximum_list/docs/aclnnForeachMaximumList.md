@@ -35,6 +35,8 @@
   {\rm y}_i = \max(x1_i, x2_i) (i=0,1,...n-1)
   $$
 
+- 特殊值语义：A5（arch35）实现为 NaN 传播，即 x1、x2 中任一元素为 NaN 时输出对应元素为 NaN；+0 与 -0 视为相等，此时输出取 x2 对应元素。A2/A3 使用内建 Max 指令，特殊值以平台实现为准。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachMaximumListGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachMaximumList”接口执行计算。
@@ -43,7 +45,7 @@
 aclnnStatus aclnnForeachMaximumListGetWorkspaceSize(
   const aclTensorList *x1,
   const aclTensorList *x2,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -106,7 +108,7 @@ aclnnStatus aclnnForeachMaximumList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示取最大值运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，成员数与逐成员shape均与入参`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -160,25 +162,25 @@ aclnnStatus aclnnForeachMaximumList(
       <td>传入的x1、x2、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2、out的数据类型不一致。</td>
+      <td>x1、x2、out的数据类型不一致（含列表内 Tensor 数据类型不一致）。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>x1、x2、out的shape不满足约束。</td>
-    </tr>
-    <tr>
-      <td>x1、x2或out中的Tensor的数据类型不一致。</td>
+      <td>x1、x2、out的成员数不一致或 shape 不满足约束。</td>
     </tr>
     <tr>
       <td>x1、x2或out中的Tensor维度超过8维。</td>
     </tr>
+    <tr>
+      <td>数据格式不支持（如私有格式 FRACTAL_NZ、FRACTAL_Z 等）。</td>
+    </tr>
   </tbody></table>
+
+  > 说明：单个张量列表的成员数超过 256 时，由 Tiling 阶段返回失败，不在第一段接口的参数校验范围内。
 
 ## aclnnForeachMaximumList
 
@@ -225,6 +227,9 @@ aclnnStatus aclnnForeachMaximumList(
 
 ## 约束说明
 
+- x1、x2、out 三个张量列表的成员数必须相等，且逐个成员的 shape、数据类型、数据格式必须一致。
+- 单个张量列表的成员数不超过 256。
+- -1/-2 动态维：ascend950 已注册动态 shape/rank，InferShape 按输入原样传播（维度 -1 表示未知长度，秩 -2 表示未知秩，输出对应维度/秩随输入）；Tiling 以运行期实际 shape 计算，不做拒绝。
 - 确定性计算：
   - aclnnForeachMaximumList默认确定性实现。
 
