@@ -203,7 +203,8 @@ static ge::graphStatus InferDataTypeForMatMulV3(InferDataTypeContext* context)
 }
 
 } // namespace
-namespace ops {
+
+namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(MatMulV3)
     .InferShape(InferShapeForMatMulV3)
     .InferDataType(InferDataTypeForMatMulV3)
