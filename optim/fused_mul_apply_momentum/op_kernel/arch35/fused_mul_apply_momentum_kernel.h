@@ -66,6 +66,11 @@ class FusedMulApplyMomentumKernel {
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
     AscendC::TBuf<AscendC::TPosition::VECCALC> scalarBuf_;
+    int32_t evMTE2toS_;
+    int32_t evStoMTE2_;
+    int32_t evStoMTE3_;
+    int32_t evMTE3toS_;
+    int32_t evMTE3toV_;
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
@@ -79,6 +84,11 @@ public:
         for (int i = 0; i < kPhysNodes; i++)
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
         pipe_.InitBuffer(scalarBuf_, kScalarBufBytes);
+        evMTE2toS_ = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::MTE2_S));
+        evStoMTE2_ = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::S_MTE2));
+        evStoMTE3_ = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::S_MTE3));
+        evMTE3toS_ = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::MTE3_S));
+        evMTE3toV_ = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::MTE3_V));
         AscendC::SetPadValue<T>(static_cast<T>(0));
     }
 
@@ -101,6 +111,9 @@ public:
     __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg, int64_t rowStart,
                                      int64_t rowCount)
     {
+        if constexpr (IS_FP16) {
+            return;
+        }
         const int64_t* inShape = td_->input_shapes[inputIdx];
         const int64_t* strides = td_->input_strides[inputIdx];
         int64_t gmBase = CalcOffset(coord, strides, RANK);
@@ -143,8 +156,12 @@ public:
         AscendC::DataCopyExtParams scalarCopy{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, T(0)};
         AscendC::DataCopyPad(scalarTensor, gmIn_[inputIdx][0], scalarCopy, scalarPad);
-        AscendC::PipeBarrier<PIPE_MTE2>();
-        return scalarTensor.GetValue(0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(evMTE2toS_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(evMTE2toS_);
+        T value = scalarTensor.GetValue(0);
+        AscendC::SetFlag<AscendC::HardEvent::S_MTE2>(evStoMTE2_);
+        AscendC::WaitFlag<AscendC::HardEvent::S_MTE2>(evStoMTE2_);
+        return value;
     }
 
     // Write one computed row (payload at aligned slot offset rowA*r) back to
@@ -180,6 +197,8 @@ public:
     __aicore__ inline void ScalarRow(int64_t gmRow, int64_t rowLen, float x2Val, float momVal, float lrVal,
                                      float momLrVal)
     {
+        AscendC::LocalTensor<T> varResult = buf_[0].template Get<T>();
+        AscendC::LocalTensor<T> accumResult = buf_[1].template Get<T>();
         for (int64_t e = 0; e < rowLen; e++) {
             int64_t off = gmRow + e;
             float x1v = static_cast<float>(gmIn_[3].GetValue(static_cast<uint32_t>(off)));
@@ -189,9 +208,17 @@ public:
             float accn = accv * momVal + grad;
             float delta = td_->use_nesterov ? (grad * lrVal + accn * momLrVal) : (accn * lrVal);
             float varn = varv - delta;
-            gmOut_[0].SetValue(static_cast<uint32_t>(off), static_cast<T>(varn));
-            gmOut_[1].SetValue(static_cast<uint32_t>(off), static_cast<T>(accn));
+            varResult.SetValue(static_cast<uint32_t>(e), static_cast<T>(varn));
+            accumResult.SetValue(static_cast<uint32_t>(e), static_cast<T>(accn));
         }
+        // Exact-length DMA avoids cross-core writeback of shared GM cache lines.
+        AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(evStoMTE3_);
+        AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(evStoMTE3_);
+        AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(rowLen * sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPad(gmOut_[0][gmRow], varResult, params);
+        AscendC::DataCopyPad(gmOut_[1][gmRow], accumResult, params);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(evMTE3toS_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(evMTE3toS_);
     }
 
     __aicore__ inline void ProcessTile(int64_t flat, int64_t coreStart, int64_t* coord, int32_t evMTE2toV,
@@ -331,7 +358,6 @@ private:
         constexpr int IN_X2 = 5;
         constexpr int OUT_VAR = 0;
         constexpr int OUT_ACCUM = 1;
-        int32_t evMTE3toV = static_cast<int32_t>(pipe_.FetchEventID(AscendC::HardEvent::MTE3_V));
 
         int64_t rowLen;
         int64_t rows;
@@ -384,8 +410,8 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
                 CopyOutRow(coord, OUT_ACCUM, UB1, a_i_seg, r);
-                AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV_);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV_);
                 // delta = grad * lr + accum_new * momentum * lr (accumulate in b0)
                 AscendC::Muls(b1[r * rowA], b1[r * rowA], momVal, rl);
                 AscendC::Muls(b1[r * rowA], b1[r * rowA], lrVal, rl);
