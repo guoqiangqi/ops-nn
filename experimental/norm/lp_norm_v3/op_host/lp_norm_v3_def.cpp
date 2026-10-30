@@ -45,6 +45,7 @@ public:
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 OP_ADD(LpNormV3); // 添加算子信息库

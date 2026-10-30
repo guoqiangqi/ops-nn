@@ -47,7 +47,8 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
-        this->AICore().AddConfig("ascend910b"); // 其他的soc版本补充部分配置项
+        this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93"); // 其他的soc版本补充部分配置项
     }
 };
 OP_ADD(MseLossGrad); // 添加算子信息库

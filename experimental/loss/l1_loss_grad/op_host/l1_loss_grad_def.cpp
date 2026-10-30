@@ -46,6 +46,7 @@ public:
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 
