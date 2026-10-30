@@ -1,26 +1,26 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
  * \file group_norm_grad_small_group_simt_tiling_arch35.cpp
- * \brief smallGroupSimt模板（小CPG×小HW域SIMT逐组）tiling（优先级110，tilingKey 631~635）：
+ * \brief smallGroupSimt模板（小CPG×小HW域FuseStage123）tiling（优先级110，tilingKey 631~635）：
  * 承接CPerG<=8且HxW<=8（两轴各自判定）且NG<=2M的极小组场景（empty=100空tensor兜底之后、
- * bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主段为SIMT VF线程逐组
- * （组合1 cpg==1&&hw==1零加法快路径 / 组合2 寄存器两级8槽halving折叠，GM直接标量访问，
- * 无queue往返/事件同步/原子，天然确定），stage C复用ra_reduce_common公共件做dgamma/dbeta
- * 的N轴reduce。cpg/hw>8的Phased路径已按2026-10-30拍板整体删除（退出SIMT适配范围，
- * 后续按新逻辑另行开发）。
- * tiling职责极简：VF按组数均分各核（主核vfGroupsPerCore连续段/尾核vfLastCoreGroups，模式二
- * 核内分块），stage C的ra_reduce按公共件入参预算切分；SIMD侧UB预算保守预留128KB SIMT
- * DataCache（混编场景DC与TPipe共享256KB UB，按最大DC口径预留任何实际尺寸下均无重叠）。
- * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage C的[N][C]输入约定）。
+ * bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主体为FuseStage123架构
+ * （bigNG的stage1~stage3融合为单loop：每核NGLoop块loop，块=[fusedGFactor]组，块内一遍完成
+ * ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx），stage4复用ra_reduce_common公共件做dgamma/dbeta
+ * 的N轴reduce。cpg/hw>8的Phased路径已按2026-10-30拍板整体删除（退出SIMT适配范围）。
+ * tiling职责（bigNG stage2样式）：fusedGFactor三重上限（UB精确口径最大值 ∩ G ∩ 并行度上限
+ * G/ceil(coreNum/N)）→NGLoop分核（N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、
+ * 尾核块数kernel侧派生）；stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB，
+ * 无SIMT DataCache预留——FuseStage123为纯向量实现，无SIMT VF线程）。
+ * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  */
 #include "group_norm_grad_tiling.h"
 #include "op_host/tiling_templates_registry.h"
@@ -34,27 +34,32 @@ constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
 constexpr uint16_t DIM0 = 0;
 constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-// 门限：两组合架构（kernel侧按shape分发）——
-//   组合1 cpg==1&&hw==1（VfL1）/ 组合2 cpg<=8且hw<=8（两轴各自判定，VfTree8）；
-//   其余shape（2026-10-30拍板）退出SIMT适配范围，回落bigNG(120)/mix
+// 门限：FuseStage123承接域（2026-10-30拍板）——CPerG<=8且HxW<=8（两轴各自判定）；
+// 其余shape退出SIMT适配范围，回落bigNG(120)/mix
 constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 8;
 constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 8;
-// NG上限（组数保护：SIMT为32-lane标量吞吐，超大数据（NG千万级）在大L同门限下应走bigNG；
-// 该门限内总工作量 NG*L*~8 ops 有界）
+// NG上限（组数保护：超大数据（NG千万级）在大L同门限下应走bigNG；该门限内总工作量
+// NG*L*~8 ops 有界）
 constexpr int64_t SMALL_GROUP_SIMT_NG_MAX = 2 * 1024 * 1024;
-// SIMD/SIMT混编UB预算（用户口径：UB=tensor区（TPipe池管理，同bigNG/mix）+32K DC
-// +8K已扣）：tensor区声明=平台UB-32K=220184，VF全GM直访存仅stage C占TPipe池
-constexpr int64_t SIMT_DATA_CACHE_RESERVE = 32 * 1024;
-// workspace段数：wsDb/wsDg两段[NC]（stage C输入）
+// G/Cpg方向blocksize对齐粒度（元素，与kernel侧GF_CPG_ALIGN_ELEMS一致）：同时满足fp32(8)
+// 与b16(16)的32B对齐
+constexpr int64_t FUSED_GF_ALIGN = 16;
+// UB预留（与bigNG同款：pool分配余量）
+constexpr uint32_t UB_RESERVE_SIZE = 1024;
+// workspace段数：wsDb/wsDg两段[NC]（stage4输入）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
+// UB份数口径（与kernel侧FuseStageInit的InitBuffer逐项对应）
+constexpr int64_t UB_COPIES_1 = 1;  // 单buffer
+constexpr int64_t UB_COPIES_2 = 2;  // 双buffer
+constexpr int64_t UB_COPIES_4 = 4;  // 双队列×双buffer
 } // namespace
 
-// smallGroupSimt模板 tiling（优先级110，tilingKey 631~635）：小CPG×小HW域SIMT逐组。
-// 独立模板实现（不与mix/full_load/bigNG系列共用tilingdata），stage C复用ra_reduce_common。
+// smallGroupSimt模板 tiling（优先级110，tilingKey 631~635）：小CPG×小HW域FuseStage123。
+// 独立模板实现（不与mix/full_load/bigNG系列共用tilingdata），stage4复用ra_reduce_common。
 // 覆盖范围：CPerG<=8 && HxW<=8（两轴各自判定）&& NG<=2M（非空输入；门限外回落bigNG）。
-// 计算划分2段：VF(SIMT线程逐组：部分和/组标量/dx/dgamma·dbeta部分量一次完成) + stage C
-// （NC reduce成C，复用ra_reduce_common）
+// 计算划分2段：FuseStage（融合stage1~3：per-g ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx，
+// NGLoop分核） + stage4（NC reduce成C，复用ra_reduce_common）
 class GroupNormGradSmallGroupSimtTiling : public GroupNormGradTilingBase {
 public:
     explicit GroupNormGradSmallGroupSimtTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
@@ -64,7 +69,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     // 3、模板能力自判（小CPG×小HW门限；平台sanity）
     bool IsCapable() override;
-    // 4、计算数据切分TilingData（VF分段 + stage C的ra_reduce切分）
+    // 4、计算数据切分TilingData（FuseStage的gFactor与NGLoop分核 + stage4的ra_reduce切分）
     ge::graphStatus DoOpTiling() override;
     // 6、计算TilingKey（630 + dtype组合后缀）
     uint64_t GetTilingKey() const override;
@@ -97,6 +102,9 @@ private:
 
     void SetTilingData();
     void PrintTilingData();
+    // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧FuseStageInit的
+    // InitBuffer逐项一致）
+    int64_t FusedGFactorUbBytes(const int64_t gFactor) const;
 
 private:
     const char* opName = "GroupNormGrad";
@@ -104,15 +112,13 @@ private:
     // shape派生量
     int64_t NxG_ = 0;
     int64_t NxC_ = 0;
-    // VF分段（SIMT线程逐组；主核vfGroupsPerCore组连续段/尾核vfLastCoreGroups）
-    uint32_t vfUsedCoreNum_ = 0;
-    uint32_t vfGroupsPerCore_ = 0;
-    uint32_t vfLastCoreGroups_ = 0;
-    // stage C（ra_reduce_common）
+    // FuseStage切分（NGLoop分核：主核fusedNGLoopPerCore_块，尾核块数kernel侧派生）
+    uint32_t fusedUsedCoreNum_ = 0;
+    uint32_t fusedGFactor_ = 0;
+    uint32_t fusedNGLoopPerCore_ = 0;
+    // stage4（ra_reduce_common）
     ra_reduce_common raReduce_;
-    uint32_t stageCUsedCoreNum_ = 0;
-    // SIMD侧可用UB（已扣SIMT DataCache预留）
-    int64_t ubSizeSimd_ = 0;
+    uint32_t stage4UsedCoreNum_ = 0;
     // workspace（float元素数）
     int64_t workSpaceSize_ = 0;
     uint32_t modeKey_ = 630;
@@ -177,16 +183,16 @@ bool GroupNormGradSmallGroupSimtTiling::IsCapable()
         return false;
     }
 
-    // 架构门限：SIMT VF依赖DAV_3510（经SPLIT_CORE_VEC激活async_invoke）或DAV_5102；
-    // 其余regbase架构（DAV_9201/9202等）回落bigNG/mix既有模板，避免VF空转
+    // 架构门限：本模板仅在DAV_3510/DAV_5102验证（其余regbase架构回落bigNG/mix既有模板，
+    // 避免未验证路径）
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_5102) {
         return false;
     }
 
-    // 两组合门限：CPerG<=8 && HxW<=8（两轴各自判定；kernel侧组合1 cpg==1&&hw==1/组合2 VfTree8），
-    // NG<=2M组数保护；门限外回落bigNG(120)/mix(200)，不影响既有路由
+    // 承接门限：CPerG<=8 && HxW<=8（两轴各自判定），NG<=2M组数保护；门限外回落
+    // bigNG(120)/mix(200)，不影响既有路由
     if (commonParams.CPerG > SMALL_GROUP_SIMT_CPG_MAX || commonParams.HxW > SMALL_GROUP_SIMT_HW_MAX) {
         return false;
     }
@@ -196,46 +202,124 @@ bool GroupNormGradSmallGroupSimtTiling::IsCapable()
     return true;
 }
 
+// 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧FuseStageInit的InitBuffer
+// 逐项一致）：per-g dy/x tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行
+// (dgamma||dx) + gamma双buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + per-g物化
+// tile两份 + sum1/sum2与c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
+int64_t GroupNormGradSmallGroupSimtTiling::FusedGFactorUbBytes(const int64_t gFactor) const
+{
+    int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
+    int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
+    int64_t gFAlign = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
+    int64_t cpgAlign = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
+    int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
+    // per-g tile：dy/x双buffer + dx双buffer(dx)
+    int64_t bytes = (UB_COPIES_2 + (commonParams.dxIsRequire ? UB_COPIES_1 : 0)) * commonParams.CPerG * hwAlign *
+                    tTypeBytes;
+    // mean/rstd：双buffer[U]×2队列 + fp32行×2（dgamma或dx才消费）
+    if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
+        bytes += UB_COPIES_4 * gFAlign * uTypeBytes;
+        bytes += UB_COPIES_2 * gFAlign * FLOAT_DTYPE_BYTES;
+    }
+    // gamma：双buffer[gF,CpgAlign][U] + fp32块（dx才消费）
+    if (commonParams.dxIsRequire) {
+        bytes += UB_COPIES_2 * gFactor * cpgAlign * uTypeBytes;
+        bytes += gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
+        // sum1/sum2 + c2/c3行
+        bytes += UB_COPIES_4 * gFAlign * FLOAT_DTYPE_BYTES;
+    }
+    // dgamma/db块双buffer（各自require）
+    if (commonParams.dgammaIsRequire) {
+        bytes += UB_COPIES_2 * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
+    }
+    if (commonParams.dbetaIsRequire) {
+        bytes += UB_COPIES_2 * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
+    }
+    // ds/db块 + per-g物化tile两份
+    bytes += UB_COPIES_2 * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
+    bytes += UB_COPIES_2 * commonParams.CPerG * hwAlign * FLOAT_DTYPE_BYTES;
+    // LastReduceSum折叠临时占位
+    bytes += static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+    return bytes;
+}
+
 ge::graphStatus GroupNormGradSmallGroupSimtTiling::DoOpTiling()
 {
-    // ---------- SIMD侧UB预算（扣SIMT DataCache保守预留） ----------
-    ubSizeSimd_ = static_cast<int64_t>(commonParams.ubSizePlatForm) - SIMT_DATA_CACHE_RESERVE;
-    OP_TILING_CHECK(ubSizeSimd_ <= 0, OP_LOGI(context_->GetNodeName(), "small_group_simt ubSizeSimd not feasible"),
-                    return ge::GRAPH_PARAM_INVALID);
-
-    // ---------- VF分段（模式二核内分块：每核认领连续group段） ----------
-    // 核数=min(可用核数, 组数)；perCore=ceil(NG/usedCore)后**反向重算**usedCore=ceil(NG/perCore)
-    // （两步缺一不可：直接用min(coreNum,NG)作核数时perCore向上取整会放大总容量，中段NG
-    // （如NG∈[57,110]）下尾核段长为负）；主核vfGroupsPerCore组、尾核vfLastCoreGroups组
-    // （kernel侧按blockIdx判尾核取段长，段内线程blockDim步进）
+    // ---------- 基础输入量 ----------
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
-    int64_t ng = NxG_;
-    int64_t usedCore = (ng < coreNum) ? ng : coreNum;
-    int64_t groupsPerCore = (ng + usedCore - CONST_ONE) / usedCore;
-    usedCore = (ng + groupsPerCore - CONST_ONE) / groupsPerCore;
-    int64_t lastCoreGroups = ng - groupsPerCore * (usedCore - CONST_ONE);
-    OP_TILING_CHECK(groupsPerCore <= 0 || lastCoreGroups <= 0,
-                    OP_LOGI(context_->GetNodeName(), "small_group_simt vf segment not feasible"),
-                    return ge::GRAPH_PARAM_INVALID);
-    vfUsedCoreNum_ = static_cast<uint32_t>(usedCore);
-    vfGroupsPerCore_ = static_cast<uint32_t>(groupsPerCore);
-    vfLastCoreGroups_ = static_cast<uint32_t>(lastCoreGroups);
+    int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
+    int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
+    int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
+    int64_t cpgAlign = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
+    int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
 
-    // ---------- stage C（NC reduce成C，复用ra_reduce_common公共件） ----------
+    // ---------- fusedGFactor：UB最大可行 ∩ G ∩ 并行度上限 ----------
+    // 每gFactor系数粗解（fixed项单列），对齐粒度向下取整并钳制到G，再按精确分配口径自上而下
+    // 校验（不可行则递减；bigNG Stage2Tiling样式）
+    int64_t perGfBytes = 0;
+    if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
+        perGfBytes += UB_COPIES_4 * uTypeBytes + UB_COPIES_2 * FLOAT_DTYPE_BYTES;
+    }
+    if (commonParams.dxIsRequire) {
+        perGfBytes += UB_COPIES_2 * cpgAlign * uTypeBytes + cpgAlign * FLOAT_DTYPE_BYTES +
+                      UB_COPIES_4 * FLOAT_DTYPE_BYTES;
+    }
+    if (commonParams.dgammaIsRequire) {
+        perGfBytes += UB_COPIES_2 * cpgAlign * FLOAT_DTYPE_BYTES;
+    }
+    if (commonParams.dbetaIsRequire) {
+        perGfBytes += UB_COPIES_2 * cpgAlign * FLOAT_DTYPE_BYTES;
+    }
+    perGfBytes += UB_COPIES_2 * cpgAlign * FLOAT_DTYPE_BYTES;
+    int64_t fixedBytes = (UB_COPIES_2 + (commonParams.dxIsRequire ? UB_COPIES_1 : 0)) * commonParams.CPerG *
+                             hwAlign * tTypeBytes +
+                         UB_COPIES_2 * commonParams.CPerG * hwAlign * FLOAT_DTYPE_BYTES +
+                         static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+    int64_t gFactor = (ubSize - UB_RESERVE_SIZE - fixedBytes) / perGfBytes;
+    if (gFactor >= FUSED_GF_ALIGN) {
+        gFactor = gFactor / FUSED_GF_ALIGN * FUSED_GF_ALIGN;
+    }
+    gFactor = std::min(gFactor, commonParams.G);
+    // 并行度上限：N×ceil(G/gF) ≥ coreNum（每n至少ceil(coreNum/N)个g块；钳制后块数仍保证
+    // N×ceil(coreNum/N) ≥ coreNum）
+    int64_t gBlocksPerN = Ops::Base::CeilDiv(coreNum, commonParams.N);
+    if (gBlocksPerN > CONST_ONE) {
+        gFactor = std::min(gFactor, std::max(CONST_ONE, commonParams.G / gBlocksPerN));
+    }
+    // 精确口径校验（递减；gFAlign非严格线性项在此兜底）
+    while (gFactor >= CONST_ONE && FusedGFactorUbBytes(gFactor) + UB_RESERVE_SIZE > ubSize) {
+        gFactor--;
+    }
+    OP_TILING_CHECK(gFactor < CONST_ONE,
+                    OP_LOGI(context_->GetNodeName(), "small_group_simt fused gFactor not feasible. CPerG: %ld, G: %ld",
+                            commonParams.CPerG, commonParams.G),
+                    return ge::GRAPH_PARAM_INVALID);
+    fusedGFactor_ = static_cast<uint32_t>(gFactor);
+
+    // ---------- NGLoop分核 ----------
+    // N×G/GFactor个数据块均分各核：主核fusedNGLoopPerCore块（尾核块数kernel侧派生）；
+    // g方向非合轴分块，G尾块由kernel侧按fusedGLoopCnt定位
+    int64_t gLoopCnt = Ops::Base::CeilDiv(commonParams.G, gFactor);
+    int64_t ngLoopBlocks = commonParams.N * gLoopCnt;
+    int64_t ngLoopPerCore = Ops::Base::CeilDiv(ngLoopBlocks, coreNum);
+    fusedNGLoopPerCore_ = static_cast<uint32_t>(ngLoopPerCore);
+    fusedUsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(ngLoopBlocks, ngLoopPerCore));
+
+    // ---------- stage4（NC reduce成C，复用ra_reduce_common公共件） ----------
     // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数；
-    // UB预算取SIMD侧预算（同源ubSizeSimd_，kernel侧pool容量一致，防DC重叠）
+    // UB预算按平台全量UB对半分再双buffer，块对齐（bigNG stage4同款，无SIMT DataCache预留）
     RaReduceCommonParam raParam;
     raParam.c = commonParams.C;
     raParam.reduceNCnt = commonParams.N;
     raParam.elemSize = GetTypeSize(context_, commonParams.uTypeStr);
-    raParam.ubAllowedSize = static_cast<uint32_t>((ubSizeSimd_ / 2 / 2 / commonParams.blockSize) *
-                                                  commonParams.blockSize);
+    raParam.ubAllowedSize =
+        static_cast<uint32_t>((ubSize / 2 / 2 / commonParams.blockSize) * commonParams.blockSize);
     raParam.coreNum = commonParams.coreNum;
     raParam.blockSize = commonParams.blockSize;
     OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
-                    OP_LOGI(context_->GetNodeName(), "small_group_simt stageC not capable"),
+                    OP_LOGI(context_->GetNodeName(), "small_group_simt stage4 not capable"),
                     return ge::GRAPH_PARAM_INVALID);
-    stageCUsedCoreNum_ = raReduce_.get_coreNum();
+    stage4UsedCoreNum_ = raReduce_.get_coreNum();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -263,7 +347,7 @@ uint64_t GroupNormGradSmallGroupSimtTiling::GetTilingKey() const
 
 ge::graphStatus GroupNormGradSmallGroupSimtTiling::GetWorkspaceSize()
 {
-    // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（VF直写，stage C按[N][C]行读）
+    // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（FuseStage块内直写，stage4按[N][C]行读）
     workSpaceSize_ = WS_NC_BUF_COUNT * NxC_;
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -276,13 +360,10 @@ ge::graphStatus GroupNormGradSmallGroupSimtTiling::PostTiling()
 {
     SetTilingData();
     PrintTilingData();
-    // blockDim覆盖VF与stage C两者的用核数
-    uint32_t blockDim = std::max(vfUsedCoreNum_, stageCUsedCoreNum_);
+    // blockDim覆盖FuseStage与stage4两者的用核数
+    uint32_t blockDim = std::max(fusedUsedCoreNum_, stage4UsedCoreNum_);
     context_->SetBlockDim(blockDim);
-    // SIMD/SIMT混编：SIMT DataCache占用UB高地址128KB，SIMD侧（TPipe/pool）可用上限经
-    // SetLocalMemorySize声明（foreach系列SIMT算子同款约定）
-    context_->SetLocalMemorySize(static_cast<uint32_t>(ubSizeSimd_));
-    // kernel含SyncAll（VF→stage C的工作区交换），必须schedule mode 1
+    // kernel含SyncAll（FuseStage→stage4的工作区交换），必须schedule mode 1
     context_->SetScheduleMode(1);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
@@ -295,17 +376,16 @@ void GroupNormGradSmallGroupSimtTiling::SetTilingData()
     tilingData.simtBase.set_C(commonParams.C);
     tilingData.simtBase.set_G(commonParams.G);
     tilingData.simtBase.set_HW(commonParams.HxW);
-    tilingData.simtBase.set_CPerG(static_cast<int32_t>(commonParams.CPerG));
-    tilingData.simtBase.set_ubSizeSimd(static_cast<int32_t>(ubSizeSimd_));
+    tilingData.simtBase.set_ubSize(static_cast<int32_t>(commonParams.ubSizePlatForm));
     tilingData.simtBase.set_dxIsRequire(commonParams.dxIsRequire ? 1 : 0);
     tilingData.simtBase.set_dgammaIsRequire(commonParams.dgammaIsRequire ? 1 : 0);
     tilingData.simtBase.set_dbetaIsRequire(commonParams.dbetaIsRequire ? 1 : 0);
-    tilingData.simtBase.set_vfUsedCoreNum(vfUsedCoreNum_);
-    tilingData.simtBase.set_vfGroupsPerCore(vfGroupsPerCore_);
-    tilingData.simtBase.set_vfLastCoreGroups(vfLastCoreGroups_);
+    tilingData.simtBase.set_fusedUsedCoreNum(fusedUsedCoreNum_);
+    tilingData.simtBase.set_fusedGFactor(fusedGFactor_);
+    tilingData.simtBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
 
-    // stage C公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
-    // stage C读到N=0/C=0直接空转，dgamma/dbeta不落盘）
+    // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
+    // stage4读到N=0/C=0直接空转，dgamma/dbeta不落盘）
     tilingData.raReduceCommon.set_N(raReduce_.get_N());
     tilingData.raReduceCommon.set_C(raReduce_.get_C());
     tilingData.raReduceCommon.set_CPerCore(raReduce_.get_CPerCore());
@@ -323,19 +403,19 @@ void GroupNormGradSmallGroupSimtTiling::SetTilingData()
 
 void GroupNormGradSmallGroupSimtTiling::PrintTilingData()
 {
-    OP_LOGD(opName, "small_group_simt N:                %ld.", commonParams.N);
-    OP_LOGD(opName, "small_group_simt C:                %ld.", commonParams.C);
-    OP_LOGD(opName, "small_group_simt G:                %ld.", commonParams.G);
-    OP_LOGD(opName, "small_group_simt HW:               %ld.", commonParams.HxW);
-    OP_LOGD(opName, "small_group_simt CPerG:            %ld.", commonParams.CPerG);
-    OP_LOGD(opName, "small_group_simt ubSizeSimd:       %ld.", ubSizeSimd_);
-    OP_LOGD(opName, "small_group_simt dxIsRequire:      %d.", commonParams.dxIsRequire ? 1 : 0);
-    OP_LOGD(opName, "small_group_simt dgammaIsRequire:  %d.", commonParams.dgammaIsRequire ? 1 : 0);
-    OP_LOGD(opName, "small_group_simt dbetaIsRequire:   %d.", commonParams.dbetaIsRequire ? 1 : 0);
-    OP_LOGD(opName, "small_group_simt vfUsedCoreNum:    %u.", vfUsedCoreNum_);
-    OP_LOGD(opName, "small_group_simt vfGroupsPerCore:  %u.", vfGroupsPerCore_);
-    OP_LOGD(opName, "small_group_simt vfLastCoreGroups: %u.", vfLastCoreGroups_);
-    OP_LOGD(opName, "small_group_simt stageCUsedCoreNum:%u.", stageCUsedCoreNum_);
+    OP_LOGD(opName, "small_group_simt N:                 %ld.", commonParams.N);
+    OP_LOGD(opName, "small_group_simt C:                 %ld.", commonParams.C);
+    OP_LOGD(opName, "small_group_simt G:                 %ld.", commonParams.G);
+    OP_LOGD(opName, "small_group_simt HW:                %ld.", commonParams.HxW);
+    OP_LOGD(opName, "small_group_simt CPerG:             %ld.", commonParams.CPerG);
+    OP_LOGD(opName, "small_group_simt ubSize:            %ld.", static_cast<int64_t>(commonParams.ubSizePlatForm));
+    OP_LOGD(opName, "small_group_simt dxIsRequire:       %d.", commonParams.dxIsRequire ? 1 : 0);
+    OP_LOGD(opName, "small_group_simt dgammaIsRequire:   %d.", commonParams.dgammaIsRequire ? 1 : 0);
+    OP_LOGD(opName, "small_group_simt dbetaIsRequire:    %d.", commonParams.dbetaIsRequire ? 1 : 0);
+    OP_LOGD(opName, "small_group_simt fusedUsedCoreNum:  %u.", fusedUsedCoreNum_);
+    OP_LOGD(opName, "small_group_simt fusedGFactor:      %u.", fusedGFactor_);
+    OP_LOGD(opName, "small_group_simt fusedNGLoopPerCore:%u.", fusedNGLoopPerCore_);
+    OP_LOGD(opName, "small_group_simt stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
 }
 
 // 注册 smallGroupSimt 模板 tiling（优先级110：empty=100空tensor兜底之后、bigNG=120之前，

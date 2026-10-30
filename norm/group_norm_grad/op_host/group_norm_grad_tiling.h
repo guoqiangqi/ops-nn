@@ -175,26 +175,26 @@ TILING_DATA_FIELD_DEF(uint32_t, workspaceSize);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
 
-// ==================== smallGroupSimt（小CPG×小HW域SIMT逐组）模板 tilingdata（完全独立） ====================
-// 注：承接CPerG<=2VL且HxW<=2VL且CPerG*HxW<=128且NG<=2M的极小组场景（优先级110：empty=100之后、
-// bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主段为SIMT VF线程逐组（一线程
-// 一组：组内串行小循环算部分和/C2/K3/dx，GM直接标量访问，无queue往返/事件同步/原子），stage C
-// 复用公共件ra_reduce_common做dgamma/dbeta的N轴reduce（SIMD侧UB预算保守预留128KB SIMT DataCache）
+// ==================== smallGroupSimt（小CPG×小HW域FuseStage123）模板 tilingdata（完全独立） ====================
+// 注：承接CPerG<=8且HxW<=8（两轴各自判定）且NG<=2M的极小组场景（优先级110：empty=100之后、
+// bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主体为FuseStage123架构
+// （bigNG的stage1~stage3融合为单loop：每核NGLoop块loop，块=[fusedGFactor]组，块内一遍完成
+// ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx，块间无跨核依赖无SyncAll），stage4复用公共件
+// ra_reduce_common做dgamma/dbeta的N轴reduce
 
-// small_group_simt_base：shape、require开关、VF线程分段与SIMD侧UB预算
+// small_group_simt_base：shape、require开关、FuseStage切分量与UB预算（bigNG命名样式）
 BEGIN_TILING_DATA_DEF(small_group_simt_base)
-TILING_DATA_FIELD_DEF(int64_t, N);                // N
-TILING_DATA_FIELD_DEF(int64_t, C);                // C
-TILING_DATA_FIELD_DEF(int64_t, G);                // G
-TILING_DATA_FIELD_DEF(int64_t, HW);               // H*W
-TILING_DATA_FIELD_DEF(int32_t, CPerG);            // C/G（kernel侧省一次除法）
-TILING_DATA_FIELD_DEF(int32_t, ubSizeSimd);       // SIMD侧可用UB（已扣SIMT DataCache预留，字节）
-TILING_DATA_FIELD_DEF(int32_t, dxIsRequire);      // dx是否需要计算
-TILING_DATA_FIELD_DEF(int32_t, dgammaIsRequire);  // dgamma是否需要计算
-TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);   // dbeta是否需要计算
-TILING_DATA_FIELD_DEF(int32_t, vfUsedCoreNum);    // VF使用的核数（min(coreNum, NG)）
-TILING_DATA_FIELD_DEF(int32_t, vfGroupsPerCore);  // VF主核处理的组数（连续段）
-TILING_DATA_FIELD_DEF(int32_t, vfLastCoreGroups); // VF尾核处理的组数
+TILING_DATA_FIELD_DEF(int64_t, N);                   // N
+TILING_DATA_FIELD_DEF(int64_t, C);                   // C
+TILING_DATA_FIELD_DEF(int64_t, G);                   // G
+TILING_DATA_FIELD_DEF(int64_t, HW);                  // H*W
+TILING_DATA_FIELD_DEF(int32_t, ubSize);              // 平台UB大小（TBufPool预算）
+TILING_DATA_FIELD_DEF(int32_t, dxIsRequire);         // dx是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dgammaIsRequire);     // dgamma是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);      // dbeta是否需要计算
+TILING_DATA_FIELD_DEF(uint32_t, fusedUsedCoreNum);   // FuseStage使用的核数
+TILING_DATA_FIELD_DEF(uint32_t, fusedGFactor);       // FuseStage的G方向标准块长度（组数/块）
+TILING_DATA_FIELD_DEF(uint32_t, fusedNGLoopPerCore); // FuseStage主核处理的NGLoop块数
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(small_group_simt_baseOp, small_group_simt_base)
 
