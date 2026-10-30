@@ -241,6 +241,19 @@ TEST_F(TEST_BUCKETIZE_UT, INT64_VALUES_PRESERVE_INTEGER_PRECISION)
     EXPECT_EQ(CompareResult(output, outputExp, 2), true);
 }
 
+TEST_F(TEST_BUCKETIZE_UT, INT64_VALUES_ABOVE_DOUBLE_EXACT_RANGE)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32};
+    vector<vector<int64_t>> shapes = {{2}, {2}};
+    int64_t input[2] = {9007199254740993LL, 9007199254740992LL};
+    int32_t output[2] = {-1, -1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+    CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({9007199254740992.0F}), DT_INT32, false);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+    int32_t outputExp[2] = {1, 0};
+    EXPECT_EQ(CompareResult(output, outputExp, 2), true);
+}
+
 TEST_F(TEST_BUCKETIZE_UT, NAN_RIGHT_LINEAR_PRESERVES_LEGACY_RESULT)
 {
     vector<DataType> dataTypes = {DT_FLOAT, DT_INT32};

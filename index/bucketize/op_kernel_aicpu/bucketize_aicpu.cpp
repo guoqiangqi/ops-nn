@@ -40,7 +40,7 @@ template <typename T>
 inline bool BoundaryLessThanInput(float boundary, T input)
 {
     if (std::is_same<T, double>::value || std::is_integral<T>::value) {
-        return static_cast<double>(boundary) < static_cast<double>(input);
+        return static_cast<long double>(boundary) < static_cast<long double>(input);
     } else {
         return boundary < static_cast<float>(input);
     }
@@ -50,7 +50,7 @@ template <typename T>
 inline bool InputLessThanBoundary(T input, float boundary)
 {
     if (std::is_same<T, double>::value || std::is_integral<T>::value) {
-        return static_cast<double>(input) < static_cast<double>(boundary);
+        return static_cast<long double>(input) < static_cast<long double>(boundary);
     } else {
         return static_cast<float>(input) < boundary;
     }
@@ -71,7 +71,7 @@ inline T2 UpperBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(static_cast<double>(bnd[i]) <= static_cast<double>(x));
+        cnt += static_cast<T2>(static_cast<long double>(bnd[i]) <= static_cast<long double>(x));
     }
     return cnt;
 }
