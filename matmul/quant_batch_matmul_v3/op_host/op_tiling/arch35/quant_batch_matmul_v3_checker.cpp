@@ -294,12 +294,6 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
 bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
 {
     OP_TILING_CHECK(
-        inputParams_.aDtype == ge::DT_INT8 && inputParams_.cDtype == ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "output",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                                              "when the dtype of input is INT8, the dtype of output can not be FLOAT"),
-        return false);
-    OP_TILING_CHECK(
         (inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
          inputParams_.aDtype == ge::DT_FLOAT8_E8M0 || inputParams_.aDtype == ge::DT_FLOAT4_E2M1) &&
             inputParams_.cDtype == ge::DT_INT8,
