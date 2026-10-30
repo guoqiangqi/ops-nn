@@ -19,24 +19,16 @@
 #include "aclnn_group_norm.h"
 
 #define CHECK_RET(cond, return_expr) \
-    \ do                             \
-    {                                \
-        \ if (!(cond))               \
-        {                            \
-            \ return_expr;           \
-            \                        \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
         }                            \
-        \                            \
-    }                                \
-    while (0)
+    } while (0)
 
-#define LOG_PRINT(message, ...)           \
-    \ do                                  \
-    {                                     \
-        \ printf(message, ##__VA_ARGS__); \
-        \                                 \
-    }                                     \
-    while (0)
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -53,20 +45,20 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr, const std::v
     std::vector<float> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %%d\\n", ret); return);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("%(op)s result[%%ld] is: %%f\\n", i, resultData[i]);
+        LOG_PRINT("result[%ld] is: %f\\n", i, resultData[i]);
     }
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %%d\\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %%d\\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\\n", ret); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %%d\\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\\n", ret); return ret);
     return 0;
 }
 
@@ -76,9 +68,9 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %%d\\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\\n", ret); return ret);
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %%d\\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\\n", ret); return ret);
 
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = shape.size() - 2; i >= 0; i--) {
