@@ -9,7 +9,6 @@
  */
 
 #include "register/op_impl_registry.h"
-#include "graph/operator_reg.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -194,62 +193,33 @@ graphStatus ResolveDynamicAUGRUShape(const std::array<const gert::Shape*, 8>& in
 }
 } // namespace
 
-// GE graph preparation uses the Operator-based inference registry. Keep it in
-// sync with runtime inference, including unknown ranks and absent optional inputs.
-graphStatus InferShapeAndType4DynamicAUGRU(ge::Operator& op)
+// GE graph preparation reads the GERT V2 inference registry (the same surface as
+// runtime inference). Keep shape/dtype derivation in sync with
+// op_host/dynamic_augru_infershape.cpp, including unknown ranks and absent
+// optional inputs. IMPL_OP is used instead of IMPL_OP_INFERSHAPE because the
+// latter expands to a non-static symbol whose fixed name is already consumed by
+// op_host/dynamic_augru_infershape.cpp.
+graphStatus InferShapeForDynamicAUGRU(gert::InferShapeContext* context)
 {
-    constexpr std::array<const char*, 8> names = {"x",          "weight_input", "weight_hidden", "weight_att",
-                                                  "bias_input", "bias_hidden",  "seq_length",    "init_h"};
-    std::array<gert::Shape, 8> shapes;
     std::array<const gert::Shape*, 8> inputs{};
-    std::array<ge::DataType, 8> types;
-    types.fill(ge::DT_UNDEFINED);
-    for (size_t i = 0; i < names.size(); ++i) {
-        ge::TensorDesc desc;
-        if (op.TryGetInputDesc(names[i], desc) != GRAPH_SUCCESS) {
-            if (i < kBiasInput) {
-                return GRAPH_FAILED;
-            }
-            continue;
-        }
-        const auto dims = desc.GetShape().GetDims();
-        if (dims.size() > gert::Shape::kMaxDimNum) {
-            return GRAPH_FAILED;
-        }
-        shapes[i].SetDimNum(dims.size());
-        for (size_t j = 0; j < dims.size(); ++j) {
-            shapes[i].SetDim(j, dims[j]);
-        }
-        inputs[i] = &shapes[i];
-        types[i] = desc.GetDataType();
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        inputs[i] = i < kBiasInput ? context->GetInputShape(i) : context->GetOptionalInputShape(i);
     }
     gert::Shape output;
     if (ResolveDynamicAUGRUShape(inputs, output) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
-    ge::DataType stateType = types[kX];
-    for (size_t i : {kBiasInput, kBiasHidden, kInitH}) {
-        if (types[i] != ge::DT_UNDEFINED) {
-            stateType = types[i];
-            break;
-        }
-    }
-    const ge::Shape shape({output.GetDim(0), output.GetDim(1), output.GetDim(2)});
-    for (uint32_t i = 0; i < kOutputNum; ++i) {
-        auto desc = op.GetOutputDesc(i);
-        desc.SetShape(shape);
-        desc.SetOriginShape(shape);
-        desc.SetDataType(stateType);
-        if (op.UpdateOutputDesc(i, desc) != GRAPH_SUCCESS) {
+    for (size_t i = 0; i < kOutputNum; ++i) {
+        gert::Shape* out = context->GetOutputShape(i);
+        if (out == nullptr) {
             return GRAPH_FAILED;
         }
+        *out = output;
     }
     return GRAPH_SUCCESS;
 }
 
-COMMON_INFER_FUNC_REG(DynamicAUGRU, InferShapeAndType4DynamicAUGRU);
-
-static graphStatus InferDataType4DynamicAUGRU(gert::InferDataTypeContext* context)
+graphStatus InferDataType4DynamicAUGRU(gert::InferDataTypeContext* context)
 {
     ge::DataType stateType = context->GetOptionalInputDataType(kBiasInput);
     if (stateType == ge::DT_UNDEFINED) {
@@ -267,5 +237,5 @@ static graphStatus InferDataType4DynamicAUGRU(gert::InferDataTypeContext* contex
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP(DynamicAUGRU).InferDataType(InferDataType4DynamicAUGRU);
+IMPL_OP(DynamicAUGRU).InferShape(InferShapeForDynamicAUGRU).InferDataType(InferDataType4DynamicAUGRU);
 } // namespace ops
