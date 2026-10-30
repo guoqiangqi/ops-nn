@@ -108,20 +108,24 @@ TEST(MatMulGraphInfer, InferDataTypeFp16InWithFp32Bias)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
-TEST(MatMulGraphInfer, RejectMixedFp16Bf16Input)
+// 对齐canndev RT1:不校验x1与x2一致,y跟随x1(伪量化场景x1与x2 dtype可以不同)
+TEST(MatMulGraphInfer, MixedFp16Bf16InputYFollowsX1)
 {
     auto holder = BuildMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_BF16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(ops::InferDataTypeMatMul(context), ge::GRAPH_FAILED);
+    ASSERT_EQ(ops::InferDataTypeMatMul(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
-TEST(MatMulGraphInfer, RejectInt8BiasWithFp16Input)
+// 对齐canndev RT1:不校验bias dtype
+TEST(MatMulGraphInfer, Int8BiasWithFp16Input)
 {
     auto holder = BuildMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, true, ge::DT_INT8);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(ops::InferDataTypeMatMul(context), ge::GRAPH_FAILED);
+    ASSERT_EQ(ops::InferDataTypeMatMul(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
 // int8输入走整数累加,y为int32(对齐950组合表)

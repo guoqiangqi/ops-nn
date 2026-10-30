@@ -89,12 +89,14 @@ TEST(BatchMatMulV2GraphInfer, InferDataTypeHiFloat8OutHiFloat8)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_HIFLOAT8);
 }
 
-TEST(BatchMatMulV2GraphInfer, RejectMixedFp16Bf16Input)
+// 对齐canndev RT1:不校验x1与x2一致,y跟随x1(伪量化场景x1与x2 dtype可以不同)
+TEST(BatchMatMulV2GraphInfer, MixedFp16Bf16InputYFollowsX1)
 {
     auto holder = BuildBatchMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_BF16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(ops::InferDataTypeBatchMatMulV2(context), ge::GRAPH_FAILED);
+    ASSERT_EQ(ops::InferDataTypeBatchMatMulV2(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
 // 对齐canndev RT1行为: 声明的y(fp32)被按x1的推导结果覆盖为fp16
@@ -153,12 +155,14 @@ TEST(BatchMatMulV2GraphInfer, InferDataTypeFp16InWithFp16Bias)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
-TEST(BatchMatMulV2GraphInfer, RejectInt4BiasWithFp16Input)
+// 对齐canndev RT1:不校验bias dtype
+TEST(BatchMatMulV2GraphInfer, Int4BiasWithFp16Input)
 {
     auto holder = BuildBatchMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, true, ge::DT_INT4);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(ops::InferDataTypeBatchMatMulV2(context), ge::GRAPH_FAILED);
+    ASSERT_EQ(ops::InferDataTypeBatchMatMulV2(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
 TEST(BatchMatMulV2GraphInfer, RejectsNullContext)

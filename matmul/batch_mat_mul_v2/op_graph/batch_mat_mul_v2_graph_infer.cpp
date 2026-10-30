@@ -20,17 +20,6 @@ constexpr size_t BATCH_MATMUL_X2_IDX = 1;
 constexpr size_t BATCH_MATMUL_BIAS_IDX = 2;
 constexpr size_t BATCH_MATMUL_Y_IDX = 0;
 
-bool IsBatchMatMulV2InputDtype(ge::DataType dtype)
-{
-    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT32 || dtype == ge::DT_INT8 ||
-           dtype == ge::DT_INT4 || dtype == ge::DT_BF16 || dtype == ge::DT_HIFLOAT8;
-}
-
-bool IsBatchMatMulV2BiasDtype(ge::DataType dtype)
-{
-    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT32 || dtype == ge::DT_BF16;
-}
-
 // x1/x2为int8/int4时输出为int32(整数累加),其余场景输出与x1一致
 ge::DataType GetBatchMatMulV2BaseOutDtype(ge::DataType x1Dtype)
 {
@@ -47,19 +36,6 @@ ge::graphStatus InferDataTypeBatchMatMulV2(gert::InferDataTypeContext* context)
     const ge::DataType x1Dtype = context->GetInputDataType(BATCH_MATMUL_X1_IDX);
     const ge::DataType x2Dtype = context->GetInputDataType(BATCH_MATMUL_X2_IDX);
     const ge::DataType biasDtype = context->GetOptionalInputDataType(BATCH_MATMUL_BIAS_IDX);
-    OP_CHECK_IF(
-        !IsBatchMatMulV2InputDtype(x1Dtype) || !IsBatchMatMulV2InputDtype(x2Dtype),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                              "x1/x2 dtype only support float32, float16, int32, int8, int4, bfloat16, hifloat8"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(x1Dtype != x2Dtype,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "x1 dtype should be same as x2 dtype"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        biasDtype != ge::DT_UNDEFINED && !IsBatchMatMulV2BiasDtype(biasDtype),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "bias dtype only support float32, float16, int32, bfloat16"),
-        return ge::GRAPH_FAILED);
-
     const ge::DataType yDtype = GetBatchMatMulV2BaseOutDtype(x1Dtype);
     context->SetOutputDataType(BATCH_MATMUL_Y_IDX, yDtype);
     OP_LOGD(context->GetNodeName(),

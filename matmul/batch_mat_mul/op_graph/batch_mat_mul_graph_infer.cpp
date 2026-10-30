@@ -19,11 +19,6 @@ constexpr size_t BATCH_MATMUL_X1_IDX = 0;
 constexpr size_t BATCH_MATMUL_X2_IDX = 1;
 constexpr size_t BATCH_MATMUL_Y_IDX = 0;
 
-bool IsBatchMatMulInputDtype(ge::DataType dtype)
-{
-    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT32 || dtype == ge::DT_BF16 ||
-           dtype == ge::DT_HIFLOAT8 || dtype == ge::DT_INT8;
-}
 } // namespace
 
 ge::graphStatus InferDataTypeBatchMatMul(gert::InferDataTypeContext* context)
@@ -34,15 +29,8 @@ ge::graphStatus InferDataTypeBatchMatMul(gert::InferDataTypeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBatchMatMul");
     const ge::DataType x1Dtype = context->GetInputDataType(BATCH_MATMUL_X1_IDX);
     const ge::DataType x2Dtype = context->GetInputDataType(BATCH_MATMUL_X2_IDX);
-    OP_CHECK_IF(!IsBatchMatMulInputDtype(x1Dtype) || !IsBatchMatMulInputDtype(x2Dtype),
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                      "x1/x2 dtype only support float32, float16, int32, bfloat16, hifloat8"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(x1Dtype != x2Dtype,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "x1 dtype should be same as x2 dtype"),
-                return ge::GRAPH_FAILED);
     // int8输入走整数累加,y为int32(对齐950组合表);其余跟随x1
-    // 对齐canndev RT1行为:直接按推导结果设置输出dtype,不校验节点已声明的y
+    // 对齐canndev RT1行为:不校验输入dtype(x1与x2可以不同,如伪量化场景),直接按推导结果设置输出dtype,不校验节点已声明的y
     const ge::DataType yDtype = (x1Dtype == ge::DT_INT8) ? ge::DT_INT32 : x1Dtype;
     context->SetOutputDataType(BATCH_MATMUL_Y_IDX, yDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeBatchMatMul, x1 dtype:%s, x2 dtype:%s, y dtype:%s",
