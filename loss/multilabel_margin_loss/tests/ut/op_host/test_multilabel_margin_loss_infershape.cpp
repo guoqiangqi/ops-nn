@@ -160,3 +160,17 @@ TEST_F(MultilabelMarginLossInferShapeTest, target_shape_mismatch_rejected)
     gert::Shape x = {2, 4}, target = {2, 1}, y, it;
     EXPECT_EQ(RunInfer(x, "none", y, it, true, &target), ge::GRAPH_FAILED);
 }
+
+TEST_F(MultilabelMarginLossInferShapeTest, target_rank_mismatch_rejected)
+{
+    gert::Shape x = {2, 4}, target = {4}, y, it;
+    EXPECT_EQ(RunInfer(x, "none", y, it, true, &target), ge::GRAPH_FAILED);
+}
+
+TEST_F(MultilabelMarginLossInferShapeTest, target_dynamic_dim_compatible)
+{
+    gert::Shape x = {-1, 8}, target = {4, 8}, y, it;
+    EXPECT_EQ(RunInfer(x, "none", y, it, true, &target), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVec(y), (std::vector<int64_t>{-1}));
+    EXPECT_EQ(ShapeToVec(it), (std::vector<int64_t>{-1, 8}));
+}
