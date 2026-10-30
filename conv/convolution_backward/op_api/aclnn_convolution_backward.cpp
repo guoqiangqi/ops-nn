@@ -2564,8 +2564,8 @@ static bool Is3DPaddingAllZero(const aclIntArray* padding)
     return true;
 }
 
-static bool IsW1B1FmNDxFmtAndAttrOk(const ConvolutionBackwardInputTensor& inputTensor,
-                                    const ConvolutionBackwardParams& params)
+static bool IsW1FmNDxFmtAndAttrOk(const ConvolutionBackwardInputTensor& inputTensor,
+                                  const ConvolutionBackwardParams& params)
 {
     // only support NCDHW
     if (inputTensor.gradOutput->GetStorageFormat() != op::Format::FORMAT_NCDHW ||
@@ -2594,8 +2594,7 @@ static bool IsW1B1FmNDxFmtAndAttrOk(const ConvolutionBackwardInputTensor& inputT
     return true;
 }
 
-static bool IsW1B1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor,
-                               const ConvolutionBackwardParams& params)
+static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params)
 {
     // kernel=1
     op::Shape weightShape = inputTensor.weight->GetViewShape();
@@ -2658,10 +2657,10 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
         inputTensor.input->GetDataType() == DataType::DT_FLOAT8_E4M3FN) {
         return false;
     }
-    if (!IsW1B1FmNDxFmtAndAttrOk(inputTensor, params)) {
+    if (!IsW1FmNDxFmtAndAttrOk(inputTensor, params)) {
         return false;
     }
-    if (!IsW1B1FmNDxShapeOk(inputTensor, params)) {
+    if (!IsW1FmNDxShapeOk(inputTensor, params)) {
         return false;
     }
     // 是否是超大shape,超过l2cache(128MB)进行拦截
