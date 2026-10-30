@@ -1402,71 +1402,7 @@ TEST_F(RmsNormQuantV3TilingTest, rms_norm_quant_v3_tiling_015)
 // Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
 // ============================================================================
 #include "infer_datatype_context_faker.h"
-
-namespace error_message {
-struct CapturedError {
-    std::string code;
-    std::vector<std::string> keys;
-    std::vector<std::string> values;
-};
-static thread_local CapturedError g_last_error;
-static thread_local int g_report_count = 0;
-static thread_local std::vector<std::string> g_all_codes; // 记录用例全程上报过的全部错误码
-__attribute__((weak)) void ResetCapture()
-{
-    g_last_error.code.clear();
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    g_report_count = 0;
-    g_all_codes.clear();
-}
-__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
-__attribute__((weak)) int GetReportCount() { return g_report_count; }
-__attribute__((weak)) bool HasCode(const std::string& c)
-{
-    for (const auto& code : g_all_codes) {
-        if (code == c) {
-            return true;
-        }
-    }
-    return false;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
-                                                     const std::vector<const char*>& value)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    for (const auto& k : key)
-        g_last_error.keys.push_back(k ? k : "");
-    for (const auto& v : value)
-        g_last_error.values.push_back(v ? v : "");
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
-                                                const char* fmt, ...)
-{
-    g_last_error.code = ec ? ec : "";
-    if (ec != nullptr) {
-        g_all_codes.push_back(ec);
-    }
-    g_report_count++;
-    return 0;
-}
-} // namespace error_message
+#include "error_capture_stub.h"
 
 // 验证弱符号截获通道在本二进制内生效: 若链接格局变化导致强定义压制弱定义, 该用例显式失败,
 // 避免EZ9999守护用例静默失效

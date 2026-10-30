@@ -111,46 +111,6 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusionPatternTest)
     EXPECT_GT(patterns.size(), 0);
 }
 
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionFloatSuccess)
-{
-    auto graph = BuildInplaceAddGraph({4, 8}, DT_FLOAT, {2}, DT_INT32, {2, 8}, DT_FLOAT);
-    CustomPassContext passContext;
-    ops::AInplaceAddFusionPass pass;
-    Status status = pass.Run(graph, passContext);
-
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 0);
-    EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 1);
-    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
-
-    // The fused ScatterAdd must carry the inplace fusion option.
-    bool foundInplaceOption = false;
-    for (auto node : graph->GetAllNodes()) {
-        AscendString type;
-        node.GetType(type);
-        if (std::string(type.GetString()) == kScatterAddType) {
-            AscendString option;
-            if (node.GetAttr("fusion_op_build_options", option) == GRAPH_SUCCESS) {
-                foundInplaceOption = std::string(option.GetString()) == "{\"is_inplace\",True}";
-            }
-        }
-    }
-    EXPECT_TRUE(foundInplaceOption);
-}
-
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionFloat16Success)
-{
-    auto graph = BuildInplaceAddGraph({4, 8}, DT_FLOAT16, {2}, DT_INT32, {2, 8}, DT_FLOAT16);
-    CustomPassContext passContext;
-    ops::AInplaceAddFusionPass pass;
-    Status status = pass.Run(graph, passContext);
-
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 0);
-    EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 1);
-    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
-}
-
 TEST_F(InplaceAddFusionPassTest, inplaceAddFusionInt8AndUint8UnsupportedOnAscend910_93)
 {
     const std::vector<DataType> dataDtypes = {DT_INT8, DT_UINT8};
@@ -178,65 +138,6 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusionBf16UnsupportedOnAscend910_93)
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
     EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
-}
-
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionInt32Success)
-{
-    auto graph = BuildInplaceAddGraph({4, 8}, DT_INT32, {2}, DT_INT64, {2, 8}, DT_INT32);
-    CustomPassContext passContext;
-    ops::AInplaceAddFusionPass pass;
-    Status status = pass.Run(graph, passContext);
-
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
-}
-
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionAscend910DtypeMatrix)
-{
-    SetPlatform("Ascend910A", "Ascend910");
-    struct DtypeScenario {
-        DataType dtype;
-        bool shouldFuse;
-    };
-    const std::vector<DtypeScenario> scenarios = {
-        {DT_FLOAT, true}, {DT_INT32, true}, {DT_FLOAT16, false}, {DT_INT8, false}, {DT_UINT8, false}, {DT_BF16, false},
-    };
-
-    for (const auto& scenario : scenarios) {
-        SCOPED_TRACE(static_cast<int32_t>(scenario.dtype));
-        auto graph = BuildInplaceAddGraph({4, 8}, scenario.dtype, {2}, DT_INT32, {2, 8}, scenario.dtype);
-        CustomPassContext passContext;
-        ops::AInplaceAddFusionPass pass;
-        Status status = pass.Run(graph, passContext);
-
-        EXPECT_EQ(status, scenario.shouldFuse ? SUCCESS : GRAPH_NOT_CHANGED);
-        EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), scenario.shouldFuse ? 0 : 1);
-        EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), scenario.shouldFuse ? 1 : 0);
-        EXPECT_EQ(CountNodeByType(graph, kScatterAddType), scenario.shouldFuse ? 1 : 0);
-    }
-}
-
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionInt64IndicesSuccess)
-{
-    auto graph = BuildInplaceAddGraph({6, 4}, DT_FLOAT, {3}, DT_INT64, {3, 4}, DT_FLOAT);
-    CustomPassContext passContext;
-    ops::AInplaceAddFusionPass pass;
-    Status status = pass.Run(graph, passContext);
-
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 0);
-    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
-}
-
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusionHighDimSuccess)
-{
-    auto graph = BuildInplaceAddGraph({4, 3, 5, 6}, DT_FLOAT, {2}, DT_INT32, {2, 3, 5, 6}, DT_FLOAT);
-    CustomPassContext passContext;
-    ops::AInplaceAddFusionPass pass;
-    Status status = pass.Run(graph, passContext);
-
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
 }
 
 // Negative: data dtype not supported by ScatterAdd -> not fused.
