@@ -13,6 +13,7 @@
  * \brief tiling implementation for foreach_log (arch35 / Ascend950)
  */
 
+#include <limits>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -59,31 +60,42 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
+                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
+                return ge::GRAPH_FAILED);
 
-    // 3. Get dtype for tiling key
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    // 4. Fill tiling data
+    // 3. Fill tiling data
     ForeachLogTilingData* tiling = context->GetTilingData<ForeachLogTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachLogTilingData), 0, sizeof(ForeachLogTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
+    // 4. Empty tensor list is a legal input (consistent with the aclnn entry): keep a
+    //    well-defined default dtype for the tiling key, and skip per-member descriptor reads.
+    ge::DataType dataType = ge::DT_FLOAT;
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
-
-    for (uint64_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto storageShape = shapePtr->GetStorageShape();
-        int64_t numel = storageShape.GetShapeSize();
-        tiling->tensorElements[i] = numel;
-        totalElements += numel;
+    if (tensorNum > 0) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        dataType = inputDesc->GetDataType();
+        for (uint64_t i = 0; i < tensorNum; i++) {
+            auto memberDesc = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, memberDesc);
+            OP_CHECK_IF(memberDesc->GetDataType() != dataType,
+                        OP_LOGE(context, "the dtypes of all tensors in the tensor list must be the same"),
+                        return ge::GRAPH_FAILED);
+            auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+            auto storageShape = shapePtr->GetStorageShape();
+            int64_t numel = storageShape.GetShapeSize();
+            OP_CHECK_IF(numel < 0, OP_LOGE(context, "tensor %lu has unknown or negative shape size", i),
+                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(numel > std::numeric_limits<int64_t>::max() - totalElements,
+                        OP_LOGE(context, "total elements overflow at tensor %lu", i), return ge::GRAPH_FAILED);
+            tiling->tensorElements[i] = numel;
+            totalElements += numel;
+        }
     }
     tiling->totalElements = totalElements;
 
@@ -93,6 +105,7 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
         context->SetBlockDim(1);
     } else {
         int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
+        OP_CHECK_IF(needCoreNum <= 0, OP_LOGE(context, "needCoreNum is invalid"), return ge::GRAPH_FAILED);
         tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
         context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
     }
@@ -102,7 +115,9 @@ static ge::graphStatus ForeachLogTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
 
-    // 7. Set local memory size
+    // 7. Set local memory size (guard against unsigned underflow when UB is small)
+    OP_CHECK_IF(ubSize <= DCACHE_SIZE, OP_LOGE(context, "ubSize[%lu] should be greater than %u", ubSize, DCACHE_SIZE),
+                return ge::GRAPH_FAILED);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
     // 8. Set tiling key by dtype
