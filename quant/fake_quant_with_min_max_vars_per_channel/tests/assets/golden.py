@@ -117,6 +117,8 @@ def _nudge_per_channel(min_vec, max_vec, num_bits, narrow_range):
     # 的 int32 转换越界 UB——统一按退化清零，kernel 同步）
     degenerate = (scale < _FLT_MIN_NORMAL) & (scale > -_FLT_MIN_NORMAL)
     keep = (~degenerate).float().to(min_vec.dtype)
+    # K1(Issue #101)：min==max!=0 相等通道输出 NaN（对齐 TF oracle）
+    eq_nan = (min_vec == max_vec) & (min_vec != 0)
     # 避免除零/NaN：退化通道的 min/max 置安全值（结果会被 keep 清零）
     safe_min = torch.where(degenerate, torch.zeros_like(min_vec), min_vec)
     safe_max = torch.where(degenerate, torch.ones_like(max_vec), max_vec)
@@ -151,13 +153,13 @@ def _nudge_per_channel(min_vec, max_vec, num_bits, narrow_range):
     # P1-03：双侧重建分界取索引区间半程 qRange/2
     half = (q_max - q_min) / 2.0
     recon = overflow | inv_sub
-    return nudged_min, nudged_max, scale, inv_scale, keep, overflow, recon, half
+    return nudged_min, nudged_max, scale, inv_scale, keep, overflow, recon, half, eq_nan
 
 
 def _forward(x_t, min_t, max_t, num_bits, narrow_range):
     """公共前向：clamp 链与 kernel Min/Max 指令及 TF 一致（先 Min 后 Max）。"""
     C = min_t.shape[-1]
-    nudged_min, nudged_max, scale, inv_scale, keep, ovf, recon, half = (
+    nudged_min, nudged_max, scale, inv_scale, keep, ovf, recon, half, eq_nan = (
         _nudge_per_channel(min_t, max_t, num_bits, narrow_range)
     )
 
@@ -207,6 +209,10 @@ def _forward(x_t, min_t, max_t, num_bits, narrow_range):
     out = torch.where(bad, clamped, out)
     # 退化兜底：keep=0 通道清零（NaN 车道 NaN*0=NaN，保持 NaN 透传语义）
     out = out * kp
+    # K1(Issue #101)：min==max!=0 相等通道注入 NaN（对齐 TF oracle），
+    # min==max==0 全零通道保持上方清零结果
+    en_b = eq_nan.reshape(broadcast_shape)
+    out = torch.where(en_b, torch.full_like(out, float('nan')), out)
     return out
 
 
