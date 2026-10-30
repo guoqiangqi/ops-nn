@@ -132,10 +132,12 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
         uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
         bool isParallelism = false;
         if constexpr (!isHw) { // The current L1 splitting is not suitable for the HW mode.
-            if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
-                isParallelism = true;
-            } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
-                isParallelism = true;
+            if (tilingData.innerBatch == 1) { // Phase 1: innerbatch uses the base class only.
+                if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
+                    isParallelism = true;
+                } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
+                    isParallelism = true;
+                }
             }
         }
 
@@ -147,7 +149,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
             op.Process(x, filter, bias, y0, &extendParams);
         } else {
             Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type, isNHWCin, isNHWCout,
-                              ConvFormat::FRACTAL_Z, isHw>
+                              ConvFormat::FRACTAL_Z, isHw, InnerBatch>
                 op;
             op.Init(tilingData);
             op.Process(x, filter, bias, y0, &extendParams);

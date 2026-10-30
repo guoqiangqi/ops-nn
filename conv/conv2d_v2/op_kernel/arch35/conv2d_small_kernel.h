@@ -37,6 +37,17 @@ constexpr event_t EVT_BIAS_DONE = static_cast<event_t>(5);
 constexpr event_t EVT_GROUP_L1_DONE = static_cast<event_t>(6);
 constexpr event_t EVT_GROUP_BIAS_DONE = static_cast<event_t>(7);
 
+// InnerBatch modes mirror the tiling-key InnerBatch field values (CONV_INNER_BATCH_*):
+//   SINGLE = 0: no batch folding (legacy per-batch loop);
+//   KERNEL_1X1_MULTI = 1: 1x1 pure conv (no pad, stride/dilation 1) — the innerBatch
+//     maps merge into ONE big NZ matrix in L1, single LoadData + single Mmad per
+//     K tile (m = ib * curM); requires the full-map M window (host gates hoDim==1);
+//   MULTI = 2: general conv — each map keeps its own NZ matrix in L1, LoadData and
+//     Mmad loop per map (L0A/L0C stack per map), Fixpipe still writes all maps once.
+constexpr int8_t SK_INNER_BATCH_SINGLE = 0;
+constexpr int8_t SK_INNER_BATCH_KERNEL_1X1_MULTI = 1;
+constexpr int8_t SK_INNER_BATCH_MULTI = 2;
+
 template <typename ChannelWiseT>
 __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>& tensorL1,
                                                  const GlobalTensor<ChannelWiseT>& tensorGm, uint64_t loadNum)
@@ -54,7 +65,7 @@ __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
           bool isNHWCin = false, bool isNHWCout = false, ConvFormat WeightFmt = ConvFormat::FRACTAL_Z,
-          bool IsHwMode = false>
+          bool IsHwMode = false, int8_t InnerBatchMode = SK_INNER_BATCH_SINGLE>
 class Conv2dSmallKernel {
 public:
     using FmapT = FmapType;
@@ -70,6 +81,9 @@ public:
     const static uint32_t GK0 = C0_SIZE / sizeof(WeightT);
     const static uint32_t GK0Fmap = C0_SIZE / sizeof(FmapT);
 
+    static constexpr bool isInnerBatchMode() { return InnerBatchMode != SK_INNER_BATCH_SINGLE; }
+    static constexpr bool isKernel1x1Mode() { return InnerBatchMode == SK_INNER_BATCH_KERNEL_1X1_MULTI; }
+
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                    const ExtendParams* extendParams);
@@ -82,6 +96,7 @@ protected:
     __aicore__ inline void LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadFmapL1MModeForGroup(LocalTensor<FmapT>& al1, GM_ADDR x, uint32_t groupIter);
+    __aicore__ inline void LoadFmapL1MModeInnerBatch(LocalTensor<FmapT>& al1, GM_ADDR x, uint32_t groupIter);
     __aicore__ inline void LoadWeightL1(GM_ADDR filter);
     __aicore__ inline void LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter);
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
@@ -90,8 +105,8 @@ protected:
     __aicore__ inline void SetupLoad3DBase();
     __aicore__ inline void ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd);
     __aicore__ inline void MmadAccumulateTile(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
-                                              LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
-                                              uint32_t kL0MaxIter, bool& needLoadBias);
+                                              LocalTensor<L0cT>& cl0, uint32_t curM, uint32_t curMAlign,
+                                              uint32_t mmadN, uint32_t kL0MaxIter, bool& needLoadBias);
     __aicore__ inline void InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n);
     __aicore__ inline void CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y, const ExtendParams* extendParams,
                                          uint32_t outOff, uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
@@ -105,6 +120,10 @@ protected:
                                              uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                              const ExtendParams* extendParams, GM_ADDR bias, uint32_t groupIter,
                                              bool& needLoadBias);
+    __aicore__ inline void ProcessMModeBatchInnerBatch(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
+                                                       uint32_t curMmadN, uint32_t kL0MaxIter, uint64_t hwOut,
+                                                       GM_ADDR y, const ExtendParams* extendParams, GM_ADDR x,
+                                                       GM_ADDR bias, uint32_t groupIter, bool& needLoadBias);
     __aicore__ inline void ProcessMMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                         uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                         const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
@@ -132,6 +151,16 @@ protected:
     uint32_t singleCoreBatch_;
     uint32_t batchStart_;
     bool enableBatchDoubleBuffer_;
+
+    // InnerBatch (M-mode batch folding into the M dim): group size, tail-group
+    // size, number of batch groups per core and the current group's real map
+    // count (tail aware). Phase-1 host gating keeps ddr2l1LoopBatch_ == 1
+    // (innerBatch == singleCoreBatch), the loop stays for generality.
+    uint32_t innerBatch_;
+    uint32_t innerBatchTail_;
+    uint32_t ddr2l1LoopBatch_;
+    uint32_t curInnerBatch_;
+    uint32_t al1PerMapElems_; // per-map A1 elements (MULTI src stride)
 
     uint32_t mIdxStart_;
     uint32_t actualM_;
@@ -212,9 +241,9 @@ protected:
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::InitCommon(const Conv2DTilingData& tiling)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::InitCommon(const Conv2DTilingData& tiling)
 {
     tiling_ = &tiling;
 
@@ -267,6 +296,27 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
     innerBatchIter_ = 0;
     curBatchIdx_ = batchStart;
+
+    innerBatch_ = 1;
+    innerBatchTail_ = 1;
+    ddr2l1LoopBatch_ = 1;
+    curInnerBatch_ = 1;
+    if constexpr (isInnerBatchMode()) {
+        // Host guarantees 1 < innerBatch <= singleCoreBatch on the small-kernel
+        // innerbatch path; clamp defensively against malformed tiling data.
+        uint32_t ib = tiling_->innerBatch;
+        if (ib == 0 || singleCoreBatch_ == 0) {
+            ib = 1;
+        } else if (ib > singleCoreBatch_) {
+            ib = singleCoreBatch_;
+        }
+        innerBatch_ = ib;
+        ddr2l1LoopBatch_ = CeilDiv(singleCoreBatch_, ib);
+        innerBatchTail_ = singleCoreBatch_ % ib;
+        if (innerBatchTail_ == 0) {
+            innerBatchTail_ = ib;
+        }
+    }
 
     cinAligned_ = AlignB(tiling_->singleCoreCi, GK0);
     orgWin_ = static_cast<uint32_t>(tiling_->win);
@@ -355,9 +405,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd)
 {
     uint32_t hiTotal = hiEnd - hiStart + 1;
 
@@ -381,9 +431,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n)
 {
 #if defined(__DAV_35_FAMILY__)
     if constexpr (AscendC::IsSameType<FmapType, half>::value) {
@@ -397,13 +447,13 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::MmadAccumulateTile(LocalTensor<FmapT>& al1,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::MmadAccumulateTile(LocalTensor<FmapT>& al1,
                                                                                   LocalTensor<WeightT>& bl1,
                                                                                   LocalTensor<L0cT>& cl0,
-                                                                                  uint32_t curMAlign, uint32_t mmadN,
-                                                                                  uint32_t kL0MaxIter,
+                                                                                  uint32_t curM, uint32_t curMAlign,
+                                                                                  uint32_t mmadN, uint32_t kL0MaxIter,
                                                                                   bool& needLoadBias)
 {
     MmadParams mp;
@@ -426,7 +476,18 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         WaitFlag<HardEvent::M_MTE1>(ev);
 
-        DoLoadAL0(al1, al0, kOff, curKAL0);
+        if constexpr (isInnerBatchMode() && !isKernel1x1Mode()) {
+            // MULTI: per-map Load3D from each map's own NZ matrix; L0A stacks the
+            // per-map matrices along M (dstBatchStride = curMAlign * kL0).
+            uint32_t srcBatchStride = al1PerMapElems_;
+            uint32_t dstBatchStride = curMAlign * tiling_->kL0;
+            for (uint32_t b = 0; b < curInnerBatch_; b++) {
+                DoLoadAL0(al1[b * srcBatchStride], al0[b * dstBatchStride], kOff, curKAL0);
+            }
+        } else {
+            // SINGLE, or 1x1 merged big matrix: one LoadData covers all maps.
+            DoLoadAL0(al1, al0, kOff, curKAL0);
+        }
         DoLoadBL0(bl0, bl1, kOff, curK);
         if (needLoadBias) {
             if (tiling_->hasBias) {
@@ -442,9 +503,33 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         WaitFlag<HardEvent::MTE1_M>(ev);
 
         mp.k = curKAL0;
-        mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        const bool lastKIter = (kl0Iter == kL0MaxIter - 1);
 
-        Mmad(cl0, al0, bl0, mp);
+        if constexpr (isInnerBatchMode() && isKernel1x1Mode()) {
+            // 1x1: one Mmad on the merged matrix covers all maps (m = ib * curM);
+            // GEMV must be disabled once M is batch extended (legacy parity).
+            mp.m = curInnerBatch_ * curM;
+#if defined(__DAV_35_FAMILY__)
+            mp.disableGemv = true;
+#endif
+            mp.unitFlag = lastKIter ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+            Mmad(cl0, al0, bl0, mp);
+        } else if constexpr (isInnerBatchMode()) {
+            // MULTI: per-map Mmad; the A source steps per-map matrices in L0A and
+            // the C destination steps per-map matrices in L0C (N-block stacked).
+            // Only the very last Mmad flips the L0C unit so the Fixpipe reads the
+            // fully accumulated region of every map.
+            uint32_t srcBatchStride = curMAlign * tiling_->kL0;
+            uint32_t dstBatchStride = curMAlign * mmadN;
+            for (uint32_t b = 0; b < curInnerBatch_; b++) {
+                mp.unitFlag = (lastKIter && b + 1 == curInnerBatch_) ? UNIT_FLAG_ENABLE_WITH_FLIP :
+                                                                       UNIT_FLAG_ENABLE_ONLY;
+                Mmad(cl0[b * dstBatchStride], al0[b * srcBatchStride], bl0, mp);
+            }
+        } else {
+            mp.unitFlag = lastKIter ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+            Mmad(cl0, al0, bl0, mp);
+        }
 
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
@@ -454,9 +539,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::ComputeGroupIterParams()
+                                         WeightFmt, IsHwMode, InnerBatchMode>::ComputeGroupIterParams()
 {
     // Group-axis iteration: wholeDim is the total group/fweight count.
     //   NORMAL_CONV:     wholeDim = 1, singleGroupIter_ = 1
@@ -502,9 +587,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                             WeightFmt, IsHwMode>::CalcActualCoForGroupIter(uint32_t groupIter)
+                                             WeightFmt, IsHwMode, InnerBatchMode>::CalcActualCoForGroupIter(uint32_t groupIter)
 {
     // perGroupCo for this iteration: coutOpt for full fweights, enlargeTail *
     // coPerGroup for the last fweight on the enlarge-tail slice.
@@ -523,9 +608,9 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                             WeightFmt, IsHwMode>::SetupL1Layout(uint32_t al1BufCount)
+                                             WeightFmt, IsHwMode, InnerBatchMode>::SetupL1Layout(uint32_t al1BufCount)
 {
     al1ElemCount_ = al1BufCount * al1ElemPerBuf_;
     bl1OffBytes_ = al1BufCount * al1BufBytes_;
@@ -552,9 +637,9 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::Init(const Conv2DTilingData& tiling)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::Init(const Conv2DTilingData& tiling)
 {
     InitCommon(tiling);
     if (!coreActive_) {
@@ -603,22 +688,31 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     // L1 layout (512KB unified): [fmap | weight | bias | (scale)]. Keep batch
     // ping-pong only when the complete two-buffer layout fits in L1.
-    al1ElemPerBuf_ = curHiLoadL1_ * orgWin_ * cinAligned_;
+    al1PerMapElems_ = curHiLoadL1_ * orgWin_ * cinAligned_;
+    al1ElemPerBuf_ = al1PerMapElems_;
+    if constexpr (isInnerBatchMode()) {
+        // One A1 buffer holds one whole batch group (innerBatch_ maps): a merged
+        // big NZ matrix for 1x1, consecutive per-map matrices for MULTI. The
+        // group loop replaces the per-batch ping-pong, so no batch double buffer.
+        al1ElemPerBuf_ = al1PerMapElems_ * innerBatch_;
+        enableBatchDoubleBuffer_ = false;
+    } else {
+        enableBatchDoubleBuffer_ = singleCoreBatch_ > 1;
+        if (enableBatchDoubleBuffer_ && SetupL1Layout(2) > TOTAL_L1_SIZE) {
+            enableBatchDoubleBuffer_ = false;
+        }
+    }
     al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
-    enableBatchDoubleBuffer_ = singleCoreBatch_ > 1;
-    if (enableBatchDoubleBuffer_ && SetupL1Layout(2) > TOTAL_L1_SIZE) {
-        enableBatchDoubleBuffer_ = false;
-    }
     if (!enableBatchDoubleBuffer_) {
         SetupL1Layout(1);
     }
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x)
 {
     // HW-mode: W-window loading, support NCHW/NHWC input
     GlobalTensor<FmapT> fmapGm;
@@ -679,9 +773,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x)
 {
     // M-mode: full-width loading, support NCHW/NHWC input
     GlobalTensor<FmapT> fmapGm;
@@ -721,9 +815,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadFmapL1MModeForGroup(LocalTensor<FmapT>& al1,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadFmapL1MModeForGroup(LocalTensor<FmapT>& al1,
                                                                                        GM_ADDR x, uint32_t groupIter)
 {
     // M-mode group-axis load: advance GM offset by (groupIdx_*groupBlockStride_ + groupIter)*groupCinStep_.
@@ -767,9 +861,73 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadFmapL1(GM_ADDR x, uint32_t bufIdx)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadFmapL1MModeInnerBatch(
+                                             LocalTensor<FmapT>& al1, GM_ADDR x, uint32_t groupIter)
+{
+    // InnerBatch M-mode load: one DataCopy moves curInnerBatch_ maps into A1
+    // (the dn/nd dim iterates maps). Layout mirrors the legacy
+    // LoadAL1ToolsInnerBatch:
+    //   KERNEL_1X1_MULTI: maps merge into ONE big NZ matrix — dstNzC0Stride spans
+    //     all maps' rows inside one k0 block (maps are H-contiguous in GM);
+    //   MULTI: each map keeps its own full NZ matrix — dstNzMatrixStride is the
+    //     per-map matrix size (cinAligned_ is already k0 aligned).
+    const uint32_t ib = curInnerBatch_;
+    const uint32_t realHixWi = curHiLoadL1_ * orgWin_;
+    uint64_t groupChanOff = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                            static_cast<uint64_t>(groupCinStep_);
+    GlobalTensor<FmapT> fmapGm;
+    if constexpr (isNHWCin) {
+        // NHWC fmap: [batch, hin, win, cin]; group offset is in channels.
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
+                               static_cast<uint64_t>(hiLoadStart_) * orgWin_ * tiling_->cin + groupChanOff);
+
+        Nd2NzParams p;
+        p.ndNum = ib;
+        p.nValue = realHixWi;
+        p.dValue = groupCinStep_;
+        p.srcDValue = static_cast<uint32_t>(tiling_->cin);
+        p.srcNdMatrixStride = static_cast<uint32_t>(tiling_->cin) * tiling_->hin * tiling_->win;
+        p.dstNzNStride = 1;
+        if constexpr (isKernel1x1Mode()) {
+            p.dstNzC0Stride = ib * realHixWi;
+            p.dstNzMatrixStride = realHixWi * GK0Fmap;
+        } else {
+            p.dstNzC0Stride = realHixWi;
+            p.dstNzMatrixStride = cinAligned_ * realHixWi;
+        }
+        DataCopy(al1, fmapGm, p);
+    } else {
+        // NCHW fmap: [batch, cin, hin, win]; group offset is in cin*hin*win.
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+        uint64_t groupOff = groupChanOff * static_cast<uint64_t>(tiling_->hin) * tiling_->win;
+        fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
+                               static_cast<uint64_t>(hiLoadStart_) * orgWin_);
+
+        Dn2NzParams p;
+        p.dnNum = ib;
+        p.nValue = realHixWi;
+        p.dValue = groupCinStep_;
+        p.srcDValue = static_cast<uint32_t>(tiling_->hin * tiling_->win);
+        p.srcDnMatrixStride = static_cast<uint32_t>(tiling_->cin) * tiling_->hin * tiling_->win;
+        p.dstNzNStride = 1;
+        if constexpr (isKernel1x1Mode()) {
+            p.dstNzC0Stride = ib * realHixWi;
+            p.dstNzMatrixStride = realHixWi * GK0Fmap;
+        } else {
+            p.dstNzC0Stride = realHixWi;
+            p.dstNzMatrixStride = cinAligned_ * realHixWi;
+        }
+        DataCopy(al1, fmapGm, p);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadFmapL1(GM_ADDR x, uint32_t bufIdx)
 {
     uint32_t bufByteOff = bufIdx * al1BufBytes_;
     LocalTensor<FmapT> al1(TPosition::A1, bufByteOff, al1ElemPerBuf_);
@@ -782,9 +940,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadWeightL1(GM_ADDR filter)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadWeightL1(GM_ADDR filter)
 {
     // Weight: each group-block occupies k1Total_ * n1Total * GN0 * GK0 elements.
     uint32_t groupCout = tiling_->cout / tiling_->groups;
@@ -840,9 +998,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter)
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter)
 {
     // Per-group weight: each fweight occupies k1Total_ * n1PerGroup * GN0 * GK0.
     // n1PerGroup uses groupCoutStep_ (single fweight) so srcGap doesn't read into
@@ -903,9 +1061,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadBiasScaleL1(GM_ADDR bias,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadBiasScaleL1(GM_ADDR bias,
                                                                                const ExtendParams* extendParams)
 {
     uint32_t groupCout = tiling_->cout / tiling_->groups;
@@ -959,9 +1117,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadBiasScaleL1ForGroup(GM_ADDR bias,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadBiasScaleL1ForGroup(GM_ADDR bias,
                                                                                        const ExtendParams* extendParams,
                                                                                        uint32_t groupIter)
 {
@@ -1018,9 +1176,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadBiasToBT()
+                                         WeightFmt, IsHwMode, InnerBatchMode>::LoadBiasToBT()
 {
     constexpr uint32_t BT_ALIGN = 64;
     uint32_t btElemNum = AlignB(tiling_->singleCoreCo * sizeof(L0cT), BT_ALIGN) / sizeof(L0cT);
@@ -1037,15 +1195,21 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::SetupLoad3DBase()
+                                         WeightFmt, IsHwMode, InnerBatchMode>::SetupLoad3DBase()
 {
     uint8_t padList[PAD_LIST_NUM] = {
         static_cast<uint8_t>(IsHwMode ? padLeftL1_ : static_cast<int32_t>(tiling_->padLeft)),
         static_cast<uint8_t>(IsHwMode ? padRightL1_ : static_cast<int32_t>(tiling_->padRight)),
         static_cast<uint8_t>(padTopL1_), static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
-    Load3DSetFMatrixCal(curHiLoadL1_, orgWin_, padList);
+    if constexpr (isInnerBatchMode() && isKernel1x1Mode()) {
+        // 1x1 merged image: innerBatch_ maps are H-contiguous in the merged NZ
+        // matrix, so the FMatrix covers all maps and one Load3D window walks them.
+        Load3DSetFMatrixCal(curHiLoadL1_ * innerBatch_, orgWin_, padList);
+    } else {
+        Load3DSetFMatrixCal(curHiLoadL1_, orgWin_, padList);
+    }
     Load3DSetPaddingCal(tiling_->offsetx);
 
     load3dXtBase_ = ((static_cast<uint64_t>(tiling_->strideW) & MASK_6) << 0) |
@@ -1073,9 +1237,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::DoLoadAL0(LocalTensor<FmapT>& al1,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::DoLoadAL0(LocalTensor<FmapT>& al1,
                                                                          LocalTensor<FmapT>& al0, uint32_t kOff,
                                                                          uint32_t curK)
 {
@@ -1088,9 +1252,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::DoLoadBL0(LocalTensor<WeightT>& bl0,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::DoLoadBL0(LocalTensor<WeightT>& bl0,
                                                                          LocalTensor<WeightT>& bl1, uint32_t kOff,
                                                                          uint32_t curK)
 {
@@ -1108,10 +1272,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 template <typename OutputT, uint64_t FixpipeIdx>
 __aicore__ inline QuantMode_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                                WeightFmt, IsHwMode>::GetQuantPreInt32()
+                                                WeightFmt, IsHwMode, InnerBatchMode>::GetQuantPreInt32()
 {
     // l0c (int32) -> ddr(fp16/int8) — quant pre-cast path
     if constexpr (AscendC::IsSameType<OutputT, half>::value) {
@@ -1135,10 +1299,10 @@ __aicore__ inline QuantMode_t Conv2dSmallKernel<FmapType, weightType, biasType, 
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 template <typename OutputT, uint64_t FixpipeIdx>
 __aicore__ inline QuantMode_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                                WeightFmt, IsHwMode>::GetQuantPreFp32()
+                                                WeightFmt, IsHwMode, InnerBatchMode>::GetQuantPreFp32()
 {
     // l0c (float) -> ddr(fp16/bf16/fp32) — for IsWeightND (NCHW weight)
     if constexpr (AscendC::IsSameType<OutputT, float>::value) {
@@ -1150,10 +1314,10 @@ __aicore__ inline QuantMode_t Conv2dSmallKernel<FmapType, weightType, biasType, 
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 template <typename OutputT, uint64_t FixpipeIdx, const FixpipeConfig& config, const FixpipeConfig& configFp>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::DoCopyOut(GM_ADDR yAddr, LocalTensor<L0cT>& cl0,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::DoCopyOut(GM_ADDR yAddr, LocalTensor<L0cT>& cl0,
                                                                          uint32_t outOffset, uint32_t curM,
                                                                          uint32_t curMAlign, uint32_t actualCo,
                                                                          uint32_t fpDnNum, uint32_t fpDstDnStride)
@@ -1209,7 +1373,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 #endif
     fp.nSize = actualCo;
     fp.mSize = curM;
-    fp.srcStride = curMAlign;
     fp.dstStride = dstStride;
     if constexpr (AscendC::IsSameType<L0cT, float>::value) {
         fp.quantPre = GetQuantPreFp32<OutputT, FixpipeIdx>();
@@ -1221,11 +1384,38 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     // fp.params: different field names per layout, must be if-constexpr.
     // HW-mode Wo-split uses multi-Dn (fpDnNum>1); M-mode uses single-Dn (fpDnNum==1).
-    if constexpr (isNHWCout) {
+    // InnerBatch uses fpDnNum as the map count: one Fixpipe writes all maps of
+    // the group; source strides mirror the legacy CopyOutInnerBatch.
+    if constexpr (isInnerBatchMode()) {
+        if constexpr (isNHWCout) {
+            fp.params.ndNum = fpDnNum;
+            if constexpr (isKernel1x1Mode()) {
+                fp.srcStride = AlignB(fpDnNum * curM, GM0); // merged matrix rows
+                fp.params.srcNdStride = curM;
+            } else {
+                fp.srcStride = curMAlign;
+                fp.params.srcNdStride = curMAlign * CeilDiv(actualCo, GM0); // per-map matrix size
+            }
+            fp.params.dstNdStride = fpDstDnStride * tiling_->cout;
+        } else {
+            fp.params.dnNum = fpDnNum;
+            if constexpr (isKernel1x1Mode()) {
+                fp.srcStride = AlignB(fpDnNum * curM, GM0); // merged matrix rows
+                fp.params.srcNzMatrixStride = curM;
+            } else {
+                fp.srcStride = curMAlign;
+                fp.params.srcNzMatrixStride = curMAlign * CeilDiv(actualCo, GM0); // per-map matrix size
+            }
+            fp.params.srcNzC0Stride = 1;
+            fp.params.dstDnMatrixStride = fpDstDnStride;
+        }
+    } else if constexpr (isNHWCout) {
+        fp.srcStride = curMAlign;
         fp.params.ndNum = fpDnNum;
         fp.params.srcNdStride = (fpDnNum == 1) ? 0 : AlignB(curM, GM0);
         fp.params.dstNdStride = fpDstDnStride * tiling_->cout;
     } else {
+        fp.srcStride = curMAlign;
         fp.params.dnNum = fpDnNum;
         fp.params.srcNzMatrixStride = (fpDnNum == 1) ? (curMAlign * CeilDiv(actualCo, GM0)) : AlignB(curM, GM0);
         fp.params.dstDnMatrixStride = fpDstDnStride;
@@ -1263,9 +1453,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y,
                                                                              const ExtendParams* extendParams,
                                                                              uint32_t outOff, uint32_t fpMSize,
                                                                              uint32_t curMAlign, uint32_t fpDnNum,
@@ -1289,9 +1479,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::ProcessHwMode(LocalTensor<FmapT>& al1,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::ProcessHwMode(LocalTensor<FmapT>& al1,
                                                                              LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                                                              uint32_t kL0MaxIter, uint64_t hwOut,
                                                                              GM_ADDR y,
@@ -1328,7 +1518,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             }
-            MmadAccumulateTile(al1, bl1, cl0, curMAlign, mmadN, kL0MaxIter, needLoadBias);
+            MmadAccumulateTile(al1, bl1, cl0, curM, curMAlign, mmadN, kL0MaxIter, needLoadBias);
 
             uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
             uint32_t fpMSize = needRowSplit ? curWo : curM;
@@ -1340,9 +1530,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::ProcessMModeBatch(LocalTensor<FmapT>& al1,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::ProcessMModeBatch(LocalTensor<FmapT>& al1,
                                                                                  LocalTensor<WeightT>& bl1,
                                                                                  uint32_t curMmadN, uint32_t kL0MaxIter,
                                                                                  uint64_t hwOut, GM_ADDR y,
@@ -1372,16 +1562,91 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         }
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-        MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter, needLoadBias);
+        MmadAccumulateTile(al1, bl1, cl0, curM, curMAlign, curMmadN, kL0MaxIter, needLoadBias);
 
         CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
     }
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::ProcessMMode(LocalTensor<FmapT>& al1,
+                                         WeightFmt, IsHwMode,
+                                         InnerBatchMode>::ProcessMModeBatchInnerBatch(LocalTensor<FmapT>& al1,
+                                                                                     LocalTensor<WeightT>& bl1,
+                                                                                     uint32_t curMmadN,
+                                                                                     uint32_t kL0MaxIter,
+                                                                                     uint64_t hwOut, GM_ADDR y,
+                                                                                     const ExtendParams* extendParams,
+                                                                                     GM_ADDR x, GM_ADDR bias,
+                                                                                     uint32_t groupIter,
+                                                                                     bool& needLoadBias)
+{
+    // Batch-group loop: each group holds innerBatch_ maps folded into the M dim.
+    // Phase-1 host gating guarantees one group per core (innerBatch ==
+    // singleCoreBatch), the loop plus tail handling stay for generality.
+    for (uint32_t batchGroupIter = 0; batchGroupIter < ddr2l1LoopBatch_; batchGroupIter++) {
+        curInnerBatch_ = (batchGroupIter + 1 == ddr2l1LoopBatch_) ? innerBatchTail_ : innerBatch_;
+        curBatchIdx_ = batchStart_ + batchGroupIter * innerBatch_; // group's first map
+        if (batchGroupIter > 0) {
+            // Reload the next group into the single A1 buffer.
+            LoadFmapL1MModeInnerBatch(al1, x, groupIter);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+        }
+
+        for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
+            uint32_t curM = hoL0_;
+            if (mOff + curM > actualM_) {
+                curM = actualM_ - mOff;
+            }
+            uint32_t curMAlign = AlignB(curM, GM0);
+            // 1x1: the merged matrix spans all maps in M — one window from map
+            // position 0 (host gates the full-map M, mIdxStart_ == 0). MULTI:
+            // per-map window, same as the serial batch path.
+            uint32_t mExtension;
+            uint32_t posM;
+            uint32_t repeatM;
+            if constexpr (isKernel1x1Mode()) {
+                mExtension = curInnerBatch_ * curM;
+                posM = 0;
+                repeatM = AlignB(mExtension, GM0) / GM0;
+            } else {
+                mExtension = curMAlign;
+                posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+                repeatM = curMAlign / GM0;
+            }
+            load3dXmTmp_ = ((static_cast<uint64_t>(mExtension) & MASK_16) << MSTEP_OFFSET) |
+                           ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(repeatM)));
+#else
+            SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(repeatM)));
+#endif
+
+            if (needLoadBias) {
+                LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+                SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+                WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            }
+            LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+            MmadAccumulateTile(al1, bl1, cl0, curM, curMAlign, curMmadN, kL0MaxIter, needLoadBias);
+
+            // One Fixpipe writes all maps of the group: dnNum/ndNum = maps, the
+            // dn/nd dim walks output batches via dstDnMatrixStride/dstNdStride.
+            // NCHW: dstDnMatrixStride = fpDstDnStride = hwOut * cout;
+            // NHWC: dstNdStride = fpDstDnStride * cout with fpDstDnStride = hwOut.
+            uint32_t fpDstDnStride = isNHWCout ? static_cast<uint32_t>(hwOut) :
+                                                  static_cast<uint32_t>(hwOut * tiling_->cout);
+            CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, curInnerBatch_, fpDstDnStride);
+        }
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::ProcessMMode(LocalTensor<FmapT>& al1,
                                                                             LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                                                             uint32_t kL0MaxIter, uint64_t hwOut,
                                                                             GM_ADDR y, const ExtendParams* extendParams,
@@ -1402,7 +1667,24 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                            static_cast<uint64_t>(groupCoutStep_);
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
-        if (singleCoreBatch_ <= 1) {
+        if constexpr (isInnerBatchMode()) {
+            // InnerBatch tier: load the whole batch group (weight once, fmap
+            // group merged), then batch-group loop -> M-loop -> K-loop -> one
+            // Fixpipe per group. Innerbatch is host gated to NORMAL_CONV, so
+            // the group-axis loop runs a single iteration.
+            curInnerBatch_ = innerBatch_;
+            curBatchIdx_ = batchStart_;
+            LoadFmapL1MModeInnerBatch(al1, x, groupIter);
+            LoadWeightL1ForGroup(filter, groupIter);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+
+            SetupLoad3DBase();
+
+            uint32_t curMmadN = AlignB(curActualCo, GN0);
+            ProcessMModeBatchInnerBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, x, bias, groupIter,
+                                        needLoadBias);
+        } else if (singleCoreBatch_ <= 1) {
             // Stage 1: Load fmap/weight for this group iteration.
             LoadFmapL1MModeForGroup(al1, x, groupIter);
             LoadWeightL1ForGroup(filter, groupIter);
@@ -1483,9 +1765,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
+                                         WeightFmt, IsHwMode, InnerBatchMode>::Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                                        GM_ADDR y, const ExtendParams* extendParams)
 {
     if (!coreActive_ || actualCo_ == 0 || singleCoreBatch_ == 0) {

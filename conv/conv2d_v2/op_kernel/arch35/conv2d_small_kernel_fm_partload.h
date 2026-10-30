@@ -40,12 +40,13 @@ constexpr event_t FMP_EVT_WBS_DONE = static_cast<event_t>(0);
 //   - Weight is loaded ONCE into L1 (one-shot), not per Cin chunk.
 //   - kL0 is taken directly from tiling (no per-chunk kL0 recomputation).
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
-          bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false>
+          bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false,
+          int8_t InnerBatchMode = SK_INNER_BATCH_SINGLE>
 class Conv2dSmallKernelFmPartload : public Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type,
-                                                                        out1Type, isNHWCin, isNHWCout, IsHwMode> {
+                                                                        out1Type, isNHWCin, isNHWCout, IsHwMode, InnerBatchMode> {
 public:
     using BaseT = Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                               IsHwMode>;
+                                               IsHwMode, InnerBatchMode>;
     using L0cT = typename BaseT::L0cT;
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
@@ -68,9 +69,9 @@ private:
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                   isNHWCout, IsHwMode>::Init(const Conv2DTilingData& tiling)
+                                                   isNHWCout, IsHwMode, InnerBatchMode>::Init(const Conv2DTilingData& tiling)
 {
     this->InitCommon(tiling);
     if (!this->coreActive_) {
@@ -125,9 +126,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                   isNHWCout, IsHwMode>::LoadWeightL1Full(GM_ADDR filter)
+                                                   isNHWCout, IsHwMode, InnerBatchMode>::LoadWeightL1Full(GM_ADDR filter)
 {
     // Weight one-shot fullload into L1 (after FM pingpong buffers).
     // N axis fullload L0: singleCoreCo (per-core N partition) is fully loaded; no further N split.
@@ -153,9 +154,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                   isNHWCout, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter,
+                                                   isNHWCout, IsHwMode, InnerBatchMode>::Process(GM_ADDR x, GM_ADDR filter,
                                                                                  GM_ADDR bias, GM_ADDR y,
                                                                                  const ExtendParams* extendParams)
 {
@@ -244,10 +245,10 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
 Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                            IsHwMode>::ProcessOneBatch(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
+                            IsHwMode, InnerBatchMode>::ProcessOneBatch(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
                                                        uint32_t convN, uint64_t hwOut, GM_ADDR y,
                                                        const ExtendParams* extendParams,
                                                        LocalTensor<weightType>& bl1Full, bool firstCinPrefetched,
@@ -263,9 +264,9 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                   isNHWCout, IsHwMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters,
+                                                   isNHWCout, IsHwMode, InnerBatchMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters,
                                                                                        uint32_t kernelHxW,
                                                                                        uint32_t mmadN, uint64_t hwOut,
                                                                                        GM_ADDR y,
@@ -329,9 +330,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                   isNHWCout, IsHwMode>::ProcessMMode(uint32_t kL0, uint32_t kL0Iters,
+                                                   isNHWCout, IsHwMode, InnerBatchMode>::ProcessMMode(uint32_t kL0, uint32_t kL0Iters,
                                                                                       uint32_t kernelHxW,
                                                                                       uint32_t mmadN, uint64_t hwOut,
                                                                                       GM_ADDR y,
