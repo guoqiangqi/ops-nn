@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
-|  <term>Atlas 推理系列产品</term>     |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>     |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -73,12 +73,13 @@
     </tr>
   </tbody></table>
 
-- <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：input_grad、input_x和output_y的数据类型支持fp16、fp32、bf16。
-- <term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：input_grad、input_x和output_y的数据类型支持fp16、fp32。
+- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：input_grad、input_x和output_y的数据类型支持fp16、fp32、bf16。
+- <term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：input_grad、input_x和output_y的数据类型支持fp16、fp32。
 
 ## 约束说明
 
-- input_grad与input_x的dtype和shape必须一致。
+- GE图模式：input_grad与input_x的dtype和shape必须一致。
+- aclnn API（aclnnSoftshrinkBackward）：input_grad（gradOutput）与input_x（self）的shape须满足broadcast关系，gradInput的shape须与broadcast结果一致；两者dtype可不同（不同时内部转换为FLOAT计算）。
 - 支持0-8维ND格式。
 
 ## 调用说明

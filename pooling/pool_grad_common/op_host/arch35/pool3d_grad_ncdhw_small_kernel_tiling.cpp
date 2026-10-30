@@ -16,6 +16,7 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "pool3d_grad_ncdhw_small_kernel_tiling.h"
+#include "pool_grad_tiling_split_helper.h"
 #include "ascendc/host_api/tiling/template_argument.h"
 
 namespace optiling {
@@ -55,20 +56,9 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingCont
         inputData->wPadBack != 0 || inputData->dPadBack != 0) {
         baseData.isPad = 1;
     }
-    baseData.dProBatchSize = 1;
-    if (inputData->dKernel > inputData->dStride) {
-        baseData.dProBatchSize = Ops::Base::CeilDiv(inputData->dKernel, inputData->dStride);
-    }
-
-    baseData.hProBatchSize = 1;
-    if (inputData->hKernel > inputData->hStride) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
-    }
-
-    baseData.wProBatchSize = 1;
-    if (inputData->wKernel > inputData->wStride) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData->wKernel, inputData->wStride);
-    }
+    baseData.dProBatchSize = PoolGradTiling::CalcProBatchSize(inputData->dKernel, inputData->dStride);
+    baseData.hProBatchSize = PoolGradTiling::CalcProBatchSize(inputData->hKernel, inputData->hStride);
+    baseData.wProBatchSize = PoolGradTiling::CalcProBatchSize(inputData->wKernel, inputData->wStride);
 
     baseData.isOverlap = 0;
     if (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1 || baseData.dProBatchSize != 1) {
@@ -121,142 +111,52 @@ bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
            baseData.coreUsedForBestPerformance;
 }
 
-bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetUBSize()
-{
-    DoBufferCalculate();
-    if (baseData.inputBytes == FLOAT16_SIZE) {
-        return splitData.totalBufferSize <= baseData.availableUb &&
-               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
-    }
-    return splitData.totalBufferSize <= baseData.availableUb;
-}
-
 bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitNC()
 {
-    splitData.wOutputInner = inputData->wX;
-    splitData.hOutputInner = inputData->hX;
     splitData.dOutputInner = inputData->dX;
-    splitData.highAxisInner = Ops::Base::CeilDiv(baseData.inputNCSize, baseData.coreUsedForBestPerformance);
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        return true;
-    }
-
-    splitData.highAxisInner = 1;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = baseData.inputNCSize;
-        int64_t bestSplit = 1;
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.highAxisInner = mid;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.highAxisInner = bestSplit;
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNchwDims dims{inputData->hX, inputData->wX, inputData->hStride, inputData->wStride};
+    return PoolGradTiling::TrySplitNc(splitData, dims, baseData.inputNCSize, baseData.coreUsedForBestPerformance,
+                                      *this);
 }
 
 bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignD()
 {
+    return TrySplitAlignedAxis(&Pool3DGradNCDHWSplitInfo::dOutputInner, inputData->dX, inputData->dStride,
+                               &Pool3DGradNCDHWSplitInfo::hOutputInner, inputData->hX,
+                               &Pool3DGradNCDHWSplitInfo::wOutputInner, inputData->wX);
+}
+
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::*axisInner,
+                                                                 int64_t axisX, int64_t axisStride,
+                                                                 int64_t Pool3DGradNCDHWSplitInfo::*otherInnerA,
+                                                                 int64_t otherValA,
+                                                                 int64_t Pool3DGradNCDHWSplitInfo::*otherInnerB,
+                                                                 int64_t otherValB)
+{
     splitData.highAxisInner = 1;
-    splitData.hOutputInner = inputData->hX;
-    splitData.wOutputInner = inputData->wX;
-    int64_t halfInput = inputData->dX / 2;
-    splitData.dOutputInner = inputData->dStride;
+    splitData.*otherInnerA = otherValA;
+    splitData.*otherInnerB = otherValB;
+    splitData.*axisInner = axisStride;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(halfInput, inputData->dStride);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.dOutputInner = mid * inputData->dStride;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.dOutputInner = bestSplit * inputData->dStride;
+        splitData.*axisInner = PoolGradTiling::SearchMaxSplit(*this, splitData, axisInner, axisStride,
+                                                              Ops::Base::CeilDiv(axisX / DOUBLE, axisStride));
         return true;
-    } else {
-        return false;
     }
+    return false;
 }
 
 bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignH()
 {
-    splitData.highAxisInner = 1;
-    splitData.dOutputInner = inputData->dX;
-    splitData.wOutputInner = inputData->wX;
-
-    splitData.hOutputInner = inputData->hStride;
-    int64_t halfInput = inputData->hX / 2;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(halfInput, inputData->hStride);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.hOutputInner = mid * inputData->hStride;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.hOutputInner = bestSplit * inputData->hStride;
-        return true;
-    } else {
-        return false;
-    }
+    return TrySplitAlignedAxis(&Pool3DGradNCDHWSplitInfo::hOutputInner, inputData->hX, inputData->hStride,
+                               &Pool3DGradNCDHWSplitInfo::dOutputInner, inputData->dX,
+                               &Pool3DGradNCDHWSplitInfo::wOutputInner, inputData->wX);
 }
 
 bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignW()
 {
-    splitData.highAxisInner = 1;
-    splitData.hOutputInner = inputData->hStride;
-    splitData.dOutputInner = inputData->dStride;
-    splitData.wOutputInner = inputData->wStride;
-    int64_t halfInput = inputData->wX / 2;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(halfInput, inputData->wStride);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.wOutputInner = mid * inputData->wStride;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.wOutputInner = bestSplit * inputData->wStride;
-        return true;
-    } else {
-        return false;
-    }
+    return TrySplitAlignedAxis(&Pool3DGradNCDHWSplitInfo::wOutputInner, inputData->wX, inputData->wStride,
+                               &Pool3DGradNCDHWSplitInfo::hOutputInner, inputData->hStride,
+                               &Pool3DGradNCDHWSplitInfo::dOutputInner, inputData->dStride);
 }
 
 void Pool3DGradNCDHWSmallKernelCommonTiling::SplitUnalignDHW()
@@ -332,32 +232,124 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SearchBestTiling()
 void Pool3DGradNCDHWSmallKernelCommonTiling::DoUBTiling()
 {
     SearchBestTiling();
-    DoBufferCalculate();
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
-    int64_t tempWOutputTail = inputData->wX % splitData.wOutputInner;
-    splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail;
-
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
-    int64_t tempHOutputTail = inputData->hX % splitData.hOutputInner;
-    splitData.hOutputTail = tempHOutputTail == 0 ? splitData.hOutputInner : tempHOutputTail;
-
-    splitData.dOutputOuter = Ops::Base::CeilDiv(inputData->dX, splitData.dOutputInner);
-    int64_t tempDOutputTail = inputData->dX % splitData.dOutputInner;
-    splitData.dOutputTail = tempDOutputTail == 0 ? splitData.dOutputInner : tempDOutputTail;
-
-    splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-    int64_t tempHighAxisTail = baseData.inputNCSize % splitData.highAxisInner;
-    splitData.highAxisTail = tempHighAxisTail == 0 ? splitData.highAxisInner : tempHighAxisTail;
+    IsMeetUBSize();
+    PoolGradTiling::CalcAxisOuterTail(inputData->wX, splitData.wOutputInner, splitData.wOutputOuter,
+                                      splitData.wOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->hX, splitData.hOutputInner, splitData.hOutputOuter,
+                                      splitData.hOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->dX, splitData.dOutputInner, splitData.dOutputOuter,
+                                      splitData.dOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(baseData.inputNCSize, splitData.highAxisInner, splitData.highAxisOuter,
+                                      splitData.highAxisTail);
 }
 
 void Pool3DGradNCDHWSmallKernelCommonTiling::DoBlockTiling()
 {
+    // inner 变化后 outer/tail 需同步重算, 保证 SearchOuterSingle 调整过程中多核分配自洽
+    PoolGradTiling::CalcAxisOuterTail(inputData->wX, splitData.wOutputInner, splitData.wOutputOuter,
+                                      splitData.wOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->hX, splitData.hOutputInner, splitData.hOutputOuter,
+                                      splitData.hOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->dX, splitData.dOutputInner, splitData.dOutputOuter,
+                                      splitData.dOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(baseData.inputNCSize, splitData.highAxisInner, splitData.highAxisOuter,
+                                      splitData.highAxisTail);
     splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter *
                                   splitData.dOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
     splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
     splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
                                    splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
+}
+
+void Pool3DGradNCDHWSmallKernelCommonTiling::SearchOuterSingle(int64_t& inner, int64_t step)
+{
+    int64_t lastNormCoreProcessNum = splitData.normalCoreProcessNum;
+    while (inner > step) {
+        inner -= step;
+        DoBlockTiling();
+        int64_t newNormCoreProcessNum = splitData.normalCoreProcessNum;
+        if (newNormCoreProcessNum > lastNormCoreProcessNum) {
+            inner += step;
+            DoBlockTiling();
+            break;
+        }
+        lastNormCoreProcessNum = newNormCoreProcessNum;
+    }
+}
+
+void Pool3DGradNCDHWSmallKernelCommonTiling::SearchOuterSingleAligned(int64_t& inner, int64_t stride,
+                                                                      int64_t kernelSize)
+{
+    if (kernelSize == 1) {
+        // 窗口为单点, 任意 tile 边界均不切割窗口
+        SearchOuterSingle(inner, 1);
+        return;
+    }
+    if (inner <= stride) {
+        return;
+    }
+    if (inner % stride != 0) {
+        // 整轴(TrySplitNC 路径)未按 stride 对齐: 先向下对齐到 stride 网格;
+        // CeilDiv(totalBaseBlockNum, totalCoreNum) 跳升则回退, 该轴不可切
+        int64_t originInner = inner;
+        int64_t lastNormCoreProcessNum = splitData.normalCoreProcessNum;
+        inner = inner / stride * stride;
+        DoBlockTiling();
+        if (splitData.normalCoreProcessNum > lastNormCoreProcessNum) {
+            inner = originInner;
+            DoBlockTiling();
+            return;
+        }
+    }
+    SearchOuterSingle(inner, stride);
+}
+
+void Pool3DGradNCDHWSmallKernelCommonTiling::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    // NC 合并轴: 各平面独立, 任意 inner 均安全
+    SearchOuterSingle(splitData.highAxisInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    if (splitData.isCheckRange == 1) {
+        // 非对齐兜底路径: kernel 侧 IS_CHECK_RANGE=1 逐 lane 过滤越界写, 任意 inner 安全
+        SearchOuterSingle(splitData.dOutputInner, 1);
+        if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+            DoBufferCalculate();
+            return;
+        }
+        SearchOuterSingle(splitData.hOutputInner, 1);
+        if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+            DoBufferCalculate();
+            return;
+        }
+        SearchOuterSingle(splitData.wOutputInner, 1);
+    } else if (baseData.isPad == 0 && baseData.isOverlap == 0) {
+        // 对齐/NC 路径(isCheckRange=0): kernel 侧 scatter 无越界过滤,
+        // D/H/W tile 边界必须保持在 stride 网格上(无 pad 无 overlap 时窗口不跨边界)
+        SearchOuterSingleAligned(splitData.dOutputInner, inputData->dStride, inputData->dKernel);
+        if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+            DoBufferCalculate();
+            return;
+        }
+        SearchOuterSingleAligned(splitData.hOutputInner, inputData->hStride, inputData->hKernel);
+        if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+            DoBufferCalculate();
+            return;
+        }
+        SearchOuterSingleAligned(splitData.wOutputInner, inputData->wStride, inputData->wKernel);
+    }
+    // isCheckRange=0 且有 pad/overlap 的 NC 路径: D/H/W 为整轴(单 tile), 切分会产生跨界窗口,
+    // 仅调整 NC 轴
+    DoBufferCalculate();
 }
 
 void Pool3DGradNCDHWSmallKernelCommonTiling::PrintBaseData() const
@@ -417,7 +409,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
     info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
     info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
-
+    info << "splitData.isBigKernel: " << splitData.isBigKernel << std::endl;
     OP_LOGI("MaxPool3DGradNCDHWSmallKernel", "%s", info.str().c_str());
 }
 
@@ -468,12 +460,14 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* 
     tilingData->dProBatchSize = baseData.dProBatchSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
+    tilingData->isBigKernel = splitData.isBigKernel;
 }
 
 ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context)
 {
     DoUBTiling();
-    DoBlockTiling();
+    AdjustInnerSplitForMultiCore();
+    DoBlockTiling(); // 安全冗余, 确保最终 outer/tail 与多核分配一致
     SetTilingData(context);
     PrintBaseData();
     PrintSplitData();

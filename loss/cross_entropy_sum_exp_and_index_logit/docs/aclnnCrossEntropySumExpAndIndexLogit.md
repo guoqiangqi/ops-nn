@@ -1,17 +1,25 @@
 # aclnnCrossEntropySumExpAndIndexLogit
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_sum_exp_and_index_logit)
-
 ## 产品支持情况
 
-|产品      | 是否支持 |
-|:----------------------------|:-----------:|
-|<term>Ascend 950PR/Ascend 950DT</term>|      √     |
-|<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>|    ×     |
-|<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>|    ×     |
-|<term>Atlas 200I/500 A2 推理产品</term>|      ×     |
-|<term>Atlas 推理系列产品</term>|      ×     |
-|<term>Atlas 训练系列产品</term>|      ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -111,7 +119,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>vocabParallelLogits (aclTensor*)</td>
       <td>输入</td>
       <td>当前TP rank的本地vocab shard logits，公式中的vocabParallelLogits。</td>
-      <td>不支持空Tensor。</td>
+      <td>不支持空Tensor。取值不支持±inf和nan。</td>
       <td>FLOAT、BFLOAT16</td>
       <td>ND</td>
       <td><ul><li>仅支持2维 [N, V_local] 或3维 [S, B, V_local]。</li><li>shape[:-1] 需与target.shape完全一致。</li><li>最后一维V_local范围：[16, 200K]；BFLOAT16时需为16的倍数，FLOAT时需为8的倍数。</li></ul></td>
@@ -131,7 +139,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>globalLogitsMax (aclTensor*)</td>
       <td>输入</td>
       <td>all_reduce(MAX) 后得到的全局最大logit，公式中的globalLogitsMax。</td>
-      <td>不支持空Tensor。数据类型需与vocabParallelLogits一致。</td>
+      <td>不支持空Tensor。数据类型需与vocabParallelLogits一致。数值上需满足 globalLogitsMax[i] >= max_j(vocabParallelLogits[i, j])（即大于等于同token在本rank内所有logits）。</td>
       <td>同vocabParallelLogits</td>
       <td>ND</td>
       <td>shape与target完全一致。</td>

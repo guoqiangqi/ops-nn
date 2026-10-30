@@ -10,23 +10,32 @@
 
 /*!
  * \file in_training_reduce_v2_graph_infer.cpp
- * \brief INTrainingReduceV2 InferDataType：sum / square_sum 恒 fp32（不随输入 dtype）。
- *        InferDataType 仅图场景使用，故落在 op_graph；InferShape 图与单算子共用，留在 op_host。
+ * \brief INTrainingReduceV2 graph infer registration.
  */
 
+#include "../in_training_reduce_v2_infer_common.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
-static ge::graphStatus InferDataType4INTrainingReduceV2(gert::InferDataTypeContext* context)
+ge::graphStatus InferShapeForINTrainingReduceV2(gert::InferShapeContext* context)
 {
+    return InferShape4INTrainingReduceV2(context);
+}
+
+ge::graphStatus InferDataType4INTrainingReduceV2(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4INTrainingReduceV2");
-    // 输出恒 fp32（不随输入 dtype）。
-    context->SetOutputDataType(0, ge::DT_FLOAT);
-    context->SetOutputDataType(1, ge::DT_FLOAT);
+    if (context->SetOutputDataType(0, ge::DT_FLOAT) != ge::GRAPH_SUCCESS ||
+        context->SetOutputDataType(1, ge::DT_FLOAT) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4INTrainingReduceV2");
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP(INTrainingReduceV2).InferDataType(InferDataType4INTrainingReduceV2);
+IMPL_OP(INTrainingReduceV2).InferShape(InferShapeForINTrainingReduceV2).InferDataType(InferDataType4INTrainingReduceV2);
 } // namespace ops

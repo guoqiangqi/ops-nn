@@ -61,6 +61,8 @@ constexpr int32_t PERFORMANC_DIM_THREE = 3;
 constexpr int32_t PERFORMANC_DIM_ONE_MAX = 512;
 constexpr int32_t PERFORMANC_DIM_TWO_MAX = 8;
 constexpr int32_t PERFORMANC_DIM_THREE_MAX = 5120;
+constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
+constexpr uint32_t BATCH_INVARIANT_KEY = 10000;
 uint32_t norm_key = 0;
 
 platform_ascendc::SocVersion addRmsNormSocVersion;
@@ -132,43 +134,9 @@ static bool CheckNullptr(const gert::TilingContext* context)
     }
     return true;
 }
-static bool CheckInputOutputDim(const gert::TilingContext* context)
+static bool CheckOutputDimsByMode(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t yDimNum,
+                                  size_t rstdDimNum, size_t xDimNum)
 {
-    const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
-    const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
-    const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
-    const gert::StorageShape* y_shape = context->GetOutputShape(RMS_OUTPUT_Y_INDEX);
-    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
-    const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
-
-    size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
-    size_t x2DimNum = x2_shape->GetStorageShape().GetDimNum();
-    size_t gammaDimNum = gamma_shape->GetStorageShape().GetDimNum();
-    size_t yDimNum = y_shape->GetStorageShape().GetDimNum();
-    size_t rstdDimNum = rstd_shape->GetStorageShape().GetDimNum();
-    size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
-
-    OP_CHECK_IF(x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x1", std::to_string(x1DimNum).c_str(),
-                                             "within the range [1, 8]"),
-                return false);
-    if (norm_key == RMS_NORM_KEY) {
-        OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
-                                                 "within the range [1, 8]"),
-                    return false);
-        OP_CHECK_IF(x1DimNum < gammaDimNum,
-                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                        context->GetNodeName(), "x1 and gamma",
-                        (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
-                        "The shape dim of x1 should be greater than or equal to the shape dim of gamma"),
-                    return false);
-    } else if (norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM) {
-        OP_CHECK_IF(
-            gammaDimNum != 2,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "2"),
-            return false);
-    }
     OP_CHECK_IF(
         x1DimNum != yDimNum,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -204,9 +172,8 @@ static bool CheckInputOutputDim(const gert::TilingContext* context)
     return true;
 }
 
-static bool CheckInputOutputShape(const gert::TilingContext* context)
+static bool CheckInputOutputDim(const gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
     const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
     const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
@@ -215,40 +182,43 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
 
     size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
+    size_t x2DimNum = x2_shape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gamma_shape->GetStorageShape().GetDimNum();
+    size_t yDimNum = y_shape->GetStorageShape().GetDimNum();
+    size_t rstdDimNum = rstd_shape->GetStorageShape().GetDimNum();
+    size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
 
-    for (uint32_t i = 0; i < x1DimNum; i++) {
-        OP_CHECK_IF(x1_shape->GetStorageShape().GetDim(i) == 0,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-                                                          Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
-                                                          "x1 cannot be an empty tensor"),
-                    return false);
-        OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x2 and x1",
-                                                           (Ops::Base::ToString(x2_shape->GetStorageShape()) + " and " +
-                                                            Ops::Base::ToString(x1_shape->GetStorageShape()))
-                                                               .c_str(),
-                                                           "The shapes of x2 and x1 should be the same"),
-                    return false);
-        OP_CHECK_IF((y_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "y and x1",
-                                                           (Ops::Base::ToString(y_shape->GetStorageShape()) + " and " +
-                                                            Ops::Base::ToString(x1_shape->GetStorageShape()))
-                                                               .c_str(),
-                                                           "The shapes of y and x1 should be the same"),
-                    return false);
-        // x out shape check by mode
-        if (norm_key == RMS_NORM_KEY || norm_key == PRE_RMS_NORM) {
-            OP_CHECK_IF(
-                (x_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x and x1",
-                                                       (Ops::Base::ToString(x_shape->GetStorageShape()) + " and " +
-                                                        Ops::Base::ToString(x1_shape->GetStorageShape()))
-                                                           .c_str(),
-                                                       "The shapes of x and x1 should be the same"),
+    OP_CHECK_IF(x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x1", std::to_string(x1DimNum).c_str(),
+                                             "within the range [1, 8]"),
                 return false);
-        }
+    if (norm_key == RMS_NORM_KEY) {
+        OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
+                                                 "within the range [1, 8]"),
+                    return false);
+        OP_CHECK_IF(x1DimNum < gammaDimNum,
+                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                        context->GetNodeName(), "x1 and gamma",
+                        (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+                        "The shape dim of x1 should be greater than or equal to the shape dim of gamma"),
+                    return false);
+    } else if (norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM) {
+        OP_CHECK_IF(gammaDimNum != 2,
+                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                        context->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(),
+                        "rstdOut is nullptr, PreRmsNorm/PostRmsNorm mode is used, gamma should be 2 dims"),
+                    return false);
     }
+    if (!CheckOutputDimsByMode(context, x1DimNum, x2DimNum, yDimNum, rstdDimNum, xDimNum)) {
+        return false;
+    }
+    return true;
+}
+static bool CheckRstdGammaShapeByMode(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
+                                      const gert::StorageShape* x2_shape, const gert::StorageShape* gamma_shape,
+                                      const gert::StorageShape* rstd_shape, size_t x1DimNum, size_t gammaDimNum)
+{
     // rstd out shape check by mode
     if (norm_key == RMS_NORM_KEY) {
         for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
@@ -296,6 +266,79 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     return true;
 }
 
+static bool CheckInputOutputShape(const gert::TilingContext* context)
+{
+    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
+    const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
+    const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
+    const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
+    const gert::StorageShape* y_shape = context->GetOutputShape(RMS_OUTPUT_Y_INDEX);
+    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
+    const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
+
+    size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gamma_shape->GetStorageShape().GetDimNum();
+
+    // 空张量(reduce empty)放行: 仅当 regbase(950) 且归一化维 R==0、外维 A>0,
+    // 由 key=5000 空模板兜底; 其余情况下 x1 仍不允许为空张量。
+    bool reduceEmpty = false;
+    if (norm_key == RMS_NORM_KEY && Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        bool prefixAllPositive = true;
+        for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+            if (x1_shape->GetStorageShape().GetDim(i) <= 0) {
+                prefixAllPositive = false;
+                break;
+            }
+        }
+        bool reduceDimEmpty = false;
+        for (uint32_t i = x1DimNum - gammaDimNum; i < x1DimNum; i++) {
+            if (x1_shape->GetStorageShape().GetDim(i) == 0) {
+                reduceDimEmpty = true;
+                break;
+            }
+        }
+        reduceEmpty = prefixAllPositive && reduceDimEmpty;
+    }
+
+    for (uint32_t i = 0; i < x1DimNum; i++) {
+        bool isReduceDim = (norm_key == RMS_NORM_KEY && i >= x1DimNum - gammaDimNum);
+        bool allowZero = reduceEmpty && isReduceDim;
+        OP_CHECK_IF(!allowZero && x1_shape->GetStorageShape().GetDim(i) == 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
+                                                          Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
+                                                          "x1 cannot be an empty tensor"),
+                    return false);
+        OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x2 and x1",
+                                                           (Ops::Base::ToString(x2_shape->GetStorageShape()) + " and " +
+                                                            Ops::Base::ToString(x1_shape->GetStorageShape()))
+                                                               .c_str(),
+                                                           "The shapes of x2 and x1 should be the same"),
+                    return false);
+        OP_CHECK_IF((y_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "y and x1",
+                                                           (Ops::Base::ToString(y_shape->GetStorageShape()) + " and " +
+                                                            Ops::Base::ToString(x1_shape->GetStorageShape()))
+                                                               .c_str(),
+                                                           "The shapes of y and x1 should be the same"),
+                    return false);
+        // x out shape check by mode
+        if (norm_key == RMS_NORM_KEY || norm_key == PRE_RMS_NORM) {
+            OP_CHECK_IF(
+                (x_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i)),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x and x1",
+                                                       (Ops::Base::ToString(x_shape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(x1_shape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "The shapes of x and x1 should be the same"),
+                return false);
+        }
+    }
+    if (!CheckRstdGammaShapeByMode(context, x1_shape, x2_shape, gamma_shape, rstd_shape, x1DimNum, gammaDimNum)) {
+        return false;
+    }
+    return true;
+}
 static void GetCompileParameters(gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize)
 {
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormCompileInfo*>(context->GetCompileInfo());
@@ -439,9 +482,9 @@ static void SetTilingParameters(AddRMSNormTilingData* tiling, uint32_t num_row, 
 }
 
 static void SaveTilingData(gert::TilingContext* context, AddRMSNormTilingData* tiling, uint32_t dtype_key,
-                           uint32_t mode_key)
+                           uint32_t mode_key, uint32_t batchInvariantKey)
 {
-    const uint32_t tiling_key = (dtype_key * 10 + mode_key) + norm_key;
+    const uint32_t tiling_key = (dtype_key * 10 + mode_key) + norm_key + batchInvariantKey;
     context->SetTilingKey(tiling_key);
     tiling->SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
@@ -458,9 +501,9 @@ static void SetWorkspaceSize(gert::TilingContext* context)
 }
 
 static void LogTilingResults(gert::TilingContext* context, AddRMSNormTilingData* tiling, uint32_t mode_key,
-                             uint32_t dtype_key, uint32_t use_core_num, float epsilon)
+                             uint32_t dtype_key, uint32_t use_core_num, float epsilon, uint32_t batchInvariantKey)
 {
-    OP_LOGI(context, "Tiling Key: %u", (dtype_key * TEN + mode_key) + norm_key);
+    OP_LOGI(context, "Tiling Key: %u", (dtype_key * TEN + mode_key) + norm_key + batchInvariantKey);
     OP_LOGI(context, "Block Dim: %u", use_core_num);
     OP_LOGI(context, "usr Workspace: 256");
     OP_LOGI(context,
@@ -481,6 +524,11 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 
     GetCompileParameters(context, num_core, ub_size);
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        // regbase 仅支持普通模式，PRE/POST 的空输出会越界写，统一拦截。
+        OP_CHECK_IF(norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM,
+                    OP_LOGE(context, "AddRmsNorm does not support PreRmsNorm/PostRmsNorm mode on this SoC, "
+                                     "rstdOut and xOut are both required."),
+                    return ge::GRAPH_FAILED);
         return optiling::addRmsNormRegbase::TilingAddRmsNormRegbase(context);
     }
 
@@ -512,16 +560,19 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     const gert::Shape x1_shape = context->GetInputShape(0)->GetStorageShape();
     const gert::Shape gamma_shape = context->GetInputShape(2)->GetStorageShape();
     uint8_t isPerformance = getPerformanceFlag(num_col, x1_shape, gamma_shape, dtype_key);
+    bool enableBatchInvariant = (context->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL);
+    OP_LOGD(context, "Tiling4AddRmsNorm enableBatchInvariant: %d", static_cast<int32_t>(enableBatchInvariant));
+    const uint32_t batchInvariantKey = enableBatchInvariant ? BATCH_INVARIANT_KEY : 0U;
     DetermineModeParameters(&tiling, num_col, ub_factor, row_factor, block_factor, latsBlockFactor, data_type,
                             dtype_key, ub_size, data_per_block, numColAlign, mode_key, isPerformance);
 
     SetTilingParameters(&tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor,
                         epsilon);
-    SaveTilingData(context, &tiling, dtype_key, mode_key);
+    SaveTilingData(context, &tiling, dtype_key, mode_key, batchInvariantKey);
 
     SetWorkspaceSize(context);
 
-    LogTilingResults(context, &tiling, mode_key, dtype_key, use_core_num, epsilon);
+    LogTilingResults(context, &tiling, mode_key, dtype_key, use_core_num, epsilon, batchInvariantKey);
     return ge::GRAPH_SUCCESS;
 }
 

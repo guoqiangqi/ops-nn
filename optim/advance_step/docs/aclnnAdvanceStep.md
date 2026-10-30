@@ -1,26 +1,24 @@
 # aclnnAdvanceStep
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/advance_step)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -36,10 +34,6 @@
   $$
 
   $$
-  blockTablesStride = blockTables.stride(0)
-  $$
-
-  $$
   inputTokens[blockIdx] = sampledTokenIds[blockIdx]
   $$
 
@@ -52,7 +46,7 @@
   $$
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+  slotMapping[blockIdx] = blockTables[blockIdx][inputPositions[blockIdx] / blockSize] * blockSize + (inputPositions[blockIdx] \% blockSize)
   $$
 
 ## 函数原型
@@ -135,7 +129,7 @@ aclnnStatus aclnnAdvanceStep(
       <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1</td>
       <td>×</td>
     </tr>
       <tr>
@@ -161,7 +155,7 @@ aclnnStatus aclnnAdvanceStep(
       <tr>
       <td>blockTables（aclTensor*）</td>
       <td>输入</td>
-      <td>待进行AdvanceStep计算的入参，用于记录不同blockIdx下block的大小，公式中的输入blockTables。</td>
+      <td>待进行AdvanceStep计算的入参，用于记录不同blockIdx下block的物理块编号，公式中的输入blockTables。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize。</li><li>取值范围是大于0的正整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
@@ -347,7 +341,7 @@ void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
                         *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %ld\n", i, resultData[i]);
+    LOG_PRINT("advanceStep result[%ld] is: %ld\n", i, resultData[i]);
     }
 }
 
@@ -394,7 +388,7 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> inputShape = {8,1};
+    std::vector<int64_t> inputShape = {8};
     std::vector<int64_t> input2Shape = {4,1};
     std::vector<int64_t> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<int64_t> input2HostData = {0, 1, 2, 3};

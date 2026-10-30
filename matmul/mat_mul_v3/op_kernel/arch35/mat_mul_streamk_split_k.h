@@ -33,13 +33,13 @@ __aicore__ inline void MatMulStreamKSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
-    using LayoutC = AscendC::Te::NDExtLayoutPtn;
+    using LayoutC = asc::te::nd_ext_layout_ptn;
 
     if (batch > 1) {
         return;
     }
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;
@@ -58,13 +58,14 @@ __aicore__ inline void MatMulStreamKSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, cGM, biasGM, nullptr, workspaceGM, tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM,
-         tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB}, // gm addr
-        {cGM, workspaceGM},                                                             // epilogue args
-        {tilingData.usedCoreNum, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK,
-         tilingData.kL1, tilingData.mmadParam, static_cast<uint32_t>(tilingData.l2CacheDisable)}}; // schedule params
+    Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
+                     {aGM, bGM, cGM, biasGM, nullptr, workspaceGM, tilingData.mL1, tilingData.nL1, tilingData.kL1,
+                      tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB,
+                      tilingData.splitSingleCoreKBase}, // gm addr
+                     {cGM, workspaceGM},                // epilogue args
+                     {tilingData.usedCoreNum, tilingData.baseM, tilingData.baseN, tilingData.baseK,
+                      tilingData.skSingleCoreK, tilingData.kL1, tilingData.mmadParam,
+                      static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.aswWindowLen}}; // schedule params
     MatmulKernel mm;
     mm(params);
 }

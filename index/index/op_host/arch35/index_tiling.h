@@ -32,6 +32,28 @@ struct IndexCompileInfo {
     uint64_t ubSize;
 };
 
+inline bool IndicesNeedBroadcast(gert::TilingContext* context, size_t indicesIdx, uint32_t indicesNum)
+{
+    if (indicesNum <= 1) {
+        return false;
+    }
+    auto firstShape = context->GetDynamicInputShape(indicesIdx, 0);
+    if (firstShape == nullptr) {
+        return false;
+    }
+    const auto& first = firstShape->GetShape();
+    for (uint32_t j = 1; j < indicesNum; ++j) {
+        auto curShape = context->GetDynamicInputShape(indicesIdx, j);
+        if (curShape == nullptr) {
+            return false;
+        }
+        if (curShape->GetShape() != first) {
+            return true;
+        }
+    }
+    return false;
+}
+
 class IndexTilingCommon : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit IndexTilingCommon(gert::TilingContext* context) : TilingBaseClass(context) {}
@@ -68,7 +90,7 @@ protected:
     {
         size_t* workspace = context_->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
-        workspace[0] = ASCENDC_TOOLS_WORKSPACE;
+        workspace[0] = SYS_WORKSPACE;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -90,7 +112,10 @@ protected:
         } else if (paramsDtype == ge::DT_INT8 || paramsDtype == ge::DT_BOOL || paramsDtype == ge::DT_UINT8) {
             xDType = DTYPE_SIZE_B8;
         } else {
-            OP_LOGE("IndexTilingCommon", "input x dtype error!");
+            OP_LOGE("IndexTilingCommon",
+                    "input x dtype %d is not supported, must be in [DT_INT64, DT_COMPLEX64, DT_INT32, "
+                    "DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8, DT_BOOL, DT_UINT8]",
+                    static_cast<int>(paramsDtype));
             return 0;
         }
         return xDType * factor;
@@ -102,7 +127,7 @@ protected:
     static constexpr uint64_t DTYPE_SIZE_B32 = 4;
     static constexpr uint64_t DTYPE_SIZE_B64 = 8;
     static constexpr uint64_t DTYPE_SIZE_B128 = 16;
-    static constexpr size_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
+    static constexpr size_t SYS_WORKSPACE = 0;
     uint64_t coreNum_{0};
     uint64_t ubSize_{0};
 };

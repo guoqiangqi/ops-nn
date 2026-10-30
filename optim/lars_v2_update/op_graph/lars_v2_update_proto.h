@@ -23,10 +23,10 @@ namespace ge {
  * @par Inputs:
  * @li w: Weight tensor. Must be float32.
  * @li g: Gradient tensor. Same type and shape as w.
- * @li w_square_sum: Scalar (0-d). Sum of w^2. Always float32.
- * @li g_square_sum: Scalar (0-d). Sum of g^2. Always float32.
- * @li weight_decay: Scalar (0-d). Weight decay coefficient. Always float32.
- * @li learning_rate: Scalar (0-d). Learning rate. Always float32.
+ * @li w_square_sum: Size-1 tensor (any rank, e.g. 0-d scalar or [1]). Sum of w^2. Always float32.
+ * @li g_square_sum: Size-1 tensor (any rank, e.g. 0-d scalar or [1]). Sum of g^2. Always float32.
+ * @li weight_decay: Size-1 tensor (any rank, e.g. 0-d scalar or [1]). Weight decay coefficient. Always float32.
+ * @li learning_rate: Size-1 tensor (any rank, e.g. 0-d scalar or [1]). Learning rate. Always float32.
  *
  * @par Outputs:
  * @li g_new: Updated gradient. Same type and shape as w.
@@ -37,13 +37,13 @@ namespace ge {
  * @li use_clip: Whether to clip coeff to [0,1]. Optional, default false.
  */
 REG_OP(LarsV2Update)
-    .INPUT(w, TensorType({DT_FLOAT}))
-    .INPUT(g, TensorType({DT_FLOAT}))
-    .INPUT(w_square_sum, TensorType({DT_FLOAT}))
-    .INPUT(g_square_sum, TensorType({DT_FLOAT}))
-    .INPUT(weight_decay, TensorType({DT_FLOAT}))
-    .INPUT(learning_rate, TensorType({DT_FLOAT}))
-    .OUTPUT(g_new, TensorType({DT_FLOAT}))
+    .INPUT(w, TensorType(DT_FLOAT))
+    .INPUT(g, TensorType(DT_FLOAT))
+    .INPUT(w_square_sum, TensorType(DT_FLOAT))
+    .INPUT(g_square_sum, TensorType(DT_FLOAT))
+    .INPUT(weight_decay, TensorType(DT_FLOAT))
+    .INPUT(learning_rate, TensorType(DT_FLOAT))
+    .OUTPUT(g_new, TensorType(DT_FLOAT))
     .ATTR(hyperpara, Float, 0.001)
     .ATTR(epsilon, Float, 0.00001)
     .ATTR(use_clip, Bool, false)

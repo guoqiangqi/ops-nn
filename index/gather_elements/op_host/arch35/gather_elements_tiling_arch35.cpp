@@ -58,6 +58,8 @@ ge::graphStatus GatherElementsSimtTiling::GetPlatformInfo()
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize_ = static_cast<int64_t>(ubSizePlatForm);
+        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                      ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
         OP_LOGD(opName_, "Get aivNum from ascendcPlatform is: %ld", coreNum_);
     }
     OP_CHECK_IF((coreNum_ <= 0 || ubSize_ <= 0),
@@ -127,7 +129,7 @@ ge::graphStatus GatherElementsSimtTiling::GetInAndOutInfo()
     dimSize_ = static_cast<int64_t>(indexShape_.GetDimNum());
     OP_CHECK_IF(dimSize_ > MAX_DIM_LEN_EIGHT,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName_, "index", std::to_string(dimSize_).c_str(),
-                                                         "dimSize should not larger than 8"),
+                                                         "dimSize should not be larger than 8"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -161,7 +163,7 @@ inline ge::graphStatus GatherElementsSimtTiling::GetAttrInfo()
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         opName_, "x, index",
                         (std::to_string(xShape_.GetDim(i)) + ", " + std::to_string(indexShape_.GetDim(i))).c_str(),
-                        "x should larger than or equal to index of each dim value, except axis"),
+                        "x should be larger than or equal to index of each dim value, except axis"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -220,6 +222,9 @@ void GatherElementsSimtTiling::CalculateFullLoadCondition(int64_t xDtypeSize, in
                                 Ops::Base::CeilAlign(yPerUbSize, static_cast<uint64_t>(blockSize)) +
                                 Ops::Base::CeilAlign(idxPerUbSize, static_cast<uint64_t>(blockSize))) *
                                DOUBLE);
+    if (isDav920x_ && xLoadInUbNum_ > UINT16_MAX_NUM) {
+        xLoadInUbNum_ = UINT16_MAX_NUM;
+    }
     xUbFactor_ = xAfterAxis_ * xLoadInUbNum_;
     indexLoadInUbNum_ = xLoadInUbNum_;
     if (xLoadInUbNum_ > 0 && xShape_.GetDim(axis_) <= UINT16_MAX_NUM && idxAfterAxis_ > MIN_IDX_AFTER_AXIS &&
@@ -300,10 +305,10 @@ void GatherElementsSimtTiling::ComputeStride()
     indexShapeArr_ = ToVector(indexShape8d_);
     xStrideArr_ = ToVector(xStride_);
     indexStrideArr_ = ToVector(indexStride_);
-    OP_LOGD(opName_, "after xShape convert to vector = %s", Ops::Base::VectorToString(xShapeArr_).c_str());
-    OP_LOGD(opName_, "after indexShape convert to vector = %s", Ops::Base::VectorToString(indexShapeArr_).c_str());
-    OP_LOGD(opName_, "after xStride convert to vector = %s", Ops::Base::VectorToString(xStrideArr_).c_str());
-    OP_LOGD(opName_, "after indexStride convert to vector = %s", Ops::Base::VectorToString(indexStrideArr_).c_str());
+    OP_LOGD(opName_, "xShape after converting to vector: %s", Ops::Base::VectorToString(xShapeArr_).c_str());
+    OP_LOGD(opName_, "indexShape after converting to vector: %s", Ops::Base::VectorToString(indexShapeArr_).c_str());
+    OP_LOGD(opName_, "xStride after converting to vector: %s", Ops::Base::VectorToString(xStrideArr_).c_str());
+    OP_LOGD(opName_, "indexStride after converting to vector: %s", Ops::Base::VectorToString(indexStrideArr_).c_str());
 
     int64_t lengthIsEightArray[MAX_DIM_LEN_EIGHT] = {0, 0, 0, 0, 0, 0, 0, 0};
     std::copy(xStrideArr_.begin(), xStrideArr_.end(), lengthIsEightArray);
@@ -360,8 +365,8 @@ void GatherElementsSimtTiling::MergeAxis()
 
     axis_ -= static_cast<int64_t>(count);
     dimSize_ = static_cast<int64_t>(indexShapeMerge_.GetDimNum());
-    OP_LOGD(opName_, "after xShapeMerge is = %s", Ops::Base::ToString(xShapeMerge_).c_str());
-    OP_LOGD(opName_, "after indexShapeMerge is = %s", Ops::Base::ToString(indexShapeMerge_).c_str());
+    OP_LOGD(opName_, "xShapeMerge after merge: %s", Ops::Base::ToString(xShapeMerge_).c_str());
+    OP_LOGD(opName_, "indexShapeMerge after merge: %s", Ops::Base::ToString(indexShapeMerge_).c_str());
 
     m_tilingData_.set_axis(axis_);
 }
@@ -405,10 +410,10 @@ void GatherElementsSimtTiling::ReductionDim()
     xStrideArr_ = ToVector(xStride_);
     indexShapeArr_ = ToVector(indexShape8d_);
     indexStrideArr_ = ToVector(indexStride_);
-    OP_LOGD(opName_, "after xShape convert to vector = %s", Ops::Base::VectorToString(xShapeArr_).c_str());
-    OP_LOGD(opName_, "after xStride convert to vector = %s", Ops::Base::VectorToString(xStrideArr_).c_str());
-    OP_LOGD(opName_, "after indexShape convert to vector = %s", Ops::Base::VectorToString(indexShapeArr_).c_str());
-    OP_LOGD(opName_, "after indexStride convert to vector = %s", Ops::Base::VectorToString(indexStrideArr_).c_str());
+    OP_LOGD(opName_, "xShape after converting to vector: %s", Ops::Base::VectorToString(xShapeArr_).c_str());
+    OP_LOGD(opName_, "xStride after converting to vector: %s", Ops::Base::VectorToString(xStrideArr_).c_str());
+    OP_LOGD(opName_, "indexShape after converting to vector: %s", Ops::Base::VectorToString(indexShapeArr_).c_str());
+    OP_LOGD(opName_, "indexStride after converting to vector: %s", Ops::Base::VectorToString(indexStrideArr_).c_str());
 
     int64_t tempEightArray[MAX_DIM_LEN_EIGHT] = {0, 0, 0, 0, 0, 0, 0, 0};
     std::copy(xStrideArr_.begin(), xStrideArr_.end(), tempEightArray);
@@ -519,7 +524,7 @@ ge::graphStatus GatherElementsSimtTiling::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = DEFAULT_WORKSPACE_SIZE;
+    workspaces[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

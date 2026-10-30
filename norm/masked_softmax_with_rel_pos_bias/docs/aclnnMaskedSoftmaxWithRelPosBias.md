@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -86,7 +86,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>shape为4维(B*W, N, S1, S2)或5维(B, W, N, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>attenMaskOptional</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>shape为3维(W, S1, S2)、4维(W, 1, S1, S2)或5维(1, W, 1, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>relativePosBias</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>shape为3维(N, S1, S2)、4维(1, N, S1, S2)或5维(1, 1, N, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>scaleValue</td>
@@ -118,7 +118,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>innerPrecisionMode</td>
       <td>输入</td>
-      <td>精度模式参数。</td>
+      <td>精度模式参数。保留字段，当前仅支持取值0。</td>
       <td>无</td>
       <td>INT64</td>
       <td>ND</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>shape与x相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：不支持BFLOAT16。
+  - <term>Atlas推理系列产品</term>：不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
@@ -233,8 +233,18 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 - 确定性计算：
   - aclnnMaskedSoftmaxWithRelPosBias默认确定性实现。
 
+- 数据类型约束：
+  - x仅支持FLOAT、FLOAT16、BFLOAT16；attenMaskOptional（非空时）、relativePosBias、out的数据类型必须与x一致，不一致时算子报错。
+
+- 属性值域约束：
+  - scaleValue必须为有限值（支持NaN、+Inf、-Inf以外的任意DOUBLE值），传入NaN或±Inf时算子报错。
+  - innerPrecisionMode为保留字段，当前仅支持取值0，传入其他值时算子报错。
+
+- 非连续Tensor支持：
+  - x、attenMaskOptional、relativePosBias、out均支持非连续Tensor（即strides不满足连续存储条件的Tensor），传入后由框架自动转为连续Tensor再参与计算。
+
 <!-- npu="310p" id8 -->
-- <term>Atlas 推理系列产品</term>：不支持入参x的最后一个维度S2非32Byte对齐的场景。
+- <term>Atlas推理系列产品</term>：不支持入参x的最后一个维度S2非32Byte对齐的场景。
 <!-- end id8 -->
 
 - 需要保证传递给算子的shape所需要的ub空间小于AI处理器版本总ub的大小，该算子所需要的ub空间的总大小minComputeSize如下，其中s2AlignedSize表示S2对齐32Byte后的结果。
@@ -243,14 +253,14 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 
     ```tex
     对于FLOAT类型，公式如下：
-    dtypeSize = 4；
+    dtypeSize = 4;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
+    softMaskMinTmpSize = 288;
     minComputeSize = xSize * 8 + softMaskMinTmpSize;
     对于FLOAT16类型，公式如下：
-    dtypeSize = 2；
+    dtypeSize = 2;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
+    softMaskMinTmpSize = 288;
     minComputeSize = xSize * 16 + softMaskMinTmpSize;
     ```
 
@@ -258,19 +268,19 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 
     ```tex
     对于FLOAT类型，公式如下：
-    dtypeSize = 4；
+    dtypeSize = 4;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
-    minComputeSize = xSize * 6 + softMaskMinTmpSize；
+    softMaskMinTmpSize = 288;
+    minComputeSize = xSize * 6 + softMaskMinTmpSize;
     对于FLOAT16类型，公式如下：
-    dtypeSize = 2；
+    dtypeSize = 2;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
+    softMaskMinTmpSize = 288;
     minComputeSize = xSize* 12 + softMaskMinTmpSize;
     ```
 
   <!-- npu="A3,910b" id9 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：如果为BFLOAT16类型，其与FLOAT16类型的公式保持一致。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：如果为BFLOAT16类型，其与FLOAT16类型的公式保持一致。
   <!-- end id9 -->
 
 ## 调用示例
@@ -408,7 +418,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(attenMaskOptional);
   aclDestroyTensor(relativePosBias);

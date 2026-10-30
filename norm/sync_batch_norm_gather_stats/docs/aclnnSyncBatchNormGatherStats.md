@@ -1,26 +1,24 @@
 # aclnnSyncBatchNormGatherStats
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/sync_batch_norm_gather_stats)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -178,7 +176,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>batchMean（aclTensor*）</td>
       <td>输出</td>
       <td>表示全局批均值，对应公式中的batchMean。</td>
-      <td><ul><li>第一维必须大于0。</li><li>数据类型与batchInvstd的数据类型保持一致。</li></ul></td>
+      <td><ul><li>shape与totalSum的第二维一致。</li><li>数据类型与batchInvstd的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -188,7 +186,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>batchInvstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示标准差倒数，对应公式中的batchInvstd。</td>
-      <td><ul><li>第一维必须大于0。</li><li>数据类型与batchMean的数据类型保持一致。</li></ul></td>
+      <td><ul><li>shape与totalSum的第二维一致。</li><li>数据类型与batchMean的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -218,7 +216,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
     </table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：参数`totalSum`、`totalSquareSum`、`mean`、`variance`、`batchMean`、`batchInvstd`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**

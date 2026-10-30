@@ -25,7 +25,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -118,14 +118,14 @@ static inline bool CheckOutShape(const aclTensor* self, const aclIntArray* outpu
     }
     OP_CHECK(dimN == outN && dimC == outC,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Out should be same in N、C dimensions with self, but self N: [%ld]、C:[%ld], "
-                     "outRef N: [%ld]、C: [%ld]",
+                     "Out should be same in N, C dimensions with self, but self N: [%ld], C:[%ld], "
+                     "outRef N: [%ld], C: [%ld]",
                      dimN, dimC, outN, outC),
              return false);
     OP_CHECK(outD == (*outputSize)[DIM_ZERO] && outH == (*outputSize)[DIM_ONE] && outW == (*outputSize)[DIM_TWO],
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Out should be same in D、H、W dimensions with outputSize, "
-                     "but outputSize D: [%ld]、H:[%ld]、W:[%ld], outRef D: [%ld]、H: [%ld]、W:[%ld]",
+                     "Out should be same in D, H, W dimensions with outputSize, "
+                     "but outputSize D: [%ld], H:[%ld], W:[%ld], outRef D: [%ld], H: [%ld], W:[%ld]",
                      (*outputSize)[DIM_ZERO], (*outputSize)[DIM_ONE], (*outputSize)[DIM_TWO], outD, outH, outW),
              return false);
     return true;
@@ -147,7 +147,7 @@ static inline aclnnStatus CheckParams(const aclTensor* self, const aclTensor* in
     CHECK_RET(CheckShape(self, indices), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 校验输入self的元素值是否小于0
-    CHECK_RET(CheckInpuNullTensorMaxUnPool3D(self), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckInputNullTensorMaxUnPool3D(self), ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查输入的outputSize, stride, padding的size大小及元素值大小
     CHECK_RET(CheckIntArrayShapeMaxUnPool3D(self, outputSize, stride, padding), ACLNN_ERR_PARAM_INVALID);

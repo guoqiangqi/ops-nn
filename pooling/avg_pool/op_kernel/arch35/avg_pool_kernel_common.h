@@ -66,6 +66,11 @@ constexpr int32_t THIRTEEN = 13;
 constexpr int32_t FOURTEEN = 14;
 constexpr int32_t FIFTEEN = 15;
 constexpr int32_t SIXTEEN = 16;
+#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
+constexpr bool SUPPORT_MERGE_MODE = true;
+#else
+constexpr bool SUPPORT_MERGE_MODE = false;
+#endif
 
 struct CalcDivisorParam {
     int64_t kH = 0;
@@ -160,31 +165,6 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
         Reg::MaskReg preg = Reg::UpdateMask<T>(sreg);
         Reg::AddrReg offset = Reg::CreateAddrReg<T>(i, repeatElm);
         Reg::StoreAlign(dstAddr, v0, offset, preg);
-    }
-}
-
-template <typename T>
-__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, uint32_t srcBatchStride,
-                                  uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
-                                  uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch, uint16_t rows,
-                                  uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
-{
-    Reg::RegTensor<T> v0;
-    Reg::UnalignRegForStore u0;
-
-    for (uint16_t i = 0; i < batch; i++) {
-        for (uint16_t j = 0; j < rows; j++) {
-            __ubuf__ T* curSrcAddr = (__ubuf__ T*)srcAddr + i * srcBatchStride + j * srcRowStride;
-            __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride +
-                                     dstColOffset;
-            for (uint16_t k = 0; k < loopCols; k++) {
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                Reg::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
-            }
-            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-            Reg::StoreUnAlign(curDstAddr, v0, u0, tailCols);
-            Reg::StoreUnAlignPost(curDstAddr, u0, 0);
-        }
     }
 }
 
@@ -1110,6 +1090,18 @@ __aicore__ inline void MergeSumRes(RegDstT& res, const __ubuf__ T* dstLocalAddr,
     LoadOneElement<T>(dstLocalAddr, lastRes, offset);
     Reg::Add(res, res, lastRes, pregOne);
     Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
+}
+
+template <bool SupportMergeMode, typename T>
+__aicore__ inline void AddWithMergeMode(Reg::RegTensor<T>& res, Reg::RegTensor<T>& vd1, Reg::MaskReg& mask)
+{
+    if constexpr (SupportMergeMode) {
+        Reg::Add<T, Reg::MaskMergeMode::MERGING>(res, vd1, res, mask);
+    } else {
+        Reg::RegTensor<T> tmp;
+        Reg::Add(tmp, vd1, res, mask);
+        Reg::Move<T, Reg::MaskMergeMode::MERGING>(res, tmp, mask);
+    }
 }
 
 template <bool MaskMergeMode, typename T, typename U>

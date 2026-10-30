@@ -3,29 +3,29 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：
 
-    融合Add、RMS Normalization与MX动态量化，封装aclnnAddRmsNormDynamicMxQuantV2（内部始终调用V2接口，当x3不传入时行为与aclnnAddRmsNormDynamicMxQuant一致）。将输入x1、x2（可选x3，支持三路残差加法）相加后做RmsNorm归一化（可选加beta偏置），再在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果y、加法结果x、块量化尺度mxscale及标准差倒数rstd。
+    融合Add、RMS Normalization与MX动态量化，封装aclnnAddRmsNormDynamicMxQuantV2（内部始终调用V2接口，当x3不传入时行为与aclnnAddRmsNormDynamicMxQuant一致）。将输入x1、x2（可选x3，支持三路残差加法）相加后做RmsNorm归一化（可选加beta偏置），再在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果y、加法结果x、块量化尺度mxscale及均方根倒数rstd。
 
 - 计算公式：
 
@@ -233,7 +233,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
         <td>y</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>归一化并量化后的结果，公式中的Pi和di。dst_type为40/41（FP4）时，dtype为uint8，两个FP4值打包为一个字节（每4 bit存一个FP4），shape尾轴为x1尾轴的一半；dst_type为35/36（FP8）时，dtype分别为float8_e5m2、float8_e4m3fn，shape与x1一致。</td>
+        <td>归一化并量化后的结果，公式中的Pi和di。dst_type为40/41（FP4）时，dtype为uint8，两个FP4值打包为一个字节（每4bit存一个FP4），shape尾轴为x1尾轴的一半；dst_type为35/36（FP8）时，dtype分别为float8_e5m2、float8_e4m3fn，shape与x1一致。</td>
         <td>uint8（FP4）、float8_e5m2、float8_e4m3fn</td>
         <td>FP4: (..., D/2)；FP8: (..., D)</td>
     </tr>
@@ -257,7 +257,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
         <td>rstd</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>归一化后标准差的倒数，公式中Rms(x)的倒数。output_rstd为True时输出有效值；为False时为无效占位输出（内容未定义）。shape为x1.shape[:-1]拼接(1,)。</td>
+        <td>输入加法结果的均方根倒数（含epsilon），公式中Rms(x)的倒数。output_rstd为True时输出有效值；为False时为无效占位输出（内容未定义）。shape为x1.shape[:-1]拼接(1,)。</td>
         <td>float32</td>
         <td>(..., 1)</td>
     </tr>
@@ -271,7 +271,11 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
 - gamma需为一维Tensor，长度等于x1最后一维，数据类型与x1一致或为float32；beta（若传入）的shape和数据类型需与gamma一致。
 - dst_type为40/41（FP4）时，x1尾轴必须为偶数，且scale_alg仅支持0。
 - scale_alg为1（cuBLAS实现）时仅支持FP8输出。
+- 参数类型严格校验（eager直调，即`cann_ops_nn.add_rms_norm_dynamic_quant`、`cann_ops_nn.ops.add_rms_norm_dynamic_quant`或直接导入本函数时）：x1/x2/gamma须为`torch.Tensor`，beta/x3须为`torch.Tensor`或`None`；标量参数中dst_type、scale_alg仅接受Python原生int（bool拒绝，`enum.IntEnum`因其为int子类而接受），round_mode仅接受精确str，output_rstd仅接受精确bool，epsilon仅接受精确int/float。传入torch.dtype、numpy标量（含`np.float64`、`np.str_`这类Python内建类型的子类）等第三方类型会在入口直接抛出指名参数的TypeError（如`dst_type=torch.float8_e5m2`被拒绝），不做隐式转换或归一化。
+- 直接经`torch.ops.cann_ops_nn.add_rms_norm_dynamic_quant`调用时（绕过公开入口），标量参数会先由torch dispatcher按schema完成类型转换：torch.dtype会被框架转换为其内部枚举序号（如`torch.float8_e5m2 -> 23`、`torch.int4 -> 40`），入口类型拦截在该路径不生效，由dst_type值域校验兜底。为避免歧义，请显式传入int枚举值（35/36/40/41）。
 - mxscale输出shape约束：rank(mxscale) = rank(x1) + 1，mxscale.shape[-2] = ceil(ceil(x1.shape[-1] / 32) / 2)，mxscale.shape[-1] = 2，其他维度与x1一致。
+- 空Tensor：x1除最后一维外的任一维长度为0时，所有返回Tensor均为空；仅最后一维长度为0时，y、x、mxscale为空，output_rstd为True时rstd元素为NaN。FP4的y仍按返回值说明使用uint8打包，空尾轴长度为0。
+- output_rstd为False时，rstd仍按返回值说明返回占位Tensor，其内容未定义，不能作为有效计算结果读取。
 
 ## 确定性计算
 
@@ -308,10 +312,11 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
     # 单算子模式mxscale为float8_e8m0fnu，图模式为uint8；如需统一按uint8处理：
     # mxscale_u8 = mxscale.view(torch.uint8)
 
-    print("y: ", y)
-    print("x: ", x)
-    print("mxscale: ", mxscale)
-    print("rstd: ", rstd)
+    # 输出张量shape较大时直接打印内容会刷屏，仅打印shape与dtype
+    print(f"y: shape={tuple(y.shape)}, dtype={y.dtype}")
+    print(f"x: shape={tuple(x.shape)}, dtype={x.dtype}")
+    print(f"mxscale: shape={tuple(mxscale.shape)}, dtype={mxscale.dtype}")
+    print(f"rstd: shape={tuple(rstd.shape)}, dtype={rstd.dtype}")
     ```
 
 - 图模式（torchair）调用
@@ -327,6 +332,6 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
     x2 = torch.randn(4, 64, dtype=torch.float16).npu()
     gamma = torch.ones(64, dtype=torch.float16).npu()
     y, x, mxscale, rstd = func(x1, x2, gamma)
-    print("y: ", y)
-    print("mxscale: ", mxscale)
+    print(f"y: shape={tuple(y.shape)}, dtype={y.dtype}")
+    print(f"mxscale: shape={tuple(mxscale.shape)}, dtype={mxscale.dtype}")
     ```

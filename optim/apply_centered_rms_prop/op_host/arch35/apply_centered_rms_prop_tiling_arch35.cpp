@@ -19,20 +19,23 @@
  *   fp32:      9 T-queues (4B) + 7 FP32 queues (4B) = 36+28 = 64 B/elem
  *              (FP32 queues are allocated but unused for fp32 path; simplifies kernel code)
  */
+#include <string>
+#include <cmath>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "util/shape_util.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/tensor.h"
 #include "../../op_kernel/arch35/apply_centered_rms_prop_tiling_data.h"
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
-using Ops::Base::FloorDiv;
+using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -42,12 +45,13 @@ constexpr size_t WORKSPACE_NUM = 1;
 //   Input queues (T):  var, mg, ms, mom, grad = 5
 //   Output queues (T): var_out, mg_out, ms_out, mom_out = 4
 //   FP32 queues:       varF32, mgF32, msF32, momF32, gradF32, tmp1, tmp2 = 7
-constexpr int64_t T_QUEUE_COUNT = 9;   // 5 input + 4 output
+constexpr int64_t T_QUEUE_COUNT = 9; // 5 input + 4 output
 constexpr int64_t FP32_QUEUE_COUNT = 7;
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+{
     if (in_shape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
@@ -68,21 +72,32 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalIdx, ge::DataType* dataType)
 {
+    const char* inputNames[] = {"var", "mg", "ms", "mom", "lr", "rho", "momentum", "epsilon", "grad"};
     // Get var shape (input 0)
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
 
-    // Verify all ND inputs have same shape
-    for (int idx : {1, 2, 3, 8}) {  // mg=1, ms=2, mom=3, grad=8
+    // Verify all ND inputs have identical shape and dtype.
+    auto varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    *dataType = varDesc->GetDataType();
+    for (int idx : {1, 2, 3, 8}) { // mg=1, ms=2, mom=3, grad=8
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
-        OP_CHECK_IF(
-            varShape.GetShapeSize() != shape.GetShapeSize(),
-            OP_LOGE(context, "ApplyCenteredRMSProp: shape mismatch: var=%ld, input[%d]=%ld",
-                    varShape.GetShapeSize(), idx, shape.GetShapeSize()),
-            return ge::GRAPH_FAILED);
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc->GetDataType() != *dataType || shape != varShape,
+                    OP_LOGE(context, "var and input[%d] must have identical dtype and shape", idx),
+                    return ge::GRAPH_FAILED);
+        if (shape != varShape) {
+            const std::string paramName = std::string("var and ") + inputNames[idx];
+            const std::string shapeMsg = Ops::Base::ToString(varShape) + ", " + Ops::Base::ToString(shape);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), paramName.c_str(), shapeMsg.c_str(),
+                                                   "The shape size must be the same");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     *totalIdx = varShape.GetShapeSize();
@@ -99,12 +114,30 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto desc = context->GetInputDesc(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         ge::DataType dt = desc->GetDataType();
-        OP_CHECK_IF(supportedDtype.count(dt) == 0,
-                    OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%d], only FP16/FP32/BF16 allowed",
-                            static_cast<int>(dt), idx),
+        OP_CHECK_IF(supportedDtype.count(dt) == 0 || dt != *dataType,
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), inputNames[idx],
+                                                          Ops::Base::ToString(dt).c_str(),
+                                                          "All inputs must use the same supported dtype"),
                     return ge::GRAPH_FAILED);
     }
 
+    for (int idx : {4, 5, 6, 7}) {
+        auto scalarShape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        OP_CHECK_IF(scalarShape->GetStorageShape().GetDimNum() != 0,
+                    OP_LOGE(context, "scalar input[%d] must be a 0-D tensor", idx), return ge::GRAPH_FAILED);
+    }
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != *dataType,
+                OP_LOGE(context, "output var must have the same dtype as all inputs"), return ge::GRAPH_FAILED);
+    const auto* attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const bool* locking = attrs->GetBool(0);
+        OP_CHECK_IF(locking != nullptr && *locking,
+                    OP_LOGE(context, "use_locking=true is unsupported by this implementation"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -117,8 +150,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 // SOLUTION: Always return 0.0f with ok=false. The kernel will read scalar
 // values from GM via GlobalTensor::GetValue() when scalarsValid == 0.
 // This is the safe fallback path that works in both Mock and Real modes.
-static float ReadScalarInput(gert::TilingContext* context, size_t flatIndex,
-                             ge::DataType dataType, bool& ok)
+static float ReadScalarInput(gert::TilingContext* context, size_t flatIndex, ge::DataType dataType, bool& ok)
 {
     ok = false;
     // Do NOT attempt to read device memory from host side.
@@ -136,24 +168,22 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. Get shape and dtype
     int64_t totalIdx;
     ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. Workspace
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     // 4. Set tiling data
     ApplyCenteredRMSPropTilingData* tiling = context->GetTilingData<ApplyCenteredRMSPropTilingData>();
@@ -169,10 +199,10 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     // falls back to reading from GM via GlobalTensor::GetValue().
     {
         bool lrOk = false, rhoOk = false, momOk = false, epsOk = false;
-        tiling->lr       = ReadScalarInput(context, 4U, dataType, lrOk);
-        tiling->rho      = ReadScalarInput(context, 5U, dataType, rhoOk);
+        tiling->lr = ReadScalarInput(context, 4U, dataType, lrOk);
+        tiling->rho = ReadScalarInput(context, 5U, dataType, rhoOk);
         tiling->momentum = ReadScalarInput(context, 6U, dataType, momOk);
-        tiling->epsilon  = ReadScalarInput(context, 7U, dataType, epsOk);
+        tiling->epsilon = ReadScalarInput(context, 7U, dataType, epsOk);
         tiling->scalarsValid = (lrOk && rhoOk && momOk && epsOk) ? 1 : 0;
     }
 
@@ -187,17 +217,23 @@ static ge::graphStatus ApplyCenteredRMSPropTilingFunc(gert::TilingContext* conte
     int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
 
     // Total bytes per element = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4
-    int64_t bytesPerElem = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4;
-    int64_t tileElements = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem), ubBlockSize);
+    const int64_t bytesPerElem = T_QUEUE_COUNT * typeSize + FP32_QUEUE_COUNT * 4;
+    OP_CHECK_IF(bytesPerElem <= 0, OP_LOGE(context, "invalid UB bytes per element"), return ge::GRAPH_FAILED);
 
-    // Ensure tileElements >= 1
-    if (tileElements < 1) {
-        tileElements = 1;
-    }
+    // ubBlockSize is measured in bytes while tileElements is measured in elements.
+    // Convert the hardware alignment before rounding; otherwise small UB values can
+    // round to zero and the fallback tile would under-allocate the queues.
+    const int64_t elemAlign = std::max<int64_t>(1, ubBlockSize / typeSize);
+    const int64_t maxElements = FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem);
+    const int64_t tileElements = FloorAlign(maxElements, elemAlign);
+    OP_CHECK_IF(tileElements <= 0,
+                OP_LOGE(context, "UB size %lu is insufficient for one aligned tile: bytesPerElem=%ld elemAlign=%ld",
+                        ubSize, bytesPerElem, elemAlign),
+                return ge::GRAPH_FAILED);
 
     // 6. Multi-core split
     tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
+    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), elemAlign);
     tiling->ubFactor = tileElements;
 
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);

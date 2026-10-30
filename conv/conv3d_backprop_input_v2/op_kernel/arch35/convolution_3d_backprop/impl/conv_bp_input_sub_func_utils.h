@@ -51,6 +51,10 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_UB = {CO2Layout::COLUMN_MAJOR, true};
 constexpr uint32_t UB_SIZE = AscendC::TOTAL_UB_SIZE;
 constexpr uint32_t SHIFT_BIT_4 = 4;
 constexpr uint8_t SHIFT_VALUE_LEN = 58;
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+constexpr uint32_t
+    BIT16_GATHER_MAX_BUF_SIZE = 131072; // (65535 + 1) * sizeof(bfoat16), 16bit情况下 vgather index能取到的最大值为65535
+#endif
 
 static __aicore__ inline uint32_t Div16(uint32_t a) { return a >> SHIFT_BIT_4; }
 
@@ -86,6 +90,16 @@ static __aicore__ inline uint32_t DivHkWk(Intf* self, uint32_t a)
                    a;
     } else {
         return self->ctx.singleShapeHWk_ > 1 ? a / self->ctx.singleShapeHWk_ : a;
+    }
+}
+
+template <class Intf>
+static __aicore__ inline bool UseLocalWWindow(const Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+        return self->ctx.isLocalW_;
+    } else {
+        return false;
     }
 }
 
@@ -154,6 +168,18 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
         useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
     }
     return useB1Tbuf;
+}
+
+// ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+__aicore__ inline bool EnableVecGroupEnlarge(const uint8_t groupMode, const Conv3DBackpropInputArch35TilingData* tiling)
+{
+    return groupMode == TPL_GROUP_MODE_ENLARGE && tiling->loadB1FractalZ == 0;
+}
+
+template <class Intf>
+__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
+{
+    return EnableVecGroupEnlarge(Intf::conv3dConfig.groupMode, self->ctx.tiling_);
 }
 
 } // namespace Convolution3DBackpropFunc

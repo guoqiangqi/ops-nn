@@ -15,6 +15,7 @@
 #include "arch35/scatter_elements_v2_multi.h"
 #include "arch35/scatter_elements_v2_deterministic.h"
 #include "arch35/scatter_elements_with_sorted.h"
+#include "arch35/scatter_elements_v2_small_shape.h"
 
 using namespace ScatterElements;
 
@@ -167,9 +168,56 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_BF16 1011227
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_INT64 1011209
 
+template <typename DATA_T, typename IDX_T, typename COMP_T>
+__aicore__ inline void LaunchDeterministicAdd(const ScatterElementsV2AscTilingData* tilingData, TPipe* pipe,
+                                              GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output)
+{
+    if (DeterministicAddTraits<DATA_T>::FIXED_FULL_WARP || tilingData->enableAdaptiveReduce != 0) {
+        KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU_ADD, 1, true> op(tilingData, pipe);
+        op.Init(var, indices, updates, output);
+        op.Process();
+    } else {
+        KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU_ADD, 1, false> op(tilingData, pipe);
+        op.Init(var, indices, updates, output);
+        op.Process();
+    }
+}
+
 extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
                                                           GM_ADDR workspace, GM_ADDR tiling)
 {
+    // Small non-deterministic none updates do not need queues, UB staging or cross-core synchronization.
+#if ORIG_DTYPE_INDICES == DT_INT32
+#if ORIG_DTYPE_VAR == DT_BOOL || ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8
+    TILING_KEY_IS(3000001);
+#elif ORIG_DTYPE_VAR == DT_INT16 || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16
+    TILING_KEY_IS(3000002);
+#elif ORIG_DTYPE_VAR == DT_INT32 || ORIG_DTYPE_VAR == DT_FLOAT
+    TILING_KEY_IS(3000004);
+#elif ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE
+    TILING_KEY_IS(3000008);
+#endif
+#else
+#if ORIG_DTYPE_VAR == DT_BOOL || ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8
+    TILING_KEY_IS(3001001);
+#elif ORIG_DTYPE_VAR == DT_INT16 || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16
+    TILING_KEY_IS(3001002);
+#elif ORIG_DTYPE_VAR == DT_INT32 || ORIG_DTYPE_VAR == DT_FLOAT
+    TILING_KEY_IS(3001004);
+#elif ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE
+    TILING_KEY_IS(3001008);
+#endif
+#endif
+#if TILING_KEY_VAR >= 3000000 && TILING_KEY_VAR < 3010000
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    using FastDataT = typename std::conditional<
+        sizeof(DTYPE_VAR) == 1, uint8_t,
+        typename std::conditional<sizeof(DTYPE_VAR) == 2, uint16_t,
+                                  typename std::conditional<sizeof(DTYPE_VAR) == 4, uint32_t, uint64_t>::type>::type>::
+        type;
+    LaunchScatterSmallShapeNone<FastDataT, DTYPE_INDICES>(var, indices, updates, tiling);
+    return;
+#endif
     if (workspace == nullptr) {
         return;
     }
@@ -536,9 +584,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<float, int32_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<float, int32_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<float, int32_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -550,9 +596,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_FP32
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<float, int32_t, uint64_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<float, int32_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<float, int32_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -587,9 +631,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<float, int64_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<float, int64_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<float, int64_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -601,9 +643,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_FP32
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<float, int64_t, uint64_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<float, int64_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<float, int64_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -638,9 +678,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<half, int32_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<half, int32_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<half, int32_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -652,9 +690,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_FP16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<half, int32_t, uint64_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<half, int32_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<half, int32_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -689,9 +725,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<half, int64_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<half, int64_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<half, int64_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -703,9 +737,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_FP16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<half, int64_t, uint64_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<half, int64_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<half, int64_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -740,9 +772,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<bfloat16_t, int32_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<bfloat16_t, int32_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<bfloat16_t, int32_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -754,9 +784,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<bfloat16_t, int32_t, uint64_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<bfloat16_t, int32_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<bfloat16_t, int32_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -791,9 +819,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<bfloat16_t, int64_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<bfloat16_t, int64_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<bfloat16_t, int64_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -805,9 +831,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16
     if (tilingData.isDeterministic) {
-        KernelScatterElementsDeterm<bfloat16_t, int64_t, uint64_t, REDU_ADD, 1> op(&tilingData, &pipe);
-        op.Init(var, indices, updates, output);
-        op.Process();
+        LaunchDeterministicAdd<bfloat16_t, int64_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
     } else {
         KernelScatterElements<bfloat16_t, int64_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
         op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -1117,17 +1141,25 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_INT64);
 
 #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT64
-    KernelScatterElements<int64_t, int32_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
-    op.Init(var, indices, updates, output, userWS, &tilingData);
-    op.Process();
+    if (tilingData.isDeterministic != 0) {
+        LaunchDeterministicAdd<int64_t, int32_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
+    } else {
+        KernelScatterElements<int64_t, int32_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
+        op.Init(var, indices, updates, output, userWS, &tilingData);
+        op.Process();
+    }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_MUL_INT64
     KernelScatterElements<int64_t, int32_t, uint32_t, uint32_t, REDU_MUL, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_INT64
-    KernelScatterElements<int64_t, int32_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
-    op.Init(var, indices, updates, output, userWS, &tilingData);
-    op.Process();
+    if (tilingData.isDeterministic != 0) {
+        LaunchDeterministicAdd<int64_t, int32_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
+    } else {
+        KernelScatterElements<int64_t, int32_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
+        op.Init(var, indices, updates, output, userWS, &tilingData);
+        op.Process();
+    }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_MUL_INT64
     KernelScatterElements<int64_t, int32_t, uint64_t, uint32_t, REDU_MUL, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
@@ -1142,17 +1174,25 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_INT64);
 
 #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT64
-    KernelScatterElements<int64_t, int64_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
-    op.Init(var, indices, updates, output, userWS, &tilingData);
-    op.Process();
+    if (tilingData.isDeterministic != 0) {
+        LaunchDeterministicAdd<int64_t, int64_t, uint32_t>(&tilingData, &pipe, var, indices, updates, output);
+    } else {
+        KernelScatterElements<int64_t, int64_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
+        op.Init(var, indices, updates, output, userWS, &tilingData);
+        op.Process();
+    }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_MUL_INT64
     KernelScatterElements<int64_t, int64_t, uint32_t, uint32_t, REDU_MUL, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_INT64
-    KernelScatterElements<int64_t, int64_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
-    op.Init(var, indices, updates, output, userWS, &tilingData);
-    op.Process();
+    if (tilingData.isDeterministic != 0) {
+        LaunchDeterministicAdd<int64_t, int64_t, uint64_t>(&tilingData, &pipe, var, indices, updates, output);
+    } else {
+        KernelScatterElements<int64_t, int64_t, uint64_t, uint32_t, REDU_ADD, 1> op(pipe);
+        op.Init(var, indices, updates, output, userWS, &tilingData);
+        op.Process();
+    }
 #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_MUL_INT64
     KernelScatterElements<int64_t, int64_t, uint64_t, uint32_t, REDU_MUL, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);

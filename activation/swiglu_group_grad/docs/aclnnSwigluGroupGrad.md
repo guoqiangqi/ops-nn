@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -47,7 +47,9 @@ $$
 $$
 
 其中：
+
 - $G$ 为MoE专家分组数
+
 - 后续所有步骤仅处理前 $\text{trunc}$ 行数据
 
 **MoE场景说明**：在MoE推理反向传播中，不同专家可能处理不同数量的token，groupIndex允许动态调整处理范围。
@@ -120,7 +122,9 @@ $$
 $$
 
 其中：
+
 - $\mathbf{grad}_{y_0}$ 为处理后的梯度输入（见步骤四）
+
 - 如果提供了weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}} \cdot \mathbf{weight}$
 - 如果未提供weight，则 $\mathbf{grad}_{y_0} = \mathbf{grad}_{\text{output}}$
 
@@ -133,7 +137,9 @@ $$
 $$
 
 其中：
+
 - $\mathbf{y}_{\text{origin}}$ 为SwiGLU前向传播的原始激活值输出
+
 - 沿最后一维（H维度）求和
 
 **GroupIndex处理**：
@@ -421,15 +427,13 @@ aclnnStatus aclnnSwigluGroupGrad(
 - weightOptional与yOriginOptional必须同时提供或同时为空；weightOptional的元素个数等于gradY非尾轴元素个数；yOriginOptional的最后一维与gradY相同，非尾轴元素个数与gradY相等。
 - groupIndexOptional非空时必须是一维非空Tensor。
 - gradY、x、yOriginOptional、gradXOut数据类型必须一致（FLOAT、FLOAT16或BFLOAT16）。
-- weightOptional、gradWeightOut必须为FLOAT类型。
+- weightOptional、gradWeightOutOptional必须为FLOAT类型。
 - groupIndexOptional必须为INT64类型。
 - clampLimit取值范围为-1.0或>0.0，clampLimit=-1.0表示不启用Clamp反向传播掩码，启用时clampLimit必须>0.0。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-
-<term>Ascend 950PR/Ascend 950DT</term>：
 
 ```Cpp
 #include <iostream>

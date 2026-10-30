@@ -17,6 +17,7 @@
 #include "unsorted_segment_sum_tiling.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
 #include "unsorted_segment_sum_tiling_arch35.h"
@@ -27,11 +28,23 @@ using namespace AscendC;
 using namespace ge;
 
 namespace optiling {
+static std::string ShapeToStdString(const gert::Shape& shape)
+{
+    std::string str = "[";
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        if (i > 0) {
+            str += ", ";
+        }
+        str += std::to_string(shape.GetDim(i));
+    }
+    return str + "]";
+}
+
 static constexpr uint32_t INPUT_DATA_INDEX = 0;
 static constexpr uint32_t INPUT_SEGMENT_IDS_INDEX = 1;
 static constexpr uint32_t INPUT_NUM_SEGMENTS_INDEX = 2;
 static constexpr uint32_t OUTPUT_DATA_INDEX = 0;
-static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
+static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(0);
 static constexpr uint64_t CAST_INT32_2_INT16 = 1; // int32 Cast int16
 static constexpr uint64_t CAST_INT64_2_INT32 = 2; // int64 Cast int32
 static constexpr uint64_t CAST_INT64_2_INT16 = 3; // int64 Cast int16
@@ -173,11 +186,14 @@ ge::graphStatus UnsortedSegmentSumBaseTiling::CheckInputDtype()
 
 ge::graphStatus UnsortedSegmentSumBaseTiling::GetShapeAttrsInfo()
 {
-    OP_CHECK_IF(
-        CheckInputDtype() != ge::GRAPH_SUCCESS,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "data, segment_ids",
-                                               "data_dtype, segment_ids_dtype", "dtype combination not supported"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context_->GetNodeName(), "data, segment_ids",
+                    (Ops::Base::ToString(context_->GetInputDesc(INPUT_DATA_INDEX)->GetDataType()) + ", " +
+                     Ops::Base::ToString(context_->GetInputDesc(INPUT_SEGMENT_IDS_INDEX)->GetDataType()))
+                        .c_str(),
+                    "dtype combination not supported"),
+                return ge::GRAPH_FAILED);
 
     auto dataShapePtr = context_->GetInputShape(INPUT_DATA_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dataShapePtr);
@@ -201,9 +217,10 @@ ge::graphStatus UnsortedSegmentSumBaseTiling::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!ShapeStartsWith(dataShape, segmentIdsShape),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "data, segment_ids",
-                                                       "data_shape, segment_ids_shape",
-                                                       "data.shape must start with segment_ids.shape"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "data, segment_ids",
+                    (ShapeToStdString(dataShape) + ", " + ShapeToStdString(segmentIdsShape)).c_str(),
+                    "data.shape must start with segment_ids.shape"),
                 return ge::GRAPH_FAILED);
 
     std::tie(inputOuterDim_, innerDim_) = FlatInput(dataShape, segmentIdsShape);
@@ -303,6 +320,39 @@ std::set<uint64_t> UnsortedSegmentSumBaseTiling::FindUniqueCut(uint64_t usedCore
 }
 
 bool UnsortedSegmentSumBaseTiling::IsCapable() { return true; }
+
+bool UnsortedSegmentSumBaseTiling::IsArch92Platform()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+}
+
+bool UnsortedSegmentSumBaseTiling::OutFlIsCapable() const
+{
+    if (dataShapeSize_ == 0UL) {
+        return true;
+    }
+    if (dataType_ == ge::DT_INT64 || dataType_ == ge::DT_UINT64 || dataType_ == ge::DT_UINT32) {
+        return false;
+    }
+    constexpr uint32_t OUT_FL_ROW_NUM = 16;
+    constexpr uint32_t OUT_FL_MAX_LAST_DIM_RANG = 1024;
+    constexpr uint64_t OUT_FL_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
+    constexpr uint64_t OUT_FL_BUFFER_ADD_NUM = 2;
+    constexpr uint32_t OUT_FL_SIMD_RESERVED_SIZE = 8192;
+    uint32_t lastDimRange = OUT_FL_MAX_LAST_DIM_RANG / OUT_FL_ROW_NUM;
+    uint64_t outSize = outputOuterDim_ * innerDim_;
+    uint64_t xBufferSize = OUT_FL_ROW_NUM * innerDim_ * valueTypeBytes_ + ubBlockSize_;
+    uint64_t indexBufferSize = OUT_FL_ROW_NUM * idTypeBytes_ + ubBlockSize_;
+    uint64_t tmpBufferSize = Ops::Base::CeilAlign(outSize * valueTypeBytes_, ubBlockSize_) * OUT_FL_ROW_NUM;
+    uint64_t needUb = xBufferSize * OUT_FL_BUFFER_ADD_NUM + indexBufferSize * OUT_FL_BUFFER_ADD_NUM + tmpBufferSize;
+    uint64_t localUbSize = ubSize_ - OUT_FL_DCACHE_SIZE - OUT_FL_SIMD_RESERVED_SIZE;
+    return needUb < localUbSize && innerDimAlign_ <= lastDimRange;
+}
 
 ge::graphStatus UnsortedSegmentSumBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 

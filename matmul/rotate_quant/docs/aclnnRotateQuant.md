@@ -1,26 +1,24 @@
 # aclnnRotateQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/rotate_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- Ascend 950PR/Ascend 950DT：支持
+- Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- Atlas A3 训练系列产品/Atlas A3 推理系列产品：支持
+- Atlas A3系列产品：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- Atlas A2 训练系列产品/Atlas A2 推理系列产品：支持
+- Atlas A2系列产品：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- Atlas 200I/500 A2 推理产品：不支持
+- Atlas 200I/500 A2推理产品：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- Atlas 推理系列产品：不支持
+- Atlas推理系列产品：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- Atlas 训练系列产品：不支持
+- Atlas训练系列产品：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -48,7 +46,7 @@
   3. 执行量化
 
     <!-- npu="A3,910b" id7 -->
-    - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：对称动态量化（pertoken逐行量化）
+    - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：对称动态量化（pertoken逐行量化）
       - 缩放因子计算（逐行计算）
 
         $$
@@ -64,7 +62,7 @@
 
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：MX量化
+    - <term>Ascend 950PR&950DT系列产品</term>：MX量化
 
       - 场景1，当scaleAlg为0时：
         - 将输入x在axis维度上按k = 32个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = 32
@@ -212,7 +210,7 @@ aclnnStatus aclnnRotateQuant(
       <td>x(aclTensor*)</td>
       <td>输入</td>
       <td>待旋转量化的输入张量</td>
-      <td>不支持空Tensor。</td>
+      <td>支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -222,7 +220,7 @@ aclnnStatus aclnnRotateQuant(
       <td>rotation(aclTensor*)</td>
       <td>输入</td>
       <td>旋转矩阵</td>
-      <td>不支持空Tensor。</td>
+      <td>支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2或3</td>
@@ -232,7 +230,7 @@ aclnnStatus aclnnRotateQuant(
       <td>alpha(aclTensor*)</td>
       <td>输入</td>
       <td>clamp需要限制的范围的缩放系数</td>
-      <td>可选参数。shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)，不在有效取值范围内不做clamp处理。</td>
+      <td>可选参数。shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]，不在有效取值范围内不做clamp处理。</td>
       <td>BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -262,7 +260,7 @@ aclnnStatus aclnnRotateQuant(
       <td>scaleAlg(int64_t)</td>
       <td>输入</td>
       <td>表示scale的计算算法</td>
-      <td>支持取值0、1、2。</td>
+      <td>支持取值0、1、2,默认值0。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -408,7 +406,7 @@ aclnnStatus aclnnRotateQuant(
 ## 约束说明
 
 <!-- npu="950" id9 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   - x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128。
   - x最后一维的长度(N)必须是K的整数倍。
   - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
@@ -416,7 +414,7 @@ aclnnStatus aclnnRotateQuant(
   - rotation最后两维的长度必须一致。
   - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0。
   - yOut的数据类型必须在[FLOAT4_E2M1,FLOAT8_E4M3FN,FLOAT8_E5M2],yOut的shape必须和x的shape保持一致。
-  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)。传入空指针或者不在有效取值范围内不做clamp处理。
+  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]。传入空指针或者不在有效取值范围内不做clamp处理。
   - axis目前只支持-1或者D-1，D为x的shape的维数。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
   - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
@@ -425,7 +423,7 @@ aclnnStatus aclnnRotateQuant(
 
 <!-- end id9 -->
 <!-- npu="A3,910b" id10 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
   - x的shape为(M, N)，rotation的shape为(K, K)。
   - rotation的shape必须是方阵(K, K)。
   - x第二维的长度(N)必须是K的整数倍，N必须可以整除8。

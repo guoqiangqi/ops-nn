@@ -12,9 +12,8 @@
 #include "softmax_grad_ext_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
-#include "platform/platform_info.h"
+#include "arch_utils.h"
 #include "ge/ge_utils.h"
-#include "version/cann_version.h"
 
 using namespace ge;
 using namespace fe;
@@ -24,6 +23,8 @@ namespace ops {
 namespace {
 const std::string kPassName = "SoftmaxGradExtFusionPass";
 const std::string kPassNameV2 = "SoftmaxGradExtV2FusionPass";
+// NpuArch "3510" 覆盖 Ascend950/Ascend350
+const std::set<std::string> kSupportedNpuArchs = {"3510"};
 
 const int64_t kCaptureSumIdx = 0;
 const int64_t kSubgraphInputGrad = 0;
@@ -40,7 +41,6 @@ const int32_t kBinaryInputX1Idx = 0;
 const int32_t kBinaryInputX2Idx = 1;
 const int32_t kReduceSumInputXIdx = 0;
 const int32_t kNodeOutputIdx = 0;
-const std::string kTargetSocVersion = "Ascend950";
 
 bool IsUnknownShape(const std::vector<int64_t>& dims)
 {
@@ -50,22 +50,6 @@ bool IsUnknownShape(const std::vector<int64_t>& dims)
         }
     }
     return false;
-}
-
-bool IsTargetPlatform()
-{
-    PlatformInfo platform_info;
-    OptionalInfo optional_info;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platform_info.str_info.short_soc_version;
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
-    if (soc != kTargetSocVersion) {
-        OPS_LOG_D(kPassName.c_str(), "Platform is not supported, only support %s.", kTargetSocVersion.c_str());
-        return false;
-    }
-    return true;
 }
 
 bool CheckInputsShapeValid(const std::unique_ptr<MatchResult>& match_result)
@@ -184,31 +168,12 @@ Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphI
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
 
-// V2 IR definition APIs (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) use pimpl (IrInputDefV2)
-// with strings constructed inside the GE library, avoiding ABI mismatch issues that V1 APIs
-// (IrDefInputs/IrDefOutputs/IrDefAttrs) have due to std::string layout differences across
-// _GLIBCXX_USE_CXX11_ABI settings. V2 is available since CANN 9.2.0.
-#if defined(CANN_MAJOR) && defined(CANN_MINOR)
-#define NN_HAS_V2_IR_API ((CANN_MAJOR > 9) || (CANN_MAJOR == 9 && CANN_MINOR >= 1))
-#else
-#define NN_HAS_V2_IR_API 0
-#endif
-
 // Build a two-input one-output element-wise node (Mul/Sub) with CompliantNodeBuilder.
 es::EsTensorHolder BuildBinaryNode(es::EsGraphBuilder& graph_builder, const es::EsTensorHolder& input0,
                                    const es::EsTensorHolder& input1, const char* op_type)
 {
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
-#if NN_HAS_V2_IR_API
-    GNode node = es::CompliantNodeBuilder(graph)
-                     .OpType(op_type)
-                     .Name(c_builder->GenerateNodeName(op_type).GetString())
-                     .IrDefInputsV2({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                     {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                     .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                     .Build();
-#else
     GNode node = es::CompliantNodeBuilder(graph)
                      .OpType(op_type)
                      .Name(c_builder->GenerateNodeName(op_type).GetString())
@@ -216,7 +181,6 @@ es::EsTensorHolder BuildBinaryNode(es::EsGraphBuilder& graph_builder, const es::
                                    {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                      .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                      .Build();
-#endif
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *input0.GetProducer(), input0.GetProducerOutIndex(),
                                                          node, kBinaryInputX1Idx));
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *input1.GetProducer(), input1.GetProducerOutIndex(),
@@ -230,19 +194,6 @@ es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, cons
     auto axes = graph_builder.CreateConst(std::vector<int64_t>{kReduceLastAxis}, std::vector<int64_t>{kAxesShapeDim});
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
-#if NN_HAS_V2_IR_API
-    GNode node = es::CompliantNodeBuilder(graph)
-                     .OpType("ReduceSum")
-                     .Name(c_builder->GenerateNodeName("ReduceSum").GetString())
-                     .IrDefInputsV2({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                     {"axes", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                     .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                     .IrDefAttrsV2(
-                         {{"keep_dims", es::CompliantNodeBuilder::kEsAttrOptional, "Bool", es::CreateFrom(true)},
-                          {"noop_with_empty_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                           es::CreateFrom(true)}})
-                     .Build();
-#else
     GNode node = es::CompliantNodeBuilder(graph)
                      .OpType("ReduceSum")
                      .Name(c_builder->GenerateNodeName("ReduceSum").GetString())
@@ -254,7 +205,6 @@ es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, cons
                           {"noop_with_empty_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
                            es::CreateFrom(true)}})
                      .Build();
-#endif
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(),
                                                          node, kReduceSumInputXIdx));
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *axes.GetProducer(), axes.GetProducerOutIndex(), node,
@@ -377,7 +327,7 @@ std::vector<PatternUniqPtr> SoftmaxGradExtFusionPass::Patterns()
 bool SoftmaxGradExtFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for SoftmaxGradExtFusionPass.");
-    if (!IsTargetPlatform()) {
+    if (!CheckNpuArch(kPassName, kSupportedNpuArchs)) {
         return false;
     }
     if (!CheckInputsShapeValid(match_result)) {
@@ -406,7 +356,7 @@ std::vector<PatternUniqPtr> SoftmaxGradExtV2FusionPass::Patterns()
 bool SoftmaxGradExtV2FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassNameV2.c_str(), "Enter MeetRequirements for SoftmaxGradExtV2FusionPass.");
-    if (!IsTargetPlatform()) {
+    if (!CheckNpuArch(kPassNameV2, kSupportedNpuArchs)) {
         return false;
     }
     if (!CheckInputsShapeValid(match_result)) {

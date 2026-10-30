@@ -589,6 +589,7 @@ ge::graphStatus BNInferGradTiling::RunTiling()
 
 static ge::graphStatus BNInferGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter BNInferGradTilingFunc");
     BNInferGradTiling tiling(context);
     auto ret = tiling.RunTiling();
@@ -596,7 +597,7 @@ static ge::graphStatus BNInferGradTilingFunc(gert::TilingContext* context)
         return ret;
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = 16 * 1024 * 1024; // 16MB 系统预留
+    workspaces[0] = 0;
     return GRAPH_SUCCESS;
 }
 

@@ -42,7 +42,7 @@ __aicore__ inline void MatMulBL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     using LayoutBias = LayoutC;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
@@ -65,17 +65,16 @@ __aicore__ inline void MatMulBL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    static constexpr bool enable2UB = (AscendC::IsSameType<OutType, float>::value);
     Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.k, tilingData.mL1, tilingData.nL1,
                       tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum,
-                      tilingData.l0cDB, enable2UB, tilingData.ubDB, tilingData.rowStride},
+                      tilingData.l0cDB, tilingData.splitM, tilingData.ubDB, tilingData.rowStride},
                      {}, // epilogue args (set below for fixpipe mode)
                      {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-                      tilingData.innerBatch}}; // scheduler params
+                      tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
     if constexpr (L0C2OUT_MODEL != Blaze::Gemm::ON_THE_FLY) {
         params.epilogueParams = {cGM};
     }

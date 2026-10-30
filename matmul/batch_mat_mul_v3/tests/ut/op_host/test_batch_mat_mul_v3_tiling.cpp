@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <iostream>
+#include <cstdlib>
 #include <nlohmann/json.hpp>
 #include <vector>
 #include <memory>
@@ -44,6 +45,9 @@ string get_map_string(const std::map<string, string>& map, const string& key)
 }
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
+    if (std::getenv("UT_DUMP_ALL_TILINGDATA") != nullptr) {
+        return true;
+    }
     // 0-18 25-27 30-32 48-91 表示bmm实际用到的tilingdata(不含VectorTilingInfo)
     // 新增rowStride后原字段innerBatch的index=22， x3Batch变为index=24 遵循原先只验证到uint8_t ubDB
     // 字段，修改为index>=25 VectorTilingInfo从index
@@ -683,8 +687,10 @@ static TilingTestParam ascend910B_cases_params[] = {
      24,
      65537,
      "24 1 128 512 512 1 128 512 16 128 64 64 8 1 1 0 0 0 0 65536 1024 0 1 1 1 1 32 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 0 1 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 0 0 1 "
-     "1500 7 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "0 "
+     "0 0 0 1 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 24 1500 1500 1500 1 1 1 1 1 1 1 1 1 1500 1500 1500 0 0 1 1500 "
+     "7 1 "
+     "1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"BatchMatMulV3_MultiBatch_AL1FullLoad_general_test_02",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true,"offset_x":0,"enable_hf32":0},
@@ -740,7 +746,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      2UL,
-     "32 320 32 32 160 32 32 160 32 32 32 1 1 1 1 0 0 33686528 0 160 1 0 100 1 "},
+     "32 320 32 32 160 32 32 160 32 32 32 1 1 1 1 0 0 33686528 0 160 1 0 100 0 1024 100 1 "},
     // singleCoreM 256->16
     {"BatchMatMulV3_950_test_asw_1",
      "BatchMatMulV3",
@@ -767,7 +773,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      2UL,
-     "1 1 1 1 16 16 16 16 16 16 1 1 1 1 1 0 0 33686529 0 16 1 0 1 1"},
+     "1 1 1 1 16 16 16 16 16 16 1 1 1 1 1 0 0 33686529 0 16 1 0 1 0 1024 1 1 "},
     // singeCoreK / baseK < 8  -> 之前stepK= 1 全载场景去掉上述判断代码以后, stepK = 2
     // bmm aFullLoad basic
     {"BatchMatMulV3_950_test_al1fullload_2",
@@ -795,7 +801,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      65554UL,
-     "32 11 2687 29 16 128 32 256 128 32 29 1 1 1 1 0 0 16909313 0 256 1 0 230 1 "},
+     "32 11 2687 29 16 128 32 256 128 32 29 1 1 1 1 0 0 16909313 0 256 1 0 230 0 1024 230 1 "},
     // singleCoreM 256->64
     // 拆分tiling后修复bmm b全载tilingKey和adjustTiling不匹配问题, apiLevel_未赋值导致ubDb未正确计算
     {"BatchMatMulV3_950_test_bl1fullload_1",
@@ -823,7 +829,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      131090UL,
-     "32 64 16 3680 64 16 96 128 256 32 3680 1 1 1 1 0 0 33686529 0 128 1 0 47 1 "},
+     "32 64 16 3680 64 16 96 128 256 32 3680 1 1 1 1 0 0 33686529 0 128 1 0 47 0 1024 47 1 "},
     {"BatchMatMulV3_950_test_iterbatch_basicapi_fp32_01",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"adj_x1":false,"adj_x2":false, "offset_x":0, "enable_hf32":true},
@@ -848,7 +854,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      0,
      32,
-     257UL,
+     258UL,
      "32 32 32 1200 32 8 1 32 32 32 0 1 0 0 "},
     {"BatchMatMulV3_950_test_iterbatch_basicapi_fixpip_opt_fp32_01",
      "BatchMatMulV3",
@@ -874,7 +880,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      0,
      32,
-     2097473UL,
+     2097474UL,
      "47 77 8 90 3 3 1 48 80 16 0 1 0 0 "},
     {"BatchMatMulV3_950_test_batchmatmultomul_fp32_01",
      "BatchMatMulV3",
@@ -952,7 +958,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      0,
      32,
-     273UL,
+     274UL,
      "20 1 1 2400 75 16 1 32 16 16 0 1 0 0 "},
     {"BatchMatMulV3_910D1_test_mergebatch_01",
      "BatchMatMulV3",
@@ -1005,7 +1011,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      2101330UL,
-     "32 133 204 217211 144 208 128 144 208 32 13576 1 1 1 1 0 0 16843265 0 144 1 0 2 1 "},
+     "32 133 204 217211 144 208 128 144 208 32 13576 1 1 1 1 0 0 16843265 0 144 1 0 2 0 1024 2 1 "},
     {"BatchMatMulV3_950_test_swat_1",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "enable_hf32":1},
@@ -1031,7 +1037,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      17UL,
-     "32 21 9 16559 32 16 512 32 16 256 16559 1 1 1 1 0 0 33686528 0 32 1 1 0 1804 1 "},
+     "32 21 9 16559 32 16 512 32 16 256 16559 1 1 1 1 0 0 33686528 0 32 1 1 0 1 1024 1804 1 "},
     {"BatchMatMulV3_950_test_swat_2",
      "BatchMatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":1},
@@ -1057,7 +1063,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      65UL,
-     "21 4 1 13851 16 16 1024 16 16 512 13851 1 1 1 1 0 0 33686528 0 16 1 13851 0 21 1 "},
+     "21 4 1 13851 16 16 1024 16 16 512 13851 1 1 1 1 0 0 33686528 0 16 1 13851 0 1 1024 21 1 "},
     // {
     //   "BatchMatMulV3_950_test_basiciterbatch_02", "BatchMatMulV3", R"({"_pattern": "MatMul",
     //   "attrs":{"adj_x1":true,"adj_x2":false, "offset_x":0, "enable_hf32":true},
@@ -1128,8 +1134,9 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      1858UL,
-     "32 1 200 64 64 1 1 1 16 208 32 1 1 1 1 0 0 0 0 58176 13312 0 1 1 1 1 1 1 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 1 1 1 1 1 0 0 0 4 0 10240 40 10240 1 1 1 1 5 5 5 256 1 256 8 8 8 0 1 1 16 208 32 16843264 16 1 0 4 1 4 2 "}};
+     "32 1 200 64 64 1 1 1 16 208 32 1 1 1 1 0 0 0 0 57344 13312 0 1 1 1 1 1 1 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+     "0 0 0 1 1 1 1 1 0 0 0 4 0 10240 40 10240 1 1 1 1 5 5 5 256 1 256 8 8 8 0 1 1 16 208 32 16843264 16 1 0 4 1 4 2 "
+     "1 "}};
 
 INSTANTIATE_TEST_CASE_P(BatchMatMulV3910B, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend910B_cases_params));
 INSTANTIATE_TEST_CASE_P(BatchMatMulV3950, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend950_cases_params));
@@ -1652,7 +1659,7 @@ TEST_F(BatchMatMulV3TilingRuntime, bias_cases_l0_iterbatchbias_success)
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData("16 16 16 2048 64 64 0 16 16 16 0 1 0 0", case_name, tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
-    ASSERT_EQ(tiling_key, 257UL);
+    ASSERT_EQ(tiling_key, 258UL);
     ASSERT_EQ(block_dim, 32);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
@@ -2008,7 +2015,8 @@ TEST_F(BatchMatMulV3TilingRuntime, 910d_transpose_non_contiguous_cases2)
     string case_name = "BatchMatMulV3TilingRuntime_910d_transpose_non_contiguous_cases2";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData(
-        "32 196 196 128 208 112 128 208 112 64 128 1 1 1 1 0 0 33686528 0 208 1 128 16 16 1 ", case_name, tiling_key);
+        "32 196 196 128 208 112 128 208 112 64 128 1 1 1 1 0 0 33686528 0 208 1 128 16 1 1024 16 1 ", case_name,
+        tiling_key);
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, 65UL);
     ASSERT_EQ(block_dim, 32);
@@ -2149,6 +2157,26 @@ TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_EnableMultiBatch)
     EXPECT_EQ(tiling->GetRunInfoDepthB1(), tiling->GetRunInfoStepKb() * tiling->GetRunInfoStepN());
     EXPECT_EQ(tiling->GetRunInfoIterBatch(), 0UL); // FloorAlign(1, 2)
     EXPECT_EQ(tiling->GetRunInfoBatchOutNum(), 0UL);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetNumBlocks)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling->GetNumBlocks(), compileInfo_.aicNum);
+}
+
+TEST_F(BatchMatMulV3IterBatchTilingTest, GetTilingData)
+{
+    SetShape(64, 128, 512);
+    auto tiling = CreateTiling();
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+    TilingResult result;
+    auto ret = tiling->GetTilingData(result);
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+    EXPECT_NE(result.tilingData, nullptr);
+    EXPECT_EQ(result.tilingDataSize, sizeof(BatchMatMulV3TilingData));
 }
 
 TEST_F(BatchMatMulV3IterBatchTilingTest, DoOpTiling_DisableMultiBatch)
@@ -2358,6 +2386,29 @@ TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_WithInputsAndOutputs)
     EXPECT_NE(str.find("(ori_shape:"), string::npos);
     EXPECT_NE(str.find("(format:"), string::npos);
     EXPECT_NE(str.find("(ori_format:"), string::npos);
+}
+
+TEST_F(DebugTilingTestForMatmulCommon, DebugTilingContext_NullInputShape)
+{
+    // 构造正常 context 后显式置空 input0 的输入 Chain 指针，使 GetInputShape(0) 返回 nullptr，
+    // 命中 TensorDesc2String 的 null 分支，子串输出 "nil "
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto holder = BuildDebugTilingTestContext(reinterpret_cast<gert::TilingData*>(tilingData.get()));
+    auto context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    // 显式置空 input0 对应的输入 Chain 指针，构造“有输入但 shape 为 null 的场景”，
+    // 使 DebugTilingContext 内 TensorDesc2String(GetInputShape(0), ...) 命中 null 分支
+    context->GetContext()->values[0] = nullptr;
+
+    string str = Ops::NN::DebugTilingContext(context);
+    EXPECT_NE(str.find("input0"), string::npos);
+    EXPECT_NE(str.find("nil "), string::npos);
+    // 其余输入仍在正常分支，精确覆盖 null + 正常两个分支
+    EXPECT_NE(str.find("input1"), string::npos);
+    EXPECT_NE(str.find("input2"), string::npos);
+    EXPECT_NE(str.find("(dtype:"), string::npos);
+    EXPECT_NE(str.find("(shape:"), string::npos);
 }
 
 TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_WithInt32Values)

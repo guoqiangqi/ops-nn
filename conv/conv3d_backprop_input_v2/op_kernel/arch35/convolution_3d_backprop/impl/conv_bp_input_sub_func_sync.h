@@ -47,9 +47,11 @@ __aicore__ inline void WaitForVecBeforeLoadToB2(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_MTE1>(self, FLAG_MTE1_ID_1);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         CvCrossCoreWait<Intf, PIPE_MTE3, PIPE_MTE1>(self, FLAG_MTE1_ID_1 + CROSS_CORE_FLAG_ID_MAX);
     }
+#endif
 #endif
 }
 
@@ -58,9 +60,11 @@ __aicore__ inline void NotifyVecAfterLoadToB2(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
     }
+#endif
 #endif
 }
 
@@ -85,7 +89,7 @@ __aicore__ inline void CrossCoreSetHead(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIC_SCALAR {
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if (EnableVecGroupEnlarge(self)) {
             CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
 #if __CUBE_VECTOR_FUSION_ONLY__
             if (self->ctx.tiling_->bl1Pbuffer > 1) {
@@ -102,7 +106,7 @@ __aicore__ inline void CrossCoreWaitTail(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIV_SCALAR {
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if (EnableVecGroupEnlarge(self)) {
             if (GetSubBlockIdx() == 0) {
                 CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
 #if __CUBE_VECTOR_FUSION_ONLY__
@@ -130,7 +134,9 @@ __aicore__ inline void CrossCoreSetHeadForMix(Intf* self)
     if ASCEND_IS_AIC_SCALAR {
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
             CvCrossCoreSet<Intf, PIPE_MTE1, PIPE_MTE3>(self, FLAG_MTE1_ID_2 + CROSS_CORE_FLAG_ID_MAX);
+#endif
         }
     }
 #endif

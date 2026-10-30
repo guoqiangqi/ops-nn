@@ -9,8 +9,6 @@
  */
 
 #include <iostream>
-#include <vector>
-#include "log/log.h"
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
@@ -28,13 +26,15 @@ using namespace ut_util;
 class InplaceApplyFtrlV2TilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "InplaceApplyFtrlV2TilingTest SetUp" << std::endl; }
+
     static void TearDownTestCase() { std::cout << "InplaceApplyFtrlV2TilingTest TearDown" << std::endl; }
 };
 
 struct InplaceApplyFtrlV2UtCompileInfo {};
 
 static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, gert::StorageShape& scalarShape,
-                         ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
+                         ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS, bool useLocking = false,
+                         ge::Format format = ge::FORMAT_ND, ge::DataType outputDtype = ge::DT_UNDEFINED)
 {
     std::string opType("InplaceApplyFtrlV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -57,8 +57,9 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
     auto param = gert::TilingData::CreateCap(8192);
     ASSERT_NE(param, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(32);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
-    ge::Format fmt = ge::FORMAT_ND;
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+    ge::Format fmt = format;
+    ge::DataType outDtype = outputDtype == ge::DT_UNDEFINED ? varDtype : outputDtype;
     InplaceApplyFtrlV2UtCompileInfo compileInfo;
 
     auto holder = gert::TilingContextFaker()
@@ -79,10 +80,10 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
                       .NodeInputTd(6, varDtype, fmt, fmt)
                       .NodeInputTd(7, varDtype, fmt, fmt)
                       .NodeInputTd(8, varDtype, fmt, fmt)
-                      .NodeOutputTd(0, varDtype, fmt, fmt)
-                      .NodeOutputTd(1, varDtype, fmt, fmt)
-                      .NodeOutputTd(2, varDtype, fmt, fmt)
-                      .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeOutputTd(0, outDtype, fmt, fmt)
+                      .NodeOutputTd(1, outDtype, fmt, fmt)
+                      .NodeOutputTd(2, outDtype, fmt, fmt)
+                      .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(useLocking)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -102,6 +103,15 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_std)
 {
     gert::StorageShape varShape = {{128}, {128}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_stress_1gib)
+{
+    // 2^28 float32 elements (1 GiB per tensor): blockNum must stay within the
+    // 16-bit block-dim scheduling limit, otherwise tail blocks never execute.
+    gert::StorageShape varShape = {{268435456}, {268435456}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape);
 }
@@ -160,4 +170,25 @@ TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_rank2_hyperparameter)
     gert::StorageShape varShape = {{8}, {8}};
     gert::StorageShape scalarShape = {{1, 1}, {1, 1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_use_locking_true)
+{
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED, true);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_non_nd_format)
+{
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED, false, ge::FORMAT_NCHW);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_output_dtype_mismatch)
+{
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED, false, ge::FORMAT_ND, ge::DT_FLOAT16);
 }

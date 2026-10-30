@@ -30,6 +30,13 @@
 
 using namespace op;
 #ifdef __cplusplus
+template <typename ExecutorPtr>
+static void SetWorkspaceAndRelease(ExecutorPtr& uniqueExecutor, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+}
+
 extern "C" {
 #endif
 
@@ -103,13 +110,7 @@ static bool IsSocVersion910BC_310P()
     return false;
 }
 
-static bool IsSocVersion950()
-{
-    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950) {
-        return true;
-    }
-    return false;
-}
+static bool IsRegbase() { return Ops::NN::AclnnUtil::IsRegbase(); }
 
 static bool CheckInputNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                               const aclTensor* scales1)
@@ -198,7 +199,7 @@ static bool CheckOptionalParamDtypeValid(const aclTensor* scales2Optional, const
 static bool CheckOutputDtypeValid(const aclTensor* y1Out, const aclTensor* y2Out, const aclTensor* xOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    if (IsSocVersion950()) {
+    if (IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
     } else {
@@ -415,6 +416,67 @@ static bool SimpleCheckNotNull(AddRmsNormQuantV2InputTensor& inputTensor, AddRms
     OP_CHECK_NULL(inputTensor.scales1, return false);
     OP_CHECK_NULL(outputTensor.y1Out, return false);
     OP_CHECK_NULL(outputTensor.y2Out, return false);
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        OP_CHECK_NULL(outputTensor.xOut, return false);
+    }
+    return true;
+}
+
+static bool CheckCommonDtypeRelationV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                                       const AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
+    OP_CHECK_DTYPE_NOT_SAME(outputTensor.y1Out, outputTensor.y2Out, return false);
+    if (inputTensor.betaOptional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.betaOptional, return false);
+    }
+    if (inputTensor.scales2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.scales1, inputTensor.scales2Optional, return false);
+    }
+    if (inputTensor.zeroPoints1Optional != nullptr && inputTensor.zeroPoints2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, return false);
+    }
+    if (outputTensor.xOut != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.xOut, return false);
+    }
+    if (outputTensor.resOut != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.resOut, return false);
+    }
+    return true;
+}
+
+static bool CheckRegbaseDtypeCombinationV2(const aclTensor* x1, const aclTensor* scales1,
+                                           const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+{
+    const op::DataType xDtype = x1->GetDataType();
+    const op::DataType scalesDtype = scales1->GetDataType();
+    const aclTensor* zeroPoints = zeroPoints1Optional != nullptr ? zeroPoints1Optional : zeroPoints2Optional;
+
+    if (xDtype == op::DataType::DT_FLOAT) {
+        OP_CHECK_DTYPE_NOT_MATCH(scales1, op::DataType::DT_FLOAT, return false);
+        if (zeroPoints != nullptr) {
+            OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, op::DataType::DT_FLOAT, return false);
+        }
+        return true;
+    }
+
+    OP_CHECK(scalesDtype == xDtype || scalesDtype == op::DataType::DT_FLOAT,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "When x1 is FLOAT16 or BFLOAT16, scales1 must have the same dtype as x1 or be FLOAT32."),
+             return false);
+    if (zeroPoints == nullptr) {
+        return true;
+    }
+    if (scalesDtype == op::DataType::DT_FLOAT) {
+        const op::DataType zeroPointsDtype = zeroPoints->GetDataType();
+        OP_CHECK(zeroPointsDtype == op::DataType::DT_FLOAT || zeroPointsDtype == op::DataType::DT_INT32,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "When scales1 is FLOAT32, zeroPoints must be FLOAT32 or INT32 on Ascend 950."),
+                 return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, xDtype, return false);
+    }
     return true;
 }
 
@@ -430,8 +492,8 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor,
     aclTensor* y1KernelOut = nullptr;
     bool hasY2 = (nullptr != inputTensor.scales2Optional);
 
-    int dstType = IsSocVersion950() ? static_cast<int>(outputTensor.y1Out->GetDataType()) :
-                                      static_cast<int>(op::DataType::DT_INT8);
+    int dstType = IsRegbase() ? static_cast<int>(outputTensor.y1Out->GetDataType()) :
+                                static_cast<int>(op::DataType::DT_INT8);
 
     auto addRmsNormQuantRes = l0op::AddRmsNormQuant(
         inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1, inputTensor.scales2Optional,
@@ -462,63 +524,70 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor,
     return ACLNN_SUCCESS;
 }
 
+static bool CheckDtypeValidV2For910BAnd310P(AddRmsNormQuantV2InputTensor& inputTensor,
+                                            AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_SCALE, return false);
+    if (nullptr != inputTensor.betaOptional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    }
+    if (nullptr != inputTensor.zeroPoints1Optional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_ZEROPOINT,
+                                   return false);
+    }
+
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
+
+    OP_CHECK_DTYPE_NOT_MATCH(outputTensor.y1Out, op::DataType::DT_INT8, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(outputTensor.y2Out, op::DataType::DT_INT8, return false); // Mandatory output
+    if (nullptr != outputTensor.resOut) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    }
+    if (nullptr != outputTensor.xOut) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    }
+    return true;
+}
+
 static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
 {
-    if (IsSocVersion950()) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        if (nullptr != inputTensor.betaOptional) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        }
-        if (nullptr != inputTensor.zeroPoints1Optional) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
-                                       return false);
-        }
-        if (nullptr != inputTensor.scales2Optional) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        }
-        if (nullptr != inputTensor.zeroPoints2Optional) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
-                                       return false);
-        }
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
-        if (nullptr != outputTensor.resOut) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        }
-        if (nullptr != outputTensor.xOut) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        }
-    } else {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_SCALE, return false);
-        if (nullptr != inputTensor.betaOptional) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X,
-                                       return false);
-        }
-        if (nullptr != inputTensor.zeroPoints1Optional) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional,
-                                       ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
-        }
-
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
-
-        OP_CHECK_DTYPE_NOT_MATCH(outputTensor.y1Out, op::DataType::DT_INT8, return false);
-        OP_CHECK_DTYPE_NOT_MATCH(outputTensor.y2Out, op::DataType::DT_INT8, return false); // Mandatory output
-        if (nullptr != outputTensor.resOut) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-        }
-        if (nullptr != outputTensor.xOut) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
-        }
+    if (!IsRegbase()) {
+        return CheckDtypeValidV2For910BAnd310P(inputTensor, outputTensor);
     }
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    if (nullptr != inputTensor.betaOptional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    }
+    if (nullptr != inputTensor.zeroPoints1Optional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
+                                   return false);
+    }
+    if (nullptr != inputTensor.scales2Optional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    }
+    if (nullptr != inputTensor.zeroPoints2Optional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
+                                   return false);
+    }
+    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
+    if (nullptr != outputTensor.resOut) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    }
+    if (nullptr != outputTensor.xOut) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    }
+    CHECK_RET(CheckCommonDtypeRelationV2(inputTensor, outputTensor), false);
+    CHECK_RET(CheckRegbaseDtypeCombinationV2(inputTensor.x1, inputTensor.scales1, inputTensor.zeroPoints1Optional,
+                                             inputTensor.zeroPoints2Optional),
+              false);
     return true;
 }
 
@@ -553,7 +622,7 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor,
                                  int64_t& mode)
 {
-    if (IsSocVersion950()) {
+    if (IsRegbase()) {
         // 950: beta and resOut are independent, mode only depends on beta
         if (inputTensor.betaOptional != nullptr) {
             mode = 1;
@@ -627,8 +696,8 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor,
     aclTensor* resComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
 
-    int dstType = IsSocVersion950() ? static_cast<int>(outputTensor.y1Out->GetDataType()) :
-                                      static_cast<int>(op::DataType::DT_INT8);
+    int dstType = IsRegbase() ? static_cast<int>(outputTensor.y1Out->GetDataType()) :
+                                static_cast<int>(op::DataType::DT_INT8);
 
     auto AddRmsNormQuantV2Outs = l0op::AddRmsNormQuantV2(
         inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.betaOptional, inputTensor.scales1,
@@ -675,15 +744,12 @@ const aclTensor* GetTensorContiguousV2(const aclTensor* opt, aclOpExecutor* exec
 bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRmsNormQuantV2OutputTensor& outputTensor,
                     const ParamStruct& paramStruct)
 {
-    if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B) &&
-        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) &&
-        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P) &&
-        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950)) {
+    if (!IsSocVersion910BC_310P() && !IsRegbase()) {
         return false;
     }
 
     // 950: V2 kernel与V1共用regbase kernel，完整支持所有输入组合，无需回退V1
-    if (IsSocVersion950()) {
+    if (IsRegbase()) {
         return true;
     }
 
@@ -721,9 +787,41 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     return false;
 }
 
+static aclnnStatus TransformRegbaseQuantParams(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* executor)
+{
+    if (!IsRegbase()) {
+        return ACLNN_SUCCESS;
+    }
+    const auto xDtype = inputTensor.x1->GetDataType();
+    if (xDtype != op::DataType::DT_FLOAT16 && xDtype != op::DataType::DT_BF16) {
+        return ACLNN_SUCCESS;
+    }
+    CHECK_RET(inputTensor.scales1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const auto isNonFp16 = [](const aclTensor* tensor) {
+        return tensor != nullptr && tensor->GetDataType() != op::DataType::DT_FLOAT16;
+    };
+    // Keep native FP16 tuples unchanged; only promote the first scale when needed.
+    const bool needFp32Scale = xDtype == op::DataType::DT_BF16 || isNonFp16(inputTensor.scales2Optional) ||
+                               isNonFp16(inputTensor.zeroPoints1Optional) || isNonFp16(inputTensor.zeroPoints2Optional);
+    if (inputTensor.scales1->GetDataType() == op::DataType::DT_FLOAT16 && needFp32Scale) {
+        auto scales1Cast = l0op::Cast(inputTensor.scales1, op::DataType::DT_FLOAT, executor);
+        CHECK_RET(scales1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        inputTensor.scales1 = scales1Cast;
+    }
+    if (inputTensor.zeroPoints1Optional != nullptr &&
+        inputTensor.zeroPoints1Optional->GetDataType() == op::DataType::DT_INT8) {
+        auto zeroPoints1Cast = l0op::Cast(inputTensor.zeroPoints1Optional, op::DataType::DT_INT32, executor);
+        CHECK_RET(zeroPoints1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        inputTensor.zeroPoints1Optional = zeroPoints1Cast;
+    }
+    // Existing validation still checks the effective types of both quantization paths.
+    return ACLNN_SUCCESS;
+}
+
 void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* executor)
 {
-    if (IsSocVersion950()) {
+    if (IsRegbase()) {
         return;
     }
     if (inputTensor.scales1 != nullptr && inputTensor.scales1->GetDataType() == op::DataType::DT_FLOAT16) {
@@ -737,6 +835,29 @@ void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* 
     }
 }
 } // namespace AddRmsNormQuantV2ACLNN
+
+static bool HandleEmptyTensorV2(bool anyEmptyTensor, uint64_t* workspaceSize)
+{
+    if (!anyEmptyTensor) {
+        return false;
+    }
+    OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
+    *workspaceSize = 0;
+    return true;
+}
+
+static aclnnStatus ToContiguousInputsV2(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                        aclOpExecutor* executor, const aclTensor*& x1Cont, const aclTensor*& x2Cont,
+                                        const aclTensor*& gammaCont)
+{
+    x1Cont = l0op::Contiguous(x1, executor);
+    x2Cont = l0op::Contiguous(x2, executor);
+    gammaCont = l0op::Contiguous(gamma, executor);
+    CHECK_RET(x1Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(x2Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
 
 aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                                    const aclTensor* scales1, const aclTensor* scales2Optional,
@@ -765,21 +886,17 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
 
     // 支持空tensor
     bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
-    if (anyEmptyTensor) {
-        OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
-        *workspaceSize = 0;
+    if (HandleEmptyTensorV2(anyEmptyTensor, workspaceSize)) {
         uniqueExecutorForV2.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验
-    auto x1Cont = l0op::Contiguous(x1, uniqueExecutorForV2.get());
-    auto x2Cont = l0op::Contiguous(x2, uniqueExecutorForV2.get());
-    auto gammaCont = l0op::Contiguous(gamma, uniqueExecutorForV2.get());
-
-    CHECK_RET(x1Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(x2Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(gammaCont != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* x1Cont = nullptr;
+    const aclTensor* x2Cont = nullptr;
+    const aclTensor* gammaCont = nullptr;
+    auto contRet = ToContiguousInputsV2(x1, x2, gamma, uniqueExecutorForV2.get(), x1Cont, x2Cont, gammaCont);
+    CHECK_RET(contRet == ACLNN_SUCCESS, contRet);
 
     auto biasCont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(betaOptional, uniqueExecutorForV2.get());
     auto s1Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(inputTensorOri.scales1, uniqueExecutorForV2.get());
@@ -790,6 +907,9 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
 
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensor = {x1Cont, x2Cont, gammaCont, biasCont,
                                                                         s1Cont, s2Cont, z1Cont,    z2Cont};
+    auto transformRet = AddRmsNormQuantV2ACLNN::TransformRegbaseQuantParams(inputTensor, uniqueExecutorForV2.get());
+    CHECK_RET(transformRet == ACLNN_SUCCESS, transformRet);
+
     AddRmsNormQuantV2ACLNN::ParamStruct paramStruct = {axis, epsilon, divMode};
     if (AddRmsNormQuantV2ACLNN::CheckSupportV2(inputTensor, outputTensor, paramStruct)) {
         OP_LOGD("Enter ComputeAddRmsNormQuantV2 ...");
@@ -806,8 +926,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
     }
 
     // 获取计算过程中需要使用的workspace大小
-    *workspaceSize = uniqueExecutorForV2->GetWorkspaceSize();
-    uniqueExecutorForV2.ReleaseTo(executor);
+    SetWorkspaceAndRelease(uniqueExecutorForV2, workspaceSize, executor);
     OP_LOGD("Finish aclnnAddRmsNormQuantV2GetWorkspaceSize.");
     return ACLNN_SUCCESS;
 }

@@ -14,6 +14,7 @@
  */
 
 #include <log/log.h>
+#include <cstdint>
 #include <util/math_util.h>
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
@@ -42,17 +43,21 @@ constexpr size_t PADS_INDEX = 1;
 constexpr size_t DIALTIONS_INDEX = 2;
 constexpr size_t GROUPS_INDEX = 3;
 constexpr size_t ENABLE_HF32_INDEX = 5;
-constexpr size_t PADDING_INDEX = 6;
+constexpr size_t OUTPUT_PADDING_INDEX = 6;
+constexpr size_t PADDING_INDEX = 7;
+constexpr size_t FROM_DEPTHWISE_INDEX = 9;
 
 constexpr size_t DEFAULT_C0 = 16;
 constexpr size_t DEFAULT_FP32_C0 = 8;
 constexpr size_t BLOCK_CUBE = 16;
 constexpr int32_t DILATION_LOWWER = 1;
-constexpr int32_t DILATION_UPPER = 255;
+constexpr int32_t DILATION_UPPER = static_cast<int32_t>(UINT8_MAX);
 constexpr int32_t STRIDE_LOWER = 1;
 constexpr int32_t STRIDE_UPPER = INT32_MAX - 1;
 constexpr int32_t PAD_LOWWER = 0;
-int32_t PAD_UPPER = 255;
+int32_t PAD_UPPER = static_cast<int32_t>(UINT8_MAX);
+constexpr int32_t OUTPUT_PADDING_LOWWER = 0;
+constexpr int32_t OUTPUT_PADDING_UPPER = INT32_MAX - 1;
 constexpr int32_t SHAPE_LOWER = 1;
 constexpr int32_t SHAPE_UPPER = INT32_MAX - 1;
 } // namespace
@@ -104,21 +109,22 @@ static inline bool CheckRange(T val, T lower, T upper)
 namespace {
 static bool IsArchAfter35(const gert::TilingContext* context)
 {
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
 }
 
 bool SetStridesAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     const auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attrs"), return false);
 
     const auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
-    OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "non_empty_value"),
-                return false);
+    OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "strides"), return false);
     OP_CHECK_IF(strides->GetSize() != CONV_BACKPROP_SHAPE_DIM,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "strides length", std::to_string(strides->GetSize()),
-                                               std::to_string(CONV_BACKPROP_SHAPE_DIM)),
+                OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "strides", std::to_string(strides->GetSize()),
+                                             std::to_string(CONV_BACKPROP_SHAPE_DIM)),
                 return false);
     const int64_t* strides_data = static_cast<const int64_t*>(strides->GetData());
     std::vector<int64_t> normalized_strides(strides->GetSize(), 0);
@@ -128,10 +134,11 @@ bool SetStridesAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo&
 
     // check param limit
     OP_CHECK_IF(normalized_strides[NCDHW_N_INDEX] != 1 || normalized_strides[NCDHW_C_INDEX] != 1,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "stride_n or stride_c",
-                                               std::to_string(normalized_strides[NCDHW_N_INDEX]) + " or " +
-                                                   std::to_string(normalized_strides[NCDHW_C_INDEX]),
-                                               "1"),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "stride_n, stride_c",
+                                                       (std::to_string(normalized_strides[NCDHW_N_INDEX]) + ", " +
+                                                        std::to_string(normalized_strides[NCDHW_C_INDEX]))
+                                                           .c_str(),
+                                                       "The value of stride_n and stride_c must be 1"),
                 return false);
     OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_D_INDEX], static_cast<int64_t>(STRIDE_LOWER),
                                      static_cast<int64_t>(SHAPE_UPPER)),
@@ -163,13 +170,12 @@ static bool ValidateDilationsBasicInfo(const char* op_name, const gert::TilingCo
                                        const gert::ContinuousVector*& dilations)
 {
     const auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attrs"), return false);
     dilations = attrs->GetAttrPointer<gert::ContinuousVector>(DIALTIONS_INDEX);
-    OP_CHECK_IF(dilations == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "non_empty_value"),
-                return false);
+    OP_CHECK_IF(dilations == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "dilations"), return false);
     OP_CHECK_IF(dilations->GetSize() != CONV_BACKPROP_SHAPE_DIM,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilations length", std::to_string(dilations->GetSize()),
-                                               std::to_string(CONV_BACKPROP_SHAPE_DIM)),
+                OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "dilations", std::to_string(dilations->GetSize()),
+                                             std::to_string(CONV_BACKPROP_SHAPE_DIM)),
                 return false);
     return true;
 }
@@ -177,10 +183,11 @@ static bool ValidateDilationsBasicInfo(const char* op_name, const gert::TilingCo
 static bool CheckDilationsNC(const char* op_name, const std::vector<int64_t>& normalized_dilations)
 {
     OP_CHECK_IF(normalized_dilations[NCDHW_N_INDEX] != 1 || normalized_dilations[NCDHW_C_INDEX] != 1,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "dilation_n or dilation_c",
-                                               std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " +
-                                                   std::to_string(normalized_dilations[NCDHW_C_INDEX]),
-                                               "1"),
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "dilation_n, dilation_c",
+                                                       (std::to_string(normalized_dilations[NCDHW_N_INDEX]) + ", " +
+                                                        std::to_string(normalized_dilations[NCDHW_C_INDEX]))
+                                                           .c_str(),
+                                                       "The value of dilation_n and dilation_c must be 1"),
                 return false);
     return true;
 }
@@ -253,13 +260,59 @@ bool SetDilationsAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInf
     return true;
 }
 
+bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+
+    // output_padding only supported on arch35 (Ascend950), skip on other architectures
+    OP_CHECK_IF(!IsArchAfter35(context), OP_LOGD(op_name, "output_padding is not supported on current architecture."),
+                return true);
+
+    const auto attrs = context->GetAttrs();
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE(op_name, "failed to get attrs from context."), return false);
+
+    // output_padding is OpDef attr at fixed index 6, after enable_hf32(5) and before padding(7)
+    const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
+    if (outputPadding == nullptr || outputPadding->GetSize() != CONV_BACKPROP_SHAPE_DIM) {
+        OP_LOGD(op_name, "output_padding not found or invalid, use default value 0");
+        runInfoV2.output_padding.output_padding_d = 0;
+        runInfoV2.output_padding.output_padding_h = 0;
+        runInfoV2.output_padding.output_padding_w = 0;
+        return true;
+    }
+
+    const int64_t* outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
+    for (size_t i = 0; i < outputPadding->GetSize(); i++) {
+        OP_CHECK_IF(outputPaddingData[i] < OUTPUT_PADDING_LOWWER || outputPaddingData[i] > OUTPUT_PADDING_UPPER,
+                    OP_LOGE(op_name, "output_padding[%zu]=%ld out of valid range [0,%d].", i, outputPaddingData[i],
+                            OUTPUT_PADDING_UPPER),
+                    return false);
+    }
+
+    std::vector<int64_t> normalized_output_padding(outputPadding->GetSize(), 0);
+    const ge::Format inputFormat = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
+    OP_CHECK_IF(!GetNCDHWShape(outputPaddingData, normalized_output_padding.data(), inputFormat),
+                OP_LOGE(op_name, "GetNCDHWShape failed for output_padding."), return false);
+
+    runInfoV2.output_padding.output_padding_d = normalized_output_padding[NCDHW_D_INDEX];
+    runInfoV2.output_padding.output_padding_h = normalized_output_padding[NCDHW_H_INDEX];
+    runInfoV2.output_padding.output_padding_w = normalized_output_padding[NCDHW_W_INDEX];
+
+    OP_LOGD(op_name,
+            "ConvTranspose backward weight grad: output_padding_d=%d, output_padding_h=%d, output_padding_w=%d",
+            runInfoV2.output_padding.output_padding_d, runInfoV2.output_padding.output_padding_h,
+            runInfoV2.output_padding.output_padding_w);
+
+    return true;
+}
+
 void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs* attrs, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     runInfoV2.hf32Flag = 0;
     if (runInfoV2.a_dtype == ge::DT_FLOAT && (attrs->GetAttrNum() > ENABLE_HF32_INDEX)) {
         auto enableHf32Ptr = attrs->GetBool(ENABLE_HF32_INDEX);
         if (enableHf32Ptr == nullptr) {
-            OP_LOGE_WITH_INVALID_ATTR(op_name, "enable_hf32", "null", "non_empty_value");
+            OP_LOGE_WITH_INVALID_INPUT(op_name, "enable_hf32");
             return;
         }
         bool enableHf32 = *enableHf32Ptr;
@@ -270,10 +323,9 @@ void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs* attrs, Conv3dBpF
 
 static bool ValidateGroupsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, int32_t& groups)
 {
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attrs"), return false);
     const auto groups_attr = attrs->GetAttrPointer<int64_t>(GROUPS_INDEX);
-    OP_CHECK_IF(groups_attr == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"),
-                return false);
+    OP_CHECK_IF(groups_attr == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "groups"), return false);
     groups = static_cast<int32_t>(*groups_attr);
     OP_CHECK_IF(groups <= 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "groups", std::to_string(groups),
@@ -546,6 +598,14 @@ bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunIn
         return false;
     }
 
+    OP_CHECK_IF(normalized_dedy_shape[NCDHW_N_INDEX] != runInfoV2.batch,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    op_name, "out_backprop_n", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]).c_str(),
+                    FormatString("out_backprop_n(%ld) != x_shape_batch(%d), batch must be equal",
+                                 normalized_dedy_shape[NCDHW_N_INDEX], runInfoV2.batch)
+                        .c_str()),
+                return false);
+
     runInfoV2.batch = normalized_dedy_shape[NCDHW_N_INDEX];
     runInfoV2.co = normalized_dedy_shape[NCDHW_C_INDEX];
     runInfoV2.dout = normalized_dedy_shape[NCDHW_D_INDEX];
@@ -623,6 +683,16 @@ static bool CheckOutputShapeDHW(const char* op_name, const std::vector<int64_t>&
     return true;
 }
 
+static bool IsFromDepthwise(const gert::TilingContext* context)
+{
+    const auto attrs = context->GetAttrs();
+    if (attrs == nullptr || attrs->GetAttrNum() <= FROM_DEPTHWISE_INDEX) {
+        return false;
+    }
+    const bool* fromDepthwise = attrs->GetBool(FROM_DEPTHWISE_INDEX);
+    return fromDepthwise != nullptr && *fromDepthwise;
+}
+
 static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* outputDesc,
                                 Conv3dBpFilterV2RunInfo& runInfoV2)
 {
@@ -657,6 +727,16 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
 
     if (!CheckOutputShapeDHW(op_name, normalized_output_shape)) {
         return false;
+    }
+
+    if (!IsFromDepthwise(context)) {
+        OP_CHECK_IF(normalized_output_shape[NCDHW_N_INDEX] != runInfoV2.co,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        op_name, "out_backprop_c", std::to_string(runInfoV2.co).c_str(),
+                        FormatString("out_backprop_c(%d) != cout(%ld), must be equal to the output channel",
+                                     runInfoV2.co, normalized_output_shape[NCDHW_N_INDEX])
+                            .c_str()),
+                    return false);
     }
 
     runInfoV2.kd = normalized_output_shape[NCDHW_D_INDEX];
@@ -699,16 +779,21 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo& runInfoV2, const char* padding)
 bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    int64_t do_expect = (static_cast<int64_t>(runInfoV2.di) + runInfoV2.pad_f + runInfoV2.pad_b -
-                         runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
+    // 对于转置卷积 dw 计算，input 和 outBackprop 角色互换
+    // 转置卷积正向输出公式：wi = stride*(wo-1) + output_padding + dilation*(kw-1) + 1 - 2*padding
+    // 等价于：wi - output_padding = stride*(wo-1) + dilation*(kw-1) + 1 - 2*padding
+    // 即普通卷积公式，输入尺寸为 wi - output_padding
+    // 非转置场景 output_padding=0，公式退化为原始公式
+    int64_t do_expect = (static_cast<int64_t>(runInfoV2.di) - runInfoV2.output_padding.output_padding_d +
+                         runInfoV2.pad_f + runInfoV2.pad_b - runInfoV2.dilation_d * (runInfoV2.kd - 1) - 1) /
                             runInfoV2.stride_d +
                         1;
-    int64_t ho_expect = (static_cast<int64_t>(runInfoV2.hi) + runInfoV2.pad_u + runInfoV2.pad_d -
-                         runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
+    int64_t ho_expect = (static_cast<int64_t>(runInfoV2.hi) - runInfoV2.output_padding.output_padding_h +
+                         runInfoV2.pad_u + runInfoV2.pad_d - runInfoV2.dilation_h * (runInfoV2.kh - 1) - 1) /
                             runInfoV2.stride_h +
                         1;
-    int64_t wo_expect = (static_cast<int64_t>(runInfoV2.wi) + runInfoV2.pad_l + runInfoV2.pad_r -
-                         runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
+    int64_t wo_expect = (static_cast<int64_t>(runInfoV2.wi) - runInfoV2.output_padding.output_padding_w +
+                         runInfoV2.pad_l + runInfoV2.pad_r - runInfoV2.dilation_w * (runInfoV2.kw - 1) - 1) /
                             runInfoV2.stride_w +
                         1;
     OP_CHECK_IF(do_expect != runInfoV2.dout,
@@ -731,12 +816,12 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
 
 static bool ValidatePadsAttr(const char* op_name, const gert::RuntimeAttrs* attrs, const gert::ContinuousVector*& pads)
 {
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "attrs", "null", "non_empty_value"), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attrs"), return false);
     pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
     OP_CHECK_IF(pads == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get pads from context fail."), return false);
     OP_CHECK_IF(pads->GetSize() != CONV_BACKPROP_PADS_DIM,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "pads size", std::to_string(pads->GetSize()),
-                                               std::to_string(CONV_BACKPROP_PADS_DIM)),
+                OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "pads", std::to_string(pads->GetSize()),
+                                             std::to_string(CONV_BACKPROP_PADS_DIM)),
                 return false);
     return true;
 }
@@ -792,6 +877,8 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
     OP_CHECK_IF(!SetStridesAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set strides attrs."), return false);
     OP_CHECK_IF(!SetDilationsAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set dilation attrs."), return false);
+    OP_CHECK_IF(!SetOutputPaddingAttr(context, runInfoV2), OP_LOGW(op_name, "failed to set output_padding attrs."),
+                return false);
 
     const gert::ContinuousVector* pads = nullptr;
     if (!ValidatePadsAttr(op_name, context->GetAttrs(), pads)) {

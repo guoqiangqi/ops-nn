@@ -71,6 +71,10 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (tilingData->bs == 0 || tilingData->splitD == 0) {
+            // Empty input (zero token count or zero last dim of x): nothing to compute.
+            return;
+        }
         if (GetBlockIdx() >= usedCoreNums) {
             return;
         }
@@ -185,7 +189,8 @@ private:
 
     TQue<QuePosition::VECIN, 1> groupIndexQue;
     TBuf<QuePosition::VECCALC> groupIndexSumBuf;
-    TBufPool<QuePosition::VECCALC, 12> tBufPool;
+    static constexpr uint8_t TBUF_POOL_SIZE = 12;
+    TBufPool<QuePosition::VECCALC, TBUF_POOL_SIZE> tBufPool;
 
     LocalTensor<T0> x0Local;
     LocalTensor<T0> x1Local;

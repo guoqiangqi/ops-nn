@@ -17,6 +17,7 @@
 #include <string>
 
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "avg_pool3_d_grad_simt_tiling.h"
 
 namespace optiling {
@@ -30,8 +31,8 @@ bool AvgPool3DGradSimtTiling::IsCapable() { return true; }
 
 uint64_t AvgPool3DGradSimtTiling::GetTilingKey() const
 {
-    int64_t outCount = inputData.batches * inputData.channels * inputData.gradShape[D_DIM] *
-                       inputData.gradShape[H_DIM] * inputData.gradShape[W_DIM];
+    int64_t outCount = inputData.batches * inputData.channels * inputData.inputShape[D_DIM] *
+                       inputData.inputShape[H_DIM] * inputData.inputShape[W_DIM];
     uint32_t isInt32Meet = outCount <= static_cast<int64_t>(INT32_MAX) ? TPL_INT32 : TPL_INT64;
     uint32_t format = (inputData.inputFormat == ge::Format::FORMAT_NCDHW) ? TPL_NCDHW_FORMAT : TPL_NDHWC_FORMAT;
     uint32_t countIncludePad = inputData.countIncludePad ? TPL_COUNT_PAD : TPL_NO_COUNT_PAD;
@@ -98,7 +99,8 @@ ge::graphStatus AvgPool3DGradSimtTiling::PostTiling()
 
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    const bool isRegbase = context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
+    workspaces[0] = isRegbase ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
