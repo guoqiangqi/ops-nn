@@ -93,7 +93,8 @@ static ge::graphStatus InferShapeForClippedSwiglu(gert::InferShapeContext* conte
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "ClippedSwiglu", "dim", std::to_string(*splitDimPtr),
             ("The value of attr [dim] must be in the range [-" + std::to_string(xShape->GetDimNum()) + ", " +
-             std::to_string(xShape->GetDimNum() - 1) + "], but got [" + std::to_string(splitDim) + "]."));
+             std::to_string(static_cast<int64_t>(xShape->GetDimNum()) - 1) + "], but got [" +
+             std::to_string(*splitDimPtr) + "]."));
         return GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "Begin to generate yShape");
