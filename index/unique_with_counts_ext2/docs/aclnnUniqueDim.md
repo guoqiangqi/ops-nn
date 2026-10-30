@@ -298,6 +298,7 @@ aclnnStatus aclnnUniqueDim(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
+```
 ## 约束说明
 
 - 确定性计算：

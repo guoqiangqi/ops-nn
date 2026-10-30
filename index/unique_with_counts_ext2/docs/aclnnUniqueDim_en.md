@@ -300,6 +300,7 @@ aclnnStatus aclnnUniqueDim(
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
+```
 ## Constraints
 
 - Deterministic computation:

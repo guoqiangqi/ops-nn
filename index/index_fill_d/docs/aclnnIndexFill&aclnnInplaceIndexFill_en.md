@@ -457,6 +457,7 @@
 - deterministic computation:
   - aclnnIndexFill&aclnnInplaceIndexFill default to a deterministic implementation.
 
+```
 ## Example
 
 The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
