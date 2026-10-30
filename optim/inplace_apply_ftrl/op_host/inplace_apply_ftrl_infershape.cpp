@@ -15,7 +15,7 @@
  * \brief InplaceApplyFtrl 形状推导：3 个输出 var + accum + linear
  *
  * Output shapes identical to corresponding inputs (in-place update).
- * InferShape and InferDataType share the Host registration.
+ * InferDataType 移至 op_graph/inplace_apply_ftrl_graph_infer.cpp。
  */
 
 #include <string>
@@ -58,37 +58,6 @@ static ge::graphStatus InferShape4InplaceApplyFtrl(gert::InferShapeContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeContext* context)
-{
-    if (context == nullptr) {
-        return ReportInferenceFailure("InplaceApplyFtrl", "InferDataTypeContext is nullptr");
-    }
-    const char* inputNames[] = {"var", "accum", "linear", "grad", "lr", "l1", "l2", "lr_power"};
-    const ge::DataType varDataType = context->GetInputDataType(0);
-    OP_CHECK_IF(varDataType != ge::DT_BF16 && varDataType != ge::DT_FLOAT16 && varDataType != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var", Ops::Base::ToString(varDataType).c_str(),
-                                          "FLOAT, FLOAT16 or BF16"),
-                return ge::GRAPH_FAILED);
-    constexpr size_t INPUT_COUNT = 8;
-    for (size_t i = 1; i < INPUT_COUNT; ++i) {
-        const auto dtype = context->GetInputDataType(i);
-        OP_CHECK_IF(dtype != varDataType,
-                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), inputNames[i], Ops::Base::ToString(dtype).c_str(),
-                                              Ops::Base::ToString(varDataType).c_str()),
-                    return ge::GRAPH_FAILED);
-    }
-    constexpr size_t OUTPUT_COUNT = 3;
-    for (size_t i = 0; i < OUTPUT_COUNT; ++i) {
-        if (context->SetOutputDataType(i, varDataType) != ge::GRAPH_SUCCESS) {
-            return ReportInferenceFailure(context->GetNodeName(), std::string("Failed to set output ") + inputNames[i] +
-                                                                      " dtype; expected output-slot count=3");
-        }
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(InplaceApplyFtrl)
-    .InferShape(InferShape4InplaceApplyFtrl)
-    .InferDataType(InferDataTypeForInplaceApplyFtrl);
+IMPL_OP_INFERSHAPE(InplaceApplyFtrl).InferShape(InferShape4InplaceApplyFtrl);
 
 } // namespace ops
