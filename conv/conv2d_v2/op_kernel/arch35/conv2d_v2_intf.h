@@ -118,8 +118,6 @@ struct Conv2dIntf {
                                       ConvParam::enableSmallChannel ==
                                           static_cast<int8_t>(ConvEnableSmallChannel::OPEN);
 
-    constexpr static bool weightUbTrans = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN);
-
     constexpr static bool isDmaFlag = ConvParam::fmapCopyMode == static_cast<int8_t>(ConvFmapCopyMode::DMA);
 
     constexpr static bool isInnerBatchFlag = ConvParam::innerBatch != static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH);
@@ -137,8 +135,12 @@ struct Conv2dIntf {
         ConvParam::enableSmallChannel == static_cast<int8_t>(ConvEnableSmallChannel::OPEN) ||
         ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) ||
         ConvParam::fmapCopyMode == static_cast<int8_t>(ConvFmapCopyMode::DMA));
+    constexpr static bool weightUbTrans = false;
+    constexpr static bool weight5HDFlag = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN);
 #else
     constexpr static bool preAllocateFlag = false;
+    constexpr static bool weightUbTrans = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN);
+    constexpr static bool weight5HDFlag = false;
 #endif
     constexpr static bool isDeQuantFlag = false;
 

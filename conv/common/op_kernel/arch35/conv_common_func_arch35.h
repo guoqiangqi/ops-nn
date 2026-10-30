@@ -455,6 +455,7 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf* self)
         self->ctx.pipe.InitBuffer(self->ctx.queueBL1, 1, self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
     } else {
         if constexpr (Intf::weightUbTrans || Intf::groupOptPreloadFlag) {
+            // 950 weightUbTrans：bL1TBuf 原始缓冲 pingpong；5HD 走 TQue 路径，不能占用该分支
             self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
             self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
         } else {
