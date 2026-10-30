@@ -9,6 +9,7 @@
  */
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <stdexcept>
@@ -26,7 +27,7 @@ static void Check(int code, const char* api)
 }
 
 struct Resources {
-    int32_t deviceId = 0; // 选择 Ascend950 设备。
+    int32_t deviceId = 0; // 根据实际设备选择 deviceId。
     bool aclReady = false;
     bool deviceReady = false;
     aclrtStream stream = nullptr;
@@ -86,55 +87,57 @@ int main()
 {
     Resources resources;
     try {
-        resources.tensors.reserve(5);
-        resources.buffers.reserve(5);
+        resources.tensors.reserve(4);
+        resources.buffers.reserve(4);
         Check(aclInit(nullptr), "aclInit");
         resources.aclReady = true;
         Check(aclrtSetDevice(resources.deviceId), "aclrtSetDevice");
         resources.deviceReady = true;
         Check(aclrtCreateStream(&resources.stream), "aclrtCreateStream");
 
-        const int64_t M = 10;
-        const int64_t N = 96;
-        const int64_t K = 32;
-        const int64_t E = 3;
-        const int64_t Q = N / K;
-        const int64_t effectiveM = 7;
+        const char* socName = aclrtGetSocName();
+        if (socName == nullptr) {
+            throw std::runtime_error("aclrtGetSocName failed");
+        }
+        std::string soc(socName);
+        std::transform(soc.begin(), soc.end(), soc.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        const bool isInt = soc.rfind("ascend910b", 0) == 0 || soc.rfind("ascend910_93", 0) == 0;
+        const bool isMx = soc.rfind("ascend950", 0) == 0 || soc.rfind("ascend350", 0) == 0 ||
+                          soc.rfind("ascend960dt", 0) == 0 || soc.rfind("ascend960pr", 0) == 0;
+        if (!isInt && !isMx) {
+            throw std::runtime_error("Unsupported SOC for this example: " + std::string(socName));
+        }
+        std::printf("Current SOC: %s; mode=ordinary, y=%s, scale=%s\n", socName, isMx ? "FLOAT8_E4M3FN" : "INT8",
+                    isMx ? "FLOAT8_E8M0" : "FLOAT");
+
+        const int64_t M = 1024;
+        const int64_t N = 256;
+        const int64_t K = 64;
         const int64_t scaleSlots = 2 * ((N + 63) / 64);
-        const bool usePerNRotation = true;
-        const int64_t rotationsPerGroup = usePerNRotation ? Q : 1;
-        const int64_t groupListType = 1; // 1=count；改为 0 时使用下方 cumsum 数据。
+        const int64_t groupListType = 0;
 
         std::vector<int64_t> xShape = {M, N};
-        std::vector<int64_t> rotShape = usePerNRotation ? std::vector<int64_t>{E, Q, K, K} :
-                                                          std::vector<int64_t>{E, K, K};
-        std::vector<int64_t> groupShape = {E};
+        std::vector<int64_t> rotShape = {K, K};
         std::vector<int64_t> yShape = {M, N};
-        std::vector<int64_t> scaleShape = {M, (N + 63) / 64, 2};
+        std::vector<int64_t> scaleShape = isMx ? std::vector<int64_t>{M, (N + 63) / 64, 2} : std::vector<int64_t>{M};
 
-        // uint16_t 存储 FP16 原始位：0x3800=0.5；下方三组对角值为 1、2、3。
+        // uint16_t 存储 FP16 原始位：0x3800=0.5，0x3c00=1.0。使用二维单位旋转矩阵。
         std::vector<uint16_t> xHost(M * N, 0x3800);
-        std::vector<uint16_t> rotHost(E * rotationsPerGroup * K * K, 0);
-        for (int64_t g = 0; g < E; ++g) {
-            for (int64_t b = 0; b < rotationsPerGroup; ++b) {
-                const uint16_t magnitudes[] = {0x3c00, 0x4000, 0x4200};
-                uint16_t diagonal = magnitudes[g] | ((b % 2 == 0) ? 0 : 0x8000);
-                for (int64_t j = 0; j < K; ++j) {
-                    rotHost[((g * rotationsPerGroup + b) * K + j) * K + j] = diagonal;
-                }
-            }
+        std::vector<uint16_t> rotHost(K * K, 0);
+        for (int64_t j = 0; j < K; ++j) {
+            rotHost[j * K + j] = 0x3c00;
         }
-        std::vector<int64_t> groupHost = groupListType == 1 ? std::vector<int64_t>{2, 0, 5} :
-                                                              std::vector<int64_t>{2, 2, 7};
 
-        // FP8 和 E8M0 每元素一字节。使用已知初值验证未覆盖行的保留行为。
-        const uint8_t yInitByte = 0x5a;
-        const uint8_t initialScale = 0x7f;
-        std::vector<uint8_t> yHost(M * N, yInitByte);
-        std::vector<uint8_t> scaleHost(M * scaleSlots, initialScale);
+        // INT8 和 FP8 每元素均为一字节；FP8 分支仅打印原始编码。
+        std::vector<int8_t> yHost(M * N, 0);
+        std::vector<float> scaleFloatHost(isMx ? 0 : M, 0.0f);
+        std::vector<uint8_t> scaleMxHost(isMx ? M * scaleSlots : 0, 0);
+        void* scaleHostData = isMx ? static_cast<void*>(scaleMxHost.data()) : static_cast<void*>(scaleFloatHost.data());
+        const size_t yBytes = yHost.size() * sizeof(int8_t);
+        const size_t scaleBytes = isMx ? scaleMxHost.size() * sizeof(uint8_t) : scaleFloatHost.size() * sizeof(float);
         void* xDevice = nullptr;
         void* rotDevice = nullptr;
-        void* groupDevice = nullptr;
         void* yDevice = nullptr;
         void* scaleDevice = nullptr;
 
@@ -142,24 +145,23 @@ int main()
                                           &xDevice);
         aclTensor* rotation = CreateDeviceTensor(resources, rotShape, ACL_FLOAT16, rotHost.data(),
                                                  rotHost.size() * sizeof(uint16_t), &rotDevice);
-        aclTensor* groupList = CreateDeviceTensor(resources, groupShape, ACL_INT64, groupHost.data(),
-                                                  groupHost.size() * sizeof(int64_t), &groupDevice);
-        aclTensor* yOut = CreateDeviceTensor(resources, yShape, ACL_FLOAT8_E4M3FN, yHost.data(), yHost.size(),
-                                             &yDevice);
-        aclTensor* scaleOut = CreateDeviceTensor(resources, scaleShape, ACL_FLOAT8_E8M0, scaleHost.data(),
-                                                 scaleHost.size(), &scaleDevice);
+        aclTensor* yOut = CreateDeviceTensor(resources, yShape, isMx ? ACL_FLOAT8_E4M3FN : ACL_INT8, yHost.data(),
+                                             yBytes, &yDevice);
+        aclTensor* scaleOut = CreateDeviceTensor(resources, scaleShape, isMx ? ACL_FLOAT8_E8M0 : ACL_FLOAT,
+                                                 scaleHostData, scaleBytes, &scaleDevice);
 
         int64_t axis = -1;
-        char roundMode[] = "rint";
+        const char* roundMode = "rint";
         int64_t scaleAlg = 0;
         double dstTypeMax = 0.0;
         bool trans = false;
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
 
+        // V2 兼容普通模式：所有平台均传入空分组列表，groupListType 显式采用默认语义值 0。
         Check(
-            aclnnRotateQuantV2GetWorkspaceSize(x, rotation, nullptr, groupList, groupListType, axis, roundMode,
-                                               scaleAlg, dstTypeMax, trans, yOut, scaleOut, &workspaceSize, &executor),
+            aclnnRotateQuantV2GetWorkspaceSize(x, rotation, nullptr, nullptr, groupListType, axis, roundMode, scaleAlg,
+                                               dstTypeMax, trans, yOut, scaleOut, &workspaceSize, &executor),
             "aclnnRotateQuantV2GetWorkspaceSize");
         if (workspaceSize != 0) {
             Check(aclrtMalloc(&resources.workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc workspace");
@@ -167,21 +169,18 @@ int main()
         Check(aclnnRotateQuantV2(resources.workspace, workspaceSize, executor, resources.stream), "aclnnRotateQuantV2");
         Check(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream");
 
-        Check(aclrtMemcpy(yHost.data(), yHost.size(), yDevice, yHost.size(), ACL_MEMCPY_DEVICE_TO_HOST),
-              "aclrtMemcpy Y D2H");
-        Check(aclrtMemcpy(scaleHost.data(), scaleHost.size(), scaleDevice, scaleHost.size(), ACL_MEMCPY_DEVICE_TO_HOST),
+        Check(aclrtMemcpy(yHost.data(), yBytes, yDevice, yBytes, ACL_MEMCPY_DEVICE_TO_HOST), "aclrtMemcpy Y D2H");
+        Check(aclrtMemcpy(scaleHostData, scaleBytes, scaleDevice, scaleBytes, ACL_MEMCPY_DEVICE_TO_HOST),
               "aclrtMemcpy scale D2H");
 
-        bool yTailPreserved = std::all_of(yHost.begin() + effectiveM * N, yHost.end(),
-                                          [](uint8_t code) { return code == yInitByte; });
-        bool scaleTailPreserved = std::all_of(scaleHost.begin() + effectiveM * scaleSlots, scaleHost.end(),
-                                              [](uint8_t code) { return code == initialScale; });
-        if (!yTailPreserved || !scaleTailPreserved) {
-            throw std::runtime_error("Uncovered output rows changed");
+        if (isMx) {
+            // FP8/E8M0 的原始编码不能直接解释为量化结果的整数数值。
+            std::printf("Y first code=0x%02x, scale first code=0x%02x\n",
+                        static_cast<unsigned>(static_cast<uint8_t>(yHost[0])), static_cast<unsigned>(scaleMxHost[0]));
+        } else {
+            std::printf("Y first value=%d, scale first value=%f\n", static_cast<int>(yHost[0]),
+                        static_cast<double>(scaleFloatHost[0]));
         }
-        // 打印原始编码，不能把 FP8/E8M0 的字节直接当作整数数值结果解释。
-        std::printf("Y first code=0x%02x, scale first code=0x%02x; rows [7,10) preserved\n",
-                    static_cast<unsigned>(yHost[0]), static_cast<unsigned>(scaleHost[0]));
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());
         return 1;

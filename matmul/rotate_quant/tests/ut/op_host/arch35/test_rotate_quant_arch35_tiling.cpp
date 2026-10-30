@@ -46,6 +46,8 @@ struct RotateQuantArch35Data {
 
     ge::graphStatus expect_status{ge::GRAPH_SUCCESS};
     uint32_t expectedAivRatio{2};
+    uint32_t expectedML1{0};
+    uint32_t expectedTailML1{0};
 };
 
 class TilingRotateQuantArch35 : public ::testing::TestWithParam<RotateQuantArch35Data> {
@@ -139,6 +141,11 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         auto data = reinterpret_cast<const RotateQuantAptOpt::RotateQuantAptTilingData*>(
             tiling_context->GetRawTilingData()->GetData());
         EXPECT_EQ(data->aivNumRatio, test_params.expectedAivRatio);
+        if (test_params.expectedML1 != 0) {
+            EXPECT_EQ(data->mL1, test_params.expectedML1);
+            EXPECT_EQ(data->tailML1, test_params.expectedTailML1);
+            EXPECT_EQ(tiling_context->GetBlockDim(), 32);
+        }
         if (data->aivNumRatio == 2) {
             EXPECT_LE(data->mL1 * data->K, 16384);
         }
@@ -310,6 +317,55 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
 
 INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
                          testing::ValuesIn(rotate_quant_arch35_cases));
+
+static vector<RotateQuantArch35Data> MakeEffectiveMOverflowCases()
+{
+    struct BoundaryCase {
+        const char* name;
+        int64_t m;
+        int64_t n;
+        ge::graphStatus status;
+        uint32_t tailOffset;
+    };
+    const BoundaryCase boundaries[] = {
+        {"below_uint32_limit", 1073741823, 128, ge::GRAPH_SUCCESS, 4},
+        {"at_uint32_limit", 1431655765, 96, ge::GRAPH_SUCCESS, 1},
+        {"at_two_to_32", 1073741824, 128, ge::GRAPH_FAILED, 0},
+        {"above_uint32_limit", 2000000000, 96, ge::GRAPH_FAILED, 0},
+    };
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend950", "Ascend350", "Ascend960DT", "Ascend960PR"}) {
+        for (const auto& boundary : boundaries) {
+            RotateQuantArch35Data data;
+            data.case_name = string(soc) + "_shared_effective_m_" + boundary.name;
+            data.compile_info = COMPILE_INFO_950;
+            const string oldSoc = "Ascend950";
+            data.compile_info.replace(data.compile_info.find(oldSoc), oldSoc.size(), soc);
+            const bool isDav920Series = string(soc) == "Ascend960DT" || string(soc) == "Ascend960PR";
+            if (isDav920Series) {
+                const string oldCores = "\"vector_core_cnt\": 64";
+                data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(), "\"vector_core_cnt\": 32");
+                data.expectedAivRatio = 1;
+            }
+            data.x_shape = {{boundary.m, boundary.n}, {boundary.m, boundary.n}};
+            data.rot_shape = {{32, 32}, {32, 32}};
+            data.y_shape = data.x_shape;
+            const int64_t scalePairs = (boundary.n + 63) / 64;
+            data.scale_shape = {{boundary.m, scalePairs, 2}, {boundary.m, scalePairs, 2}};
+            data.expect_status = boundary.status;
+            if (boundary.status == ge::GRAPH_SUCCESS) {
+                data.expectedML1 = isDav920Series ? 1024 : 512;
+                data.expectedTailML1 = data.expectedML1 - boundary.tailOffset;
+            }
+            cases.push_back(data);
+        }
+    }
+    return cases;
+}
+
+static const auto effectiveMOverflowCases = MakeEffectiveMOverflowCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantEffectiveMOverflowCases, TilingRotateQuantArch35,
+                         testing::ValuesIn(effectiveMOverflowCases));
 
 static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
 {

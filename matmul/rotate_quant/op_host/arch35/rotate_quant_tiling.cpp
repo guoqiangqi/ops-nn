@@ -702,16 +702,22 @@ bool RotateQuantAptTiling::SetMatmulTiling()
         return true;
     }
     if (tilingData_.B == SINGLE_ROTATION_B_SIZE) {
+        const uint64_t totalEffectiveM = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
+        // The retained CMCT scheduler stores the flattened row count in uint32_t.
+        OP_TILING_CHECK(
+            totalEffectiveM > std::numeric_limits<uint32_t>::max(),
+            OP_LOGE(inputParams_.opName, "M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation."),
+            return false);
         uint32_t mL1Max = static_cast<uint32_t>(
             (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
             (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
-        uint32_t mL1PerCore = Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, totalCoreNum);
-        mL1PerCore = Ops::Base::CeilAlign(mL1PerCore, MIN_M); // 16对齐
-        tilingData_.mL1 = std::min({mL1Max, mL1PerCore, tilingData_.baseM});
-        inputParams_.realCoreNum = std::min(Ops::Base::CeilDiv(tilingData_.M * tilingData_.nKRatio, tilingData_.mL1),
-                                            totalCoreNum);
-        uint32_t totalEffectiveM = tilingData_.M * tilingData_.nKRatio;
-        uint32_t remainderM = totalEffectiveM % tilingData_.mL1;
+        uint64_t mL1PerCore = (totalEffectiveM + totalCoreNum - 1) / totalCoreNum;
+        mL1PerCore = (mL1PerCore + MIN_M - 1) / MIN_M * MIN_M;
+        tilingData_.mL1 = static_cast<uint32_t>(
+            std::min({static_cast<uint64_t>(mL1Max), mL1PerCore, static_cast<uint64_t>(tilingData_.baseM)}));
+        const uint64_t tileNum = (totalEffectiveM + tilingData_.mL1 - 1) / tilingData_.mL1;
+        inputParams_.realCoreNum = static_cast<uint32_t>(std::min(tileNum, static_cast<uint64_t>(totalCoreNum)));
+        uint32_t remainderM = static_cast<uint32_t>(totalEffectiveM % tilingData_.mL1);
         tilingData_.tailML1 = (remainderM == 0) ? tilingData_.mL1 : remainderM;
     } else {
         tilingData_.mL1 = tilingData_.baseM;
