@@ -118,7 +118,18 @@ bool Conv3dTiling::CheckInputFormat()
     } else {
         conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
                                   {ConvFormat::NDHWC, ConvFormat::DHWCN},
-                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D}};
+                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D},
+                                  {ConvFormat::NCDHW, ConvFormat::DHWCN}};
+    }
+
+    // (NCDHW, DHWCN) 组合的 group conv(OptGroup 搬运路径)尚未支持, 先明确拒绝
+    if (attrInfo.groups != 1 && descInfo.fMapType.format == ConvFormat::NCDHW &&
+        descInfo.weightType.format == ConvFormat::DHWCN) {
+        OP_LOGE(nodeType,
+                "unSupported: fmap NCDHW + weight DHWCN with groups(%u) != 1, group conv of this combo is "
+                "not supported yet.",
+                attrInfo.groups);
+        return false;
     }
 
     if (conv3dSupportFormatSet.find({descInfo.fMapType.format, descInfo.weightType.format}) ==
