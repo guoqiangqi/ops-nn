@@ -195,23 +195,18 @@ struct SplitKState {
     uint16_t kGroupCoreNum = 0;
     // 当前核负责的尾块索引,用于tailGm寻址
     uint16_t tailBlockId = 0;
-    // 当前核负责的尾块所属kd(kd为最外层基本块维度, 尾块跨kd聚合)
-    uint32_t kdIdx = 0;
 };
 
 template <BlockIterDirection MainBlockIterDir, typename TilingT>
 class TailBlockSplitKIterator {
 public:
     // 由于主轮的走位不是按照固定的矩形方式走的，TailBlocks在整个基本块里的形状不一定能用一个矩形表示，所以构造函数里需要
-    // 传入主轮使用的SwizzleTopology2D解算实际坐标。
-    // kdTotal>1时尾块为各kd网格尾块按kd聚合(tailBlockCnt为全部kd的尾块总数), 尾块索引先解出所属kd再折算到该kd网格内
+    // 传入主轮使用的SwizzleTopology2D解算实际坐标
     inline __aicore__ TailBlockSplitKIterator(uint32_t tailBlockCnt, const SwizzleTopology2D& topology, uint32_t totalK,
                                               uint32_t cout, uint32_t cin, uint16_t singleShapeCin,
-                                              uint16_t singleShapeCout, uint32_t kdTotal = 1)
+                                              uint16_t singleShapeCout)
         : topology_(topology),
           tailBlockCnt_(tailBlockCnt),
-          kdTotal_(kdTotal),
-          perKdTailCnt_(kdTotal > 1 ? tailBlockCnt / kdTotal : tailBlockCnt),
           totalK_(totalK),
           cout_(cout),
           cin_(cin),
@@ -268,10 +263,8 @@ public:
 
         uint16_t tailBlockIdx = coreId - k.kGroupStartCoreId;
         k.tailBlockId = tailBlockIdx;
-        // 尾块索引为各kd网格尾块的全局聚合索引(kd最外层): 先解出所属kd, 再折算到该kd网格内的展平索引
-        k.kdIdx = kdTotal_ > 1 ? tailBlockIdx / perKdTailCnt_ : 0;
-        const uint32_t localTailPos = kdTotal_ > 1 ? tailBlockIdx % perKdTailCnt_ : tailBlockIdx;
-        const uint32_t flattenIdx = topology_.TotalCnt() - perKdTailCnt_ + localTailPos;
+        // 尾块索引折算网格内展平索引: 尾块数之外的核flattenIdx越界得到空块, 仅参与队列同步不参与计算
+        const uint32_t flattenIdx = topology_.TotalCnt() - tailBlockCnt_ + tailBlockIdx;
         GetBlockFromSwizzle2DFlatten<MainBlockIterDir>(topology_, flattenIdx, singleShapeCout_, singleShapeCin_, cout_,
                                                        cin_, cRange);
     }
@@ -281,8 +274,6 @@ private:
     const uint32_t singleShapeCin_;
     const SwizzleTopology2D topology_;
     const uint16_t tailBlockCnt_;
-    const uint32_t kdTotal_;
-    const uint32_t perKdTailCnt_;
     const uint32_t totalK_;
     const uint32_t cout_;
     const uint32_t cin_;

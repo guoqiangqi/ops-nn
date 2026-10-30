@@ -83,10 +83,13 @@ public:
         // pad区k步进在IterateK内按WinoIsValidD逐点跳过
         uint32_t cuttableK = dout_ * batch_ * Ops::Base::CeilDiv(tilesH_, singleShapeTileH);
 
-        // kd为最外层基本块维度: 一个kd的cout/cin蛇形循环完成后进入下一个kd的cout/cin,
-        // 各kd余下的尾块统一聚合到全局尾轮切k处理
-        auto blockIter = BlockIterator<BasicBlockIterDir>::Create(cuttableK > 1, cout_, cin_, rtTiling_.singleShapeCout,
-                                                                  rtTiling_.singleShapeCin, 0, kd_);
+        // kd为最外层基本块维度: 一个kd的cout/cin蛇形循环完成后进入下一个kd的cout/cin。
+        // 3D(kd>1)不把尾块留给切k尾轮: 尾轮若混排各kd的尾块, 各核kdIdx不一致会使pad区k步进
+        // 跳过数不同, gm2l1内嵌的全核barrier调用次数失配导致死锁, 且驻留staging槽位会被
+        // 不同kd并发写入互踩; 3D全部基本块(含尾块)走kd对齐主轮串行完成, 切k尾轮仅保留给2D
+        const bool deferTailToSplitK = (kd_ == 1) && (cuttableK > 1);
+        auto blockIter = BlockIterator<BasicBlockIterDir>::Create(
+            deferTailToSplitK, cout_, cin_, rtTiling_.singleShapeCout, rtTiling_.singleShapeCin, 0, kd_);
 
         uint32_t watermarkResidentC = 0;
         uint32_t prevKdIdx = 0;
@@ -119,11 +122,10 @@ public:
             return;
         }
 
-        // 全局尾轮: 所有kd的尾块统一在此切k(尾块跨kd聚合, 各尾块携带自身kdIdx),
-        // 尾块累加写出仅执行一次, 不存在跨kd的UB区域复用
+        // 全局尾轮(仅2D到达): 所有尾块统一在此切k, 尾块累加写出仅执行一次
         auto tailIter = TailBlockSplitKIterator<BasicBlockIterDir, TilingT>(
             blockIter.GetTailBlockCnt(), blockIter.GetSwizzleTopology(), cuttableK, cout_, cin_,
-            rtTiling_.singleShapeCin, rtTiling_.singleShapeCout, kd_);
+            rtTiling_.singleShapeCin, rtTiling_.singleShapeCout);
 
         CoutCinRange localBlock;
         SplitKState splitKState;
@@ -134,11 +136,11 @@ public:
 
         IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
                        // 切k不均衡时要补一轮同步
-                       splitKState.kLength < splitKState.kMaxLength, splitKState.kdIdx);
+                       splitKState.kLength < splitKState.kMaxLength, 0);
 
         if ASCEND_IS_AIV {
             dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
-                                       splitKState.tailBlockId, splitKState.kdIdx, kd_);
+                                       splitKState.tailBlockId, 0, kd_);
         }
     }
 
