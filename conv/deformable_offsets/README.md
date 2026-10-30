@@ -5,8 +5,13 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                       |    √     |
-| <term>Atlas A3系列产品</term>      |    √     |
-| <term>Atlas A2系列产品</term>       |    √     |
+| <term>Atlas A3系列产品</term>                                 |    ×     |
+| <term>Atlas A2系列产品</term>                                 |    ×     |
+| <term>Atlas 200I/500 A2推理产品</term>                        |    ×     |
+| <term>Atlas推理系列产品</term>                                |    ×     |
+| <term>Atlas训练系列产品</term>                                |    ×     |
+
+注：本仓（cann/ops-nn）中本算子注册与编包的SoC形态为ascend950、ascend350、ascend960dt（内核目录arch35，见`op_host/config/`），其中仅ascend950对应上表中的Ascend 950PR&950DT系列产品；ascend350、ascend960dt暂无公开产品系列名映射。上表按本仓可核验证据填写，未标记支持的产品系列不在本仓交付范围，其支持情况以CANN商用软件包的算子支持列表为准。
 
 ## 功能说明
 
@@ -100,50 +105,50 @@
     </tr>
     <tr>
       <td>strides</td>
-      <td>属性</td>
+      <td>必选属性</td>
       <td>表示指定卷积核在高度和宽度方向上的步幅，即(1, stridesH, stridesW, 1)。对应公式中的`strides`。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>pads</td>
-      <td>属性</td>
+      <td>必选属性</td>
       <td>指定在输入的高度和宽度方向上添加的填充。对应公式中的`pads`。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>ksize</td>
-      <td>属性</td>
+      <td>必选属性</td>
       <td>指定卷积核的大小。对应公式中的`K_H`、`K_W`。size为2(K_H, K_W)，各元素均大于零。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>dilations</td>
-      <td>属性</td>
-      <td>指定每个维度上的膨胀因子，即(1, dilationsH, dilationsW, 1)。对应公式中的`dilations`。</td>
+      <td>可选属性</td>
+      <td>指定每个维度上的膨胀因子，即(1, dilationsH, dilationsW, 1)。默认为(1, 1, 1, 1)。对应公式中的`dilations`。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>data_format</td>
-      <td>属性</td>
-      <td>指定输入x的数据格式。</td>
+      <td>可选属性</td>
+      <td>指定输入x的数据格式。默认为"NHWC"，当前仅支持"NHWC"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
     <tr>
       <td>deformable_groups</td>
-      <td>属性</td>
-      <td>指定输入x在C轴上的分组数。</td>
+      <td>可选属性</td>
+      <td>指定输入x在C轴上的分组数。默认为1。</td>
       <td>INT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>modulated</td>
-      <td>属性</td>
-      <td>指定变形卷积的版本，表示offset中是否包含掩码。若为true，`offset`中包含掩码；若为false，则不包含。当前仅支持true。</td>
+      <td>可选属性</td>
+      <td>指定变形卷积的版本，表示offset中是否包含掩码。若为true，`offset`中包含掩码；若为false，则不包含。默认为true，当前仅支持true。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -151,7 +156,20 @@
 
 ## 约束说明
 
-无
+- `x`、`offsets`、`y` 的数据类型仅支持 DT_FLOAT16、DT_FLOAT、DT_BF16，且三者数据类型必须一致；数据格式固定为 NHWC。
+- `x`、`offsets` 的 shape 均须为 4 维（N、H、W、C）。
+- 属性长度约束：`strides`、`pads`、`dilations` 的长度必须为 4；`ksize` 的长度必须为 2，且各元素均须大于 0。
+- `strides` 的 H/W 分量（NHWC 下第 1、2 个元素）必须大于 0，N/C 分量（第 0、3 个元素）必须为 1；`dilations` 的 N/C 分量（第 0、3 个元素）必须为 1。
+- `modulated` 仅支持 true（默认值 true），即 `offsets` 中每个采样点包含高度偏移、宽度偏移、掩码（mask）共 3 个分量。
+- `offsets` 的 shape 须满足（NHWC）：
+  - N 维与 `x` 的 N 维一致；
+  - H/W 维等于按功能说明中的公式，由 `x` 与 `pads`、`strides`、`ksize`、`dilations` 推导出的卷积输出高/宽；
+  - C 维等于 `deformable_groups × ksize[0] × ksize[1] × 3`（3 为 modulated=true 时每个采样点的分量数）；
+  - `deformable_groups` 属性值须与由 `offsets` 的 C 维推导出的分组数一致，且 `x` 的 C 维须能被 `deformable_groups` 整除。
+- 输出 `y` 的 shape 为 (N, offsets_H × ksize[0], offsets_W × ksize[1], C)，其中 N、C 维与 `x` 一致。
+- 不支持空 tensor：Tiling 阶段要求 `x` 的 C 维大于 0，且推导出的卷积输出高/宽均大于 0；输入任一维度为 0 等空输入场景会校验失败，图执行报错且不产生有效输出。
+- 容量上限：`x`、`offsets`、`y` 的元素总数（shape 乘积）均须在 int64 可表示范围内；当任一输入/输出的元素总数超过 int32 范围（2147483647）时，算子自动切换至 64 位索引的执行分支。
+- 错误码与报错行为：上述任一约束不满足时，算子校验失败并返回 GRAPH_FAILED，图模式执行报错（当前未定义算子专属错误码，框架层错误码为通用值）；具体失败原因以算子日志为准，日志中携带 CANN 预定义的参数校验错误码，如数据类型非法 EZ0019、shape 维度数非法 EZ0011/EZ0013、数据格式非法 EZ0017/EZ0018、属性列表长度非法 EZ0025、strides/dilations 分量取值非法 EZ0027、modulated 取值非法 EZ0026、输出 shape 不符 EZ0009 等。
 
 ## 调用说明
 
