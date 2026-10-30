@@ -20,6 +20,8 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
+- <term>Kirin X90处理器系列产品</term>：支持（仅 FLOAT16、FLOAT32，不支持 BFLOAT16）
+- <term>Kirin 9030处理器系列产品</term>：支持（仅 FLOAT16、FLOAT32，不支持 BFLOAT16）
 
 ## 功能说明
 
@@ -42,7 +44,7 @@
 ```Cpp
 aclnnStatus aclnnForeachLogGetWorkspaceSize(
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -85,9 +87,9 @@ aclnnStatus aclnnForeachLog(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示按元素以e为底做对数函数运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>TensorList 成员个数必须与 out 一致，且不超过 256；成员数为 0 时直接返回成功、workspaceSize 为 0。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND/NCHW/NHWC/HWCN/NDHWC/NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -95,9 +97,9 @@ aclnnStatus aclnnForeachLog(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示按元素以e为底做对数函数运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，且每个Tensor的shape与入参`x`对应位置的Tensor逐成员一致（维度与各维大小均相同）。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND/NCHW/NHWC/HWCN/NDHWC/NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -149,16 +151,14 @@ aclnnStatus aclnnForeachLog(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
@@ -168,6 +168,11 @@ aclnnStatus aclnnForeachLog(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
   </tbody></table>
+
+  > 说明：
+  > - 数据格式仅拒绝私有格式（如 FRACTAL_NZ 等），返回 161002；ND、NCHW、NHWC、HWCN、NDHWC、NCDHW 均通过格式检查。
+  > - 首段参数校验统一返回 161002；与早期版本将部分场景报 561002 存在兼容性差异，迁移时请按 161002 处理。
+  > - 张量列表成员个数不一致返回 161002；成员数超过 256 在 tiling 阶段返回失败。
 
 ## aclnnForeachLog
 
