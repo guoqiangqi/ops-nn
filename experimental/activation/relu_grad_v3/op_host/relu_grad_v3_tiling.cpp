@@ -140,9 +140,9 @@ static ge::graphStatus BuildBroadcastInfo(gert::TilingContext* context, const ge
 }
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType,
-                                  std::array<uint64_t, 8>& outShape, std::array<uint64_t, 8>& xStrides,
-                                  std::array<uint64_t, 8>& yStrides, uint64_t& dimNum, uint64_t& xElementNum,
-                                  uint64_t& yElementNum, bool& broadcastMode)
+                                         std::array<uint64_t, 8>& outShape, std::array<uint64_t, 8>& xStrides,
+                                         std::array<uint64_t, 8>& yStrides, uint64_t& dimNum, uint64_t& xElementNum,
+                                         uint64_t& yElementNum, bool& broadcastMode)
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);

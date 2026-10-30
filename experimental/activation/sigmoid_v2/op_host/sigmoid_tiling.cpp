@@ -91,7 +91,7 @@ static void FillNormalTiling(SigmoidTilingData* tiling, int64_t totalLength, uin
 {
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
-    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return );
+    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return);
 
     int64_t dtypeSize = static_cast<int64_t>(typeLength);
     int64_t totalBytes = totalLength * dtypeSize;
@@ -161,6 +161,8 @@ static ge::graphStatus TilingParseForSigmoid([[maybe_unused]] gert::TilingParseC
     return ge::GRAPH_SUCCESS;
 }
 
-static gert::OpImplRegisterV2 sigmoid_v2_optiling_reg = gert::OpImplRegisterV2("Sigmoid").Tiling(SigmoidTilingFunc).TilingParse<SigmoidCompileInfo>(TilingParseForSigmoid); 
+static gert::OpImplRegisterV2 sigmoid_v2_optiling_reg = gert::OpImplRegisterV2("Sigmoid")
+                                                            .Tiling(SigmoidTilingFunc)
+                                                            .TilingParse<SigmoidCompileInfo>(TilingParseForSigmoid);
 // was: IMPL_OP_OPTILING(Sigmoid)... — static避免与sigmoid目录注册符号撞名
 } // namespace optiling

@@ -18,6 +18,8 @@ static ge::graphStatus InferShape4Sigmoid(gert::InferShapeContext* context)
     return Ops::Base::InferShape4Elewise(context);
 }
 
-static gert::OpImplRegisterV2 sigmoid_v2_infershape_reg = gert::OpImplRegisterV2("Sigmoid").InferShape(InferShape4Sigmoid); 
-// was: IMPL_OP_INFERSHAPE(Sigmoid).InferShape(InferShape4Sigmoid); — static避免与sigmoid目录注册符号撞名(multiple definition)
+static gert::OpImplRegisterV2 sigmoid_v2_infershape_reg = gert::OpImplRegisterV2("Sigmoid").InferShape(
+    InferShape4Sigmoid);
+// was: IMPL_OP_INFERSHAPE(Sigmoid).InferShape(InferShape4Sigmoid); — static避免与sigmoid目录注册符号撞名(multiple
+// definition)
 } // namespace ops
