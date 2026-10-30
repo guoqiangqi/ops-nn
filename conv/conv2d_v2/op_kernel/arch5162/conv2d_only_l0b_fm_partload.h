@@ -182,7 +182,7 @@ private:
         const uint32_t winElems = w.hiLoad * w.wiLoad;
 
         // Per-chunk fmatrix + step positions (same as M-chunk)
-        ConvFMatrixBitModeParams fMatrixParams;
+        ConvFMatrixParams fMatrixParams;
         fMatrixParams.SetHFmap(w.hiLoad);
         fMatrixParams.SetWFmap(w.wiLoad);
         fMatrixParams.SetLeftPaddingSize(w.padLeft);
@@ -190,7 +190,7 @@ private:
         fMatrixParams.SetTopPaddingSize(w.padTop);
         fMatrixParams.SetBottomPaddingSize(w.padBottom);
         SetConvFMatrix(fMatrixParams);
-        ConvFMatrixStepPosBitModeParams stepPosParams;
+        ConvFMatrixStepPosParams stepPosParams;
         stepPosParams.SetHStartPos(0);
         stepPosParams.SetWStartPos(0);
         stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * tiling_->strideH + 1));
@@ -200,7 +200,7 @@ private:
         for (uint32_t nOff = 0; nOff < co_; nOff += nL0_) {
             const uint32_t curN = (co_ - nOff < nL0_) ? (co_ - nOff) : nL0_;
             const uint32_t curNAlign = static_cast<uint32_t>(AlignB(curN, OL0B_N0));
-            ConvKernelBitModeParams kernelParams;
+            ConvKernelParams kernelParams;
             kernelParams.SetKernelNum(curN);
             SetConvKernel(kernelParams);
 
@@ -217,7 +217,7 @@ private:
             Base::DoConvFix(0, buf, firstBlkCinBlkElems, bl0First, totalKIters_ == 1);
 
             // Rest of first cin block
-            ConvStrideBitModeParams strideParams;
+            ConvStrideParams strideParams;
             strideParams.SetLoop3DstStride(curWo * OL0B_STRIDE_FACTOR);
             strideParams.SetLoop4DstStride(curHo * curWo * OL0B_STRIDE_FACTOR);
             SetConvStridePara(strideParams);
