@@ -185,14 +185,13 @@ TEST_F(l2_median_dim_test, aclnnMedianDim_3_4_float_nd_0_nd_out_is_null)
 TEST_F(l2_median_dim_test, EmptyReductionPreservesSuccessForAllDtypes)
 {
     op::SocVersionManager platform(op::SocVersion::ASCEND910B);
-    const std::array<aclDataType, 8> dtypes = {
-        ACL_FLOAT, ACL_FLOAT16, ACL_BF16, ACL_UINT8, ACL_INT8, ACL_INT16, ACL_INT32, ACL_INT64};
+    const std::array<aclDataType, 8> dtypes = {ACL_FLOAT, ACL_FLOAT16, ACL_BF16,  ACL_UINT8,
+                                               ACL_INT8,  ACL_INT16,   ACL_INT32, ACL_INT64};
     for (auto dtype : dtypes) {
         for (int64_t dim : {1, -1}) {
             for (bool keepDim : {false, true}) {
                 SCOPED_TRACE(testing::Message() << "dtype=" << dtype << ", dim=" << dim << ", keepDim=" << keepDim);
-                const std::vector<int64_t> outputShape = keepDim ? std::vector<int64_t>{3, 1} :
-                                                                 std::vector<int64_t>{3};
+                const std::vector<int64_t> outputShape = keepDim ? std::vector<int64_t>{3, 1} : std::vector<int64_t>{3};
                 auto self = TensorDesc({3, 0}, dtype, ACL_FORMAT_ND);
                 auto values = TensorDesc(outputShape, dtype, ACL_FORMAT_ND);
                 auto indices = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
@@ -209,8 +208,7 @@ TEST_F(l2_median_dim_test, EmptyFirstReductionDimensionPreservesSuccess)
     op::SocVersionManager platform(op::SocVersion::ASCEND910B);
     for (int64_t dim : {0, -2}) {
         for (bool keepDim : {false, true}) {
-            const std::vector<int64_t> outputShape = keepDim ? std::vector<int64_t>{1, 3} :
-                                                             std::vector<int64_t>{3};
+            const std::vector<int64_t> outputShape = keepDim ? std::vector<int64_t>{1, 3} : std::vector<int64_t>{3};
             auto self = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
             auto values = TensorDesc(outputShape, ACL_FLOAT, ACL_FORMAT_ND);
             auto indices = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
@@ -227,8 +225,7 @@ TEST_F(l2_median_dim_test, EmptyOutputsRemainNoOp)
     for (const auto& inputShape : {std::vector<int64_t>{0, 4}, std::vector<int64_t>{0, 0}}) {
         for (int64_t dim : {1, -1}) {
             for (bool keepDim : {false, true}) {
-                const std::vector<int64_t> outputShape = keepDim ? std::vector<int64_t>{0, 1} :
-                                                                 std::vector<int64_t>{0};
+                const std::vector<int64_t> outputShape = keepDim ? std::vector<int64_t>{0, 1} : std::vector<int64_t>{0};
                 auto self = TensorDesc(inputShape, ACL_FLOAT, ACL_FORMAT_ND);
                 auto values = TensorDesc(outputShape, ACL_FLOAT, ACL_FORMAT_ND);
                 auto indices = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
