@@ -45,19 +45,26 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 const int32_t enabelHF32Index = 3;
+constexpr uint64_t AIV_AIC_RATIO_1 = 1;
+constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 } // namespace
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095() { return platformInfo_.npuArch == NpuArch::DAV_3510; }
+bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35()
+{
+    return platformInfo_.npuArch == NpuArch::DAV_3510 || platformInfo_.npuArch == NpuArch::DAV_9201 ||
+           platformInfo_.npuArch == NpuArch::DAV_9202;
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
+{
+    return platformInfo_.npuArch == NpuArch::DAV_9201 || platformInfo_.npuArch == NpuArch::DAV_9202;
+}
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
 {
-    if (!IsSocVersion91095()) {
-        return true;
-    }
-
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(opName_, "platformInfoPtr is null"), return false);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -67,9 +74,14 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
-        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
-                aivCoreCount, aicCoreCount);
+    uint64_t aivAicRatio = AIV_AIC_RATIO_1;
+    if (platformInfo_.npuArch == NpuArch::DAV_3510) {
+        aivAicRatio = AIV_AIC_RATIO_2;
+    }
+    if (aivCoreCount < aicCoreCount * aivAicRatio) {
+        OP_LOGE(opName_,
+                "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
+                aivCoreCount, aicCoreCount, aivAicRatio);
         return false;
     }
     return true;
@@ -125,7 +137,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    if (!IsSocVersion91095()) {
+    if (!IsArchAfter35()) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -175,6 +187,13 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 {
     int32_t groups = static_cast<int32_t>(tilingData_.dwTiling.group);
     if (groups <= 1 || (deterNotSupportFormat_ || format_.filterFormat != ge::FORMAT_NCDHW)) {
+        disableGroupEnlarge();
+        return;
+    }
+
+    // 如果kernel拆分，则跳过扩维，否则可能存在跨group数据混叠风险
+    if (checkLargeSpecs()) {
+        OP_LOGD(opName_, "checkLargeSpecs success, need to disableGroupEnlarge.");
         disableGroupEnlarge();
         return;
     }
@@ -263,9 +282,6 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
     mmInfo_.mValue = static_cast<uint64_t>(runInfo_.cout1_g) * static_cast<uint64_t>(BLOCK_CUBE);
     mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g *
                      static_cast<uint64_t>(BLOCK_CUBE);
-    if (!IsSocVersion91095()) {
-        mmInfo_.nValue *= runInfo_.kd;
-    }
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
     blockTiling_.usedCoreNum = platformInfo_.core_num;
 }
@@ -345,12 +361,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetBaseK(uint64_t baseM, uint64_t bas
     return blockBaseK;
 }
 
-void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK()
-{
-    if (IsSocVersion91095()) {
-        InitBaseBlock();
-    }
-}
+void Conv3DDWV2BasicBlockTilingArch35::InitBaseMNK() { InitBaseBlock(); }
 
 void Conv3DDWV2BasicBlockTilingArch35::UpdateStepMNK()
 {
@@ -425,7 +436,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo()
     // 直接将wo切块成k0，splitkernel标志置true
     blockTiling_.isSplitKernelHW = true;
     if (enableSplitW) {
-        // 切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
+        // 切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行处理
         blockTiling_.splitWo = static_cast<int32_t>(tilingData_.dwTiling.k0);
         blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
         blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
@@ -1127,7 +1138,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
                     return false);
     format_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
 
-    // NDHWC/DHWCN格式下D维度大于1，进行拦截
+    // NDHWC/DHWCN格式下D维度大于1，进行处理
     bool isNo2DFilterFormat = (format_.filterFormat == ge::FORMAT_NDHWC || format_.filterFormat == ge::FORMAT_DHWCN) &&
                               (runInfo_.kd != 1 || runInfo_.di != 1 || runInfo_.dout != 1);
     if (isNo2DFilterFormat) {

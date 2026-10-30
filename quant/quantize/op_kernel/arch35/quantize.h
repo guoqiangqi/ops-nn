@@ -71,7 +71,7 @@ __aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
-#if __CCE_AICORE__ == 310
+#if __CCE_AICORE__ == 310 || __NPU_ARCH__ == 5162
     return AscendC::VECTOR_REG_WIDTH;
 #else
     return 256U;
@@ -84,7 +84,7 @@ public:
     __aicore__ inline QuantizeBase(){};
     __aicore__ inline void SetFloatOverflowModeForRegbase()
     {
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
         if constexpr (IsSameType<U, hifloat8_t>::value || IsSameType<U, fp8_e5m2_t>::value ||
                       IsSameType<U, fp8_e4m3fn_t>::value) {
             AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);

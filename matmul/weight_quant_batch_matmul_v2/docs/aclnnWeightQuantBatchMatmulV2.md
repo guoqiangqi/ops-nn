@@ -1,26 +1,24 @@
 # aclnnWeightQuantBatchMatmulV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/weight_quant_batch_matmul_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -222,19 +220,19 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   </table>
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型；
 
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
     - 上表数据类型列中的角标“2”代表该系列不支持的数据类型。
 
   <!-- end id8 -->
   <!-- npu="310p" id9 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
 
     - 上表数据类型列中的角标“3”代表该系列不支持的数据类型。
 
@@ -360,9 +358,9 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 <!-- npu="A3,910b" id10 -->
 <details>
-<summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+<summary><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></summary>
 
-  - **确定性说明**：默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - **确定性说明**：默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
   - `x`（aclTensor *,计算输入）：矩阵为非转置时，m大小在[1, 2^31-1]范围内；转置时，m大小在[1, 65535]范围内。
   - `weight`（aclTensor *,计算输入）：维度支持2维，Reduce维度k需要与`x`的Reduce维度k大小相等。数据类型支持INT8、INT4、INT32，当`weight`[数据格式](../../../docs/zh/context/data_format.md)为FRACTAL_NZ且数据类型为INT4或INT32时，或者当`weight`[数据格式](../../../docs/zh/context/data_format.md)为ND且数据类型为INT32时，仅在INT4Pack场景支持，需配合`aclnnConvertWeightToINT4Pack`接口完成从INT32到INT4Pack的转换，以及从ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)，若数据类型为INT4，则`weight`的内轴应为偶数。[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)仅支持转置场景。shape支持(k, n)，其中k表示矩阵第1维的大小，n表示矩阵第2维的大小。
@@ -393,13 +391,13 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 </details>
 <!-- end id10 -->
 
-<a id="Atlas 推理系列产品"></a>
+<a id="Atlas推理系列产品"></a>
 
 <!-- npu="310p" id11 -->
 <details>
-<summary><term>Atlas 推理系列产品</term></summary>
+<summary><term>Atlas推理系列产品</term></summary>
 
-  - **确定性说明**：默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - **确定性说明**：默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
   - `x`（aclTensor *,计算输入）：数据类型支持FLOAT16。shape支持2~6维，输入shape需要为(batch, m, k)，其中batch表示矩阵的批次大小，支持0~4维，m表示单个batch矩阵第1维的大小，k表示单个batch矩阵的第2维的大小，batch维度需要与`weight`的batch维度满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)。当伪量化算法模式为pertensor[量化模式](../../../docs/zh/context/quant_mode_introduction.md)时，`m*k`不能超过512000000。
   - `weight`（aclTensor *,计算输入）：维度支持2~6维，batch维度需要与`x`的batch维度满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)，数据类型支持INT8。具体如下：
@@ -428,7 +426,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 <!-- npu="950" id12 -->
 <details>
-<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+<summary><term>Ascend 950PR&950DT系列产品</term></summary>
 
   - **确定性说明**：默认确定性实现。
 
@@ -512,7 +510,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 <!-- npu="950,A3,910b" id13 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
 <!-- end id13 -->
 
 A16W8调用示例：
@@ -750,7 +748,7 @@ A16W8调用示例：
   ```
 
 <!-- npu="950" id14 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
 <!-- end id14 -->
 
 A16MxFp4调用示例，需要调用`aclnnConvertWeightToINT4Pack`接口辅助完成调用：

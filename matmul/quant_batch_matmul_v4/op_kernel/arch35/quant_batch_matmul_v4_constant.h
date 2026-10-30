@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -13,6 +13,7 @@
  * \brief
  */
 #pragma once
+
 namespace QuantBatchMatmulV4 {
 enum class QuantType : uint32_t {
     NONE = 0,
@@ -23,28 +24,11 @@ enum class QuantType : uint32_t {
 };
 
 constexpr int32_t IDX_0 = 0;
-constexpr int32_t IDX_1 = 1;
-constexpr int32_t IDX_2 = 2;
-constexpr int32_t IDX_3 = 3;
-constexpr int32_t AIV_NUM = 2;
-constexpr int32_t OFFSET_64 = 64;
-constexpr int32_t UB_ALIGN_SIZE_FOR_4BITS = 64;
-constexpr int32_t OFFSET_8 = 8;
 constexpr int32_t OFFSET_FOR_4BITS = 128;
 constexpr int32_t GROUP_SIZE_32 = 32;
-constexpr int32_t VECTOR_REG_WIDTH_FOR_4BITS = 512;
-constexpr uint32_t MASK_16_BITS = 0xFFFFU;
-constexpr uint32_t DUP_CONFIG_2 = 0x2;
-constexpr uint32_t DUP_CONFIG_MODE_1C = 0x1C;
-constexpr uint32_t DUP_CONFIG_4 = 0x4;
-constexpr uint32_t DUP_CONFIG_9C = 0x9C;
-constexpr uint32_t DUP_FLAG_80 = 0x80;
+constexpr int32_t GROUP_SIZE_HIF4 = 64;
 constexpr int32_t SCALE_COPY_GROUP_SIZE = 2;
 constexpr int32_t SCALE_COPY_DEFAULT_STRIDE = 0;
 constexpr int32_t SCALE_COPY_DEFAULT_NS_STRIDE = 1;
-constexpr int32_t C0_SIZE_B8 = 32;
-constexpr uint32_t E2M1_SHIFT_LEFT_SIZE = 0x2;
-constexpr uint32_t SHIFT_RIGHT_SIZE = 0x4;
-constexpr uint32_t E2M1_AND_MASK = 0x9C;
-constexpr uint32_t PERGROUP_NZ_MASK_REG = 32;
+constexpr int64_t ONE_BLK_ELEM_B4 = 64;
 } // namespace QuantBatchMatmulV4

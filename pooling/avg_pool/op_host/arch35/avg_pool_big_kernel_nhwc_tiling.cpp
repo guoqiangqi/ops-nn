@@ -16,6 +16,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_big_kernel_nhwc_tiling.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
@@ -48,6 +49,12 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
     }
     if (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * inputData_.channels * inputData_.dtypeSize <
         MIN_KERNEL) {
+        // dav-516r2 (Ascend5162A)：无SIMT单元，小kernel尺寸让位SIMT的条件不走（仍用本模板处理）
+        auto davPlatformPtr = context_->GetPlatformInfo();
+        if (davPlatformPtr != nullptr) {
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() !=
+                   static_cast<NpuArch>(5162);
+        }
         return false;
     }
     return true;
@@ -57,10 +64,9 @@ ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::DoLibApiTiling() { return ge::
 
 ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = 0; // 模板均不读写 workspace，显式置 0
 
     return ge::GRAPH_SUCCESS;
 }

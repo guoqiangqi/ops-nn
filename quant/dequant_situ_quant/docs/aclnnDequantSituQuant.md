@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -405,7 +405,8 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 - beta参数不能为0。
 - INT8：必须提供`weightScaleOptional`，禁止`activationScaleOptional`和`groupIndexOptional`。
 - INT32：必须提供`weightScaleOptional`和`activationScaleOptional`，禁止`quantScaleOptional`和`quantOffsetOptional`。
-- BF16/FLOAT16：所有可选输入均不使用（预反量化模式）。
+- BF16/FLOAT16：除`groupIndexOptional`外其余可选输入均不使用（预反量化模式）；`groupIndexOptional`可选，
+  为各专家连续排布的行计数（INT64段长），计数总和不超过x行数，超出计数总和的死尾行不参与计算、输出保持0。
 - 当`quantTypeOptional`为static时，`quantScaleOptional`必须提供。
 - 当`quantTypeOptional`为dynamic时，`quantScaleOptional`可选（作为smoothScale使用）。
 

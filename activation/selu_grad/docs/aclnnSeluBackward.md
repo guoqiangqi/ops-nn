@@ -1,26 +1,24 @@
 # aclnnSeluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/selu_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -32,7 +30,7 @@
   计算激活函数的导数：
 
   $$
-  \frac{\partial selu(x)}{\partial x}=\begin{cases} \alpha e^x,x<0 \\1,x\geq 0\end{cases}
+  \frac{\partial selu(x)}{\partial x}=\begin{cases} scale \cdot\alpha e^x,x<0 \\scale,x\geq 0\end{cases}
   $$
 
   计算误差对输入的导数：
@@ -41,8 +39,8 @@
   \frac{\partial E}{\partial x}=\frac{\partial E}{\partial y}\frac{\partial selu(x)}{\partial x}
   $$
 
-  其中$y$为输出，$E$为损失函数
-  $\alpha$=1.6732632423543772848170429916717
+  其中$y$为输出，$E$为损失函数。\
+  $\alpha$=1.6732632423543772848170429916717，scale = 1.0507009873554804934193349852946
 
 ## 函数原型
 
@@ -94,7 +92,7 @@ aclnnStatus aclnnSeluBackward(
      <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>表示Selu计算输出的梯度，公式中的∂E/∂X。</td>
+      <td>表示Selu计算输出的梯度，公式中的∂E/∂y。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape需要与result，gradInput一致。</li></ul></td>
       <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
@@ -105,7 +103,7 @@ aclnnStatus aclnnSeluBackward(
       <td>result（aclTensor*）</td>
       <td>输入</td>
       <td>表示Selu计算的正向输出，公式中的y。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型、shape需要与gradOutput，gradInput一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型、shape需要与gradOutput，gradInput一致。</li><li>result&lt0：gradInput=gradOutput*(result +scale*alpha)</li><li> result>=0：gradInput=gradOutput * scale</li></ul></td>
       <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -145,7 +143,7 @@ aclnnStatus aclnnSeluBackward(
   </table>
 
    <!-- npu="910,310p" id7 -->
-   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8。
+   - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT32、INT8。
    <!-- end id7 -->
 
 - **返回值：**
@@ -242,7 +240,7 @@ aclnnStatus aclnnSeluBackward(
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
-#include "aclnn_selu_backward.h"
+#include "aclnnop/aclnn_selu_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -306,7 +304,7 @@ int main()
     void* outDeviceAddr = nullptr;
     void* yDeviceAddr = nullptr;
     aclTensor* gradients = nullptr;
-    aclTensor* outputs = nullptr;
+    aclTensor* result = nullptr;
     aclTensor* y = nullptr;
 
     // SELU 常量
@@ -314,21 +312,21 @@ int main()
     const float ALPHA = 1.6732632423543772f;
     const float SCALE_ALPHA_PRODUCT = SCALE * ALPHA;
 
-    // 构造输入: gradients = 全1, outputs = [-2, -1, 0, 1, 2, 3, -0.5, 0.5]
+    // 构造输入: gradients = 全1, result = [-2, -1, 0, 1, 2, 3, -0.5, 0.5]
     std::vector<float> gradHostData = {1, 1, 1, 1, 1, 1, 1, 1};
     std::vector<float> outHostData = {-2, -1, 0, 1, 2, 3, -0.5, 0.5};
     std::vector<float> yHostData(8, 0);
 
     ret = CreateAclTensor(gradHostData, shape, &gradDeviceAddr, aclDataType::ACL_FLOAT, &gradients);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(outHostData, shape, &outDeviceAddr, aclDataType::ACL_FLOAT, &outputs);
+    ret = CreateAclTensor(outHostData, shape, &outDeviceAddr, aclDataType::ACL_FLOAT, &result);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(yHostData, shape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
-    ret = aclnnSeluBackwardGetWorkspaceSize(gradients, outputs, y, &workspaceSize, &executor);
+    ret = aclnnSeluBackwardGetWorkspaceSize(gradients, result, y, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSeluBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -349,16 +347,16 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result failed. ERROR: %d\n", ret); return ret);
 
     LOG_PRINT("\n=== SeluGrad Results ===\n");
-    LOG_PRINT("outputs >  0: y = SCALE * gradients = %.6f * grad\n", SCALE);
-    LOG_PRINT("outputs <= 0: y = grad * (outputs + SCALE_ALPHA) = grad * (out + %.6f)\n\n", SCALE_ALPHA_PRODUCT);
+    LOG_PRINT("result >= 0: y = SCALE * gradients = %.6f * grad\n", SCALE);
+    LOG_PRINT("result <  0: y = grad * (result + SCALE_ALPHA) = grad * (out + %.6f)\n\n", SCALE_ALPHA_PRODUCT);
 
     int pass = 0, fail = 0;
     for (int64_t i = 0; i < size; i++) {
         float expected;
-        if (outHostData[i] > 0) {
-            expected = SCALE * gradHostData[i];
-        } else {
+        if (outHostData[i] < 0) {
             expected = gradHostData[i] * (outHostData[i] + SCALE_ALPHA_PRODUCT);
+        } else {
+            expected = SCALE * gradHostData[i];
         }
         bool ok = std::fabs(resultData[i] - expected) < 0.01f;
         if (ok)
@@ -371,7 +369,7 @@ int main()
     LOG_PRINT("\nTotal: %d PASS, %d FAIL\n", pass, fail);
 
     aclDestroyTensor(gradients);
-    aclDestroyTensor(outputs);
+    aclDestroyTensor(result);
     aclDestroyTensor(y);
     aclrtFree(gradDeviceAddr);
     aclrtFree(outDeviceAddr);

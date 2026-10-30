@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -29,13 +29,25 @@
   norm\_out = (x-\bar{x}) * rstd * gamma + beta
   $$
 
-  $$
-  out1 = round((norm\_out/scales1)+zero\_points1)
-  $$
+  - 当axis=-65535时：
 
-  $$
-  out2 = round((norm\_out/scales2)+zero\_points2)
-  $$
+    $$
+    out1 = round((norm\_out * scales1)+zero\_points1)
+    $$
+
+    $$
+    out2 = round((norm\_out * scales2)+zero\_points2)
+    $$
+
+  - 当axis≠-65535时：
+
+    $$
+    out1 = round((norm\_out/scales1)+zero\_points1)
+    $$
+
+    $$
+    out2 = round((norm\_out/scales2)+zero\_points2)
+    $$
 
 ## 参数说明
 
@@ -94,28 +106,28 @@
       <td>scales1</td>
       <td>可选输入</td>
       <td>用于量化第一个输入张量的缩放因子，对应公式中的`scales1`。</td>
-      <td>BFLOAT16、FLOAT32</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
       <td>用于量化第二个输入张量的缩放因子，对应公式中的`scales2`。</td>
-      <td>BFLOAT16、FLOAT32</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points1</td>
       <td>可选输入</td>
       <td>用于量化第一个输入张量的偏移量，对应公式中的`zero_points1`。</td>
-      <td>INT8、UINT8、BFLOAT16、INT32</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
       <td>用于量化第二个输入张量的偏移量，对应公式中的`zero_points2`。</td>
-      <td>INT8、UINT8、BFLOAT16、INT32</td>
+      <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -128,7 +140,7 @@
     <tr>
       <td>axis</td>
       <td>可选属性</td>
-      <td><ul><li>表示需要进行量化的elewise轴，其他的轴做broadcast，指定的轴不能超过输入x的维度数。当前仅支持-1，传其他值均不生效。</li><li>默认值为-1。</li></ul></td>
+      <td><ul><li>表示静态量化处理scale的方法是乘法或除法。当axis为-65535时使用乘法，axis取其他值时使用除法。</li><li>默认值为-1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -150,14 +162,14 @@
       <td>y1</td>
       <td>输出</td>
       <td>量化后的第一个输出张量，对应公式中的`out1`。</td>
-      <td>INT8、UINT8、INT32</td>
+      <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>输出</td>
       <td>量化后的第二个输出张量，对应公式中的`out2`。</td>
-      <td>INT8、UINT8、INT32</td>
+      <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>

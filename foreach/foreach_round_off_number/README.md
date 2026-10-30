@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -56,7 +56,7 @@
       <td>roundMode</td>
       <td>输入</td>
       <td>表示进行舍入计算的输入张量，对应公式中的`roundMode`。元素个数为1。roundMode的取值及对应的舍入策略如下：当roundMode=1，表示对输入进行四舍六入五成双舍入操作；当roundMode=2，表示对输入进行向负无穷舍入取整操作；当roundMode=3，表示对输入进行向正无穷舍入取整操作；当roundMode=4，表示对输入进行四舍五入舍入操作；当roundMode=5，表示对输入进行向零舍入操作；当roundMode=6，表示对输入进行最近邻奇数舍入操作；当roundMode为其他时，如果精度损失会进行四舍六入五成双舍入操作，不涉及精度损失时则不进行舍入操作。</td>
-      <td>INT8、INT64</td>
+      <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -68,7 +68,7 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16、INT16。
+- <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16、INT16。
 
 ## 约束说明
 

@@ -27,6 +27,8 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBasicApiTiling, DAV_3510, ASWT_BASIC_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBasicApiTiling, DAV_9201, ASWT_BASIC_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBasicApiTiling, DAV_9202, ASWT_BASIC_INHERITED_FROM_BMMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBasicApiTiling, DAV_RESV, ASWT_BASIC_INHERITED_FROM_BMMV3);
 
 bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
@@ -40,6 +42,9 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+        return false;
+    }
     if (opType == "scale_add") {
         return true;
     }
@@ -70,7 +75,7 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-ge::graphStatus FusedMatMulBatchAswBasicApiTiling::ProcessFusedTilingData(FusedMatMulTilingData& tilingData) const
+ge::graphStatus FusedMatMulBatchAswBasicApiTiling::GetTilingDataProcess(FusedMatMulTilingData& tilingData) const
 {
     const ge::graphStatus ret = BatchMatMulV3AswBasicTiling::GetTilingDataProcess(tilingData.matMulTilingData);
     if (ret != ge::GRAPH_SUCCESS) {
@@ -100,7 +105,7 @@ ge::graphStatus FusedMatMulBatchAswBasicApiTiling::GetTilingData(TilingResult& t
         OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for tilingData");
         return ge::GRAPH_FAILED;
     }
-    const ge::graphStatus ret = ProcessFusedTilingData(*tilingData);
+    const ge::graphStatus ret = GetTilingDataProcess(*tilingData);
     tiling.tilingData = tilingData;
     tiling.tilingDataSize = sizeof(FusedMatMulTilingData);
     return ret;

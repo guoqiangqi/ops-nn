@@ -53,6 +53,9 @@ const uint32_t COL_FIRST = 2;
 
 const uint32_t CONTROL_DB = 1;
 const uint32_t ALL_L2_CACHE_ENABLE = 1;
+const uint32_t A_L2_DISABLE = 2;
+const uint32_t B_L2_DISABLE = 4;
+const uint32_t BIAS_L2_DISABLE = 8;
 const uint32_t C_L2_DISABLE = 16;
 
 const uint64_t AIV_SYNC_AIC_FLAG = 4;
@@ -60,7 +63,7 @@ const uint64_t AIC_SYNC_AIV_FLAG = 6;
 
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 const uint8_t AIC_SYNC_AIV_MODE_4 = 4;
 const uint64_t VEC0_FLAG_ID_OFFSET = 0;
 const uint64_t VEC1_FLAG_ID_OFFSET = 16;

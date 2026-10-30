@@ -1,26 +1,24 @@
 # aclnnGroupQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/group_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -96,7 +94,7 @@ aclnnStatus aclnnGroupQuant(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>表示量化中的scale值，对应公式中的`scale`。</td>
-      <td><ul><li>支持空Tensor。</li><li>`scale`的第2维与x的第2维相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>`scale`的第0维大小不支持为0。</li><li>`scale`的第2维与x的第2维相等。</li></ul></td>
       <td>FLOAT32，FLOAT16，BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -106,7 +104,7 @@ aclnnStatus aclnnGroupQuant(
       <td>groupIndex（aclTensor*）</td>
       <td>输入</td>
       <td>表示量化中的groupIndex值。</td>
-      <td><ul><li>支持空Tensor。</li><li>维度与scale的第1维相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>维度与scale的第1维相等。</li></ul></td>
       <td>INT32，INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -116,7 +114,7 @@ aclnnStatus aclnnGroupQuant(
       <td>offsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，表示量化中的offset值，对应公式中的`offsetOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`scale`一致。</li><li>`offsetOptional`为1个数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`scale`一致。</li><li>`offsetOptional`为1个数。</li></ul></td>
       <td>FLOAT32，FLOAT16，BFLOAT16</td>
       <td>ND</td>
       <td>1</td>

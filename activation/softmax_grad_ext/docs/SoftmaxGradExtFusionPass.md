@@ -4,7 +4,7 @@
 
 该融合将符合下图左侧图结构的Mul、ReduceSum、Sub这些小算子，融合成下图右侧的SoftmaxGradExt算子。
 
-![](../../../docs/zh/figures/SoftmaxGradExtFusionPass_1.png)
+![](../../../docs/zh/figures/softmax_grad_ext_fusion_pass_1.png)
 
 ## 使用约束
 
@@ -26,5 +26,5 @@
 ## 支持的型号
 
 <!-- npu="950" id1 -->
-Ascend 950PR/Ascend 950DT
+Ascend 950PR&950DT系列产品
 <!-- end id1 -->

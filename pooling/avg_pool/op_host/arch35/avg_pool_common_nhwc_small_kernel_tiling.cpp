@@ -14,6 +14,7 @@
  */
 
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "error_util.h"
@@ -81,6 +82,12 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
     if ((inputData_.outShape[H_DIM] > 1 && inputData_.stride[H_DIM] >= MAX_STRIDE * inputData_.kernelSize[H_DIM]) ||
         (inputData_.outShape[W_DIM] > 1 && inputData_.stride[W_DIM] >= MAX_STRIDE * inputData_.kernelSize[W_DIM])) {
         // stride 较大的离散场景不处理
+        // dav-516r2 (Ascend5162A)：无SIMT单元，此让位条件不走（仍用本模板处理离散场景）
+        auto davPlatformPtr = context_->GetPlatformInfo();
+        if (davPlatformPtr != nullptr) {
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() !=
+                   static_cast<NpuArch>(5162);
+        }
         return false;
     }
     if (IsBufferCapable()) {
@@ -485,10 +492,9 @@ uint64_t AvgPoolCommonNHWCSmallKernelTiling::GetTilingKey() const
 
 ge::graphStatus AvgPoolCommonNHWCSmallKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = 0; // 模板均不读写 workspace，显式置 0
 
     return ge::GRAPH_SUCCESS;
 }

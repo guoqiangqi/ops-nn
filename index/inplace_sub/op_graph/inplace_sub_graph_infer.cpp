@@ -14,6 +14,19 @@
  */
 
 #include "register/op_impl_registry.h"
+#include "inplace_sub_proto.h"
+
+namespace ge {
+IMPLEMT_VERIFIER(InplaceSub, VerifyInplaceSub)
+{
+    const Shape xShape = op.GetInputDesc("x").GetShape();
+    if (xShape.GetDims() == UNKNOWN_RANK) {
+        return GRAPH_SUCCESS;
+    }
+    return xShape.GetDimNum() == 0 ? GRAPH_FAILED : GRAPH_SUCCESS;
+}
+VERIFY_FUNC_REG(InplaceSub, VerifyInplaceSub);
+} // namespace ge
 
 namespace ops {
 using namespace ge;
@@ -21,7 +34,7 @@ using namespace ge;
 static constexpr int64_t INPUT_X_INDEX = 0;
 static constexpr int64_t OUTPUT_Y_INDEX = 0;
 
-static ge::graphStatus InferDataTypeInplaceSub(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeInplaceSub(gert::InferDataTypeContext* context)
 {
     ge::DataType xDtype = context->GetInputDataType(INPUT_X_INDEX);
     context->SetOutputDataType(OUTPUT_Y_INDEX, xDtype);

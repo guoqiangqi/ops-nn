@@ -20,11 +20,14 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#if (__NPU_ARCH__ != 5162)
 #include "simt_api/asc_simt.h"
+#endif
 
 namespace BucketizeV2 {
 using namespace AscendC;
 
+#if (__NPU_ARCH__ != 5162)
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false,
           uint32_t THREAD_NUM_LAUNCH_BOUND = 1024>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void BucketizeSimtImpl(
@@ -34,7 +37,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void Bu
         out[idx] = InnerBinaryQuery<X_T, B_T, Y_T, INDICES_T, RIGHT>(value[idx], 0, boundSize, bound, maxIter);
     }
 }
+#endif
 
+#if (__NPU_ARCH__ != 5162)
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false>
 __aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm__ Y_T* out, int64_t dataLen,
                                      int64_t maxIter, int64_t boundSize)
@@ -43,6 +48,22 @@ __aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm_
         dim3{THREAD_DIM_2048}, (__gm__ X_T*)(value), (__gm__ B_T*)(bound), (__gm__ Y_T*)(out), dataLen, maxIter,
         boundSize);
 }
-
+#else
+// dav_5162 (Ascend5162A)：无 simt-vf 线程模型，BucketizeSimt 改为串行标量二分查找循环：
+// 按 block 分摊元素（GetBlockIdx/GetBlockNum），逐元素调用 InnerBinaryQuery（其本体未用
+// 线程原语，__simt_callee__ 已在 common_simt.h 中做空标记 fallback）
+template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false>
+__aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm__ Y_T* out, int64_t dataLen,
+                                     int64_t maxIter, int64_t boundSize)
+{
+    // dav_5162：i64 setcc 后端不支持，循环计数降 int32（5162 Memory 1GB，dataLen < 2^31 无损）
+    const int32_t curBlockIdx = static_cast<int32_t>(GetBlockIdx());
+    const int32_t curBlockNum = static_cast<int32_t>(GetBlockNum());
+    const int32_t totalNum = static_cast<int32_t>(dataLen);
+    for (int32_t idx = curBlockIdx; idx < totalNum; idx += curBlockNum) {
+        out[idx] = InnerBinaryQuery<X_T, B_T, Y_T, INDICES_T, RIGHT>(value[idx], 0, boundSize, bound, maxIter);
+    }
+}
+#endif
 } // namespace BucketizeV2
 #endif // BUCKETIZE_V2_SIMT_H

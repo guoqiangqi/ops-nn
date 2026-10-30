@@ -34,6 +34,7 @@ ge::graphStatus TilingPrepare4BucketizeV2(gert::TilingParseContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
+    compileInfoPtr->npuArch = static_cast<int32_t>(ascendcPlatform.GetCurNpuArch());
     return ge::GRAPH_SUCCESS;
 }
 

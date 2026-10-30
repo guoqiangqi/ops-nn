@@ -17,9 +17,14 @@
 
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
+#include "non_zero_core_num.h"
+#include "../inc/platform.h"
 
 namespace NonZero {
 using namespace Ops::Base;
+// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
+// 统一改走已修好的 platform::GetVRegSize（!12173 口径），using 声明优先于上面的 using 指令
+using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
@@ -48,7 +53,6 @@ constexpr int32_t DIM17 = 17;
 constexpr int32_t DIM18 = 18;
 constexpr int64_t DB_BUFFER = 2;
 const int32_t ONE_BLOCK = 32;
-const int32_t ALL_CORE_NUM = 72 * 32;
 const int32_t MAX_SHAPE = 7;
 const uint32_t VF_LEN_INT64 = GetVRegSize() / sizeof(int64_t);
 const uint32_t VF_LEN_INT32 = GetVRegSize() / sizeof(int32_t);
@@ -152,7 +156,7 @@ protected:
 };
 #define ComputeOutIds(dst0, dst1, srcReg, qmulReg, k0, shape0, subReg, offset, dstInt32Ptr, preg) \
     do {                                                                                          \
-        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                  \
+        NonZeroMull(dst0, dst1, srcReg, qmulReg, preg);                                           \
         Add(dst0, srcReg, dst1, preg);                                                            \
         ShiftRights(dst1, dst0, k0, preg);                                                        \
         AscendC::Reg::StoreAlign(dstInt32Ptr, dst1, offset, preg);                                \
@@ -176,7 +180,7 @@ protected:
 
 #define ComputeOutIdsTrans24(dst0, dst1, srcReg, q3mulReg, preg, shape2, k2, subReg) \
     do {                                                                             \
-        Mull(dst0, dst1, srcReg, q3mulReg, preg);                                    \
+        NonZeroMull(dst0, dst1, srcReg, q3mulReg, preg);                             \
         Add(dst0, srcReg, dst1, preg);                                               \
         ShiftRights(dst1, dst0, k2, preg);                                           \
         Muls(dst0, dst1, shape2, preg);                                              \
@@ -185,7 +189,7 @@ protected:
 
 #define ComputeOutIdsTrans(dst0, dst1, srcReg, qmulReg, subReg, transReg2, dstInt32Ptr, k1, shape1, preg) \
     do {                                                                                                  \
-        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                          \
+        NonZeroMull(dst0, dst1, srcReg, qmulReg, preg);                                                   \
         Add(dst0, srcReg, dst1, preg);                                                                    \
         ShiftRights(dst1, dst0, k1, preg);                                                                \
         Muls(dst0, dst1, shape1, preg);                                                                   \
@@ -195,7 +199,7 @@ protected:
 
 #define ComputeOutIdsTrans1(dst0, dst1, subReg, qmulReg, transReg2, transReg, dstInt32Ptr, k1, shape1, kk, preg) \
     do {                                                                                                         \
-        Mull(dst0, dst1, subReg, qmulReg, preg);                                                                 \
+        NonZeroMull(dst0, dst1, subReg, qmulReg, preg);                                                          \
         Add(dst0, subReg, dst1, preg);                                                                           \
         ShiftRights(dst1, dst0, k1, preg);                                                                       \
         Muls(dst0, dst1, shape1, preg);                                                                          \
@@ -227,10 +231,12 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::InitBase(GM_ADDR x, GM_A
     xGm_.SetGlobalBuffer((__gm__ T1*)x);
     yGm_.SetGlobalBuffer((__gm__ T2*)y);
     shapeGm_.SetGlobalBuffer((__gm__ uint64_t*)outShape);
-    workspaceGm_.SetGlobalBuffer((__gm__ uint32_t*)workspace, ALL_CORE_NUM);
+    // 归约区按实际参与计算的核数分配，核数不超过 CORE_NUM_CAP 时与历史大小一致
+    int32_t reduceRegionSize = GetReduceRegionSize(tilingData->realCoreNum, REDUCE_SLOT_NUM_SMALL);
+    workspaceGm_.SetGlobalBuffer((__gm__ uint32_t*)workspace, reduceRegionSize);
     tilingData_ = tilingData;
     pipe.InitBuffer(inQueX_, 2, tilingData_->xInputSize);
-    pipe.InitBuffer(addUb, ADD_UB_SIZE);
+    pipe.InitBuffer(addUb, reduceRegionSize);
     pipe.InitBuffer(maskUb, tilingData_->maskSize);
 }
 
@@ -661,11 +667,14 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
                      static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
+    // dav_5162 等架构矢量算术(Add)不支持64位，累加器改为u32视图的交错布局:
+    // u64[i]的[低32,高32]对应u32视图[2i,2i+1]，计数小于2^31时高32位恒为0(VfCleanUb已清零)
+    auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
-    uint32_t addMask = VF_LEN_INT64;
+    // u32视图整拍宽度为u64整拍的2倍(VF_LEN_INT32)，作为u32域累加的全拍掩码
+    uint32_t addMask = VF_LEN_INT64 * DIM2;
     __VEC_SCOPE__
     {
         MaskReg preg;
@@ -675,12 +684,12 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int
         RegTensor<uint64_t> src0Reg;
         RegTensor<uint64_t> selectReg;
         MaskReg cmpReg;
-        RegTensor<uint64_t> addReg;
+        RegTensor<uint32_t> addReg;
 
         AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint64_t)1);
         Duplicate(src0Reg, (uint64_t)0);
-        addComReg = UpdateMask<uint64_t>(addMask);
+        addComReg = UpdateMask<uint32_t>(addMask);
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<uint64_t>(sreg);
             AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, repeatElm);
@@ -689,7 +698,8 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int
             Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
             AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
-            Add(addReg, selectReg, addReg, addComReg);
+            // selectReg的u32视图与addReg同为交错布局，u32域逐lane相加等价于u64域累加
+            Add(addReg, (RegTensor<uint32_t>&)selectReg, addReg, addComReg);
         }
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
