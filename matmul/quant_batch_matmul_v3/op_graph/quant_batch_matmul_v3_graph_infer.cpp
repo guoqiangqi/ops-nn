@@ -35,6 +35,26 @@ bool IsSupportedYDtypeValue(const int64_t dtypeValue)
            dtypeValue == static_cast<int64_t>(ge::DT_BF16);
 }
 
+ge::graphStatus SetQuantBatchMatmulV3OutputDtype(gert::InferDataTypeContext* context, const int64_t dtypeValue)
+{
+    // Validate the raw 64-bit value before casting: casting first would truncate out-of-range
+    // values (e.g. 4294967297) into legal enum values and silently accept them.
+    if (!IsSupportedYDtypeValue(dtypeValue)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", std::to_string(dtypeValue).c_str(),
+                                              "y dtype must be one of float32/float16/int8/int32/bfloat16");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType outDtype = static_cast<ge::DataType>(dtypeValue);
+    if (context->SetOutputDataType(kOutputIdx, outDtype) != ge::GRAPH_SUCCESS) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output dtype", "setter returned failure",
+                                              "output dtype must be writable");
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulV3 set y dtype %s",
+            ge::TypeUtils::DataTypeToSerialString(outDtype).c_str());
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
@@ -51,22 +71,7 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* c
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", "null", "dtype attr is required");
         return ge::GRAPH_FAILED;
     }
-    // Validate the raw 64-bit attr value before casting: casting first would truncate out-of-range
-    // values (e.g. 4294967297) into legal enum values and silently accept them.
-    if (!IsSupportedYDtypeValue(*dtypeNum)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", std::to_string(*dtypeNum).c_str(),
-                                              "y dtype must be one of float32/float16/int8/int32/bfloat16");
-        return ge::GRAPH_FAILED;
-    }
-    const ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
-    if (context->SetOutputDataType(kOutputIdx, outDtype) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "output dtype", "setter returned failure",
-                                              "output dtype must be writable");
-        return ge::GRAPH_FAILED;
-    }
-    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulV3 set y dtype %s",
-            ge::TypeUtils::DataTypeToSerialString(outDtype).c_str());
-    return ge::GRAPH_SUCCESS;
+    return SetQuantBatchMatmulV3OutputDtype(context, *dtypeNum);
 }
 
 // op_host infershape.cpp already occupies IMPL_OP_INFERSHAPE for this operator, so the graph-level
