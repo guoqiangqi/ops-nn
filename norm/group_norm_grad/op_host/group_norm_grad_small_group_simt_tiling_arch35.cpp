@@ -11,15 +11,16 @@
 /* !
  * \file group_norm_grad_small_group_simt_tiling_arch35.cpp
  * \brief smallGroupSimt模板（小CPG×小HW域SIMT逐组）tiling（优先级110，tilingKey 631~635）：
- * 承接CPerG<=2VL且HxW<=2VL且CPerG*HxW<=128且NG<=2M的极小组场景（empty=100空tensor兜底之后、
+ * 承接CPerG<=8且HxW<=8（两轴各自判定）且NG<=2M的极小组场景（empty=100空tensor兜底之后、
  * bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主段为SIMT VF线程逐组
- * （一线程一组：组内串行小循环算db/xdy部分和、C2/K3组标量与dx，GM直接标量访问，无queue往返/
- * 事件同步/原子，天然确定），stage C复用ra_reduce_common公共件做dgamma/dbeta的N轴reduce。
+ * （组合1 cpg==1&&hw==1零加法快路径 / 组合2 寄存器两级8槽halving折叠，GM直接标量访问，
+ * 无queue往返/事件同步/原子，天然确定），stage C复用ra_reduce_common公共件做dgamma/dbeta
+ * 的N轴reduce。cpg/hw>8的Phased路径已按2026-10-30拍板整体删除（退出SIMT适配范围，
+ * 后续按新逻辑另行开发）。
  * tiling职责极简：VF按组数均分各核（主核vfGroupsPerCore连续段/尾核vfLastCoreGroups，模式二
  * 核内分块），stage C的ra_reduce按公共件入参预算切分；SIMD侧UB预算保守预留128KB SIMT
  * DataCache（混编场景DC与TPipe共享256KB UB，按最大DC口径预留任何实际尺寸下均无重叠）。
- * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage C的[N][C]输入约定）|
- * wsC2[NG] | wsK3[NG]（组合3/4 stage间中继：stage2直写、stage3直读）。
+ * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage C的[N][C]输入约定）。
  */
 #include "group_norm_grad_tiling.h"
 #include "op_host/tiling_templates_registry.h"
@@ -33,26 +34,25 @@ constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
 constexpr uint16_t DIM0 = 0;
 constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-// 门限：四组合架构（kernel侧按shape分发）——
-//   组合1 cpg==1&&hw==1（VfL1）/ 组合2 cpg<=8且hw<=8（两轴各自判定，VfTree8）
-//   组合3/4 cpg<=256&&hw<=256（stage-major三VF流水，全GM直读直写+stage间SyncAll）
-constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 256;
-constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 256;
+// 门限：两组合架构（kernel侧按shape分发）——
+//   组合1 cpg==1&&hw==1（VfL1）/ 组合2 cpg<=8且hw<=8（两轴各自判定，VfTree8）；
+//   其余shape（2026-10-30拍板）退出SIMT适配范围，回落bigNG(120)/mix
+constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 8;
+constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 8;
 // NG上限（组数保护：SIMT为32-lane标量吞吐，超大数据（NG千万级）在大L同门限下应走bigNG；
 // 该门限内总工作量 NG*L*~8 ops 有界）
 constexpr int64_t SMALL_GROUP_SIMT_NG_MAX = 2 * 1024 * 1024;
 // SIMD/SIMT混编UB预算（用户口径：UB=tensor区（TPipe池管理，同bigNG/mix）+32K DC
-// +8K已扣）：tensor区声明=平台UB-32K=220184，Phased池176K与stage C池同区分时复用
+// +8K已扣）：tensor区声明=平台UB-32K=220184，VF全GM直访存仅stage C占TPipe池
 constexpr int64_t SIMT_DATA_CACHE_RESERVE = 32 * 1024;
-// workspace段数：wsDb/wsDg两段[NC]（stage C输入）+ wsC2/wsK3两段[NG]（stage间中继）
+// workspace段数：wsDb/wsDg两段[NC]（stage C输入）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
-constexpr int64_t WS_NG_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
 } // namespace
 
 // smallGroupSimt模板 tiling（优先级110，tilingKey 631~635）：小CPG×小HW域SIMT逐组。
 // 独立模板实现（不与mix/full_load/bigNG系列共用tilingdata），stage C复用ra_reduce_common。
-// 覆盖范围：CPerG<=2VL && HxW<=2VL && CPerG*HxW<=128 && NG<=2M（非空输入；门限外回落bigNG）。
+// 覆盖范围：CPerG<=8 && HxW<=8（两轴各自判定）&& NG<=2M（非空输入；门限外回落bigNG）。
 // 计算划分2段：VF(SIMT线程逐组：部分和/组标量/dx/dgamma·dbeta部分量一次完成) + stage C
 // （NC reduce成C，复用ra_reduce_common）
 class GroupNormGradSmallGroupSimtTiling : public GroupNormGradTilingBase {
@@ -185,8 +185,8 @@ bool GroupNormGradSmallGroupSimtTiling::IsCapable()
         return false;
     }
 
-    // 四组合门限：CPerG<=256 && HxW<=256（kernel侧分发组合1~4），NG<=2M组数保护；
-    // 门限外回落bigNG(120)/mix(200)，不影响既有路由
+    // 两组合门限：CPerG<=8 && HxW<=8（两轴各自判定；kernel侧组合1 cpg==1&&hw==1/组合2 VfTree8），
+    // NG<=2M组数保护；门限外回落bigNG(120)/mix(200)，不影响既有路由
     if (commonParams.CPerG > SMALL_GROUP_SIMT_CPG_MAX || commonParams.HxW > SMALL_GROUP_SIMT_HW_MAX) {
         return false;
     }
@@ -263,9 +263,8 @@ uint64_t GroupNormGradSmallGroupSimtTiling::GetTilingKey() const
 
 ge::graphStatus GroupNormGradSmallGroupSimtTiling::GetWorkspaceSize()
 {
-    // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（VF直写，stage C按[N][C]行读）|
-    // wsC2[NG] | wsK3[NG]（组合3/4 stage2直写、stage3直读）
-    workSpaceSize_ = WS_NC_BUF_COUNT * NxC_ + WS_NG_BUF_COUNT * NxG_;
+    // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（VF直写，stage C按[N][C]行读）
+    workSpaceSize_ = WS_NC_BUF_COUNT * NxC_;
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t usrWorkspaceSize = static_cast<size_t>(workSpaceSize_) * FLOAT_DTYPE_BYTES;
