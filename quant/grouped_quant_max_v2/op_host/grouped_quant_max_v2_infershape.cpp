@@ -25,6 +25,7 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "graph/ge_error_codes.h"
+#include "op_common/log/log.h"
 
 using namespace ge;
 
@@ -62,14 +63,30 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
 {
     const gert::Shape* inputXShape = context->GetInputShape(INPUT_X_INDEX);
     if (inputXShape == nullptr) {
+        OP_LOGE("GroupedQuantMaxV2", "InferShape got nullptr x shape.");
         return ge::GRAPH_FAILED;
     }
 
     const gert::Shape* groupListShape = context->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX);
+    // group_list drives the amax/y_scale output dims, so its rank and dim0
+    // must be validated here (TOPK-7) with the same contract as tiling's
+    // CheckShape: rank 1 and dim0 either dynamic (-1) or in [1, 384].
+    if (groupListShape != nullptr) {
+        if (groupListShape->GetDimNum() != 1) {
+            OP_LOGE("GroupedQuantMaxV2", "group_list must be rank one, got rank %zu.", groupListShape->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        const int64_t groups = groupListShape->GetDim(0);
+        if (groups != -1 && (groups < 1 || groups > 384)) {
+            OP_LOGE("GroupedQuantMaxV2", "group_list dim0 must be in [1, 384] or dynamic, got %ld.", groups);
+            return ge::GRAPH_FAILED;
+        }
+    }
 
     // 检查y、amax的shape是否正确
     gert::Shape* outputYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     if (outputYShape == nullptr) {
+        OP_LOGE("GroupedQuantMaxV2", "InferShape got nullptr y output shape.");
         return ge::GRAPH_FAILED;
     }
     *outputYShape = *inputXShape;
@@ -78,6 +95,7 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
     gert::Shape* outputAmaxShape = context->GetOutputShape(OUTPUT_AMAX_INDEX);
     auto num_groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     if (outputAmaxShape == nullptr) {
+        OP_LOGE("GroupedQuantMaxV2", "InferShape got nullptr amax output shape.");
         return ge::GRAPH_FAILED;
     }
     outputAmaxShape->SetDimNum(1);
@@ -100,6 +118,7 @@ static ge::graphStatus InferDataType4GroupedQuantMaxV2(gert::InferDataTypeContex
 {
     const ge::DataType inputXDtype = context->GetInputDataType(INPUT_X_INDEX);
     if (inputXDtype == ge::DT_UNDEFINED) {
+        OP_LOGE("GroupedQuantMaxV2", "InferDataType got undefined x dtype.");
         return ge::GRAPH_FAILED;
     }
 
@@ -111,33 +130,43 @@ static ge::graphStatus InferDataType4GroupedQuantMaxV2(gert::InferDataTypeContex
         }
     }
     if (!isValidXDtype) {
+        OP_LOGE("GroupedQuantMaxV2", "x dtype %d is not supported.", static_cast<int32_t>(inputXDtype));
         return ge::GRAPH_FAILED;
     }
 
     const auto scaleDtype = context->GetInputDataType(INPUT_SCALE_INDEX);
     const auto groupListDtype = context->GetInputDataType(INPUT_GROUP_LIST_INDEX);
-    if ((scaleDtype != ge::DT_UNDEFINED && scaleDtype != ge::DT_FLOAT) ||
-        (groupListDtype != ge::DT_UNDEFINED && groupListDtype != ge::DT_INT64)) {
+    if (scaleDtype != ge::DT_UNDEFINED && scaleDtype != ge::DT_FLOAT) {
+        OP_LOGE("GroupedQuantMaxV2", "scale dtype must be FLOAT, got %d.", static_cast<int32_t>(scaleDtype));
+        return ge::GRAPH_FAILED;
+    }
+    if (groupListDtype != ge::DT_UNDEFINED && groupListDtype != ge::DT_INT64) {
+        OP_LOGE("GroupedQuantMaxV2", "group_list dtype must be INT64, got %d.", static_cast<int32_t>(groupListDtype));
         return ge::GRAPH_FAILED;
     }
 
     const auto* attrs = context->GetAttrs();
     if (attrs == nullptr) {
+        OP_LOGE("GroupedQuantMaxV2", "InferDataType got nullptr attrs.");
         return ge::GRAPH_FAILED;
     }
 
     const int64_t* dstTypePtr = attrs->GetAttrPointer<int64_t>(ATTR_DST_TYPE_INDEX);
     if (dstTypePtr == nullptr) {
+        OP_LOGE("GroupedQuantMaxV2", "required attr dst_type is missing.");
         return ge::GRAPH_FAILED;
     }
     int64_t dstType = *dstTypePtr;
 
     if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
+        OP_LOGE("GroupedQuantMaxV2", "dst_type %ld is invalid, must be %d/%d/%d.", dstType, DST_TYPE_HIFLOAT8,
+                DST_TYPE_FLOAT8_E5M2, DST_TYPE_FLOAT8_E4M3FN);
         return ge::GRAPH_FAILED;
     }
 
     ge::DataType outputYDtype = GetOutputYDtype(dstType);
     if (outputYDtype == ge::DT_UNDEFINED) {
+        OP_LOGE("GroupedQuantMaxV2", "dst_type %ld has no matching output y dtype.", dstType);
         return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(OUTPUT_Y_INDEX, outputYDtype);

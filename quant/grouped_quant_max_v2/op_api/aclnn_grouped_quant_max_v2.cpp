@@ -104,8 +104,14 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // scale shape 检查：必须为 [num_groups]；不支持空 Tensor；
-    if (scale != nullptr && (scale->IsEmpty() || scale->GetViewShape().GetDimNum() != 1)) {
+    // scale shape 检查：必须为 [num_groups]；不支持空 Tensor；rank 与空 Tensor
+    // 分开上报，避免 rank 错误被误报为 empty（ERR-2）
+    if (scale != nullptr && scale->GetViewShape().GetDimNum() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, "scale", std::to_string(scale->GetViewShape().GetDimNum()).c_str(),
+                                                 "scale must be rank one [num_groups]");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (scale != nullptr && scale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "scale", "empty", "scale does not support empty tensor");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -116,8 +122,15 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // groupList shape 检查：必须为 [num_groups]；不支持空 Tensor；
-    if (groupList != nullptr && (groupList->IsEmpty() || groupList->GetViewShape().GetDimNum() != 1)) {
+    // groupList shape 检查：必须为 [num_groups]；不支持空 Tensor；rank 与空 Tensor
+    // 分开上报（ERR-2）
+    if (groupList != nullptr && groupList->GetViewShape().GetDimNum() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            kOpName, "groupList", std::to_string(groupList->GetViewShape().GetDimNum()).c_str(),
+            "groupList must be rank one [num_groups]");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (groupList != nullptr && groupList->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupList", "empty", "groupList does not support empty tensor");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -125,6 +138,9 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale, 
     const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
     if (groups < 1 || groups > 384 ||
         (scale != nullptr && scale->GetViewShape().GetDim(0) != groups)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "groups", std::to_string(groups).c_str(),
+            "group count must be in [1, 384] and scale length must equal groups");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -203,11 +219,18 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
     const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
     if (yScaleOutOptional == nullptr) {
         // 静态量化不输出 yScale（传 nullptr）；动态量化必须输出
-        if (isDynamic) { return ACLNN_ERR_PARAM_INVALID; }
+        if (isDynamic) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "nullptr",
+                                                  "dynamic quantization must output yScale");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
     } else {
         if (!isDynamic || yScaleOutOptional->GetDataType() != DataType::DT_FLOAT ||
             yScaleOutOptional->GetViewShape().GetDimNum() != 1 ||
             yScaleOutOptional->GetViewShape().GetDim(0) != groups) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale",
+                                                  op::ToString(yScaleOutOptional->GetViewShape()).GetString(),
+                                                  "yScale must be FLOAT [num_groups] and only output in dynamic mode");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -222,6 +245,8 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
     // amax shape 检查：必须为 [num_groups]
     const auto& shape = amaxOut->GetViewShape();
     if (shape.GetDimNum() != 1 || shape.GetDim(0) != groups) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "amax", op::ToString(shape).GetString(),
+                                              "amax must be [num_groups]");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -248,7 +273,11 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 输出类型、shape检查
-    if (!std::isfinite(dstTypeMax) || dstTypeMax < 0.0f || dstTypeMax > 32768.0f) { return ACLNN_ERR_PARAM_INVALID; }
+    if (!std::isfinite(dstTypeMax) || dstTypeMax < 0.0f || dstTypeMax > 32768.0f) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "dstTypeMax", std::to_string(dstTypeMax).c_str(),
+                                              "dstTypeMax must be finite and in [0.0, 32768.0]");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     ret = CheckOutputParams(x, groupList, scale == nullptr, dstType, y, amaxOut, yScaleOutOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

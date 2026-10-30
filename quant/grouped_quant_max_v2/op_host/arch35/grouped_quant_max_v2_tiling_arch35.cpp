@@ -46,15 +46,19 @@ constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 
 ge::graphStatus GroupedQuantMaxV2Regbase::DoTiling()
 {
-    OP_CHECK_IF((GetPlatform() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoGroupedQuantMaxV2Tiling GetPlatform Failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "DoGroupedQuantMaxV2Tiling GetOpParam Failed."),
-                return ge::GRAPH_FAILED);
+    // The callees are the first reporters (typed EZ codes via
+    // OP_LOGE_FOR_INVALID_*); this wrapper only logs and passes the original
+    // rc through, avoiding a duplicate generic report (ERR-3).
+    int32_t ret = static_cast<int32_t>(GetPlatform());
+    OP_CHECK_IF(ret != 0, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoGroupedQuantMaxV2Tiling GetPlatform Failed, rc:%d.", ret),
+                return static_cast<ge::graphStatus>(ret));
+    ret = static_cast<int32_t>(GetOpParam());
+    OP_CHECK_IF(ret != 0, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoGroupedQuantMaxV2Tiling GetOpParam Failed, rc:%d.", ret),
+                return static_cast<ge::graphStatus>(ret));
 
-    OP_CHECK_IF((CalcTiling() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalcTiling Failed."),
-                return ge::GRAPH_FAILED);
+    ret = static_cast<int32_t>(CalcTiling());
+    OP_CHECK_IF(ret != 0, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoGroupedQuantMaxV2Tiling CalcTiling Failed, rc:%d.", ret),
+                return static_cast<ge::graphStatus>(ret));
     CalcTilingKey();
     return WriteTilingData();
 }
@@ -167,7 +171,10 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* roundMode = attrs->GetAttrPointer<char>(ATTR_ROUND_MODE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, roundMode);
-    const int32_t* dstType = attrs->GetAttrPointer<int32_t>(ATTR_DST_TYPE_INDEX);
+    // Int attrs are 8-byte; reading through int32_t* would be a 4-byte
+    // dereference of an 8-byte slot (TOPK-5). The member stays int64_t to
+    // match def.cpp's .Int() and the infershape side.
+    const int64_t* dstType = attrs->GetAttrPointer<int64_t>(ATTR_DST_TYPE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dstType);
     dstType_ = *dstType;
 
@@ -287,9 +294,12 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
 ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
 {
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
-    int64_t num_groups = hasGroupList_ ?
-                             context_->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX)->GetStorageShape().GetDim(0) :
-                             1;
+    // The optional-input shape pointer is independent of the descriptor
+    // pointer behind hasGroupList_; guard it before dereferencing (RED-6).
+    auto groupListShape = hasGroupList_ ? context_->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX) : nullptr;
+    OP_CHECK_IF(hasGroupList_ && groupListShape == nullptr,
+                OP_LOGE(context_->GetNodeName(), "group_list shape is nullptr."), return ge::GRAPH_FAILED);
+    int64_t num_groups = groupListShape != nullptr ? groupListShape->GetStorageShape().GetDim(0) : 1;
     numGroups_ = num_groups;
 
     int64_t scaleSize = ((num_groups * BYTES_OF_INPUT_SCALE_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
@@ -441,18 +451,10 @@ static ge::graphStatus TilingPrepareForGroupedQuantMaxV2(gert::TilingParseContex
     auto compileInfoPtr = context->GetCompiledInfo<GroupedQuantMaxV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
 
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
-    OP_CHECK_IF(
-        (compileInfoPtr->vectorCoreNum <= 0 || compileInfoPtr->ubSize <= 0),
-        OP_LOGE(context->GetNodeName(), "GroupedQuantMaxV2 GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
-                compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize),
-        return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "GetCoreNum:%d, ubSize:%lu", compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize);
+    // Platform parameters are read directly from the TilingContext in
+    // GroupedQuantMaxV2Regbase::GetPlatform on every invocation; baking them
+    // into CompileInfo here would freeze stale values across heterogeneous
+    // deployments (HOST-4), so nothing is written.
     return ge::GRAPH_SUCCESS;
 }
 IMPL_OP_OPTILING(GroupedQuantMaxV2)
