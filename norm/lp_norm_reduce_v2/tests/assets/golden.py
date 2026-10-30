@@ -117,9 +117,13 @@ class LpNormReduceV2:
             self._orig_dtype = x.dtype
             self._x = x.float() if x.dtype in (torch.float16, torch.bfloat16) else x
             pf = float(p)
-            if math.isclose(pf, INF_POS_SENTINEL, rel_tol=0.0, abs_tol=INF_SENTINEL_TOL):
+            if math.isclose(
+                pf, INF_POS_SENTINEL, rel_tol=0.0, abs_tol=INF_SENTINEL_TOL
+            ):
                 self._ord = float("inf")
-            elif math.isclose(pf, INF_NEG_SENTINEL, rel_tol=0.0, abs_tol=INF_SENTINEL_TOL):
+            elif math.isclose(
+                pf, INF_NEG_SENTINEL, rel_tol=0.0, abs_tol=INF_SENTINEL_TOL
+            ):
                 self._ord = float("-inf")
             else:
                 self._ord = pf
@@ -134,7 +138,7 @@ class LpNormReduceV2:
             if self._ord == 0.0 or math.isinf(self._ord):
                 result = norm  # p=0 计数 / ±inf 最值：norm 即幂和
             else:
-                result = norm ** self._ord  # 还原 Σ|x|^p
+                result = norm**self._ord  # 还原 Σ|x|^p
             return [result.to(self._orig_dtype)]
 
     third_party = {"torch": ThirdPartyImpl}
