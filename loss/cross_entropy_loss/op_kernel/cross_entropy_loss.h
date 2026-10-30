@@ -211,7 +211,7 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetExpSum(const LocalTensor<float
         offset += this->inputUbSize;
         AscendC::Adds(inputBuf, inputBuf, -rowMax, this->inputUbSize);
         PipeBarrier<PIPE_V>();
-        AscendC::Maxs(inputBuf, inputBuf, MIN_EXP_INPUT, this->inputUbSize);
+        AscendC::Maxs(inputBuf, inputBuf, CrossEntropyLossNumeric::MIN_EXP_INPUT, this->inputUbSize);
         PipeBarrier<PIPE_V>();
         AscendC::Exp(inputBuf, inputBuf, this->inputUbSize);
         PipeBarrier<PIPE_V>();
@@ -237,7 +237,7 @@ __aicore__ inline void CrossEntropyLoss<OriT>::GetExpSum(const LocalTensor<float
         offset += this->ubTailNum;
         AscendC::Adds(inputBuf, inputBuf, -rowMax, this->ubTailNum);
         PipeBarrier<PIPE_V>();
-        AscendC::Maxs(inputBuf, inputBuf, MIN_EXP_INPUT, this->ubTailNum);
+        AscendC::Maxs(inputBuf, inputBuf, CrossEntropyLossNumeric::MIN_EXP_INPUT, this->ubTailNum);
         PipeBarrier<PIPE_V>();
         AscendC::Exp(inputBuf, inputBuf, this->ubTailNum);
         PipeBarrier<PIPE_V>();

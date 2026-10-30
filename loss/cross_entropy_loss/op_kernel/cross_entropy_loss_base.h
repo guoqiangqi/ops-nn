@@ -16,6 +16,7 @@
 #define CROSS_ENTROPY_LOSS_BASE_H
 
 #include "kernel_operator.h"
+#include "cross_entropy_loss_numeric.h"
 
 using namespace AscendC;
 namespace CrossEntropyLossCustom {
@@ -28,7 +29,6 @@ constexpr uint32_t FP32_PER_BLOCK = 8;
 constexpr uint32_t FP32_BYTE_LEN = 4;
 constexpr uint32_t HALF_ONE_REPEAT = 2;
 constexpr float MIN_FLT = -3.4028235e+38;
-constexpr float MIN_EXP_INPUT = -87.0f;
 
 constexpr uint32_t NUM_1 = 1;
 constexpr uint32_t NUM_64 = 64;

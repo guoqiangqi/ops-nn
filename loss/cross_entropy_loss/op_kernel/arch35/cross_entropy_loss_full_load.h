@@ -16,6 +16,7 @@
 #define CROSS_ENTROPY_LOSS_FULL_LOAD_H
 #include "../inc/platform.h"
 #include "kernel_operator.h"
+#include "../cross_entropy_loss_numeric.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 namespace CrossEntropyLoss {
@@ -483,6 +484,9 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     {
         AscendC::MicroAPI::RegTensor<float> tempReg;
         AscendC::MicroAPI::RegTensor<float> subReg;
+        AscendC::MicroAPI::RegTensor<float> expInputReg;
+        AscendC::MicroAPI::RegTensor<float> minExpReg;
+        AscendC::MicroAPI::Duplicate(minExpReg, CrossEntropyLossNumeric::MIN_EXP_INPUT);
 
         AscendC::MicroAPI::RegTensor<T1> featuresReg;
         AscendC::MicroAPI::RegTensor<float> featuresReg32;
@@ -506,7 +510,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                     AscendC::MicroAPI::LoadAlign(featuresReg32, featuresAddr, offset);
                 }
                 AscendC::MicroAPI::Sub(subReg, featuresReg32, maxReg32, pregMain);
-                AscendC::MicroAPI::Exp(tempReg, subReg, pregMain);
+                AscendC::MicroAPI::Max(expInputReg, subReg, minExpReg, pregMain);
+                AscendC::MicroAPI::Exp(tempReg, expInputReg, pregMain);
                 AscendC::MicroAPI::StoreAlign(tempAddr, tempReg, offset, pregMain);
                 AscendC::MicroAPI::StoreAlign(subAddr, subReg, offset, pregMain);
             }
@@ -520,7 +525,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                     AscendC::MicroAPI::LoadAlign(featuresReg32, featuresAddr + i * AlignC + repeatTimes * vfLen);
                 }
                 AscendC::MicroAPI::Sub(subReg, featuresReg32, maxReg32, preg);
-                AscendC::MicroAPI::Exp(tempReg, subReg, preg);
+                AscendC::MicroAPI::Max(expInputReg, subReg, minExpReg, preg);
+                AscendC::MicroAPI::Exp(tempReg, expInputReg, preg);
                 AscendC::MicroAPI::StoreAlign(tempAddr + i * AlignC + repeatTimes * vfLen, tempReg, pregAlign);
                 AscendC::MicroAPI::StoreAlign(subAddr + i * AlignC + repeatTimes * vfLen, subReg, preg);
             }

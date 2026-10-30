@@ -15,6 +15,7 @@
 #ifndef CROSS_ENTROPY_LOSS_BIG_C_H
 #define CROSS_ENTROPY_LOSS_BIG_C_H
 #include "kernel_operator.h"
+#include "../cross_entropy_loss_numeric.h"
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -323,6 +324,9 @@ __aicore__ inline void ComputeSubExp(LocalTensor<T1>& x1Local, LocalTensor<float
         RegTensor<float> maxReg;
         RegTensor<float> subReg;
         RegTensor<float> expReg;
+        RegTensor<float> expInputReg;
+        RegTensor<float> minExpReg;
+        AscendC::MicroAPI::Duplicate(minExpReg, CrossEntropyLossNumeric::MIN_EXP_INPUT);
         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, maxUbAddr);
         for (uint16_t jj = 0; jj < repeatTimes; jj++) {
             preg = UpdateMask<float>(num);
@@ -336,7 +340,8 @@ __aicore__ inline void ComputeSubExp(LocalTensor<T1>& x1Local, LocalTensor<float
                 AscendC::MicroAPI::LoadAlign((RegTensor<T1>&)srcRegfp32, inputUbAddr, srcOffset);
             }
             AscendC::MicroAPI::Sub(subReg, srcRegfp32, maxReg, preg);
-            AscendC::MicroAPI::Exp(expReg, subReg, preg);
+            AscendC::MicroAPI::Max(expInputReg, subReg, minExpReg, preg);
+            AscendC::MicroAPI::Exp(expReg, expInputReg, preg);
             AscendC::MicroAPI::StoreAlign(tmpUbAddr, expReg, outOffset, preg);
         }
     }
@@ -363,6 +368,9 @@ __aicore__ inline void ComputeSubExpTail(LocalTensor<T1>& x1Local, LocalTensor<f
         RegTensor<float> maxReg;
         RegTensor<float> subReg;
         RegTensor<float> expReg;
+        RegTensor<float> expInputReg;
+        RegTensor<float> minExpReg;
+        AscendC::MicroAPI::Duplicate(minExpReg, CrossEntropyLossNumeric::MIN_EXP_INPUT);
         MaskReg copyOutReg = CreateMask<float, MaskPattern::ALL>();
         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, maxUbAddr);
         for (uint16_t jj = 0; jj < repeatTimes; jj++) {
@@ -376,7 +384,8 @@ __aicore__ inline void ComputeSubExpTail(LocalTensor<T1>& x1Local, LocalTensor<f
                 AscendC::MicroAPI::LoadAlign((RegTensor<T1>&)srcRegfp32, inputUbAddr, srcOffset);
             }
             AscendC::MicroAPI::Sub(subReg, srcRegfp32, maxReg, copyOutReg);
-            AscendC::MicroAPI::Exp(expReg, subReg, copyOutReg);
+            AscendC::MicroAPI::Max(expInputReg, subReg, minExpReg, copyOutReg);
+            AscendC::MicroAPI::Exp(expReg, expInputReg, copyOutReg);
             AscendC::MicroAPI::StoreAlign(tmpUbAddr, expReg, outOffset, copyOutReg);
         }
         if constexpr (sizeof(T1) == 2) {
@@ -388,7 +397,8 @@ __aicore__ inline void ComputeSubExpTail(LocalTensor<T1>& x1Local, LocalTensor<f
         }
 
         AscendC::MicroAPI::Sub(subReg, srcRegfp32, maxReg, preg);
-        AscendC::MicroAPI::Exp(expReg, subReg, preg);
+        AscendC::MicroAPI::Max(expInputReg, subReg, minExpReg, preg);
+        AscendC::MicroAPI::Exp(expReg, expInputReg, preg);
         AscendC::MicroAPI::StoreAlign(tmpUbAddr + repeatTimes * vfLenB32, expReg, preg1);
     }
 }
