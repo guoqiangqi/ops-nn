@@ -36,8 +36,6 @@ using namespace std;
 using namespace ge;
 
 namespace {
-constexpr uint64_t POLYPHASE_TILING_KEY = 184549377;
-
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
 
@@ -111,7 +109,7 @@ protected:
     static void TearDownTestCase() { std::cout << "Conv3DTransposeV2TilingRunTime3 TearDown" << std::endl; }
 };
 
-static string TilingData2Str(const gert::TilingData* tiling_data, bool is_polyphase)
+static string TilingData2Str(const gert::TilingData* tiling_data)
 {
     auto data = tiling_data->GetData();
     string result;
@@ -216,14 +214,12 @@ static string TilingData2Str(const gert::TilingData* tiling_data, bool is_polyph
         result += " ";
     }
 
-    if (is_polyphase) {
-        // 按实际字段位置校验模式与策略，避免只检查共用的 tilingKey。
-        const optiling::Conv3DBackpropInputArch35TilingData layout;
-        for (const auto offset :
-             {layout.polyphaseMode_offset_, layout.polyphaseStrategy_offset_, layout.polyphaseDense_offset_,
-              layout.polyphaseDualAiv_offset_, layout.polyphaseBulkFilter_offset_}) {
-            result += std::to_string(reinterpret_cast<const uint8_t*>(data)[offset]) + " ";
-        }
+    // 统一校验模式与策略字段，原模板使用默认值。
+    const optiling::Conv3DBackpropInputArch35TilingData layout;
+    for (const auto offset :
+         {layout.polyphaseMode_offset_, layout.polyphaseStrategy_offset_, layout.polyphaseDense_offset_,
+          layout.polyphaseDualAiv_offset_, layout.polyphaseBulkFilter_offset_}) {
+        result += std::to_string(reinterpret_cast<const uint8_t*>(data)[offset]) + " ";
     }
     return result;
 }
@@ -352,7 +348,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     }
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), *tiling_key == POLYPHASE_TILING_KEY);
+    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
@@ -391,7 +387,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      5,
      50331648,
      "1 1 1 1 1 1 5 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 "
-     "1 1 1 1 1 2 16 1 32 16 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "},
+     "1 1 1 1 1 2 16 1 32 16 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_2_group",
      "Ascend910_95",
      "3510",
@@ -423,7 +420,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      5,
      16842754,
      "1 1 1 1 1 1 5 2 2 2 2 2 1 16 4 4 16 0 0 1 0 0 0 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 "
-     "1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "},
+     "1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "3510",
@@ -455,7 +453,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      20,
      16842754,
      "1 1 1 1 1 1 20 2 2 2 2 2 1 16 4 4 4 0 0 1 0 0 0 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 "
-     "1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "},
+     "1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "3510",
      "3510",
@@ -487,7 +486,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      5,
      16777218,
      "1 1 1 1 1 1 5 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 "
-     "1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "},
+     "1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
      "3510",
      "3510",
@@ -519,7 +519,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      5,
      16777218,
      "1 1 1 1 1 1 5 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 "
-     "1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "},
+     "1 1 1 1 1 2 16 1 32 64 16 1 1 5 1 30 0 0 0 0 0 0 0 0 0 2 2 4 4 20 4 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_split_k_case1",
      "3510",
      "3510",
@@ -551,7 +552,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      32,
      16777217,
      "1 1 1 1 1 1 32 2 2 1 2 2 1 16 4 4 1 0 0 1 0 0 0 153 721 553 721 553 35 46 35 46 1 6 6 1 14 13 1 9 8 1 1 1 1 1 0 "
-     "0 0 0 0 0 0 8 8 7 7 1 1 1 1 553 112 1 128 96 112 12 12 1 1 128 0 448 105 32256 1 1 0 0 0 9 8 6 6 72 72 0 "},
+     "0 0 0 0 0 0 8 8 7 7 1 1 1 1 553 112 1 128 96 112 12 12 1 1 128 0 448 105 32256 1 1 0 0 0 9 8 6 6 72 72 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_split_k_case2",
      "3510",
      "3510",
@@ -584,7 +586,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      83886081,
      "1 1 1 1 1 1 32 2 2 1 2 2 1 16 4 4 1 0 1 1 0 0 0 1 35 120 35 120 8 3 8 3 1 5 123 1 71 1837 1 99 98 1 1 1 15 15 0 "
      "0 93 93 94 94 0 103 103 100 100 1 2 2 1 120 32 1 1024 16 32 98 98 1 1 1837 0 80 40 7840 1 1 0 0 0 197 195 61 "
-     "1831 9702 9702 0 "},
+     "1831 9702 9702 0 "
+     "0 0 0 0 0 "},
     {"conv3d_transpose_input_size_dtype_unsupported_float16",
      "3510",
      "3510",
@@ -881,6 +884,100 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      "0 0 0 0 0 0 0 3 3 1 1 1 1 96 16 1 64 192 16 2 2 1 1 64 0 1 192 192 0 0 0 0 0 1 2 1 511 2 2 0 0 0 1 0 0 ",
      "",
      true},
+    // 原覆盖率补充用例。
+    {"cov_tp_fallthrough_big_kernel",
+     "3510",
+     "3510",
+     "int64",
+     {1, 16, 2, 10, 10},
+     {1, 16, 2, 10, 10},
+     {1, 16, 2, 10, 10},
+     {16, 16, 7, 7, 7},
+     {16, 16, 7, 7, 7},
+     {1, 16, 2, 30, 30},
+     {1, 16, 2, 30, 30},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0},
+     0,
+     "",
+     true,
+     false,
+     0,
+     0,
+     ""},
+    {"cov_tp_fallthrough_tiny",
+     "3510",
+     "3510",
+     "int64",
+     {1, 16, 1, 2, 2},
+     {1, 16, 1, 2, 2},
+     {1, 16, 1, 2, 2},
+     {16, 16, 1, 1, 1},
+     {16, 16, 1, 1, 1},
+     {1, 16, 1, 2, 2},
+     {1, 16, 1, 2, 2},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0},
+     0,
+     "",
+     true,
+     false,
+     0,
+     0,
+     ""},
+    {"cov_tp_fallthrough_groups4",
+     "3510",
+     "3510",
+     "int64",
+     {1, 64, 2, 10, 10},
+     {1, 16, 2, 10, 10},
+     {1, 16, 2, 10, 10},
+     {64, 16, 3, 3, 3},
+     {64, 16, 3, 3, 3},
+     {1, 64, 2, 12, 12},
+     {1, 64, 2, 12, 12},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     4,
+     "NCDHW",
+     {0, 0, 0},
+     0,
+     "",
+     true,
+     false,
+     0,
+     0,
+     ""},
 };
 
 static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
