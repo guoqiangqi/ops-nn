@@ -216,10 +216,7 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n, bool allowEmptyK = false)
                                               std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
         return false;
     }
-    if (k <= 0) {
-        if (k == 0 && allowEmptyK) {
-            return true;
-        }
+    if (k < 0 || (k == 0 && !allowEmptyK)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "K",
                                               std::to_string(k).c_str(),
                                               "the K dimension of x1 and x2 must be positive");
