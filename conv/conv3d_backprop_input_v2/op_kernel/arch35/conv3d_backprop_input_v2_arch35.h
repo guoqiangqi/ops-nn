@@ -54,7 +54,6 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     if (workSpace != nullptr) {
         usrWsp = GetUserWorkspace(workSpace);
     }
-
     if (usrWsp == nullptr && (tilingData.enableVecTrans != 0 || tilingData.kSUseWorkSpace != 0 ||
                               tilingData.useUbAccumForSplitK || tilingData.singleIterateDk != tilingData.dk)) {
         return;

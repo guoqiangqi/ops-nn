@@ -74,7 +74,6 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-
     uint64_t aivAicRatio = AIV_AIC_RATIO_1;
     if (platformInfo_.npuArch == NpuArch::DAV_3510) {
         aivAicRatio = AIV_AIC_RATIO_2;
