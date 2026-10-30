@@ -177,8 +177,8 @@ aclnnStatus aclnnMedianDim(
       <td>The input self, valuesOut, or indicesOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of self, valuesOut, or indicesOut is not within the supported range.</td>
     </tr>
     <tr>
@@ -186,6 +186,9 @@ aclnnStatus aclnnMedianDim(
     </tr>
     <tr>
       <td>dim is out of the dimension range of the input self.</td>
+    </tr>
+    <tr>
+      <td>The reduction dimension of self has size 0.</td>
     </tr>
     <tr>
       <td>The shape of valuesOut or indicesOut does not match the actual output shape.</td>
@@ -237,8 +240,6 @@ aclnnStatus aclnnMedianDim(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
-
-- When the reduction dimension has size 0 and the outputs are nonempty, the API returns success and logs a warning. valuesOut uses the same empty-input fill values as aclnnMedian: NaN for FLOAT, FLOAT16, and BFLOAT16; the minimum value of the corresponding type for INT32 and INT64; and 0 for UINT8, INT8, and INT16. indicesOut is filled with 0, which does not refer to an input element. If a non-reduction dimension has size 0 and the outputs are empty, no computation is performed.
 
 - Deterministic computation:
   - aclnnMedianDim defaults to a deterministic implementation.
