@@ -59,6 +59,9 @@ struct Conv2DMNFullLoadKPartialTiling {
     uint8_t hf32TransMode = 0;
     uint8_t hasBias = 0;
     int8_t offsetx = 0;
+    // weight 5HD（内置 transpose）字段：full_mn 场景 NCHW + WeightUbTrans=OPEN 时有效，尾部追加保持布局兼容
+    uint32_t bUbNStep = 0;
+    uint32_t bUbKStep = 0;
 };
 
 #pragma pack(pop)
