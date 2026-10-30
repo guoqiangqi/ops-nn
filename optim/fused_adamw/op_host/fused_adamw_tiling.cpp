@@ -14,6 +14,7 @@
  */
 
 #include "fused_adamw_tiling.h"
+#include "error_util.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
@@ -227,9 +228,12 @@ ge::graphStatus FusedAdamWTiling::GetInputTensorInfo()
     for (uint64_t i = 0; i < tensorNum_; i++) {
         auto stateStepsShapePtr = context_->GetDynamicInputShape(INPUT_STATE_STEPS_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, stateStepsShapePtr);
-        OP_CHECK_IF(stateStepsShapePtr->GetStorageShape().GetShapeSize() != 1,
-                    OP_LOGE(context_, "each state_steps tensor must contain exactly one element."),
-                    return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            stateStepsShapePtr->GetStorageShape().GetShapeSize() != 1,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                context_->GetNodeName(), "each state_steps tensor must contain exactly one element, but got %s",
+                Ops::Base::ToString(stateStepsShapePtr->GetStorageShape()).c_str()),
+            return ge::GRAPH_FAILED);
 
         auto paramsShapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, paramsShapePtr);
