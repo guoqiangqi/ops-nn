@@ -16,6 +16,7 @@
 #define CROSS_ENTROPY_LOSS_BASE_H
 
 #include "kernel_operator.h"
+#include "cross_entropy_loss_numeric.h"
 
 using namespace AscendC;
 namespace CrossEntropyLossCustom {

@@ -16,6 +16,7 @@
 #define CROSS_ENTROPY_LOSS_FULL_LOAD_H
 #include "../inc/platform.h"
 #include "kernel_operator.h"
+#include "../cross_entropy_loss_numeric.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 namespace CrossEntropyLoss {
@@ -484,6 +485,9 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     {
         AscendC::Reg::RegTensor<float> tempReg;
         AscendC::Reg::RegTensor<float> subReg;
+        AscendC::Reg::RegTensor<float> expInputReg;
+        AscendC::Reg::RegTensor<float> minExpReg;
+        AscendC::Reg::Duplicate(minExpReg, CrossEntropyLossNumeric::MIN_EXP_INPUT);
 
         AscendC::Reg::RegTensor<T1> featuresReg;
         AscendC::Reg::RegTensor<float> featuresReg32;
@@ -506,7 +510,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                     AscendC::Reg::LoadAlign(featuresReg32, featuresAddr, offset);
                 }
                 AscendC::Reg::Sub(subReg, featuresReg32, maxReg32, pregMain);
-                AscendC::Reg::Exp(tempReg, subReg, pregMain);
+                AscendC::Reg::Max(expInputReg, subReg, minExpReg, pregMain);
+                AscendC::Reg::Exp(tempReg, expInputReg, pregMain);
                 AscendC::Reg::StoreAlign(tempAddr, tempReg, offset, pregMain);
                 AscendC::Reg::StoreAlign(subAddr, subReg, offset, pregMain);
             }
@@ -520,7 +525,8 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                     AscendC::Reg::LoadAlign(featuresReg32, featuresAddr + i * AlignC + repeatTimes * vfLen);
                 }
                 AscendC::Reg::Sub(subReg, featuresReg32, maxReg32, preg);
-                AscendC::Reg::Exp(tempReg, subReg, preg);
+                AscendC::Reg::Max(expInputReg, subReg, minExpReg, preg);
+                AscendC::Reg::Exp(tempReg, expInputReg, preg);
                 AscendC::Reg::StoreAlign(tempAddr + i * AlignC + repeatTimes * vfLen, tempReg, pregAlign);
                 AscendC::Reg::StoreAlign(subAddr + i * AlignC + repeatTimes * vfLen, subReg, preg);
             }
