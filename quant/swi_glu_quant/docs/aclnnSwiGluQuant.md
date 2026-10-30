@@ -166,8 +166,8 @@ aclnnStatus aclnnSwiGluQuant(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>输出张量。</td>
-      <td>计算输出yOut的shape最后一维大小为计算输入x最后一维的二分之一，其余维度与x保持一致。</td>
-      <td>INT8</td>
+      <td>计算输出yOut的shape最后一维大小为计算输入x最后一维的二分之一，其余维度与x保持一致。当yOut的数据类型为INT4时，x的最后一维必须能被4整除。</td>
+      <td>INT8、INT4</td>
       <td>ND</td>
       <td>-</td>
       <td>×</td>

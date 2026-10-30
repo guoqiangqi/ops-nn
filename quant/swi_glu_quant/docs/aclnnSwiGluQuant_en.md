@@ -168,8 +168,8 @@ aclnnStatus aclnnSwiGluQuant(
       <td>yOut (aclTensor*)</td>
       <td>Output</td>
       <td>Output tensor.</td>
-      <td>The size of the last dimension of output yOut is half that of the last dimension of input x, and the other dimensions keep consistent with x.</td>
-      <td>INT8</td>
+      <td>The size of the last dimension of output yOut is half that of the last dimension of input x, and the other dimensions keep consistent with x. When yOut is INT4, the last dimension of x must be divisible by 4.</td>
+      <td>INT8, INT4</td>
       <td>ND</td>
       <td>-</td>
       <td>×</td>
