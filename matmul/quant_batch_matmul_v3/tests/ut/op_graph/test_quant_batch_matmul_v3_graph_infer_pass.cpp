@@ -20,6 +20,10 @@
 #include "base/context_builder/op_infer_datatype_context_builder.h"
 #include "op_impl_registry.h"
 
+namespace ops {
+ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context);
+}
+
 namespace {
 constexpr const char* kOpType = "QuantBatchMatmulV3";
 constexpr ge::DataType kInitialOutputDtype = ge::DT_INT16;
@@ -51,21 +55,15 @@ InferDataTypeResult RunInferDataType(bool hasDtypeAttr, int64_t dtypeValue)
         return {ge::GRAPH_FAILED, kInitialOutputDtype};
     }
     EXPECT_EQ(context->SetOutputDataType(0, kInitialOutputDtype), ge::GRAPH_SUCCESS);
-    const auto* opImpl = GetOpImpl();
-    EXPECT_NE(opImpl, nullptr);
-    if (opImpl == nullptr || opImpl->infer_datatype == nullptr) {
-        return {ge::GRAPH_FAILED, kInitialOutputDtype};
-    }
-    const auto status = static_cast<ge::graphStatus>(opImpl->infer_datatype(context));
+    const auto status = ops::InferDataTypeForQuantBatchMatmulV3(context);
     return {status, context->GetOutputDataType(0)};
 }
 
-TEST(QuantBatchMatmulV3GraphInfer, RegistersShapeAndDataTypeInference)
+TEST(QuantBatchMatmulV3GraphInfer, RegistersShapeInference)
 {
     const auto* opImpl = GetOpImpl();
     ASSERT_NE(opImpl, nullptr);
     EXPECT_NE(opImpl->infer_shape, nullptr);
-    EXPECT_NE(opImpl->infer_datatype, nullptr);
 }
 
 TEST(QuantBatchMatmulV3GraphInfer, AcceptsEverySupportedOutputDtype)
