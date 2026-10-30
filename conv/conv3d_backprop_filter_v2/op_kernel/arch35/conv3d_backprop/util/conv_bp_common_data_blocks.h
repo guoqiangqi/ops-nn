@@ -232,9 +232,9 @@ template <BlockIterDirection IterDir>
 class BlockIterator {
 public:
     // kdTotal>1时kd作为最外层基本块维度(kd对齐轮次): 一个kd的cout/cin蛇形循环完成后
-    // 进入下一个kd的cout/cin, 尾块同样按kd对齐轮次在主轮内消化(3D不支持尾轮切k,
-    // 调用方须传onlyIterMainBlocks=false保证尾块全量进主轮)。
-    // kdTotal=1(默认)时行为与原有2D网格完全一致(含尾块留给切k尾轮)
+    // 进入下一个kd的cout/cin, 尾块数按单个kd网格统计(不含kd维度倍乘, 调用方按kd串行
+    // 分子轮处理尾轮切k)。
+    // kdTotal=1(默认)时行为与原有2D网格完全一致
     inline __aicore__ bool More() const { return loopIdx_ < blocksIterCnt_ * kdTotal_; }
 
     // 获取当前aic计算的基本块范围,若当前核无基本块计算则返回false并且将length设置为0
@@ -272,10 +272,7 @@ public:
 
     inline __aicore__ uint32_t GetTailBlockCnt() const
     {
-        // 3D(kdTotal>1)尾块在kd对齐主轮内消化, 不产生尾轮切k尾块
-        if (kdTotal_ > 1) {
-            return 0;
-        }
+        // 返回单个kd网格内未被主轮消化的尾块数(kdTotal=1时即整个网格的尾块数)
         const uint32_t mainBlockNum = blocksIterCnt_ * coreNum_;
         return topology_.TotalCnt() > mainBlockNum ? topology_.TotalCnt() - mainBlockNum : 0;
     }

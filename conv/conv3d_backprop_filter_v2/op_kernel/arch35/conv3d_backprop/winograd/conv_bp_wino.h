@@ -83,13 +83,10 @@ public:
         // pad区k步进在IterateK内按WinoIsValidD逐点跳过
         uint32_t cuttableK = dout_ * batch_ * Ops::Base::CeilDiv(tilesH_, singleShapeTileH);
 
-        // kd为最外层基本块维度: 一个kd的cout/cin蛇形循环完成后进入下一个kd的cout/cin。
-        // 3D(kd>1)不把尾块留给切k尾轮: 尾轮若混排各kd的尾块, 各核kdIdx不一致会使pad区k步进
-        // 跳过数不同, gm2l1内嵌的全核barrier调用次数失配导致死锁, 且驻留staging槽位会被
-        // 不同kd并发写入互踩; 3D全部基本块(含尾块)走kd对齐主轮串行完成, 切k尾轮仅保留给2D
-        const bool deferTailToSplitK = (kd_ == 1) && (cuttableK > 1);
-        auto blockIter = BlockIterator<BasicBlockIterDir>::Create(
-            deferTailToSplitK, cout_, cin_, rtTiling_.singleShapeCout, rtTiling_.singleShapeCin, 0, kd_);
+        // kd为最外层基本块维度: 一个kd的cout/cin蛇形循环完成后进入下一个kd的cout/cin,
+        // 各kd余下的尾块统一下放给尾轮切k(尾轮按kd串行分子轮处理, 见下方尾轮注释)
+        auto blockIter = BlockIterator<BasicBlockIterDir>::Create(cuttableK > 1, cout_, cin_, rtTiling_.singleShapeCout,
+                                                                  rtTiling_.singleShapeCin, 0, kd_);
 
         uint32_t watermarkResidentC = 0;
         uint32_t prevKdIdx = 0;
@@ -118,29 +115,36 @@ public:
             watermarkResidentC = Std::max(watermarkResidentC, residentCBound);
         }
 
-        if (blockIter.GetTailBlockCnt() == 0) {
+        const uint32_t tailBlockCntPerKd = blockIter.GetTailBlockCnt();
+        if (tailBlockCntPerKd == 0) {
             return;
         }
 
-        // 全局尾轮(仅2D到达): 所有尾块统一在此切k, 尾块累加写出仅执行一次
-        auto tailIter = TailBlockSplitKIterator<BasicBlockIterDir, TilingT>(
-            blockIter.GetTailBlockCnt(), blockIter.GetSwizzleTopology(), cuttableK, cout_, cin_,
-            rtTiling_.singleShapeCin, rtTiling_.singleShapeCout);
+        // 尾轮切k按kd串行分子轮: 同一子轮内所有核kdIdx一致, pad区k步进跳过模式与驻留任务
+        // taskOffset轮转保持全核同步, 驻留staging按该kd整体重写(watermark清零), 避免各kd尾块
+        // 并发混跑时gm2l1全核barrier计数失配死锁与staging槽位互踩; 每个子轮内尾块统一切k,
+        // 尾块累加写出仅执行一次。2D(kd=1)为单子轮且保留主轮watermark, 行为与原有尾轮一致
+        const uint32_t tailWatermark = kd_ == 1 ? watermarkResidentC : 0;
+        for (uint32_t tailKdIdx = 0; tailKdIdx < kd_; tailKdIdx++) {
+            auto tailIter = TailBlockSplitKIterator<BasicBlockIterDir, TilingT>(
+                tailBlockCntPerKd, blockIter.GetSwizzleTopology(), cuttableK, cout_, cin_, rtTiling_.singleShapeCin,
+                rtTiling_.singleShapeCout);
 
-        CoutCinRange localBlock;
-        SplitKState splitKState;
-        tailIter.GetLocalBlock(localBlock, splitKState);
-        uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
+            CoutCinRange localBlock;
+            SplitKState splitKState;
+            tailIter.GetLocalBlock(localBlock, splitKState);
+            uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
-        BatchTileKIterator<TilingT> kIter(dout_, batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
+            BatchTileKIterator<TilingT> kIter(dout_, batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
 
-        IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
-                       // 切k不均衡时要补一轮同步
-                       splitKState.kLength < splitKState.kMaxLength, 0);
+            IterateK<true>(localBlock, kIter, residentCBound, tailWatermark, splitKState,
+                           // 切k不均衡时要补一轮同步
+                           splitKState.kLength < splitKState.kMaxLength, tailKdIdx);
 
-        if ASCEND_IS_AIV {
-            dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
-                                       splitKState.tailBlockId, 0, kd_);
+            if ASCEND_IS_AIV {
+                dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
+                                           splitKState.tailBlockId, tailKdIdx, kd_);
+            }
         }
     }
 

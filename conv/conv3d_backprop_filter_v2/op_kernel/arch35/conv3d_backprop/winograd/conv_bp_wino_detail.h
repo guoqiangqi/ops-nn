@@ -111,7 +111,8 @@ public:
             HWBox tile = kIter.TileBox();
 
             // 不预切dout有效区间, 遍历时逐点判断: fmap切片dinIdx落在[0, di)外(纯pad区)的k步进
-            // 整体跳过(驻留/流式均不生产), 与AIC侧MMAD的跳过判定保持一致
+            // 跳过数据生产(驻留/流式均不产出), 与AIC侧MMAD的跳过判定保持一致;
+            // 驻留轮内仍需空转握手保持gm2l1全核barrier计数一致(见AIC侧NullGm2L1Handshake)
             if (WinoIsValidD(kIter.DIdx(), kdIdx, di, padF)) {
                 // 合并n索引: 3D下正变换处理NDC1HWC0数据, batch与D轴合轴;
                 // fmap切片索引随kdIdx偏移(FmapNIdx), dy切片索引即NIdx, staging统一按NIdx布局
@@ -141,6 +142,11 @@ public:
                 ProcessStreamingTransform<TensorT0>(tile, ub2l1CtxT0, streamT0);
 
                 ub2l1Que.EnQue();
+            } else if (residentCBound > watermarkResidentC) {
+                // pad区k步进空转握手: 不产出数据, 仅与AIC侧NullGm2L1Handshake的WaitData/DeQue
+                // 配对, 保证gm2l1全核barrier调用次数为kLength*wSteps, 与pad跳过模式无关
+                gm2l1Que.WaitSlot();
+                gm2l1Que.EnQue();
             }
 
             kIter.Next();
@@ -524,7 +530,9 @@ private:
 
         if (likely(iter.More())) {
             HWBox tiles = iter.TileBox();
-            // pad区k步进与AIV侧判定一致地整体跳过: 不消费Queue信号、不占用L1 pingpong位
+            // pad区k步进与AIV侧判定一致地跳过载入与计算, 但仍做空转握手:
+            // gm2l1.WaitData内嵌全核barrier, 调用次数必须逐核相等(kLength*wSteps),
+            // 不能随kdIdx相关的pad跳过模式变化, 否则尾轮各kGroup的kRange跨pad区时死锁
             bool tilesValid = WinoIsValidD(iter.DIdx(), kdIdx, di, padF);
             // 记录各k步进载入所用的L1 pingpong位, 保证跳过后Compute仍与自身载入的buffer配对
             bool curLoadBuf = loadPingPong_;
@@ -533,6 +541,8 @@ private:
             if (tilesValid) {
                 MmadLoadResident<NotIdle>(tiles, gm2l1, iter.NIdx(), iter.TileKIdx(), residentC1Idx, residentC1Length,
                                           waitResidentTransform, loadPingPong_);
+            } else {
+                NullGm2L1Handshake(gm2l1, waitResidentTransform);
             }
 
             iter.Next();
@@ -552,6 +562,8 @@ private:
                 if (nextValid) {
                     MmadLoadResident<NotIdle>(nextTiles, gm2l1, iter.NIdx(), iter.TileKIdx(), residentC1Idx,
                                               residentC1Length, waitResidentTransform, loadPingPong_);
+                } else {
+                    NullGm2L1Handshake(gm2l1, waitResidentTransform);
                 }
 
                 if (tilesValid) {
@@ -572,6 +584,16 @@ private:
                 MmadCompute<NotIdle>(tiles, ub2l1, cRange.coutLength, coutC1Length, cRange.cinLength, cinC1Length,
                                      firstK, curLoadBuf);
             }
+        }
+    }
+
+    // pad区k步进的gm2l1空转握手: 不载L1仅同步, 与AIV侧跳过步进的WaitSlot/EnQue配对,
+    // 保证全核barrier调用次数与kdIdx相关的pad跳过模式无关
+    __aicore__ inline void NullGm2L1Handshake(FwdTransformGM2L1Queue<T>& gm2l1, bool waitResidentFinished)
+    {
+        if (waitResidentFinished) {
+            gm2l1.WaitData();
+            gm2l1.DeQue();
         }
     }
 
