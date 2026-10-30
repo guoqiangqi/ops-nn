@@ -90,7 +90,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachCoshSimt(in
     for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
         T xVal = xData[idx];
         float xF32 = ToFloat32<T>(xVal);
-        float yF32 = coshf(xF32);
+        // coshf overflows when exp(|x|) exceeds FLT_MAX (|x| >~ 88.72) even though
+        // cosh itself is still representable up to |x| =~ 89.42. For large |x|,
+        // cosh(x) = 0.5 * exp(|x|); evaluating exp(|x| - ln2) keeps the finite
+        // range and avoids a premature +Inf.
+        constexpr float kCoshDirectMax = 20.0f;
+        constexpr float kLn2 = 0.6931471805599453f;
+        float absX = fabsf(xF32);
+        float yF32 = (absX > kCoshDirectMax) ? expf(absX - kLn2) : coshf(xF32);
         yData[idx] = FromFloat32<T>(yF32);
     }
 }

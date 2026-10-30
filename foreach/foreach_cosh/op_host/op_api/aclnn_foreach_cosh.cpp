@@ -29,6 +29,10 @@ extern "C" {
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
+// Kirin X90/9030 register ForeachCosh but do not support BF16 (README).
+static const std::initializer_list<DataType> KIRIN_TENSOR_DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16};
+
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
 static inline bool CheckNotNull(const aclTensorList* self, const aclTensorList* out)
@@ -57,6 +61,9 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
         case SocVersion::ASCEND910_93:
         case SocVersion::ASCEND950:
             return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
+        case SocVersion::KIRINX90:
+        case SocVersion::KIRIN9030:
+            return KIRIN_TENSOR_DTYPE_SUPPORT_LIST;
         default:
             return EMPTY_LIST;
     }

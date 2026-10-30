@@ -157,6 +157,22 @@ public:
         opInputType = inputType;
         opReturnType = returnType;
         int dynamicIdx = opCode == FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE ? 1 : 0;
+        // Reject oversized TensorLists up front. The loop below stops at
+        // MAX_TENSOR_CONT, which would otherwise silently drop members >= 256.
+        auto computeNodeInfo = tilingContext->GetComputeNodeInfo();
+        if (computeNodeInfo == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        auto instanceInfo = computeNodeInfo->GetInputInstanceInfo(static_cast<size_t>(dynamicIdx));
+        if (instanceInfo == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        if (instanceInfo->GetInstanceNum() > MAX_TENSOR_CONT) {
+            OP_LOGE(tilingContext->GetNodeName(),
+                    "TensorList member count %zu exceeds the supported maximum %u",
+                    instanceInfo->GetInstanceNum(), static_cast<unsigned int>(MAX_TENSOR_CONT));
+            return ge::GRAPH_FAILED;
+        }
         for (uint32_t i = 0; i < MAX_TENSOR_CONT; i++) {
             auto srcTensor = tilingContext->GetDynamicInputTensor(dynamicIdx, i);
             if (srcTensor == nullptr) {
@@ -197,6 +213,14 @@ public:
             tensorDataCountList[i] = tempShape.GetShapeSize();
             totalDataCount += tensorDataCountList[i];
             totalTensorCount++;
+        }
+        if (totalTensorCount == 0) {
+            // Empty TensorList: no elements to process. Normalize to a valid FLOAT
+            // type so the tiling key is defined (key 0 = DT_UNDEFINED has no kernel
+            // branch) and the kernel takes an explicit no-op path.
+            dataType = ge::DT_FLOAT;
+            dataTypeSize = BYTE_LEN_4;
+            elementsPerBlock = static_cast<uint8_t>(BYTE_BLOCK / dataTypeSize);
         }
         return ge::GRAPH_SUCCESS;
     }
@@ -638,6 +662,18 @@ private:
         if (needCoreNum == 0) {
             needCoreNum = 1;
         }
+        if (needCoreNum > static_cast<int64_t>(MAX_CORE_CONT)) {
+            needCoreNum = static_cast<int64_t>(MAX_CORE_CONT);
+        }
+        // All members empty: the split loop below would increment coreIndex once per
+        // member and overrun the MAX_CORE_CONT arrays. Emit one empty core instead.
+        if (totalDataCount <= 0) {
+            tensorStartList[0] = static_cast<uint16_t>(0);
+            tensorStartOffsetList[0] = 0;
+            tensorEndList[0] = totalTensorCount > 0 ? static_cast<uint16_t>(totalTensorCount - 1) : 0;
+            tensorEndOffsetList[0] = totalTensorCount > 0 ? tensorDataCountList[totalTensorCount - 1] - 1 : -1;
+            return;
+        }
         int64_t tempPerCoreCount = blockCount / needCoreNum * static_cast<int64_t>(elementsPerBlock);
         int64_t remainderCount = blockCount % needCoreNum; // remainder.
         uint16_t coreIndex = 0;
@@ -666,6 +702,9 @@ private:
             cursorPosition = cursorPosition + curCmpCount - dataCount;
             tensorEndOffsetList[coreIndex] = cursorPosition - 1;
             dataCount = 0;
+            if (coreIndex + 1 >= MAX_CORE_CONT) {
+                break;
+            }
             coreIndex++;
             if (cursorPosition < tensorDataCountList[i]) {
                 tensorStartList[coreIndex] = i;
@@ -679,7 +718,7 @@ private:
         }
         /* The temporary count variable is not 0, which means that the last tensor is truncated,
             and you need to manually set the offset of the last core. */
-        if (dataCount) {
+        if (dataCount && coreIndex < MAX_CORE_CONT) {
             tensorEndList[coreIndex] = static_cast<uint16_t>(totalTensorCount - 1);
             tensorEndOffsetList[coreIndex] = tensorDataCountList[totalTensorCount - 1] - 1;
         }
