@@ -45,6 +45,7 @@ public:
         this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend910_93", aicoreConfig);
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        // ascend350 与 ascend950 同为 dav_3510（arch35）架构，共享 arch35 tiling 与内核
         this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
