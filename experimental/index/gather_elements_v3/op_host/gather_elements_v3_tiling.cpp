@@ -37,21 +37,35 @@ namespace optiling {
 namespace {
 constexpr uint64_t U32_MAX_VALUE = 0xffffffffULL;
 
-static bool GetU32Product(const gert::Shape& shape, uint64_t begin, uint64_t end, uint32_t& result)
+static bool GetU32Product(const gert::Shape& shape, uint64_t begin, uint64_t end, uint32_t& result,
+                          bool saturateOverflow = false)
 {
     uint64_t product = 1;
+    bool overflow = false;
     for (uint64_t i = begin; i < end; ++i) {
         const int64_t dim = shape.GetDim(i);
         if (dim < 0) {
             return false;
         }
         const uint64_t dimSize = static_cast<uint64_t>(dim);
+        if (dimSize == 0) {
+            product = 0;
+            overflow = false;
+            continue;
+        }
+        if (overflow) {
+            continue;
+        }
         if (dimSize > U32_MAX_VALUE || (dimSize != 0 && product > U32_MAX_VALUE / dimSize)) {
+            if (saturateOverflow) {
+                overflow = true;
+                continue;
+            }
             return false;
         }
         product *= dimSize;
     }
-    result = static_cast<uint32_t>(product);
+    result = overflow ? static_cast<uint32_t>(U32_MAX_VALUE) : static_cast<uint32_t>(product);
     return true;
 }
 
@@ -111,8 +125,9 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     // ---------- 5. 维度 flatten ----------
     uint32_t xPre = 1, xPost = 1, xGather = 1;
     uint32_t idxPre = 1, idxPost = 1, idxGather = 1;
+    // xPreDim is not used in kernel address calculations; retain saturated metadata for oversized prefixes.
     OP_CHECK_IF(!GetU32Product(xShape, dim, dim + 1, xGather) || !GetU32Product(idxShape, dim, dim + 1, idxGather) ||
-                    !GetU32Product(xShape, 0, dim, xPre) || !GetU32Product(idxShape, 0, dim, idxPre) ||
+                    !GetU32Product(xShape, 0, dim, xPre, true) || !GetU32Product(idxShape, 0, dim, idxPre) ||
                     !GetU32Product(idxShape, dim + 1, idxShape.GetDimNum(), idxPost),
                 OP_LOGE(context, "flattened shape products must fit uint32_t offsets"), return ge::GRAPH_FAILED);
 
