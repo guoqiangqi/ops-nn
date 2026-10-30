@@ -115,6 +115,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* out = nullptr;
     void* outDeviceAddr = nullptr;
+    std::vector<float> outHostData(xHostData.size(), 0.0f);
     ret = CreateAclTensor(outHostData, xShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -141,7 +142,7 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\\n", ret); return ret);
 
-    PrintOutResult(outShape, &outDeviceAddr, xHostData);
+    PrintOutResult(xShape, &outDeviceAddr, outHostData);
 
     aclDestroyTensor(self);
     aclDestroyTensor(gamma);
