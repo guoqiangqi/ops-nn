@@ -38,8 +38,8 @@ constexpr int64_t kMaxIrregularScalarKeepTile = 16;
 constexpr int64_t kSmallIrregularVectorTileElements = 64;
 constexpr int64_t kIrregularKeepTileTaskPressure = 4;
 constexpr int64_t kSmallContiguousMaxWorkingSetElements = 1024;
-constexpr int64_t kMaxShapeDim = std::numeric_limits<int32_t>::max();
-constexpr int64_t kMaxShapeElements = std::numeric_limits<int32_t>::max();
+constexpr int64_t kMaxShapeDim = std::numeric_limits<int64_t>::max();
+constexpr int64_t kMaxShapeElements = std::numeric_limits<int64_t>::max();
 constexpr size_t kSmallContiguousMaxWorkingSetBytes = 16UL * 1024UL;
 constexpr size_t kLargeContiguousSmallInnerMaxBufferBytes = 64UL * 1024UL;
 constexpr size_t kSystemWorkspaceBytes = 16UL * 1024UL * 1024UL;
@@ -65,7 +65,7 @@ static ge::graphStatus CheckedMul(gert::TilingContext* context, const char* labe
     }
     if (lhs != 0 && rhs > limit / lhs) {
         return ReportInvalidShape(context, label, std::to_string(lhs) + "*" + std::to_string(rhs),
-                                  "shape-derived product exceeds the supported int32 range");
+                                  "shape-derived product exceeds the supported int64 range");
     }
     result = lhs * rhs;
     return GRAPH_SUCCESS;
@@ -89,7 +89,7 @@ static ge::graphStatus ValidateRuntimeDim(gert::TilingContext* context, int64_t 
     }
     if (dim > kMaxShapeDim) {
         return ReportInvalidShape(context, "x", std::to_string(dim),
-                                  "each runtime dimension must be in [0, 2147483647]");
+                                  "each runtime dimension must be in [0, 9223372036854775807]");
     }
     return GRAPH_SUCCESS;
 }
@@ -118,8 +118,25 @@ static ge::graphStatus SetBufferBytes(gert::TilingContext* context, const char* 
     return GRAPH_SUCCESS;
 }
 
+// 选择均值累加的槽数：2 的幂，且槽缓冲占用不超过 UB 的 1/16。
+// 这是通用做法（参考 bn3d_training_reduce 的 PickAccSlots / 通用 DichotomyAdd），
+// 对所有 dtype 生效，不区分 fp32/fp16。
+static int64_t ChooseAccSlots(int64_t count, int64_t sumElements, uint64_t ubSize)
+{
+    if (count <= 1 || sumElements <= 0) {
+        return 1;
+    }
+    const int64_t perSlotBytes = sumElements * static_cast<int64_t>(sizeof(float));
+    const int64_t budgetBytes = static_cast<int64_t>(ubSize) / 16;
+    int64_t slots = 1;
+    while (slots < 16 && (slots * 2) <= count && (slots * 2) * perSlotBytes <= budgetBytes) {
+        slots *= 2;
+    }
+    return slots;
+}
+
 static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, CentralizationTilingData* tiling,
-                                            ge::DataType dtype)
+                                            ge::DataType dtype, uint64_t ubSize)
 {
     const int64_t blockElems = dtype == DT_FLOAT ? 8LL : 16LL;
     const size_t elementBytes = DataTypeBytes(dtype);
@@ -133,7 +150,7 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
             return GRAPH_FAILED;
         }
     } else {
-        smallInputElements = AlignToBlockElements(tiling->smallContiguousBlockElements, blockElems);
+        smallInputElements = AlignToVectorElements(tiling->smallContiguousBlockElements);
     }
     int64_t largeInputElements = 0;
     if (largeContiguousSmallInner) {
@@ -153,11 +170,23 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
                                     (largeContiguousSmallInner ? AlignToVectorElements(tiling->contiguousInnerCount) :
                                                                  kGenericContiguousTileElements);
 
+    const bool useAccumulatorSlots =
+        tiling->contiguousGeneric != 0 && !largeContiguousSmallInner &&
+        !(smallContiguous && tiling->smallContiguousMode == 1);
+    if (useAccumulatorSlots) {
+        tiling->numAccSlots = ChooseAccSlots(tiling->reduceCount, sumElements, ubSize);
+    } else if (tiling->largePath != 0) {
+        tiling->numAccSlots = ChooseAccSlots(tiling->reduceCount, 1, ubSize);
+    } else {
+        tiling->numAccSlots = 1;
+    }
+    const int64_t sumBufferElements = sumElements * tiling->numAccSlots;
+
     if (SetBufferBytes(context, "generic input buffer bytes", inputElements, elementBytes,
                        tiling->genericInputBufferBytes) != GRAPH_SUCCESS ||
         SetBufferBytes(context, "generic output buffer bytes", inputElements, elementBytes,
                        tiling->genericOutputBufferBytes) != GRAPH_SUCCESS ||
-        SetBufferBytes(context, "generic sum buffer bytes", sumElements, sizeof(float),
+        SetBufferBytes(context, "generic sum buffer bytes", sumBufferElements, sizeof(float),
                        tiling->genericSumBufferBytes) != GRAPH_SUCCESS ||
         SetBufferBytes(context, "large trailing input buffer bytes", kKernelTileElements, elementBytes,
                        tiling->largeTrailingInputBufferBytes) != GRAPH_SUCCESS ||
@@ -223,6 +252,11 @@ static ge::graphStatus ResolveAxes(gert::TilingContext* context, int64_t rank, s
     std::array<bool, kMaxRank> used{};
     for (size_t i = 0; i < attr->GetSize(); ++i) {
         int64_t axis = data[i];
+        if (axis < -rank) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes", std::to_string(data[i]).c_str(),
+                                                  "each axis must be unique and within [-rank, rank)");
+            return GRAPH_FAILED;
+        }
         if (axis < 0) {
             axis += rank;
         }
@@ -608,10 +642,29 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus FinalizePath(gert::TilingContext* context, CentralizationTilingData* tiling, ge::DataType dtype,
-                                    uint32_t key, uint32_t blockDim)
+// DataCopyExtParams 的 rowCount/blockCount 是 uint16，blockLen/srcStride/dstStride 是 uint32。
+// 计数本身用 64 位，只有真正落到这些硬件 ABI 字段的 tile 尺寸需要在这里显式收口。
+static ge::graphStatus ValidateKernelAbi(gert::TilingContext* context, const CentralizationTilingData* tiling)
 {
-    if (ConfigureBufferBytes(context, tiling, dtype) != GRAPH_SUCCESS) {
+    constexpr int64_t kAbiCountMax = std::numeric_limits<uint16_t>::max();
+    if (tiling->rowsPerBatch > kAbiCountMax || tiling->rowsPerLoop > kAbiCountMax) {
+        return ReportInvalidShape(context, "rowsPerBatch", std::to_string(tiling->rowsPerBatch),
+                                  "DataCopyExtParams row count must be <= 65535");
+    }
+    if (tiling->smallContiguous != 0 && tiling->reduceCount > kAbiCountMax) {
+        return ReportInvalidShape(context, "reduceCount", std::to_string(tiling->reduceCount),
+                                  "small contiguous DataCopyExtParams block count must be <= 65535");
+    }
+    return GRAPH_SUCCESS;
+}
+
+static ge::graphStatus FinalizePath(gert::TilingContext* context, CentralizationTilingData* tiling, ge::DataType dtype,
+                                    uint32_t key, uint32_t blockDim, uint64_t ubSize)
+{
+    if (ConfigureBufferBytes(context, tiling, dtype, ubSize) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
+    if (ValidateKernelAbi(context, tiling) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     tiling->blockFactor = tiling->groupCount > 0 ? CeilDiv(tiling->groupCount, static_cast<int64_t>(blockDim)) : 1;
@@ -701,7 +754,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
         tiling->rowParallel = 0;
         tiling->rowsPerLoop = 1;
         tiling->rowsPerBatch = 1;
-        return FinalizePath(context, tiling, dtype, kEmptyKey, 1);
+        return FinalizePath(context, tiling, dtype, kEmptyKey, 1, ubSize);
     }
 
     tiling->largePath = tiling->reduceCount > kLargeReduceThreshold ? 1 : 0;
@@ -738,14 +791,10 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
                    kMaxShapeElements, smallContiguousBlockElements) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
-    const int64_t smallContiguousAlignedElements = CeilDiv(smallContiguousBlockElements, blockElems) * blockElems;
-    const int64_t smallContiguousVectorRowElements = CeilDiv(tiling->contiguousInnerCount, kRegbaseVectorElements) *
-                                                     kRegbaseVectorElements;
+    const int64_t smallContiguousAlignedElements = AlignToVectorElements(smallContiguousBlockElements);
     int64_t smallContiguousUbElements = smallContiguousAlignedElements;
-    if (tiling->contiguousInnerCount != 1 &&
-        CheckedMul(context, "small contiguous UB elements", tiling->reduceCount, smallContiguousVectorRowElements,
-                   kMaxShapeElements, smallContiguousUbElements) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
+    if (tiling->contiguousInnerCount != 1) {
+        smallContiguousUbElements = tiling->reduceCount * AlignToVectorElements(tiling->contiguousInnerCount);
     }
     const size_t elementBytes = dtype == DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
     const size_t smallContiguousWorkingSetBytes = static_cast<size_t>(smallContiguousUbElements) * elementBytes;
@@ -792,7 +841,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
     } else {
         ApplyGenericScalarPath(tiling, blockDim);
     }
-    return FinalizePath(context, tiling, dtype, key, blockDim);
+    return FinalizePath(context, tiling, dtype, key, blockDim, ubSize);
 }
 } // namespace
 

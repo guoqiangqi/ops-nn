@@ -36,13 +36,21 @@ __aicore__ inline void ProcessSmallWholeBlockTask(int64_t outer)
     LocalTensor<T> input = inQueue_.DeQue<T>();
     LocalTensor<T> output = outQueue_.AllocTensor<T>();
     LocalTensor<float> sum = sumBuf_.Get<float>();
-    ZeroSumTile(sum, meanElements);
+    const uint16_t numSlots = static_cast<uint16_t>(tiling_->numAccSlots > 0 ? tiling_->numAccSlots : 1);
+    const int64_t sumStride = AlignToVector(tiling_->smallContiguousMeanElements);
+    for (uint16_t slot = 0; slot < numSlots; ++slot) {
+        ZeroSumTileAt(sum, static_cast<int64_t>(slot) * sumStride, meanElements);
+    }
     PipeBarrier<PIPE_V>();
+    uint16_t slot = 0;
     for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
         const int64_t rowOffset = r * rowStride;
-        AccumulateContiguousAt(input, sum, 0, rowElements, rowOffset);
+        AccumulateContiguousAt(input, sum, static_cast<int64_t>(slot) * sumStride, rowElements, rowOffset);
+        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
     }
-    ScaleSumToMean(sum, meanElements);
+    FoldAccumulatorSlots(sum, numSlots, sumStride, meanElements);
+    PipeBarrier<PIPE_V>();
+    ScaleSumToMeanAt(sum, 0, meanElements);
     PipeBarrier<PIPE_V>();
     for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
         const int64_t rowOffset = r * rowStride;
@@ -159,19 +167,27 @@ __aicore__ inline void ProcessLargeContiguousSmallInner(uint32_t core, uint32_t 
 __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset, int64_t validElements)
 {
     LocalTensor<float> sum = sumBuf_.Get<float>();
-    ZeroSumTile(sum, validElements);
+    const uint16_t numSlots = static_cast<uint16_t>(tiling_->numAccSlots > 0 ? tiling_->numAccSlots : 1);
+    const int64_t sumStride = kLargeChunkElements;
+    for (uint16_t slot = 0; slot < numSlots; ++slot) {
+        ZeroSumTileAt(sum, static_cast<int64_t>(slot) * sumStride, validElements);
+    }
     PipeBarrier<PIPE_V>();
 
     const int64_t base = ContiguousBase(outer, innerOffset);
+    uint16_t slot = 0;
     for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
         CopyInContiguous(base + r * tiling_->contiguousInnerCount, validElements);
         LocalTensor<T> input = inQueue_.DeQue<T>();
-        AccumulateContiguous(input, sum, validElements);
+        AccumulateContiguousAt(input, sum, static_cast<int64_t>(slot) * sumStride, validElements);
         PipeBarrier<PIPE_V>();
         inQueue_.FreeTensor(input);
+        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
     }
 
-    ScaleSumToMean(sum, validElements);
+    FoldAccumulatorSlots(sum, numSlots, sumStride, validElements);
+    PipeBarrier<PIPE_V>();
+    ScaleSumToMeanAt(sum, 0, validElements);
     PipeBarrier<PIPE_V>();
 
     for (int64_t r = 0; r < tiling_->reduceCount; ++r) {

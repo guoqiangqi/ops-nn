@@ -98,6 +98,7 @@ public:
 
 private:
     static constexpr int64_t kLargeChunkElements = 256;
+    static constexpr uint16_t kMaxAccSlots = 16;
     static constexpr int64_t kMaxIrregularScalarKeepTile = 16;
 
     __aicore__ inline int64_t Min(int64_t lhs, int64_t rhs) const { return lhs < rhs ? lhs : rhs; }
@@ -226,6 +227,47 @@ private:
     __aicore__ inline void AccumulateContiguous(LocalTensor<T>& input, LocalTensor<float>& sum, int64_t validElements)
     {
         AccumulateContiguousAt(input, sum, 0, validElements);
+    }
+
+    // 把 numSlots 个独立的 fp32 部分和按两两折叠归并到槽 0（通用树形归约）。
+    // 与 norm_common 的 DichotomyAdd 同一思路，对所有 dtype 生效。
+    __aicore__ inline void FoldAccumulatorSlots(LocalTensor<float>& sum, uint16_t numSlots, int64_t stride,
+                                                int64_t validElements)
+    {
+        if (numSlots <= 1) {
+            return;
+        }
+        __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
+        const uint16_t loops = static_cast<uint16_t>((validElements + V_LENGTH - 1) / V_LENGTH);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> lhsReg;
+            RegTensor<float> rhsReg;
+            RegTensor<float> outReg;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            uint16_t active = numSlots;
+            for (uint16_t pass = 0; pass < 16 && active > 1; ++pass) {
+                const uint16_t half = static_cast<uint16_t>(active / 2);
+                for (uint16_t g = 0; g < half; ++g) {
+                    for (uint16_t loop = 0; loop < loops; ++loop) {
+                        const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
+                        const uint32_t remaining = static_cast<uint32_t>(validElements) - offset;
+                        uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
+                        MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
+                        const uint32_t lhsOffset =
+                            static_cast<uint32_t>(g) * static_cast<uint32_t>(stride) + offset;
+                        const uint32_t rhsOffset =
+                            static_cast<uint32_t>(g + half) * static_cast<uint32_t>(stride) + offset;
+                        LoadRegForDtype<float>(sumAddr, lhsReg, pregLoop, lhsOffset);
+                        LoadRegForDtype<float>(sumAddr, rhsReg, pregLoop, rhsOffset);
+                        Add(outReg, lhsReg, rhsReg, pregLoop);
+                        StoreRegForDtype<float>(sumAddr, outReg, pregLoop, lhsOffset);
+                    }
+                }
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+                active = half;
+            }
+        }
     }
 
     __aicore__ inline void ScaleSumToMeanAt(LocalTensor<float>& sum, int64_t sumOffset, int64_t validElements)

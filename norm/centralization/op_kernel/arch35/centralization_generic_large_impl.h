@@ -34,12 +34,12 @@ __aicore__ inline void ProcessLargeRowParallel(uint32_t core, uint32_t cores)
 __aicore__ inline void ProcessLargeMultiCoreReduce(uint32_t core, uint32_t /*cores*/)
 {
     const uint32_t coresPerRow = static_cast<uint32_t>(tiling_->coresPerRow);
-    const uint32_t group = core / coresPerRow;
-    if (group >= static_cast<uint32_t>(tiling_->groupCount)) {
+    const int64_t group = static_cast<int64_t>(core) / static_cast<int64_t>(coresPerRow);
+    if (group >= tiling_->groupCount) {
         return;
     }
     const uint32_t localCore = core % coresPerRow;
-    const int64_t base = GroupBase(static_cast<int64_t>(group));
+    const int64_t base = GroupBase(group);
     float partial = 0.0f;
     for (int64_t r = static_cast<int64_t>(localCore); r < tiling_->reduceCount;
          r += static_cast<int64_t>(coresPerRow)) {
@@ -92,11 +92,21 @@ __aicore__ inline float CalculateMean(int64_t group)
 
 __aicore__ inline float CalculateMeanFromBase(int64_t base)
 {
-    float sum = 0.0f;
+    const uint16_t numSlots = static_cast<uint16_t>(
+        (tiling_->numAccSlots > 0 && tiling_->numAccSlots <= kMaxAccSlots) ? tiling_->numAccSlots : 1);
+    float slots[kMaxAccSlots] = {0.0f};
+    uint16_t slot = 0;
     for (int64_t r = 0; r < tiling_->reduceCount; ++r) {
-        sum += LoadInput(base + ReduceOffset(r));
+        slots[slot] += LoadInput(base + ReduceOffset(r));
+        slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
     }
-    return sum / static_cast<float>(tiling_->reduceCount);
+    for (uint16_t active = numSlots; active > 1; active = static_cast<uint16_t>(active / 2)) {
+        const uint16_t half = static_cast<uint16_t>(active / 2);
+        for (uint16_t g = 0; g < half; ++g) {
+            slots[g] += slots[g + half];
+        }
+    }
+    return slots[0] / static_cast<float>(tiling_->reduceCount);
 }
 
 __aicore__ inline int64_t GroupFromOffset(int64_t offset) const
