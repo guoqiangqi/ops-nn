@@ -1,0 +1,87 @@
+{
+    "op_type": "Shrink",
+    "op_list": [
+        {
+            "bin_filename": "Shrink_65fe54bd98f35c9958bf12cebe58c2c8",
+            "inputs": [
+                {
+                    "name": "input_x",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "output_y",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "lambd",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "bias",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        },
+        {
+            "bin_filename": "Shrink_30d3847fdeceebcfd24eff465a5430ac",
+            "inputs": [
+                {
+                    "name": "input_x",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "output_y",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatAgnostic"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "lambd",
+                    "dtype": "float",
+                    "value": 0.0
+                },
+                {
+                    "name": "bias",
+                    "dtype": "float",
+                    "value": 0.0
+                }
+            ]
+        }
+    ]
+}

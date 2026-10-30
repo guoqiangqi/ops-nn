@@ -42,15 +42,16 @@ public:
 
         this->Attr("lambd").Float(0.5f);
 
-        OpAICoreConfig aicoreConfig910B;
-        aicoreConfig910B.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig910B350; // ascend950/ascend350 shared regbase config
+        aicoreConfig910B350.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_shrink_grad_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig910B);
+        this->AICore().AddConfig("ascend950", aicoreConfig910B350);
+        this->AICore().AddConfig("ascend350", aicoreConfig910B350);
     }
 };
 OP_ADD(HardShrinkGrad);

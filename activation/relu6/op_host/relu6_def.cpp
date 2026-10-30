@@ -39,15 +39,16 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aiCoreConfig350; // ascend950/ascend350 shared regbase config
+        aiCoreConfig350.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "relu6");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend950", aiCoreConfig350);
+        this->AICore().AddConfig("ascend350", aiCoreConfig350);
     }
 };
 OP_ADD(Relu6);
