@@ -158,10 +158,13 @@ static void WarnUnsupportedAttrs(const aclTensor* updates, int64_t axis, int64_t
     if (reduction != 1) {
         OP_LOGW("Only reduction=1 (update) is supported, but got %ld. The update operation will be used.", reduction);
     }
-    if (axis != -2) {
-        OP_LOGW("Only axis=-2 is supported, but got %ld. Execution results are not guaranteed.", axis);
+    const int64_t rank = static_cast<int64_t>(updates->GetViewShape().GetDimNum());
+    const int64_t absAxis = axis < 0 ? axis + rank : axis;
+    if (absAxis < 1 || absAxis > rank - 2) {
+        OP_LOGW("axis must be in [1, %ld] or [%ld, -2], but got %ld. Execution results are not guaranteed.", rank - 2,
+                1 - rank, axis);
     }
-    const int64_t lastDim = static_cast<int64_t>(updates->GetViewShape().GetDimNum()) - 1;
+    const int64_t lastDim = rank - 1;
     if (quantAxis != -1 && quantAxis != lastDim) {
         OP_LOGW("Only quantAxis=-1 or %ld is supported, but got %ld. Execution results are not guaranteed.", lastDim,
                 quantAxis);

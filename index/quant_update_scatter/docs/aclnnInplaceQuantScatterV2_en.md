@@ -191,7 +191,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
     </tr>
   </tbody></table>
 
-  - `axis` supports only -2, `quantAxis` supports only -1 or `len(updates.shape) - 1`, and `reduction` supports only 1 (update). Values outside these ranges produce additional warning logs for diagnosis without changing the existing return codes or execution behavior. The operation always uses update semantics regardless of `reduction`; execution results for unsupported `axis` or `quantAxis` values are not guaranteed.
+  - Values outside the supported ranges of `axis`, `quantAxis`, or `reduction` produce warning logs without changing existing return codes or execution behavior. The operation always uses update semantics regardless of `reduction`.
 
 - **Return value**
 
