@@ -18,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <sys/wait.h>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
@@ -62,7 +63,8 @@ TEST_F(foreach_maximum_list_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./maximum_list_data/ && python3 compare_data.py 'float32'");
+    int rc_float32 = system("cd ./maximum_list_data/ && python3 compare_data.py 'float32'");
+    ASSERT_TRUE(WIFEXITED(rc_float32) && WEXITSTATUS(rc_float32) == 0) << "kernel numeric mismatch (float32)";
 }
 
 TEST_F(foreach_maximum_list_test, test_case_float16_2)
@@ -95,7 +97,8 @@ TEST_F(foreach_maximum_list_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./maximum_list_data/ && python3 compare_data.py 'float16'");
+    int rc_float16 = system("cd ./maximum_list_data/ && python3 compare_data.py 'float16'");
+    ASSERT_TRUE(WIFEXITED(rc_float16) && WEXITSTATUS(rc_float16) == 0) << "kernel numeric mismatch (float16)";
 }
 
 TEST_F(foreach_maximum_list_test, test_case_int32_3)
@@ -128,7 +131,8 @@ TEST_F(foreach_maximum_list_test, test_case_int32_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./maximum_list_data/ && python3 compare_data.py 'int32'");
+    int rc_int32 = system("cd ./maximum_list_data/ && python3 compare_data.py 'int32'");
+    ASSERT_TRUE(WIFEXITED(rc_int32) && WEXITSTATUS(rc_int32) == 0) << "kernel numeric mismatch (int32)";
 }
 
 TEST_F(foreach_maximum_list_test, test_case_bfloat16_4)
@@ -161,5 +165,6 @@ TEST_F(foreach_maximum_list_test, test_case_bfloat16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./maximum_list_data/ && python3 compare_data.py 'bfloat16_t'");
+    int rc_bfloat16_t = system("cd ./maximum_list_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_TRUE(WIFEXITED(rc_bfloat16_t) && WEXITSTATUS(rc_bfloat16_t) == 0) << "kernel numeric mismatch (bfloat16_t)";
 }
