@@ -214,7 +214,7 @@ private:
     __aicore__ inline void InitGlobalConfigs()
     {
         // Kernel geometry: set once here, KernelNum updated per N tile
-        ConvKernelBitModeParams kernelParams;
+        ConvKernelParams kernelParams;
         kernelParams.SetWStride(tiling_->strideW);
         kernelParams.SetHStride(tiling_->strideH);
         kernelParams.SetWKernel(tiling_->kernelW);
@@ -224,7 +224,7 @@ private:
         kernelParams.SetKernelNum(nL0_);
         SetConvKernel(kernelParams);
         // L1 window fmatrix + padding value (a8w8: offsetx, a16w16: 0)
-        ConvFMatrixBitModeParams fMatrixParams;
+        ConvFMatrixParams fMatrixParams;
         fMatrixParams.SetHFmap(hiLoad_);
         fMatrixParams.SetWFmap(wiLoad_);
         fMatrixParams.SetLeftPaddingSize(padLeftL1_);
@@ -242,7 +242,7 @@ private:
         // Scalar restore default: deq = 1.0 (overridden by InitQuantRelu when
         // SCALAR_QUANT with a real scale tensor from ExtendConv2D)
         SetFixpipePreQuantFlag(OL0B_FLOAT_ONE);
-        FixPipeConfigBitModeParams fixpParams;
+        FixPipeConfigParams fixpParams;
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
         SetFixPipeConfig(fixpParams);
@@ -293,7 +293,7 @@ private:
         if (rMode == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
             GlobalTensor<float> reluGm;
             reluGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
-            FixPipeReluAlphaBitModeParams reluAlpha;
+            FixPipeLeakyReluAlphaParams reluAlpha;
             reluAlpha.SetPreValue(static_cast<uint32_t>(reluGm.GetValue(0)));
             SetFixPipeReluAlpha(reluAlpha);
         }
@@ -320,7 +320,7 @@ private:
         if (!isVecQuant && !isVecRelu) {
             return;
         }
-        FixPipeConfigBitModeParams fixpParams;
+        FixPipeConfigParams fixpParams;
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
         if (isVecQuant) {
@@ -425,7 +425,7 @@ private:
                                     const ExtendParams* extendParams)
     {
         const uint32_t curNAlign = static_cast<uint32_t>(AlignB(curN, OL0B_N0));
-        ConvKernelBitModeParams kernelParams;
+        ConvKernelParams kernelParams;
         kernelParams.SetKernelNum(curN);
         SetConvKernel(kernelParams); // incremental: only KernelNum varies per N tile
         // B2 supply of the first K block issues BEFORE the BT/FB copies: the
@@ -460,14 +460,14 @@ private:
                                       uint32_t curWo, LocalTensor<WeightT>* bl0First)
     {
         // L0-window fmatrix stepping: incremental start positions per M chunk
-        ConvFMatrixStepPosBitModeParams stepPosParams;
+        ConvFMatrixStepPosParams stepPosParams;
         stepPosParams.SetHStartPos(static_cast<uint16_t>(hi * hoL0_ * tiling_->strideH));
         stepPosParams.SetWStartPos(static_cast<uint16_t>(wi * woL0_ * tiling_->strideW));
         stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * tiling_->strideH + 1));
         stepPosParams.SetWStep(static_cast<uint16_t>((curWo - 1) * tiling_->strideW + 1));
         SetConvFMatrixStepPos(stepPosParams);
         // A-side im2col stepping strides for this tile size (PR SetupParams)
-        ConvStrideBitModeParams strideParams;
+        ConvStrideParams strideParams;
         strideParams.SetLoop3DstStride(curWo * OL0B_STRIDE_FACTOR);
         strideParams.SetLoop4DstStride(curHo * curWo * OL0B_STRIDE_FACTOR);
         SetConvStridePara(strideParams);
@@ -574,7 +574,7 @@ private:
         LocalTensor<FmapT> aBlk = al1[kIter * cinBlkElems_];
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, OL0B_CO1_BYTES / sizeof(L0cT));
         LocalTensor<OutT> l1Res(TPosition::CO1, resHalfBytes, OL0B_CO1_HALF / sizeof(OutT));
-        ConvFixBitModeParams fixParams;
+        ConvFixParams fixParams;
         fixParams.SetCin(static_cast<uint16_t>(isLastK ? cinTailBlk_ : k0_));
         if (singleK) {
             // single K block: direct output (bias variant if present)
@@ -638,7 +638,7 @@ private:
         LocalTensor<OutT> l1Res(TPosition::CO1, resHalfBytes, OL0B_CO1_HALF / sizeof(OutT));
         GlobalTensor<OutT> yGm;
         yGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutT*>(y) + CalcOutOffset(batchIdx, nOff, hi, wi));
-        FixpipeParamsV516 fp;
+        FixPipeParams fp;
         if (wSplit) {
             fp.mSize = curWo;
             fp.params.srcNdStride = curWo;
