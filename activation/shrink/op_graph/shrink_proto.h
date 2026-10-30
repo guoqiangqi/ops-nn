@@ -35,7 +35,7 @@ namespace ge {
 * @li bias: An optional float. Defaults to 0.0. \n
 
 * @par Outputs:
-* output_y: A Tensor with the same dtype and shape of input_x's. \n
+* y: A Tensor with the same dtype and shape of input_x's. \n
 
 * @par Third-party framework compatibility
 * Compatible with the ONNX operator Shrink. \n
