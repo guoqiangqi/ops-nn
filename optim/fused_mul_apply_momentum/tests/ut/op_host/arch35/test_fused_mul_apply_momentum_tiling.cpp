@@ -243,3 +243,11 @@ TEST_F(TestFusedMulApplyMomentumTiling, tiling_fp16_inner9)
     std::initializer_list<int64_t> inputShape = {1024, 9};
     DoTilingCase(inputShape, ge::DT_FLOAT16, ge::FORMAT_ND, false);
 }
+
+TEST_F(TestFusedMulApplyMomentumTiling, null_tiling_context_rejected)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMulApplyMomentum");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+}

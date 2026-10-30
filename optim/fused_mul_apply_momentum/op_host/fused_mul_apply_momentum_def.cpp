@@ -16,7 +16,7 @@
  * 将梯度缩放（mul）与动量更新（apply_momentum）融合为一个算子。
  *
  * dtype scope：2 dtype 通路（FP16/FP32），dtype 组合按各输入 DataType 列表逐列对应：
- *   列0 FP16 通路：所有输入/输出均为 FP16（内部计算提升至 FP32）
+ *   列0 FP16 通路：所有输入/输出均为 FP16（运算按 FP16 边界回存）
  *   列1 FP32 通路：所有输入/输出均为 FP32
  * inplace：var_out↔var、accum_out↔accum（GM 地址复用）。
  *

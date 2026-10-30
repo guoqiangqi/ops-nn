@@ -20,7 +20,7 @@ using namespace ge;
 namespace fused_mul_apply_momentum {
 
 constexpr int64_t kUBAlignBytes = 32;
-constexpr int64_t kCompDtypeSize = 4; // FP32 internal computation dtype
+constexpr int64_t kCompDtypeSize = 4; // Conservative split-budget element size; kernel arithmetic uses input dtype.
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t SCALAR_ELEM_SIZE = 1;
 
@@ -543,11 +543,11 @@ ge::graphStatus FusedMulApplyMomentumTiling::RunTiling()
 
 static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     if (context == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "tilingContext");
         return ge::GRAPH_FAILED;
     }
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter FusedMulApplyMomentumTilingFunc");
     FusedMulApplyMomentumTiling tiling(context);
     auto ret = tiling.RunTiling();
