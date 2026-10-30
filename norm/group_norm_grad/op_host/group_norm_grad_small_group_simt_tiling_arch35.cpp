@@ -11,15 +11,17 @@
 /* !
  * \file group_norm_grad_small_group_simt_tiling_arch35.cpp
  * \brief smallGroupSimt模板（小CPG×小HW域FuseStage123）tiling（优先级110，tilingKey 631~635）：
- * 承接CPerG<=8且HxW<=8（两轴各自判定）且NG<=2M的极小组场景（empty=100空tensor兜底之后、
- * bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主体为FuseStage123架构
- * （bigNG的stage1~stage3融合为单loop：每核NGLoop块loop，块=[fusedGFactor]组，块内一遍完成
- * ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx），stage4复用ra_reduce_common公共件做dgamma/dbeta
- * 的N轴reduce。cpg/hw>8的Phased路径已按2026-10-30拍板整体删除（退出SIMT适配范围）。
- * tiling职责（bigNG stage2样式）：fusedGFactor三重上限（UB精确口径最大值 ∩ G ∩ 并行度上限
- * G/ceil(coreNum/N)）→NGLoop分核（N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、
- * 尾核块数kernel侧派生）；stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB，
- * 无SIMT DataCache预留——FuseStage123为纯向量实现，无SIMT VF线程）。
+ * 承接名义门限CPerG<=128且HxW<=128（两轴各自判定）且NG<=2M（empty=100空tensor兜底之后、
+ * bigNG=120之前）。真正准入为UB精确口径校验自然拒绝：g批全加载（[gF,CpgAlign]各块）放不下则
+ * gFactor收缩到1，仍放不下返回GRAPH_PARAM_INVALID，框架按优先级自动回落bigNG/mix兜底。
+ * kernel主体为FuseStage123架构（bigNG的stage1~stage3融合为单loop：每核NGLoop块loop，块=
+ * [fusedGFactor]组，块内一遍完成ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx；per-g tile按
+ * fusedCpgChunk行Cpg方向分块搬运），stage4复用ra_reduce_common公共件做dgamma/dbeta的N轴
+ * reduce。
+ * tiling职责（bigNG stage2样式）：fusedCpgChunk（单tile buffer按fp32字节基准不超TILE_CAP_BYTES）
+ * →fusedGFactor三重上限（UB精确口径最大值 ∩ G ∩ 并行度上限G/ceil(coreNum/N)）→NGLoop分核
+ * （N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、尾核块数kernel侧派生）；
+ * stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  */
 #include "group_norm_grad_tiling.h"
@@ -34,10 +36,13 @@ constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
 constexpr uint16_t DIM0 = 0;
 constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-// 门限：FuseStage123承接域（2026-10-30拍板）——CPerG<=8且HxW<=8（两轴各自判定）；
-// 其余shape退出SIMT适配范围，回落bigNG(120)/mix
-constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 8;
-constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 8;
+// 名义门限（2026-10-30晚扩域拍板）：CPerG<=128且HxW<=8→128（两轴各自判定，名义域）；
+// 真正准入为DoOpTiling内UB精确口径校验（g批全加载[gF,CpgAlign]各块放不下则gFactor一路
+// 收缩到1，仍放不下返回GRAPH_PARAM_INVALID，框架按优先级自动回落bigNG(120)/mix兜底）
+constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 128;
+constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 128;
+// per-g tile的Cpg方向分块行数上限推导口径：单tile buffer（fp32字节基准）不超过该值
+constexpr int64_t TILE_CAP_BYTES = 8 * 1024;
 // NG上限（组数保护：超大数据（NG千万级）在大L同门限下应走bigNG；该门限内总工作量
 // NG*L*~8 ops 有界）
 constexpr int64_t SMALL_GROUP_SIMT_NG_MAX = 2 * 1024 * 1024;
@@ -116,6 +121,7 @@ private:
     uint32_t fusedUsedCoreNum_ = 0;
     uint32_t fusedGFactor_ = 0;
     uint32_t fusedNGLoopPerCore_ = 0;
+    uint32_t fusedCpgChunk_ = 0;
     // stage4（ra_reduce_common）
     ra_reduce_common raReduce_;
     uint32_t stage4UsedCoreNum_ = 0;
@@ -191,8 +197,8 @@ bool GroupNormGradSmallGroupSimtTiling::IsCapable()
         return false;
     }
 
-    // 承接门限：CPerG<=8 && HxW<=8（两轴各自判定），NG<=2M组数保护；门限外回落
-    // bigNG(120)/mix(200)，不影响既有路由
+    // 承接名义门限：CPerG<=128 && HxW<=128（两轴各自判定），NG<=2M组数保护；门限内放不下由
+    // DoOpTiling的UB校验自然拒绝（返回失败，框架自动回落bigNG/mix，不影响既有路由）
     if (commonParams.CPerG > SMALL_GROUP_SIMT_CPG_MAX || commonParams.HxW > SMALL_GROUP_SIMT_HW_MAX) {
         return false;
     }
@@ -213,8 +219,13 @@ int64_t GroupNormGradSmallGroupSimtTiling::FusedGFactorUbBytes(const int64_t gFa
     int64_t gFAlign = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
     int64_t cpgAlign = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
-    // per-g tile：dy/x双buffer + dx双buffer(dx)
-    int64_t bytes = (UB_COPIES_2 + (commonParams.dxIsRequire ? UB_COPIES_1 : 0)) * commonParams.CPerG * hwAlign *
+    // per-g tile的Cpg方向分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
+    int64_t cpgChunk = std::min(commonParams.CPerG, TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES));
+    if (cpgChunk < CONST_ONE) {
+        cpgChunk = CONST_ONE;
+    }
+    // per-g tile：dy/x双buffer + dx双buffer(dx)（分块后[fusedCpgChunk,HwAlign]）
+    int64_t bytes = (UB_COPIES_2 + (commonParams.dxIsRequire ? UB_COPIES_1 : 0)) * cpgChunk * hwAlign *
                     tTypeBytes;
     // mean/rstd：双buffer[U]×2队列 + fp32行×2（dgamma或dx才消费）
     if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
@@ -235,9 +246,9 @@ int64_t GroupNormGradSmallGroupSimtTiling::FusedGFactorUbBytes(const int64_t gFa
     if (commonParams.dbetaIsRequire) {
         bytes += UB_COPIES_2 * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
     }
-    // ds/db块 + per-g物化tile两份
+    // ds/db块 + per-g物化tile两份（[fusedCpgChunk,HwAlign]fp32）
     bytes += UB_COPIES_2 * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
-    bytes += UB_COPIES_2 * commonParams.CPerG * hwAlign * FLOAT_DTYPE_BYTES;
+    bytes += UB_COPIES_2 * cpgChunk * hwAlign * FLOAT_DTYPE_BYTES;
     // LastReduceSum折叠临时占位
     bytes += static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
     return bytes;
@@ -253,9 +264,16 @@ ge::graphStatus GroupNormGradSmallGroupSimtTiling::DoOpTiling()
     int64_t cpgAlign = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
 
+    // ---------- fusedCpgChunk：per-g tile的Cpg方向分块行数（fp32字节基准） ----------
+    int64_t cpgChunk = std::min(commonParams.CPerG, TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES));
+    if (cpgChunk < CONST_ONE) {
+        cpgChunk = CONST_ONE;
+    }
+    fusedCpgChunk_ = static_cast<uint32_t>(cpgChunk);
+
     // ---------- fusedGFactor：UB最大可行 ∩ G ∩ 并行度上限 ----------
-    // 每gFactor系数粗解（fixed项单列），对齐粒度向下取整并钳制到G，再按精确分配口径自上而下
-    // 校验（不可行则递减；bigNG Stage2Tiling样式）
+    // 每gFactor系数粗解（fixed项单列，tile按分块后口径），对齐粒度向下取整并钳制到G，再按
+    // 精确分配口径自上而下校验（不可行则递减；bigNG Stage2Tiling样式）
     int64_t perGfBytes = 0;
     if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
         perGfBytes += UB_COPIES_4 * uTypeBytes + UB_COPIES_2 * FLOAT_DTYPE_BYTES;
@@ -271,9 +289,9 @@ ge::graphStatus GroupNormGradSmallGroupSimtTiling::DoOpTiling()
         perGfBytes += UB_COPIES_2 * cpgAlign * FLOAT_DTYPE_BYTES;
     }
     perGfBytes += UB_COPIES_2 * cpgAlign * FLOAT_DTYPE_BYTES;
-    int64_t fixedBytes = (UB_COPIES_2 + (commonParams.dxIsRequire ? UB_COPIES_1 : 0)) * commonParams.CPerG *
-                             hwAlign * tTypeBytes +
-                         UB_COPIES_2 * commonParams.CPerG * hwAlign * FLOAT_DTYPE_BYTES +
+    int64_t fixedBytes = (UB_COPIES_2 + (commonParams.dxIsRequire ? UB_COPIES_1 : 0)) * cpgChunk * hwAlign *
+                             tTypeBytes +
+                         UB_COPIES_2 * cpgChunk * hwAlign * FLOAT_DTYPE_BYTES +
                          static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
     int64_t gFactor = (ubSize - UB_RESERVE_SIZE - fixedBytes) / perGfBytes;
     if (gFactor >= FUSED_GF_ALIGN) {
@@ -383,6 +401,7 @@ void GroupNormGradSmallGroupSimtTiling::SetTilingData()
     tilingData.simtBase.set_fusedUsedCoreNum(fusedUsedCoreNum_);
     tilingData.simtBase.set_fusedGFactor(fusedGFactor_);
     tilingData.simtBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
+    tilingData.simtBase.set_fusedCpgChunk(fusedCpgChunk_);
 
     // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
     // stage4读到N=0/C=0直接空转，dgamma/dbeta不落盘）
@@ -415,6 +434,7 @@ void GroupNormGradSmallGroupSimtTiling::PrintTilingData()
     OP_LOGD(opName, "small_group_simt fusedUsedCoreNum:  %u.", fusedUsedCoreNum_);
     OP_LOGD(opName, "small_group_simt fusedGFactor:      %u.", fusedGFactor_);
     OP_LOGD(opName, "small_group_simt fusedNGLoopPerCore:%u.", fusedNGLoopPerCore_);
+    OP_LOGD(opName, "small_group_simt fusedCpgChunk:     %u.", fusedCpgChunk_);
     OP_LOGD(opName, "small_group_simt stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
 }
 

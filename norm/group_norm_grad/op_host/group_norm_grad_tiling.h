@@ -176,11 +176,11 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
 
 // ==================== smallGroupSimt（小CPG×小HW域FuseStage123）模板 tilingdata（完全独立） ====================
-// 注：承接CPerG<=8且HxW<=8（两轴各自判定）且NG<=2M的极小组场景（优先级110：empty=100之后、
-// bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主体为FuseStage123架构
-// （bigNG的stage1~stage3融合为单loop：每核NGLoop块loop，块=[fusedGFactor]组，块内一遍完成
-// ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx，块间无跨核依赖无SyncAll），stage4复用公共件
-// ra_reduce_common做dgamma/dbeta的N轴reduce
+// 注：承接名义门限CPerG<=128且HxW<=128（两轴各自判定）且NG<=2M的场景（优先级110：empty=100
+// 之后、bigNG=120之前）；真正准入为DoOpTiling的UB精确口径校验（放不下自然拒绝，框架自动回落
+// bigNG/mix）。kernel主体为FuseStage123架构（bigNG的stage1~stage3融合为单loop：每核NGLoop块
+// loop，块=[fusedGFactor]组，块内一遍完成ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx；per-g tile
+// 按fusedCpgChunk行分块搬运），stage4复用公共件ra_reduce_common做dgamma/dbeta的N轴reduce
 
 // small_group_simt_base：shape、require开关、FuseStage切分量与UB预算（bigNG命名样式）
 BEGIN_TILING_DATA_DEF(small_group_simt_base)
@@ -195,6 +195,7 @@ TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);      // dbeta是否需要计算
 TILING_DATA_FIELD_DEF(uint32_t, fusedUsedCoreNum);   // FuseStage使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, fusedGFactor);       // FuseStage的G方向标准块长度（组数/块）
 TILING_DATA_FIELD_DEF(uint32_t, fusedNGLoopPerCore); // FuseStage主核处理的NGLoop块数
+TILING_DATA_FIELD_DEF(uint32_t, fusedCpgChunk);      // per-g tile的Cpg方向分块行数（UB预算下发）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(small_group_simt_baseOp, small_group_simt_base)
 
