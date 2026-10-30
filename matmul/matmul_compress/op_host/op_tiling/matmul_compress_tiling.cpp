@@ -17,28 +17,20 @@
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "error_util.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include <string>
 #include <vector>
 
 using namespace optiling::matmul_compress;
 
 namespace optiling {
-namespace {
-void ReportParamError(const char* opName, const char* message)
-{
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", message);
-    const std::vector<const char*> msgKey = {"message"};
-    const std::vector<const char*> msgValue = {message};
-    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
-}
-} // namespace
 
 static ge::graphStatus MatmulCompressTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, OP_LOGE_WITH_INVALID_INPUT("MatmulCompress", "context"),
                     return ge::GRAPH_FAILED);
     auto ret = MatmulCompressTilingBase(context).DoTiling();
-    OP_TILING_CHECK(ret == ge::GRAPH_FAILED, ReportParamError(context->GetNodeName(), "do tiling failed!"),
+    OP_TILING_CHECK(ret == ge::GRAPH_FAILED, OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "do tiling failed!"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

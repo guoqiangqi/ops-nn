@@ -181,6 +181,9 @@ aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(const aclTensor* x1, const acl
 
     // 固定写法, 创建OpExecutor
     auto unique_executor = CREATE_EXECUTOR();
+    OP_CHECK(unique_executor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
     aclnnStatus ret = CheckParams(x1, x2, quantParam, bias, out, transposeX1, transposeX2);

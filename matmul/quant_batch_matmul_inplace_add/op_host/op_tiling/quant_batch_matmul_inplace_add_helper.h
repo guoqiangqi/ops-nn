@@ -18,6 +18,7 @@
 #include <cstdint>
 #include "matmul/common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include <vector>
 #include "base/err_msg.h"
 #include "graph/utils/type_utils.h"
@@ -37,15 +38,6 @@ inline std::string ScaleDtypeToSerialString(const ge::DataType dtype)
 {
     return dtype == Ops::NN::DT_HIFLOAT4_SCALE ? std::string("HIFLOAT4_SCALE") :
                                                  ge::TypeUtils::DataTypeToSerialString(dtype);
-}
-
-// Statement-safe EZ1001 reporter for OP_TILING_CHECK log_func (macros are do-while, not expressions).
-inline void ReportQbmmiaParamError(const char* opName, const char* message)
-{
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", message);
-    const std::vector<const char*> msgKey = {"message"};
-    const std::vector<const char*> msgValue = {message};
-    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
 }
 
 template <typename BaseT>
@@ -541,7 +533,7 @@ void QuantBatchMatmulInplaceAddHelper<BaseT>::ResetInplaceTilingData(TilingData&
         OP_TILING_CHECK(
             memset_s(this->context_->GetRawTilingData()->GetData(), this->context_->GetRawTilingData()->GetCapacity(),
                      0, this->context_->GetRawTilingData()->GetCapacity()) != EOK,
-            ReportQbmmiaParamError(this->inputParams_.opName, "Fail to clear tiling data"), return);
+            Ops::NN::ReportMatmulTilingError(this->inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
 
@@ -553,7 +545,8 @@ void QuantBatchMatmulInplaceAddHelper<BaseT>::CopyV3BasicApiTilingData(
         sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData) == sizeof(QMMIA::QbmmiaTilingData),
         "QuantBatchMatmulInplaceAdd basic-api tiling data must stay layout-compatible with QuantBatchMatmulV3.");
     OP_TILING_CHECK(memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
-                    ReportQbmmiaParamError(this->inputParams_.opName, "Fail to copy basic-api tiling data"), return);
+                    Ops::NN::ReportMatmulTilingError(this->inputParams_.opName, "Fail to copy basic-api tiling data"),
+                    return);
 }
 
 template <typename BaseT>
@@ -563,9 +556,9 @@ void QuantBatchMatmulInplaceAddHelper<BaseT>::CopyV3WithoutBatchTilingData(
     static_assert(sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) == sizeof(dst),
                   "QuantBatchMatmulInplaceAdd without-batch tiling data must stay layout-compatible with "
                   "QuantBatchMatmulV3.");
-    OP_TILING_CHECK(memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
-                    ReportQbmmiaParamError(this->inputParams_.opName, "Fail to copy without-batch tiling data"),
-                    return);
+    OP_TILING_CHECK(
+        memcpy_s(&dst, sizeof(dst), &src, sizeof(src)) != EOK,
+        Ops::NN::ReportMatmulTilingError(this->inputParams_.opName, "Fail to copy without-batch tiling data"), return);
 }
 
 } // namespace optiling

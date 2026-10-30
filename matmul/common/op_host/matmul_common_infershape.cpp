@@ -14,25 +14,16 @@
  */
 #include "matmul_common_infershape.h"
 #include "log/log.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include <cstdio>
 #include <string>
 #include <vector>
-
-namespace {
-void ReportParamError(const char* opName, const char* message)
-{
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", message);
-    const std::vector<const char*> msgKey = {"message"};
-    const std::vector<const char*> msgValue = {message};
-    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
-}
-} // namespace
 
 #define MATMUL_REPORT_PARAM_ERR(opName, errMsg, ...)                                           \
     do {                                                                                       \
         char _matmul_ez1001_buf[1024];                                                         \
         (void)snprintf(_matmul_ez1001_buf, sizeof(_matmul_ez1001_buf), errMsg, ##__VA_ARGS__); \
-        ReportParamError(opName, _matmul_ez1001_buf);                                          \
+        Ops::NN::ReportMatmulParamError(opName, _matmul_ez1001_buf);                           \
     } while (0)
 
 using namespace gert;
@@ -178,8 +169,7 @@ bool InferShapeBatchMatMul::InferBias()
 {
     int64_t shape_value_out = shape_out.GetDim(num_dim - 1);
     // 1) shape_bias = {}
-    OP_CHECK_IF(num_dim_bias == 0, MATMUL_REPORT_PARAM_ERR(op_name, "[InferShape] bias dims number is zero"),
-                return true);
+    OP_CHECK_IF(num_dim_bias == 0, OP_LOGI(op_name, "[InferShape] bias dims number is zero"), return true);
     OP_CHECK_IF(shape_bias->GetShapeSize() == 0, OP_LOGI(op_name, "[InferShape] bias shape size is zero"), return true);
 
     // 2) infer n with bias

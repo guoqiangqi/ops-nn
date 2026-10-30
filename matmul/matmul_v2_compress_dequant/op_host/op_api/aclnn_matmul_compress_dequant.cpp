@@ -282,6 +282,9 @@ aclnnStatus aclnnMatmulCompressDequantGetWorkspaceSize(const aclTensor* x1, cons
                    DFX_IN(x1, x2, compressIndex, bias, deqScale, offsetW, offsetX, compressInfo), DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 入参初始化
     MatmulUnzipInput matmulUnzipInput;
     matmulUnzipInput.x1 = x1;

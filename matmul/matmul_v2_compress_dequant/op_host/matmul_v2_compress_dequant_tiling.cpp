@@ -16,6 +16,7 @@
 #include "matmul_v2_compress_dequant_tiling.h"
 #include "op_host/tiling_util.h"
 #include "log/log.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -25,14 +26,6 @@
 
 namespace optiling {
 namespace {
-
-void ReportParamError(const char* opName, const char* message)
-{
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", message);
-    const std::vector<const char*> msgKey = {"message"};
-    const std::vector<const char*> msgValue = {message};
-    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
-}
 
 // ============================================================
 // Constants (aligned with pp_matmul common_tiling.h)
@@ -142,7 +135,7 @@ ge::graphStatus ExtractMatmulDims(const gert::TilingContext* context, uint32_t& 
     if (m == 0 || k == 0 || n == 0) {
         std::string msg = "Invalid dims: m=" + std::to_string(m) + ", k=" + std::to_string(k) +
                           ", n=" + std::to_string(n) + ".";
-        ReportParamError("MatMulV2CompressDequant", msg.c_str());
+        Ops::NN::ReportMatmulParamError("MatMulV2CompressDequant", msg.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

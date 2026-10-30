@@ -348,6 +348,9 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize(
                    DFX_OUT(out));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 参数校验和执行l0接口
     AclnnQuantMatmulReduceSum aclnnOp;

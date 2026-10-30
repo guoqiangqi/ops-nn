@@ -400,6 +400,9 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
 
     // 固定写法，创建OpExecutor
     auto unique_executor = CREATE_EXECUTOR();
+    OP_CHECK(unique_executor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 实现deqScale的转义
     auto fixpipeDeqScale = TransDequantScaleToM1(deqScale);
@@ -469,6 +472,9 @@ aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTen
 
     // 固定写法，创建OpExecutor
     auto unique_executor = CREATE_EXECUTOR();
+    OP_CHECK(unique_executor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参检查
     auto ret = CheckParamsV2(std::tie(x1, x2, bias), deqScale, adjX1, adjX2, out);
