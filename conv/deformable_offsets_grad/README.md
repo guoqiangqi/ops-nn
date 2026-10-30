@@ -130,7 +130,7 @@
 - 按下方输出尺寸公式计算得到的outH/outW必须大于0；`x`的通道维C必须大于0。
 - `modulated`当前仅支持true。
 - `offsets`的dtype仅支持DT_FLOAT16/DT_FLOAT/DT_BF16；输出`grad_offsets`的dtype必须与`grad_x`的dtype一致。
-- 索引路径与容量说明：`grad`/`x`/`offsets`任一张量元素总数不超过INT32上限（2147483647）时走int32索引内核（tilingKey=1000）；任一超过该上限时自动切换int64索引内核（tilingKey=1001）。单张量最大元素数受设备内存约束，超大shape用例见`tests/st/arch35/ttk_kernel_deformable_offsets_grad_st.csv`中priority=1的大用例（需开启大用例开关执行）。
+- 索引路径与容量说明：`grad`/`x`/`offsets`任一张量元素总数不超过INT32上限（2147483647）时走int32索引内核（tilingKey=1000）；任一超过该上限时自动切换int64索引内核（tilingKey=1001）。单张量最大元素数受设备内存约束，超大shape用例（`dog_L1_large_shape_fp16`/`dog_L1_int32_boundary_fp16`/`dog_L1_int64_boundary_fp16`，priority=1）见`tests/st/arch35/deformable_offsets_grad_large_st.csv`，属大用例开关（opt-in）资产、不随默认ST回归执行，需在内存充足的环境按需单独执行。
 - 违反上述任一约束的输入在图编译/Tiling阶段被拒绝并经错误日志上抛；本算子无独立公开错误码。
 
 **输出尺寸公式**（与[算子IR](./op_graph/deformable_offsets_grad_proto.h)定义一致，`//`表示整除）：
