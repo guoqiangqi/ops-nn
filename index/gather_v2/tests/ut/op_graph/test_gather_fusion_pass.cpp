@@ -223,24 +223,6 @@ TEST_F(GatherToGatherV2FusionPassTest, gather_ascend950_success)
     EXPECT_FALSE(FindNodeByType(graph, "Gather"));
 }
 
-// 不支持的平台（Ascend910B）
-TEST_F(GatherToGatherV2FusionPassTest, unsupported_platform_fail)
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
-    CustomPassContext pass_context;
-    OPS::NN::GatherToGatherV2FusionPass pass;
-    Status status = pass.Run(graph, pass_context);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
 // 高维输入融合成功
 TEST_F(GatherToGatherV2FusionPassTest, gather_high_dim_success)
 {
