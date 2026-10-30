@@ -84,6 +84,25 @@ def _to_np(*tensors):
     return tuple(result)
 
 
+def _scale_to_np(t):
+    import torch
+
+    values = _util.torch_to_numpy(t)
+    if isinstance(t, (torch.Tensor, np.ndarray)) and t.ndim == 3:
+        strides = (
+            t.stride()
+            if isinstance(t, torch.Tensor)
+            else tuple(s // t.itemsize for s in t.strides)
+        )
+        if (
+            strides[-3] == t.shape[-1]
+            and strides[-2] == t.shape[-1] * t.shape[-3]
+            and not (t.shape[-2] == 1 and t.shape[-3] == 1)
+        ):
+            values = np.ascontiguousarray(values.swapaxes(-3, -2))
+    return values
+
+
 def _customize_inputs_impl(x1, x2, x1ScaleOptional, x2Scale, yRef, **kwargs):
     testcase_name = kwargs.get("testcase_name", "unknown")
 
@@ -109,21 +128,24 @@ class AclnnQuantBatchMatmulInplaceAddTestSpec(QuantBatchMatmulInplaceAddTestSpec
         groupSize=0,
         **kwargs,
     ):
-        x1_np, x2_np, x1_scale_np, x2_scale_np, y_np = _to_np(
-            x1, x2, x1ScaleOptional, x2Scale, yRef
-        )
+        x1_np, x2_np, y_np = _to_np(x1, x2, yRef)
+        x1_scale_np = _scale_to_np(x1ScaleOptional)
+        x2_scale_np = _scale_to_np(x2Scale)
 
-        # For FP4 tensors, _fp4_to_np already restored storage layout.
-        # Skip parent's non-contiguous detection for FP4 to avoid double-transpose.
         import torch
 
-        if not (_is_fp4_tensor(x1) or _is_fp4_tensor(x2)):
-            if isinstance(x1, torch.Tensor) and not x1.is_contiguous():
+        if isinstance(
+            x1, (torch.Tensor, np.ndarray)
+        ) and _util.detect_transpose_from_strides(x1):
+            if not _is_fp4_tensor(x1):
                 x1_np = np.ascontiguousarray(x1_np.T)
-                transposeX1 = True
-            if isinstance(x2, torch.Tensor) and not x2.is_contiguous():
+            transposeX1 = not transposeX1
+        if isinstance(
+            x2, (torch.Tensor, np.ndarray)
+        ) and _util.detect_transpose_from_strides(x2):
+            if not _is_fp4_tensor(x2):
                 x2_np = np.ascontiguousarray(x2_np.T)
-                transposeX2 = True
+            transposeX2 = not transposeX2
 
         # Convert int8 scale to float8_e8m0 for MX mode detection
         if x1_scale_np is not None and x1_scale_np.dtype == np.int8:
