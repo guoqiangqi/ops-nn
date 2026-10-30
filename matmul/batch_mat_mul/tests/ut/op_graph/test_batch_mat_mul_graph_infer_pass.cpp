@@ -83,13 +83,12 @@ TEST(BatchMatMulGraphInfer, InferDataTypeHiFloat8OutHiFloat8)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_HIFLOAT8);
 }
 
-TEST(BatchMatMulGraphInfer, MixedFp16Bf16InputYFollowsX1)
+TEST(BatchMatMulGraphInfer, RejectMixedFp16Bf16Input)
 {
     auto holder = BuildBatchMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_BF16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    ASSERT_EQ(ops::InferDataTypeBatchMatMul(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+    EXPECT_EQ(ops::InferDataTypeBatchMatMul(context), ge::GRAPH_FAILED);
 }
 
 // int8输入走整数累加,y为int32(对齐950组合表)
