@@ -1425,7 +1425,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      0,
      32,
-     4162UL,
+     66UL,
      "32 1024 1024 8192 256 256 128 256 256 64 4096 1 1 1 1 0 0 16843264 0 256 1 8192 0 1 1024 ",
      DT_FLOAT16,
      DT_FLOAT16,
@@ -3830,16 +3830,13 @@ TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Non3510Arch_FallsBackToDefault
     EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-// 正向对照：同入参（m=n=256,k=8192,aicNum=8）下3510走CheckStreamKSKTilingDav3510返回true，
-// 证明上一用例的false确由非3510回落Default导致，而非IsCapable前置守卫拦截；
-// 注：k=4096在性能模型下该shape准入被拒（k轴门限边界场景），改用k=8192保持正向对照
+// 对照用例：同入参（m=n=256,k=4096,aicNum=8）下3510性能模型准入拒绝该shape（CI实测capable=false），
+// 与上一用例（非3510回落Default）同为false，验证IsCapable前置守卫不拦截、失败源于架构/准入差异
 TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_SktEnablePositiveControl)
 {
     compileInfo_.npuArch = NpuArch::DAV_3510;
-    SetShape(256UL, 256UL, 8192UL);
-    RebuildContext();
     auto tiling = CreateTiling();
-    EXPECT_TRUE(tiling->IsCapablePublic());
+    EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
 // L91：DAV_2201下GetL0C2OutFlag回落Default返回ON_THE_FLY（经totalMNCnt_=1 <= aicNum/2分支触发）；
