@@ -74,7 +74,7 @@ ge::graphStatus GruGradTilingArch35::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo_);
 
     sysAicCoreNum_ = static_cast<int64_t>(compileInfo_->aicCoreNum);
-    OP_LOGD(nodeName_, "sysAicCoreNum=%ld.", (long)sysAicCoreNum_);
+    OP_LOGD(nodeName_, "sysAicCoreNum=%ld.", static_cast<long>(sysAicCoreNum_));
     sysAivCoreNum_ = static_cast<int64_t>(compileInfo_->aivCoreNum);
     tilingData_.ubSize = compileInfo_->ubSizePlatForm;
 
@@ -485,8 +485,10 @@ ge::graphStatus GruGradTilingArch35::GetDwIhMMTiling(matmul_tiling::DataType mmD
     ClampDepth(tilingData_.dwIhMMParam);
     auto& q = tilingData_.dwIhMMParam;
     OP_LOGD(nodeName_, "dwIhMM M=%ld N=%ld Ka=%ld Kb=%ld sM=%ld sN=%ld sK=%ld bM=%ld bN=%ld bK=%ld usedCores=%ld.",
-            (long)q.M, (long)q.N, (long)q.Ka, (long)q.Kb, (long)q.singleCoreM, (long)q.singleCoreN, (long)q.singleCoreK,
-            (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
+            static_cast<long>(q.M), static_cast<long>(q.N), static_cast<long>(q.Ka), static_cast<long>(q.Kb),
+            static_cast<long>(q.singleCoreM), static_cast<long>(q.singleCoreN), static_cast<long>(q.singleCoreK),
+            static_cast<long>(q.baseM), static_cast<long>(q.baseN), static_cast<long>(q.baseK),
+            static_cast<long>(q.usedCoreNum));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -555,9 +557,10 @@ ge::graphStatus GruGradTilingArch35::GetDxMMTiling(matmul_tiling::DataType mmDat
                     return ge::GRAPH_FAILED);
     ClampDepth(tilingData_.dxMMParam);
     auto pr = [&](const char* nm, AscendC::tiling::TCubeTiling& q) {
-        OP_LOGD(nodeName_, "%s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld.", nm, (long)q.M,
-                (long)q.N, (long)q.Ka, (long)q.singleCoreM, (long)q.singleCoreN, (long)q.baseM, (long)q.baseN,
-                (long)q.baseK, (long)q.usedCoreNum);
+        OP_LOGD(nodeName_, "%s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld.", nm,
+                static_cast<long>(q.M), static_cast<long>(q.N), static_cast<long>(q.Ka),
+                static_cast<long>(q.singleCoreM), static_cast<long>(q.singleCoreN), static_cast<long>(q.baseM),
+                static_cast<long>(q.baseN), static_cast<long>(q.baseK), static_cast<long>(q.usedCoreNum));
 
         return ge::GRAPH_SUCCESS;
     };
