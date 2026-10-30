@@ -26,6 +26,7 @@ namespace {
 constexpr size_t kDtypeAttrIdx = 0U;
 constexpr size_t kOutputIdx = 0U;
 constexpr const char* kOpName = "QuantBatchMatmulV3";
+} // namespace
 
 bool IsSupportedYDtypeValue(const int64_t dtypeValue)
 {
@@ -33,15 +34,19 @@ bool IsSupportedYDtypeValue(const int64_t dtypeValue)
            dtypeValue == static_cast<int64_t>(ge::DT_INT8) || dtypeValue == static_cast<int64_t>(ge::DT_INT32) ||
            dtypeValue == static_cast<int64_t>(ge::DT_BF16);
 }
-} // namespace
 
 ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr || context->GetAttrs() == nullptr) {
-        OP_LOGE(kOpName, "[InferDataType] context or attrs is null.");
+    if (context == nullptr) {
+        OP_LOGE(kOpName, "[InferDataType] context is null.");
         return ge::GRAPH_FAILED;
     }
-    const int64_t* dtypeNum = context->GetAttrs()->GetAttrPointer<int64_t>(kDtypeAttrIdx);
+    const auto* attrs = context->GetAttrs();
+    if (attrs == nullptr || attrs->GetAttrNum() <= kDtypeAttrIdx) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", "null", "dtype attr is required");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t* dtypeNum = attrs->GetAttrPointer<int64_t>(kDtypeAttrIdx);
     if (dtypeNum == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", "null", "dtype attr is required");
         return ge::GRAPH_FAILED;
