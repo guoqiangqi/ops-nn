@@ -440,7 +440,7 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_dtype_
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
-// Negative 6: y element count differs from x1 -> must be rejected.
+// Negative 6: y shape/element count differs from x1 -> must be rejected.
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_shape_mismatch)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
@@ -448,6 +448,21 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_shape_
     gert::StorageShape x2 = {{2, 3}, {2, 3}};
     gert::StorageShape w = {{2, 3}, {2, 3}};
     gert::StorageShape y = {{1, 1}, {1, 1}}; // 1 element != x1's 6
+    std::vector<void*> in = {&x1, &x2, &w};
+    std::vector<void*> out = {&y};
+    auto ret = RunForeachLerpListTilingCase({1, 1, 1}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {1}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// Negative 7: y has the same element count as x1 but a different storage shape -> must be rejected.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_same_numel_diff_shape)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape x1 = {{2, 3}, {2, 3}};
+    gert::StorageShape x2 = {{2, 3}, {2, 3}};
+    gert::StorageShape w = {{2, 3}, {2, 3}};
+    gert::StorageShape y = {{1, 6}, {1, 6}}; // same 6 elements as x1, different shape
     std::vector<void*> in = {&x1, &x2, &w};
     std::vector<void*> out = {&y};
     auto ret = RunForeachLerpListTilingCase({1, 1, 1}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {1}, out,
