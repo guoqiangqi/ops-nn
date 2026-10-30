@@ -30,6 +30,7 @@ constexpr size_t INPUT_VALUE_RANK = 4;
 constexpr size_t INPUT_LOCAT_RANK = 6;
 constexpr size_t INPUT_ATTN_WEIGHT_RANK = 5;
 constexpr size_t INPUT_VALUE_DIM_0 = 0;
+constexpr size_t INPUT_VALUE_DIM_1 = 1;
 constexpr size_t INPUT_VALUE_DIM_3 = 3;
 constexpr size_t INPUT_LOCAT_DIM_5 = 5;
 constexpr size_t INPUT_LOCAT_DIM_4 = 4;
@@ -76,7 +77,33 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
         attentionWeightsShape->GetDimNum() != INPUT_ATTN_WEIGHT_RANK) {
         return ge::GRAPH_FAILED;
     }
-    bool isTranspose = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1) < 32;
+    const int64_t samplingDim1 = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1);
+    const int64_t samplingQueryDim = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_5);
+    const int64_t samplingHeadsCandidate = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_2);
+    const int64_t valueHeadsNonTranspose = valueShape->GetDim(INPUT_LOCAT_DIM_2);
+    const int64_t valueHeadsTranspose = valueShape->GetDim(INPUT_VALUE_DIM_1);
+    const int64_t attentionHeadsNonTranspose = attentionWeightsShape->GetDim(INPUT_ATTN_WEIGHT_HEADS_DIM);
+    const int64_t attentionHeadsTranspose = attentionWeightsShape->GetDim(INPUT_ATTN_WEIGHT_HEADS_DIM_TRANSPOSE);
+    const bool nonTransposeHeadsMatch = samplingHeadsCandidate >= 0 && valueHeadsNonTranspose >= 0 &&
+                                        attentionHeadsNonTranspose >= 0 &&
+                                        samplingHeadsCandidate == valueHeadsNonTranspose &&
+                                        samplingHeadsCandidate == attentionHeadsNonTranspose;
+    const bool transposeHeadsMatch = samplingDim1 >= 0 && valueHeadsTranspose >= 0 && attentionHeadsTranspose >= 0 &&
+                                     samplingDim1 == valueHeadsTranspose && samplingDim1 == attentionHeadsTranspose;
+    bool isTranspose = false;
+    if (samplingDim1 >= 32) {
+        isTranspose = false;
+    } else if (samplingQueryDim >= 32) {
+        isTranspose = true;
+    } else if (samplingDim1 < 0 && samplingQueryDim >= 0) {
+        isTranspose = false;
+    } else if (samplingDim1 >= 0 && samplingQueryDim < 0) {
+        isTranspose = true;
+    } else if (nonTransposeHeadsMatch != transposeHeadsMatch) {
+        isTranspose = transposeHeadsMatch;
+    } else {
+        isTranspose = samplingDim1 < 32;
+    }
     size_t samplingHeadsDim = INPUT_LOCAT_DIM_2;
     size_t samplingQueriesDim = INPUT_LOCAT_DIM_1;
     size_t attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM;

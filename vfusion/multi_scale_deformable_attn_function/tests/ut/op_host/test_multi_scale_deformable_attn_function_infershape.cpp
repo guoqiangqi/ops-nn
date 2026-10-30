@@ -114,6 +114,20 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_tr
     EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
 }
 
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dynamic_query)
+{
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({1, 16, 2, 8}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, -1, 2, 1, 4, 2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("attention_weights", create_desc({1, -1, 2, 1, 4}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {1, -1, 16};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}
+
 TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_transpose_coordinate_mismatch)
 {
     ge::op::MultiScaleDeformableAttnFunction op;
