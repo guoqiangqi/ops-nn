@@ -21,6 +21,8 @@
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
+
+
 ## 功能说明
 
 - **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
