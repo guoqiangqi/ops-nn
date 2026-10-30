@@ -58,34 +58,50 @@ __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTens
     DataCopyPad(dstTensor, srcTensor, params);
 }
 
-template <typename T, typename U, typename M>
+template <typename T, typename U, typename M, typename TilingData = LayerNormV4TilingDataWelford, bool SplitR = false>
 class LayerNormV4RegbaseWelford {
 public:
-    __aicore__ inline LayerNormV4RegbaseWelford(const LayerNormV4TilingDataWelford* tilingData, TPipe* pipeIn)
+    __aicore__ inline LayerNormV4RegbaseWelford(const TilingData* tilingData, TPipe* pipeIn)
     {
         // Constructor
         pipe_ = pipeIn;
         td_ = tilingData;
     }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd,
+                                GM_ADDR workspace = nullptr)
     {
         // Init
-        if (GetBlockIdx() >= td_->numBlocks) {
+        if (!SplitR && GetBlockIdx() >= td_->numBlocks) {
             return;
         }
 
-        // init global memory
-        currentBlockFactor = (GetBlockIdx() == td_->mainBlockCount) ? td_->tailBlockFactor : td_->mainBlockFactor;
-        int64_t fmOffset = GetBlockIdx() * td_->mainBlockFactor * td_->N;
-        int64_t paramOffset = GetBlockIdx() * td_->mainBlockFactor;
-        int64_t fmSize = currentBlockFactor * td_->N;
-        int64_t paramSize = currentBlockFactor;
+        // SplitR maps each core directly to its valid row segment.
+        if constexpr (SplitR) {
+            row_ = GetBlockIdx() / td_->splitR;
+            split_ = GetBlockIdx() % td_->splitR;
+            segmentStart_ = SegmentStart(split_);
+            segmentCount_ = SegmentCount(split_);
+            xGm.SetGlobalBuffer((__gm__ T*)x + row_ * td_->N + segmentStart_, segmentCount_);
+            yGm.SetGlobalBuffer((__gm__ T*)y + row_ * td_->N + segmentStart_, segmentCount_);
+            meanGm.SetGlobalBuffer((__gm__ M*)mean + row_, 1);
+            rstdGm.SetGlobalBuffer((__gm__ M*)rstd + row_, 1);
+            partialGm_.SetGlobalBuffer((__gm__ float*)workspace);
+            pipe_->InitBuffer(partialOut_, 1, PARTIAL_FLOATS * sizeof(float));
+            pipe_->InitBuffer(partialIn_, 1, td_->splitR * PARTIAL_FLOATS * sizeof(float));
+        } else {
+            currentBlockFactor = (GetBlockIdx() == td_->mainBlockCount) ? td_->tailBlockFactor : td_->mainBlockFactor;
+            int64_t fmOffset = GetBlockIdx() * td_->mainBlockFactor * td_->N;
+            int64_t paramOffset = GetBlockIdx() * td_->mainBlockFactor;
+            int64_t fmSize = currentBlockFactor * td_->N;
+            int64_t paramSize = currentBlockFactor;
 
-        xGm.SetGlobalBuffer((__gm__ T*)x + fmOffset, fmSize);
-        yGm.SetGlobalBuffer((__gm__ T*)y + fmOffset, fmSize);
-        meanGm.SetGlobalBuffer((__gm__ M*)mean + paramOffset, paramSize);
-        rstdGm.SetGlobalBuffer((__gm__ M*)rstd + paramOffset, paramSize);
+            xGm.SetGlobalBuffer((__gm__ T*)x + fmOffset, fmSize);
+            yGm.SetGlobalBuffer((__gm__ T*)y + fmOffset, fmSize);
+            meanGm.SetGlobalBuffer((__gm__ M*)mean + paramOffset, paramSize);
+            rstdGm.SetGlobalBuffer((__gm__ M*)rstd + paramOffset, paramSize);
+        }
+
         if (td_->nullptrGamma == 0) {
             gammaGm.SetGlobalBuffer((__gm__ U*)gamma, td_->N);
         }
@@ -111,7 +127,12 @@ public:
     __aicore__ inline void Process()
     {
         // Process
-        if (GetBlockIdx() >= td_->numBlocks) {
+        if (!SplitR && GetBlockIdx() >= td_->numBlocks) {
+            return;
+        }
+
+        if constexpr (SplitR) {
+            ProcessSplitR();
             return;
         }
 
@@ -172,6 +193,108 @@ public:
     }
 
 private:
+    __aicore__ inline int64_t SegmentStart(int64_t split) const
+    {
+        int64_t units = (td_->N + SPLIT_ALIGNMENT - 1) / SPLIT_ALIGNMENT;
+        int64_t quotient = units / td_->splitR;
+        int64_t remainder = units % td_->splitR;
+        return (split * quotient + (split < remainder ? split : remainder)) * SPLIT_ALIGNMENT;
+    }
+
+    __aicore__ inline int64_t SegmentCount(int64_t split) const
+    {
+        int64_t end = SegmentStart(split + 1);
+        end = end < td_->N ? end : td_->N;
+        return end - SegmentStart(split);
+    }
+
+    __aicore__ inline void ProcessSplitR()
+    {
+        ResetCache();
+        mean_ = welfordTempBuffer.Get<float>();
+        variance_ = mean_[td_->tileLength];
+        varianceTensor = variance_[td_->tileLength];
+        shared_ = apiTempBuffer.Get<uint8_t>();
+        WelfordInitialize(mean_, variance_, td_->tileLength);
+        int64_t loops = segmentCount_ / td_->tileLength;
+        int64_t tail = segmentCount_ % td_->tileLength;
+        for (int64_t i = 0; i < loops; ++i) {
+            ProcessWelfordUpdate(i * td_->tileLength, td_->tileLength);
+        }
+        if (tail > 0) {
+            ProcessWelfordUpdate(loops * td_->tileLength, tail);
+        }
+        WelfordFinalizePara para;
+        para.rnLength = welfordCount;
+        para.abLength = td_->tileLength;
+        para.headCount = welfordCount;
+        para.headCountLength = tail;
+        para.tailCount = welfordCount - (tail > 0);
+        para.tailCountLength = td_->tileLength - tail;
+        para.abRec = 1.0f / static_cast<float>(td_->tileLength);
+        para.rRec = 1.0f / static_cast<float>(segmentCount_);
+        WelfordFinalize<true>(meanTensor, varianceTensor, mean_, variance_, shared_, para);
+
+        auto vToS = pipe_->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(vToS);
+        WaitFlag<HardEvent::V_S>(vToS);
+        auto partial = partialOut_.template AllocTensor<float>();
+        for (int64_t i = 0; i < PARTIAL_FLOATS; ++i) {
+            partial.SetValue(i, 0.0f);
+        }
+        partial.SetValue(0, meanTensor.GetValue(0));
+        // Finalize produces population variance; the workspace protocol stores M2.
+        partial.SetValue(1, varianceTensor.GetValue(0) * static_cast<float>(segmentCount_));
+        auto sToMte3 = pipe_->FetchEventID(HardEvent::S_MTE3);
+        SetFlag<HardEvent::S_MTE3>(sToMte3);
+        WaitFlag<HardEvent::S_MTE3>(sToMte3);
+        DataCopy(partialGm_[GetBlockIdx() * PARTIAL_FLOATS], partial, PARTIAL_FLOATS);
+        auto mte3ToS = pipe_->FetchEventID(HardEvent::MTE3_S);
+        SetFlag<HardEvent::MTE3_S>(mte3ToS);
+        WaitFlag<HardEvent::MTE3_S>(mte3ToS);
+        partialOut_.FreeTensor(partial);
+        SyncAll();
+
+        auto all = partialIn_.template AllocTensor<float>();
+        DataCopy(all, partialGm_[row_ * td_->splitR * PARTIAL_FLOATS], td_->splitR * PARTIAL_FLOATS);
+        auto mte2ToS = pipe_->FetchEventID(HardEvent::MTE2_S);
+        SetFlag<HardEvent::MTE2_S>(mte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(mte2ToS);
+        float count = static_cast<float>(SegmentCount(0));
+        float mean = all.GetValue(0);
+        float m2 = all.GetValue(1);
+        // A fixed left-to-right merge gives all consumers the same statistics.
+        for (int64_t i = 1; i < td_->splitR; ++i) {
+            float nextCount = static_cast<float>(SegmentCount(i));
+            float nextMean = all.GetValue(i * PARTIAL_FLOATS);
+            float nextM2 = all.GetValue(i * PARTIAL_FLOATS + 1);
+            float total = count + nextCount;
+            float delta = nextMean - mean;
+            mean += delta * (nextCount / total);
+            m2 += nextM2 + delta * delta * (count * nextCount / total);
+            count = total;
+        }
+        partialIn_.FreeTensor(all);
+        meanTensor.SetValue(0, mean);
+        varianceTensor.SetValue(0, m2 / static_cast<float>(td_->N));
+        auto sToV = pipe_->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(sToV);
+        WaitFlag<HardEvent::S_V>(sToV);
+        for (int64_t offset = 0; offset < segmentCount_; offset += td_->tileLength) {
+            int64_t length = segmentCount_ - offset;
+            length = length < td_->tileLength ? length : td_->tileLength;
+            ProcessNormalize(offset, segmentStart_ + offset, length);
+        }
+        if (split_ == 0) {
+            cacheCount = 1;
+            paramAddr = 0;
+            RefreshCache();
+        } else {
+            outQueueMean.FreeTensor(meanTensor);
+            outQueueRstd.FreeTensor(rstdTensor);
+        }
+    }
+
     __aicore__ inline void ResetCache()
     {
         // ResetCache
@@ -344,8 +467,17 @@ private:
     }
 
 private:
+    static constexpr int64_t SPLIT_ALIGNMENT = 16;
+    static constexpr int64_t PARTIAL_FLOATS = 8;
+    int64_t row_ = 0;
+    int64_t split_ = 0;
+    int64_t segmentStart_ = 0;
+    int64_t segmentCount_ = 0;
+    GlobalTensor<float> partialGm_;
+    TQue<QuePosition::VECOUT, 1> partialOut_;
+    TQue<QuePosition::VECIN, 1> partialIn_;
     TPipe* pipe_;
-    const LayerNormV4TilingDataWelford* __restrict td_;
+    const TilingData* __restrict td_;
 
     // Constants
     constexpr static int64_t DOUBLE_BUFFER = 2;
