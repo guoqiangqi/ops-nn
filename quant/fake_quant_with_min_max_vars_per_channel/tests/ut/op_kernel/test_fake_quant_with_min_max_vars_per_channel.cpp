@@ -27,8 +27,11 @@
  *   - case_num_bits_16:     边界 num_bits=16
  *   - case_narrow_range:    narrow_range=true
  *   - case_min_max_zero:    min==max==0 兜底，输出应为 0
- *   - case_min_max_equal_nonzero: min==max!=0 退化通道，输出应为 0
+ *   - case_min_max_equal_nonzero: min==max!=0 相等通道，输出应为 NaN（K1 修复，对齐 TF oracle）
  *   - case_nan_passthrough: x 含 NaN 时 NaN 传播到 y
+ *   - case_equal_nonzero_nan: min==max!=0 整通道 NaN 显式断言（K1 新增）
+ *   - case_inverted_nudged_min_side: min>max 倒置回退 nudged_min 侧显式断言（对齐 TF clamp 顺序）
+ *   - case_both_zero_output_zero: min==max==0 输出全 0 显式断言（防退化边界误改）
  *
  * Golden: numpy-style 等价实现（与 tests/ttk/fake_quant_with_min_max_vars_per_channel_golden.py 一致），
  *         在 fp32 上跑，atol=1e-4 (与 ttk 标杆一致)。
@@ -227,10 +230,14 @@ void GoldenFakeQuant(const float* x, const float* minV, const float* maxV, float
         // 并纳入双侧重建
         bool invSub = scaleSafe > 8.507059173023462e37f;
         bool recon = ovf || invSub;
-        // 退化规则（README 约束说明）：min==max 的通道为退化通道，输出全零；
-        // 量化步长 0 <= scale < FLT_MIN_NORMAL(1.17549435e-38f)（含下溢为 0 与次正规区）的
-        // 通道同样按退化清零（与 kernel keep 判定一致）；负 scale（min>max 反向区间）不判退化
+        // 退化规则（README 约束说明）：量化步长 0 <= scale < FLT_MIN_NORMAL(1.17549435e-38f)
+        // （含下溢为 0 与次正规区）的通道按退化清零（与 kernel keep 判定一致）；
+        // 负 scale（min>max 反向区间）不判退化
         float keep = (scale >= 0.0f && scale < 1.17549435e-38f) ? 0.0f : 1.0f;
+        // K1（Issue #101）：min==max!=0 相等通道输出 NaN（对齐 TF oracle：inv_scale=+inf →
+        // 0×inf=NaN，整通道 NaN）；min==max==0 全零通道维持清零——diff==0 且 mn!=0
+        // （diff==0 时 mn==mx，mn!=0 即非全零）——与 kernel 阶段 3 末尾 NaN 注入块一致
+        bool eqNz = (diff == 0.0f) && (mn != 0.0f);
 
         for (int64_t r = 0; r < M; ++r) {
             float v = x[r * N + c];
@@ -263,7 +270,7 @@ void GoldenFakeQuant(const float* x, const float* minV, const float* maxV, float
                 }
             }
             float out = outRaw * keep;
-            y[r * N + c] = out;
+            y[r * N + c] = eqNz ? std::nanf("") : out;
         }
     }
 }
@@ -305,13 +312,13 @@ void FillLinspace(float* p, int64_t n, float lo, float hi)
         p[i] = lo + step * static_cast<float>(i);
 }
 
-// 通用执行函数：构造数据 → 调 kernel → 校验
-void RunCase(int64_t M, int64_t N, int32_t numBits, bool narrowRange, const std::vector<float>& minVec,
-             const std::vector<float>& maxVec, float xLo = -1.0f, float xHi = 1.0f, bool zeroOut = false,
-             float atol = 1e-4f, int64_t nanIndex = -1)
+// 通用执行函数：构造数据 → 调 kernel → 校验（返回 y 供调用方显式断言）
+std::vector<float> RunCase(int64_t M, int64_t N, int32_t numBits, bool narrowRange, const std::vector<float>& minVec,
+                           const std::vector<float>& maxVec, float xLo = -1.0f, float xHi = 1.0f, bool zeroOut = false,
+                           float atol = 1e-4f, int64_t nanIndex = -1)
 {
-    ASSERT_EQ(static_cast<int64_t>(minVec.size()), N);
-    ASSERT_EQ(static_cast<int64_t>(maxVec.size()), N);
+    EXPECT_EQ(static_cast<int64_t>(minVec.size()), N);
+    EXPECT_EQ(static_cast<int64_t>(maxVec.size()), N);
 
     size_t xBytes = M * N * sizeof(float);
     size_t mBytes = N * sizeof(float);
@@ -359,12 +366,14 @@ void RunCase(int64_t M, int64_t N, int32_t numBits, bool narrowRange, const std:
     int mismatches = CompareWithGolden(yF, goldenY.data(), M * N, atol);
     EXPECT_EQ(mismatches, 0) << "M=" << M << " N=" << N << " num_bits=" << numBits << " narrow_range=" << narrowRange;
 
+    std::vector<float> yResult(yF, yF + M * N);
     AscendC::GmFree(x);
     AscendC::GmFree(mi);
     AscendC::GmFree(ma);
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    return yResult;
 }
 } // namespace
 
@@ -443,7 +452,8 @@ TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_min_max_zero)
             /*xLo=*/-1.0f, /*xHi=*/1.0f, /*zeroOut=*/true);
 }
 
-// case 7: min==max!=0 退化通道 → 输出全零（README 约束说明；与 per-tensor 版一致）
+// case 7: min==max!=0 相等通道 → 输出 NaN（K1 修复，Issue #101，对齐 TF oracle；
+// golden 镜像同步 NaN，CompareWithGolden 的 NaN==NaN 口径判过）
 TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_min_max_equal_nonzero)
 {
     int64_t M = 2;
@@ -531,4 +541,52 @@ TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_inv_subnormal_guard)
     std::vector<float> mn(N, -3.402823466e38f), mx(N, -1.0f);
     RunCase(M, N, /*num_bits=*/2, /*narrow_range=*/false, mn, mx,
             /*xLo=*/-3.4e38f, /*xHi=*/-1.0f, /*zeroOut=*/false, /*atol=*/1.2e38f);
+}
+
+// case 15（K1 修复，Issue #101）: min==max!=0 相等通道整通道输出 NaN——对齐 TF oracle
+// （Nudge 的 inv_scale=qRange/(max-min)=+inf → 0×inf=NaN）；016 例形态（min[0]=max[0]=-100）。
+// 覆盖 kernel Compute 末尾显式 NaN 注入路径（floor 的 Cast<int32> 吞 NaN，不可依赖自然传播）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_equal_nonzero_nan)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, -100.0f), mx(N, -100.0f);
+    std::vector<float> y = RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx);
+    for (size_t i = 0; i < y.size(); ++i) {
+        EXPECT_TRUE(std::isnan(y[i])) << "i=" << i;
+    }
+}
+
+// case 16: min>max 倒置通道输出回退 nudged_min 侧——对齐 TF clamp 顺序
+// cwiseMin(nudged_max).cwiseMax(nudged_min)（先 min 后 max，golden_fix 后 golden/kernel/TF
+// 三方一致，防回归）。选 min=6/max=-5 使 zp=139.09 远离半整数边界（floor 不敏感）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_inverted_nudged_min_side)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, 6.0f), mx(N, -5.0f);
+    std::vector<float> y = RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+                                   /*xLo=*/1.0f, /*xHi=*/5.0f);
+    // TF 链: scale=(max-min)/255; zp=qMin-min/scale=139.09→floor(139.59)=139;
+    // nudged_min=(0-139)*scale=5.996...，倒置通道 clamp 恒收敛 nudged_min
+    float scale = (-5.0f - 6.0f) / 255.0f;
+    float zp = 0.0f - 6.0f / scale;
+    float nudgedZp = std::floor(std::min(std::max(zp, 0.0f), 255.0f) + 0.5f);
+    float nudgedMin = (0.0f - nudgedZp) * scale;
+    for (size_t i = 0; i < y.size(); ++i) {
+        EXPECT_NEAR(y[i], nudgedMin, 1e-5f) << "i=" << i;
+    }
+}
+
+// case 17: min==max==0 全零通道维持清零输出 0（与相等非零通道的 NaN 语义区分，防退化边界误改）
+TEST_F(fake_quant_with_min_max_vars_per_channel_test, case_both_zero_output_zero)
+{
+    int64_t M = 2;
+    int64_t N = 8;
+    std::vector<float> mn(N, 0.0f), mx(N, 0.0f);
+    std::vector<float> y = RunCase(M, N, /*num_bits=*/8, /*narrow_range=*/false, mn, mx,
+                                   /*xLo=*/-1.0f, /*xHi=*/1.0f, /*zeroOut=*/true);
+    for (size_t i = 0; i < y.size(); ++i) {
+        EXPECT_EQ(y[i], 0.0f) << "i=" << i;
+    }
 }

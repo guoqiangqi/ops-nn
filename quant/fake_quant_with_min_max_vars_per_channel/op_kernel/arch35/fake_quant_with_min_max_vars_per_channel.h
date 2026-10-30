@@ -394,7 +394,9 @@ __aicore__ inline void FakeQuantPerChannelNativePC<T>::Compute(int64_t curLen, L
         AscendC::Reg::RegTensor<int32_t> vregFlrInt;
         AscendC::Reg::RegTensor<float> vregFloored;
         AscendC::Reg::RegTensor<float> vregOut;
-        AscendC::Reg::RegTensor<float> vregNan; // NaN 传播载体（仅在 NaN 车道有效）
+        AscendC::Reg::RegTensor<float> vregNan;   // NaN 传播载体（仅在 NaN 车道有效）
+        AscendC::Reg::RegTensor<float> vregInf;   // K1: +inf 载体（FLT_MAX 加倍上溢构造）
+        AscendC::Reg::RegTensor<float> vregNanEq; // K1: 相等非零通道 NaN 注入载体（仅该类车道为 NaN）
         AscendC::Reg::MaskReg mask;
         AscendC::Reg::MaskReg maskTiny;
         AscendC::Reg::MaskReg maskNonNeg;
@@ -408,6 +410,9 @@ __aicore__ inline void FakeQuantPerChannelNativePC<T>::Compute(int64_t curLen, L
         AscendC::Reg::MaskReg maskChkPos;
         AscendC::Reg::MaskReg maskChkNeg;
         AscendC::Reg::MaskReg maskBad;
+        AscendC::Reg::MaskReg maskEq;    // K1: min==max（diff==0）
+        AscendC::Reg::MaskReg maskMinNz; // K1: min!=0（diff==0 时即非全零通道）
+        AscendC::Reg::MaskReg maskEqNz;  // K1: min==max!=0 相等非零通道
 
         for (uint16_t i = 0; i < static_cast<uint16_t>(outerLoop); ++i) {
             mask = AscendC::Reg::UpdateMask<float>(remain);
@@ -609,7 +614,8 @@ __aicore__ inline void FakeQuantPerChannelNativePC<T>::Compute(int64_t curLen, L
             AscendC::Reg::Max<float>(vregBadF, vregPosF, vregNegF, mask);
             AscendC::Reg::Compares<float, AscendC::CMPMODE::GT>(maskBad, vregBadF, 0.5f, mask);
             AscendC::Reg::Select<float>(vregOut, vregClamped, vregOut, maskBad);
-            // out *= keep（退化通道输出 0：min==max，或量程极小使 fp32 scale 下溢为 0）
+            // out *= keep（退化通道输出 0：min==max==0 全零通道，或量程极小使 fp32 scale
+            // 下溢为 0/次正规——min==max≠0 相等通道同样先清零，随后由下方 K1 块覆盖为 NaN）
             AscendC::Reg::Mul<float>(vregOut, vregOut, vregKeep, mask);
             // NaN 语义（README 功能说明 / DESIGN §6）：输入 x 为 NaN 时 y 必须为 NaN。
             // 上方 floor 走 fp32→int32 取整会吞掉 NaN，故此处显式补回：
@@ -617,6 +623,22 @@ __aicore__ inline void FakeQuantPerChannelNativePC<T>::Compute(int64_t curLen, L
             //   ±inf 输入经 clamp 后为有限值，不会误变为 NaN。全掩码加法，有限车道结果不变。
             AscendC::Reg::Sub<float>(vregNan, vregClamped, vregClamped, mask);
             AscendC::Reg::Add<float>(vregOut, vregOut, vregNan, mask);
+            // K1（Issue #101）：min==max≠0 相等通道输出 NaN（对齐 TF oracle：Nudge 的
+            // inv_scale = qRange/(max-min) = +inf → 0×inf = NaN，整通道 NaN）。
+            // 与 min==max==0 全零通道区分（TF functor 显式清零，维持上方 keep 清零）。
+            // 检测：diff==0（min==max）且 min≠0（diff==0 时 min≠0 ⟺ 非全零）。
+            // NaN 须显式注入——floor 的 Cast<int32> 会吞 NaN，0-ULP Div 对 0/0 走
+            // ZEROING 同样不产生 NaN，自然传播不可用；载体经 inf-inf 构造（inf 来自
+            // FLT_MAX 加倍上溢，与 2.1b 的 (max-min) 溢出同机制），按通道掩码注入，
+            // 避开 int cast 路径。次正规退化通道（diff≠0）与倒置通道不在此域，行为不变。
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::EQ>(maskEq, vregDiffSaved, 0.0f, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::NE>(maskMinNz, vregMin, 0.0f, mask);
+            AscendC::Reg::MaskAnd(maskEqNz, maskEq, maskMinNz, mask);
+            AscendC::Reg::Adds<float>(vregInf, vregZero, 3.4028234663852886e+38f, mask);
+            AscendC::Reg::Adds<float>(vregInf, vregInf, 3.4028234663852886e+38f, mask);
+            AscendC::Reg::Sub<float>(vregNanEq, vregInf, vregInf, mask);
+            AscendC::Reg::Select<float>(vregNanEq, vregNanEq, vregZero, maskEqNz);
+            AscendC::Reg::Add<float>(vregOut, vregOut, vregNanEq, mask);
             // Store
             AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * vfLen32, vregOut, mask);
         }
