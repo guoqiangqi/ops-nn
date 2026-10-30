@@ -45,11 +45,11 @@ protected:
     void CalL1Tiling();
     void ApplyQbmmLoadBalanceBaseBlock(const QuantBatchMatmulInfo& qbmmParams,
                                        const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo);
-    void ApplyQbmmMxTailWindow();
+    void ApplyQbmmMxTailWindow(const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo);
     void ApplyQbmmMxL1Tiling(const QuantBatchMatmulInfo& qbmmParams,
                              const QuantBatchMatmulV3CompileInfo& qbmmCompileInfo);
     void BuildQbmmParams(QuantBatchMatmulInfo& qbmmParams) const;
-    void BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const;
+    bool BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const;
     void CalStepKs();
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
     void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
