@@ -22,6 +22,8 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_shrink.h"
 
+#include <cmath>
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -76,9 +78,24 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
 }
 static inline bool CheckLambdValue(const aclScalar* lambd)
 {
-    if (lambd->ToFloat() < 0.0f) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be greater or equal to 0, but found to be [%f].",
-                lambd->ToFloat());
+    // 声明域为非负数（NaN 不是数，域外）；对齐仓内 shrink 族算子 soft_shrink_grad
+    // 的 NaN+负值合并校验，NaN 或负值均返回 161002（原 NaN<0 为假会静默放行，
+    // kernel Compares 恒假导致全死区输出全 0）。
+    float lambdValue = lambd->ToFloat();
+    if (std::isnan(lambdValue) || lambdValue < 0.0f) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd must not be NaN and should be greater or equal to 0, but found [%f].",
+                lambdValue);
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckBiasValue(const aclScalar* bias)
+{
+    // 声明域为任意实数（NaN 不是实数，域外），按 161002 拒绝。
+    float biasValue = bias->ToFloat();
+    if (std::isnan(biasValue)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must not be NaN, but found [%f].", biasValue);
         return false;
     }
     return true;
@@ -110,6 +127,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
     CHECK_RET(CheckDtypeValid(self, lambd, bias, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBiasValue(bias), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;

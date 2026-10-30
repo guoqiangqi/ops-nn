@@ -79,7 +79,7 @@
 
 - ND 输入支持秩 0（标量）至 8；空 Tensor（0 元素）与动态 shape（-1 未知维）、动态秩（-2）均按输入 shape 透传，输出与输入一致。
 - `lambd < 0`：图模式（Kernel/GEIR）tiling 内部钳位为 0；aclnn 调用按非法参数拒绝（161002）。
-- 非有限值语义（与内核实现一致）：NaN 输入两侧阈值比较均为假，按死区输出 0（不按 IEEE 传播 NaN）；+inf/-inf 输入分别落入正区/负区，输出为 `x-bias`/`x+bias` 的 IEEE 算术结果（bias=0 时输出 ±inf）。`lambd = +inf` 时全部输入落入死区输出 0（含 ±inf 输入，严格比较 inf>inf 为假）。`bias = ±inf` 时活跃区按 IEEE 算术计算：有限输入输出相应 ±inf；±inf 输入构成 inf∓inf 时输出 NaN（算术产生的 NaN 会传播到输出，区别于 NaN 输入的死区 0）。
+- 非有限值语义（与内核实现一致）：NaN 输入两侧阈值比较均为假，按死区输出 0（不按 IEEE 传播 NaN）；+inf/-inf 输入分别落入正区/负区，输出为 `x-bias`/`x+bias` 的 IEEE 算术结果（bias=0 时输出 ±inf）。`lambd = +inf` 时全部输入落入死区输出 0（含 ±inf 输入，严格比较 inf>inf 为假）。`bias = ±inf` 时活跃区按 IEEE 算术计算：有限输入输出相应 ±inf；±inf 输入构成 inf∓inf 时输出 NaN（算术产生的 NaN 会传播到输出，区别于 NaN 输入的死区 0）。lambd/bias 为 NaN 标量时按域外拒绝：aclnn 调用返回 161002（NaN 非数，不属"非负数/任意实数"声明域）。
 
 ## 调用说明
 

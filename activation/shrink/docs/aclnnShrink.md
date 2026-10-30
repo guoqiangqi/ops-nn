@@ -96,7 +96,7 @@ aclnnStatus aclnnShrink(
      <tr>
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
-      <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。dtype须为FLOAT（非FLOAT返回161002）。取值为非负数（负数含 -inf 返回161002）；lambd=+inf 时全部输入按死区输出 0（含 ±inf 输入，严格比较 inf>inf 为假）。</td>
+      <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。dtype须为FLOAT（非FLOAT返回161002）。取值为非负数（NaN 及负数含 -inf 返回161002——NaN 非数、不属非负数域）；lambd=+inf 时全部输入按死区输出 0（含 ±inf 输入，严格比较 inf>inf 为假）。</td>
       <td>取值为非负数。</td>
       <td>FLOAT</td>
       <td>-</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnShrink(
      <tr>
       <td>bias（aclScalar*）</td>
       <td>输入</td>
-      <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。dtype须为FLOAT（非FLOAT返回161002）。bias=±inf 时活跃区按 IEEE 算术计算：有限输入输出相应 ±inf，±inf 输入构成 inf∓inf 时输出 NaN；死区仍输出 0。</td>
+      <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。dtype须为FLOAT（非FLOAT返回161002）。bias=±inf 时活跃区按 IEEE 算术计算：有限输入输出相应 ±inf，±inf 输入构成 inf∓inf 时输出 NaN；死区仍输出 0。bias 为 NaN 时返回161002（NaN 非实数，不属任意实数域）。</td>
       <td>取值为任意实数。</td>
       <td>FLOAT</td>
       <td>-</td>
@@ -171,8 +171,8 @@ aclnnStatus aclnnShrink(
       <td>传入的self、lambd、bias或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>self、lambd或out的数据类型不在支持的范围之内（lambd、bias仅支持FLOAT标量）。</td>
     </tr>
     <tr>
@@ -192,6 +192,9 @@ aclnnStatus aclnnShrink(
     </tr>
     <tr>
       <td>lambd值为负数。</td>
+    </tr>
+    <tr>
+      <td>lambd或bias为NaN（NaN 非数，不属声明的取值域）。</td>
     </tr>
   </tbody></table>
 
