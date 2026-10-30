@@ -213,6 +213,22 @@ static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const 
                                        op::ToString(gradInput->GetStorageFormat()).GetString(), "NCDHW or NDHWC");
             return false;
         }
+    } else {
+        // 2/3维ND与6-8维ND按文档放行；4维/5维必须与文档物理格式配对，
+        // 否则流入tiling后报内部错误码561103（issue#7036）
+        if ((input->GetViewShape().GetDimNum() == BN2D_INPUT_DIMS) &&
+            (input->GetStorageFormat() != Format::FORMAT_NCHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT("aclnnBatchNormBackward", "input",
+                                       op::ToString(input->GetStorageFormat()).GetString(), "NCHW");
+            return false;
+        }
+
+        if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
+            (input->GetStorageFormat() != Format::FORMAT_NCDHW)) {
+            OP_LOGE_FOR_INVALID_FORMAT("aclnnBatchNormBackward", "input",
+                                       op::ToString(input->GetStorageFormat()).GetString(), "NCDHW");
+            return false;
+        }
     }
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOut->GetStorageFormat()) || op::IsPrivateFormat(input->GetStorageFormat())) {
@@ -852,6 +868,27 @@ aclnnStatus BatchNormBackwardRegbase(const aclTensor* gradOut, const aclTensor* 
     return ACLNN_SUCCESS;
 }
 
+// 空tensor早退发生在参数校验之前，访问outputMask与输出指针前需自行判空防越界；
+// 空batch时gradWeight/gradBias数学上恒为0，需清零输出，避免调用方读到未初始化显存（issue#7033）。
+static aclnnStatus FillGradWeightGradBiasWithZero(const aclBoolArray* outputMask, aclTensor* gradWeight,
+                                                  aclTensor* gradBias, aclOpExecutor* executor)
+{
+    if (outputMask == nullptr) {
+        return ACLNN_SUCCESS;
+    }
+    if (outputMask->Size() > GRAD_WEIGHT_INDEX && (*outputMask)[GRAD_WEIGHT_INDEX] && gradWeight != nullptr &&
+        !gradWeight->IsEmpty()) {
+        auto ret = op::ProcessEmptyTensorWithValue(gradWeight, 0, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+    if (outputMask->Size() > GRAD_BIAS_INDEX && (*outputMask)[GRAD_BIAS_INDEX] && gradBias != nullptr &&
+        !gradBias->IsEmpty()) {
+        auto ret = op::ProcessEmptyTensorWithValue(gradBias, 0, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* input,
                                                    const aclTensor* weight, const aclTensor* runningMean,
                                                    const aclTensor* runningVar, const aclTensor* saveMean,
@@ -872,7 +909,9 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
     CHECK_RET(CheckInputNotNull(gradOut, input), ACLNN_ERR_PARAM_NULLPTR);
 
     if (input->IsEmpty() || gradOut->IsEmpty()) {
-        *workspaceSize = 0UL;
+        auto fillRet = FillGradWeightGradBiasWithZero(outputMask, gradWeight, gradBias, batchNormUniqueExecutor.get());
+        CHECK_RET(fillRet == ACLNN_SUCCESS, fillRet);
+        *workspaceSize = batchNormUniqueExecutor->GetWorkspaceSize();
         batchNormUniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
