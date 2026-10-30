@@ -41,7 +41,10 @@ struct BlockCtx {
     uint32_t nIdx;
 
     // N direction
-    uint32_t actualCo;    // valid N for this core (Fixpipe nSize)
+    // Mutable: the scheduler seeds it from group iteration 0; the M-mode
+    // processors update it per group iteration (mirrors the legacy
+    // CalcActualCoForGroupIter side effect on actualCo_).
+    mutable uint32_t actualCo;    // valid N for this core (Fixpipe nSize)
     uint32_t nIdxStart;   // N start offset in cout
     uint32_t n1PerCore;   // CeilDiv(actualCo, GN0)
 

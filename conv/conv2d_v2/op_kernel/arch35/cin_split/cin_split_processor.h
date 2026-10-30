@@ -43,7 +43,7 @@ struct NextUnitInfo {
     uint32_t nextWiLoadOff;
 };
 
-template <typename BlockCtx, typename TilingData>
+template <typename BlockCtx, typename TilingData, bool IsFmPartload = false>
 struct CinSplitProcessor {
     using FmapT = typename BlockCtx::FmapT;
     using WeightT = typename BlockCtx::WeightT;
@@ -60,7 +60,9 @@ struct CinSplitProcessor {
     LoadBiasToBTTool<BlockCtx, TilingData>     loadBiasToBt_;
     LoadAL0Tool<BlockCtx>                      loadAl0_;
     LoadBL0Tool<BlockCtx>                      loadBl0_;
-    InitMmadParamsTool<BlockCtx, TilingData>   initMmadParams_;
+    // IsFmPartload preserves the legacy __NPU_ARCH__==5102 guard for the
+    // fm-partload variant (vs __DAV_35_FAMILY__ for cin-split/full-load).
+    InitMmadParamsTool<BlockCtx, TilingData, IsFmPartload> initMmadParams_;
     CopyOutTool<BlockCtx, TilingData>          copyOut_;
 
     // --------------------------------------------------------------- Init
@@ -295,10 +297,11 @@ struct CinSplitProcessor {
                                                     int32_t padLeft, int32_t padRight, uint32_t curWi,
                                                     uint32_t curCin) const
     {
+        (void)padBottom;  // legacy padList always uses the 255 sentinel below
         uint8_t padList[PAD_LIST_NUM] = {
             static_cast<uint8_t>(BlockCtx::isHw ? padLeft : static_cast<int32_t>(tiling.padLeft)),
             static_cast<uint8_t>(BlockCtx::isHw ? padRight : static_cast<int32_t>(tiling.padRight)),
-            static_cast<uint8_t>(padTop), static_cast<uint8_t>(padBottom)};
+            static_cast<uint8_t>(padTop), static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
         Load3DSetFMatrixCal(curHi, curWi, padList);
         Load3DSetPaddingCal(tiling.offsetx);
 
@@ -348,6 +351,8 @@ struct CinSplitProcessor {
             LocalTensor<WeightT> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
 
             WaitFlag<HardEvent::M_MTE1>(lev);
+            loadAl0_(al1, al0, kOffInner - kOff, curKInnerKAL0, ctx);
+            loadBl0_(bc, bl0, bl1, kOffInner, curKInner, nOff, curN);
             if (tiling.hasBias) {
                 if (needLoadBias) {
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
@@ -360,8 +365,6 @@ struct CinSplitProcessor {
                 }
             }
             needLoadBias = false;
-            loadAl0_(al1, al0, kOffInner - kOff, curKInnerKAL0, ctx);
-            loadBl0_(bc, bl0, bl1, kOffInner, curKInner, nOff, curN);
             SetFlag<HardEvent::MTE1_M>(lev);
             WaitFlag<HardEvent::MTE1_M>(lev);
             if (kl0 == kl0End - 1) {
@@ -522,14 +525,29 @@ private:
         for (uint32_t groupIter = 0; groupIter < bc.singleGroupIter; groupIter++) {
             uint32_t curActualCo = actualCoTool(bc, tiling, groupIter);
             if (curActualCo == INVALID_GROUP_ITER) continue;
+            // Per-iteration actual co (legacy CalcActualCoForGroupIter side
+            // effect): downstream N loop bounds / bias loads / fixpipe nSize.
+            bc.actualCo = curActualCo;
             uint32_t groupCoutOff = (bc.groupIdx * bc.groupBlockStride + groupIter) * bc.groupCoutStep;
             uint32_t groupChanOff = (bc.groupIdx * bc.groupBlockStride + groupIter) * bc.groupCinStep;
 
             setupGm_(bc, tiling, x, filter, bias, y, ep, groupIter, groupCoutOff, groupChanOff,
                      s.fmapGm, s.filterGm, biasGm, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm,
                      reluWeight1Gm);
-            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            // Per-group N stride for LoadWeightL1Block: each fweight only packs
+            // groupCoutStep channels, not the whole cout (legacy n1Total_ update).
+            s.n1Total = static_cast<uint32_t>(AlignB(bc.groupCoutStep, GN0)) / GN0;
+
+            // Bias-L1 handoff wait: only when a bias reload actually happens,
+            // otherwise the event would unbalance and deadlock for !hasBias.
+            if (tiling.hasBias) {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
             loadBiasScale_(bc, tiling, biasGm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, s.l1);
+            // The Fixpipe reads vector scale/relu from L1 and does not sync on
+            // MTE2 by itself: gate every later Fixpipe on the bias/scale copy.
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
             if (bc.singleCoreBatch <= 1) {
                 ProcessMOneBatch(bc, tiling, s, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
@@ -649,6 +667,10 @@ private:
         bool needRowSplit = (bc.actualWo < wout);
         bool needLoadBias = true;
         loadBiasScale_(bc, tiling, biasGm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, s.l1);
+        // Gate every later Fixpipe on the bias/scale L1 copy (legacy
+        // ProcessCinBlocks armed MTE2_FIX right after the bias load).
+        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
         for (uint32_t b = 0; b < bc.singleCoreBatch; b++) {
             bc.curBatchIdx = bc.batchStart + b;

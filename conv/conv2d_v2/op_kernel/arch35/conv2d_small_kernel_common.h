@@ -86,6 +86,7 @@ struct L1Layout {
     uint32_t reluWeight0L1OffBytes;
     uint32_t scale1L1OffBytes;
     uint32_t reluWeight1L1OffBytes;
+    uint32_t endBytes;  // end of the whole chain; used for L1 capacity checks
 };
 
 // Channel-wise bias/scale/relu-weight L1 full-load with right padding.
@@ -94,6 +95,12 @@ __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>
                                                  const GlobalTensor<ChannelWiseT>& tensorGm, uint64_t loadNum)
 {
     uint64_t byteNum = sizeof(ChannelWiseT);
+    // Zero-fill first: DataCopyPad only right-pads to 32B, while the BT copy
+    // reads up to 64B alignment, so the 32B..64B gap must be pre-cleared.
+    InitConstValueParams<ChannelWiseT> initParams(1, static_cast<uint16_t>(AlignB(loadNum, BLOCK_L0_N) * 4 / C0_SIZE),
+                                                  0, 0); // 4 for 64 bit align.
+    InitConstValue<ChannelWiseT>(tensorL1, initParams);
+    PipeBarrier<PIPE_MTE2>();
     DataCopyParams dataCopyParams(1, loadNum * byteNum, 0, 0);
     uint8_t rightPadding = static_cast<uint8_t>(AlignB(loadNum * byteNum, PADDING_ALIGN_SIZE) / byteNum - loadNum);
     DataCopyPadParams padParams(true, 0, rightPadding, 0);

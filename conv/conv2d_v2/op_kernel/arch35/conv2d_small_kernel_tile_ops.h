@@ -112,6 +112,9 @@ struct ComputeL1LayoutTool {
         uint32_t afterScale1 = tiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
                                    l1.scale1L1OffBytes + tiling.singleCoreCo * sizeof(uint64_t) : afterReluWeight0;
         l1.reluWeight1L1OffBytes = static_cast<uint32_t>(AlignB(afterScale1, ADDR_ALIGN_SIZE));
+        l1.endBytes = tiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ?
+                          l1.reluWeight1L1OffBytes + tiling.singleCoreCo * sizeof(float) :
+                          afterScale1;
         return l1;
     }
 };
@@ -259,10 +262,14 @@ struct LoadFmapL1Tool {
                                  static_cast<uint64_t>(r.wiStart) * tiling.cin;
                 DataCopy(al1, fmapGm[gmOff], p);
             } else {
+                // M-mode: per group iteration only this group's channels are
+                // resident in L1 (singleCoreCi == groupCinStep), so dValue must
+                // be the per-group channel count, NOT the full tiling.cin.
                 p.ndNum = 1;
                 p.nValue = r.curHi * r.orgWin;
-                p.dValue = static_cast<uint32_t>(tiling.cin);
+                p.dValue = bc.groupCinStep;
                 p.srcDValue = static_cast<uint32_t>(tiling.cin);
+                p.srcNdMatrixStride = 0;
                 p.dstNzC0Stride = r.curHi * r.orgWin;
                 p.dstNzNStride = 1;
                 p.dstNzMatrixStride = 0;
@@ -290,9 +297,12 @@ struct LoadFmapL1Tool {
                 uint64_t gmOff = static_cast<uint64_t>(r.hiStart) * tiling.win + r.wiStart;
                 DataCopy(al1, fmapGm[gmOff], p);
             } else {
+                // M-mode: per group iteration only this group's channels are
+                // resident in L1 (singleCoreCi == groupCinStep), so dValue must
+                // be the per-group channel count, NOT the full tiling.cin.
                 p.dnNum = 1;
                 p.nValue = r.curHi * r.orgWin;
-                p.dValue = static_cast<uint32_t>(tiling.cin);
+                p.dValue = bc.groupCinStep;
                 p.srcDnMatrixStride = 0;
                 p.srcDValue = static_cast<uint32_t>(tiling.hin * tiling.win);
                 p.dstNzC0Stride = r.curHi * r.orgWin;
@@ -400,6 +410,12 @@ struct LoadBiasToBTTool {
                                       const L1Layout& l1, uint32_t nOff, uint32_t curN) const
     {
         constexpr uint32_t BT_ALIGN = 64;
+        // N tiles reuse BT address zero; finish the preceding MMAD before
+        // replacing the bias it reads as cmatrix source.
+        if (tiling.nL0 < tiling.nBL1) {
+            SetFlag<HardEvent::M_MTE1>(EVT_BIAS_DONE);
+            WaitFlag<HardEvent::M_MTE1>(EVT_BIAS_DONE);
+        }
         uint32_t btElemNum = static_cast<uint32_t>(AlignB(curN * sizeof(L0cT), BT_ALIGN)) / sizeof(L0cT);
         LocalTensor<L0cT> biasBT(TPosition::C2, 0, btElemNum);
         LocalTensor<BiasT> biasL1src(TPosition::A1, l1.biasL1OffBytes, tiling.singleCoreCo);
@@ -423,7 +439,7 @@ struct SetupLoad3DBaseTool {
         uint8_t padList[PAD_LIST_NUM] = {
             static_cast<uint8_t>(BlockCtx::isHw ? r.padLeft : static_cast<int32_t>(tiling.padLeft)),
             static_cast<uint8_t>(BlockCtx::isHw ? r.padRight : static_cast<int32_t>(tiling.padRight)),
-            static_cast<uint8_t>(r.padTop), static_cast<uint8_t>(r.padBottom)};
+            static_cast<uint8_t>(r.padTop), static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
         Load3DSetFMatrixCal(r.curHi, r.orgWin, padList);
         Load3DSetPaddingCal(tiling.offsetx);
 
@@ -484,13 +500,21 @@ struct LoadBL0Tool {
 };
 
 // ------------------------------------------------------------------ Mmad
-template <typename BlockCtx, typename TilingData>
+// IsFmPartload preserves the legacy per-variant arch guards: the full_load /
+// cin_split kernels set fixShiftVal under __DAV_35_FAMILY__, while the legacy
+// fm_partload kernel did so only under __NPU_ARCH__ == 5102.
+template <typename BlockCtx, typename TilingData, bool IsFmPartload = false>
 struct InitMmadParamsTool {
     __aicore__ inline void operator()(const BlockCtx& bc, const TilingData& tiling, MmadParams& mp,
                                       uint32_t m, uint32_t n) const
     {
 #if defined(__DAV_35_FAMILY__)
-        if constexpr (AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
+        if constexpr (!IsFmPartload && AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
+            mp.fixShiftVal = tiling.fixedShiftValue;
+        }
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        if constexpr (IsFmPartload && AscendC::IsSameType<typename BlockCtx::FmapT, half>::value) {
             mp.fixShiftVal = tiling.fixedShiftValue;
         }
 #endif
@@ -553,7 +577,14 @@ struct CopyOutTool {
         uint8_t quantMode = IsOutput0 ? tiling.quantMode0 : tiling.quantMode1;
         uint32_t scaleL1OffBytes = IsOutput0 ? l1.scale0L1OffBytes : l1.scale1L1OffBytes;
         uint32_t reluWeightL1OffBytes = IsOutput0 ? l1.reluWeight0L1OffBytes : l1.reluWeight1L1OffBytes;
-        uint32_t unitFlag = (tiling.dualOutput == 1) ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
+        // Unit-flag protocol: only the LAST fixpipe of a unit may flip; with
+        // dual output that is the output-1 fixpipe (legacy behaviour).
+        uint32_t unitFlag;
+        if constexpr (IsOutput0) {
+            unitFlag = (tiling.dualOutput == 1) ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
+        } else {
+            unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
+        }
 
         constexpr CO2Layout Layout = BlockCtx::isNHWCout ? CO2Layout::ROW_MAJOR : CO2Layout::COLUMN_MAJOR;
         uint64_t hwOut = static_cast<uint64_t>(tiling.hout) * tiling.wout;

@@ -20,7 +20,9 @@ struct FmPartloadProcessor {
     using L0cT = typename BlockCtx::L0cT;
     using State = CinState<BlockCtx, TilingData>;
 
-    CinSplitProcessor<BlockCtx, TilingData>    base_;
+    // IsFmPartload=true restores the legacy __NPU_ARCH__==5102 Mmad fixShiftVal
+    // guard (instead of the cin-split __DAV_35_FAMILY__ guard).
+    CinSplitProcessor<BlockCtx, TilingData, true> base_;
     SetupGmTool<BlockCtx, TilingData>          setupGm_;
     LoadWeightL1Tool<BlockCtx, TilingData>     loadWeight_;
     LoadBiasScaleL1Tool<BlockCtx, TilingData>  loadBiasScale_;
@@ -82,10 +84,11 @@ struct FmPartloadProcessor {
 
         SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
         WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-        if (tiling.hasBias) {
-            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        }
+        // Gate every later Fixpipe on the bias/scale/relu L1 copy. Legacy
+        // behaviour armed this whenever the (single) bias load ran, regardless
+        // of hasBias — vector quant/relu must be covered too.
+        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));

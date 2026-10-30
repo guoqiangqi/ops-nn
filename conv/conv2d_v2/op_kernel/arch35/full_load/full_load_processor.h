@@ -46,13 +46,12 @@ struct FullLoadProcessor {
         FmapRange r = resolveRange_(bc, tiling);
         uint32_t al1ElemPerBuf = r.curHi * r.orgWin * bc.cinAligned;
         uint32_t bl1ElemCount = bc.k1Total * bc.n1PerCore * GN0 * GK0;
-        uint32_t al1BufBytes = al1ElemPerBuf * sizeof(FmapT);
 
-        // enableBatchDoubleBuffer: only when a two-buffer layout fits L1.
-        bool enableBatchDoubleBuffer =
-            (bc.singleCoreBatch > 1) &&
-            (2 * al1BufBytes + bl1ElemCount * sizeof(WeightT) <= TOTAL_L1_SIZE);
-        L1Layout l1 = l1Layout_(tiling, enableBatchDoubleBuffer ? 2u : 1u, al1ElemPerBuf, bl1ElemCount);
+        // enableBatchDoubleBuffer: only when the complete two-buffer layout
+        // (fmap x2 + weight + bias/scale/relu tails) fits in L1.
+        L1Layout l1Two = l1Layout_(tiling, 2, al1ElemPerBuf, bl1ElemCount);
+        bool enableBatchDoubleBuffer = (bc.singleCoreBatch > 1) && (l1Two.endBytes <= TOTAL_L1_SIZE);
+        L1Layout l1 = enableBatchDoubleBuffer ? l1Two : l1Layout_(tiling, 1, al1ElemPerBuf, bl1ElemCount);
 
         GlobalTensor<FmapT> fmapGm;
         GlobalTensor<WeightT> filterGm;
@@ -111,6 +110,8 @@ private:
             LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BlockCtx::BL0_BUF_ELEMS);
 
             WaitFlag<HardEvent::M_MTE1>(ev);
+            loadAl0_(al1, al0, kOff, curKAL0, ctx);
+            loadBl0_(bc, bl0, bl1, kOff, curK, nOff, mmadN);
             if (tiling.hasBias) {
                 if (needLoadBias) {
                     WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
@@ -125,8 +126,6 @@ private:
                 }
             }
             needLoadBias = false;
-            loadAl0_(al1, al0, kOff, curKAL0, ctx);
-            loadBl0_(bc, bl0, bl1, kOff, curK, nOff, mmadN);
             SetFlag<HardEvent::MTE1_M>(ev);
             WaitFlag<HardEvent::MTE1_M>(ev);
 
@@ -306,6 +305,10 @@ private:
             if (curActualCo == INVALID_GROUP_ITER) {
                 continue;
             }
+            // Per-iteration actual co (legacy CalcActualCoForGroupIter side
+            // effect): all downstream consumers (N loop bounds, bias/scale
+            // loads, fixpipe nSize) must see this iteration's value.
+            bc.actualCo = curActualCo;
             uint32_t curMmadN = static_cast<uint32_t>(AlignB(curActualCo, GN0));
             uint32_t groupCoutOff = (bc.groupIdx * bc.groupBlockStride + groupIter) * bc.groupCoutStep;
             uint32_t groupChanOff = (bc.groupIdx * bc.groupBlockStride + groupIter) * bc.groupCinStep;
@@ -314,7 +317,13 @@ private:
             setupGm_(bc, tiling, x, filter, bias, y, ep, groupIter, groupCoutOff, groupChanOff,
                      fmapGm, filterGm, biasGm, outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
 
-            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            // Bias-L1 handoff wait: only when a bias reload actually happens.
+            // The event is armed once at entry and re-armed by the BT load /
+            // the iteration end; an unconditional wait would unbalance it for
+            // !hasBias and deadlock the M pipe.
+            if (tiling.hasBias) {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            }
             loadBiasScale_(bc, tiling, biasGm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, l1);
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
