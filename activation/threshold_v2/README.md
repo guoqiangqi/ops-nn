@@ -49,14 +49,14 @@ $$
     <tr>
       <td>threshold</td>
       <td>输入</td>
-      <td>阈值标量，对应公式中的threshold，shape为(1)。</td>
+      <td>GE IR 下的阈值标量，对应公式中的threshold，shape为(1)。</td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT8、INT32、INT64、UINT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>value</td>
       <td>可选输入（GE IR）</td>
-      <td>对应公式中的value；省略时使用0。</td>
+      <td>GE IR 下对应公式中的value；存在时shape为(1)，省略时使用0。</td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT8、INT32、INT64、UINT8</td>
       <td>ND</td>
     </tr>
@@ -71,8 +71,9 @@ $$
 
 ## 约束说明
 
-- `threshold`的shape为(1)。
-- `value`可省略；省略时输出公式中的替换值为0。
+- GE IR 下，`threshold`的shape为(1)。
+- GE IR 下，`value`可省略；存在时shape为(1)，省略时输出公式中的替换值为0。
+- `aclnnThreshold`和`aclnnInplaceThreshold`接口要求提供`value`，仅GE IR支持省略。
 
 ## 调用说明
 
