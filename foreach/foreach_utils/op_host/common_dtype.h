@@ -30,6 +30,11 @@ constexpr uint32_t BYTE_LEN_4 = 4;
 constexpr uint32_t BYTE_LEN_2 = 2;
 constexpr uint32_t BYTE_LEN_1 = 1;
 
+// Upper bound of TensorList members supported by the foreach family. Kept in
+// sync with MAX_TENSOR_CONT in foreach_tiling_def.h; declared here so shape/dtype
+// inference can enforce the same limit without pulling tiling-data macros.
+constexpr uint32_t FOREACH_MAX_TENSOR_LIST_SIZE = 256;
+
 constexpr uint64_t TILING_KEY_HALF = 1;
 constexpr uint64_t TILING_KEY_FLOAT = 2;
 constexpr uint64_t TILING_KEY_INT = 3;

@@ -35,6 +35,13 @@ static ge::graphStatus InferShape4ForeachCommon(gert::InferShapeContext* context
     OP_CHECK_IF(inputInfoInferShape->GetInstanceNum() != outputNumInferShape,
                 OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
 
+    std::string sizeErrMsg = optiling::ConcatString("TensorList member count ",
+                                                    inputInfoInferShape->GetInstanceNum(),
+                                                    " exceeds the supported maximum ",
+                                                    optiling::FOREACH_MAX_TENSOR_LIST_SIZE);
+    OP_CHECK_IF(inputInfoInferShape->GetInstanceNum() > optiling::FOREACH_MAX_TENSOR_LIST_SIZE,
+                OP_LOGE(context->GetNodeName(), "%s", sizeErrMsg.c_str()), return ge::GRAPH_FAILED);
+
     for (uint32_t i = 0; i < inputInfoInferShape->GetInstanceNum(); i++) {
         auto xShape = context->GetDynamicInputShape(0, i);
         auto yShape = context->GetOutputShape(i);
@@ -58,6 +65,13 @@ static ge::graphStatus InferDataType4ForeachCommon(gert::InferDataTypeContext* c
                                                 " is not equal to num of dynamic output0 ", outputNumDataType);
     OP_CHECK_IF(inputInfoDataType->GetInstanceNum() != outputNumDataType,
                 OP_LOGE(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
+
+    std::string sizeErrMsg = optiling::ConcatString("TensorList member count ",
+                                                    inputInfoDataType->GetInstanceNum(),
+                                                    " exceeds the supported maximum ",
+                                                    optiling::FOREACH_MAX_TENSOR_LIST_SIZE);
+    OP_CHECK_IF(inputInfoDataType->GetInstanceNum() > optiling::FOREACH_MAX_TENSOR_LIST_SIZE,
+                OP_LOGE(context->GetNodeName(), "%s", sizeErrMsg.c_str()), return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < inputInfoDataType->GetInstanceNum(); i++) {
         auto xDtype = context->GetDynamicInputDataType(0, i);

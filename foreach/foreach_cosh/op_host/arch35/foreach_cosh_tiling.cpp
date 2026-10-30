@@ -60,12 +60,7 @@ static ge::graphStatus ForeachCoshTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    // 3. Get dtype for tiling key
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    // 4. Fill tiling data
+    // 3. Fill tiling data
     ForeachCoshTilingData* tiling = context->GetTilingData<ForeachCoshTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachCoshTilingData), 0, sizeof(ForeachCoshTilingData)) != EOK,
@@ -74,10 +69,41 @@ static ge::graphStatus ForeachCoshTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
                 OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
                 return ge::GRAPH_FAILED);
+
+    // 4. Empty TensorList is accepted as a no-op (aclnn returns workspaceSize=0);
+    //    element 0 would not exist, so handle it before reading any descriptor.
+    if (tensorNum == 0) {
+        tiling->tensorCount = 0;
+        tiling->totalElements = 0;
+        tiling->needCoreNum = 1;
+        context->SetBlockDim(1);
+        size_t* emptyWorkspace = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, emptyWorkspace);
+        emptyWorkspace[0] = WS_SYS_SIZE;
+        context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
+        context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_COSH_TPL_SCH_MODE_FLOAT));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // 5. Get dtype for tiling key
+    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dataType = inputDesc->GetDataType();
+
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
     for (uint64_t i = 0; i < tensorNum; i++) {
+        // The TensorList must share one dtype: the tiling key and SIMT kernel are
+        // selected from element 0 and interpret the whole list with one type.
+        auto descPtr = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, descPtr);
+        OP_CHECK_IF(descPtr->GetDataType() != dataType,
+                    OP_LOGE(context,
+                            "foreach_cosh requires a single dtype across the TensorList; element %lu is %d but "
+                            "element 0 is %d",
+                            i, static_cast<int>(descPtr->GetDataType()), static_cast<int>(dataType)),
+                    return ge::GRAPH_FAILED);
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto storageShape = shapePtr->GetStorageShape();
