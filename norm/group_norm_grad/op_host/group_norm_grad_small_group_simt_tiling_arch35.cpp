@@ -18,7 +18,8 @@
  * tiling职责极简：VF按组数均分各核（主核vfGroupsPerCore连续段/尾核vfLastCoreGroups，模式二
  * 核内分块），stage C的ra_reduce按公共件入参预算切分；SIMD侧UB预算保守预留128KB SIMT
  * DataCache（混编场景DC与TPipe共享256KB UB，按最大DC口径预留任何实际尺寸下均无重叠）。
- * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage C的[N][C]输入约定）。
+ * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage C的[N][C]输入约定）|
+ * wsC2[NG] | wsK3[NG]（组合3/4 stage间中继：stage2直写、stage3直读）。
  */
 #include "group_norm_grad_tiling.h"
 #include "op_host/tiling_templates_registry.h"
@@ -34,7 +35,7 @@ constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 // 门限：四组合架构（kernel侧按shape分发）——
 //   组合1 cpg==1&&hw==1（VfL1）/ 组合2 cpg<=8且hw<=8（两轴各自判定，VfTree8）
-//   组合3/4 cpg<=256&&hw<=256（VfPhased单VF三相位，__ubuf__中继+asc_syncthreads）
+//   组合3/4 cpg<=256&&hw<=256（stage-major三VF流水，全GM直读直写+stage间SyncAll）
 constexpr int64_t SMALL_GROUP_SIMT_CPG_MAX = 256;
 constexpr int64_t SMALL_GROUP_SIMT_HW_MAX = 256;
 // NG上限（组数保护：SIMT为32-lane标量吞吐，超大数据（NG千万级）在大L同门限下应走bigNG；
@@ -43,8 +44,9 @@ constexpr int64_t SMALL_GROUP_SIMT_NG_MAX = 2 * 1024 * 1024;
 // SIMD/SIMT混编UB预算（用户口径：UB=tensor区（TPipe池管理，同bigNG/mix）+32K DC
 // +8K已扣）：tensor区声明=平台UB-32K=220184，Phased池176K与stage C池同区分时复用
 constexpr int64_t SIMT_DATA_CACHE_RESERVE = 32 * 1024;
-// workspace段数：wsDb/wsDg两段[NC]
+// workspace段数：wsDb/wsDg两段[NC]（stage C输入）+ wsC2/wsK3两段[NG]（stage间中继）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
+constexpr int64_t WS_NG_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
 } // namespace
 
@@ -261,8 +263,9 @@ uint64_t GroupNormGradSmallGroupSimtTiling::GetTilingKey() const
 
 ge::graphStatus GroupNormGradSmallGroupSimtTiling::GetWorkspaceSize()
 {
-    // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（VF写入，stage C按[N][C]行读）
-    workSpaceSize_ = WS_NC_BUF_COUNT * NxC_;
+    // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（VF直写，stage C按[N][C]行读）|
+    // wsC2[NG] | wsK3[NG]（组合3/4 stage2直写、stage3直读）
+    workSpaceSize_ = WS_NC_BUF_COUNT * NxC_ + WS_NG_BUF_COUNT * NxG_;
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t usrWorkspaceSize = static_cast<size_t>(workSpaceSize_) * FLOAT_DTYPE_BYTES;
