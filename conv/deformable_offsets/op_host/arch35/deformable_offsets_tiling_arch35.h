@@ -100,6 +100,6 @@ struct DeformableOffsetsOffset {
 
 REGISTER_TILING_DATA_CLASS(DeformableOffsets, DeformableOffsetsTilingDataSimt)
 
-ge::graphStatus DeformableOffsetTilingSimt(gert::TilingContext* context, int32_t maxCoreNum);
+ge::graphStatus DeformableOffsetTilingSimt(gert::TilingContext* context, int64_t maxCoreNum);
 } // namespace optiling
 #endif

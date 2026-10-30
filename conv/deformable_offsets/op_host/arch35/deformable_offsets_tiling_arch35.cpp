@@ -243,11 +243,11 @@ ge::graphStatus CheckOffsetArgs(const gert::TilingContext* context, DeformableOf
                                                (deformableOffsetAttrInfo.dimKh * deformableOffsetAttrInfo.dimKw *
                                                 deformableOffsetAttrInfo.offsetValueDim);
     OP_CHECK_IF(deformableOffsetsOffset.imgChannel % deformableOffsetsOffset.deformableGroups != 0,
-                OP_LOGE(context->GetNodeName(), "Img channel(%u) not equal to %d", deformableOffsetsOffset.imgChannel,
+                OP_LOGE(context->GetNodeName(), "Img channel(%ld) not equal to %ld", deformableOffsetsOffset.imgChannel,
                         deformableOffsetsOffset.deformableGroups),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(deformableOffsetAttrInfo.deformableGroupsAttr != deformableOffsetsOffset.deformableGroups,
-                OP_LOGE(context->GetNodeName(), "Deformable groups attr %u is invalid when deformableGroups is %u",
+                OP_LOGE(context->GetNodeName(), "Deformable groups attr %ld is invalid when deformableGroups is %ld",
                         deformableOffsetAttrInfo.deformableGroupsAttr, deformableOffsetsOffset.deformableGroups),
                 return ge::GRAPH_FAILED);
 
