@@ -1,26 +1,24 @@
 # aclnnApplyAdamWQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/apply_adam_w_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -118,7 +116,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">FLOAT16、BFLOAT16、FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">grad（aclTensor*）</td>
@@ -128,7 +126,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">与varRef保持一致</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">mRef（aclTensor*）</td>
@@ -138,7 +136,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">uint8_t</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">vRef（aclTensor*）</td>
@@ -148,7 +146,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">uint8_t</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">qmapM（aclTensor*）</td>
@@ -158,7 +156,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">qmapV（aclTensor*）</td>
@@ -168,17 +166,17 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">absmaxMRef（aclTensor*）</td>
       <td class="tg-0pky">输入/输出</td>
-      <td class="tg-0pky">每blockSize(256)个vRef对应一个最大值，用于对mRef索引选择qmapM中的值乘以对应的absmaxMRef进行反量化。再通过更新后的mRef每blockSize(256)个选择出一个最大值，作为absmaxMRef的输出。</td>
+      <td class="tg-0pky">每blockSize(256)个mRef对应一个最大值，用于对mRef索引选择qmapM中的值乘以对应的absmaxMRef进行反量化。再通过更新后的mRef每blockSize(256)个选择出一个最大值，作为absmaxMRef的输出。</td>
       <td class="tg-0pky">shape要求为“absmaxMRef.size = ceil(mRef.size/blockSize)”。</td>
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">absmaxVRef（aclTensor*）</td>
@@ -188,7 +186,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">FLOAT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">step（aclTensor*）</td>
@@ -198,7 +196,7 @@ aclnnStatus aclnnApplyAdamWQuant(
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">lr（double）</td>
@@ -357,7 +355,7 @@ aclnnStatus aclnnApplyAdamWQuant(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnApplyAdamWGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnApplyAdamWQuantGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>

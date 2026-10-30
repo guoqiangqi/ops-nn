@@ -55,7 +55,7 @@
     # bash build.sh --pkg --experimental --soc=ascend910b --ops=transpose_batch_mat_mul -j16
     ```
 
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas A2 推理系列产品使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR&950DT系列产品使用"ascend950"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"transpose_batch_mat_mul,fatrelu_mul,..."，多算子之间用英文逗号","分隔。
     - --experimental（可选）：表示编译用户保存在experimental贡献目录下的算子。
@@ -102,7 +102,7 @@
     # bash build.sh --pkg --experimental --soc=${soc_version} [-j${n}]
     ```
 
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2 训练系列产品/Atlas A2 推理系列产品使用"ascend910b"（默认），Atlas A3 训练系列产品/Atlas A3 推理系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR&950DT系列产品使用"ascend950"。
     - --experimental（可选）：表示编译用户保存在experimental目录下的算子。
     - -j（可选）：指定编译线程数，加快编译速度。
 
@@ -240,7 +240,7 @@
 > 说明：执行UT用例依赖googletest单元测试框架，详细介绍参见[googletest官网](https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests)。
 
 ```bash
-# 安装根目录下test相关requirements.txt依赖
+# 安装UT测试依赖，其中已包含项目根目录requirements.txt中的依赖约束
 pip3 install -r tests/requirements.txt
 # 方式1: 编译并执行指定算子和对应功能的UT测试用例（选其一）
 bash build.sh -u --[opapi|ophost|opkernel] --ops=transpose_batch_mat_mul
@@ -272,3 +272,26 @@ Global Environment TearDown
 ```
 
 \$\{n\}表示执行了n个用例，\$\{m\}表示m项测试，\$\{x\}表示执行用例消耗的时间，单位为毫秒。
+
+## FAQ
+
+### 安装自定义run包报错权限不足
+
+默认安装目录需要当前用户具备读、写和执行权限。若提示权限不足，可选择以下一种方式：
+
+- 推荐安装到当前用户可写的绝对路径，并加载安装包生成的环境变量脚本：
+
+  ```bash
+  ./build_out/cann-ops-nn-*linux*.run --install-path=/absolute/path/to/opp
+  source /absolute/path/to/opp/vendors/custom_nn/bin/set_env.bash
+  ```
+
+- 确需安装到系统CANN目录时，使用`sudo -E`保留当前已配置的CANN环境变量：
+
+  ```bash
+  sudo -E ./build_out/cann-ops-nn-*linux*.run
+  ```
+
+### 安装自定义run包会校验依赖库 `libnnopbase.so`，当该库不在默认搜索路径时校验失败导致安装中断
+
+若安装包仅因共享库依赖检查失败而退出，请先确认当前CANN版本与构建环境兼容。确认兼容后可追加`--force`跳过共享库依赖检查；错误使用该参数可能导致算子在运行时加载失败，因此不建议默认使用。

@@ -1,26 +1,24 @@
 # aclnnClippedSwigluV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/clipped_swiglu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -170,17 +168,17 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，长度不超过8192，且元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</li><li>支持的group分组数量由UB空间大小决定。</li><li>不支持空Tensor。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>dim（int64_t）</td>
@@ -250,7 +248,7 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>-</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -300,15 +298,26 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>输入或输出的参数维度不在支持的范围内。</td>
+      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="5">561002</td>
+      <td>输入或输出的shape不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>dim或clamp_mode不在指定的取值范围内。</td>
+      <td>groupIndexOptional的数据类型或shape大小不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>dim不在输入x支持的维度范围内。</td>
+    </tr>
+    <tr>
+      <td>limit小于等于0。</td>
+    </tr>
+    <tr>
+      <td>clampMode既不是0也不是1。</td>
     </tr>
   </tbody>
   </table>
@@ -357,7 +366,8 @@ aclnnStatus aclnnClippedSwigluV2(
 
 ## 约束说明
 
-确定性计算：aclnnClippedSwigluV2默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+- 确定性计算：aclnnClippedSwigluV2默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+- 输出out超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
 
 ## 调用示例
 
@@ -468,7 +478,7 @@ int main()
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnClippedSwigluV2第一段接口

@@ -28,22 +28,22 @@
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 
 template <typename T>
 class LogSoftmaxGradARA {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
-    static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
+    static constexpr uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
     static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
-    static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
+    static constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
 public:
     __aicore__ inline LogSoftmaxGradARA(){};

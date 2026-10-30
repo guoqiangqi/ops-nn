@@ -1,31 +1,29 @@
 # aclnnDynamicDualLevelMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_dual_level_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：目的数据类型为FLOAT4类的MX量化。只对尾轴进行量化，前面所有的轴都合轴处理，通过给定的level0BlockSize将输入划分成多个数据块，对每个数据块进行一级量化，输出量化尺度level0ScaleOut；然后将一级量化的结果作为新的输入，并通过给定的level1BlockSize将其划分成多个数据块，对每个数据块进行二级量化，输出量化尺度level1ScaleOut，根据round_mode进行数据类型的转换，得到量化结果yOut，具体参见[图示](../../../docs/zh/figures/DynamicDualLevelMxQuant.png)。
+- 接口功能：目的数据类型为FLOAT4类的MX量化。只对尾轴进行量化，前面所有的轴都合轴处理，通过给定的level0BlockSize将输入划分成多个数据块，对每个数据块进行一级量化，输出量化尺度level0ScaleOut；然后将一级量化的结果作为新的输入，并通过给定的level1BlockSize将其划分成多个数据块，对每个数据块进行二级量化，输出量化尺度level1ScaleOut，根据round_mode进行数据类型的转换，得到量化结果yOut，具体参见[图示](../../../docs/zh/figures/dynamic_dual_level_mx_quant.png)。
   - 可选功能：融合smooth scale运算，在对数据输入x进行量化前先进行x=x*smooth_scale（广播逐元素乘法）。
 
 - 计算公式：
@@ -174,7 +172,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT4_E2M1</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>level0ScaleOut (aclTensor*)</td>
@@ -184,7 +182,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>level1ScaleOut (aclTensor*)</td>
@@ -194,7 +192,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -459,7 +457,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       std::unique_ptr<void, aclError (*)(void*)> level1ScaleOutDeviceAddrPtr(level1ScaleOutDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 调用CANN算子库API，需要修改为具体的Api名称
+      // 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
 

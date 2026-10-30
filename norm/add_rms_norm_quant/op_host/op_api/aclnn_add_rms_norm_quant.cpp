@@ -67,29 +67,96 @@ static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTens
     return true;
 }
 
+static bool CheckCommonDtypeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                     const aclTensor* scales1, const aclTensor* scales2Optional,
+                                     const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
+                                     const aclTensor* y1Out, const aclTensor* y2Out, const aclTensor* xOut)
+{
+    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+    OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
+    if (scales2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(scales1, scales2Optional, return false);
+    }
+    if (zeroPoints1Optional != nullptr && zeroPoints2Optional != nullptr) {
+        OP_CHECK_DTYPE_NOT_SAME(zeroPoints1Optional, zeroPoints2Optional, return false);
+    }
+    return true;
+}
+
+static bool CheckRegbaseDtypeCombination(const aclTensor* x1, const aclTensor* scales1,
+                                         const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+{
+    const op::DataType xDtype = x1->GetDataType();
+    const op::DataType scalesDtype = scales1->GetDataType();
+    const aclTensor* zeroPoints = zeroPoints1Optional != nullptr ? zeroPoints1Optional : zeroPoints2Optional;
+
+    if (xDtype == op::DataType::DT_FLOAT) {
+        OP_CHECK_DTYPE_NOT_MATCH(scales1, op::DataType::DT_FLOAT, return false);
+        if (zeroPoints != nullptr) {
+            OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, op::DataType::DT_FLOAT, return false);
+        }
+        return true;
+    }
+
+    OP_CHECK(scalesDtype == xDtype || scalesDtype == op::DataType::DT_FLOAT,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "When x1 is FLOAT16 or BFLOAT16, scales1 must have the same dtype as x1 or be FLOAT32."),
+             return false);
+    if (zeroPoints == nullptr) {
+        return true;
+    }
+    if (scalesDtype == op::DataType::DT_FLOAT) {
+        const op::DataType zeroPointsDtype = zeroPoints->GetDataType();
+        OP_CHECK(zeroPointsDtype == op::DataType::DT_FLOAT || zeroPointsDtype == op::DataType::DT_INT32,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "When scales1 is FLOAT32, zeroPoints must be FLOAT32 or INT32 on Ascend 950."),
+                 return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, xDtype, return false);
+    }
+    return true;
+}
+
 static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
                             const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
-                            const aclTensor* zeroPoints2Optional, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut)
+                            const aclTensor* zeroPoints2Optional, const aclTensor* y1Out, const aclTensor* y2Out,
+                            const aclTensor* xOut)
 {
+    // 保留 master 的逐 Tensor dtype 范围检查，确保非 Ascend 950 产品行为不变。
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(gamma, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(scales1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    if (nullptr != scales2Optional) {
+    if (scales2Optional != nullptr) {
         OP_CHECK_DTYPE_NOT_SUPPORT(scales2Optional, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
-    if (nullptr != zeroPoints1Optional) {
+    if (zeroPoints1Optional != nullptr) {
         OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints1Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
-    if (nullptr != zeroPoints2Optional) {
+    if (zeroPoints2Optional != nullptr) {
         OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoints2Optional, REGBASE_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
     }
-
     OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false); // Mandatory output
+    OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, REGBASE_DTYPE_SUPPORT_LIST_Y, return false);
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    return true;
+
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        // 非 RegBase（A2/A3/310P）：kernel 按 x1 的 dtype 消费 x2/gamma/xOut，不一致会静默产出错误结果，
+        // 必须在此拦截（161002）；RegBase（A5）沿用原有校验路径，行为保持不变
+        OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+        return true;
+    }
+
+    // RegBase（当前为 Ascend 950）继续匹配跨参数关系和完整 dtype 组合。
+    CHECK_RET(CheckCommonDtypeRelation(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                       zeroPoints2Optional, y1Out, y2Out, xOut),
+              false);
+    return CheckRegbaseDtypeCombination(x1, scales1, zeroPoints1Optional, zeroPoints2Optional);
 }
 
 static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
@@ -140,6 +207,35 @@ static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTen
     return true;
 }
 
+static bool CheckShapeRelation(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
+                               aclTensor* y2Out, aclTensor* xOut)
+{
+    // 资料约束：x2/y1Out/y2Out/xOut 的 shape 须与 x1 一致，
+    // 否则 kernel 按 x1 布局扁平读 x2 静默出错、ViewCopy 因输出 shape 不匹配返回空指针（561103）
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(y1Out, y2Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
+
+    // gamma 的各维须与 x1 尾部 gammaRank 维一致；gammaRank 大于 x1 rank 会导致 tiling 无符号下溢
+    auto x1Shape = x1->GetViewShape();
+    auto gammaShape = gamma->GetViewShape();
+    size_t x1DimNum = x1Shape.GetDimNum();
+    size_t gammaDimNum = gammaShape.GetDimNum();
+    OP_CHECK(gammaDimNum <= x1DimNum,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim num of gamma(%zu) should not be greater than x1(%zu).",
+                     gammaDimNum, x1DimNum),
+             return false);
+    for (size_t i = 0; i < gammaDimNum; ++i) {
+        OP_CHECK(gammaShape.GetDim(i) == x1Shape.GetDim(x1DimNum - gammaDimNum + i),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "The dim(%zu) of gamma should be %ld to match the normed dims of x1, but got %ld.", i,
+                         x1Shape.GetDim(x1DimNum - gammaDimNum + i), gammaShape.GetDim(i)),
+                 return false);
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                const aclTensor* scales1, const aclTensor* scales2Optional,
                                const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
@@ -158,6 +254,13 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
                             y2Out, xOut),
               ACLNN_ERR_PARAM_INVALID);
 
+    // 4. 检查输入/输出之间的shape关系（仅非 RegBase 平台：其 tiling 无跨张量校验，
+    //    非法 shape 会静默放行或触发 561000/561103；RegBase（A5）由 arch35 tiling
+    //    的 CheckMainInputShapes/CheckShapeBC 校验，保持原行为不变）
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+    }
+
     return ACLNN_SUCCESS;
 }
 } // namespace AddRmsNormQuantACLNN
@@ -171,7 +274,8 @@ aclnnStatus ComputeAddRmsNormQuant(const aclTensor* x1, const aclTensor* x2, con
     aclTensor* y1ComputeOut = nullptr;
     aclTensor* y2ComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
-    bool isDual = (nullptr != scales2Optional);
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    const bool isDual = (nullptr != scales2Optional) || (isRegbase && nullptr != zeroPoints2Optional);
 
     int dstType = dstTypeMapQuant[y1Out->GetDataType()];
 

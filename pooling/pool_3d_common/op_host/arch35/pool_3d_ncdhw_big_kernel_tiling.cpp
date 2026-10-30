@@ -14,6 +14,7 @@
  */
 
 #include "exe_graph/runtime/shape.h"
+#include "op_host/tiling_util.h"
 #include "pool_tiling_templates_registry.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
@@ -33,6 +34,9 @@ static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t TREE = 3;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t ONE = 1;
+static constexpr int64_t BIG_KERNEL_OVERLAP_FACTOR = 5;
+
+static inline bool IsStrongOverlap(int64_t ksize, int64_t stride) { return BIG_KERNEL_OVERLAP_FACTOR * stride < ksize; }
 bool Pool3DNcdhwBigKernelTiling::IsCapable()
 {
     if (inputData_.inputFormat != ge::Format::FORMAT_NCDHW) {
@@ -45,6 +49,12 @@ bool Pool3DNcdhwBigKernelTiling::IsCapable()
     if (inputData_.kernelSize[D_DIM] * inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] *
             inputData_.dtypeSize <
         NUM256) {
+        return false;
+    }
+    bool hasStrongOverlap = IsStrongOverlap(inputData_.kernelSize[D_DIM], inputData_.stride[D_DIM]) ||
+                            IsStrongOverlap(inputData_.kernelSize[H_DIM], inputData_.stride[H_DIM]) ||
+                            IsStrongOverlap(inputData_.kernelSize[W_DIM], inputData_.stride[W_DIM]);
+    if (!hasStrongOverlap) {
         return false;
     }
     return true;
@@ -90,10 +100,13 @@ uint64_t Pool3DNcdhwBigKernelTiling::GetTilingKey() const { return POOL_3D_TILIN
 
 ge::graphStatus Pool3DNcdhwBigKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    const bool isRegbase = Ops::NN::OpTiling::IsRegbaseNpuArch(ascendcPlatform.GetCurNpuArch());
+    currentWorkspace[0] = isRegbase ? 0U : ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }

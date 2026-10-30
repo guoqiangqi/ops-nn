@@ -43,7 +43,6 @@ static constexpr int64_t INPUT_NUM = 5;
 constexpr int64_t PARAM_ATTRS_EPSILON_INDEX = 0;
 constexpr int64_t PARAM_ATTRS_DATA_FORMAT_INDEX = 1;
 constexpr int64_t PARAM_ATTRS_ISTRAING_INDEX = 2;
-constexpr int64_t PARAM_ATTRS_OUTPUT_MASK = 3;
 
 constexpr int64_t PARAM_INPUT_DY = 0;               // dy
 constexpr int64_t PARAM_INPUT_WEIGHT_INDEX = 2;     // wweight、scale
@@ -99,7 +98,7 @@ protected:
     uint64_t blockSize{0};
     uint64_t vlFp32{0};
 
-    ge::Format dyFormat;
+    ge::Format dyFormat{ge::FORMAT_RESERVED};
     ge::DataType dyDtype{ge::DataType::DT_FLOAT};
     ge::DataType weightDtype{ge::DataType::DT_FLOAT};
     int64_t r1Dim{0};          // R1AR0 R外轴

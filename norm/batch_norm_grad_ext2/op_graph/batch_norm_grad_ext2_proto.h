@@ -20,68 +20,66 @@
 
 namespace ge {
 /**
-*@brief Performs the backpropagation of BatchNorm.
+*@brief Performs the backpropagation of BatchNorm .
 
 *@par Inputs:
-* Six inputs, including:
-*@li y_backprop: A 4D or 5D Tensor of type bfloat16, float16 or float32, with format NCHW, NHWC, NDHWC or NCDHW, for the
-gradient.
-*@li x: A 4D or 5D Tensor of type bfloat16, float16 or float32, with format NCHW, NHWC, NDHWC or NCDHW, the same shape
-with "y_backprop".
-*@li scale: A 1D Tensor of type float32, with format ND, shape must be C channel.
-*@li reserve_space_1: A 1D Tensor of type float32, with format ND, shape must be C channel. It is an output of
-BatchNorm.
-* When in training mode, it represents the saved mean of "x". And in inference mode, it represents the running mean of
-"x".
-*@li reserve_space_2: A 1D Tensor of type float32, with format ND, shape must be C channel. It is an output of
-BatchNorm.
-*@li reserve_space_3: A 1D optional Tensor of type float32, with format ND. Not used and not involved in calculations.
-When in training mode,
-* it represents the saved inverse standard deviation of "x" And in inference mode, it represents the running variance of
-"x".  \n
+* Five inputs, including:
+*@li y_backprop: A 4D or 5D Tensor of type float16 or float32, with format NCDHW, NCHW, NHWC or NDHWC, for the gradient.
+*@li x: A 4D or 5D Tensor of type float16 or float32, with format NCDHW, NCHW, NHWC or NDHWC, the shape is same as input
+y_backprop.
+*@li scale: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C of y_backprop.
+*@li reserve_space_1: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C of
+y_backprop,
+* it is an output of BatchNormExt2 (the saved mean).
+*@li reserve_space_2: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C of
+y_backprop,
+* it is an output of BatchNormExt2; in training mode it holds the saved inverse standard deviation (rstd), in inference
+mode
+* it is the variance . \n
 
 *@par Attributes:
-*@li epsilon: An optional float32. Defaults to "1e-4". A small float number used to add with running variance of "x" in
-inference mode.
-*@li data_format: An optional string. Defaults to "NHWC". Should be same as y_backprop/x/x_backprop's dtype.
-*@li is_training: An optional bool. Defaults to "true". Specifies the operation is for training (default) or inference.
-* the outputs "x_backprop", "scale_backprop" and "offset_backprop" contain actual reseluts. \n
+*@li epsilon: An optional float32. A small float number added to the variance of "x". Defaults to 0.0001.
+*@li data_format: An optional string for the format. Defaults to "NHWC".
+*@li is_training: An optional bool for specifying the operation is for training (true) or inference (false) . Defaults
+to true.
+* Both training and inference are supported, and only one of them is handled by a given inference/training tiling path .
+\n
 
 *@par Outputs:
-*@li x_backprop: A 4D or 5D Tensor of type bfloat16, float16 or float32, with format NCHW, NHWC, NDHWC or NCDHW. For the
-offset of "x".
-* the same shape with "x".
-*@li scale_backprop: A Tensor of type float32, with format ND, for the offset of "scale", the same shape format with
-scale.
-*@li offset_backprop: A Tensor of type float32, with format ND, for the offset of "offset", the same shape format with
-scale.
-*@li reserve_space_3: A Tensor of type float32, with shape ND. The same shape format with scale.
-*@li reserve_space_4: A Tensor of type float32, with shape ND. The same shape format with scale. \n
+*@li x_backprop: A Tensor of type float16 or float32, with format NCDHW, NCHW, NHWC or NDHWC, the shape is same as input
+y_backprop.
+*@li scale_backprop: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C.
+*@li offset_backprop: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C.
+*@li reserve_space_3: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C, fixed
+to zero.
+*@li reserve_space_4: A 1D Tensor of type float32, with format ND, the length is same as the channel dimension C, fixed
+to zero . \n
 
 *@attention Constraints:
-* The preceding layer of this operator must be operator BatchNorm . \n
+* The preceding layer of this operator must be BatchNormExt2 .
+* y_backprop must have rank 4 when its format is NCHW or NHWC, and rank 5 when its format is NCDHW or NDHWC; x and
+x_backprop must have the same rank, shape and format as y_backprop . \n
 
-*@see BatchNorm
+*@see BatchNormExt2
 *@par Third-party framework compatibility
-* Compatible with the TensorFlow operators FusedBatchNormGradExt2, FusedBatchNormGradExt2V2 and
-FusedBatchNormGradExt2V3.
+* Compatible with the TensorFlow operator FusedBatchNormGradV2.
 */
 #ifndef OPS_PROTO_DEF_BATCHNORMGRADEXT2
 #define OPS_PROTO_DEF_BATCHNORMGRADEXT2
 REG_OP(BatchNormGradExt2)
-    .INPUT(y_backprop, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(y_backprop, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(scale, TensorType({DT_FLOAT}))
     .INPUT(reserve_space_1, TensorType({DT_FLOAT}))
     .INPUT(reserve_space_2, TensorType({DT_FLOAT}))
-    .OUTPUT(x_backprop, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .ATTR(epsilon, Float, 0.0001f)
+    .ATTR(data_format, String, "NHWC")
+    .ATTR(is_training, Bool, true)
+    .OUTPUT(x_backprop, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(scale_backprop, TensorType({DT_FLOAT}))
     .OUTPUT(offset_backprop, TensorType({DT_FLOAT}))
     .OUTPUT(reserve_space_3, TensorType({DT_FLOAT}))
     .OUTPUT(reserve_space_4, TensorType({DT_FLOAT}))
-    .ATTR(epsilon, Float, 1e-4)
-    .ATTR(data_format, String, "NHWC")
-    .ATTR(is_training, Bool, true)
     .OP_END_FACTORY_REG(BatchNormGradExt2)
 #endif // OPS_PROTO_DEF_BATCHNORMGRADEXT2
 

@@ -19,6 +19,8 @@
 #include "aclnn_kernels/contiguous.h"
 #include "sigmoid.h"
 #include "opdev/op_dfx.h"
+#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -40,15 +42,15 @@ static const std::initializer_list<DataType> ASCEND910_OUTPUT_DTYPE_SUPPORT_LIST
 
 static const std::initializer_list<DataType>& GetSelfRefDtypeList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return DTYPE_OUT_LIST;
     } else {
         return ASCEND910_OUTPUT_DTYPE_SUPPORT_LIST;
     }
 }
 
-static bool CheckInplaceDtypeValid(aclTensor* selfRef)
+static bool CheckInplaceDtypeValid(const aclTensor* selfRef)
 {
     auto inplaceSupportList = GetSelfRefDtypeList();
     // 检查selfRef的数据类型是否在inplace sigmoid算子的支持列表内
@@ -59,8 +61,8 @@ static bool CheckInplaceDtypeValid(aclTensor* selfRef)
 
 inline static bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
 }
 
 inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)

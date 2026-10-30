@@ -19,6 +19,8 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/batch_norm_v3/op_host/batch_norm_v3_tiling_welford_arch35.cpp
                 - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_apt.cpp
                 - ops/ops-nn/norm/batch_norm_v3/op_kernel/arch35/
+                - ops/ops-nn/norm/batch_norm_v3/docs/
+                - ops/ops-nn/norm/batch_norm_v3/README.md
                 - ops/ops-nn/norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling_infer_base.cpp
                 - ops/ops-nn/norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling_infer_channel_last.cpp
                 - ops/ops-nn/norm/batch_norm_grad_v3/op_host/batch_norm_grad_v3_tiling_infer.cpp
@@ -60,9 +62,12 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/layer_norm_grad_v3/op_kernel/arch35/
                 - ops/ops-nn/norm/layer_norm_grad_v3/op_kernel/layer_norm_grad_v3_apt.cpp
                 - ops/ops-nn/norm/layer_norm/CMakeLists.txt
+                - ops/ops-nn/norm/add_layer_norm/docs/
+                - ops/ops-nn/norm/add_layer_norm/README.md
                 - ops/ops-nn/norm/add_layer_norm/op_host/add_layer_norm_tiling_arch35.cpp
                 - ops/ops-nn/norm/add_layer_norm/op_host/config/ascend950/
                 - ops/ops-nn/norm/add_layer_norm/op_kernel/arch35/
+                - ops/ops-nn/norm/add_layer_norm/op_kernel/CMakeLists.txt
                 - ops/ops-nn/norm/add_layer_norm/op_kernel/add_layer_norm_apt.cpp
                 - ops/ops-nn/norm/rms_norm/op_kernel/arch35/
                 - ops/ops-nn/norm/rms_norm_grad/op_host/rms_norm_grad_regbase_tiling.cpp
@@ -97,10 +102,22 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.h
                 - ops/ops-nn/norm/add_rms_norm/op_kernel/arch35/
                 - ops/ops-nn/common/src/framework/unique_onnx_plugin.cpp
+                - ops/ops-nn/index/broadcast_gradient_args/op_api/
+                - ops/ops-nn/index/broadcast_gradient_args/op_host/arch35/
+                - ops/ops-nn/index/broadcast_gradient_args/op_kernel/arch35/
+                - ops/ops-nn/index/broadcast_gradient_args/docs/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/
             opensource_style: null
             kernel_style: null
         unrelease:
-            test_code: null
+            test_code:
+                - ops/ops-nn/index/broadcast_gradient_args/examples/
+                - ops/ops-nn/index/broadcast_gradient_args/tests/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/tests/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/examples/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/tests/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/examples/
             non_delivery: null
             open_source: null
 
@@ -161,6 +178,7 @@ index-c@ops-nn:
         - ops/ops-nn/index/scatter_add_with_sorted/op_kernel/scatter_add_int_with_sorted.h
         - ops/ops-nn/index/scatter_add_with_sorted/op_kernel/scatter_add_with_sorted.cpp
         - ops/ops-nn/index/scatter_add_with_sorted/op_kernel/scatter_with_sorted.h
+        - ops/ops-nn/index/scatter_div/op_host/scatter_div_infershape.cpp
         - ops/ops-nn/index/scatter_elements/op_api/
         - ops/ops-nn/index/scatter_elements_v2/op_api/
         - ops/ops-nn/index/scatter_elements_v2/op_host/arch22/
@@ -177,7 +195,6 @@ index-c@ops-nn:
         - ops/ops-nn/index/scatter_update/op_api/
         - ops/ops-nn/index/tf_scatter_add/
         - ops/ops-nn/index/unique_consecutive/op_host/op_api/
-        - ops/ops-nn/index/unique_with_counts_and_sorting/op_host/op_api/
         - ops/ops-nn/index/unique_with_counts_ext2/op_host/
       opensource_style: null
       kernel_style: null
@@ -261,6 +278,8 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/rnn/single_layer_lstm_grad/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell_grad/
+        - ops/ops-nn/rnn/thnn_fused_gru_cell/
+        - ops/ops-nn/rnn/thnn_fused_gru_cell_grad/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_graph/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch22/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/common/
@@ -322,6 +341,10 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/rnn/thnn_fused_lstm_cell/examples/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell_grad/tests/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell_grad/examples/
+        - ops/ops-nn/rnn/thnn_fused_gru_cell/tests/
+        - ops/ops-nn/rnn/thnn_fused_gru_cell/examples/
+        - ops/ops-nn/rnn/thnn_fused_gru_cell_grad/tests/
+        - ops/ops-nn/rnn/thnn_fused_gru_cell_grad/examples/
       non_delivery: null
       open_source: null
 
@@ -363,6 +386,11 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/quant_conv3d/op_host/config/ascend950/
         - ops/ops-nn/conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
         - ops/ops-nn/conv/quant_conv3d/op_kernel/
+        - ops/ops-nn/conv/quant_conv2d/graph/
+        - ops/ops-nn/conv/quant_conv2d/op_host/quant_conv2d_def.cpp
+        - ops/ops-nn/conv/quant_conv2d/op_host/config/ascend950/
+        - ops/ops-nn/conv/quant_conv2d/op_host/arch35/quant_conv2d_tiling.cpp
+        - ops/ops-nn/conv/quant_conv2d/op_kernel/
         - ops/ops-nn/conv/convolution_forward/op_host/op_api/
       opensource_style: null
       kernel_style: null
@@ -382,15 +410,26 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/extend_conv2d/op_kernel/
         - ops/ops-nn/conv/extend_conv2d/op_host/extend_conv2d_def.cpp
         - ops/ops-nn/conv/extend_conv2d/op_host/op_tiling/extend_conv2d_tiling.cpp
-        - ops/ops-nn/conv/extend_conv2d/op_graph/fusion_pass/conv2d_postcube_to_extendconv2d_fusion_pass.h
         - ops/ops-nn/conv/quant_conv3d/op_kernel/
         - ops/ops-nn/conv/quant_conv3d/op_host/quant_conv3d_def.cpp
         - ops/ops-nn/conv/quant_conv3d/op_host/op_tiling/quant_conv3d_tiling.cpp
+        - ops/ops-nn/conv/quant_conv2d/op_kernel/
+        - ops/ops-nn/conv/quant_conv2d/op_host/quant_conv2d_def.cpp
+        - ops/ops-nn/conv/quant_conv2d/op_host/arch35/quant_conv2d_tiling.cpp
         - ops/ops-nn/conv/convolution_forward/op_host/op_api/*h
         - ops/ops-nn/conv/conv2d_v2/op_graph/conv2d_v2_proto.h
         - ops/ops-nn/conv/conv3d_v2/op_graph/conv3d_v2_proto.h
         - ops/ops-nn/conv/extend_conv2d/op_graph/extend_conv2d_proto.h
         - ops/ops-nn/conv/quant_conv3d/op_graph/quant_conv3d_proto.h
+        - ops/ops-nn/conv/quant_conv2d/graph/quant_conv2d_proto.h
+        - ops/ops-nn/conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h
+        - ops/ops-nn/conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h
+        - ops/ops-nn/conv/conv2d_v2/op_graph/fusion_pass/*.h
+        - ops/ops-nn/conv/conv3d_v2/op_graph/fusion_pass/*.h
+        - ops/ops-nn/conv/extend_conv2d/op_graph/fusion_pass/*.h
+        - ops/ops-nn/conv/quant_conv3d/op_graph/fusion_pass/*.h
+        - ops/ops-nn/conv/convolution_forward/op_graph/fusion_pass/*.h
+        - ops/ops-nn/conv/deformable_conv2d/op_graph/fusion_pass/*.h
 convolution_backprop@ops-nn:
   src:
     release:
@@ -420,6 +459,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/convolution_backward/op_api/
         - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
         - ops/ops-nn/conv/extend_conv_transpose/op_host/
+        - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -437,6 +477,9 @@ convolution_backprop@ops-nn:
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/extend_conv_transpose_def.cpp
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_kernel/
 activation-c@ops-nn:
   src:
     release:
@@ -454,28 +497,31 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/ge_glu_grad_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_host/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2.cpp
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_base.h
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_base_310p.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_base.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_bfp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_fp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_fp32.h
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_bfp16.h
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp16.h
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp16_310p.h
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp32.h
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp32_310p.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_base.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_bfp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_fp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_fp32.h
         - ops/ops-nn/activation/ge_glu_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_v2/op_host/
-        - ops/ops-nn/activation/ge_glu_v2/op_kernel/erf/
-        - ops/ops-nn/activation/ge_glu_v2/op_kernel/tanh/
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2.cpp
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_base.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_base_310p.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_bf16_align.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_bf16_align_last_axis_big.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_bf16_vreduce.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_align.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_align_last_axis_big.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_align_last_axis_big_without_pad.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_stride_310p.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_vreduce.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_align.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_align_last_axis_big.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_align_last_axis_big_without_pad.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_stride_310p.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_vreduce.h
         - ops/ops-nn/activation/gelu/op_api/
         - ops/ops-nn/activation/gelu_grad/op_api/
         - ops/ops-nn/activation/gelu_grad_v2/op_api/
@@ -581,36 +627,16 @@ activation-c@ops-nn:
       test_code:
         - ops/ops-nn/activation/celu_v2/tests/
         - ops/ops-nn/activation/celu_v2/examples/
-        - ops/ops-nn/activation/elu/tests/
-        - ops/ops-nn/activation/elu/examples/
-        - ops/ops-nn/activation/elu_grad_v2/tests/
-        - ops/ops-nn/activation/elu_grad_v2/examples/
         - ops/ops-nn/activation/erfinv/tests/
         - ops/ops-nn/activation/erfinv/examples/
-        - ops/ops-nn/activation/fast_gelu/examples/
-        - ops/ops-nn/activation/fast_gelu_grad/examples/
         - ops/ops-nn/activation/fatrelu_mul/tests/
         - ops/ops-nn/activation/fatrelu_mul/examples/
         - ops/ops-nn/activation/clipped_swiglu/tests/
         - ops/ops-nn/activation/clipped_swiglu/examples/
         - ops/ops-nn/activation/clipped_swiglu_grad/tests/
         - ops/ops-nn/activation/clipped_swiglu_grad/examples/
-        - ops/ops-nn/activation/ge_glu_grad_v2/tests/
-        - ops/ops-nn/activation/ge_glu_grad_v2/examples/
-        - ops/ops-nn/activation/ge_glu_v2/tests/
-        - ops/ops-nn/activation/ge_glu_v2/examples/
-        - ops/ops-nn/activation/gelu/tests/
-        - ops/ops-nn/activation/gelu/examples/
-        - ops/ops-nn/activation/gelu_grad/tests/
-        - ops/ops-nn/activation/gelu_grad/examples/
-        - ops/ops-nn/activation/gelu_grad_v2/tests/
-        - ops/ops-nn/activation/gelu_grad_v2/examples/
         - ops/ops-nn/activation/gelu_mul/tests/
         - ops/ops-nn/activation/gelu_mul/examples/
-        - ops/ops-nn/activation/gelu_quant/tests/
-        - ops/ops-nn/activation/gelu_quant/examples/
-        - ops/ops-nn/activation/gelu_v2/tests/
-        - ops/ops-nn/activation/gelu_v2/examples/
         - ops/ops-nn/activation/glu/examples/
         - ops/ops-nn/activation/glu/tests/
         - ops/ops-nn/activation/hard_shrink/tests/
@@ -627,14 +653,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/hard_swish_grad/examples/
         - ops/ops-nn/activation/hard_swish_grad_v2/tests/
         - ops/ops-nn/activation/hard_swish_grad_v2/examples/
-        - ops/ops-nn/activation/hardtanh_grad/tests/
-        - ops/ops-nn/activation/hardtanh_grad/examples/
         - ops/ops-nn/activation/heaviside/tests/
         - ops/ops-nn/activation/heaviside/examples/
-        - ops/ops-nn/activation/leaky_relu/tests/
-        - ops/ops-nn/activation/leaky_relu/examples/
-        - ops/ops-nn/activation/leaky_relu_grad/tests/
-        - ops/ops-nn/activation/leaky_relu_grad/examples/
         - ops/ops-nn/activation/log_sigmoid/tests/
         - ops/ops-nn/activation/log_sigmoid/examples/
         - ops/ops-nn/activation/logsigmoid_grad/tests/
@@ -647,14 +667,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/mish/examples/
         - ops/ops-nn/activation/mish_grad/tests/
         - ops/ops-nn/activation/mish_grad/examples/
-        - ops/ops-nn/activation/p_relu/tests/
-        - ops/ops-nn/activation/p_relu/examples/
         - ops/ops-nn/activation/prelu_grad_update/tests/
         - ops/ops-nn/activation/prelu_grad_update/examples/
-        - ops/ops-nn/activation/relu/tests/
-        - ops/ops-nn/activation/relu/examples/
-        - ops/ops-nn/activation/relu_grad/tests/
-        - ops/ops-nn/activation/relu_grad/examples/
         - ops/ops-nn/activation/relu_grad_v2/tests/
         - ops/ops-nn/activation/relu_grad_v2/examples/
         - ops/ops-nn/activation/selu/tests/
@@ -663,12 +677,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/selu_grad/examples/
         - ops/ops-nn/activation/shrink/tests/
         - ops/ops-nn/activation/shrink/examples/
-        - ops/ops-nn/activation/sigmoid/tests/
-        - ops/ops-nn/activation/sigmoid/examples/
-        - ops/ops-nn/activation/sigmoid_grad/tests/
-        - ops/ops-nn/activation/sigmoid_grad/examples/
-        - ops/ops-nn/activation/silu_grad/tests/
-        - ops/ops-nn/activation/silu_grad/examples/
         - ops/ops-nn/activation/situ_glu/tests/
         - ops/ops-nn/activation/situ_glu/examples/
         - ops/ops-nn/activation/situ_glu_grad/tests/
@@ -691,12 +699,6 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/squared_relu/examples/
         - ops/ops-nn/activation/swi_glu/tests/
         - ops/ops-nn/activation/swi_glu/examples/
-        - ops/ops-nn/activation/swi_glu_grad/tests/
-        - ops/ops-nn/activation/swi_glu_grad/examples/
-        - ops/ops-nn/activation/swish/tests/
-        - ops/ops-nn/activation/swish/examples/
-        - ops/ops-nn/activation/swish_grad/tests/
-        - ops/ops-nn/activation/swish_grad/examples/
         - ops/ops-nn/activation/swiglu_group_quant/tests/
         - ops/ops-nn/activation/swiglu_group_quant/examples/
         - ops/ops-nn/activation/threshold/tests/
@@ -1093,6 +1095,8 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/fused_quant_mat_mul/examples/
         - ops/ops-nn/matmul/gemm/tests/
         - ops/ops-nn/matmul/gemm/examples/
+        - ops/ops-nn/matmul/gemm_syrk/tests/
+        - ops/ops-nn/matmul/gemm_syrk/examples/
         - ops/ops-nn/matmul/gemm_v2/tests/
         - ops/ops-nn/matmul/gemm_v2/examples/
         - ops/ops-nn/matmul/mat_mul_v3/tests/
@@ -1105,6 +1109,8 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/quant_batch_matmul_v4/examples/
         - ops/ops-nn/matmul/quant_matmul/tests/
         - ops/ops-nn/matmul/quant_matmul/examples/
+        - ops/ops-nn/matmul/quant_matmul_activation_quant/tests/
+        - ops/ops-nn/matmul/quant_matmul_activation_quant/examples/
         - ops/ops-nn/matmul/quant_matmul_dequant/tests/
         - ops/ops-nn/matmul/quant_matmul_dequant/examples/
         - ops/ops-nn/matmul/sparse_tensor_dense_mat_mul/tests/
@@ -1130,7 +1136,7 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/examples/arch35/test_aclnn_transpose_quant_batch_mat_mul.cpp
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_host/batch_mat_mul_v3_def.cpp
         - ops/ops-nn/matmul/mat_mul_v3/op_host/mat_mul_v3_def.cpp
-        - ops/ops-nn/matmul/gemm_v3/examples/arch35/test_aclnn_gemmv3.cpp
+        - ops/ops-nn/matmul/gemm_v3/examples/test_aclnn_gemmv3.cpp
         - ops/ops-nn/matmul/sparse4to2quant_matmul/examples/test_aclnn_sparse4to2quant_matmul.cpp
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/examples/test_aclnn_quant_matmul_reduce_sum_weight_nz.cpp
         - ops/ops-nn/matmul/quant_batch_matmul_inplace_add/examples/arch35/test_aclnn_quant_batch_matmul_inplace_add_mxfp8.cpp
@@ -1147,7 +1153,10 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/common/
         - ops/ops-nn/matmul/fused_mat_mul/
-        - ops/ops-nn/matmul/matmul_emu_split_weight/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_api/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_graph/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_host/op_tiling/arch35/
+        - ops/ops-nn/matmul/matmul_emu_split_weight/op_kernel/arch35/
         - ops/ops-nn/matmul/gemm_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/gemm_v3/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/mat_mul_v3/op_graph/
@@ -1193,6 +1202,10 @@ matmul@ops-nn:
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
       - ops/ops-nn/matmul/*/op_kernel/
+      - ops/ops-nn/matmul/fused_mat_mul/torch_extension/
+      - ops/ops-nn/matmul/matmul_emu_split_weight/torch_extension/
+      - ops/ops-nn/matmul/flat_quant/torch_extension/
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/torch_extension/
       - ops/ops-nn/common/src/framework/matmul_onnx_plugin.cpp
 
 matmul-quant@ops-nn:
@@ -1204,6 +1217,7 @@ matmul-quant@ops-nn:
         - ops/ops-nn/matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/quant_batch_matmul_v3/op_kernel/arch35/
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/
+        - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1230,6 +1244,8 @@ matmul-quant@ops-nn:
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
       - ops/ops-nn/matmul/*/op_kernel/
+      - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
+      - ops/ops-nn/matmul/*/op_graph/*_fallback.cpp
 
 matmul-weight-quant@ops-nn:
   src:
@@ -1248,7 +1264,6 @@ matmul-weight-quant@ops-nn:
         - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_host/op_api/
         - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_kernel/arch35/
-        - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1272,9 +1287,11 @@ matmul-weight-quant@ops-nn:
       - ops/ops-nn/matmul/*/examples/
       - ops/ops-nn/matmul/*/tests/
       - ops/ops-nn/matmul/quant_batch_matmul_v4/op_kernel/arch35/
+      - ops/ops-nn/matmul/quant_batch_matmul_v4/op_graph/*_fallback.cpp
       - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/
       - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/op_kernel/tool.h
       - ops/ops-nn/matmul/dual_level_quant_batch_matmul/op_kernel/arch35/
+      - ops/ops-nn/matmul/weight_quant_batch_matmul_v2/op_graph/*_fallback.cpp
 
 norm-c@ops-nn:
   src:
@@ -1370,18 +1387,10 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_rms_norm_dynamic_quant/op_kernel/add_rms_norm_dynamic_quant_normal_kernel.h
         - ops/ops-nn/norm/add_rms_norm_dynamic_quant/op_kernel/add_rms_norm_dynamic_quant_single_row_kernel.h
         - ops/ops-nn/norm/add_rms_norm_dynamic_quant/op_kernel/reduce_common.h
+        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/README.md
         - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_graph/add_rms_norm_dynamic_quant_v2_proto.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_host/add_rms_norm_dynamic_quant_v2_def.cpp
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_host/add_rms_norm_dynamic_quant_v2_infershape.cpp
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_host/add_rms_norm_dynamic_quant_v2_tiling.cpp
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_host/add_rms_norm_dynamic_quant_v2_tiling.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/add_rms_norm_dynamic_quant_v2.cpp
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/add_rms_norm_dynamic_quant_v2_base.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/add_rms_norm_dynamic_quant_v2_cut_d_kernel.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/add_rms_norm_dynamic_quant_v2_helper.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/add_rms_norm_dynamic_quant_v2_normal_kernel.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/add_rms_norm_dynamic_quant_v2_single_row_kernel.h
-        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/reduce_common.h
+        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_host/
+        - ops/ops-nn/norm/add_rms_norm_dynamic_quant_v2/op_kernel/
         - ops/ops-nn/norm/add_rms_norm_quant/op_graph/add_rms_norm_quant_proto.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/add_rms_norm_quant_def.cpp
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/add_rms_norm_quant_infershape.cpp
@@ -1393,7 +1402,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.cpp
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.cpp
-        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.h
+        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_kernel.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_base.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_single_n.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_split_d.h
@@ -1444,6 +1453,10 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_base.h
         - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_full_reduce.h
         - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_welford.h
+        - ops/ops-nn/norm/batch_norm/README.md
+        - ops/ops-nn/norm/batch_norm/op_graph/batch_norm_proto.h
+        - ops/ops-nn/norm/batch_norm/op_host/
+        - ops/ops-nn/norm/batch_norm/op_kernel/
         - ops/ops-nn/norm/batch_norm/CMakeLists.txt
         - ops/ops-nn/norm/bn_training_reduce/
         - ops/ops-nn/norm/deep_norm/
@@ -1463,7 +1476,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.cpp
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.h
         - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.cpp
-        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.h
+        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad_kernel.h
         - ops/ops-nn/norm/inplace_add_layer_norm/
         - ops/ops-nn/norm/inplace_add_rms_norm/op_graph/inplace_add_rms_norm_proto.h
         - ops/ops-nn/norm/inplace_add_rms_norm/op_host/inplace_add_rms_norm_def.cpp
@@ -1526,6 +1539,8 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/layer_norm_v4/op_kernel/subblock/sub_block_layer_norm_copy_out.h
         - ops/ops-nn/norm/layer_norm_v4/op_kernel/tile/tile_copy.h
         - ops/ops-nn/norm/layer_norm_v4/op_kernel/tile/tile_copy_out.h
+        - ops/ops-nn/norm/lp_norm_v2/docs/
+        - ops/ops-nn/norm/lp_norm_v2/README.md
         - ops/ops-nn/norm/lp_norm_v2/op_api/aclnn_linalg_vector_norm.cpp
         - ops/ops-nn/norm/lp_norm_v2/op_api/aclnn_linalg_vector_norm.h
         - ops/ops-nn/norm/lp_norm_v2/op_api/aclnn_norm.cpp
@@ -1794,7 +1809,6 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/binary_cross_entropy_grad/README.md
         - ops/ops-nn/loss/binary_cross_entropy_grad/op_api/
         - ops/ops-nn/loss/binary_cross_entropy_grad/op_graph/
-        - ops/ops-nn/loss/chamfer_distance/
         - ops/ops-nn/loss/chamfer_distance_grad/
         - ops/ops-nn/loss/cross_entropy_loss/docs/
         - ops/ops-nn/loss/cross_entropy_loss/README.md
@@ -1852,7 +1866,7 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/mse_loss_grad/op_graph/
         - ops/ops-nn/loss/mse_loss_grad_v2/
         - ops/ops-nn/loss/mse_loss_v2/
-        - ops/ops-nn/loss/multilabel_margin_loss/
+        - ops/ops-nn/loss/multilabel_margin_loss/op_api/
         - ops/ops-nn/loss/nll_loss/docs/
         - ops/ops-nn/loss/nll_loss/README.md
         - ops/ops-nn/loss/nll_loss/op_api/
@@ -1874,8 +1888,8 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/smooth_l1_loss_v2/README.md
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_api/
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_graph/
-        - ops/ops-nn/loss/soft_margin_loss/
-        - ops/ops-nn/loss/soft_margin_loss_grad/
+        - ops/ops-nn/loss/soft_margin_loss/op_api/
+        - ops/ops-nn/loss/soft_margin_loss_grad/op_api/
         - ops/ops-nn/optim/apply_adam_w_quant/docs/
         - ops/ops-nn/optim/apply_adam_w_quant/README.md
         - ops/ops-nn/optim/apply_adam_w_quant/op_host/
@@ -1916,6 +1930,8 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/chamfer_distance/tests/
         - ops/ops-nn/loss/chamfer_distance_grad/examples/
         - ops/ops-nn/loss/chamfer_distance_grad/tests/
+        - ops/ops-nn/loss/chamfer_distance_grad/op_kernel/arch35/
+        - ops/ops-nn/loss/chamfer_distance_grad/op_host/arch35/
         - ops/ops-nn/loss/cross_entropy_loss/examples/
         - ops/ops-nn/loss/cross_entropy_loss/tests/
         - ops/ops-nn/loss/cross_entropy_loss_grad/examples/
@@ -1949,6 +1965,8 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/mse_loss_grad_v2/tests/
         - ops/ops-nn/loss/mse_loss_v2/examples/
         - ops/ops-nn/loss/mse_loss_v2/tests/
+        - ops/ops-nn/loss/mse_loss_v2/op_kernel/arch35/
+        - ops/ops-nn/loss/mse_loss_v2/op_host/arch35/
         - ops/ops-nn/loss/multilabel_margin_loss/examples/
         - ops/ops-nn/loss/multilabel_margin_loss/tests/
         - ops/ops-nn/loss/nll_loss/examples/
@@ -2099,55 +2117,56 @@ VC1@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
-        #- ops/ops-nn/activation/elu/examples/
-        #- ops/ops-nn/activation/elu/tests/
+        - ops/ops-nn/activation/elu/examples/
+        - ops/ops-nn/activation/elu/tests/
         - ops/ops-nn/activation/elu_grad/examples/
         - ops/ops-nn/activation/elu_grad/tests/
-        #- ops/ops-nn/activation/elu_grad_v2/examples/
-        #- ops/ops-nn/activation/elu_grad_v2/tests/
-        #- ops/ops-nn/activation/fast_gelu/examples/
-        #- ops/ops-nn/activation/fast_gelu/tests/
-        #- ops/ops-nn/activation/fast_gelu_grad/examples/
+        - ops/ops-nn/activation/elu_grad_v2/examples/
+        - ops/ops-nn/activation/elu_grad_v2/tests/
+        - ops/ops-nn/activation/fast_gelu/examples/
+        - ops/ops-nn/activation/fast_gelu/tests/
+        - ops/ops-nn/activation/fast_gelu_grad/examples/
         - ops/ops-nn/activation/fast_gelu_grad/tests/
-        #- ops/ops-nn/activation/ge_glu_grad_v2/examples/
-        #- ops/ops-nn/activation/ge_glu_grad_v2/tests/
-        #- ops/ops-nn/activation/ge_glu_v2/examples/
-        #- ops/ops-nn/activation/ge_glu_v2/tests/
-        #- ops/ops-nn/activation/gelu/examples/
-        #- ops/ops-nn/activation/gelu/tests/
-        #- ops/ops-nn/activation/gelu_grad/examples/
-        #- ops/ops-nn/activation/gelu_grad/tests/
-        #- ops/ops-nn/activation/gelu_grad_v2/examples/
-        #- ops/ops-nn/activation/gelu_grad_v2/tests/
-        #- ops/ops-nn/activation/gelu_quant/examples/
-        #- ops/ops-nn/activation/gelu_quant/tests/
-        #- ops/ops-nn/activation/gelu_v2/examples/
-        #- ops/ops-nn/activation/gelu_v2/tests/
-        #- ops/ops-nn/activation/hardtanh_grad/examples/
-        #- ops/ops-nn/activation/hardtanh_grad/tests/
-        #- ops/ops-nn/activation/leaky_relu/examples/
-        #- ops/ops-nn/activation/leaky_relu/tests/
-        #- ops/ops-nn/activation/leaky_relu_grad/examples/
-        #- ops/ops-nn/activation/leaky_relu_grad/tests/
-        #- ops/ops-nn/activation/prelu/examples/
-        #- ops/ops-nn/activation/prelu/tests/
-        #- ops/ops-nn/activation/relu/examples/
-        #- ops/ops-nn/activation/relu/tests/
+        - ops/ops-nn/activation/ge_glu_grad_v2/examples/
+        - ops/ops-nn/activation/ge_glu_grad_v2/tests/
+        - ops/ops-nn/activation/ge_glu_v2/examples/
+        - ops/ops-nn/activation/ge_glu_v2/tests/
+        - ops/ops-nn/activation/gelu/examples/
+        - ops/ops-nn/activation/gelu/tests/
+        - ops/ops-nn/activation/gelu_grad/examples/
+        - ops/ops-nn/activation/gelu_grad/tests/
+        - ops/ops-nn/activation/gelu_grad_v2/examples/
+        - ops/ops-nn/activation/gelu_grad_v2/tests/
+        - ops/ops-nn/activation/gelu_quant/examples/
+        - ops/ops-nn/activation/gelu_quant/tests/
+        - ops/ops-nn/activation/gelu_v2/examples/
+        - ops/ops-nn/activation/gelu_v2/tests/
+        - ops/ops-nn/activation/hardtanh_grad/examples/
+        - ops/ops-nn/activation/hardtanh_grad/tests/
+        - ops/ops-nn/activation/leaky_relu/examples/
+        - ops/ops-nn/activation/leaky_relu/tests/
+        - ops/ops-nn/activation/leaky_relu_grad/examples/
+        - ops/ops-nn/activation/leaky_relu_grad/tests/
+        - ops/ops-nn/activation/p_relu/examples/
+        - ops/ops-nn/activation/p_relu/tests/
+        - ops/ops-nn/activation/relu/examples/
+        - ops/ops-nn/activation/relu/tests/
+        - ops/ops-nn/activation/relu_grad/examples/
+        - ops/ops-nn/activation/relu_grad/tests/
         - ops/ops-nn/activation/relu_v2/examples/
         - ops/ops-nn/activation/relu_v2/tests/
-        #- ops/ops-nn/activation/sigmoid/examples/
-        #- ops/ops-nn/activation/sigmoid/tests/
-        #- ops/ops-nn/activation/sigmoid_grad/examples/
-        #- ops/ops-nn/activation/sigmoid_grad/tests/
-        #- ops/ops-nn/activation/silu_grad/examples/
-        #- ops/ops-nn/activation/silu_grad/tests/
-        #- ops/ops-nn/activation/swi_glu_grad/examples/
-        #- ops/ops-nn/activation/swi_glu_grad/tests/
-        #- ops/ops-nn/activation/swish/examples/
-        #- ops/ops-nn/activation/swish/tests/
-        #- ops/ops-nn/activation/swish_grad/examples/
-        #- ops/ops-nn/activation/swish_grad/tests/
-        - ops/ops-nn/quant/ascend_quant/examples/
+        - ops/ops-nn/activation/sigmoid/examples/
+        - ops/ops-nn/activation/sigmoid/tests/
+        - ops/ops-nn/activation/sigmoid_grad/examples/
+        - ops/ops-nn/activation/sigmoid_grad/tests/
+        - ops/ops-nn/activation/silu_grad/examples/
+        - ops/ops-nn/activation/silu_grad/tests/
+        - ops/ops-nn/activation/swi_glu_grad/examples/
+        - ops/ops-nn/activation/swi_glu_grad/tests/
+        - ops/ops-nn/activation/swish/examples/
+        - ops/ops-nn/activation/swish/tests/
+        - ops/ops-nn/activation/swish_grad/examples/
+        - ops/ops-nn/activation/swish_grad/tests/
         - ops/ops-nn/quant/ascend_quant/tests/
         - ops/ops-nn/quant/ascend_quant_v2/examples/
         - ops/ops-nn/quant/ascend_quant_v2/tests/
@@ -2181,8 +2200,8 @@ VC1@ops-nn:
         - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/tests/
         - ops/ops-nn/quant/dynamic_block_mx_quant/examples/
         - ops/ops-nn/quant/dynamic_block_mx_quant/tests/
-        - ops/ops-nn/quant/flat_quant/examples/
-        - ops/ops-nn/quant/flat_quant/tests/
+        - ops/ops-nn/matmul/flat_quant/examples/
+        - ops/ops-nn/matmul/flat_quant/tests/
         - ops/ops-nn/quant/grouped_dynamic_block_quant/examples/
         - ops/ops-nn/quant/anti_mx_quant/examples/
         - ops/ops-nn/quant/anti_mx_quant/tests/
@@ -2269,6 +2288,8 @@ VC6@ops-nn:
         - ops/ops-nn/index/index/op_host/
         - ops/ops-nn/index/index_put_v2/op_kernel/
         - ops/ops-nn/index/index_put_v2/op_host/
+        - ops/ops-nn/pooling/max_pool3d_grad/op_host/
+        - ops/ops-nn/pooling/max_pool3d_grad/op_kernel/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -2294,9 +2315,6 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_host/
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_kernel/
         - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_def.cpp
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_infershape.cpp
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.cpp
-        - ops/ops-nn/pooling/avg_pool3_d/op_host/avg_pool3_d_tiling.h
         - ops/ops-nn/pooling/avg_pool3_d/op_kernel/avg_pool3_d_apt.cpp
         - ops/ops-nn/pooling/max_pool3_d/op_host/
         - ops/ops-nn/pooling/max_pool3_d/op_kernel/
@@ -2305,24 +2323,30 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/max_pool_v2/op_kernel/
         - ops/ops-nn/pooling/max_pool_v3/op_host/
         - ops/ops-nn/pooling/max_pool_v3/op_kernel/
-        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_kernel/
-        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_kernel/arch35/
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_gather_tiling.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_gather_tiling.h
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_infershape.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_ksize_one_tiling.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_ksize_one_tiling.h
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_simt_tiling.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_simt_tiling.h
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_tiling_big_kernel_regbase.cpp
+        - ops/ops-nn/pooling/max_pool3d_with_argmax_v2/op_host/max_pool3d_with_argmax_v2_tiling_big_kernel_regbase.h
         - ops/ops-nn/pooling/max_pool_grad_with_argmax/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad_with_argmax/op_host/
         - ops/ops-nn/pooling/max_pool_grad_with_argmax_common/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad_with_argmax_common/op_host/
         - ops/ops-nn/index/masked_scatter_with_position/op_kernel/
         - ops/ops-nn/index/masked_scatter_with_position/op_host/
-        - ops/ops-nn/pooling/avg_pool3_d_grad/op_host/
-        - ops/ops-nn/pooling/avg_pool3_d_grad/op_kernel/
         - ops/ops-nn/pooling/pool_3d_common/op_host/arch35/
         - ops/ops-nn/pooling/pool_3d_common/op_kernel/arch35/
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_host/adaptive_max_pool3d_infershape.cpp
         - ops/ops-nn/pooling/adaptive_max_pool3d/op_kernel/adaptive_max_pool3d_apt.cpp
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_host/
         - ops/ops-nn/pooling/adaptive_max_pool3d_grad/op_kernel/
-        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_host/
-        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_kernel/
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_host/adaptive_avg_pool3d_infershape.cpp
+        - ops/ops-nn/pooling/adaptive_avg_pool3d/op_kernel/adaptive_avg_pool3d_apt.cpp
         - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/op_host/
         - ops/ops-nn/pooling/adaptive_avg_pool3d_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool3d_grad_with_argmax/op_host/
@@ -2331,8 +2355,6 @@ VC7@ops-nn:
         - ops/ops-nn/index/embedding_dense_grad_v2/op_host/
         - ops/ops-nn/index/embedding_bag/op_host/
         - ops/ops-nn/index/embedding_bag/op_kernel/arch35/
-        - ops/ops-nn/pooling/max_pool_with_argmax/op_kernel/
-        - ops/ops-nn/pooling/max_pool_with_argmax/op_host/
         - ops/ops-nn/pooling/avg_pool_v2_grad/op_host/
         - ops/ops-nn/pooling/avg_pool_v2_grad/op_kernel/
         - ops/ops-nn/pooling/pool_grad_common/op_host/
@@ -2341,8 +2363,6 @@ VC7@ops-nn:
         - ops/ops-nn/pooling/adaptive_pool3d_common/op_kernel/
         - ops/ops-nn/pooling/adaptive_avg_pool2d/op_kernel/
         - ops/ops-nn/pooling/adaptive_avg_pool2d/op_host/
-        - ops/ops-nn/pooling/max_pool3d_grad/op_host/
-        - ops/ops-nn/pooling/max_pool3d_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool_grad/op_host/
         - ops/ops-nn/pooling/max_pool_grad/op_kernel/
         - ops/ops-nn/pooling/max_pool_with_argmax_v3/op_graph/fusion_pass/
@@ -2411,8 +2431,8 @@ VC8@ops-nn:
         - ops/ops-nn/index/embedding/op_kernel/arch35/
         - ops/ops-nn/index/sparse_segment_mean/op_host/arch35/
         - ops/ops-nn/index/sparse_segment_mean/op_kernel/arch35/
-        - ops/ops-nn/index/arg_max_grad_d/op_host/arch35/
-        - ops/ops-nn/index/arg_max_grad_d/op_kernel/arch35/
+        - ops/ops-nn/index/arg_max_grad/op_host/arch35/
+        - ops/ops-nn/index/arg_max_grad/op_kernel/arch35/
         - ops/ops-nn/index/scatter/op_host/arch35/
         - ops/ops-nn/index/scatter/op_kernel/arch35/
         - ops/ops-nn/index/scatter_nd/op_host/arch35/
@@ -2478,8 +2498,8 @@ VC8@ops-nn:
         - ops/ops-nn/index/reverse_v2/tests/
         - ops/ops-nn/index/gather_nd/examples/
         - ops/ops-nn/index/gather_nd/tests/
-        - ops/ops-nn/index/arg_max_grad_d/examples/
-        - ops/ops-nn/index/arg_max_grad_d/tests/
+        - ops/ops-nn/index/arg_max_grad/examples/
+        - ops/ops-nn/index/arg_max_grad/tests/
         - ops/ops-nn/index/scatter/example/
         - ops/ops-nn/index/scatter/tests/
         - ops/ops-nn/index/inplace_index_add/tests/
@@ -2548,10 +2568,14 @@ sort@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.cpp
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.h
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.cpp
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.h
+        - ops/ops-nn/index/kth_value/
+        - ops/ops-nn/index/median/
+        - ops/ops-nn/index/nan_median/
+        - ops/ops-nn/index/unique_with_counts_and_sorting/
+        - ops/ops-nn/index/unique/op_api/aclnn_unique.cpp
+        - ops/ops-nn/index/unique/op_api/aclnn_unique.h
+        - ops/ops-nn/index/unique/op_api/aclnn_unique2.cpp
+        - ops/ops-nn/index/unique/op_api/aclnn_unique2.h
       opensource_style: null
       kernel_style: null
     unrelease:

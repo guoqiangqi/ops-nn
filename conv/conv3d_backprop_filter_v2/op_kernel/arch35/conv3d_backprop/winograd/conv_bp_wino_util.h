@@ -16,15 +16,11 @@
 #ifndef CONV_BP_WINO_UTIL_H
 #define CONV_BP_WINO_UTIL_H
 
-#include "basic_api/kernel_basic_intf.h"
 #include "utils/std/algorithm.h"
 #include "op_kernel/math_util.h"
+#include "../util/conv_bp_common_util.h"
 
-template <typename T>
-static constexpr __aicore__ inline uint32_t C0()
-{
-    return AscendC::DEFAULT_C0_SIZE / sizeof(T);
-}
+using BpUtils::C0;
 
 template <typename T>
 static constexpr __aicore__ inline uint32_t VL()
@@ -45,6 +41,8 @@ struct HWPad {
     uint16_t hBottom = 0;
     uint16_t wLeft = 0;
     uint16_t wRight = 0;
+
+    __aicore__ inline bool hasPad() const { return hTop > 0 || hBottom > 0 || wLeft > 0 || wRight > 0; }
 };
 
 template <uint32_t STRIDE, uint32_t WINDOW_SIZE>
@@ -154,22 +152,21 @@ static constexpr __aicore__ inline T Min(const T src0, const T src1)
 
 static constexpr __aicore__ inline uint32_t AlignUp(const uint32_t a, const uint32_t b)
 {
-    return AscendC::AlignUp(a, b);
+    return ((b == 0) ? 0 : ((a + b - 1) / b)) * b;
 }
 
 static constexpr __aicore__ inline uint32_t AlignDown(const uint32_t a, const uint32_t b) { return a / b * b; }
 
 static constexpr __aicore__ inline uint32_t CeilDiv(const uint32_t a, const uint32_t b)
 {
-    return AscendC::ConstCeil(a, b);
+    return (b == 0) ? 0 : ((a + b - 1) / b);
 }
 } // namespace ConstexprMaths
 
 namespace BlockConfig {
-enum InputTensor {
-    FMAP,
-    DY,
-};
+// InputTensor 枚举已迁移至公共层 ConvBpUtil（winograd/fullload 共用），此处保留别名兼容既有引用；
+// FMAP/DY 经 using 声明引入，保证本命名空间内裸用枚举值的比较（如 TensorType == FMAP）不变
+using InputTensor = BpUtils::InputTensor;
 
 template <uint16_t SingleShapeCoutVal, uint16_t SingleShapeCinVal, uint16_t SingleTransformC1Val,
           uint16_t SingleShapeTileHVal, uint16_t SingleShapeTileWVal, uint8_t SingleTransformBufCntVal,
@@ -203,9 +200,9 @@ static constexpr __aicore__ inline uint16_t SingleShapeCin()
 template <typename TilingT, InputTensor TensorType>
 static constexpr __aicore__ inline uint16_t SingleShapeC()
 {
-    if constexpr (TensorType == FMAP) {
+    if constexpr (TensorType == InputTensor::FMAP) {
         return SingleShapeCin<TilingT>();
-    } else if constexpr (TensorType == DY) {
+    } else if constexpr (TensorType == InputTensor::DY) {
         return SingleShapeCout<TilingT>();
     }
 }
@@ -263,63 +260,53 @@ static constexpr __aicore__ inline uint16_t SingleShapeInvTransformCout()
 {
     return TilingT::SingleShapeInvTransformCout;
 }
-} // namespace BlockConfig
 
-struct CoutCinRange {
-    uint32_t coutIdx = 0;
-    uint32_t cinIdx = 0;
-    uint32_t coutLength = 0;
-    uint32_t cinLength = 0;
-
-    template <BlockConfig::InputTensor t>
-    __aicore__ inline uint32_t GetIdx() const
-    {
-        if constexpr (t == BlockConfig::InputTensor::FMAP) {
-            return cinIdx;
-        } else if constexpr (t == BlockConfig::InputTensor::DY) {
-            return coutIdx;
-        }
-    }
-
-    template <BlockConfig::InputTensor t>
-    __aicore__ inline uint32_t GetLen() const
-    {
-        if constexpr (t == BlockConfig::InputTensor::FMAP) {
-            return cinLength;
-        } else if constexpr (t == BlockConfig::InputTensor::DY) {
-            return coutLength;
-        }
-    }
-
-    __aicore__ inline bool NotEmpty() const { return coutLength != 0 && cinLength != 0; }
+struct RtTiling {
+    uint16_t singleShapeCout;
+    uint16_t singleShapeCin;
 };
 
-static inline constexpr uint32_t __aicore__ AivNumInBlock()
+// 运行时版SingleShapeC：按张量方向从RtTiling取C轴分块大小（对应模板版从TilingT取静态量的语义）
+static __aicore__ inline uint16_t SingleShapeC(const RtTiling& tiling, InputTensor tensorType)
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    return 2;
-#else
-    return 1;
-#endif
+    return tensorType == InputTensor::FMAP ? tiling.singleShapeCin : tiling.singleShapeCout;
 }
 
-static inline uint32_t __aicore__ AivCoreId()
+template <typename TilingT>
+static __aicore__ inline void CalRtSingleShapeBlock(RtTiling& tiling, uint32_t cout, uint32_t cin)
 {
-    // use it in aiv only
-    return GetBlockIdx();
-}
+    constexpr uint16_t CoutSegments = 16; // cout大小调节分段
 
-static inline uint32_t __aicore__ AicCoreId()
-{
-    if ASCEND_IS_AIC {
-        return GetBlockIdx();
+    tiling.singleShapeCin = TilingT::SingleShapeCin;
+    uint32_t coutCnt = Ops::Base::CeilDiv(cout, static_cast<uint32_t>(TilingT::SingleShapeCout));
+    uint32_t cinCnt = Ops::Base::CeilDiv(cin, static_cast<uint32_t>(TilingT::SingleShapeCin));
+    uint32_t blockNum = GetBlockNum();
+    uint32_t totalCnt = coutCnt * cinCnt;
+    // 使用默认SingleShapeCout（64）用于后续基本块切分
+    if (totalCnt <= (blockNum >> 1) || totalCnt > blockNum) {
+        tiling.singleShapeCout = TilingT::SingleShapeCout;
+        return;
     }
-    if ASCEND_IS_AIV {
-        return GetBlockIdx() / AivNumInBlock();
+
+    for (uint16_t fixedCout = CoutSegments; fixedCout < TilingT::SingleShapeCout; fixedCout += CoutSegments) {
+        coutCnt = Ops::Base::CeilDiv(cout, static_cast<uint32_t>(fixedCout));
+        if (coutCnt * cinCnt > blockNum) {
+            continue;
+        }
+        tiling.singleShapeCout = fixedCout;
+        return;
     }
+    tiling.singleShapeCout = TilingT::SingleShapeCout; // 调整完后没有匹配合适的，返回默认值兜底
 }
 
-static inline uint32_t __aicore__ AivNums() { return GetBlockNum() * AivNumInBlock(); }
+} // namespace BlockConfig
+
+// ConvBpUtil（winograd/fullload 共用），此处保留全局别名兼容既有引用
+using CoutCinRange = BpUtils::CoutCinRange;
+using BpUtils::AicCoreId;
+using BpUtils::AivCoreId;
+using BpUtils::AivNumInBlock;
+using BpUtils::AivNums;
 
 // 余数均摊切分实现
 //

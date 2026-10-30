@@ -14,7 +14,7 @@
  * \file l2_normalize_grad_regbase_common.h
  * \brief L2NormalizeGrad arch35 (Ascend950 / regbase) common idioms.
  *
- * Shared constants + MicroAPI helpers for the three DX templates.
+ * Shared constants + Reg helpers for the three DX templates.
  * Compute is done in fp32 (x/y/dy cast to fp32 on load, dx cast back on store),
  * matching the ascend910b reference (l2_normalize_grad.py) fp32 accumulation.
  */
@@ -27,14 +27,14 @@
 
 namespace L2NormalizeGrad {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using namespace AscendC::Reg;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 namespace L2NormalizeGradRegbase {
 __aicore__ inline constexpr uint32_t GetVRegSize()
@@ -50,27 +50,25 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 constexpr uint32_t V_LENGTH = L2NormalizeGradRegbase::GetVRegSize() / sizeof(float); // fp32 lanes per VL (=64)
 constexpr uint32_t FLOAT_NUM_BLOCK = 8;                                              // fp32 elements per 32B block
 constexpr uint32_t HALF_NUM_BLOCK = 16;                                              // fp16 elements per 32B block
-constexpr uint32_t FLOAT_NUM_2VL = 128; // 2 * V_LENGTH; ReduceSum AR row alignment
 constexpr uint32_t DB_NUM = 2;
 constexpr uint32_t DEPTH_TWO = 2;
-// Full-row load is chosen when D (reduced-axis length) fits this many fp32 elements.
-constexpr uint32_t UB_FACTOR_DX_FULL_LOAD = 6144;
-// Split-D processes the reduced axis in chunks of this many fp32 elements (2VL aligned).
-constexpr uint32_t UB_FACTOR_DX_SPLIT_D = 4096;
+// ⚠️ 单次处理元素数(full_load 的 ubFactor / split_d 的 ubFactorD)**不在内核写死**:
+// 由 host 从平台实际 ubSize 反推后经 tilingData.ubFactorElems 下发(见 host DeriveUbFactor)。
+// 写死常量再拿 ubSize 去校验是本末倒置——平台 UB 变了就要么浪费要么越界。
 
 // b16 (fp16) -> fp32 widening cast, zeroing masked-off lanes.
-constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
 
 // fp32 -> b16 (fp16) narrowing cast, round-to-nearest, zeroing masked-off lanes.
-constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 

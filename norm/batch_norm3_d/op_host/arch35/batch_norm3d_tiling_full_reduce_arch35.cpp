@@ -46,7 +46,7 @@ protected:
         // 本模板往下只用这三个值，同 dims 的 ND 与 NCHW 在这里不可区分。
         // NHWC / NDHWC 折算后 r0_ 恒为 1，会先被 r0_ == 1 的模板（优先级 10000/12000/15000）接走。
         int64_t elemSize = FLOAT32_BYTES;
-        if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
+        if (xDtype_ == ge::DT_FLOAT16) {
             elemSize = FLOAT16_BYTES;
         }
         int64_t r1r0 = r0_ * r1_;
@@ -56,18 +56,20 @@ protected:
         }
         binaryAddQuotient /= BINARY_ADD_COEF;
         int64_t quotientVcaddNum = binaryAddQuotient / vlFp32_;
-        int64_t quotientVcaddSizeAlign = ((quotientVcaddNum * FLOAT32_BYTES + blockSize_ - 1) / blockSize_) *
-                                         blockSize_;
+        int64_t vectorBytes = vlFp32_ * FLOAT32_BYTES;
+        int64_t quotientVcaddSizeAlign = Ops::Base::CeilAlign(quotientVcaddNum * FLOAT32_BYTES, vectorBytes);
         if (static_cast<uint64_t>(quotientVcaddSizeAlign) >= aicoreParams_.ubSize) {
             return false;
         }
-        // reserve 8 block for 8 A tensor alignment
+        // Unmasked vector loads need vector-aligned small buffers and a tail
+        // vector after each x/y buffer, including the last A row.
         int64_t ubCanUseSize = ((((aicoreParams_.ubSize - quotientVcaddSizeAlign) / DOUBLE_BUFFER) / blockSize_) *
                                 blockSize_);
-        if (static_cast<int64_t>(SMALL_BUFFER_NUM * blockSize_) >= ubCanUseSize) {
+        int64_t paddingSize = SMALL_BUFFER_NUM * vectorBytes + LARGE_BUFFER_NUM * vlFp32_ * elemSize;
+        if (paddingSize >= ubCanUseSize) {
             return false;
         }
-        ubCanUseSize -= SMALL_BUFFER_NUM * blockSize_;
+        ubCanUseSize -= paddingSize;
         int64_t r1r0Align = (((r1r0 * elemSize + blockSize_ - 1) / blockSize_) * blockSize_) / elemSize;
         // two AR tensor, two A tensor, six fp32 A tensor
         int64_t ubSizePerA = LARGE_BUFFER_NUM * r1r0Align * elemSize + SMALL_BUFFER_NUM_T * elemSize +

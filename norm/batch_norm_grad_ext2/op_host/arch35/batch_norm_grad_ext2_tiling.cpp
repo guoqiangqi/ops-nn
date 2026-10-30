@@ -41,8 +41,7 @@ static constexpr int64_t BASIC_FACTOR = 64;
 
 static std::vector<std::array<ge::DataType, INPUT_NUM>> validInputDtype = {
     {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
 
 ge::graphStatus BatchNormGradExt2TilingBase::GetPlatformInfo()
 {
@@ -181,7 +180,7 @@ ge::graphStatus BatchNormGradExt2TilingBase::CheckSmallShapesValid()
         int64_t a = storageShape.GetDim(INDEX_0);
         if (a != aDim) {
             std::string errMsg = "The first dim of the parameter should be equal to " + std::to_string(aDim);
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), inputParamNames[i],
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), outputParamNames[i],
                                                   Ops::Base::ToString(storageShape).c_str(), errMsg.c_str());
             return ge::GRAPH_FAILED;
         }
@@ -435,7 +434,7 @@ bool BatchNormGradExt2RARFullLoadTilingBase::IsCapable()
     if ((onceProcUbNeed + reservUbSizeForAlign) * DOUBLE_BUFFER + binaryAddUbNeed > static_cast<int64_t>(ubSize)) {
         OP_LOGD(context_,
                 "shape: %ld_%ld_%ld onceUbNeed: %ld bigger than "
-                "ub: %ld resserve: %ld binaryAdd %ld core: %d, not all load template",
+                "ub: %ld reserve: %ld binaryAdd %ld core: %d, not all load template",
                 r0Dim, aDim, r1Dim, onceProcUbNeed, ubSize, reservUbSizeForAlign, binaryAddUbNeed, coreNum);
         return false;
     }

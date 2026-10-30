@@ -17,8 +17,10 @@
 #include "../../op_kernel/arch35/scatter_reduce_common_struct.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "tiling/tiling_api.h"
 
 namespace optiling {
+
 constexpr size_t VAR_IDX = 0;
 constexpr size_t INDICES_IDX = 1;
 constexpr size_t UPDATES_IDX = 2;
@@ -134,6 +136,89 @@ static ge::graphStatus CheckScatterReduceInputs(gert::TilingContext* context)
     return CheckScatterReduceShapes(context);
 }
 
+// 按 UB 实测容量反解 phase-3 的列切分上限。
+// 每列存活的 UB: accUb + rowAccUb(2 份 ACC) + varUb + updQue 深度 8(共 9 份 PARAMS_T)
+// + tmp(int32) + MUL 浮点路径 Mul 前暂存掩码的 preMask(每列不足 1B, 按 1B 计)。
+// phase-1 的排序缓冲在 pipe_.Reset() 后已释放, phase-3 可用整块 UB; 只需扣掉每个 buffer
+// 各自向上按 block 对齐的损失。列上限由容量反解, 而非先定死再判超限 —— sliceSize 再大
+// 也只是多切几个 chunk, 不存在因某轴过大而不支持。
+static uint64_t ResolveUbChunkMax(const gert::TilingContext* context)
+{
+    constexpr uint64_t BLOCK_BYTES = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    constexpr uint64_t ACC_BUF_NUM = 2UL;                   // accUb, rowAccUb
+    constexpr uint64_t PARAM_BUF_NUM = 9UL;                 // varUb + updQue 深度 8
+    constexpr uint64_t TMP_BUF_BYTES = sizeof(int32_t);     // tmp 固定为 int32
+    constexpr uint64_t ACC_WIDEN_BYTES = sizeof(float);     // 见 kernel 侧 AccT: 窄类型提升到 float
+    constexpr uint64_t SUBWORD_BYTES_MAX = sizeof(int16_t); // 2B 及以下视为窄类型
+    constexpr uint64_t BUF_COUNT = 5UL;                     // InitBuffer 次数, 与 kernel 侧一致
+
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    auto varDesc = context->GetInputDesc(0);
+    // GetSizeByDataType 返回 int, 未知 dtype 时返回 -1; 直接转 uint64 会回绕成 2^64-1,
+    // 后面按列字节数反解容量会整体失真。非正返回按窄类型兜底(与 varDesc 缺失同一处理),
+    // dtype 合法性本身由 CheckScatterReduceInputs 把关。
+    const int32_t dtypeSize = (varDesc == nullptr) ? -1 : ge::GetSizeByDataType(varDesc->GetDataType());
+    const uint64_t dtypeBytes = (dtypeSize <= 0) ? ACC_WIDEN_BYTES : static_cast<uint64_t>(dtypeSize);
+    const uint64_t accBytes = (dtypeBytes <= SUBWORD_BYTES_MAX) ? ACC_WIDEN_BYTES : dtypeBytes;
+    const uint64_t colBytes = ACC_BUF_NUM * accBytes + PARAM_BUF_NUM * dtypeBytes + TMP_BUF_BYTES;
+    const uint64_t alignReserve = BUF_COUNT * BLOCK_BYTES;
+    const uint64_t usable = (ubSize > alignReserve) ? (ubSize - alignReserve) : 0UL;
+    const uint64_t chunkMax = (colBytes == 0UL) ? 0UL : usable / colBytes / BLOCK_BYTES * BLOCK_BYTES;
+    return (chunkMax < BLOCK_BYTES) ? BLOCK_BYTES : chunkMax; // 保底一个对齐粒度
+}
+
+// 排序分片按 UB **实测容量反解**, 不写死: 每个元素在 UB 上同时占 key + sorted + 载荷(uint32)
+// + 全局位置(int64) 四份; bSorted 另有 shiftOff 个元素的头部余量, 每个 InitBuffer 留 32B 对齐。
+// 写死分片会退化成"手算 buffer -> 跟 UB 比 -> 不够就拍个更小的数", 且要 host/kernel 两处同步。
+static uint64_t ResolveSortTile(const gert::TilingContext* context, uint64_t keyBytes)
+{
+    constexpr uint64_t BLOCK_BYTES = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    constexpr uint64_t BUF_COUNT = 4UL;              // bKey / bSorted / bOrigin / bPos64
+    constexpr uint64_t SORT_PAD = 2UL * BLOCK_BYTES; // 与 kernel 侧 SORT_PAD 一致
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    const uint64_t elemBytes = keyBytes * 2UL + sizeof(uint32_t) + sizeof(int64_t);
+    const uint64_t reserve = BUF_COUNT * SORT_PAD + BLOCK_BYTES;
+    const uint64_t usable = (ubSize > reserve) ? (ubSize - reserve) : 0UL;
+    // AscendC::Sort 对 calCount **没有上限**(接口只要求 32B 对齐、张量不重叠), 其临时缓冲尺寸由
+    // GetSortTmpSize 给出。所以分片大小完全由 UB 容量决定, 不存在什么"单次调用经验上限":
+    // 先按不含 tmp 的估计起步, 再把 tmp 算进去逐步收缩, 直到真正装得下。
+    uint64_t tile = (elemBytes == 0UL) ? BLOCK_BYTES : usable / elemBytes / BLOCK_BYTES * BLOCK_BYTES;
+    platform_ascendc::PlatformAscendC plat(context->GetPlatformInfo());
+    while (tile > BLOCK_BYTES) {
+        const uint64_t tmpBytes = static_cast<uint64_t>(
+            AscendC::GetSortTmpSize(plat, static_cast<uint32_t>(tile), static_cast<uint32_t>(keyBytes)));
+        if (tile * elemBytes + tmpBytes + reserve <= ubSize) {
+            break;
+        }
+        const uint64_t next = tile * 3UL / 4UL / BLOCK_BYTES * BLOCK_BYTES;
+        tile = (next >= tile) ? (tile - BLOCK_BYTES) : next; // 严格递减, 循环必然终止
+    }
+    return (tile < BLOCK_BYTES) ? BLOCK_BYTES : tile; // 保底一个对齐粒度: 装不下就继续切, 不拒收
+}
+
+// 单核标量路径的选路判定: 该路径把 indices/updates/var 整体放进 UB(见 scatter_reduce_common_scalar.h
+// 的 idxBuf/updBuf/varBuf/accBuf), 因此判据必须是"这几块真的放得下", 而不是拿 (M + dim0) 去跟一个
+// 写死的数比 —— 那样既不管 dtype 宽度, 也把某台机器的 UB 焊进了算子。放不下就走 sort 路径, 不拒收。
+static bool ResolveScalarPath(const gert::TilingContext* context, uint64_t indicesNum, uint64_t varFirstDim,
+                              uint64_t keyBytes)
+{
+    constexpr uint64_t BLOCK_BYTES = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    constexpr uint64_t BUF_COUNT = 4UL;           // idxBuf / updBuf / varBuf / accBuf
+    constexpr uint64_t ACC_BYTES = sizeof(float); // 窄 dtype 会额外开 float 累加缓冲, 按最坏情形计
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    auto varDesc = context->GetInputDesc(VAR_IDX);
+    const int32_t varSzI = (varDesc == nullptr) ? -1 : ge::GetSizeByDataType(varDesc->GetDataType());
+    const uint64_t varSz = (varSzI <= 0) ? ACC_BYTES : static_cast<uint64_t>(varSzI);
+    const uint64_t need = indicesNum * (keyBytes + varSz) + varFirstDim * (varSz + ACC_BYTES) + BUF_COUNT * BLOCK_BYTES;
+    return need <= ubSize;
+}
+
 ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
 {
     if (CheckScatterReduceInputs(context) != ge::GRAPH_SUCCESS) {
@@ -147,20 +232,21 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     auto& indicesShape = indicesShapePtr->GetStorageShape();
 
     uint64_t varFirstDim = (varShape.GetDimNum() == 0) ? 1 : varShape.GetDim(0);
-    // Sort-based reduce keys on int32 (hardware Sort uses 32-bit keys); an in-bound index (< varFirstDim)
-    // must fit int32. Reject var.dim0 > INT32_MAX rather than silently truncating the key. A2 (910B) uses
-    // int32 indices only and can never reach here; A5's int64 indices are still bounded by var.dim0, so this
-    // keeps A5's value range aligned with A2.
-    constexpr uint64_t INT32_MAX_BOUND = 2147483647UL; // INT32_MAX
-    if (varFirstDim > INT32_MAX_BOUND) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varFirstDim).c_str(),
-                                                  "var first axis exceeds INT32_MAX; in-bound index values must fit "
-                                                  "the int32 sort key");
-        return ge::GRAPH_FAILED;
-    }
+    // 排序 key 直接用索引真值(AscendC::Sort 的 key 支持 int64), 不再折算低位 + 第二趟分区。
+    // 因此 var 首维没有任何上限, 与 A2(910B) 一致: 不分桶, 也就没有桶数带来的边界。
     uint64_t varTotal = varShape.GetShapeSize();
     uint64_t sliceSize = (varFirstDim == 0) ? 0 : varTotal / varFirstDim;
     uint64_t indicesNum = indicesShape.GetShapeSize();
+
+    // kernel 侧 Init 的布局: sortedIdx[mAlign x keySz] | originPos[mAlign x 4]
+    //                        | scratchKeys[mAlign x keySz] | scratchPos[mAlign x 4] | partials
+    // key 是索引真值, 两个 key 区按索引 dtype 宽度计 —— 必须与 kernel 同源, 否则区间重叠。
+    auto indicesDesc = context->GetInputDesc(INDICES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    const int32_t keySzI = ge::GetSizeByDataType(indicesDesc->GetDataType());
+    OP_CHECK_IF(keySzI <= 0, OP_LOGE(context->GetNodeName(), "get indices dtype size fail."), return ge::GRAPH_FAILED);
+    const uint64_t keySz = static_cast<uint64_t>(keySzI);
+    const uint64_t sortTile = ResolveSortTile(context, keySz);
 
     uint64_t coreNum = 1;
     if (ResolveCoreNum(context, coreNum) != ge::GRAPH_SUCCESS) {
@@ -180,6 +266,9 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     td->tailBlockTilingSize = tailCoreIndices * sliceSize;
     td->sliceSize = sliceSize;
     td->varFirstDim = varFirstDim;
+    td->scalarPath = ResolveScalarPath(context, indicesNum, varFirstDim, keySz) ? 1UL : 0UL;
+    td->sortTile = sortTile;
+    td->ubChunkMax = ResolveUbChunkMax(context);
 
     context->SetBlockDim(blockNum);
     context->SetTilingKey(0);
@@ -193,18 +282,17 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     // is safe. Keep sliceSize here (not CHUNK) so host can never under-allocate the partial region.
     uint64_t sliceAlign = (sliceSize + 7UL) / 8UL * 8UL;
     // Each sort buffer must hold padM = P2 * runLen0 (the merge-sort pads every run to runLen0), NOT just
-    // indicesNum. P2 is raised past coreNum until runLen0 <= SORT_TILE, so padM - indicesNum can reach up to
+    // indicesNum. P2 is raised past coreNum until runLen0 <= sortTile, so padM - indicesNum can reach up to
     // P2-1 (thousands at large M) -- far beyond the old fixed +128 margin, which under-allocated and let the
     // sort write out of bounds (VEC_ERROR) for indicesNum above ~1M. Replicate the kernel's exact P2/runLen0
     // (scatter_reduce_common_sort.h SortIndices) so the host sizes each region to the true padM.
-    constexpr uint64_t SORT_TILE_HOST = 8192UL; // MUST match SORT_TILE in scatter_reduce_common_sort.h
     uint64_t padM = indicesNum;
-    if (indicesNum > SORT_TILE_HOST) {
+    if (indicesNum > sortTile) {
         uint64_t p2 = 1UL;
         while (p2 * 2UL <= blockNum) {
             p2 *= 2UL;
         }
-        while ((indicesNum + p2 - 1UL) / p2 > SORT_TILE_HOST) {
+        while ((indicesNum + p2 - 1UL) / p2 > sortTile) {
             p2 *= 2UL;
         }
         uint64_t runLen0 = (indicesNum + p2 - 1UL) / p2;
@@ -213,7 +301,7 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     uint64_t mAlign = ((padM + 7UL) / 8UL * 8UL) + 128UL; // 8B align + 128B margin on top of the true padM
     // kernel layout: sortedIdx[mAlign] | originPos[mAlign] | scratchKeys[mAlign] | scratchPos[mAlign] |
     // partials[blockNum][sAlign]
-    workspaces[0] = SYS_WORKSPACE + mAlign * 4UL * 4UL +                // 4 buffers of mAlign int32_t each
+    workspaces[0] = SYS_WORKSPACE + mAlign * 2UL * (keySz + 8UL) +
                     static_cast<uint64_t>(blockNum) * sliceAlign * 4UL; // per-core partial slots
     return ge::GRAPH_SUCCESS;
 }

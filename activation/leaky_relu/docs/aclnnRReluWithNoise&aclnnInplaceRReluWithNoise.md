@@ -1,26 +1,24 @@
 # aclnnRReluWithNoise&aclnnInplaceRReluWithNoise
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/leaky_relu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -126,20 +124,20 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行RReluWithNoise计算的入参，公式中的self。</td>
-      <td><ul><li>shape支持的维度不超过32。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式类型保持一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>shape支持的维度不超过25。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式类型保持一致。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
     <tr>
       <td>noise（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的noise_i。</td>
-      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>shape支持的维度不超过32。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>shape支持的维度不超过25。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
       <tr>
@@ -226,7 +224,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   </table>
 
   <!-- npu="910" id7 -->
-  - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+  - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
   <!-- end id7 -->
 
 - **返回值：**
@@ -267,7 +265,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self、out的shape不一致。</td>
     </tr>
     <tr>
-      <td>self或noise的shape维度超过32。</td>
+      <td>self或noise的shape维度超过25。</td>
     </tr>
   </tbody></table>
 
@@ -344,20 +342,20 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self</td>
       <td>输入</td>
       <td>公式中的self。</td>
-      <td>shape支持的维度不超过32。</td>
+      <td>shape支持的维度不超过25。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
     <tr>
       <td>noise</td>
       <td>输入</td>
       <td>公式中的noise_i。</td>
-      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li><li>shape支持的维度不超过32。</li></ul></td>
+      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
       <tr>
@@ -433,7 +431,9 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   </tbody>
   </table>
 
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+   <!-- npu="910" id8 -->
+   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+   <!-- end id8 -->
 
 - **返回值：**
 
@@ -471,7 +471,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self、noise的数据类型、数据格式不一致。</td>
     </tr>
     <tr>
-      <td>self或noise的shape维度超过32。</td>
+      <td>self或noise的shape维度超过25。</td>
     </tr>
   </tbody></table>
 

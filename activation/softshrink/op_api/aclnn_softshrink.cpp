@@ -13,6 +13,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def_nn.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -87,10 +88,24 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
 
 static inline bool CheckLambdValue(const aclScalar* lambd)
 {
-    // 检查lambd是否在[0, +∞]范围内
-    if (lambd->ToFloat() < 0.0f) {
+    // 检查lambd是否在[0, +∞]范围内（!(x >= 0) 同时拦截负值与 nan）
+    if (!(lambd->ToFloat() >= 0.0f)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be greater or equal to 0, but found to be [%f].",
                 lambd->ToFloat());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckFormat(const aclTensor* self, const aclTensor* out)
+{
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return true;
+    }
+    if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(out->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, self [%s], out [%s].",
+                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
         return false;
     }
     return true;
@@ -106,10 +121,12 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查输入的lambd的值是否大于等于0
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
+    // 5. Check private format.
+    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecSoftshrinkGetWorkspaceSize(const aclTensor* self, const aclScalar* lambd, aclTensor* out,
+static aclnnStatus ExecSoftshrinkGetWorkspaceSize(const aclTensor* self, const aclScalar* lambd, const aclTensor* out,
                                                   uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 创建OpExecutor

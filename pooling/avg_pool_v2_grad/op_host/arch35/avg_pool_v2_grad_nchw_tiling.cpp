@@ -14,6 +14,7 @@
  */
 
 #include "avg_pool_v2_grad_nchw_tiling.h"
+#include "../../../pool_grad_common/op_host/arch35/pool_grad_tiling_split_helper.h"
 
 namespace optiling {
 using namespace AvgPoolV2Grad;
@@ -49,20 +50,9 @@ void AvgPoolV2GradCommonNCHWTiling::InitializationVars()
         baseData.isPad = 1;
     }
 
-    baseData.hProBatchSize = 1;
-    if (inputData.kernelSize[H_DIM] > inputData.stride[H_DIM]) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM], inputData.stride[H_DIM]);
-    }
-
-    baseData.wProBatchSize = 1;
-    if (inputData.kernelSize[W_DIM] > inputData.stride[W_DIM]) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData.kernelSize[W_DIM], inputData.stride[W_DIM]);
-    }
-
-    baseData.isOverlap = 0;
-    if (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1) {
-        baseData.isOverlap = 1;
-    }
+    baseData.hProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.kernelSize[H_DIM], inputData.stride[H_DIM]);
+    baseData.wProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.kernelSize[W_DIM], inputData.stride[W_DIM]);
+    baseData.isOverlap = (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1) ? 1 : 0;
 }
 
 bool AvgPoolV2GradCommonNCHWTiling::IsCapable()
@@ -116,17 +106,12 @@ void AvgPoolV2GradCommonNCHWTiling::DoBufferCalculate()
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
 }
-
 bool AvgPoolV2GradCommonNCHWTiling::IsMeetTargetCoreNum() const
 {
-    // The calculation only involves inner.
-    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData.outShape[W_DIM], splitData.wOutputInner);
-    int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData.outShape[H_DIM], splitData.hOutputInner);
-    int64_t tmpHighAxisOutputOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-
-    return tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >= baseData.coreUsedForBestPerformance;
+    PoolGradTiling::PoolGradNchwDims dims = GetNchwDims();
+    return PoolGradTiling::IsMeetTargetCoreNumNchw(splitData, dims, baseData.inputNCSize,
+                                                   baseData.coreUsedForBestPerformance);
 }
-
 bool AvgPoolV2GradCommonNCHWTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
@@ -136,128 +121,28 @@ bool AvgPoolV2GradCommonNCHWTiling::IsMeetUBSize()
     }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
-
 bool AvgPoolV2GradCommonNCHWTiling::TrySplitNC()
 {
-    splitData.wOutputInner = inputData.outShape[W_DIM];
-    splitData.hOutputInner = inputData.outShape[H_DIM];
-
-    splitData.highAxisInner = Ops::Base::CeilDiv(baseData.inputNCSize, baseData.coreUsedForBestPerformance);
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        return true;
-    }
-
-    splitData.highAxisInner = 1;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = baseData.inputNCSize;
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.highAxisInner = mid;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.highAxisInner = bestSplit;
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNchwDims dims = GetNchwDims();
+    return PoolGradTiling::TrySplitNc(splitData, dims, baseData.inputNCSize, baseData.coreUsedForBestPerformance,
+                                      *this);
 }
-
 bool AvgPoolV2GradCommonNCHWTiling::TrySplitAlignH()
 {
-    splitData.highAxisInner = 1;
-    splitData.wOutputInner = inputData.outShape[W_DIM];
-
-    splitData.hOutputInner = inputData.stride[H_DIM];
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData.outShape[H_DIM] / 2, inputData.stride[H_DIM]);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.hOutputInner = mid * inputData.stride[H_DIM];
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.hOutputInner = bestSplit * inputData.stride[H_DIM];
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNchwDims dims = GetNchwDims();
+    return PoolGradTiling::TrySplitAlignH(splitData, dims, *this);
 }
-
 bool AvgPoolV2GradCommonNCHWTiling::TrySplitAlignW()
 {
-    splitData.highAxisInner = 1;
-    splitData.hOutputInner = inputData.stride[H_DIM];
-
-    splitData.wOutputInner = inputData.stride[W_DIM];
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData.outShape[W_DIM] / 2, inputData.stride[W_DIM]);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.wOutputInner = mid * inputData.stride[W_DIM];
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.wOutputInner = bestSplit * inputData.stride[W_DIM];
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNchwDims dims = GetNchwDims();
+    return PoolGradTiling::TrySplitAlignW(splitData, dims, *this);
 }
-
 void AvgPoolV2GradCommonNCHWTiling::SplitUnalignHW()
 {
-    splitData.highAxisInner = 1;
-    if (baseData.isPad == 0 && baseData.isOverlap == 0) {
-        splitData.hOutputInner = inputData.stride[H_DIM];
-        splitData.wOutputInner = inputData.stride[W_DIM];
-    } else {
-        splitData.hOutputInner = inputData.outShape[H_DIM];
-        splitData.wOutputInner = inputData.outShape[W_DIM];
-    }
-
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.outShape[W_DIM], splitData.wOutputInner);
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.outShape[H_DIM], splitData.hOutputInner);
-
-    while (splitData.hOutputInner != 1 || splitData.wOutputInner > baseData.proDataNumInOneBeat) {
-        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-            DynamicAdjustmentWH();
-        } else {
-            return;
-        }
-    }
-
-    splitData.wOutputInner = std::min(inputData.outShape[W_DIM], baseData.proDataNumInOneBeat);
-    return;
+    PoolGradTiling::PoolGradNchwDims dims = GetNchwDims();
+    PoolGradTiling::SplitUnalignHw(splitData, dims, baseData.isPad, baseData.isOverlap, baseData.proDataNumInOneBeat,
+                                   *this);
 }
-
 void AvgPoolV2GradCommonNCHWTiling::DynamicAdjustmentWH()
 {
     if (splitData.hOutputInner == 1) {
@@ -272,6 +157,7 @@ void AvgPoolV2GradCommonNCHWTiling::DynamicAdjustmentWH()
 void AvgPoolV2GradCommonNCHWTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    splitData.isStrideAligned = 0;
     if (baseData.isPad == 1 || baseData.isOverlap == 1) {
         splitData.isCheckRange = 1;
     } else if (inputData.ceilMode) {
@@ -289,10 +175,12 @@ void AvgPoolV2GradCommonNCHWTiling::SearchBestTiling()
 
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignH()) {
+            splitData.isStrideAligned = 1;
             return;
         }
 
         if (TrySplitAlignW()) {
+            splitData.isStrideAligned = 1;
             return;
         }
     }
@@ -307,28 +195,63 @@ void AvgPoolV2GradCommonNCHWTiling::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.outShape[W_DIM], splitData.wOutputInner);
-    int64_t tempWOutputTail = inputData.outShape[W_DIM] % splitData.wOutputInner;
-    splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail;
-
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData.outShape[H_DIM], splitData.hOutputInner);
-    int64_t tempHOutputTail = inputData.outShape[H_DIM] % splitData.hOutputInner;
-    splitData.hOutputTail = tempHOutputTail == 0 ? splitData.hOutputInner : tempHOutputTail;
-
-    splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-    int64_t tempHighAxisTail = baseData.inputNCSize % splitData.highAxisInner;
-    splitData.highAxisTail = tempHighAxisTail == 0 ? splitData.highAxisInner : tempHighAxisTail;
 }
 
 void AvgPoolV2GradCommonNCHWTiling::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;
-    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
-    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
-    splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
-                                   splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
+    PoolGradTiling::CalcAxisOuterTail(inputData.outShape[W_DIM], splitData.wOutputInner, splitData.wOutputOuter,
+                                      splitData.wOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData.outShape[H_DIM], splitData.hOutputInner, splitData.hOutputOuter,
+                                      splitData.hOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(baseData.inputNCSize, splitData.highAxisInner, splitData.highAxisOuter,
+                                      splitData.highAxisTail);
+    PoolGradTiling::DoBlockTilingNchw(splitData, baseData.totalCoreNum);
 }
 
+void AvgPoolV2GradCommonNCHWTiling::SearchOuterSingle(int64_t& inner, int64_t step)
+{
+    int64_t lastNormal = splitData.normalCoreProcessNum;
+    while (inner > step) {
+        inner -= step;
+        DoBlockTiling();
+        int64_t newNormal = splitData.normalCoreProcessNum;
+        if (newNormal > lastNormal) {
+            inner += step;
+            DoBlockTiling();
+            break;
+        }
+        lastNormal = newNormal;
+    }
+}
+
+void AvgPoolV2GradCommonNCHWTiling::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData.highAxisInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.hOutputInner, splitData.isStrideAligned ? inputData.stride[H_DIM] : 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.wOutputInner, splitData.isStrideAligned ? inputData.stride[W_DIM] : 1);
+    DoBufferCalculate();
+}
+
+PoolGradTiling::PoolGradNchwDims AvgPoolV2GradCommonNCHWTiling::GetNchwDims() const
+{
+    return PoolGradTiling::PoolGradNchwDims{inputData.outShape[H_DIM], inputData.outShape[W_DIM],
+                                            inputData.stride[H_DIM], inputData.stride[W_DIM]};
+}
 void AvgPoolV2GradCommonNCHWTiling::PrintBaseData() const
 {
     OP_LOGI(context_->GetNodeName(), "PrintBaseData start running");
@@ -348,7 +271,7 @@ void AvgPoolV2GradCommonNCHWTiling::PrintBaseData() const
     info << ", baseData.inputNCSize: " << baseData.inputNCSize;
     info << ", padTopH: " << inputData.pad[TOP_PAD_INDEX];
     info << ", padDownH: " << inputData.pad[BOTTOM_PAD_INDEX];
-    info << ", padLfetW: " << inputData.pad[LEFT_PAD_INDEX];
+    info << ", padLeftW: " << inputData.pad[LEFT_PAD_INDEX];
     info << ", padRightW: " << inputData.pad[RIGHT_PAD_INDEX];
     info << ", divisorOverride: " << inputData.divisorOverride;
 
@@ -360,6 +283,7 @@ void AvgPoolV2GradCommonNCHWTiling::PrintSplitData() const
     OP_LOGI(context_->GetNodeName(), "PrintInputData start running");
     std::ostringstream info;
     info << "splitData.isCheckRange: " << splitData.isCheckRange;
+    info << ", splitData.isStrideAligned: " << splitData.isStrideAligned;
 
     info << ", splitData.highAxisInner: " << splitData.highAxisInner;
     info << ", splitData.highAxisTail: " << splitData.highAxisTail;
@@ -422,6 +346,8 @@ void AvgPoolV2GradCommonNCHWTiling::SetTilingData()
 ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoOpTiling()
 {
     DoUBTiling();
+    AdjustInnerSplitForMultiCore();
+
     int64_t wBatchCnt = std::min(splitData.wInputInner, inputData.gradShape[W_DIM]) / baseData.wProBatchSize;
     wBatchCnt = wBatchCnt > 1 ? wBatchCnt : 1;
     int64_t vlLen = baseData.vRegSize / sizeof(float);
@@ -444,7 +370,7 @@ ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoOpTiling()
     bool bankConfilictGrad = (baseData.wProBatchSize * baseData.inputBytes) % BANK_FACTOR == 0;
     bool bankConfilictOut = (baseData.wProBatchSize * inputData.stride[W_DIM] * sizeof(float)) % BANK_FACTOR == 0;
     OP_CHECK_IF(bankConfilictGrad || bankConfilictOut,
-                OP_LOGI(context_->GetNodeName(), "nchw template is not capable because of bank Confilict."),
+                OP_LOGI(context_->GetNodeName(), "nchw template is not capable because of bank Conflict."),
                 return ge::GRAPH_PARAM_INVALID);
 
     DoBlockTiling();
@@ -458,10 +384,10 @@ ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoLibApiTiling() { return ge::GRA
 
 ge::graphStatus AvgPoolV2GradCommonNCHWTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = ASCENDC_TOOLS_WORKSPACE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    const bool isRegbase = context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
+    currentWorkspace[0] = isRegbase ? 0U : static_cast<size_t>(ASCENDC_TOOLS_WORKSPACE);
 
     return ge::GRAPH_SUCCESS;
 }

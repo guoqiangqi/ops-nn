@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -58,8 +58,8 @@
 ```c++
 aclnnStatus aclnnGroupNormSiluQuantGetWorkspaceSize(
     const aclTensor* self,
-    const aclTensor* gammaOptional,
-    const aclTensor* betaOptional,
+    const aclTensor* gamma,
+    const aclTensor* beta,
     const aclTensor* quantScale,
     int64_t          group,
     double           eps,
@@ -109,14 +109,14 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>self</td>
         <td>输入</td>
         <td>计算公式中的x。</td>
-        <td>支持空Tensor（任意维度为0）。此时out为空，meanOut填充为0，rstdOut填充为NAN。</td>
+        <td>支持空Tensor：N（第0维）与C（第1维）需大于0，其余维度可为0。此时out为空，meanOut填充为0，rstdOut填充为NAN。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>2-8，其中第0维为N，第1维为C</td>
         <td>√</td>
     </tr>
     <tr>
-        <td>gammaOptional</td>
+        <td>gamma</td>
         <td>可选输入</td>
         <td>公式中的γ。</td>
         <td>为空时元素的默认值为1。数据类型与self保持一致，元素数量需与输入self的第1维度保持相同。</td>
@@ -126,7 +126,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>√</td>
     </tr>
     <tr>
-        <td>betaOptional</td>
+        <td>beta</td>
         <td>可选输入</td>
         <td>公式中的β。</td>
         <td>为空时元素的默认值为1。数据类型与self保持一致，元素数量需与输入self的第1维度保持相同。</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>INT8</td>
         <td>ND</td>
         <td>与self一致</td>
-        <td>-</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>meanOut</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>-</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>rstdOut</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>-</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize</td>

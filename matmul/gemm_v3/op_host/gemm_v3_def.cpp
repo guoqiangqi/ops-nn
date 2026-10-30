@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gemm_v3.cpp
+ * \file gemm_v3_def.cpp
  * \brief
  */
 #include "register/op_def_registry.h"
@@ -85,6 +85,8 @@ public:
             .ExtendCfgInfo("softsync.flag", "true");
         this->AICore().AddConfig("ascend950", aicConfig_95);
         this->AICore().AddConfig("ascend350", aicConfig_95);
+        this->AICore().AddConfig("ascend960dt", aicConfig_95);
+        this->AICore().AddConfig("ascend960pr", aicConfig_95);
     }
 };
 

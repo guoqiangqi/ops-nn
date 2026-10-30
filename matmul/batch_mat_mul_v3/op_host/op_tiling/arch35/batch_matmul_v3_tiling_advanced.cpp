@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include "batch_matmul_v3_tiling_advanced.h"
 
 #include "register/op_def_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 
 #include "batch_matmul_v3_tiling_strategy.h"
@@ -91,11 +91,11 @@ ge::graphStatus BatchMatMulV3Tiling::ValidateMatrixBatchInfo()
     bool isBatchZero = (batchInfo_.batchA == 0UL || batchInfo_.batchB == 0UL);
     if (isBatchZero) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            args_.opName, "self, mat2",
+            args_.opName, "x1, x2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
                                   Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str())
                 .c_str(),
-            Ops::NN::FormatString("%s of %s must be a positive number", "Batch-axis", "self, mat2").c_str());
+            Ops::NN::FormatString("%s of %s must be a positive number", "Batch-axis", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -156,19 +156,6 @@ ge::graphStatus BatchMatMulV3Tiling::ValidateOptionalBatchInfo()
     auto biasShape = context_->GetInputShape(2)->GetOriginShape();
     size_t biasDims = biasShape.GetDimNum();
     if (biasDims > NUM_TWO) {
-        if (batchInfo_.batchA0 != batchInfo_.batchB0 || batchInfo_.batchA1 != batchInfo_.batchB1 ||
-            batchInfo_.batchA2 != batchInfo_.batchB2 || batchInfo_.batchA3 != batchInfo_.batchB3) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                args_.opName, "self, mat2",
-                Ops::NN::FormatString("%s, %s",
-                                      Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
-                                      Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str())
-                    .c_str(),
-                Ops::NN::FormatString("When optional parameter %s exists, %s of %s must be the same", "bias",
-                                      "batch-axis", "self, mat2")
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
         auto outputShape = context_->GetOutputShape(0)->GetOriginShape();
         uint64_t batchBias3 = biasDims > NO_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - ONE_BATCH_SHAPE_DIM) : 1UL;
         uint64_t batchBias2 = biasDims > ONE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - TWO_BATCH_SHAPE_DIM) : 1UL;
@@ -199,6 +186,10 @@ std::vector<int32_t> BatchMatMulV3Tiling::GetRegistryPriorities(NpuArch npuArch)
 void BatchMatMulV3Tiling::MergeBatchAndMAxis(MatMulV3BatchInfo& batchInfo)
 {
     if (batchInfo.batchB != 1UL || args_.isATrans) {
+        return;
+    }
+    if (batchInfo.batchA > static_cast<uint64_t>(INT32_MAX) / args_.mValue) {
+        OP_LOGI(args_.opName, "m value will exceed int32 max value after merge axis, stop merging !");
         return;
     }
     OP_LOGD(args_.opName, "Merge Batch and M axis");

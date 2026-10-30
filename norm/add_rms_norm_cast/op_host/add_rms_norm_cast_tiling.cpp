@@ -13,6 +13,7 @@
  * \brief
  */
 #include <iostream>
+#include <limits>
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_cast_tiling.h"
 
@@ -113,46 +114,14 @@ static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, 
     return true;
 }
 
-static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, size_t gammaDimNum)
+static bool CheckX1X2YShapes(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
+                             const gert::StorageShape* x2_shape, const gert::StorageShape* y1_shape,
+                             const gert::StorageShape* y2_shape, const gert::StorageShape* x_shape,
+                             const gert::StorageShape* rstd_shape, size_t x1DimNum, bool rstdEmpty)
 {
-    const gert::StorageShape* x1_shape = context->GetInputShape(INPUT_X1_INDEX);
-    const gert::StorageShape* x2_shape = context->GetInputShape(INPUT_X2_INDEX);
-    const gert::StorageShape* gamma_shape = context->GetInputShape(INPUT_GAMMA_INDEX);
-    const gert::StorageShape* y1_shape = context->GetOutputShape(OUTPUT_Y1_INDEX);
-    const gert::StorageShape* y2_shape = context->GetOutputShape(OUTPUT_Y2_INDEX);
-    const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
-    const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
-    // check rstd/gamma shape
-    bool rstdEmpty = false;
-    for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        OP_CHECK_IF(rstd_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x1",
-                                                           (Ops::Base::ToString(rstd_shape->GetStorageShape()) +
-                                                            " and " + Ops::Base::ToString(x1_shape->GetStorageShape()))
-                                                               .c_str(),
-                                                           ("The shape of rstd should be the same as the first " +
-                                                            std::to_string(x1DimNum - gammaDimNum) + " dim of x1")
-                                                               .c_str()),
-                    return false);
-        if (rstd_shape->GetStorageShape().GetDim(i) == 0) {
-            rstdEmpty = true;
-        }
-    }
-    for (uint32_t i = 0; i < gammaDimNum; i++) {
-        OP_CHECK_IF(
-            gamma_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                context->GetNodeName(), "gamma and x1",
-                (Ops::Base::ToString(gamma_shape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1_shape->GetStorageShape()))
-                    .c_str(),
-                ("The shape of gamma should be equal to the last " + std::to_string(gammaDimNum) + " dim of x1")
-                    .c_str()),
-            return false);
-    }
-
     for (uint32_t i = 0; i < x1DimNum; i++) {
-        if (x1_shape->GetStorageShape().GetDim(i) == 0) {
+        // 全空输出由执行框架处理；Regbase tiling 仅放行 rstd 非空的空归约输入。
+        if (x1_shape->GetStorageShape().GetDim(i) == 0 && (rstdEmpty || !IsRegbaseSocVersion(context))) {
             if (!rstdEmpty) {
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                     context->GetNodeName(), "x1 and rstd",
@@ -188,6 +157,50 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
     return true;
 }
 
+static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, size_t gammaDimNum)
+{
+    const gert::StorageShape* x1_shape = context->GetInputShape(INPUT_X1_INDEX);
+    const gert::StorageShape* x2_shape = context->GetInputShape(INPUT_X2_INDEX);
+    const gert::StorageShape* gamma_shape = context->GetInputShape(INPUT_GAMMA_INDEX);
+    const gert::StorageShape* y1_shape = context->GetOutputShape(OUTPUT_Y1_INDEX);
+    const gert::StorageShape* y2_shape = context->GetOutputShape(OUTPUT_Y2_INDEX);
+    const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
+    const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
+    // check rstd/gamma shape
+    bool rstdEmpty = false;
+
+    for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+        OP_CHECK_IF(rstd_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x1",
+                                                           (Ops::Base::ToString(rstd_shape->GetStorageShape()) +
+                                                            " and " + Ops::Base::ToString(x1_shape->GetStorageShape()))
+                                                               .c_str(),
+                                                           ("The shape of rstd should be the same as the first " +
+                                                            std::to_string(x1DimNum - gammaDimNum) + " dim of x1")
+                                                               .c_str()),
+                    return false);
+        if (rstd_shape->GetStorageShape().GetDim(i) == 0) {
+            rstdEmpty = true;
+        }
+    }
+
+    for (uint32_t i = 0; i < gammaDimNum; i++) {
+        OP_CHECK_IF(
+            gamma_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "gamma and x1",
+                (Ops::Base::ToString(gamma_shape->GetStorageShape()) + " and " +
+                 Ops::Base::ToString(x1_shape->GetStorageShape()))
+                    .c_str(),
+                ("The shape of gamma should be equal to the last " + std::to_string(gammaDimNum) + " dim of x1")
+                    .c_str()),
+            return false);
+    }
+    if (!CheckX1X2YShapes(context, x1_shape, x2_shape, y1_shape, y2_shape, x_shape, rstd_shape, x1DimNum, rstdEmpty)) {
+        return false;
+    }
+    return true;
+}
 static bool CheckInputOutputShape(const gert::TilingContext* context)
 {
     const gert::StorageShape* x1_shape = context->GetInputShape(INPUT_X1_INDEX);
@@ -246,8 +259,9 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     }
 
     if (IsRegbaseSocVersion(context)) {
-        AddRmsNormCastRegbaseTiling regbaseTiling(context);
-        return regbaseTiling.DoTiling();
+        // 950(regbase)路径经 tiling 模板注册表按优先级分发：
+        // 空归约兜底模板(50)在前、只认领空归约场景，Regbase 模板(100)兜底(IsCapable 恒 true)
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     ubSize = ubSize - UB_USED;
     uint32_t ubFactor = UB_FACTOR_B16;
@@ -266,14 +280,19 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
                                           "greater than or equal to zero"),
                 return ge::GRAPH_FAILED);
-    uint32_t numCol = gamma_shape.GetShapeSize();
-    float avgFactor = (numCol == 0U) ? 0 : 1.0 / numCol;
+    uint64_t numColTmp = static_cast<uint64_t>(gamma_shape.GetShapeSize());
+    uint64_t numRowTmp = 1U;
     size_t x1DimNum = x1_shape.GetDimNum();
     size_t gammaDimNum = gamma_shape.GetDimNum();
-    uint32_t numRow = 1;
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        numRow *= x1_shape.GetDim(i);
+        numRowTmp *= static_cast<uint64_t>(x1_shape.GetDim(i));
     }
+    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
+                OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
+                return ge::GRAPH_FAILED);
+    uint32_t numCol = static_cast<uint32_t>(numColTmp);
+    uint32_t numRow = static_cast<uint32_t>(numRowTmp);
+    float avgFactor = (numCol == 0U) ? 0 : 1.0 / numCol;
 
     OP_LOGD("Tiling4AddRmsNormCast", "Core Num: %u", numCore);
 

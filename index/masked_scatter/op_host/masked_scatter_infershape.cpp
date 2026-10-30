@@ -20,11 +20,13 @@
 namespace ops {
 static ge::graphStatus InferShape4MaskedScatter(gert::InferShapeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     return Ops::Base::InferShape4Elewise(context);
 }
 
 static ge::graphStatus InferDataType4MaskedScatter(gert::InferDataTypeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferDtype***");
     OP_LOGD(context->GetNodeName(), "InferDataType4SameAsInput enter");
     auto input_x_dtype = context->GetInputDataType(0);
     context->SetOutputDataType(0, input_x_dtype);
@@ -32,5 +34,5 @@ static ge::graphStatus InferDataType4MaskedScatter(gert::InferDataTypeContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MskedScatter).InferShape(InferShape4MaskedScatter).InferDataType(InferDataType4MaskedScatter);
+IMPL_OP_INFERSHAPE(MaskedScatter).InferShape(InferShape4MaskedScatter).InferDataType(InferDataType4MaskedScatter);
 } // namespace ops

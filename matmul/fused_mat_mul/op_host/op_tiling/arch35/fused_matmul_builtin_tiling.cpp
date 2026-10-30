@@ -78,9 +78,23 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_16CAST32_DAV_3510
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
 };
 
-// opType group: gelu_erf / gelu_tanh (no bias, no x3, only DAV_3510)
+// opType group: gelu_erf / gelu_tanh (no x3, only DAV_3510)
 static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_GELU_DAV_3510 = {
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED},
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
+};
+
+// opType: sigmoid (optional bias, no x3, only DAV_3510)
+static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_SIGMOID_DAV_3510 = {
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_UNDEFINED},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
 };
 
@@ -96,6 +110,11 @@ constexpr size_t DTYPE_LIST_SIZE = 5UL;
 constexpr size_t BATCH_DIM_INDEX = 0UL;
 constexpr size_t MATRIX_ROW_DIM_INDEX = 1UL;
 constexpr size_t MATRIX_COLUMN_DIM_INDEX = 2UL;
+
+inline bool IsDav3510Series(NpuArch arch)
+{
+    return arch == NpuArch::DAV_3510 || arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202;
+}
 
 } // namespace
 
@@ -153,8 +172,8 @@ void FusedMatMulBuiltInTiling::ExtractDtype()
 void FusedMatMulBuiltInTiling::ExtractAttrFlags()
 {
     args_.isHf32 = *context_->GetAttrs()->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX);
-    if (args_.isHf32 && arch_ != NpuArch::DAV_3510) {
-        OP_LOGW(args_.opName, "Hf32 flag is: %d, which is not support yet", args_.isHf32);
+    if (args_.isHf32 && !IsDav3510Series(arch_)) {
+        OP_LOGW(args_.opName, "Hf32 flag is: %d, which is not supported yet", args_.isHf32);
     }
     innerPrecise_ = *context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
     OP_LOGI(args_.opName, "FusedMatMul built-in tiling inner_precise is %ld", innerPrecise_);
@@ -170,7 +189,16 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
     const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
     const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
 
-    // gelu: input dims must be 2
+    if (opType_ == "16cast32" && args_.kValue == 0UL) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            "The K-axis of x1 and x2 must be greater than 0 for 16cast32 op type");
+        return ge::GRAPH_FAILED;
+    }
+
+    // GELU: input and output dims must be 2.
     if (IsGeluOpType(opType_)) {
         const size_t aDimNum = aShape.GetDimNum();
         const size_t bDimNum = bShape.GetDimNum();
@@ -179,6 +207,30 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                 args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
                 Ops::NN::FormatString("The shape dims of %s must be %zu for gelu op type", "x1, x2, y", NUM_TWO)
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // Sigmoid: positive K, default scales, and 2D inputs/output.
+    if (opType_ == "sigmoid") {
+        const auto* attrs = context_->GetAttrs();
+        const auto* alpha = attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX);
+        const auto* beta = attrs->GetAttrPointer<float>(ATTR_BETA_IDX);
+        OP_TILING_CHECK((alpha != nullptr && *alpha != 1.0F) || (beta != nullptr && *beta != 1.0F),
+                        CUBE_INNER_ERR_REPORT(args_.opName, "alpha and beta must both be 1 for sigmoid op type"),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            args_.kValue == 0UL,
+            CUBE_INNER_ERR_REPORT(args_.opName, "The K-axis of x1 and x2 must be greater than 0 for sigmoid op type"),
+            return ge::GRAPH_FAILED);
+        const size_t aDimNum = aShape.GetDimNum();
+        const size_t bDimNum = bShape.GetDimNum();
+        const size_t cDimNum = context_->GetOutputShape(0)->GetOriginShape().GetDimNum();
+        if (aDimNum != NUM_TWO || bDimNum != NUM_TWO || cDimNum != NUM_TWO) {
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
+                Ops::NN::FormatString("The shape dims of %s must be %zu for sigmoid op type", "x1, x2, y", NUM_TWO)
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -236,9 +288,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
         const auto* x2Desc = context_->GetInputDesc(INPUT_X2_IDX);
         const auto* x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
         const auto* yDesc = context_->GetOutputDesc(0);
-        if (compileInfo->aicNum == 0UL || args_.isATrans || args_.isBTrans || args_.isHf32) {
+        if (compileInfo->aicNum == 0UL || args_.isATrans || args_.isBTrans) {
             OP_LOGE(args_.opName,
-                    "FusedMatMul scale_add requires aicNum greater than 0 and does not support transpose or hf32");
+                    "FusedMatMul scale_add requires aicNum greater than 0 and does not support transpose");
             return ge::GRAPH_FAILED;
         }
         if (x1Desc->GetStorageFormat() != ge::FORMAT_ND || x2Desc->GetStorageFormat() != ge::FORMAT_ND ||
@@ -303,8 +355,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
 // ====== Phase 7: ValidateBias (bias shape constraints: no batch bias) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateBias()
 {
-    // gelu/scale_add op type does not support bias
-    if ((IsGeluOpType(opType_) || opType_ == "scale_add") && args_.hasBias) {
+    // scale_add op type does not support bias
+    if (opType_ == "scale_add" && args_.hasBias) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "fusedOpType, bias", Ops::NN::FormatString("%s, not null", opType_.c_str()).c_str(),
             Ops::NN::FormatString("The input %s is not supported for %s op type", "bias", opType_.c_str()).c_str());
@@ -360,11 +412,14 @@ std::vector<std::vector<ge::DataType>> FusedMatMulBuiltInTiling::GetDtypeSupport
     if (opType_ == "16cast32") {
         return DTYPE_LIST_16CAST32_DAV_3510;
     }
+    if (opType_ == "sigmoid") {
+        return DTYPE_LIST_SIGMOID_DAV_3510;
+    }
     if (IsGeluOpType(opType_)) {
         return DTYPE_LIST_GELU_DAV_3510;
     }
     // "" / relu
-    return (arch_ == NpuArch::DAV_3510) ? DTYPE_LIST_RELU_DAV_3510 : DTYPE_LIST_RELU_DAV_RESV;
+    return IsDav3510Series(arch_) ? DTYPE_LIST_RELU_DAV_3510 : DTYPE_LIST_RELU_DAV_RESV;
 }
 
 // ====== Phase 7: ValidateDtype (unified 5-element exact match) ======
@@ -408,10 +463,10 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateDtype()
     return ge::GRAPH_FAILED;
 }
 
-// ====== Phase 8: ValidateMatrixBatchInfo (no broadcast on non-DAV_RESV) ======
+// ====== Phase 8: ValidateMatrixBatchInfo (A5 Relu supports merging all x1 batch axes into M) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateMatrixBatchInfo()
 {
-    if (arch_ != NpuArch::DAV_RESV) {
+    if (arch_ != NpuArch::DAV_RESV && !(IsDav3510Series(arch_) && CanReluMergeBatchAndMAxis(context_))) {
         const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
         const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
         if (IsBatchBroadcast(aShape, bShape)) {

@@ -40,7 +40,6 @@ constexpr uint32_t OFFSET_INDEX = 2;
 constexpr uint32_t ONE = 1;
 constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t FOURBLE = 4;
-// 16 * 1024 * 1024
 constexpr uint32_t SYS_WORKSPACE_SIZE = 16777216;
 constexpr uint32_t COMPARE_INT = 255;
 constexpr uint32_t RESERVED_LENGTH = 1024;
@@ -158,7 +157,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(const gert::TilingC
                 (groupNum > 0 && isPerChannel_),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context->GetNodeName(), "groupNum", std::to_string(groupNum),
-                    "The vaule of groupNum must be less than or equal to 0 when the quantization mode is perchannel"),
+                    "The value of groupNum must be less than or equal to 0 when the quantization mode is perchannel"),
                 return ge::GRAPH_FAILED);
         }
 

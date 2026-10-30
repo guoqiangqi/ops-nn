@@ -13,14 +13,10 @@
  */
 #include "op_common/op_host/util/platform_util.h"
 #include "max_pool_grad_with_argmax_nhwc_tiling_common.h"
+#include "pool_grad_tiling_split_helper.h"
 #include <iostream>
 
 namespace optiling {
-static constexpr int64_t FLOAT16_SIZE = 2;
-static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t INT32_SIZE = 4;
-static constexpr int64_t INT64_SIZE = 8;
-static constexpr int64_t UB_RESVERVED_SIZE = 1024;
 static constexpr int64_t EXTRA_BUFFER_SIZE = 256;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
@@ -29,20 +25,7 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::InitializationVars(gert::TilingConte
                                                                MaxPoolGradWithArgmaxHardwareInfo* hardwareData)
 {
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxNHWCTilingCommon::InitializationVars()");
-    baseData.vRegSize = Ops::Base::GetVRegSize(context_);
-    baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
-    baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
-    baseData.availableUb = hardwareData->ubSize - UB_RESVERVED_SIZE;
-    baseData.totalCoreNum = hardwareData->coreNum;
-    baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
-
-    int64_t oneBlockNumT1 = baseData.ubBlockSize / baseData.inputBytes;
-    int64_t oneBlockNumT2 = baseData.ubBlockSize / baseData.indexBytes;
-
-    baseData.maxDataNumInOneBlock = std::max(oneBlockNumT1, oneBlockNumT2);
-
-    baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.ubBlockSize * oneBlockNumT2;
+    InitCommonBaseInfo(context_, hardwareData->ubSize, hardwareData->coreNum);
     baseData.moveDataNumCacheLineT2 = CACHE_LINE_SIZE / baseData.indexBytes;
 
     baseData.isPad = 0;
@@ -50,20 +33,8 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::InitializationVars(gert::TilingConte
         baseData.isPad = 1;
     }
 
-    baseData.hProBatchSize = 1;
-    if (inputData->hKernel > inputData->hStride) {
-        baseData.hProBatchSize = Ops::Base::CeilDiv(inputData->hKernel, inputData->hStride);
-    }
-
-    baseData.wProBatchSize = 1;
-    if (inputData->wKernel > inputData->wStride) {
-        baseData.wProBatchSize = Ops::Base::CeilDiv(inputData->wKernel, inputData->wStride);
-    }
-
-    baseData.isOverlap = 0;
-    if (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1) {
-        baseData.isOverlap = 1;
-    }
+    InitOverlapBatchInfo(inputData->hKernel, inputData->wKernel, inputData->hStride, inputData->wStride,
+                         inputData->hDilation, inputData->wDilation);
 }
 void MaxPoolGradWithArgmaxNHWCTilingCommon::DoBufferCalculate()
 {
@@ -87,237 +58,59 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::DoBufferCalculate()
     OP_LOGD("MaxPoolGradWithArgmax", "MaxPoolGradWithArgmaxNHWCTilingCommon::DoBufferCalculate() %d %d %d %d",
             inputData->hKernel, inputData->hStride, inputData->wKernel, inputData->wStride);
 }
-
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::IsMeetTargetCoreNum() const
 {
-    // The calculation only involves inner.
-    int64_t tmpWOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
-    int64_t tmpHOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
-    int64_t tmpNOutputOuter = Ops::Base::CeilDiv(inputData->nX, splitData.nOutputInner);
-    int64_t tmpCOutputOuter = Ops::Base::CeilDiv(inputData->cX, splitData.cOutputInner);
-
-    return tmpWOutputOuter * tmpHOutputOuter * tmpNOutputOuter * tmpCOutputOuter >= baseData.coreUsedForBestPerformance;
+    PoolGradTiling::PoolGradNhwcDims dims = GetNhwcDims();
+    return PoolGradTiling::IsMeetTargetCoreNumNhwc(splitData, dims, baseData.coreUsedForBestPerformance);
 }
-
-bool MaxPoolGradWithArgmaxNHWCTilingCommon::IsMeetUBSize()
-{
-    DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
-}
-
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::TrySplitN()
 {
-    splitData.wOutputInner = inputData->wX;
-    splitData.hOutputInner = inputData->hX;
-    splitData.cOutputInner = inputData->cX;
-
-    splitData.nOutputInner = Ops::Base::CeilDiv(inputData->nX, baseData.coreUsedForBestPerformance);
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        return true;
-    }
-
-    splitData.nOutputInner = 1;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = inputData->nX;
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.nOutputInner = mid;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.nOutputInner = bestSplit;
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNhwcDims dims = GetNhwcDims();
+    return PoolGradTiling::TrySplitN(splitData, dims, baseData.coreUsedForBestPerformance, *this);
 }
-
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::TrySplitAlignH()
 {
-    splitData.nOutputInner = 1;
-    splitData.wOutputInner = inputData->wX;
-    splitData.cOutputInner = inputData->cX;
-
-    splitData.hOutputInner = inputData->hStride;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData->hX / 2, inputData->hStride);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.hOutputInner = mid * inputData->hStride;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.hOutputInner = bestSplit * inputData->hStride;
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNhwcDims dims = GetNhwcDims();
+    return PoolGradTiling::TrySplitAlignH(splitData, dims, *this);
 }
-
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::TrySplitAlignW()
 {
-    splitData.nOutputInner = 1;
-    splitData.hOutputInner = inputData->hStride;
-    splitData.cOutputInner = inputData->cX;
-
-    splitData.wOutputInner = inputData->wStride;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData->wX / 2, inputData->wStride);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.wOutputInner = mid * inputData->wStride;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.wOutputInner = bestSplit * inputData->wStride;
-        return true;
-    } else {
-        return false;
-    }
+    PoolGradTiling::PoolGradNhwcDims dims = GetNhwcDims();
+    return PoolGradTiling::TrySplitAlignW(splitData, dims, *this);
 }
-
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::TrySplitAlignC()
 {
-    splitData.nOutputInner = 1;
-    splitData.hOutputInner = inputData->hStride;
-    splitData.wOutputInner = inputData->wStride;
-
-    int64_t tmpCAligned = inputData->cX < baseData.moveDataNumCacheLineT2 ? inputData->cX :
-                                                                            baseData.moveDataNumCacheLineT2;
-    splitData.cOutputInner = tmpCAligned;
-    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.moveDataNumCacheLineT2);
-        int64_t bestSplit = 1;
-
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.cOutputInner = mid * baseData.moveDataNumCacheLineT2;
-
-            if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-
-        splitData.cOutputInner = bestSplit * baseData.moveDataNumCacheLineT2;
-        return true;
-    } else {
-        // hw stride 较大场景 或者 nhwc超小场景  ---> 应该对hw做更小的切分
-        return false;
-    }
+    PoolGradTiling::PoolGradNhwcDims dims = GetNhwcDims();
+    return PoolGradTiling::TrySplitAlignC(splitData, dims, baseData.moveDataNumCacheLineT2, *this);
 }
-
 void MaxPoolGradWithArgmaxNHWCTilingCommon::SplitUnalignHWC()
 {
-    splitData.nOutputInner = 1;
-    if (baseData.isPad == 0 && baseData.isOverlap == 0) {
-        splitData.hOutputInner = inputData->hStride;
-        splitData.wOutputInner = inputData->wStride;
-        int64_t tmpCAligned = inputData->cX < baseData.moveDataNumCacheLineT2 ? inputData->cX :
-                                                                                baseData.moveDataNumCacheLineT2;
-        splitData.cOutputInner = tmpCAligned;
-    } else {
-        splitData.wOutputInner = inputData->wX;
-        splitData.hOutputInner = inputData->hX;
-        splitData.cOutputInner = inputData->cX;
-    }
-
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
-
-    while (splitData.hOutputInner != 1 || splitData.wOutputInner != 1) {
-        if (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
-            DynamicAdjustmentWH();
-        } else {
-            return;
-        }
-    }
-
-    // NHW全切为1  C 超大场景 或者 NHW超小场景
-    if (inputData->cX <= baseData.proDataNumInOneBeatT2) {
-        return;
-    } else if (IsMeetUBSize()) {
-        splitData.cOutputInner = baseData.proDataNumInOneBeatT2;
-        return;
-    } else {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.proDataNumInOneBeatT2);
-        int64_t bestSplit = 1;
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.cOutputInner = mid * baseData.proDataNumInOneBeatT2;
-
-            if (IsMeetUBSize()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
-            }
-        }
-        splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeatT2;
-        return;
-    }
-    return;
-}
-
-void MaxPoolGradWithArgmaxNHWCTilingCommon::DynamicAdjustmentWH()
-{
-    if (splitData.hOutputInner == 1) {
-        splitData.wOutputOuter++;
-        splitData.wOutputInner = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputOuter);
-    } else {
-        splitData.hOutputOuter++;
-        splitData.hOutputInner = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputOuter);
-    }
+    PoolGradTiling::PoolGradNhwcDims dims = GetNhwcDims();
+    PoolGradTiling::SplitUnalignHwc(splitData, dims, baseData.isPad, baseData.isOverlap,
+                                    baseData.moveDataNumCacheLineT2, baseData.proDataNumInOneBeatT2, *this);
 }
 
 void MaxPoolGradWithArgmaxNHWCTilingCommon::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    splitData.isStrideAligned = 0;
     if (TrySplitN()) {
         return;
     }
 
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignH()) {
+            splitData.isStrideAligned = 1;
             return;
         }
 
         if (TrySplitAlignW()) {
+            splitData.isStrideAligned = 1;
             return;
         }
 
         if (TrySplitAlignC()) {
+            splitData.isStrideAligned = 1;
             return;
         }
     }
@@ -332,31 +125,48 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
-    splitData.wOutputOuter = Ops::Base::CeilDiv(inputData->wX, splitData.wOutputInner);
-    int64_t tempWOutputTail = inputData->wX % splitData.wOutputInner;
-    splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail;
-
-    splitData.hOutputOuter = Ops::Base::CeilDiv(inputData->hX, splitData.hOutputInner);
-    int64_t tempHOutputTail = inputData->hX % splitData.hOutputInner;
-    splitData.hOutputTail = tempHOutputTail == 0 ? splitData.hOutputInner : tempHOutputTail;
-
-    splitData.nOutputOuter = Ops::Base::CeilDiv(inputData->nX, splitData.nOutputInner);
-    int64_t tempNOutputTail = inputData->nX % splitData.nOutputInner;
-    splitData.nOutputTail = tempNOutputTail == 0 ? splitData.nOutputInner : tempNOutputTail;
-
-    splitData.cOutputOuter = Ops::Base::CeilDiv(inputData->cX, splitData.cOutputInner);
-    int64_t tempCOutputTail = inputData->cX % splitData.cOutputInner;
-    splitData.cOutputTail = tempCOutputTail == 0 ? splitData.cOutputInner : tempCOutputTail;
 }
 
 void MaxPoolGradWithArgmaxNHWCTilingCommon::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum = splitData.nOutputOuter * splitData.cOutputOuter * splitData.hOutputOuter *
-                                  splitData.wOutputOuter;
-    splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
-    splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
-    splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
-                                   splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
+    PoolGradTiling::CalcAxisOuterTail(inputData->wX, splitData.wOutputInner, splitData.wOutputOuter,
+                                      splitData.wOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->hX, splitData.hOutputInner, splitData.hOutputOuter,
+                                      splitData.hOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->nX, splitData.nOutputInner, splitData.nOutputOuter,
+                                      splitData.nOutputTail);
+    PoolGradTiling::CalcAxisOuterTail(inputData->cX, splitData.cOutputInner, splitData.cOutputOuter,
+                                      splitData.cOutputTail);
+    PoolGradTiling::DoBlockTilingNhwc(splitData, baseData.totalCoreNum);
+}
+
+void MaxPoolGradWithArgmaxNHWCTilingCommon::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData.nOutputInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.hOutputInner, splitData.isStrideAligned ? inputData->hStride : 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.wOutputInner, splitData.isStrideAligned ? inputData->wStride : 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData.cOutputInner, 1);
+    DoBufferCalculate();
 }
 
 void MaxPoolGradWithArgmaxNHWCTilingCommon::PrintBaseData() const
@@ -386,7 +196,7 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::PrintSplitData() const
 {
     std::ostringstream info;
     info << "splitData.isCheckRange: " << splitData.isCheckRange << std::endl;
-
+    info << "splitData.isStrideAligned: " << splitData.isStrideAligned << std::endl;
     info << "splitData.nOutputInner: " << splitData.nOutputInner << std::endl;
     info << "splitData.nOutputTail: " << splitData.nOutputTail << std::endl;
     info << "splitData.nOutputOuter: " << splitData.nOutputOuter << std::endl;
@@ -456,16 +266,6 @@ void MaxPoolGradWithArgmaxNHWCTilingCommon::SetTilingData(gert::TilingContext* c
     tilingData->tilingKey = key;
 }
 
-ge::graphStatus MaxPoolGradWithArgmaxNHWCTilingCommon::DoOpTiling(gert::TilingContext* context, uint64_t key)
-{
-    DoUBTiling();
-    DoBlockTiling();
-    SetTilingData(context, key);
-    PrintBaseData();
-    PrintSplitData();
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus MaxPoolGradWithArgmaxNHWCTilingCommon::PostTiling(gert::TilingContext* context_)
 {
     MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData* tilingData = context_->GetTilingData<
@@ -478,6 +278,12 @@ ge::graphStatus MaxPoolGradWithArgmaxNHWCTilingCommon::PostTiling(gert::TilingCo
 MaxPoolGradWithArgmaxNHWCSplitInfo MaxPoolGradWithArgmaxNHWCTilingCommon::GetSplitData() { return splitData; }
 
 MaxPoolGradWithArgmaxNHWCBaseInfo MaxPoolGradWithArgmaxNHWCTilingCommon::GetBaseData() { return baseData; }
+
+PoolGradTiling::PoolGradNhwcDims MaxPoolGradWithArgmaxNHWCTilingCommon::GetNhwcDims() const
+{
+    return PoolGradTiling::PoolGradNhwcDims{inputData->nX, inputData->cX,      inputData->hX,
+                                            inputData->wX, inputData->hStride, inputData->wStride};
+}
 
 bool MaxPoolGradWithArgmaxNHWCTilingCommon::CheckUBSize()
 {

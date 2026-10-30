@@ -20,6 +20,7 @@
  *   accum_out(2)    <- accum(1)
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
@@ -49,6 +50,11 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     const gert::Shape* varCopyShape = context->GetInputShape(IDX_VAR_COPY);
     OP_CHECK_NULL_WITH_CONTEXT(context, varCopyShape);
 
+    OP_CHECK_IF(varShape->GetDimNum() == 0 || accumShape->GetDimNum() == 0 || x1Shape->GetDimNum() == 0 ||
+                    varCopyShape->GetDimNum() == 0,
+                OP_LOGE(context, "FusedMulApplyMomentumExtern: 0D scalar not supported, use [1] instead"),
+                return ge::GRAPH_FAILED);
+
     // var/accum/x1/var_copy 四张量必须同 shape（逐元素运算，张量间无 broadcast）
     int64_t varSize = varShape->GetShapeSize();
     OP_CHECK_IF(accumShape->GetShapeSize() != varSize || x1Shape->GetShapeSize() != varSize ||
@@ -69,6 +75,9 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     *varOut = *varShape;
     *varCopyOut = *varCopyShape;
     *accumOut = *accumShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s, output1 shape=%s, output2 shape=%s",
+            Ops::Base::ToString(*varOut).c_str(), Ops::Base::ToString(*varCopyOut).c_str(),
+            Ops::Base::ToString(*accumOut).c_str());
 
     return ge::GRAPH_SUCCESS;
 }

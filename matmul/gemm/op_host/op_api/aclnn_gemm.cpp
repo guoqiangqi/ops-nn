@@ -71,7 +71,7 @@ static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const acl
     return true;
 }
 
-static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)
+static inline bool CheckDtypeValid(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(A, dtypeSupportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(B, dtypeSupportList, return false);
@@ -127,6 +127,7 @@ static inline bool CheckBroadcast(const aclTensor* A, const aclTensor* B, const 
 static inline bool CheckOutShape(const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB,
                                  const aclTensor* out)
 {
+    OP_CHECK_WRONG_DIMENSION(out, 2, return false); // 2 is the expected dimension of out
     auto mDim = static_cast<bool>(transA) ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
     auto nDim = static_cast<bool>(transB) ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
 
@@ -246,14 +247,14 @@ aclnnStatus aclnnGemmGetWorkspaceSize(const aclTensor* A, const aclTensor* B, co
 {
     L2_DFX_PHASE_1(aclnnGemm, DFX_IN(A, B, C, alpha, beta, transA, transB, cubeMathType), DFX_OUT(out));
 
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
     // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
     cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     auto ret = CheckParams(A, B, C, transA, transB, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 如果C是空tensor，返回空tensor。如果A 和B是空tensor，则乘积也是空tensor，返回空tensor
     if (C->IsEmpty() || CheckMulResIsEmpty(A, B, transA, transB)) {

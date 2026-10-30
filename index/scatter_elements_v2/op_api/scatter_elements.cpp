@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -71,19 +71,22 @@ static const std::initializer_list<op::DataType> AICORE_310P_DTYPE_SUPPORT_LIST 
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
     op::DataType::DT_UINT8};
 
+// The backing arrays must outlive the map's initializer_list copies.
+static const std::initializer_list<op::DataType> REGBASE_NONE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_UINT8,
+    op::DataType::DT_INT8,  op::DataType::DT_INT16,   op::DataType::DT_INT32,  op::DataType::DT_INT64,
+    op::DataType::DT_BOOL,  op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> REGBASE_ADD_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8,
+    op::DataType::DT_INT8,  op::DataType::DT_INT16,   op::DataType::DT_INT32,
+    op::DataType::DT_INT64, op::DataType::DT_BOOL,    op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> REGBASE_MUL_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
+    op::DataType::DT_INT16, op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_BF16};
 static const map<string, std::initializer_list<op::DataType>> REGBASE_DTYPE_SUPPORT_LIST = {
-    {"none",
-     {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_UINT8,
-      op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
-      op::DataType::DT_BOOL, op::DataType::DT_BF16}},
-    {"add",
-     {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
-      op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BOOL,
-      op::DataType::DT_BF16}},
-    {"mul",
-     {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_UINT8, op::DataType::DT_INT8,
-      op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BF16}},
-};
+    {"none", REGBASE_NONE_DTYPE_SUPPORT_LIST},
+    {"add", REGBASE_ADD_DTYPE_SUPPORT_LIST},
+    {"mul", REGBASE_MUL_DTYPE_SUPPORT_LIST}};
 
 namespace l0op {
 OP_TYPE_REGISTER(ScatterElements);
@@ -276,7 +279,8 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
                           int64_t dataDimSize, const std::string& reduction)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0) {
             return false;
         }
@@ -321,7 +325,7 @@ bool UseScatterElements(const aclTensor* data, const aclTensor* indices, const a
     // Ascend310P无二进制，统一走acipu, ScatterElements目前仅在910A上使用
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     OP_CHECK(socVersion == SocVersion::ASCEND910 || Ops::NN::AclnnUtil::IsRegbase(),
-             OP_LOGD("ScatterElements only support Aicore for ASCEND910 and arch3510"), return false);
+             OP_LOGD("ScatterElements only support Aicore for ASCEND910 and RegBase architectures"), return false);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0 ||
@@ -547,7 +551,7 @@ static bool CheckMultiDimFirstAxis(const gert::Shape& dataShape, const gert::Sha
                                    const gert::Shape& updatesShape, size_t dataDimNum)
 {
     if (!CheckDimsEqualInRange(dataShape, indicesShape, updatesShape, 1, dataDimNum)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var、indices、updates dim equal.");
+        OP_LOGD("ScatterElementsV2 No Transpose when realDim = 0, only support var, indices, updates dim equal.");
         return false;
     }
     return true;
@@ -558,7 +562,7 @@ static bool CheckMultiDimLastAxis(const aclTensor*, const gert::Shape& dataShape
 {
     if (!CheckDimsEqualInRange(dataShape, indicesShape, updatesShape, 1, dataDimNum - 1)) {
         OP_LOGD(
-            "ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support var、indices、updates dim equal.");
+            "ScatterElementsV2 No Transpose when axis = dataDimNum - 1, only support var, indices, updates dim equal.");
         return false;
     }
     return true;
@@ -568,12 +572,12 @@ static bool CheckMultiDimMiddleAxis(const gert::Shape& dataShape, const gert::Sh
                                     const gert::Shape& updatesShape, uint64_t axis, size_t dataDimNum)
 {
     if (!CheckDimsEqualInRange(dataShape, indicesShape, updatesShape, 1, axis)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when realDim is middle axis, only support var、indices、updates dim "
+        OP_LOGD("ScatterElementsV2 No Transpose when realDim is middle axis, only support var, indices, updates dim "
                 "equal in [1, realDim) range.");
         return false;
     }
     if (!CheckDimsEqualInRange(dataShape, indicesShape, updatesShape, axis + 1, dataDimNum)) {
-        OP_LOGD("ScatterElementsV2 No Transpose when realDim is middle axis, only support var、indices、updates dim "
+        OP_LOGD("ScatterElementsV2 No Transpose when realDim is middle axis, only support var, indices, updates dim "
                 "equal in [realDim+1, inputDimNum) range.");
         return false;
     }
@@ -619,7 +623,7 @@ static bool NoTransposeShapeCheck(const aclTensor* data, const aclTensor* indice
     }
 
     if (dataDimNum > AXIS_LIMIT || (dataDimNum != indicesShape.GetDimNum()) || dataDimNum != updatesShape.GetDimNum()) {
-        OP_LOGD("ScatterElementsV2 No Transpose only support var、indices、updates dimNums equal.");
+        OP_LOGD("ScatterElementsV2 No Transpose only support var, indices, updates dimNums equal.");
         return false;
     }
     return CheckMultiDimShape(data, dataShape, indicesShape, updatesShape, axis, dataDimNum);

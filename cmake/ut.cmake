@@ -13,6 +13,7 @@ function(add_opbase_ut_common)
         return()
     endif()
     add_library(opbase_ut_common STATIC
+        ${PROJECT_SOURCE_DIR}/tests/ut/empty.cpp
         $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
         $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
         $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
@@ -125,6 +126,57 @@ function(add_infershape_ut_modules OP_INFERSHAPE_MODULE_NAME)
     target_link_libraries(${OP_INFERSHAPE_MODULE_NAME}_static_lib PRIVATE
         ${OP_INFERSHAPE_MODULE_NAME}_common_obj
         ${OP_INFERSHAPE_MODULE_NAME}_cases_obj
+        opbase_ut_common
+    )
+endfunction()
+
+function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
+    # 与 tiling/infershape UT 模块逻辑类似：ONNX 插件（framework）解析逻辑属 host 侧，
+    # 用例按算子拆分存放于各算子 tests/ut/framework 目录下，统一汇入 op_host UT 可执行文件。
+    set(UT_COMMON_INC ${PROJECT_SOURCE_DIR}/tests/ut/common)
+    add_opbase_ut_common()
+    # add framework (onnx plugin) ut test cases obj
+    # 零源兜底由 add_modules_ut_sources 的 framework 分支 if(OPFRAMEWORK_FILTERED_SRC) 守卫保证（对齐 tiling/infershape）
+    add_library(${OP_FRAMEWORK_MODULE_NAME}_cases_obj OBJECT)
+    add_dependencies(${OP_FRAMEWORK_MODULE_NAME}_cases_obj json)
+    target_include_directories(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_COMMON_INC}
+        ${ONNX_PLUGIN_INCLUDE}
+        ${JSON_INCLUDE}
+        ${GTEST_INCLUDE}
+        ${OPBASE_INC_DIRS}
+        ${PROJECT_SOURCE_DIR}/common/inc
+        ${ASCEND_DIR}/include
+        ${ASCEND_DIR}/pkg_inc
+        ${ASCEND_DIR}/include/external
+        ${ASCEND_DIR}/include/exe_graph
+        ${ASCEND_DIR}/include/base/context_builder
+    )
+    target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+        $<BUILD_INTERFACE:dlog_headers>
+        metadef
+        graph
+        gtest
+    )
+
+    target_compile_options(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_DEBUG_FLAG}
+        -fno-access-control
+        -Dgoogle=ascend_private
+    )
+
+    target_compile_definitions(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        _GLIBCXX_USE_CXX11_ABI=0
+        LOG_CPP
+    )
+
+    # add framework ut static lib
+    add_library(${OP_FRAMEWORK_MODULE_NAME}_static_lib STATIC
+        $<TARGET_OBJECTS:${OP_FRAMEWORK_MODULE_NAME}_cases_obj>
+    )
+    target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_static_lib PRIVATE
+        ${OP_FRAMEWORK_MODULE_NAME}_cases_obj
         opbase_ut_common
     )
 endfunction()
@@ -387,6 +439,29 @@ function(add_modules_ut_sources)
         target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPHOST_OPGRAPH_SRCS})
         message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPHOST_OPGRAPH_SRCS}")
     endif()
+
+    string(FIND "${MODULE_HOSTNAME}_cases_obj" "framework" FRAMEWORK_FOUND_INDEX)
+    if(${FRAMEWORK_FOUND_INDEX} GREATER_EQUAL 0)
+        file(GLOB OPHOST_FRAMEWORK_SRCS ${MODULE_DIR}/test_*_onnx_plugin.cpp)
+        # common 集中目录多算子共目录：--ops 模式按文件名逐文件过滤，仅留命中算子的用例；全量模式全收
+        set(OPFRAMEWORK_FILTERED_SRC "")
+        foreach(_src ${OPHOST_FRAMEWORK_SRCS})
+            get_filename_component(_src_name ${_src} NAME_WE)
+            string(REGEX REPLACE "^test_(.*)_onnx_plugin$" "\\1" _op_name "${_src_name}")
+            if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND (NOT _op_name IN_LIST ASCEND_OP_NAME))
+                continue()
+            endif()
+            list(APPEND OPFRAMEWORK_FILTERED_SRC ${_src})
+        endforeach()
+        # 对齐 tiling/infershape 的 `AND <SRCS>` 守卫：过滤后为空则不创建 module，避免 cases_obj 零源报错
+        if(OPFRAMEWORK_FILTERED_SRC)
+            if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
+                add_framework_ut_modules(${OP_FRAMEWORK_MODULE_NAME})
+            endif()
+            target_sources(${MODULE_HOSTNAME}_cases_obj ${MODULE_MODE} ${OPFRAMEWORK_FILTERED_SRC})
+            message(STATUS "=== Debug<add_modules_ut_sources>: ${MODULE_HOSTNAME}_cases_obj ${OPFRAMEWORK_FILTERED_SRC}")
+        endif()
+    endif()
 endfunction()
 
 if (UT_TEST_ALL OR OP_KERNEL_UT)
@@ -493,6 +568,7 @@ function(AddOpTestCase)
         add_custom_target(${KERNEL_COMMON_COPY_TARGET}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+            COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
             COMMAND cp -r ${BLAZE}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/tensor_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/tensor_api
@@ -500,6 +576,7 @@ function(AddOpTestCase)
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/c_api
             COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/include/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include/c_api
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/pooling/pool_utils/op_kernel ${CMAKE_BINARY_DIR}/tbe/ascendc/common/pool_utils
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/pool_3d_common
@@ -564,6 +641,10 @@ function(AddOpTestCase)
                         OUTPUT_VARIABLE TEMP
                         ERROR_VARIABLE EXEC_ERROR
                     )
+
+                    if(NOT EXEC_RESULT STREQUAL "0")
+                        message(FATAL_ERROR "Failed to read operator info ${opsInfo}: ${EXEC_ERROR}")
+                    endif()
 
                     string(REGEX REPLACE "\n" "" kernel_cpp_name "${TEMP}")
                     message(STATUS "get_opfile_from_opsinfo kernel_cpp_name is ${kernel_cpp_name}")

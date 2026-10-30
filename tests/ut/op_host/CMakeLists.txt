@@ -18,6 +18,27 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
         endif()
     endforeach()
 
+    if(EXISTS ${OPS_NN_DIR}/common/tests/ut/framework/CMakeLists.txt)
+        # 全量模式(ASCEND_OP_NAME 空)接入；--ops 模式仅当命中 common 框架插件算子时接入
+        set(_nn_include_common_fw OFF)
+        if(NOT ASCEND_OP_NAME)
+            set(_nn_include_common_fw ON)
+        else()
+            file(GLOB _fw_plugins ${OPS_NN_DIR}/common/src/framework/*_onnx_plugin.cpp)
+            foreach(_p ${_fw_plugins})
+                get_filename_component(_n ${_p} NAME_WE)
+                string(REGEX REPLACE "_onnx_plugin$" "" _op "${_n}")
+                if(_op IN_LIST ASCEND_OP_NAME)
+                    set(_nn_include_common_fw ON)
+                endif()
+            endforeach()
+        endif()
+        if(_nn_include_common_fw)
+            add_subdirectory(${OPS_NN_DIR}/common/tests/ut/framework
+                            ${CMAKE_CURRENT_BINARY_DIR}/common_op_framework)
+        endif()
+    endif()
+
     ## add ophost_nn_ut so
     if(TARGET ${OPHOST_NAME}_infer_obj)
         message(STATUS "Found infershape file.")
@@ -66,12 +87,14 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
     )
 
     target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE LOG_CPP)
+    target_include_directories(${OP_HOST_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc)
     target_compile_options(${OP_HOST_UT_EXE} PUBLIC -fPIE -fno-access-control)
     target_link_libraries(${OP_HOST_UT_EXE} PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         -Wl,--whole-archive
         $<$<TARGET_EXISTS:${OP_TILING_MODULE_NAME}_static_lib>:${OP_TILING_MODULE_NAME}_static_lib>
         $<$<TARGET_EXISTS:${OP_INFERSHAPE_MODULE_NAME}_static_lib>:${OP_INFERSHAPE_MODULE_NAME}_static_lib>
+        $<$<TARGET_EXISTS:${OP_FRAMEWORK_MODULE_NAME}_static_lib>:${OP_FRAMEWORK_MODULE_NAME}_static_lib>
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef
@@ -97,11 +120,34 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
 
     if(ENABLE_UT_EXEC)
         if(${ENABLE_ASAN} STREQUAL "TRUE")
+            execute_process(
+                COMMAND ${CMAKE_C_COMPILER} -print-file-name=libasan.so
+                OUTPUT_VARIABLE LIBASAN_PATH
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                RESULT_VARIABLE result
+            )
+            if(NOT result EQUAL 0)
+                message(FATAL_ERROR "compiler not support asan, please disable asan")
+            endif()
+
+            execute_process(
+                COMMAND ${CMAKE_C_COMPILER} -print-file-name=libstdc++.so
+                OUTPUT_VARIABLE LIBSTDC_PATH
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                RESULT_VARIABLE stdc_result
+            )
+            if(NOT stdc_result EQUAL 0)
+                message(FATAL_ERROR "not find libstdc++.so, please confirm.")
+            endif()
             add_custom_command(
-                TARGET ${OP_HOST_UT_EXE} POST_BUILD
-                COMMAND BUILD_PATH=${BUILD_PATH}
-                LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 && ./${OP_HOST_UT_EXE}
-                COMMENT "Run ops op_host utest with asan"
+                TARGET ${OP_HOST_UT_EXE}
+                POST_BUILD
+                COMMAND
+                    ${CMAKE_COMMAND} -E env LD_LIBRARY_PATH=$ENV{LD_LIBRARY_PATH} BUILD_PATH=${BUILD_PATH}
+                    LD_PRELOAD=${LIBASAN_PATH}:${LIBSTDC_PATH}
+                    ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
+                    ./${OP_HOST_UT_EXE}
+                    COMMENT "Run ops op_host utest with asan"
             )
         else()
             add_custom_command(

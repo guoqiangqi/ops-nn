@@ -195,6 +195,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "dynamic_quant_v2_apt");
         this->AICore().AddConfig("ascend950", config950);
+        this->AICore().AddConfig("ascend350", config950);
+        this->AICore().AddConfig("ascend960dt", config950);
     }
 };
 

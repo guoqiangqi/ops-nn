@@ -85,6 +85,11 @@ const inline std::map<int64_t, std::initializer_list<op::DataType>>& GetSocSuppo
           {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
           {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_FLOAT_BF16_LIST},
           {INDEX_FOR_OUT, DTYPE_SUPPORT_A5_FOR_OUT_LIST}}},
+        {NpuArch::DAV_9201,
+         {{INDEX_FOR_X, DTYPE_SUPPORT_ALLF_LIST},
+          {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
+          {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_FLOAT_BF16_LIST},
+          {INDEX_FOR_OUT, DTYPE_SUPPORT_A5_FOR_OUT_LIST}}},
     };
 
     auto found = socSupportMap.find(curArch);
@@ -137,7 +142,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* scales, const a
     op::DataType dtypeOP = op::ToOpDataType(dtype);
     // 检查dtype数据类型
     if (!CheckType(dtypeOP, outSupportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Param dtype %s should be in dtype support list [%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Param dtype %s should be in dtype support list %s.",
                 op::ToString(dtypeOP).GetString(), op::ToString(outSupportList).GetString());
         return false;
     }

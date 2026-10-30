@@ -374,7 +374,7 @@ bool CheckC04L1SizeLimitsInMsplitMode(TilingParam& tilingData, DtypeSize dtypeSi
     return true;
 }
 
-// M split mode return 1, HW split mode retun 0, M and HW split mode both fail return -1
+// M split mode return 1, HW split mode return 0, M and HW split mode both fail return -1
 int32_t GetSplitMode(TilingParam& tilingData, uint32_t featuremapDtyeSize, uint32_t weightDtypeSize, bool hasScale,
                      bool isC04Mode)
 {
@@ -1161,8 +1161,8 @@ void ExtendConv2DTestCase(vector<int64_t> fmShape, vector<int64_t> weightShape, 
 
 class ExtendConv2dTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "Conv2d ascendc ops tiling testParam setup" << std::endl; }
-    static void TearDownTestCase() { std::cout << "Conv2d ascendc ops tiling testParam tearDown" << std::endl; }
+    static void SetUpTestCase() {}
+    static void TearDownTestCase() {}
 };
 
 TEST_F(ExtendConv2dTiling, run_ExtendConv2D_case_001)

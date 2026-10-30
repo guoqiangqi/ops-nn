@@ -51,6 +51,9 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
         case NpuArch::DAV_3510: {
             return DTYPE_SUPPORT_950_LIST;
         }
+        case NpuArch::DAV_9201: {
+            return DTYPE_SUPPORT_950_LIST;
+        }
         default: {
             return DTYPE_SUPPORT_910_LIST;
         }
@@ -113,7 +116,7 @@ const aclTensor* MaxPoolV3(const aclTensor* self, const aclIntArray* kernelShape
     }
 
     // 当前没有匹配的aicpu算子
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "No dtype not supported on AICPU");
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dtype not supported on AICPU");
     return nullptr;
 }
 } // namespace l0op

@@ -17,7 +17,7 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace {
 using namespace optiling;
@@ -41,6 +41,8 @@ using SetNeedNdDmaFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args
 
 const static std::map<NpuArch, SetNeedNdDmaFunc> SetNeedNdDmaFuncMap = {
     {NpuArch::DAV_3510, SetNeedNdDmaDav3510},
+    {NpuArch::DAV_9201, SetNeedNdDmaDav3510},
+    {NpuArch::DAV_9202, SetNeedNdDmaDav3510},
 };
 } // namespace
 
@@ -48,6 +50,10 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_3510,
+                            ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_9201,
+                            ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_9202,
                             ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_RESV,
                             ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
@@ -65,7 +71,10 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "gelu_erf" || opType == "gelu_tanh" || opType == "scale_add") {
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+        return false;
+    }
+    if (IsGeluOpType(opType) || opType == "scale_add" || opType == "sigmoid") {
         OP_LOGD(args_.opName, "IterBatch model is not supported for opType %s", opType.c_str());
         return false;
     }

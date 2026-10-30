@@ -13,7 +13,7 @@
  * \brief Mix template with BasicAPI (tensorApi) tiling paradigm - batch version (batchC > 1).
  */
 
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
@@ -25,7 +25,6 @@
 
 namespace {
 constexpr uint32_t DB_SIZE = 2;
-constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
@@ -36,7 +35,6 @@ constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 constexpr uint32_t NUM_HALF = 2;
-constexpr uint64_t L1_ALIGN_SIZE = 32UL;
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
@@ -50,7 +48,7 @@ namespace optiling {
 AdaptiveSlidingWindowMixBasicAPITiling::AdaptiveSlidingWindowMixBasicAPITiling(gert::TilingContext* context)
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
-    Reset();
+    AdaptiveSlidingWindowMixBasicAPITiling::ResetTilingData();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
@@ -58,14 +56,15 @@ AdaptiveSlidingWindowMixBasicAPITiling::AdaptiveSlidingWindowMixBasicAPITiling(
     gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out)
     : AdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
-    Reset();
+    AdaptiveSlidingWindowMixBasicAPITiling::ResetTilingData();
     InitCompileInfo();
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
-void AdaptiveSlidingWindowMixBasicAPITiling::Reset()
+void AdaptiveSlidingWindowMixBasicAPITiling::ResetTilingData()
 {
+    AdaptiveSlidingWindowTiling::ResetTilingData();
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
     }
@@ -79,8 +78,9 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsWithoutBatchTilingData() const
     return !isTilingOut_ && inputParams_.batchC == 1UL;
 }
 
-uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetApiLevel(NpuArch) const
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
+    (void)npuArch;
     return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
 }
 
@@ -102,10 +102,10 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) &&
-                   inputParams_.transA == 0 && IsMixTensorapi(inputParams_) &&
-                   inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
-    return capable;
+    // INT4 retains its existing preprocessing route.
+    return (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) &&
+           inputParams_.cDtype != ge::DT_INT32 && !inputParams_.isPerBlock && !inputParams_.isMxPerGroup &&
+           inputParams_.aDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT4 && IsTensorapiCapable();
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CheckCoreNum() const
@@ -132,16 +132,9 @@ const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
                                         static_cast<const void*>(&tilingData_);
 }
 
-uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseMAlignSize() const { return CUBE_BLOCK; }
-
-uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseNAlignSize() const
-{
-    return inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
-}
-
 bool AdaptiveSlidingWindowMixBasicAPITiling::InitBaseBlockOptimizeInfo(BaseBlockOptimizeInfo& info)
 {
-    info.baseMAlign = CUBE_BLOCK;
+    info.baseMAlign = inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     info.baseNAlign = inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype);
     info.baseKAlign = (inputParams_.transA && !inputParams_.transB) ?
                           GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
@@ -379,9 +372,15 @@ void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
-    uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
+    const uint64_t singleCoreASize = realBaseMSize *
+                                     (inputParams_.transA ?
+                                          GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK),
+                                                              inputParams_.aDtype) :
+                                          ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
+                                                         CUBE_REDUCE_BLOCK));
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
-                   adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
+                   adaptiveWin_.mBlockCnt < GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum) &&
+                   aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
     if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
         adaptiveWin_.baseM = realBaseMSize;
@@ -434,6 +433,8 @@ void AdaptiveSlidingWindowMixBasicAPITiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
+    tilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(
+        GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum));
 
     if (useWithoutBatchTilingData_) {
         SetWithoutBatchTilingData();

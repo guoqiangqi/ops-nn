@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include <vector>
 #include <cmath>
 #include "log/log.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "error_util.h"
 #include "quant_batch_matmul_v3_tiling_arch20.h"
 #include "quant_batch_matmul_v3/op_kernel/quant_batch_matmul_v3_tiling_key.h"
@@ -87,10 +87,18 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::GetShapeAttrsInfo()
     params_.k = aShape[aDims - CONST_ONE];
     params_.n = bShape[bDims - CONST_TWO];
 
-    // Process Bias
+    // Process Bias. INT32/FP32 share one static bin; kernel dispatches on biasDtype.
+    qbmmTilingDataArch20_.withBias = false;
+    qbmmTilingDataArch20_.biasWithBatch = false;
+    qbmmTilingDataArch20_.biasDtype = static_cast<uint32_t>(ge::DT_INT32);
     if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr &&
         context_->GetOptionalInputDesc(INDEX_OFFSET) == nullptr) {
+        auto biasDtype = context_->GetOptionalInputDesc(INDEX_BIAS)->GetDataType();
+        OP_TILING_CHECK(biasDtype != ge::DT_INT32 && biasDtype != ge::DT_FLOAT,
+                        OP_LOGE(params_.opName, "Arch20 Pertoken mode bias dtype only support INT32 or FLOAT."),
+                        return ge::GRAPH_FAILED;);
         qbmmTilingDataArch20_.withBias = true;
+        qbmmTilingDataArch20_.biasDtype = static_cast<uint32_t>(biasDtype);
         auto biasShape = context_->GetOptionalInputShape(INDEX_BIAS)->GetOriginShape();
         if (biasShape.GetDimNum() == 1) {
             qbmmTilingDataArch20_.biasWithBatch = false;
@@ -146,7 +154,8 @@ ge::graphStatus QuantBatchMatmulPertokenArch20::DoTiling()
     params_.isPertokenArch20 = true;
     params_.isInt8 = true;
     tiling_.GetHardwareInfo();
-    GetShapeAttrsInfo();
+    OP_TILING_CHECK(GetShapeAttrsInfo() != ge::GRAPH_SUCCESS, OP_LOGE("Arch20Pertoken: ", "GetShapeAttrsInfo failed."),
+                    return ge::GRAPH_FAILED);
     if (!tiling_.GetMatMulTilingData()) {
         return ge::GRAPH_FAILED;
     }

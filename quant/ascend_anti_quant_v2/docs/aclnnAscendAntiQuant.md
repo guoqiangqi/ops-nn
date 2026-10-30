@@ -1,26 +1,24 @@
 # aclnnAscendAntiQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/ascend_anti_quant_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -115,7 +113,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>反量化中的scale值。对应公式中的scale。</td>
-      <td><ul><li>不支持空Tensor；</li><li>scale的维度数必须与x相同，或者是1维；</li><li>如果x是1维，scale的形状必须是[1]或与x相同；</li><li>如果scale是1维，其大小必须是1、x[-1]或x[-2]；</li><li>如果scale是多维，最多只能有一个非1的维度，且这个非1的维度只能是-1或-2轴；</li><li>当输入x为INT32类型且反量化轴为尾轴时，scale的尾轴需要等于x尾轴大小的8倍；</li><li>当x的类型为HIFLOAT8、FLOAT8_E4M3、FLOAT8_E5M2时，scale只支持FLOAT32。</li></ul></td>
+      <td><ul><li>支持空Tensor；</li><li>scale的维度数必须与x相同，或者是1维；</li><li>如果x是1维，scale的形状必须是[1]或与x相同；</li><li>如果scale是1维，其大小必须是1、x[-1]或x[-2]；</li><li>如果scale是多维，最多只能有一个非1的维度，且这个非1的维度只能是-1或-2轴；</li><li>当输入x为INT32类型且反量化轴为尾轴时，scale的尾轴需要等于x尾轴大小的8倍；</li><li>当x的类型为HIFLOAT8、FLOAT8_E4M3、FLOAT8_E5M2时，scale只支持FLOAT32。</li></ul></td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -125,7 +123,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>offset（aclTensor*）</td>
       <td>输入</td>
       <td>反量化中的offset值。对应公式中的offset。</td>
-      <td><ul><li>不支持空Tensor；</li><li>数据类型和shape需要与scale保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor；</li><li>数据类型和shape需要与scale保持一致。</li></ul></td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -133,7 +131,7 @@ aclnnStatus aclnnAscendAntiQuant(
     </tr>
     <tr>
       <td>dstType（int64_t）</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>指定输出的数据类型。</td>
       <td>支持取值1、27，分别表示FLOAT16、BFLOAT16。</td>
       <td>-</td>
@@ -143,7 +141,7 @@ aclnnStatus aclnnAscendAntiQuant(
     </tr>
     <tr>
       <td>sqrtMode（bool）</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>指定scale参与计算的逻辑。对应公式中的sqrtMode。</td>
       <td>当x的数据类型为HIFLOAT8、FLOAT8_E4M3、FLOAT8_E5M2时，sqrtMode为false。</td>
       <td>-</td>
@@ -185,7 +183,7 @@ aclnnStatus aclnnAscendAntiQuant(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
     - 数据类型：
       - 入参`x`仅支持INT8。
       - 入参`scale`、`offset`和出参`y`不支持BFLOAT16。
@@ -193,7 +191,7 @@ aclnnStatus aclnnAscendAntiQuant(
     - 入参`scale`、`offset`仅支持一维，且只能等于x尾轴大小或1，当x为int32类型时，必须为x尾轴大小的8倍。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - 入参`x`仅支持INT4、INT8、INT32。
     - 入参`scale`、`offset`仅支持一维，且只能等于x尾轴大小或1，当x为int32类型时，必须为x尾轴大小的8倍。
   <!-- end id8 -->

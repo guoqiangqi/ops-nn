@@ -26,6 +26,7 @@ static constexpr uint64_t IN_COUNTERS_IDX = 4;
 static constexpr uint64_t IN_FILTER_FLAGS_IDX = 5;
 static constexpr uint64_t IN_VALUES_IDX = 6;
 static constexpr int64_t SIMT_DCACHE_SIZE = static_cast<int64_t>(32 * 1024);
+constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 0;
 
 ge::graphStatus EmbeddingHashTableImportTiling::GetPlatformInfo()
 {
@@ -34,7 +35,10 @@ ge::graphStatus EmbeddingHashTableImportTiling::GetPlatformInfo()
     OP_CHECK_IF((compileInfoPtr->aivNum <= 0), OP_LOGE(opName, "embeddingHashTableImportTiling fail to get coreNum."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((compileInfoPtr->ubSize <= REGBASE_CCEC_CACHE_SIZE),
-                OP_LOGE(opName, "ub size less than REGBASE_CCEC_CACHE_SIZE Size, please check."),
+                OP_LOGE(opName,
+                        "ub size is less than REGBASE_CCEC_CACHE_SIZE, got ubSize = %lu bytes, "
+                        "REGBASE_CCEC_CACHE_SIZE = %lu bytes.",
+                        compileInfoPtr->ubSize, static_cast<uint64_t>(REGBASE_CCEC_CACHE_SIZE)),
                 return ge::GRAPH_FAILED);
     coreNum_ = static_cast<int64_t>(compileInfoPtr->aivNum);
     ubSize_ = static_cast<int64_t>(compileInfoPtr->ubSize - REGBASE_CCEC_CACHE_SIZE);

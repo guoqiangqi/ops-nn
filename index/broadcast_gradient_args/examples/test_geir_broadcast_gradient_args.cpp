@@ -28,8 +28,13 @@
 #include "ge_error_codes.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
-#include "array_ops.h"
 #include "ge_ir_build.h"
+
+#include "graph/operator.h"
+#include "graph/operator_reg.h"
+namespace ge {
+REG_OP(Data).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).ATTR(index, Int, 0).OP_END_FACTORY_REG(Data)
+}
 
 #include "experiment_ops.h"
 #include "nn_other.h"
@@ -43,7 +48,7 @@ using std::map;
 using std::string;
 using std::vector;
 
-#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                          \
+#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape, inputValues)                             \
     do {                                                                                                     \
         vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                       \
         auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);             \
@@ -52,8 +57,8 @@ using std::vector;
         placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                    \
         placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                \
         Tensor tensor_placeholder##intputIndex;                                                              \
-        ret = GenOnesDataFloat32(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,          \
-                                 placeholder##intputIndex##_desc, 2);                                        \
+        ret = GenInt32Data(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                \
+                           placeholder##intputIndex##_desc, inputValues);                                    \
         if (ret != SUCCESS) {                                                                                \
             printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                   \
             return FAILED;                                                                                   \
@@ -147,6 +152,23 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     return SUCCESS;
 }
 
+int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
+                     const vector<int32_t>& values)
+{
+    input_tensor_desc.SetRealDimCnt(shapes.size());
+    size_t size = 1;
+    for (uint32_t i = 0; i < shapes.size(); i++) {
+        size *= shapes[i];
+    }
+    uint32_t data_len = size * GetDataTypeSize(ge::DT_INT32);
+    int32_t* pData = new (std::nothrow) int32_t[size];
+    for (size_t i = 0; i < size; ++i) {
+        *(pData + i) = values[i % values.size()];
+    }
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    return SUCCESS;
+}
+
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
     FILE* fp = fopen(bin_file.c_str(), "w");
@@ -161,9 +183,13 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto broadcast_gradient_args1 = op::BroadcastGradientArgs("broadcast_gradient_args1");
-    std::vector<int64_t> xShape = {4};
-    ADD_INPUT(1, x1, inDtype, xShape);
-    ADD_INPUT(2, x2, inDtype, xShape);
+    // x1 = {2, 1, 4, 1, 6} (原始张量a的shape)  x2 = {2, 3, 1, 5, 1} (原始张量b的shape)
+    // 广播后shape为{2, 3, 4, 5, 6}，期望输出：y1 = {1, 3}（x1中为1的轴），y2 = {2, 4}（x2中为1的轴）
+    std::vector<int64_t> xShape = {5};
+    std::vector<int32_t> x1Values = {2, 1, 4, 1, 6};
+    std::vector<int32_t> x2Values = {2, 3, 1, 5, 1};
+    ADD_INPUT(1, x1, inDtype, xShape, x1Values);
+    ADD_INPUT(2, x2, inDtype, xShape, x2Values);
 
     outputs.push_back(broadcast_gradient_args1);
     // 添加完毕
@@ -190,11 +216,23 @@ void SaveInputOutput(std::vector<ge::Tensor>& input, std::vector<ge::Tensor>& ou
         uint8_t* output_data_i = output[i].GetData();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
-        uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
-        float* resultData = (float*)output_data_i;
-        for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+        if (output_shape > 0) {
+            uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
+            WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
+            DataType output_dtype = output[i].GetTensorDesc().GetDataType();
+            if (output_dtype == ge::DT_INT64) {
+                int64_t* resultData = (int64_t*)output_data_i;
+                for (int64_t j = 0; j < output_shape; j++) {
+                    LOG_PRINT("result[%ld] is: %ld\n", j, resultData[j]);
+                }
+            } else {
+                int32_t* resultData = (int32_t*)output_data_i;
+                for (int64_t j = 0; j < output_shape; j++) {
+                    LOG_PRINT("result[%ld] is: %d\n", j, resultData[j]);
+                }
+            }
+        } else {
+            LOG_PRINT("output[%d] is empty (no broadcast axis)\n", i);
         }
     }
 }

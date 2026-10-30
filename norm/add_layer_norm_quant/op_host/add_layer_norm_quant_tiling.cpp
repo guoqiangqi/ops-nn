@@ -15,6 +15,7 @@
 #include <vector>
 #include "op_host/tiling_util.h"
 #include "add_layer_norm_quant_tiling.h"
+#include "add_layer_norm_quant_v2_tiling_arch35.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -24,6 +25,7 @@ static constexpr int64_t BLOCK_SIZE = 32;
 static constexpr int64_t FLOAT_BLOCK_ELEM = 8;
 static constexpr int64_t RESERVED_WORKSPACE_SIZE_910B = 16 * 1024 * 1024;
 static constexpr int64_t ROW_FACTOR = 16;
+static constexpr int64_t PER_TENSOR_GAMMA_RANK = 2; // per-tensor gamma keeps the 2-D [1, hidden] shape
 
 // Dtype Tiling: 1, 2, 3
 static constexpr uint64_t TILING_DATATYPE_FP16 = 1000; // 3
@@ -551,7 +553,7 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2Membase(gert::TilingContext* co
     tiling.set_isPerTensor(0);
     if (!isDynamicQuant && (nullptr != scales1Shape)) {
         auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
-        if (gammaShape.GetDimNum() == 2 && gammaShape.GetDim(0) == 1 &&
+        if (gammaShape.GetDimNum() == PER_TENSOR_GAMMA_RANK && gammaShape.GetDim(0) == 1 &&
             scales1Shape->GetStorageShape().GetShapeSize() == 1) {
             tiling.set_isPerTensor(1);
             OP_LOGD(context, "AddLayerNormQuantV2 PerTensor Mode Open. ");
@@ -731,6 +733,29 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4AddLayerNormQuantV2(gert::TilingContext* context)
 {
+    OP_CHECK_IF(nullptr == context, OP_LOGE("Tiling4AddLayerNormQuantV2", "TilingContext is NULL, failed"),
+                return ge::GRAPH_FAILED);
+    bool useRegbase = false;
+    OP_CHECK_IF(CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Check SocInfo Failed"),
+                return ge::GRAPH_FAILED);
+    if (useRegbase) {
+        uint32_t tmp_cols = 1;
+        uint32_t tmp_rows = 1;
+        UpdateShapeInfo(context, tmp_cols, tmp_rows);
+        if (tmp_cols == 0 && tmp_rows != 0) {
+            OP_LOGW(context, "AddLayerNormQuantV2 Empty Input tiling start");
+            AddLayerNormQuantEmptyTiling addLayerNormEmptyTiling(context);
+            return addLayerNormEmptyTiling.DoTiling();
+        }
+        OP_LOGW(context, "AddLayerNormQuantV2 Regbase tiling start");
+        AddLayerNormQuantV2RegbaseTiling addLayerNormQuantV2RegTiling(context);
+        OP_CHECK_IF(!(addLayerNormQuantV2RegTiling.DoTiling()), OP_LOGE(context, "Tiling failed."),
+                    return ge::GRAPH_FAILED);
+        OP_LOGW(context, "AddLayerNormQuantV2 Regbase tiling success, set tiling data");
+        AddLayerNormQuantRegbaseTilingData tiling;
+        addLayerNormQuantV2RegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
+        return ge::GRAPH_SUCCESS;
+    }
     return Tiling4AddLayerNormQuantV2Membase(context);
 }
 
@@ -802,5 +827,6 @@ IMPL_OP_OPTILING(AddLayerNormQuant)
 
 IMPL_OP_OPTILING(AddLayerNormQuantV2)
     .Tiling(Tiling4AddLayerNormQuantV2)
-    .TilingParse<AddLayerNormQuantCompileInfo>(TilingPrepare4AddLayerNormQuant);
+    .TilingParse<AddLayerNormQuantCompileInfo>(TilingPrepare4AddLayerNormQuant)
+    .GenSimplifiedKey(GenSimplifiedKey4AddLayerNormQuant);
 } // namespace optiling

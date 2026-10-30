@@ -21,18 +21,18 @@
 
 namespace BatchNormOps {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
 using AscendC::Reg::Reduce;
+using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 template <typename T1, typename T2>
 class BatchNormRARBlockSplitR {
@@ -462,25 +462,25 @@ private:
             uint32_t sreg1 = baseNum;
             Duplicate(tmpCount, baseAddCount, pregMain);
             for (uint16_t i = 0; i < baseLoopCount; i++) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg1);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
                 StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_F32), tmpCount, pregLoop);
             }
             uint32_t sreg2 = tailNum;
             Duplicate(tmpCount, tailAddCount, pregMain);
             for (uint16_t i = 0; i < tailLoopCount; i++) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg2);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
                 StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_F32), tmpCount, pregLoop);
             }
             uint32_t sreg3 = firstNum;
             Duplicate(tmpCount, tailCoreAddCount, pregMain);
             for (uint16_t i = 0; i < fisrstLoopCount; i++) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg3);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
                 StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_F32), tmpCount, pregLoop);
             }
             uint32_t sreg4 = secondNum;
             Duplicate(tmpCount, formerCoreAddCount, pregMain);
             for (uint16_t i = 0; i < secondLoopCount; i++) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg4);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
                 StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_F32), tmpCount, pregLoop);
             }
         }
@@ -495,13 +495,13 @@ private:
         {
             RegTensor<float> tmpMean;
             RegTensor<float> tmpM2;
-            MaskReg mask0 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            MaskReg mask0 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             Duplicate(tmpMean, 0.0, mask0);
             Duplicate(tmpM2, 0.0, mask0);
             MaskReg mask1;
             uint32_t sreg0 = len;
             for (uint16_t i = 0; i < loopCount; i++) {
-                mask1 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                mask1 = AscendC::Reg::UpdateMask<float>(sreg0);
                 StoreAlign(meanTensorAddr + i * VL_F32, tmpMean, mask1);
                 StoreAlign(m2TensorAddr + i * VL_F32, tmpM2, mask1);
             }
@@ -606,7 +606,8 @@ private:
         __ubuf__ float* m2TensorAddr = (__ubuf__ float*)m2Tensor.GetPhyAddr();
         __ubuf__ T1* xTensorAddr = (__ubuf__ T1*)xTensor.GetPhyAddr();
 
-        uint64_t processRAlignNum = CEIL_ALIGN(processR0Num * processR1Num, T_BLOCK_ALIGN_SIZE);
+        uint32_t processRAlignNum = CEIL_ALIGN(processR0Num * processR1Num, T_BLOCK_ALIGN_SIZE);
+        uint32_t formerRAlignNumB32 = static_cast<uint32_t>(formerRAlignNum);
         uint16_t loopCount = CEIL_DIV(processR0Num * processR1Num, VL_F32);
 
         uint16_t processALoopCount = static_cast<uint16_t>(processANum);
@@ -623,24 +624,26 @@ private:
                 MaskReg mask0;
                 uint32_t sreg0 = processR0Num * processR1Num;
                 for (uint16_t i = 0; i < loopCount; i++) {
-                    mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                    mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
+                    AscendC::Reg::AddrReg regAddr = AscendC::Reg::CreateAddrReg<float>(a_idx, formerRAlignNumB32, i,
+                                                                                       VL_F32);
                     LoadTensorForDtypeT(x1, xTensorAddr, mask0, a_idx * processRAlignNum + i * VL_F32);
-                    LoadAlign(tmpMean, meanTensorAddr + a_idx * formerRAlignNum + i * VL_F32);
-                    LoadAlign(tmpM2, m2TensorAddr + a_idx * formerRAlignNum + i * VL_F32);
+                    LoadAlign(tmpMean, meanTensorAddr, regAddr);
+                    LoadAlign(tmpM2, m2TensorAddr, regAddr);
                     // delata1 = x1 - mean
                     Sub(delta1, x1, tmpMean, mask0);
                     // delta2 = delta1 * scale
                     Muls(delta2, delta1, scale, mask0);
                     // mean = mean + delta2
                     Add(tmpMean, tmpMean, delta2, mask0);
-                    StoreAlign(meanTensorAddr + a_idx * formerRAlignNum + i * VL_F32, tmpMean, mask0);
+                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM>(meanTensorAddr, tmpMean, regAddr, mask0);
                     // delta3 = x1 - mean
                     Sub(delta3, x1, tmpMean, mask0);
                     // delta4 = delta1 * delta3
                     Mul(delat4, delta1, delta3, mask0);
                     // M2 = M2 + delta4
                     Add(tmpM2, tmpM2, delat4, mask0);
-                    StoreAlign(m2TensorAddr + a_idx * formerRAlignNum + i * VL_F32, tmpM2, mask0);
+                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM>(m2TensorAddr, tmpM2, regAddr, mask0);
                 }
             }
         }
@@ -670,11 +673,18 @@ private:
                                               batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
             WelfordRARFinalizeVarVF<NUM_ONE>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-        } else {
+        } else if (numRAlign < VL_F32 * VL_F32 * NUM_TWO * NUM_TWO) {
             WelfordRARFinalizeMeanVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
                                               batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
             WelfordRARFinalizeVarVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+        } else {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                               batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+            WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+#endif
         }
     }
 
@@ -777,14 +787,35 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(addReg, xReg1, xReg2, pregLast);
+#else
                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                                pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
+#endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
             }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            else if constexpr (LAST_LOOP_NUMS == 4) {
+                RegTensor<float> xReg4;
+                for (uint16_t i = 0; i < curAloops; i++) {
+                    LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
+                    LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+                    Add(xReg1, xReg1, xReg2, pregFull);
+                    LoadAlign(xReg3, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 2));
+                    LoadAlign(xReg4, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 3));
+                    Add(xReg3, xReg3, xReg4, pregFull);
+                    Add(xReg1, xReg1, xReg3, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
+                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
+                }
+            }
+#endif
         }
     }
 
@@ -908,14 +939,35 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(addReg, xReg1, xReg2, pregLast);
+#else
                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                                pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
+#endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
                 }
             }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            else if constexpr (LAST_LOOP_NUMS == 4) {
+                RegTensor<float> xReg4;
+                for (uint16_t i = 0; i < curAloops; i++) {
+                    LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
+                    LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+                    Add(xReg1, xReg1, xReg2, pregFull);
+                    LoadAlign(xReg3, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 2));
+                    LoadAlign(xReg4, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 3));
+                    Add(xReg3, xReg3, xReg4, pregFull);
+                    Add(xReg1, xReg1, xReg3, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
+                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
+                }
+            }
+#endif
         }
     }
 
@@ -987,7 +1039,7 @@ private:
             MaskReg pregLoop;
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
                 // 尾块部分按行加至前面
                 for (uint16_t i = 0; i < remainderLoopCount; i++) {
                     uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
@@ -1343,7 +1395,7 @@ private:
                 MaskReg mask0;
                 uint32_t sreg0 = processRNum;
                 for (uint16_t i = 0; i < numLoop; i++) {
-                    mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                    mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
                     LoadOneNumberTensorForDtypeT(gamma, gammaTensorAddr, mask0, aStartIdx + j);
                     LoadOneNumberTensorForDtypeT(beta, betaTensorAddr, mask0, aStartIdx + j);
 
@@ -1466,19 +1518,21 @@ private:
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
     static constexpr int32_t NUM_ONE = 1;
     static constexpr int32_t NUM_TWO = 2;
-    static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 128;
+    static constexpr int32_t NUM_THREE = 3;
+    static constexpr int32_t NUM_FOUR = 4;
+    static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 2 * VL_F32;
 
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
+        AscendC::Reg::RegLayout::ZERO,
+        AscendC::Reg::SatMode::NO_SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT,
     };
 
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
+        AscendC::Reg::RegLayout::ZERO,
+        AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING,
         AscendC::RoundMode::UNKNOWN,
     };
 

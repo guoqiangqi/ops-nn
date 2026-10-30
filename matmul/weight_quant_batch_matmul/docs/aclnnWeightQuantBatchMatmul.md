@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -320,7 +320,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 - 确定性说明：
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
 
   <!-- end id7 -->
 
@@ -461,14 +461,13 @@ int main() {
   std::vector<int32_t> deqOffsetHostData(deqOffsetData, deqOffsetData + deqOffsetSize);
 
   // Get deqScale
-  uint64_t deqScaleSize = mulScaleSize;
-  uint64_t *deqScaleData = (uint64_t *)calloc(deqScaleSize, sizeof(uint64_t));
-  for (int64_t i = 0; i < deqScaleSize; i++) {
-    mulScaleData[i] = mulScaleData[i] * antiquantScale;
-  }
+  uint64_t deqScaleSize = 0;
+  uint64_t *deqScaleData = nullptr;
+  ret = aclnnTransQuantParam(mulScaleData, mulScaleSize, addOffsetData, addOffsetSize, &deqScaleData, &deqScaleSize);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
   std::vector<uint64_t> deqScaleHostData(deqScaleData, deqScaleData + deqScaleSize);
 
-  // creat aclTensor
+  // create aclTensor
   aclTensor* x1 = nullptr;
   aclTensor* x2 = nullptr;
   aclTensor* addOffset = nullptr;
@@ -519,7 +518,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outFp16DeviceAddr, aclDataType::ACL_FLOAT16, &outFp16);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   // aclnnWeightQuantBatchMatmul接口调用示例
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;

@@ -137,7 +137,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto inputShape = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto& s = inputShape->GetStorageShape();
-        OP_CHECK_IF(s.GetShapeSize() > 1,
+        OP_CHECK_IF(s.GetShapeSize() != 1,
                     OP_LOGE(context, "ApplyFtrlV2: input%zu must be scalar, but shapeSize=%ld", i,
                             static_cast<int64_t>(s.GetShapeSize())),
                     return ge::GRAPH_FAILED);
@@ -218,6 +218,7 @@ static void CalcUbLoops(int64_t totalElements, ApplyFtrlV2TilingData* tiling)
 // Tiling 分发入口
 static ge::graphStatus ApplyFtrlV2TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter ApplyFtrlV2TilingFunc");
     // 1. 获取平台信息
     uint64_t ubSize;

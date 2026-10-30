@@ -132,10 +132,10 @@ TEST_F(l2_addmv_test, input_nullptr)
 // 输入数据类型遍历
 TEST_F(l2_addmv_test, input_alldtype_in_list)
 {
-    vector<aclDataType> vaild_dtype_list{ACL_FLOAT, ACL_FLOAT16, ACL_DOUBLE, ACL_INT8, ACL_INT32,
+    vector<aclDataType> valid_dtype_list{ACL_FLOAT, ACL_FLOAT16, ACL_DOUBLE, ACL_INT8, ACL_INT32,
                                          ACL_UINT8, ACL_INT16,   ACL_INT64,  ACL_BOOL};
-    vector<aclDataType> invaild_dtype_list{ACL_COMPLEX64, ACL_COMPLEX128};
-    for (auto dtype : vaild_dtype_list) {
+    vector<aclDataType> invalid_dtype_list{ACL_COMPLEX64, ACL_COMPLEX128};
+    for (auto dtype : valid_dtype_list) {
         auto input_tensor_desc = TensorDesc({10}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
         auto mat_tensor_desc = TensorDesc({10, 5}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
         auto vec_tensor_desc = TensorDesc({5}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -154,7 +154,7 @@ TEST_F(l2_addmv_test, input_alldtype_in_list)
         // SAMPLE: precision simulate
         // ut.TestPrecision();
     }
-    for (auto dtype : invaild_dtype_list) {
+    for (auto dtype : invalid_dtype_list) {
         auto input_tensor_desc = TensorDesc({10}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
         auto mat_tensor_desc = TensorDesc({10, 5}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
         auto vec_tensor_desc = TensorDesc({5}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -222,6 +222,25 @@ TEST_F(l2_addmv_test, alpha_0_beta_0)
 
     // SAMPLE: precision simulate
     ut.TestPrecision();
+}
+
+TEST_F(l2_addmv_test, alpha_0_beta_0_empty_output)
+{
+    auto input_tensor_desc = TensorDesc({0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto mat_tensor_desc = TensorDesc({0, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto vec_tensor_desc = TensorDesc({5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto alpha_scalar_desc = ScalarDesc(0.0f);
+    auto beta_scalar_desc = ScalarDesc(0.0f);
+    auto out_tensor_desc = TensorDesc({0}, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnAddmv,
+                        INPUT(input_tensor_desc, mat_tensor_desc, vec_tensor_desc, alpha_scalar_desc, beta_scalar_desc),
+                        OUTPUT(out_tensor_desc), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 TEST_F(l2_addmv_test, input_empty)

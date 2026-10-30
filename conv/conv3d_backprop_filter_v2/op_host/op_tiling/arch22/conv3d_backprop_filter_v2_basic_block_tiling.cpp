@@ -73,7 +73,7 @@ namespace NN {
 namespace Conv {
 ge::graphStatus Conv3DDWV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (IsSocVersion91095()) {
+    if (IsArchAfter35()) {
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
@@ -120,7 +120,7 @@ void Conv3DDWV2BasicBlockTiling::SetBasicBlockAttrsTiling()
 bool Conv3DDWV2BasicBlockTiling::IsCapable()
 {
     // 当芯片型号为950时需要拦截，主要原因是共用tilingFunc和TilingParse
-    if (IsSocVersion91095()) {
+    if (IsArchAfter35()) {
         return false;
     }
 
@@ -339,7 +339,6 @@ void Conv3DDWV2BasicBlockTiling::AdjustSingleNForStreamK()
     uint64_t maxStreamKDim = mmInfo_.kValue / blockTiling_.blockBaseK;
     uint64_t batchDoutDim = !context_->GetDeterministic() ? 1 : static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
     maxStreamKDim = std::max(maxStreamKDim, batchDoutDim);
-
     if (maxStreamKDim <= STREAM_K_DIM_MIN || tailCnt + STREAM_K_TAIL_TOLERANCE >= targetCoreNum) {
         return;
     }

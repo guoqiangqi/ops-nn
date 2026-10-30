@@ -28,6 +28,9 @@ constexpr uint64_t TILINGKEY_NDC1HWC0_CHANNEL = 200000;
 constexpr uint64_t TILINGKEY_SPLIT_REDUCE = 300000;
 
 constexpr int64_t RESERVE_FOR_ALIGN = 512;
+// SIMD/SIMT share UB. Recovery needs at least 32 KiB DCache and the compiler's
+// 8 KiB VF stack reservation; FP16 cannot overflow a sum of int64-many inputs.
+constexpr int64_t SUM_RECOVERY_RESERVE = 40 * 1024;
 constexpr int64_t FP32_BYTE = 4;
 constexpr int64_t B16_BYTE = 2;
 constexpr int64_t NUM_2 = 2;
@@ -356,9 +359,8 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::ValidateAndNormalizeShape(
     // C0 的整数倍；又有 C0 | VL_FP32（本函数上方已校验），故 lane L ↔ c0 = L % C0 的
     // 映射在跨分块推进时保持不变。
     //
-    // 残留：A > 1 且 R0 < VL_FP32 且 R1 极大时通道数据在 GM 上不连续，无法折叠，
-    // 累加链仍为 R1。该形态（多通道 + 空间维退化为 1 + N 达百万）不在 BN3D 的真实
-    // 语义范围内，此处不额外处理，已在交付件中如实记录为已知数值边界。
+    // A > 1 时通道数据在 GM 上不连续，不能做该布局折叠；普通多通道路径由 Kernel 的
+    // 补偿累加策略保证精度，不因此缩小支持范围。
     if (a_ == 1 && r1_ > 1) {
         OP_CHECK_IF(!CheckedMul(r1_, r0_, r0_),
                     OP_LOGE(context_->GetNodeName(), "Failed to fold R1 into R0 without int64 overflow"),
@@ -397,7 +399,8 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::BuildDenseTilingData()
     td_.cPerCore = static_cast<uint64_t>(cPerCore);
     td_.numC0 = static_cast<uint64_t>(c0_ > 0 ? c0_ : 0);
 
-    const int64_t ubBudget = static_cast<int64_t>(aicoreParams_.ubSize) - RESERVE_FOR_ALIGN;
+    const int64_t recoveryReserve = dataType_ == ge::DT_FLOAT16 ? 0 : SUM_RECOVERY_RESERVE;
+    const int64_t ubBudget = static_cast<int64_t>(aicoreParams_.ubSize) - recoveryReserve - RESERVE_FOR_ALIGN;
     OP_CHECK_IF(!SolveUbSplit(r0Align, elemSize, ubBudget),
                 OP_LOGE(context_->GetNodeName(),
                         "Failed to solve UB split, r0: %ld, r0Align: %ld, elemSize: %ld, ubBudget: %ld", r0_, r0Align,
@@ -447,6 +450,12 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
 ge::graphStatus BN3DTrainingReduceDenseChannelTiling::PostTiling()
 {
     context_->SetBlockDim(blockNum_);
+    if (!isEmptyChannel_ && dataType_ != ge::DT_FLOAT16) {
+        OP_CHECK_IF(aicoreParams_.ubSize <= SUM_RECOVERY_RESERVE ||
+                        context_->SetDynUBufSize(static_cast<uint32_t>(aicoreParams_.ubSize - SUM_RECOVERY_RESERVE)) !=
+                            ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to reserve UB for sum recovery"), return ge::GRAPH_FAILED);
+    }
     if (splitReduce_) {
         OP_CHECK_IF(context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context_->GetNodeName(), "Failed to set batch schedule mode for split reduce"),

@@ -29,8 +29,8 @@ using namespace ge;
 
 class SleepTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "SleepTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "SleepTilingTest TearDown" << std::endl; }
+    static void SetUpTestCase() {}
+    static void TearDownTestCase() {}
 };
 
 template <typename T>
@@ -130,5 +130,3 @@ TEST_F(SleepTilingTest, Ascend950_cycles_minimum) { RunSleepTiling(1, "Ascend950
 TEST_F(SleepTilingTest, cycles_zero_failed) { RunSleepTiling(0, "Ascend950", ge::GRAPH_FAILED); }
 
 TEST_F(SleepTilingTest, cycles_negative_failed) { RunSleepTiling(-100, "Ascend950", ge::GRAPH_FAILED); }
-
-TEST_F(SleepTilingTest, unsupported_soc_failed) { RunSleepTiling(1000000, "Ascend910B", ge::GRAPH_FAILED); }

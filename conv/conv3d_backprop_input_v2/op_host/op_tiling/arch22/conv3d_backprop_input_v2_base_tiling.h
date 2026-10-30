@@ -18,6 +18,7 @@
 
 #include <log/log.h>
 #include "op_host/tiling_base.h"
+#include "conv/common/op_host/tbe_tiling_api.h"
 #include "../common/conv_backprop_input_context_utils.h"
 #include "../../../op_kernel/arch22/conv3d_backprop_input_v2_tiling_data.h"
 
@@ -122,6 +123,7 @@ protected:
     bool enableKernelSplit_ = false;
     bool c0DbFlag_ = false;
     bool useBasicBlock_ = false;
+    bool useVecMode_ = false;
     int32_t coreNum_ = 1;
 
     int32_t blockSize_ = 16;

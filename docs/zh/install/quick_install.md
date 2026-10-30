@@ -21,15 +21,15 @@
 
 对于无昇腾设备的开发者，可直接使用CANNLab云开发环境，即“**一站式开发平台**”，该平台为您提供在线可直接运行的昇腾环境，环境中已安装必备的驱动、软件包和依赖，无需手动安装。
 
-> **说明**：环境默认安装最新版本CANN包，源码下载时注意与软件配套。更多关于开发平台的介绍请参考[CANNLab指导](https://gitcode.com/org/cann/discussions/54)。
+> **说明**：环境默认安装最新版本CANN包，源码下载时注意与软件配套。更多关于开发平台的介绍请参考[CANNLab指导](https://gitcode.com/cann/cann-learning-hub/blob/master/docs/CANNLab_env_experience_guide.md)。
 
 1. 进入开源项目，单击“`CANNLab`”按钮，使用已认证过的华为云账号登录。若未注册或认证，请根据页面提示进行注册和认证。
 
-   <img src="../figures/cloudIDE.png" alt="云平台"  width="750px" height="85px">
+   <img src="../figures/cloud_ide.png" alt="云平台"  width="750px" height="85px">
 
 2. 根据页面提示创建NPU环境并配置规格，启动云开发环境后，单击“`连接 > WebIDE`”进入一站式开发平台。当前开源项目资源默认在`/mnt/workspace/gitCode`目录。
 
-   <img src="../figures/webIDE.png" alt="云平台"  width="1000px" height="150px">
+   <img src="../figures/web_ide.png" alt="云平台"  width="1000px" height="150px">
 
 ### 方式2：Docker部署
 
@@ -53,14 +53,14 @@
     - 步骤1：以root用户登录宿主机。确保宿主机已安装Docker引擎（版本1.11.2及以上），使用`docker --version`检查Docker版本，若没有，请参考[Docker官方安装指南](https://docs.docker.com/engine/install/)。
     - 步骤2：从[昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub/detail/17da20d1c2b6493cb38765adeba85884)拉取已预集成CANN软件包及`ops-nn`所需依赖的镜像。
 
-    示例如下，请自行替换CANN版本号、芯片系列、操作系统、python版本等信息，各字段支持的取值可在上述昇腾镜像仓库页面查询。
+      示例如下，请自行替换CANN版本号、芯片系列、操作系统、python版本等信息，各字段支持的取值可在上述昇腾镜像仓库页面查询。
 
-        ```bash
-        # 以cann:9.1.0-beta.1版本为例
-        docker pull swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.1.0-beta.1-910b-ubuntu22.04-py3.12-devel
-        ```
+      ```bash
+      # 以cann:9.1.0-beta.1版本为例
+      docker pull swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.1.0-beta.1-910b-ubuntu22.04-py3.12-devel
+      ```
 
-    > **说明**：镜像标签格式为`<CANN版本>-<芯片系列>-<操作系统>-<Python版本>-devel`。带`-devel`后缀的镜像为算子开发镜像，内含算子开发编译依赖。
+      > **说明**：镜像标签格式为`<CANN版本>-<芯片系列>-<操作系统>-<Python版本>-devel`。带`-devel`后缀的镜像为算子开发镜像，内含算子开发编译依赖。
 
 3. **运行Docker**
 
@@ -96,7 +96,7 @@
 
 - **场景1：基于CANN weekly版本体验最新master能力或开发**
 
-    请参考《[CANN快速安装](https://www.hiascend.com/cann/download)》，选择`Weekly版本`，并根据产品系列、CPU架构、操作系统等下载对应包，最后参考页面提供的命令完成安装。
+    请参考《[CANN快速安装](https://www.hiascend.com/cann/download?versionId=794&ids=d803%2Ch0501%2Ch0601%2Ch0703&currentTab=1)》，选择`Weekly版本`，并根据产品系列、CPU架构、操作系统等下载对应包，最后参考页面提供的命令完成安装。
 
 - **场景2：基于CANN 稳定版本体验分支能力或开发**
 
@@ -122,7 +122,7 @@
     下载与CANN版本配套的分支源码，命令如下，`${tag_version}`替换为分支标签名。
 
     ```bash
-    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
+    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git && cd ops-nn
     ```
 
 2. 安装依赖。
@@ -133,10 +133,18 @@
     bash install_deps.sh
     ```
 
-    再通过项目根目录`requirements.txt`继续安装python三方库依赖，命令如下。
+    再根据使用场景安装Python三方库依赖：
+
+    - 仅编译项目时，安装项目根目录`requirements.txt`中的依赖。
 
     ```bash
     pip3 install -r requirements.txt
+    ```
+
+    - 执行UT用例时，安装`tests/requirements.txt`中的依赖。该文件已包含项目根目录`requirements.txt`中的依赖约束，无需重复执行上述命令。
+
+    ```bash
+    pip3 install -r tests/requirements.txt
     ```
 
 ## 环境验证

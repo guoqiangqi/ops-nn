@@ -15,9 +15,10 @@
 
 #pragma once
 
+#include "blaze/gemm/kernel/kernel_universal.h"
+#include "blaze/gemm/block/block_mmad.h"
 #include "blaze/epilogue/block/block_epilogue_fmm_with_scale_add.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
-#include "blaze/gemm/kernel/kernel_matmul_with_scale_add.h"
 #include "fused_mat_mul_tiling_data.h"
 
 namespace FusedMatMulAdvanced {
@@ -31,8 +32,8 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
     static constexpr bool enable2UB = AscendC::IsSameType<AccType, float>::value;
     // x3/output reuse the UB space after the FP32 accumulator, so accumulator UB ping-pong stays disabled.
     static constexpr uint8_t singleUbBuffer = 1U;
-    using Layout = AscendC::Te::NDExtLayoutPtn;
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using Layout = asc::te::nd_ext_layout_ptn;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0,
                                                                     Blaze::Gemm::KernelMmadFmmWithScaleAdd>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE,
@@ -56,7 +57,13 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
          matmulBaseTiling.baseN, matmulBaseTiling.baseK, matmulBaseTiling.mTailCnt, matmulBaseTiling.nTailCnt,
          matmulBaseTiling.mBaseTailSplitCnt, matmulBaseTiling.nBaseTailSplitCnt, matmulBaseTiling.mTailMain,
          matmulBaseTiling.nTailMain, matmulBaseTiling.mmadParam, static_cast<uint32_t>(matmulBaseTiling.l2CacheDisable),
-         matmulBaseTiling.sliceM, matmulBaseTiling.srcNdStride, matmulBaseTiling.innerBatch}};
+         matmulBaseTiling.sliceM, matmulBaseTiling.srcNdStride, matmulBaseTiling.innerBatch,
+         matmulBaseTiling.aswWindowLen}};
+
+    params.epilogueParams.problemShape = params.problemShape;
+    params.epilogueParams.splitM = params.mmadParams.splitM != 0;
+    params.epilogueParams.baseM = params.schParams.baseM;
+    params.epilogueParams.baseN = params.schParams.baseN;
 
     MatmulKernel kernel;
     kernel(params);

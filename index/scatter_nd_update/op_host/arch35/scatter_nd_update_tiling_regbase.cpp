@@ -22,6 +22,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
 #include "error_util.h"
+#include "../../../../common/inc/op_host/op_const_def_nn.h"
 
 using namespace AscendC;
 namespace optiling {
@@ -35,7 +36,6 @@ static constexpr uint16_t RANK_MAX_VALUE = 7;
 static constexpr uint16_t STRIDE_MAX_VALUE = 8;
 static constexpr uint64_t MIN_TILING_SIZE = 128;
 static constexpr uint32_t DCACHE_SIZE = 32U * 1024U;
-static constexpr uint32_t RESERVED_WORKSPACE_SIZE = 16U * 1024U * 1024U;
 static constexpr uint32_t INPUT_ADDRESS_IN_INT32 = 100;
 static constexpr uint32_t INPUT_ADDRESS_IN_INT64 = 200;
 static constexpr uint32_t THREE = 3;
@@ -60,6 +60,9 @@ static constexpr float PARTIAL_UB = 0.1;
 static constexpr int64_t MIN_THREAD_NUM = 128;
 static constexpr int64_t MIN_SIZE_SIMD_DETERMINSTIC = 128;
 static constexpr int64_t MIN_INDICES_PER_CORE_FOR_SIMD_SORT = 64;
+static constexpr int64_t UB_AGLIN_VALUE = 32;
+static constexpr int64_t DETERMINISTIC_MIN_COL = 128;
+static constexpr int64_t MIN_INDICES_SIZE_FOR_COL = 1024;
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
 
@@ -264,6 +267,9 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     varStorageInAxis_ = outputStorageShapeSize_ / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
+    OP_CHECK_IF(CheckShapeForHif4(varDtype_) != ge::GRAPH_SUCCESS, OP_LOGE(opName, "var type hifloat4 check fail."),
+                return ge::GRAPH_FAILED);
+
     if (context_->GetDeterministic() == 1 && indicesAxis_ > 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
@@ -272,19 +278,41 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
         isSimdNonDeterminstic_ = 1;
     }
 
-    // SIMD 排序条件
-    // 1. indicesAxis_ > varInAxis_：索引数量大于原始索引数量，表示高重复度
-    // 2. 单核 indices 数量 > MIN_INDICES_PER_CORE_FOR_SIMD_SORT(64)：批次足够大
-    int64_t estimatedIndicesPerCore = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
-    bool highDuplication = (indicesAxis_ > varInAxis_);
-    bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
-    if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
-        isSimdWithSort_ = 1;
-    }
-
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::CheckNpuArch()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::CheckShapeForHif4(ge::DataType varDtype)
+{
+    if (varDtype != Ops::NN::DT_HIFLOAT4) {
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(CheckNpuArch() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "npu 960DT check fail."), return ge::GRAPH_FAILED);
+    // hif4 仅支持连续输入：非连续分支的 outputStorageShapeSize_ 为首维行数语义（不随两两打包折半）
+    // aclnn 侧 CheckContiguousSupport 保持一致，tiling 层对称拦截
+    OP_CHECK_IF(IsContiguous_ != 1, OP_LOGE(opName, "The var of hifloat4 dtype only support contiguous input."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(isAscend960DT_ && afterAxis_ % TWO != 0,
+                OP_LOGE(opName, "The number of vars in each line must be an even number."), return ge::GRAPH_FAILED);
+    // kernel 侧 hifloat4x2_t 按 int8 计算一个 GM 元素，tiling 中所有偏移/长度需同步换算为 int8 单位
+    afterAxis_ /= TWO;
+    sliceSize = static_cast<uint64_t>(afterAxis_);
+    varTypeSize_ = ge::GetSizeByDataType(ge::DT_INT8);
+    updateDtype_ = ge::DT_INT8;
+    updateShapeSize /= TWO;
+    outputShapeSize /= TWO;
+    outputStorageShapeSize_ /= TWO;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -852,8 +880,70 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
     tailBlockTail_ = tailCoreHandleIdx_ - (tailBlockLoop_ - 1) * indicesUbFactor_;
 }
 
+void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
+{
+    isDeterminSimt_ = 0;
+    CalcSplitColCoreSplit();
+    CalcSplitColUbFactor();
+}
+
+void ScatterNdUpdateTiling::CalcSplitColCoreSplit()
+{
+    // afterAxis_ 按列分核
+    int64_t minColPerCore = static_cast<int64_t>(DETERMINISTIC_MIN_COL) / varTypeSize_;
+    usedCoreNumForCol_ = std::min(Ops::Base::CeilDiv(afterAxis_, minColPerCore), totalCoreNum_);
+    normBlockColNum_ = Ops::Base::CeilDiv(afterAxis_, usedCoreNumForCol_);
+    usedCoreNumForCol_ = Ops::Base::CeilDiv(afterAxis_, normBlockColNum_);
+    tailBlockColNum_ = afterAxis_ - normBlockColNum_ * (usedCoreNumForCol_ - 1);
+}
+
+void ScatterNdUpdateTiling::CalcSplitColUbFactor()
+{
+    int64_t ubSize = static_cast<int64_t>(ubSize_ - RESERVE_SIZE);
+    int64_t strideBytes = MAX_SHAPE_RANK * indicesTypeSize_;
+
+    // kernel inQueue_开启了double buffer，每个buffer独立CeilAlign向上对齐, tiling必须用 2 * CeilAlign(single, 32)
+    int64_t normColBytes = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
+    int64_t updateUbBytes = 2 * Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
+
+    // 一个索引的ub空间占用：indicesQue + outOfst各自一个索引占用
+    int64_t oneIndicesQueBytes = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, UB_AGLIN_VALUE);
+    int64_t oneOutOfstBytes = Ops::Base::CeilAlign(outOfSetTypeSize_, UB_AGLIN_VALUE);
+    int64_t oneIndicesBytes = oneIndicesQueBytes + oneOutOfstBytes;
+
+    if ((updateUbBytes + oneIndicesBytes + strideBytes) > ubSize) {
+        // 列数据放不下UB：indices限制在1k，update占剩余空间
+        int64_t indicesBytes = std::min(MIN_INDICES_SIZE_FOR_COL, indicesAxis_ * indicesTypeSize_);
+        indicesUbFactor_ = Ops::Base::CeilAlign(indicesBytes, UB_AGLIN_VALUE) / indicesTypeSize_;
+        int64_t indicesQueBytes = Ops::Base::CeilAlign(indicesUbFactor_ * rankSize_ * indicesTypeSize_, UB_AGLIN_VALUE);
+        int64_t outOfstBytes = Ops::Base::CeilAlign(indicesUbFactor_ * outOfSetTypeSize_, UB_AGLIN_VALUE);
+        int64_t remainingUb = ubSize - strideBytes - indicesQueBytes - outOfstBytes;
+        // kernel inQueue_每个buffer独立CeilAlign向上对齐，需按单buffer对齐后分配
+        int64_t perBufBytes = Ops::Base::FloorAlign(remainingUb / 2, UB_AGLIN_VALUE);
+        updateColUbFactor_ = perBufBytes / varTypeSize_;
+        updateColUbFactor_ = std::min(updateColUbFactor_, normColBytes / varTypeSize_);
+    } else {
+        // 列数据放得下UB：update一次搬完（double buffer），indices占剩余空间
+        updateColUbFactor_ = normBlockColNum_;
+        int64_t remainingUb = ubSize - strideBytes - updateUbBytes;
+        // kernel对indicesQue和outOfstBuf分别CeilAlign，最多多出 2*(32-1)=62B padding
+        int64_t perIndexBytes = rankSize_ * indicesTypeSize_ + outOfSetTypeSize_;
+        int64_t alignPadding = 2 * (UB_AGLIN_VALUE - 1);
+        int64_t availForIndices = remainingUb - alignPadding;
+        indicesUbFactor_ = std::max<int64_t>(1, Ops::Base::FloorAlign(availForIndices, UB_AGLIN_VALUE) / perIndexBytes);
+        indicesUbFactor_ = std::min(indicesUbFactor_, indicesAxis_);
+    }
+
+    colIndicesLoopSize_ = Ops::Base::CeilDiv(indicesAxis_, indicesUbFactor_);
+    colIndicesTailNum_ = indicesAxis_ - (colIndicesLoopSize_ - 1) * indicesUbFactor_;
+}
+
 void ScatterNdUpdateTiling::DoOpTilingForDeterministic()
 {
+    if (isPcieThrough_ == 1) {
+        DoOpTilingForDeterministicSplitCol();
+        return;
+    }
     CalcDeterministicCoreSplit();
 
     int64_t ubBlock = Ops::Base::GetUbBlockSize(context_);
@@ -873,6 +963,20 @@ void ScatterNdUpdateTiling::CalculateMask()
         isMask_ = 1;
     }
 }
+
+// 1. isSimdNonDeterminstic_ == 1：走 SIMD 非确定模板
+// 2. indicesAxis_ > varInAxis_：索引数量大于目标行数，表示高重复度
+// 3. 单核 indices 数量 > MIN_INDICES_PER_CORE_FOR_SIMD_SORT(64)：批次足够大
+void ScatterNdUpdateTiling::UpdateSimdSortDecision()
+{
+    int64_t estimatedIndicesPerCore = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
+    bool highDuplication = (indicesAxis_ > varInAxis_);
+    bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
+    if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
+        isSimdWithSort_ = 1;
+    }
+}
+
 ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
 {
     if (outputStorageShapeSize_ < INT32_MAX) {
@@ -882,6 +986,16 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
         outOfSetTypeSize_ = sizeof(int64_t);
         outOfSetDtype_ = ge::DataType::DT_INT64;
     }
+
+    if (ops::IsPcieThrough(context_)) {
+        isPcieThrough_ = 1;
+        if (isDeterminstic_ != 1) {
+            isSimdNonDeterminstic_ = 1;
+            isSimtWithSort_ = 0;
+        }
+    }
+
+    UpdateSimdSortDecision();
 
     if (isSimdNonDeterminstic_ == 1) {
         CalculateMask();
@@ -927,8 +1041,11 @@ uint64_t ScatterNdUpdateTiling::GetTilingKey() const
 
 ge::graphStatus ScatterNdUpdateTiling::GetWorkspaceSize()
 {
-    workspaceSize = RESERVED_WORKSPACE_SIZE;
-    if (isDeterminstic_ == 1) {
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    if (isDeterminstic_ == 1 && isPcieThrough_ != 1) {
         if (indiceShapeSize < UINT32_MAX && updateShapeSize < UINT32_MAX && outputStorageShapeSize_ < INT32_MAX) {
             workspaceSize = workspaceSize + (varStorageInAxis_ + indicesAxis_ + 1) * sizeof(int32_t);
         } else {
@@ -960,6 +1077,17 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
     OP_CHECK_NULL_WITH_CONTEXT(context_, varShape);
     const auto& varOriginShape = EnsureNotScalar(varShape->GetOriginShape());
 
+    // hif4 的 afterAxis_/outputStorageShapeSize_ 等已在 CheckShapeForHif4 中换算为 int8 单位，
+    // stride 需同步折半，保证 kernel 侧 flat 偏移（Σ idx*stride）与 yGm_[int8] 单位一致
+    auto halveStrideForHif4 = [this]() {
+        if (varDtype_ != Ops::NN::DT_HIFLOAT4) {
+            return;
+        }
+        for (int16_t dim = 0; dim < static_cast<int16_t>(shapeRank_); ++dim) {
+            strideList[dim] /= TWO;
+        }
+    };
+
     // 检查输入是否为非连续视图
     if (context_->InputIsView(INPUT_IDX_VAR)) {
         OP_LOGI(opName, "Input is view, checking non-contiguous scenario");
@@ -971,6 +1099,7 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
                 strideList[dim] = varViewStride->GetStride(dim);
                 OP_LOGI(opName, "Non-contiguous stride[%d]: %llu (from view stride)", dim, strideList[dim]);
             }
+            halveStrideForHif4();
             return ge::GRAPH_SUCCESS;
         } else {
             OP_LOGI(opName, "varViewStride is null or dimNum is 0, falling back to contiguous scenario");
@@ -987,6 +1116,7 @@ ge::graphStatus ScatterNdUpdateTiling::SetStride()
         OP_LOGI(opName, "Contiguous stride[%d]: %llu (shape[%d]: %lld, stride[%d]: %llu)", dim, strideList[dim],
                 dim + 1, varOriginShape.GetDim(dim + 1), dim + 1, strideList[dim + 1]);
     }
+    halveStrideForHif4();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1009,6 +1139,7 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->outputStorageShapeSize = outputStorageShapeSize_;
     tilingData->varInAxis = varInAxis_;
     tilingData->varStorageInAxis = varStorageInAxis_;
+    tilingData->indicesAxis = indicesAxis_;
     tilingData->indexRankSize = rankSize_;
     tilingData->afterAxis = afterAxis_;
     tilingData->usedCoreNumBefore = usedCoreNumBefore_;
@@ -1050,6 +1181,14 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->tailBlockLoop = tailBlockLoop_;
     tilingData->normBlockTail = normBlockTail_;
     tilingData->tailBlockTail = tailBlockTail_;
+
+    tilingData->isPcieThrough = isPcieThrough_;
+    tilingData->usedCoreNumForCol = usedCoreNumForCol_;
+    tilingData->normBlockColNum = normBlockColNum_;
+    tilingData->tailBlockColNum = tailBlockColNum_;
+    tilingData->updateColUbFactor = updateColUbFactor_;
+    tilingData->colIndicesLoopSize = colIndicesLoopSize_;
+    tilingData->colIndicesTailNum = colIndicesTailNum_;
 }
 
 void ScatterNdUpdateTiling::DumpTilingInfo()
@@ -1084,6 +1223,13 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "ubRowFactor: " << ubRowFactor_ << std::endl;
     info << "ubQuantaIndxFactor: " << ubQuantaIndxFactor_ << std::endl;
     info << "eachCoreAfterAxisCount: " << eachCoreAfterAxisCount_ << std::endl;
+    info << "isPcieThrough: " << isPcieThrough_ << std::endl;
+    info << "usedCoreNumForCol: " << usedCoreNumForCol_ << std::endl;
+    info << "normBlockColNum: " << normBlockColNum_ << std::endl;
+    info << "tailBlockColNum: " << tailBlockColNum_ << std::endl;
+    info << "updateColUbFactor: " << updateColUbFactor_ << std::endl;
+    info << "colIndicesLoopSize: " << colIndicesLoopSize_ << std::endl;
+    info << "colIndicesTailNum: " << colIndicesTailNum_ << std::endl;
     OP_LOGI(opName, "Tiling info is: %s", info.str().c_str());
 }
 

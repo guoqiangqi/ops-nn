@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------- | :------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term>| √ |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>Atlas 200I/500 A2推理产品</term> | √ |
+| <term>Atlas推理系列产品</term> | √ |
+| <term>Atlas训练系列产品</term> | √ |
 
 ## 功能说明
 
@@ -37,21 +37,21 @@
   <tr>
     <td>x</td>
     <td>输入</td>
-    <td>维度索引张量，取值范围为 [-(格式长度),格式长度)。</td>
+    <td>维度索引张量，取值范围为[-N, N)，N为src_format的维度数（4维格式N=4，5维格式N=5，即x取值范围为[-4, 4)或[-5, 5)）。支持负数索引，-i表示倒数第i维（如-1表示最后一维）。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>src_format</td>
     <td>可选属性</td>
-    <td><ul><li>源数据格式字符串，如"NHWC"。</li><li>默认值为"NHWC"。</li></ul></td>
+    <td><ul><li>源数据格式，枚举值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"。</li><li>默认值为"NHWC"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>dst_format</td>
     <td>可选属性</td>
-    <td><ul><li>目标数据格式字符串，如"NCHW"。</li><li>默认值为"NCHW"。</li></ul></td>
+    <td><ul><li>目标数据格式，枚举值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"。</li><li>默认值为"NCHW"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
@@ -66,8 +66,9 @@
 
 ## 约束说明
 
-- src_format和dst_format必须包含相同的字符集（即相同的维度字母，顺序可不同）。
-- 格式字符串长度支持1~5。
+- src_format和dst_format仅支持枚举取值："NCHW"、"NHWC"（4维）、"NCDHW"、"NDHWC"（5维）。
+- src_format和dst_format必须包含相同的字符集（即相同的维度字母，顺序可不同），即两者需同为4维格式或同为5维格式。
+- 输入x中元素的取值范围为[-N, N)，N为src_format的维度数（4维格式N=4，5维格式N=5），超出该范围的输入不保证得到正确的映射结果。
 - 输入x的shape维度数不超过8。
 
 ## 调用说明

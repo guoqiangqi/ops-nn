@@ -53,9 +53,15 @@ constexpr int64_t DIM_THREE = 3;
 
 // LSTM特定常量
 constexpr int64_t GATE_COUNT = 4; // i, j, f, o 四个门
+constexpr double DROPOUT_ZERO_TOLERANCE = 1e-6;
+inline bool IsDropoutZero(double dropout)
+{
+    return dropout >= -DROPOUT_ZERO_TOLERANCE && dropout <= DROPOUT_ZERO_TOLERANCE;
+}
 constexpr int64_t SINGLE_DIRECTION = 1;
 constexpr int64_t BI_DIRECTION = 2;
 constexpr int64_t HC_TENSOR_COUNT = 2; // h和c两个张量
+constexpr int64_t BIAS_COMPONENT_COUNT = 2;
 constexpr int64_t REDUCE_DIM = 1;
 constexpr int64_t CONCAT_DIM_HIDDEN = 2;
 constexpr int64_t CONCAT_DIM_LAYER = 0;
@@ -246,6 +252,31 @@ static std::array<const aclTensor*, OUT_NUM> ExecLstmBackward(
     return result;
 }
 
+static const aclTensor* ConcatWeightBackward(const aclTensorList* params, int64_t layerOffset, int64_t weightStart,
+                                             aclOpExecutor* executor)
+{
+    FVector<const aclTensor*> weightBackwardVector = {(*params)[layerOffset + weightStart + WEIGHT_INPUT_INDEX],
+                                                      (*params)[layerOffset + weightStart + WEIGHT_HIDDEN_INDEX]};
+    const aclTensorList* weightBackwardList = executor->AllocTensorList(weightBackwardVector.data(),
+                                                                        weightBackwardVector.size());
+    CHECK_RET(weightBackwardList != nullptr, nullptr);
+    return l0op::ConcatD(weightBackwardList, REDUCE_DIM, executor);
+}
+
+static const aclTensor* PrepareBackwardBias(const aclTensor* inputBias, const aclTensor* hiddenBias,
+                                            aclOpExecutor* executor)
+{
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950 ||
+        inputBias->GetDataType() == DataType::DT_FLOAT) {
+        return l0op::Add(inputBias, hiddenBias, executor);
+    }
+    // Preserve the original pair in flat [8H] storage for kernel-private FP32 replay.
+    const aclTensor* components[] = {inputBias, hiddenBias};
+    auto list = executor->AllocTensorList(components, BIAS_COMPONENT_COUNT);
+    CHECK_RET(list != nullptr, nullptr);
+    return l0op::ConcatD(list, DIM_ZERO, executor);
+}
+
 static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* params, bool hasBias, bool bidirectional,
                                                          int64_t paramNumPerLayer, int64_t layerIdx,
                                                          aclOpExecutor* executor)
@@ -260,46 +291,40 @@ static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* pa
     const aclTensorList* weightForwardList = executor->AllocTensorList(weightForwardVector.data(),
                                                                        weightForwardVector.size());
     CHECK_RET(weightForwardList != nullptr, nullptrRes);
-    auto weightForward = l0op::ConcatD(weightForwardList, 1, executor);
+    // An empty input-feature matrix contributes no columns. Avoid scheduling
+    // Concat with an empty operand; the recurrent matrix is already [4H,H].
+    const bool recurrentOnly = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+                               (*params)[layerOffset + WEIGHT_INPUT_INDEX]->GetViewShape().GetDim(1) == 0;
+    auto weightForward = recurrentOnly ? (*params)[layerOffset + WEIGHT_HIDDEN_INDEX] :
+                                         l0op::ConcatD(weightForwardList, 1, executor);
     CHECK_RET(weightForward != nullptr, nullptrRes);
     result.emplace_back(weightForward);
 
     if (hasBias && bidirectional) {
-        auto biasForward = l0op::Add((*params)[layerOffset + BIAS_INPUT_INDEX],
-                                     (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
+        auto biasForward = PrepareBackwardBias((*params)[layerOffset + BIAS_INPUT_INDEX],
+                                               (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
+        CHECK_RET(biasForward != nullptr, nullptrRes);
         result.emplace_back(biasForward);
         // 后向权重
-        FVector<const aclTensor*> weightBackwardVector = {
-            (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX],
-            (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX]};
-        const aclTensorList* weightBackwardList = executor->AllocTensorList(weightBackwardVector.data(),
-                                                                            weightBackwardVector.size());
-        CHECK_RET(weightBackwardList != nullptr, nullptrRes);
-        auto weightBackward = l0op::ConcatD(weightBackwardList, REDUCE_DIM, executor);
+        auto weightBackward = ConcatWeightBackward(params, layerOffset, NUM_WITH_B_AND_BID / BI_DIRECTION, executor);
         CHECK_RET(weightBackward != nullptr, nullptrRes);
         result.emplace_back(weightBackward);
 
-        auto biasBackward = l0op::Add((*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX],
-                                      (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX],
-                                      executor);
+        auto biasBackward = PrepareBackwardBias(
+            (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX],
+            (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX], executor);
         CHECK_RET(biasBackward != nullptr, nullptrRes);
         result.emplace_back(biasBackward);
     } else if (!hasBias && bidirectional) {
-        FVector<const aclTensor*> weightBackwardVector = {
-            (*params)[layerOffset + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_INPUT_INDEX],
-            (*params)[layerOffset + NUM_WITH_B_OR_BID / BI_DIRECTION + WEIGHT_HIDDEN_INDEX]};
-        const aclTensorList* weightBackwardList = executor->AllocTensorList(weightBackwardVector.data(),
-                                                                            weightBackwardVector.size());
-        CHECK_RET(weightBackwardList != nullptr, nullptrRes);
-        auto weightBackward = l0op::ConcatD(weightBackwardList, REDUCE_DIM, executor);
+        auto weightBackward = ConcatWeightBackward(params, layerOffset, NUM_WITH_B_OR_BID / BI_DIRECTION, executor);
         CHECK_RET(weightBackward != nullptr, nullptrRes);
         const aclTensor* emptyTensor = nullptr;
         result.emplace_back(emptyTensor);
         result.emplace_back(weightBackward);
         result.emplace_back(emptyTensor);
     } else if (hasBias && !bidirectional) {
-        auto biasForward = l0op::Add((*params)[layerOffset + BIAS_INPUT_INDEX],
-                                     (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
+        auto biasForward = PrepareBackwardBias((*params)[layerOffset + BIAS_INPUT_INDEX],
+                                               (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
         CHECK_RET(biasForward != nullptr, nullptrRes);
         result.emplace_back(biasForward);
     } else {
@@ -562,6 +587,85 @@ MergeResults(std::array<const aclTensor*, 5> resultForward, std::array<const acl
     return std::make_tuple(dx, dhVector, dcVector, dwVector, dbVector);
 }
 
+static bool GetBidirWeightsBias(const aclTensorList* params, bool hasBias, int64_t paramNumPerLayer, int64_t layerIdx,
+                                aclOpExecutor* executor, const aclTensor*& weightForward,
+                                const aclTensor*& weightBackward, const aclTensor*& biasForward,
+                                const aclTensor*& biasBackward)
+{
+    auto weightBias = GetWeightBiasFromParams(params, hasBias, true, paramNumPerLayer, layerIdx, executor);
+    weightForward = weightBias[0];
+    if (weightForward == nullptr) {
+        return false;
+    }
+    weightBackward = weightBias[INDEX_TWO];
+    if (weightBackward == nullptr) {
+        return false;
+    }
+    biasForward = weightBias[1];
+    biasBackward = weightBias[INDEX_THREE];
+    if (hasBias) {
+        if (biasForward == nullptr || biasBackward == nullptr) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static std::array<const aclTensor*, OUT_NUM> ExecBidirLayerForward(
+    const aclTensor* input, const aclTensor* initHMultiLayer, const aclTensor* initCMultiLayer, const aclTensor* dh,
+    const aclTensor* dc, const aclTensor* dy, int64_t layersTemp, const aclTensor* weightForwardCur,
+    const aclTensor* biasForwardCur, const aclTensor* seqLength, const aclTensorList* i, const aclTensorList* j,
+    const aclTensorList* f, const aclTensorList* o, const aclTensorList* h, const aclTensorList* c,
+    const aclTensorList* tanhc, const aclTensor*& inputCur, aclOpExecutor* executor)
+{
+    std::array<const aclTensor*, OUT_NUM> nullptrRes{nullptr, nullptr, nullptr, nullptr, nullptr};
+    auto forwardTensors = CreateBidDirectionTensors(initHMultiLayer, initCMultiLayer, dh, dc, dy, layersTemp, executor,
+                                                    false);
+    CHECK_RET(forwardTensors[BIDIR_INIT_H_INDEX] != nullptr, nullptrRes); // initHForward
+    CHECK_RET(forwardTensors[BIDIR_INIT_C_INDEX] != nullptr, nullptrRes); // initCForward
+    CHECK_RET(forwardTensors[BIDIR_DH_INDEX] != nullptr, nullptrRes);     // dhForward
+    CHECK_RET(forwardTensors[BIDIR_DC_INDEX] != nullptr, nullptrRes);     // dcForward
+    CHECK_RET(forwardTensors[BIDIR_DY_INDEX] != nullptr, nullptrRes);     // dyForward
+
+    // 创建输入
+    inputCur = CreateInputTensor(input, h, layersTemp, executor);
+    CHECK_RET(inputCur != nullptr, nullptrRes);
+    // 前向LSTM计算
+    return ExecLstmBackward(
+        inputCur, forwardTensors[BIDIR_INIT_H_INDEX], forwardTensors[BIDIR_INIT_C_INDEX], weightForwardCur,
+        biasForwardCur, forwardTensors[BIDIR_DY_INDEX], forwardTensors[BIDIR_DH_INDEX], forwardTensors[BIDIR_DC_INDEX],
+        seqLength, (*i)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*j)[layersTemp * BI_DIRECTION - BI_DIRECTION],
+        (*f)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*o)[layersTemp * BI_DIRECTION - BI_DIRECTION],
+        (*h)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*c)[layersTemp * BI_DIRECTION - BI_DIRECTION],
+        (*tanhc)[layersTemp * BI_DIRECTION - BI_DIRECTION], executor, false);
+}
+
+static std::array<const aclTensor*, OUT_NUM> ExecBidirLayerBackward(
+    const aclTensor* inputCur, const aclTensor* initHMultiLayer, const aclTensor* initCMultiLayer, const aclTensor* dh,
+    const aclTensor* dc, const aclTensor* dy, int64_t layersTemp, const aclTensor* weightBackwardCur,
+    const aclTensor* biasBackwardCur, const aclTensor* seqLength, const aclTensorList* i, const aclTensorList* j,
+    const aclTensorList* f, const aclTensorList* o, const aclTensorList* h, const aclTensorList* c,
+    const aclTensorList* tanhc, aclOpExecutor* executor)
+{
+    std::array<const aclTensor*, OUT_NUM> nullptrRes{nullptr, nullptr, nullptr, nullptr, nullptr};
+    auto backwardTensors = CreateBidDirectionTensors(initHMultiLayer, initCMultiLayer, dh, dc, dy, layersTemp, executor,
+                                                     true);
+    CHECK_RET(backwardTensors[BIDIR_INIT_H_INDEX] != nullptr, nullptrRes); // initHBackward
+    CHECK_RET(backwardTensors[BIDIR_INIT_C_INDEX] != nullptr, nullptrRes); // initCBackward
+    CHECK_RET(backwardTensors[BIDIR_DH_INDEX] != nullptr, nullptrRes);     // dhBackward
+    CHECK_RET(backwardTensors[BIDIR_DC_INDEX] != nullptr, nullptrRes);     // dcBackward
+    CHECK_RET(backwardTensors[BIDIR_DY_INDEX] != nullptr, nullptrRes);     // dyBackward
+
+    // 后向LSTM计算
+    return ExecLstmBackward(inputCur, backwardTensors[BIDIR_INIT_H_INDEX], backwardTensors[BIDIR_INIT_C_INDEX],
+                            weightBackwardCur, biasBackwardCur, backwardTensors[BIDIR_DY_INDEX],
+                            backwardTensors[BIDIR_DH_INDEX], backwardTensors[BIDIR_DC_INDEX], seqLength,
+                            (*i)[layersTemp * BI_DIRECTION - 1], (*j)[layersTemp * BI_DIRECTION - 1],
+                            (*f)[layersTemp * BI_DIRECTION - 1], (*o)[layersTemp * BI_DIRECTION - 1],
+                            (*h)[layersTemp * BI_DIRECTION - 1], (*c)[layersTemp * BI_DIRECTION - 1],
+                            (*tanhc)[layersTemp * BI_DIRECTION - 1], executor, true);
+}
+
 static std::tuple<const aclTensor*, std::vector<const aclTensor*>, std::vector<const aclTensor*>,
                   std::vector<const aclTensor*>, std::vector<const aclTensor*>>
 LstmBackwardSingleLayerBidirec(const aclTensor* input, const aclTensor* initHMultiLayer,
@@ -575,55 +679,24 @@ LstmBackwardSingleLayerBidirec(const aclTensor* input, const aclTensor* initHMul
     auto nullptrRes = std::make_tuple(nullptr, std::vector<const aclTensor*>(), std::vector<const aclTensor*>(),
                                       std::vector<const aclTensor*>(), std::vector<const aclTensor*>());
 
-    const aclTensor* inputCur = nullptr;
-    auto weightBias = GetWeightBiasFromParams(params, hasBias, true, paramNumPerLayer, layersTemp, executor);
-    const aclTensor* weightForwardCur = weightBias[0];
-    CHECK_RET(weightForwardCur != nullptr, nullptrRes);
-    const aclTensor* weightBackwardCur = weightBias[INDEX_TWO];
-    CHECK_RET(weightBackwardCur != nullptr, nullptrRes);
-    const aclTensor* biasForwardCur = weightBias[1];
-    const aclTensor* biasBackwardCur = weightBias[INDEX_THREE];
-    if (hasBias) {
-        CHECK_RET(biasForwardCur != nullptr, nullptrRes);
-        CHECK_RET(biasBackwardCur != nullptr, nullptrRes);
+    const aclTensor* weightForwardCur = nullptr;
+    const aclTensor* weightBackwardCur = nullptr;
+    const aclTensor* biasForwardCur = nullptr;
+    const aclTensor* biasBackwardCur = nullptr;
+    if (!GetBidirWeightsBias(params, hasBias, paramNumPerLayer, layersTemp, executor, weightForwardCur,
+                             weightBackwardCur, biasForwardCur, biasBackwardCur)) {
+        return nullptrRes;
     }
 
-    auto forwardTensors = CreateBidDirectionTensors(initHMultiLayer, initCMultiLayer, dh, dc, dy, layersTemp, executor,
-                                                    false);
-    CHECK_RET(forwardTensors[BIDIR_INIT_H_INDEX] != nullptr, nullptrRes); // initHForward
-    CHECK_RET(forwardTensors[BIDIR_INIT_C_INDEX] != nullptr, nullptrRes); // initCForward
-    CHECK_RET(forwardTensors[BIDIR_DH_INDEX] != nullptr, nullptrRes);     // dhForward
-    CHECK_RET(forwardTensors[BIDIR_DC_INDEX] != nullptr, nullptrRes);     // dcForward
-    CHECK_RET(forwardTensors[BIDIR_DY_INDEX] != nullptr, nullptrRes);     // dyForward
-
-    // 创建输入
-    inputCur = CreateInputTensor(input, h, layersTemp, executor);
-    CHECK_RET(inputCur != nullptr, nullptrRes);
+    const aclTensor* inputCur = nullptr;
     // 前向LSTM计算
-    auto resultForward = ExecLstmBackward(
-        inputCur, forwardTensors[BIDIR_INIT_H_INDEX], forwardTensors[BIDIR_INIT_C_INDEX], weightForwardCur,
-        biasForwardCur, forwardTensors[BIDIR_DY_INDEX], forwardTensors[BIDIR_DH_INDEX], forwardTensors[BIDIR_DC_INDEX],
-        seqLength, (*i)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*j)[layersTemp * BI_DIRECTION - BI_DIRECTION],
-        (*f)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*o)[layersTemp * BI_DIRECTION - BI_DIRECTION],
-        (*h)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*c)[layersTemp * BI_DIRECTION - BI_DIRECTION],
-        (*tanhc)[layersTemp * BI_DIRECTION - BI_DIRECTION], executor, false);
-
-    auto backwardTensors = CreateBidDirectionTensors(initHMultiLayer, initCMultiLayer, dh, dc, dy, layersTemp, executor,
-                                                     true);
-    CHECK_RET(backwardTensors[BIDIR_INIT_H_INDEX] != nullptr, nullptrRes); // initHBackward
-    CHECK_RET(backwardTensors[BIDIR_INIT_C_INDEX] != nullptr, nullptrRes); // initCBackward
-    CHECK_RET(backwardTensors[BIDIR_DH_INDEX] != nullptr, nullptrRes);     // dhBackward
-    CHECK_RET(backwardTensors[BIDIR_DC_INDEX] != nullptr, nullptrRes);     // dcBackward
-    CHECK_RET(backwardTensors[BIDIR_DY_INDEX] != nullptr, nullptrRes);     // dyBackward
-
+    auto resultForward = ExecBidirLayerForward(input, initHMultiLayer, initCMultiLayer, dh, dc, dy, layersTemp,
+                                               weightForwardCur, biasForwardCur, seqLength, i, j, f, o, h, c, tanhc,
+                                               inputCur, executor);
     // 后向LSTM计算
-    auto resultBackward = ExecLstmBackward(
-        inputCur, backwardTensors[BIDIR_INIT_H_INDEX], backwardTensors[BIDIR_INIT_C_INDEX], weightBackwardCur,
-        biasBackwardCur, backwardTensors[BIDIR_DY_INDEX], backwardTensors[BIDIR_DH_INDEX],
-        backwardTensors[BIDIR_DC_INDEX], seqLength, (*i)[layersTemp * BI_DIRECTION - 1],
-        (*j)[layersTemp * BI_DIRECTION - 1], (*f)[layersTemp * BI_DIRECTION - 1], (*o)[layersTemp * BI_DIRECTION - 1],
-        (*h)[layersTemp * BI_DIRECTION - 1], (*c)[layersTemp * BI_DIRECTION - 1],
-        (*tanhc)[layersTemp * BI_DIRECTION - 1], executor, true);
+    auto resultBackward = ExecBidirLayerBackward(inputCur, initHMultiLayer, initCMultiLayer, dh, dc, dy, layersTemp,
+                                                 weightBackwardCur, biasBackwardCur, seqLength, i, j, f, o, h, c, tanhc,
+                                                 executor);
 
     // 合并结果
     std::vector<const aclTensor*> dwVector{};
@@ -654,8 +727,6 @@ LstmBackwardMultiLayerBidirec(const aclTensor* input, const aclTensor* initHMult
     auto nullptrRes = std::make_tuple(nullptr, std::vector<const aclTensor*>(), std::vector<const aclTensor*>(),
                                       std::vector<const aclTensor*>(), std::vector<const aclTensor*>());
 
-    const aclTensor* inputCur = nullptr;
-
     // 递归终止条件：处理最后一层
     if (layersTemp == numLayers) {
         auto lastLayerOutput = LstmBackwardSingleLayerBidirec(input, initHMultiLayer, initCMultiLayer, params, dy, dh,
@@ -675,56 +746,24 @@ LstmBackwardMultiLayerBidirec(const aclTensor* input, const aclTensor* initHMult
                   nullptrRes);
     }
     // 获取当前层权重和偏置
-    auto weightBias = GetWeightBiasFromParams(params, hasBias, true, paramNumPerLayer, layersTemp, executor);
-    const aclTensor* weightForwardCur = weightBias[0];
-    CHECK_RET(weightForwardCur != nullptr, nullptrRes);
-    const aclTensor* weightBackwardCur = weightBias[INDEX_TWO];
-    CHECK_RET(weightBackwardCur != nullptr, nullptrRes);
-    const aclTensor* biasForwardCur = weightBias[1];
-    const aclTensor* biasBackwardCur = weightBias[INDEX_THREE];
-    if (hasBias) {
-        CHECK_RET(biasForwardCur != nullptr, nullptrRes);
-        CHECK_RET(biasBackwardCur != nullptr, nullptrRes);
+    const aclTensor* weightForwardCur = nullptr;
+    const aclTensor* weightBackwardCur = nullptr;
+    const aclTensor* biasForwardCur = nullptr;
+    const aclTensor* biasBackwardCur = nullptr;
+    if (!GetBidirWeightsBias(params, hasBias, paramNumPerLayer, layersTemp, executor, weightForwardCur,
+                             weightBackwardCur, biasForwardCur, biasBackwardCur)) {
+        return nullptrRes;
     }
 
-    // 创建输入张量
-    inputCur = CreateInputTensor(input, h, layersTemp, executor);
-    CHECK_RET(inputCur != nullptr, nullptrRes);
-
-    // 使用 std::array 接收前向张量
-    auto forwardTensors = CreateBidDirectionTensors(initHMultiLayer, initCMultiLayer, dh, dc, lastLayerDy, layersTemp,
-                                                    executor, false);
-    CHECK_RET(forwardTensors[BIDIR_INIT_H_INDEX] != nullptr, nullptrRes); // initHForward
-    CHECK_RET(forwardTensors[BIDIR_INIT_C_INDEX] != nullptr, nullptrRes); // initCForward
-    CHECK_RET(forwardTensors[BIDIR_DH_INDEX] != nullptr, nullptrRes);     // dhForward
-    CHECK_RET(forwardTensors[BIDIR_DC_INDEX] != nullptr, nullptrRes);     // dcForward
-    CHECK_RET(forwardTensors[BIDIR_DY_INDEX] != nullptr, nullptrRes);     // dyForward
-
     // 前向LSTM计算
-    auto resultForward = ExecLstmBackward(
-        inputCur, forwardTensors[BIDIR_INIT_H_INDEX], forwardTensors[BIDIR_INIT_C_INDEX], weightForwardCur,
-        biasForwardCur, forwardTensors[BIDIR_DY_INDEX], forwardTensors[BIDIR_DH_INDEX], forwardTensors[BIDIR_DC_INDEX],
-        seqLength, (*i)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*j)[layersTemp * BI_DIRECTION - BI_DIRECTION],
-        (*f)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*o)[layersTemp * BI_DIRECTION - BI_DIRECTION],
-        (*h)[layersTemp * BI_DIRECTION - BI_DIRECTION], (*c)[layersTemp * BI_DIRECTION - BI_DIRECTION],
-        (*tanhc)[layersTemp * BI_DIRECTION - BI_DIRECTION], executor, false);
-
-    auto backwardTensors = CreateBidDirectionTensors(initHMultiLayer, initCMultiLayer, dh, dc, lastLayerDy, layersTemp,
-                                                     executor, true);
-    CHECK_RET(backwardTensors[BIDIR_INIT_H_INDEX] != nullptr, nullptrRes); // initHBackward
-    CHECK_RET(backwardTensors[BIDIR_INIT_C_INDEX] != nullptr, nullptrRes); // initCBackward
-    CHECK_RET(backwardTensors[BIDIR_DH_INDEX] != nullptr, nullptrRes);     // dhBackward
-    CHECK_RET(backwardTensors[BIDIR_DC_INDEX] != nullptr, nullptrRes);     // dcBackward
-    CHECK_RET(backwardTensors[BIDIR_DY_INDEX] != nullptr, nullptrRes);     // dyBackward
-
+    const aclTensor* inputCur = nullptr;
+    auto resultForward = ExecBidirLayerForward(input, initHMultiLayer, initCMultiLayer, dh, dc, lastLayerDy, layersTemp,
+                                               weightForwardCur, biasForwardCur, seqLength, i, j, f, o, h, c, tanhc,
+                                               inputCur, executor);
     // 后向LSTM计算
-    auto resultBackward = ExecLstmBackward(
-        inputCur, backwardTensors[BIDIR_INIT_H_INDEX], backwardTensors[BIDIR_INIT_C_INDEX], weightBackwardCur,
-        biasBackwardCur, backwardTensors[BIDIR_DY_INDEX], backwardTensors[BIDIR_DH_INDEX],
-        backwardTensors[BIDIR_DC_INDEX], seqLength, (*i)[layersTemp * BI_DIRECTION - 1],
-        (*j)[layersTemp * BI_DIRECTION - 1], (*f)[layersTemp * BI_DIRECTION - 1], (*o)[layersTemp * BI_DIRECTION - 1],
-        (*h)[layersTemp * BI_DIRECTION - 1], (*c)[layersTemp * BI_DIRECTION - 1],
-        (*tanhc)[layersTemp * BI_DIRECTION - 1], executor, true);
+    auto resultBackward = ExecBidirLayerBackward(inputCur, initHMultiLayer, initCMultiLayer, dh, dc, lastLayerDy,
+                                                 layersTemp, weightBackwardCur, biasBackwardCur, seqLength, i, j, f, o,
+                                                 h, c, tanhc, executor);
 
     // 合并结果并更新权重向量
     auto mergedResult = MergeResults(resultForward, resultBackward, lastLayerDhPrevVector, lastLayerDcPrevVector,
@@ -738,6 +777,23 @@ static bool CheckTensorListNotNull(const aclTensorList* tensorList)
         OP_CHECK_NULL((*tensorList)[index], return false);
     }
     return true;
+}
+
+static bool CheckGateListLengths(uint64_t gateLength, const aclTensorList* i, const aclTensorList* j,
+                                 const aclTensorList* f, const aclTensorList* o, const aclTensorList* h,
+                                 const aclTensorList* c, const aclTensorList* tanhc)
+{
+    return gateLength == i->Size() && gateLength == j->Size() && gateLength == f->Size() && gateLength == o->Size() &&
+           gateLength == h->Size() && gateLength == c->Size() && gateLength == tanhc->Size();
+}
+
+static bool CheckParamsListLength(const aclTensorList* params, const aclTensorList* dparams, bool hasBias,
+                                  bool bidirectional, int64_t numLayers)
+{
+    uint64_t paramsLength = hasBias && bidirectional   ? NUM_WITH_B_AND_BID * numLayers :
+                            (hasBias || bidirectional) ? NUM_WITH_B_OR_BID * numLayers :
+                                                         NUM_NO_B_NO_BIDIR * numLayers;
+    return paramsLength == params->Size() && paramsLength == dparams->Size();
 }
 
 static bool CheckNotNull(const aclTensor* input, const aclTensorList* hc, const aclTensorList* params,
@@ -761,9 +817,7 @@ static bool CheckNotNull(const aclTensor* input, const aclTensorList* hc, const 
     OP_CHECK_NULL(dcPrev, return false);
     OP_CHECK_NULL(dparams, return false);
     uint64_t gateLength = bidirectional ? numLayers * BI_DIRECTION : numLayers;
-    bool tensorLengthCheck = gateLength == i->Size() && gateLength == j->Size() && gateLength == f->Size() &&
-                             gateLength == o->Size() && gateLength == h->Size() && gateLength == c->Size() &&
-                             gateLength == tanhc->Size();
+    bool tensorLengthCheck = CheckGateListLengths(gateLength, i, j, f, o, h, c, tanhc);
     if (hc->Size() != HC_TENSOR_COUNT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For inithc tensorlist, the tensor quantities %ld should be %d.", hc->Size(),
                 HC_TENSOR_COUNT);
@@ -774,11 +828,7 @@ static bool CheckNotNull(const aclTensor* input, const aclTensorList* hc, const 
                 "For tensor lists such as the 4 gates, the tensor quantities should follow consistent patterns.");
         return false;
     }
-    uint64_t paramsLength = hasBias && bidirectional   ? NUM_WITH_B_AND_BID * numLayers :
-                            (hasBias || bidirectional) ? NUM_WITH_B_OR_BID * numLayers :
-                                                         NUM_NO_B_NO_BIDIR * numLayers;
-    bool paramsLengthCheck = paramsLength == params->Size() && paramsLength == dparams->Size();
-    if (!paramsLengthCheck) {
+    if (!CheckParamsListLength(params, dparams, hasBias, bidirectional, numLayers)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For tensor lists include params and dparams, the tensor quantities should "
                                          "follow the pattern related to the weigths.");
         return false;
@@ -878,7 +928,10 @@ static bool CheckFormatValid(const aclTensor* input, const aclTensorList* hc, co
 static bool CheckSingleTensorDtype(const aclTensor* tensor, const char* tensorName, ge::DataType baseDtype)
 {
     // 检查是否在支持的数据类型列表中
-    OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+    if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+          tensor->GetDataType() == DataType::DT_BF16)) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+    }
 
     // 检查数据类型一致性
     if (tensor->GetDataType() != baseDtype) {
@@ -896,7 +949,10 @@ static bool CheckTensorListDtype(const aclTensorList* tensors, const char* listN
     for (uint64_t idx = 0; idx < tensors->Size(); idx++) {
         const aclTensor* tensor = (*tensors)[idx];
         // 检查是否在支持的数据类型列表中
-        OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+        if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+              tensor->GetDataType() == DataType::DT_BF16)) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+        }
 
         // 检查数据类型一致性
         if (tensor->GetDataType() != baseDtype) {
@@ -918,9 +974,7 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensorList* hc, con
     ge::DataType baseDtype = input->GetDataType();
     const SingleTensorItem singleTensors[] = {{"dy", dy}, {"dh", dh},         {"dc", dc},
                                               {"dx", dx}, {"dhPrev", dhPrev}, {"dcPrev", dcPrev}};
-    const TensorListItem listTensors[] = {
-        {"hc", hc}, {"params", params}, {"i", i}, {"j", j},         {"f", f},
-        {"o", o},   {"h", h},           {"c", c}, {"tanhc", tanhc}, {"dparams", dparams}};
+    const TensorListItem listTensors[] = {{"hc", hc}, {"params", params}, {"dparams", dparams}};
     for (const auto& item : singleTensors) {
         if (item.tensor != nullptr && !CheckSingleTensorDtype(item.tensor, item.name, baseDtype)) {
             return false;
@@ -932,6 +986,12 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensorList* hc, con
         return false;
     }
     for (const auto& item : listTensors) {
+        if (!CheckTensorListDtype(item.list, item.name, baseDtype)) {
+            return false;
+        }
+    }
+    const TensorListItem caches[] = {{"i", i}, {"j", j}, {"f", f}, {"o", o}, {"h", h}, {"c", c}, {"tanhc", tanhc}};
+    for (const auto& item : caches) {
         if (!CheckTensorListDtype(item.list, item.name, baseDtype)) {
             return false;
         }
@@ -1071,6 +1131,49 @@ static bool ValidateCoreShapes(int64_t numLayers, const aclTensor* input, const 
     return true;
 }
 
+static bool ValidateLayerShapes(const aclTensorList* params, const aclTensorList* dparams, int64_t numLayers,
+                                bool hasBias, bool bidirectional, int64_t inputSize, int64_t hiddenSize, int64_t bid,
+                                const std::vector<int64_t>& biasDim, const std::vector<int64_t>& weightHiddenDim)
+{
+    int typeIdx = (hasBias ? 2 : 0) + (bidirectional ? 1 : 0);
+    for (int64_t layerIdx = 0; layerIdx < numLayers; ++layerIdx) {
+        int64_t curInputSize = (layerIdx == 0) ? inputSize : bid * hiddenSize;
+        const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, curInputSize};
+        bool ok = true;
+        switch (typeIdx) {
+            case LSTM_CONFIG_NO_BIAS_NO_BIDIR:
+                ok = ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
+                break;
+            case LSTM_CONFIG_BIDIR_ONLY:
+                ok = ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
+                break;
+            case LSTM_CONFIG_BIAS_ONLY:
+                ok = ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
+                break;
+            case LSTM_CONFIG_BIAS_BIDIR:
+                ok = ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
+                break;
+        }
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool ValidateGateShapes(const aclTensorList* i, const aclTensorList* j, const aclTensorList* f,
+                               const aclTensorList* o, const aclTensorList* h, const aclTensorList* c,
+                               const aclTensorList* tanhc, int64_t numLayers, int64_t bid,
+                               const std::vector<int64_t>& hiddenDim)
+{
+    for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
+        if (!CheckGateTensorsForIndex(i, j, f, o, h, c, tanhc, gateIdx, hiddenDim)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckShapeValid(const aclTensor* input, const aclTensorList* hc, const aclTensorList* params,
                             const aclTensor* dy, const aclTensor* dh, const aclTensor* dc, const aclTensorList* i,
                             const aclTensorList* j, const aclTensorList* f, const aclTensorList* o,
@@ -1107,34 +1210,15 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensorList* hc, con
     std::vector<int64_t> inputDim = hasSeqlength ? std::vector<int64_t>{timeStep * batch, inputSize} :
                                     batchFirst   ? std::vector<int64_t>{batch, timeStep, inputSize} :
                                                    std::vector<int64_t>{timeStep, batch, inputSize};
-    if (!ValidateCoreShapes(numLayers, input, inputDim, hc, inithDim, dx, dhPrev, dcPrev, dy, outHiddenDim, dh, dc))
+    if (!ValidateCoreShapes(numLayers, input, inputDim, hc, inithDim, dx, dhPrev, dcPrev, dy, outHiddenDim, dh, dc)) {
         return false;
-    int typeIdx = (hasBias ? 2 : 0) + (bidirectional ? 1 : 0);
-    for (int64_t layerIdx = 0; layerIdx < numLayers; ++layerIdx) {
-        int64_t curInputSize = (layerIdx == 0) ? inputSize : bid * hiddenSize;
-        const std::vector<int64_t> weightInputDim = {GATE_COUNT * hiddenSize, curInputSize};
-        bool ok = true;
-        switch (typeIdx) {
-            case LSTM_CONFIG_NO_BIAS_NO_BIDIR:
-                ok = ValidateLayerNoBiasNoBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
-                break;
-            case LSTM_CONFIG_BIDIR_ONLY:
-                ok = ValidateLayerWithBidirOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim);
-                break;
-            case LSTM_CONFIG_BIAS_ONLY:
-                ok = ValidateLayerWithBiasOnly(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
-                break;
-            case LSTM_CONFIG_BIAS_BIDIR:
-                ok = ValidateLayerWithBiasAndBidir(params, dparams, layerIdx, weightInputDim, weightHiddenDim, biasDim);
-                break;
-        }
-        if (!ok)
-            return false;
     }
-
-    for (int64_t gateIdx = 0; gateIdx < numLayers * bid; gateIdx++) {
-        if (!CheckGateTensorsForIndex(i, j, f, o, h, c, tanhc, gateIdx, hiddenDim))
-            return false;
+    if (!ValidateLayerShapes(params, dparams, numLayers, hasBias, bidirectional, inputSize, hiddenSize, bid, biasDim,
+                             weightHiddenDim)) {
+        return false;
+    }
+    if (!ValidateGateShapes(i, j, f, o, h, c, tanhc, numLayers, bid, hiddenDim)) {
+        return false;
     }
     return true;
 }
@@ -1164,6 +1248,21 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* hc, 
                                batchSizes),
               ACLNN_ERR_PARAM_INVALID);
 
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus FillPublicOutputWithZero(aclTensor* output, aclOpExecutor* executor)
+{
+    if (output->IsEmpty()) {
+        return ACLNN_SUCCESS;
+    }
+    // Keep the public output write-only: using it as the ZerosLike input would
+    // introduce a false dependency on uninitialized output storage.
+    auto* descriptor = executor->AllocTensor(output->GetViewShape(), output->GetDataType(), Format::FORMAT_ND);
+    CHECK_RET(descriptor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto* zero = l0op::ZerosLike(descriptor, executor);
+    CHECK_RET(zero != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(zero, output, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -1209,6 +1308,70 @@ static const aclTensor* GetSliceTensor(const FVector<int64_t> offsetVector, cons
 }
 
 // 抽取处理LSTM梯度输出的函数
+static void ProcessLstmGradLayer(
+    int64_t layerIdx, int64_t numLayers, const std::vector<const aclTensor*>& dwVectorReverse,
+    const std::vector<const aclTensor*>& dbVectorReverse, const std::vector<const aclTensor*>& dhPrevVectorReverse,
+    const std::vector<const aclTensor*>& dcPrevVectorReverse, int64_t inputSize, int64_t hiddenSize, int64_t bid,
+    bool hasBias, bool bidirectional, std::vector<const aclTensor*>& dhPrevVector,
+    std::vector<const aclTensor*>& dcPrevVector, std::vector<const aclTensor*>& dparamsVector, aclOpExecutor* executor)
+{
+    auto dwFCur = dwVectorReverse[(numLayers - layerIdx - 1) * bid + 0];
+    auto inputSizeCur = layerIdx == 0 ? inputSize : hiddenSize * bid;
+
+    // 前向层的输入权重梯度
+    FVector<int64_t> offsetVectorF{DIM_ZERO, DIM_ZERO};
+    FVector<int64_t> sizeVectorF{GATE_COUNT * hiddenSize, inputSizeCur};
+    const aclTensor* dwFInputCur = nullptr;
+    if (inputSizeCur == 0 && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        gert::Shape emptyWeightShape;
+        emptyWeightShape.AppendDim(GATE_COUNT * hiddenSize);
+        emptyWeightShape.AppendDim(0);
+        dwFInputCur = executor->AllocTensor(emptyWeightShape, dwFCur->GetDataType(), Format::FORMAT_ND);
+    } else {
+        dwFInputCur = GetSliceTensor(offsetVectorF, sizeVectorF, dwFCur, executor);
+    }
+
+    // 前向层的隐藏状态权重梯度
+    FVector<int64_t> offsetVectorB{DIM_ZERO, inputSizeCur};
+    FVector<int64_t> sizeVectorB{GATE_COUNT * hiddenSize, hiddenSize};
+    auto dwFHiddenCur = GetSliceTensor(offsetVectorB, sizeVectorB, dwFCur, executor);
+    dparamsVector.emplace_back(dwFInputCur);
+    dparamsVector.emplace_back(dwFHiddenCur);
+
+    // 处理偏置和双向情况
+    if (hasBias && bidirectional) {
+        auto dwBCur = dwVectorReverse[(numLayers - layerIdx - 1) * bid + 1];
+        auto dwBInputCur = GetSliceTensor(offsetVectorF, sizeVectorF, dwBCur, executor);
+        auto dwBHiddenCur = GetSliceTensor(offsetVectorB, sizeVectorB, dwBCur, executor);
+        auto dbFCur = dbVectorReverse[(numLayers - layerIdx - 1) * bid + 0];
+        auto dbBCur = dbVectorReverse[(numLayers - layerIdx - 1) * bid + 1];
+        dparamsVector.emplace_back(dbFCur);
+        dparamsVector.emplace_back(dbFCur);
+        dparamsVector.emplace_back(dwBInputCur);
+        dparamsVector.emplace_back(dwBHiddenCur);
+        dparamsVector.emplace_back(dbBCur);
+        dparamsVector.emplace_back(dbBCur);
+    } else if (hasBias && !bidirectional) {
+        auto dbFCur = dbVectorReverse[(numLayers - layerIdx - 1) * bid + 0];
+        dparamsVector.emplace_back(dbFCur);
+        dparamsVector.emplace_back(dbFCur);
+    } else if (!hasBias && bidirectional) {
+        auto dwBCur = dwVectorReverse[(numLayers - layerIdx - 1) * bid + 1];
+        auto dwBInputCur = GetSliceTensor(offsetVectorF, sizeVectorF, dwBCur, executor);
+        auto dwBHiddenCur = GetSliceTensor(offsetVectorB, sizeVectorB, dwBCur, executor);
+        dparamsVector.emplace_back(dwBInputCur);
+        dparamsVector.emplace_back(dwBHiddenCur);
+    }
+
+    // 处理隐藏状态和细胞状态的梯度
+    dhPrevVector.emplace_back(dhPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 0]);
+    dcPrevVector.emplace_back(dcPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 0]);
+    if (bidirectional) {
+        dhPrevVector.emplace_back(dhPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 1]);
+        dcPrevVector.emplace_back(dcPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 1]);
+    }
+}
+
 static std::tuple<const aclTensor*, const aclTensor*, std::vector<const aclTensor*>> GetLstmGradExceptDx(
     std::tuple<const aclTensor*, std::vector<const aclTensor*>, std::vector<const aclTensor*>,
                std::vector<const aclTensor*>, std::vector<const aclTensor*>>& output,
@@ -1230,53 +1393,9 @@ static std::tuple<const aclTensor*, const aclTensor*, std::vector<const aclTenso
 
     // 处理每一层的梯度
     for (int64_t layerIdx = 0; layerIdx < numLayers; layerIdx++) {
-        auto dwFCur = dwVectorReverse[(numLayers - layerIdx - 1) * bid + 0];
-        auto inputSizeCur = layerIdx == 0 ? inputSize : hiddenSize * bid;
-
-        // 前向层的输入权重梯度
-        FVector<int64_t> offsetVectorF{DIM_ZERO, DIM_ZERO};
-        FVector<int64_t> sizeVectorF{GATE_COUNT * hiddenSize, inputSizeCur};
-        auto dwFInputCur = GetSliceTensor(offsetVectorF, sizeVectorF, dwFCur, executor);
-
-        // 前向层的隐藏状态权重梯度
-        FVector<int64_t> offsetVectorB{DIM_ZERO, inputSizeCur};
-        FVector<int64_t> sizeVectorB{GATE_COUNT * hiddenSize, hiddenSize};
-        auto dwFHiddenCur = GetSliceTensor(offsetVectorB, sizeVectorB, dwFCur, executor);
-        dparamsVector.emplace_back(dwFInputCur);
-        dparamsVector.emplace_back(dwFHiddenCur);
-
-        // 处理偏置和双向情况
-        if (hasBias && bidirectional) {
-            auto dwBCur = dwVectorReverse[(numLayers - layerIdx - 1) * bid + 1];
-            auto dwBInputCur = GetSliceTensor(offsetVectorF, sizeVectorF, dwBCur, executor);
-            auto dwBHiddenCur = GetSliceTensor(offsetVectorB, sizeVectorB, dwBCur, executor);
-            auto dbFCur = dbVectorReverse[(numLayers - layerIdx - 1) * bid + 0];
-            auto dbBCur = dbVectorReverse[(numLayers - layerIdx - 1) * bid + 1];
-            dparamsVector.emplace_back(dbFCur);
-            dparamsVector.emplace_back(dbFCur);
-            dparamsVector.emplace_back(dwBInputCur);
-            dparamsVector.emplace_back(dwBHiddenCur);
-            dparamsVector.emplace_back(dbBCur);
-            dparamsVector.emplace_back(dbBCur);
-        } else if (hasBias && !bidirectional) {
-            auto dbFCur = dbVectorReverse[(numLayers - layerIdx - 1) * bid + 0];
-            dparamsVector.emplace_back(dbFCur);
-            dparamsVector.emplace_back(dbFCur);
-        } else if (!hasBias && bidirectional) {
-            auto dwBCur = dwVectorReverse[(numLayers - layerIdx - 1) * bid + 1];
-            auto dwBInputCur = GetSliceTensor(offsetVectorF, sizeVectorF, dwBCur, executor);
-            auto dwBHiddenCur = GetSliceTensor(offsetVectorB, sizeVectorB, dwBCur, executor);
-            dparamsVector.emplace_back(dwBInputCur);
-            dparamsVector.emplace_back(dwBHiddenCur);
-        }
-
-        // 处理隐藏状态和细胞状态的梯度
-        dhPrevVector.emplace_back(dhPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 0]);
-        dcPrevVector.emplace_back(dcPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 0]);
-        if (bidirectional) {
-            dhPrevVector.emplace_back(dhPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 1]);
-            dcPrevVector.emplace_back(dcPrevVectorReverse[(numLayers - layerIdx - 1) * bid + 1]);
-        }
+        ProcessLstmGradLayer(layerIdx, numLayers, dwVectorReverse, dbVectorReverse, dhPrevVectorReverse,
+                             dcPrevVectorReverse, inputSize, hiddenSize, bid, hasBias, bidirectional, dhPrevVector,
+                             dcPrevVector, dparamsVector, executor);
     }
 
     // 拼接隐藏状态梯度
@@ -1379,8 +1498,12 @@ static aclnnStatus CopyLstmBackwardResults(const aclTensor* dx, const aclTensor*
                                            aclTensor* dhPrevOut, aclTensor* dcPrevOut, const aclTensorList* dparamsOut,
                                            int64_t numLayers, int64_t paramNumPerLayer, aclOpExecutor* executor)
 {
-    auto dxCopyResult = l0op::ViewCopy(dx, dxOut, executor);
-    CHECK_RET(dxCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const bool is950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+    if (!is950 || !dxOut->IsEmpty()) {
+        OP_CHECK_DTYPE_NOT_MATCH(dx, dxOut->GetDataType(), return ACLNN_ERR_PARAM_INVALID);
+        auto dxCopyResult = l0op::ViewCopy(dx, dxOut, executor);
+        CHECK_RET(dxCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     auto dhPrevCopyResult = l0op::ViewCopy(dhPrev, dhPrevOut, executor);
     CHECK_RET(dhPrevCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1389,6 +1512,9 @@ static aclnnStatus CopyLstmBackwardResults(const aclTensor* dx, const aclTensor*
     CHECK_RET(dcPrevCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     for (int64_t idx = 0; idx < numLayers * paramNumPerLayer; idx++) {
+        if (is950 && (*dparamsOut)[idx]->IsEmpty()) {
+            continue;
+        }
         auto dparamsCopyResult = l0op::ViewCopy(dparamsVector[idx], (*dparamsOut)[idx], executor);
         CHECK_RET(dparamsCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
@@ -1407,8 +1533,20 @@ static aclnnStatus ExecLstmInputBackward(const LSTMContinuousTensors* allInput, 
     FVector<int64_t> newShapeDims = {1, 0, 2};
     auto perm = executor->AllocIntArray(newShapeDims.data(), newShapeDims.size());
     CHECK_RET(perm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    auto inputTranspose = batchFirst ? l0op::Transpose(allInput->inputContiguous, perm, executor) :
-                                       allInput->inputContiguous;
+    const aclTensor* inputTranspose = allInput->inputContiguous;
+    if (batchFirst) {
+        if (inputTranspose->IsEmpty()) {
+            // Transpose's arch35 tiling requires every extent to be positive. I=0 has no bytes to
+            // permute, but the Grad node still needs the logical time-first shape [T,B,0].
+            auto timeFirstShape = inputTranspose->GetViewShape();
+            const auto batch = timeFirstShape[0];
+            timeFirstShape[0] = timeFirstShape[1];
+            timeFirstShape[1] = batch;
+            inputTranspose = executor->AllocTensor(timeFirstShape, inputTranspose->GetDataType(), Format::FORMAT_ND);
+        } else {
+            inputTranspose = l0op::Transpose(inputTranspose, perm, executor);
+        }
+    }
     CHECK_RET(inputTranspose != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto dyTranspose = batchFirst ? l0op::Transpose(allInput->dyContiguous, perm, executor) : allInput->dyContiguous;
     CHECK_RET(dyTranspose != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -1436,10 +1574,26 @@ static aclnnStatus ExecLstmInputBackward(const LSTMContinuousTensors* allInput, 
     // 输出梯度处理
     std::tie(dhPrev, dcPrev, dparamsVector) = GetLstmGradExceptDx(output, allInput->inputContiguous, dhPrevOut,
                                                                   bidirectional, hasBias, numLayers, executor);
-    auto dx = batchFirst ? l0op::Transpose(std::get<0>(output), perm, executor) : std::get<0>(output);
+    // dx is empty when I=0. CopyLstmBackwardResults deliberately skips that public output, so do
+    // not schedule the same unsupported empty Transpose on the way out.
+    auto dx = batchFirst && !std::get<0>(output)->IsEmpty() ? l0op::Transpose(std::get<0>(output), perm, executor) :
+                                                              std::get<0>(output);
     CHECK_RET(dx != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     return CopyLstmBackwardResults(dx, dhPrev, dcPrev, dparamsVector, dxOut, dhPrevOut, dcPrevOut, dparamsOut,
                                    numLayers, paramNumPerLayer, executor);
+}
+
+static aclnnStatus ReshapeLstmDataInput(const aclTensor* srcTensor, const aclTensor* batchSizes, int64_t dimTwo,
+                                        const aclTensor*& reshaped, aclOpExecutor* executor)
+{
+    auto batchSizeShape = batchSizes->GetViewShape();
+    auto srcShape = srcTensor->GetViewShape();
+    FVector<int64_t> reshapeVector{batchSizeShape[SEQUENCE_DIM], srcShape[0] / batchSizeShape[SEQUENCE_DIM], dimTwo};
+    aclIntArray* reshapeArray = executor->AllocIntArray(reshapeVector.data(), DIM_THREE);
+    CHECK_RET(reshapeArray != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    reshaped = l0op::Reshape(srcTensor, reshapeArray, executor);
+    CHECK_RET(reshaped != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus ExecLstmDataBackward(const LSTMContinuousTensors* allInput, aclTensor* dxOut, aclTensor* dhPrevOut,
@@ -1449,22 +1603,17 @@ static aclnnStatus ExecLstmDataBackward(const LSTMContinuousTensors* allInput, a
     std::tuple<const aclTensor*, std::vector<const aclTensor*>, std::vector<const aclTensor*>,
                std::vector<const aclTensor*>, std::vector<const aclTensor*>>
         output;
-    auto batchSizeShape = allInput->batchSizesContiguous->GetViewShape();
     auto dataShape = allInput->inputContiguous->GetViewShape();
 
     // 输入reshape为[T, N, D]
-    FVector<int64_t> reshapeInputVector{batchSizeShape[SEQUENCE_DIM], dataShape[0] / batchSizeShape[SEQUENCE_DIM],
-                                        dataShape[1]};
-    aclIntArray* reshapeInputArray = executor->AllocIntArray(reshapeInputVector.data(), DIM_THREE);
-    CHECK_RET(reshapeInputArray != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    auto input = l0op::Reshape(allInput->inputContiguous, reshapeInputArray, executor);
-    CHECK_RET(input != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    FVector<int64_t> reshapeDyVector{batchSizeShape[SEQUENCE_DIM], dataShape[0] / batchSizeShape[SEQUENCE_DIM],
-                                     allInput->dyContiguous->GetViewShape()[1]};
-    aclIntArray* reshapeDyArray = executor->AllocIntArray(reshapeDyVector.data(), DIM_THREE);
-    CHECK_RET(reshapeDyArray != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    auto dyReshape = l0op::Reshape(allInput->dyContiguous, reshapeDyArray, executor);
-    CHECK_RET(dyReshape != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    const aclTensor* input = nullptr;
+    aclnnStatus ret = ReshapeLstmDataInput(allInput->inputContiguous, allInput->batchSizesContiguous, dataShape[1],
+                                           input, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    const aclTensor* dyReshape = nullptr;
+    ret = ReshapeLstmDataInput(allInput->dyContiguous, allInput->batchSizesContiguous,
+                               allInput->dyContiguous->GetViewShape()[1], dyReshape, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     // batchSizes转Mask
     const aclTensor* seqLength = GetMask(input, allInput->batchSizesContiguous, allInput->dhContiguous, executor);
     CHECK_RET(seqLength != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -1499,7 +1648,6 @@ static aclnnStatus ExecLstmDataBackward(const LSTMContinuousTensors* allInput, a
     CHECK_RET(dx != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     return CopyLstmBackwardResults(dx, dhPrev, dcPrev, dparamsVector, dxOut, dhPrevOut, dcPrevOut, dparamsOut,
                                    numLayers, paramNumPerLayer, executor);
-    ;
 }
 
 const aclTensor* ResetAndReshapeTensor(const aclTensor* srcTensor, const FVector<int64_t>& shape,
@@ -1554,33 +1702,63 @@ aclnnStatus PrepareLSTMBackwardNoneInputs(const aclTensor* input, const aclTenso
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnLstmBackwardGetWorkspaceSize(const aclTensor* input, const aclTensorList* hx,
-                                              const aclTensorList* params, const aclTensor* dy, const aclTensor* dh,
-                                              const aclTensor* dc, const aclTensorList* i, const aclTensorList* g,
-                                              const aclTensorList* f, const aclTensorList* o, const aclTensorList* h,
-                                              const aclTensorList* c, const aclTensorList* tanhc,
-                                              const aclTensor* batchSizesOptional, bool hasBias, int64_t numLayers,
-                                              double dropout, bool train, bool bidirectional, bool batchFirst,
-                                              [[maybe_unused]] const aclBoolArray* outputMask, aclTensor* dxOut,
-                                              aclTensor* dhPrevOut, aclTensor* dcPrevOut, aclTensorList* dparamsOut,
-                                              uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
+    const aclTensor* input, const aclTensorList* hx, const aclTensorList* params, const aclTensor* dy,
+    const aclTensor* dh, const aclTensor* dc, const aclTensorList* i, const aclTensorList* g, const aclTensorList* f,
+    const aclTensorList* o, const aclTensorList* h, const aclTensorList* c, const aclTensorList* tanhc,
+    const aclTensor* batchSizesOptional, bool hasBias, int64_t numLayers, double dropout, bool train,
+    bool bidirectional, bool batchFirst, const aclBoolArray* outputMask, aclTensor* dxOut, aclTensor* dhPrevOut,
+    aclTensor* dcPrevOut, aclTensorList* dparamsOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnLstmBackward,
                    DFX_IN(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, batchSizesOptional, hasBias,
-                          numLayers, dropout, train, bidirectional, batchFirst),
+                          numLayers, dropout, train, bidirectional, batchFirst, outputMask),
                    DFX_OUT(dxOut, dhPrevOut, dcPrevOut, dparamsOut));
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // REMOVED(unreachable): CREATE_EXECUTOR 使用普通 new，失败抛 bad_alloc，该 null 检查不可达
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        // Do not fall through to legacy packed/dropout/empty success paths:
+        // those do not implement this candidate's forward/backward contract.
+        const int64_t hiddenSize = (*hx)[0]->GetViewShape().GetDim(2);
+        OP_CHECK(batchSizesOptional == nullptr && !bidirectional && IsDropoutZero(dropout) && train && numLayers > 0 &&
+                     input->GetViewShape().GetDim(batchFirst ? 1 : 0) > 0 && input->GetViewShape().GetDim(2) >= 0 &&
+                     hiddenSize >= 0,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "ascend950 LSTM backward requires dense unidirectional train=True, dropout=0, "
+                         "positive T and nonnegative I/H."),
+                 return ACLNN_ERR_PARAM_INVALID);
+        if (hiddenSize == 0) {
+            // With no hidden features every H-dependent gradient is empty. The
+            // only non-empty public result can be dx, and dy/dh/dc contribute
+            // no scalar to it, so its exact value is zero for every dtype.
+            CHECK_RET(FillPublicOutputWithZero(dxOut, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
+        if (input->GetViewShape().GetDim(batchFirst ? 0 : 1) == 0) {
+            // State/input gradients are empty, but parameter gradients are not.
+            for (uint64_t index = 0; index < dparamsOut->Size(); ++index) {
+                CHECK_RET(FillPublicOutputWithZero((*dparamsOut)[index], uniqueExecutor.get()) == ACLNN_SUCCESS,
+                          ACLNN_ERR_INNER_NULLPTR);
+            }
+            *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+            uniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
+    }
     const aclTensor* dhInput = nullptr;
     const aclTensor* dcInput = nullptr;
     const aclTensor* dyInput = nullptr;
     ret = PrepareLSTMBackwardNoneInputs(input, hx, dh, dc, dy, bidirectional, uniqueExecutor.get(), dhInput, dcInput,
                                         dyInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (!EmptyCheck(input, hx, params, dyInput, dhInput, dcInput, i, g, f, o, h, c, tanhc)) {
+    const bool recurrentOnly = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+                               input->GetViewShape().GetDim(2) == 0;
+    if (!recurrentOnly && !EmptyCheck(input, hx, params, dyInput, dhInput, dcInput, i, g, f, o, h, c, tanhc)) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;

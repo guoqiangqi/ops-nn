@@ -1,26 +1,24 @@
 # aclnnSwigluGroup
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swiglu_group)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -108,7 +106,7 @@ aclnnStatus aclnnSwigluGroup(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x，最后一维被均分为A、B两部分。</td>
-      <td>不支持空指针，不支持空Tensor。维度必须大于0，最后一维必须为偶数。</td>
+      <td>不支持空指针，支持空Tensor。维度必须大于0，最后一维必须为偶数。</td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -118,7 +116,7 @@ aclnnStatus aclnnSwigluGroup(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入weightOptional，逐token权重。</td>
-      <td>支持空指针，不支持空Tensor。不为空指针时，元素个数需等于x除最后一维外的维度乘积（bs）。</td>
+      <td>支持空指针。支持空Tensor。不为空指针时，元素个数需等于x除最后一维外的维度乘积（bs）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -128,7 +126,7 @@ aclnnStatus aclnnSwigluGroup(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入groupIndexOptional，count模式下的分组token数量。</td>
-      <td>支持空指针，不支持空Tensor。不为空指针时，维度要求为1维，元素需大于等于0。第i个元素代表第i组需要处理x的token数量，所有元素之和经截断后为实际处理的token数。</td>
+      <td>支持空指针，不支持单独为空Tensor。不为空指针时，维度要求为1维，元素需大于等于0。第i个元素代表第i组需要处理x的token数量，所有元素之和经截断后为实际处理的token数。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -218,7 +216,7 @@ aclnnStatus aclnnSwigluGroup(
       <td>weightOptional的数据类型不是FLOAT32，或weightOptional的元素个数与x除最后一维外的维度乘积不一致。</td>
     </tr>
     <tr>
-      <td>groupIndexOptional的数据类型不是INT64，或groupIndexOptional为空tensor。</td>
+      <td>groupIndexOptional的数据类型不是INT64，或groupIndexOptional单独为空tensor。</td>
     </tr>
     <tr>
       <td>其他的输入tensor的shape和dtype信息、输入属性不在合法取值范围等场景（详见参数及约束说明）。</td>
@@ -271,7 +269,6 @@ aclnnStatus aclnnSwigluGroup(
 
 ## 约束说明
 
-- 不支持空Tensor：输入x、weightOptional、groupIndexOptional均不支持空Tensor（其中weightOptional、groupIndexOptional可传入空指针，但传入时不可为空Tensor）。
 - 不支持非连续Tensor：输入x、weightOptional、groupIndexOptional及输出out均需为连续Tensor。
 - 输入x的最后一维必须为偶数（被均分为A、B两部分，输出最后一维为输入的一半）。
 - 输入x的数据类型仅支持FLOAT16、BFLOAT16、FLOAT32，且out的数据类型需与x一致。
@@ -379,7 +376,7 @@ int main()
     // weightOptional与groupIndexOptional为可选输入，此处传入nullptr表示不使用
     double clampLimit = -1.0;
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     // 调用aclnnSwigluGroup第一段接口

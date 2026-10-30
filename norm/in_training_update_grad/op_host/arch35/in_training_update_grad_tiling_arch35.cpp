@@ -23,6 +23,9 @@ using namespace Ops::Base;
 
 namespace {
 constexpr int64_t NDC1HWC0_DIM_NUM = 6;
+// C0 不做 ==16 的校验: 平台常量 C0_SIZE 虽为 16(tbe platform_info.py:39 / cce_params.py:144),
+// 但本算子的全部尺寸都从 dy 的 C0 推导, 六个张量 C0 一致时(由下面的形状校验保证)结果对该布局即正确,
+// C0 取值不影响我方输出正确性; 校验它只会拒掉本能正常工作的输入。A2 亦无此约束。
 constexpr int64_t DIM_N = 0;
 constexpr int64_t DIM_D = 1;
 constexpr int64_t DIM_C1 = 2;
@@ -42,10 +45,21 @@ constexpr int64_t FP16_BYTE = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t MAX_BLOCK_COUNT = 65535; // DataCopyExtParams.blockCount is uint16
 constexpr int64_t SINGLE_AIV_THRESHOLD_BYTES = 32L * 1024L;
+// The kernel lays dy/x UB rows out with a 32B-aligned padded stride (register loads need 32B-aligned
+// row starts), so capacity is accounted with the padded row size, not the raw C0 footprint.
+constexpr int64_t UB_ALIGN_BYTES = 32;
+// The arch35 register implementation computes at most 64 C0 lanes per row (one fp32 vector
+// register); C0 beyond that silently truncates lanes >= 64 or raises a device aivec error, so the
+// tiling gate rejects it up front instead of producing wrong results.
+constexpr int64_t MAX_C0_LANES = 64;
+// TilingData members and DataCopyExtParams fields are uint32: every derived product must fit
+// before the narrowing cast, or the kernel would compute wrapped offsets/strides.
+constexpr int64_t UINT32_LIMIT = 0xFFFFFFFFLL;
 
-constexpr uint64_t TILINGKEY_REDUCE_EMPTY = 50000;
-constexpr uint64_t TILINGKEY_FULL_LOAD = 100000;
-constexpr uint64_t TILINGKEY_STREAM = 200000;
+int64_t CeilAlign32(int64_t bytes) { return (bytes + UB_ALIGN_BYTES - 1) / UB_ALIGN_BYTES * UB_ALIGN_BYTES; }
+
+// Tiling keys come from the shared tiling_data.h (single source with the kernel dispatch).
+namespace Keys = InTrainingUpdateGradKeys;
 
 constexpr float DEFAULT_EPSILON = 1e-6f;
 } // namespace
@@ -155,11 +169,87 @@ ge::graphStatus InTrainingUpdateGradTilingBase::GetShapeAttrsInfo()
                                                       "spatial dims (D, H, W) of input dy must not be negative"),
                 return ge::GRAPH_FAILED);
 
-    numHW_ = numH_ * numW_;
-    reduceR_ = numD_ * numHW_;
-    groupNum_ = numN_ * numC1_;
-    blockLenElem_ = numHW_ * numC0_;
+    // 跨输入/输出 shape 一致性。tiling 的全部维度只从 dy 取(见上), kernel 也按这套几何读写其余
+    // 张量: variance/mean 按每组 C0 个元素连续读(full_load.h:121 DataCopyPad varianceGm_[scalarOffset]),
+    // 两个输出同样是 groupNum*C0。形状不符时不会报错, 而是按 dy 的几何去读写别人的内存 —— 越界或
+    // 静默读错数据, 必须在入口拦住。
+    //
+    // A2(canndev in_training_update_grad.py)对此无显式校验, 但其 DSL 隐式要求等价:
+    //   vadd(x, broadcast(mean, shape_dy))  -> x 必须与 dy 同形;
+    //   broadcast(variance, shape_dy)       -> variance/mean 必须可广播到 dy;
+    //   tuple_sum(..., [1,3,4], keepdims)   -> 输出形状由 dy 的归约轴决定, 与 variance 无关。
+    // 故这里按**dy 推出的期望形状**判定, 不拿 variance 当基准(那样会把 A2 的语义搞反)。
+    auto xShapePtr = context_->GetInputShape(INPUT_X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
+    const auto& xShape = xShapePtr->GetStorageShape();
+    OP_CHECK_IF(xShape != storageShape,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xShape).c_str(),
+                                                      "The shape of x must be the same as dy"),
+                return ge::GRAPH_FAILED);
+
+    // 统计量与输出的期望形状: (N, 1, C1, 1, 1, C0) —— D/H/W 三个归约轴折叠为 1。
+    gert::Shape statShape;
+    statShape.SetDimNum(NDC1HWC0_DIM_NUM);
+    statShape.SetDim(DIM_N, numN_);
+    statShape.SetDim(DIM_D, 1);
+    statShape.SetDim(DIM_C1, numC1_);
+    statShape.SetDim(DIM_H, 1);
+    statShape.SetDim(DIM_W, 1);
+    statShape.SetDim(DIM_C0, numC0_);
+    const std::vector<std::pair<const gert::Shape*, std::string>> statTensors = {
+        {context_->GetInputShape(INPUT_VARIANCE_IDX) == nullptr ?
+             nullptr :
+             &context_->GetInputShape(INPUT_VARIANCE_IDX)->GetStorageShape(),
+         "variance"},
+        {context_->GetInputShape(INPUT_MEAN_IDX) == nullptr ?
+             nullptr :
+             &context_->GetInputShape(INPUT_MEAN_IDX)->GetStorageShape(),
+         "mean"},
+        {context_->GetOutputShape(OUTPUT_RES_GAMMA_IDX) == nullptr ?
+             nullptr :
+             &context_->GetOutputShape(OUTPUT_RES_GAMMA_IDX)->GetStorageShape(),
+         "res_gamma"},
+        {context_->GetOutputShape(OUTPUT_RES_BETA_IDX) == nullptr ?
+             nullptr :
+             &context_->GetOutputShape(OUTPUT_RES_BETA_IDX)->GetStorageShape(),
+         "res_beta"}};
+    for (const auto& [shapePtr, name] : statTensors) {
+        OP_CHECK_IF(shapePtr == nullptr, OP_LOGE(context_->GetNodeName(), "shape of %s is null", name.c_str()),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            *shapePtr != statShape,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), name.c_str(), ToString(*shapePtr).c_str(),
+                                                  "The shape must be (N, 1, C1, 1, 1, C0) derived from dy"),
+            return ge::GRAPH_FAILED);
+    }
+
     epsilon_ = DEFAULT_EPSILON;
+
+    // Shared kernel-envelope gate (all three tiling templates): C0 lane bound and uint32 fits.
+    // Every product is validated by pairwise quotient BEFORE it is computed (dims are
+    // non-negative here), so extreme dim values cannot overflow the int64 check itself.
+    OP_CHECK_IF((numC0_ > MAX_C0_LANES),
+                OP_LOGE(context_->GetNodeName(),
+                        "C0 dim of input dy must not exceed %lld (one fp32 vector "
+                        "register); got %lld",
+                        static_cast<long long>(MAX_C0_LANES), static_cast<long long>(numC0_)),
+                return ge::GRAPH_FAILED);
+    const auto pairFits = [](int64_t a, int64_t b) {
+        return a <= UINT32_LIMIT && b <= (a > 0 ? UINT32_LIMIT / a : UINT32_LIMIT);
+    };
+    const auto rejectProduct = [this](const std::string& name) {
+        OP_LOGE(context_->GetNodeName(), "Dim product %s of input dy exceeds the uint32 kernel envelope", name.c_str());
+        return ge::GRAPH_FAILED;
+    };
+    OP_CHECK_IF(!pairFits(numH_, numW_), rejectProduct("H*W"), return ge::GRAPH_FAILED);
+    numHW_ = numH_ * numW_;
+    OP_CHECK_IF(!pairFits(numD_, numHW_), rejectProduct("D*H*W"), return ge::GRAPH_FAILED);
+    reduceR_ = numD_ * numHW_;
+    OP_CHECK_IF(!pairFits(numN_, numC1_), rejectProduct("N*C1"), return ge::GRAPH_FAILED);
+    groupNum_ = numN_ * numC1_;
+    OP_CHECK_IF(!pairFits(numHW_, numC0_), rejectProduct("H*W*C0"), return ge::GRAPH_FAILED);
+    blockLenElem_ = numHW_ * numC0_;
+    OP_CHECK_IF(!pairFits(groupNum_, numC0_), rejectProduct("N*C1*C0"), return ge::GRAPH_FAILED);
 
     return CheckDtype();
 }
@@ -196,6 +286,17 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
 
     int64_t perCoreElements = Ops::Base::CeilDiv(totalLength, blockNum_);
     int64_t lastCoreElements = totalLength - (blockNum_ - 1) * perCoreElements;
+    // Non-negative invariant before the uint32 narrowing casts: a negative tail count wraps
+    // to a huge uint32 in the kernel's copy loop and overruns the output buffers. This holds
+    // by construction (perCoreElements = ceil(total / blockNum) implies (blockNum-1)*perCore <
+    // total), but is checked so that a future formula change fails loudly here instead of on
+    // device.
+    OP_CHECK_IF((perCoreElements < 0 || lastCoreElements < 0),
+                OP_LOGE(context_->GetNodeName(),
+                        "ReduceEmpty element split produced a negative count: "
+                        "perCoreElements=%lld, lastCoreElements=%lld",
+                        static_cast<long long>(perCoreElements), static_cast<long long>(lastCoreElements)),
+                return ge::GRAPH_FAILED);
     td_.perCoreElements = static_cast<uint32_t>(perCoreElements);
     td_.lastCoreElements = static_cast<uint32_t>(lastCoreElements);
 
@@ -205,6 +306,10 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     }
     int64_t perCoreLoops = Ops::Base::CeilDiv(perCoreElements, perCorePerLoop);
     int64_t perCoreLastLoop = perCoreElements - (perCoreLoops - 1) * perCorePerLoop;
+    OP_CHECK_IF((perCoreLastLoop < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty per-core loop split produced a negative count: %lld",
+                        static_cast<long long>(perCoreLastLoop)),
+                return ge::GRAPH_FAILED);
     td_.perCoreLoops = static_cast<uint32_t>(perCoreLoops);
     td_.perCorePerLoopElements = static_cast<uint32_t>(perCorePerLoop);
     td_.perCoreLastLoopElements = static_cast<uint32_t>(perCoreLastLoop);
@@ -215,13 +320,17 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     }
     int64_t lastCoreLoops = Ops::Base::CeilDiv(lastCoreElements, lastCorePerLoop);
     int64_t lastCoreLastLoop = lastCoreElements - (lastCoreLoops - 1) * lastCorePerLoop;
+    OP_CHECK_IF((lastCoreLastLoop < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty last-core loop split produced a negative count: %lld",
+                        static_cast<long long>(lastCoreLastLoop)),
+                return ge::GRAPH_FAILED);
     td_.lastCoreLoops = static_cast<uint32_t>(lastCoreLoops);
     td_.lastCorePerLoopElements = static_cast<uint32_t>(lastCorePerLoop);
     td_.lastCoreLastLoopElements = static_cast<uint32_t>(lastCoreLastLoop);
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradReduceEmptyTiling::GetTilingKey() const { return TILINGKEY_REDUCE_EMPTY; }
+uint64_t InTrainingUpdateGradReduceEmptyTiling::GetTilingKey() const { return Keys::REDUCE_EMPTY; }
 
 ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::PostTiling()
 {
@@ -252,12 +361,25 @@ bool InTrainingUpdateGradFullLoadTiling::IsCapable()
         return false;
     }
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
+    // The aggregate copy's srcStride is a uint32 byte gap: (numC1-1)*blockLenElem*elemSize.
+    // Validate by quotient (blockBytes = blockLenElem*elemSize cannot overflow int64 because
+    // blockLenElem already fits uint32) instead of multiplying the three factors first.
+    const int64_t blockBytes = blockLenElem_ * elemSize;
+    if (numC1_ > 1 && (blockBytes > UINT32_LIMIT || (numC1_ - 1) > UINT32_LIMIT / blockBytes)) {
+        return false;
+    }
     int64_t regPad = vectorLength_;
-    int64_t spatialBytes = reduceR_ * numC0_ * elemSize;
-    int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 + // dy + x
-                   2 * (numC0_ * FP32_BYTE + regPad) +           // variance + mean
-                   DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 +    // res_gamma + res_beta
-                   numC0_ * FP32_BYTE;                           // rstd
+    // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
+    int64_t spatialBytes = reduceR_ * CeilAlign32(numC0_ * elemSize);
+    // TPipe::InitBuffer rounds every buffer length up to a 32B multiple before allocating, so each
+    // term must be accounted at its aligned length. dy/x stay aligned as is (rows are 32B-strided
+    // and regPad is a 32B multiple); scalar buffers need explicit rounding.
+    int64_t scalarBuf = CeilAlign32(numC0_ * FP32_BYTE + regPad);        // variance/mean/rstd/cGamma/cBeta
+    int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 +         // dy + x
+                   2 * scalarBuf +                                       // variance + mean
+                   DOUBLE_BUFFER * CeilAlign32(numC0_ * FP32_BYTE) * 2 + // res_gamma + res_beta (masked stores)
+                   scalarBuf +                                           // rstd (full-register reload, padded)
+                   2 * scalarBuf;                                        // Kahan cGamma + cBeta (reloaded, padded)
     return need <= static_cast<int64_t>(aicoreParams_.ubSize);
 }
 
@@ -282,7 +404,7 @@ ge::graphStatus InTrainingUpdateGradFullLoadTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradFullLoadTiling::GetTilingKey() const { return TILINGKEY_FULL_LOAD; }
+uint64_t InTrainingUpdateGradFullLoadTiling::GetTilingKey() const { return Keys::FULL_LOAD; }
 
 ge::graphStatus InTrainingUpdateGradFullLoadTiling::PostTiling()
 {
@@ -316,12 +438,18 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
 
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
     int64_t regPad = vectorLength_;
-    int64_t overhead = 2 * (numC0_ * FP32_BYTE + regPad) +        // variance + mean
-                       DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 + // res_gamma + res_beta
-                       numC0_ * FP32_BYTE +                       // rstd
-                       DOUBLE_BUFFER * regPad * 2;                // register pad reserved for dy + x
+    // TPipe::InitBuffer rounds every buffer length up to a 32B multiple before allocating, so the
+    // scalar buffers must be accounted at their aligned length. dy/x chunks stay aligned (rows are
+    // 32B-strided, regPad is a 32B multiple) and keep the register-pad reservation below.
+    int64_t scalarBuf = CeilAlign32(numC0_ * FP32_BYTE + regPad);
+    int64_t overhead = 2 * scalarBuf +                 // variance + mean
+                       DOUBLE_BUFFER * scalarBuf * 2 + // res_gamma + res_beta (reloaded)
+                       scalarBuf +                     // rstd (full-register reload, padded)
+                       2 * scalarBuf +                 // Kahan cGamma + cBeta (reloaded, padded)
+                       DOUBLE_BUFFER * regPad * 2;     // register pad reserved for dy + x
     int64_t avail = static_cast<int64_t>(aicoreParams_.ubSize) - overhead;
-    int64_t perRowBytes = numC0_ * elemSize;
+    // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
+    int64_t perRowBytes = CeilAlign32(numC0_ * elemSize);
     int64_t streamTileRows = avail / (DOUBLE_BUFFER * perRowBytes * 2);
     if (streamTileRows < 1) {
         streamTileRows = 1;
@@ -344,7 +472,7 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradStreamTiling::GetTilingKey() const { return TILINGKEY_STREAM; }
+uint64_t InTrainingUpdateGradStreamTiling::GetTilingKey() const { return Keys::STREAM; }
 
 ge::graphStatus InTrainingUpdateGradStreamTiling::PostTiling()
 {

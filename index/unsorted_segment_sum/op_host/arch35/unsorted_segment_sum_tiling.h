@@ -28,16 +28,12 @@
 #include "platform/platform_info.h"
 #include "exe_graph/runtime/kernel_run_context.h"
 #include "exe_graph/runtime/tiling_context.h"
+#include "../op_kernel/arch35/unsorted_segment_sum_tiling_data.h"
+#include "../op_kernel/arch35/unsorted_segment_sum_tiling_key.h"
 
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
-
-BEGIN_TILING_DATA_DEF(UnsortedSegmentSumTilingData)
-TILING_DATA_FIELD_DEF(uint64_t, inputOuterDim); // totalSampleNum_
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(UnsortedSegmentSum, UnsortedSegmentSumTilingData);
 
 ge::graphStatus Tiling4UnsortedSegmentSumForAscendC(gert::TilingContext* context);
 
@@ -64,6 +60,10 @@ protected:
     std::tuple<uint64_t, uint64_t> AutoTiling(uint64_t usedCoreNum, uint64_t colNumAlign, uint64_t colLimitSize,
                                               bool colTileNumMin = false);
     ge::graphStatus GetCastType();
+    // ascend960dt/ascend960pr(DAV_9201/DAV_9202) 平台判定，用于 960 专属特性(ScatterDataCopy 等)的运行时开关
+    bool IsArch92Platform();
+    // 判定 output fullload 模板是否可承接当前 shape/dtype(无副作用，仅供其他模板做优先级让位判断)
+    bool OutFlIsCapable() const;
 
 public:
     uint64_t ubSize_ = 0;

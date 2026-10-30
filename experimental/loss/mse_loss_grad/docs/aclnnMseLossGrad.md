@@ -1,12 +1,10 @@
 # aclnnMseLossGrad
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/loss/mse_loss_grad)
-
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -32,7 +30,7 @@
 
 ```Cpp
 aclnnStatus aclnnMseLossGradGetWorkspaceSize(
-    onst aclTensor*  gradOutput,
+    const aclTensor*  gradOutput,
     const aclTensor* self,
     const aclTensor* target,
     char*           reduction,
@@ -118,7 +116,7 @@ aclnnStatus aclnnMseLossGrad(
       <td class="tg-0pky">out(aclTensor*)</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">输出的损失，公式中的输出`MselossBackward(grad, x, y)`。</td>
-      <td class="tg-0pky">out与gradOutput、self、target <a href="../../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>之后的tensor的shape一致。<br>数据类型时self可推导的数据类型（参见<a href="../../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</td>
+      <td class="tg-0pky">out与gradOutput、self、target <a href="../../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>之后的tensor的shape一致。<br>数据类型为self时可推导的数据类型（参见<a href="../../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -345,7 +343,7 @@ int main() {
   // 创建reduction
   std::string reduction = "mean";
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMseLossGrad第一段接口

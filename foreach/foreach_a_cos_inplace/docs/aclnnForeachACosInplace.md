@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -41,7 +41,7 @@
 
 ```Cpp
 aclnnStatus aclnnForeachACosInplaceGetWorkspaceSize(
-  const aclTensorList *x,
+  aclTensorList       *xRef,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -81,7 +81,7 @@ aclnnStatus aclnnForeachACosInplace(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x（aclTensorList*）</td>
+      <td>xRef（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示进行反余弦运算的输入和输出张量列表，对应公式中的`x`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
@@ -135,23 +135,23 @@ aclnnStatus aclnnForeachACosInplace(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x是空指针。</td>
+      <td>传入的xRef是空指针。</td>
     </tr>
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
-      <td>x的数据类型不在支持的范围之内。</td>
+      <td>xRef的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x中存在空指针Tensor。</td>
+      <td>xRef中存在空指针Tensor。</td>
     </tr>
     <tr>
       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="2">561002</td>
-      <td>x中的Tensor的数据类型不一致。</td>
+      <td>xRef中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x中的Tensor维度超过8维。</td>
+      <td>xRef中的Tensor维度超过8维。</td>
     </tr>
   </tbody></table>
 

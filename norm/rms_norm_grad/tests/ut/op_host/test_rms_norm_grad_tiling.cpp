@@ -32,6 +32,15 @@ protected:
 };
 struct RmsNormCompileInfo {};
 
+// 对应 RmsNormGradRegbaseDxTilingData 的序列化前缀，用于校验原始 tiling 数据。
+struct RmsNormGradRegbaseDxTilingDataForUt {
+    int64_t rows;
+    int64_t cols;
+    int64_t blockFactorDx;
+    int64_t bodyPart;
+    int64_t usedCoreNumDx;
+};
+
 TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_001)
 {
     // dlog_setlevel(0, 0, 0);
@@ -1657,6 +1666,70 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_fullload_splitd_fp16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
+TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_fullload_splitd_body_part_fp16)
+{
+    gert::StorageShape dy_shape = {{8, 8193}, {8, 8193}};
+    gert::StorageShape x_shape = {{8, 8193}, {8, 8193}};
+    gert::StorageShape rstd_shape = {{8}, {8}};
+    gert::StorageShape gamma_shape = {{8193}, {8193}};
+    gert::StorageShape dx_shape = {{8, 8193}, {8, 8193}};
+    gert::StorageShape dgamma_shape = {{8193}, {8193}};
+
+    map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    map<string, string> npuarchs = {{{"NpuArch", "3510"}}};
+    fe::PlatFormInfos platform_info;
+    SetupRegbasePlatformInfo(platform_info, soc_infos, aicore_spec, intrinsics, soc_version);
+
+    RmsNormCompileInfo compile_info;
+    std::string op_type("RmsNormGrad");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(regbase_compile_info_950.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    SetupRegbaseTilingParseContext(kernel_holder, platform_info, soc_infos, aicore_spec, intrinsics, soc_version,
+                                   npuarchs);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(8192);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(8);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(4, 2)
+                      .IrInstanceNum({4})
+                      .InputShapes({&dy_shape, &x_shape, &rstd_shape, &gamma_shape})
+                      .OutputShapes({&dx_shape, &dgamma_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    SetupRegbaseTilingContext(holder, soc_infos, aicore_spec, intrinsics, npuarchs);
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto rawTilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_NE(rawTilingData->GetData(), nullptr);
+    RmsNormGradRegbaseDxTilingDataForUt dxTilingData{};
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(dxTilingData));
+    ASSERT_EQ(memcpy_s(&dxTilingData, sizeof(dxTilingData), rawTilingData->GetData(), sizeof(dxTilingData)), EOK);
+    EXPECT_EQ(dxTilingData.bodyPart, 8192);
+}
+
 TEST_F(RmsNormGradTiling, rms_norm_grad_regbase_ub_bisection_splitd_fp16)
 {
     gert::StorageShape dy_shape = {{256, 8192}, {256, 8192}};
@@ -2489,3 +2562,115 @@ TEST_F(RmsNormGradTiling, rms_norm_grad_tiling_large_d_tail_core)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+
+// ============================================================================
+// Error code verification UT for E*9*** remediation (2026-10-21)
+// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
+// ============================================================================
+namespace error_message {
+struct CapturedError {
+    std::string code;
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+};
+static thread_local CapturedError g_last_error;
+static thread_local int g_report_count = 0;
+static thread_local std::vector<std::string> g_all_codes; // 记录用例全程上报过的全部错误码
+__attribute__((weak)) void ResetCapture()
+{
+    g_last_error.code.clear();
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    g_report_count = 0;
+    g_all_codes.clear();
+}
+__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
+__attribute__((weak)) int GetReportCount() { return g_report_count; }
+__attribute__((weak)) bool HasCode(const std::string& c)
+{
+    for (const auto& code : g_all_codes) {
+        if (code == c) {
+            return true;
+        }
+    }
+    return false;
+}
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
+                                                     const std::vector<const char*>& value)
+{
+    g_last_error.code = error_code ? error_code : "";
+    if (error_code != nullptr) {
+        g_all_codes.push_back(error_code);
+    }
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    for (const auto& k : key)
+        g_last_error.keys.push_back(k ? k : "");
+    for (const auto& v : value)
+        g_last_error.values.push_back(v ? v : "");
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
+{
+    g_last_error.code = error_code ? error_code : "";
+    if (error_code != nullptr) {
+        g_all_codes.push_back(error_code);
+    }
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
+                                                const char* fmt, ...)
+{
+    g_last_error.code = ec ? ec : "";
+    if (ec != nullptr) {
+        g_all_codes.push_back(ec);
+    }
+    g_report_count++;
+    return 0;
+}
+} // namespace error_message
+
+// 验证弱符号截获通道在本二进制内生效: 若链接格局变化导致强定义压制弱定义, 该用例显式失败,
+// 避免EZ9999守护用例静默失效
+TEST_F(RmsNormGradTiling, error_capture_channel_self_check)
+{
+    error_message::ResetCapture();
+    const std::vector<const char*> selfKey = {"self_check"};
+    const std::vector<const char*> selfValue = {"capture channel liveness"};
+    error_message::ReportPredefinedErrMsg("EZ0000", selfKey, selfValue);
+    EXPECT_TRUE(error_message::HasCode("EZ0000")) << "capture channel is dead: weak override suppressed";
+    EXPECT_EQ(error_message::GetReportCount(), 1);
+    error_message::ResetCapture();
+}
+// Global listener: after each test, verify no EZ9999 was captured
+class RMS_NORM_GRADNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        error_message::ResetCapture(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"RmsNormGradTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (error_message::HasCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_RMS_NORM_GRAD = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new RMS_NORM_GRADNoEz9999Check());
+    return 0;
+}();

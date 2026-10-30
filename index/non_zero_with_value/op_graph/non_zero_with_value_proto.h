@@ -31,10 +31,10 @@ namespace ge {
 *     uint32, int64, uint64, bool. \n
 
 * @par Attributes:
-* @li transpose: An optional bool. Defaults to false. On <term>Ascend 950</term> (arch35) only
+* @li transpose: An optional bool. Defaults to false. On Ascend 950PR&950DT products (arch35) only
 *     transpose=true (coordinate-major index layout) is supported; false is not delivered.
 * @li dtype: An optional attribute specifying the output index data type. Defaults to DT_INT32.
-*     On <term>Ascend 950</term> (arch35) only int32 is supported. \n
+*     On Ascend 950PR&950DT products (arch35) only int32 is supported. \n
 
 * @par Outputs:
 * @li value: A Tensor. Has the same type as "x". Shape is [row*col] (static max-size);
@@ -52,6 +52,8 @@ namespace ge {
 * Compatible with the PyTorch operator NonZeroWithValue.
 */
 
+#ifndef OPS_PROTO_DEF_NONZEROWITHVALUE
+#define OPS_PROTO_DEF_NONZEROWITHVALUE
 REG_OP(NonZeroWithValue)
     .INPUT(x, TensorType({DT_DOUBLE, DT_FLOAT, DT_FLOAT16, DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32,
                           DT_INT64, DT_UINT64, DT_BOOL}))
@@ -62,6 +64,7 @@ REG_OP(NonZeroWithValue)
     .ATTR(transpose, Bool, false)
     .ATTR(dtype, Type, DT_INT32)
     .OP_END_FACTORY_REG(NonZeroWithValue)
+#endif // OPS_PROTO_DEF_NONZEROWITHVALUE
 
 } // namespace ge
 

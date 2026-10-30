@@ -81,6 +81,12 @@ public:
             .Format(formatND)
             .UnknownShapeFormat(formatND)
             .AutoContiguous();
+        this->Input("x3")
+            .ParamType(OPTIONAL)
+            .DataType(xDataType)
+            .Format(formatND)
+            .UnknownShapeFormat(formatND)
+            .AutoContiguous();
 
         // Outputs
         this->Output("y")
@@ -121,6 +127,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_rms_norm_dynamic_mx_quant_apt");
         this->AICore().AddConfig("ascend950", config950);
+        this->AICore().AddConfig("ascend350", config950);
+        this->AICore().AddConfig("ascend960dt", config950);
     }
 };
 OP_ADD(AddRmsNormDynamicMxQuant);

@@ -98,8 +98,9 @@ __aicore__ inline void GluSingleShape<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR wor
 
     isLastCore = (this->blockIdx == realCoreNum - 1) && (tailLoopNum != 0 || lastTailGroup != 0);
 
-    pipe.InitBuffer(inQueueX, BUFFER_NUM, 2 * BUFFER_SIZE * sizeof(float));
-    pipe.InitBuffer(outQueue, BUFFER_NUM, BUFFER_SIZE * sizeof(float));
+    int64_t bufferSize = group_ub_num * sizeof(T) / sizeof(float);
+    pipe.InitBuffer(inQueueX, BUFFER_NUM, 2 * bufferSize * sizeof(float));
+    pipe.InitBuffer(outQueue, BUFFER_NUM, bufferSize * sizeof(float));
 }
 
 template <typename T>
@@ -171,8 +172,8 @@ __aicore__ inline void GluSingleShape<T>::ComputeSigmoidAndMul(const int64_t& co
     LocalTensor<T> xLocal = inQueueX.DeQue<T>();
     LocalTensor<T> outLocal = outQueue.AllocTensor<T>();
 
-    __local_mem__ T* xLocalPtr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* outLocalPtr = (__local_mem__ T*)outLocal.GetPhyAddr();
+    __ubuf__ T* xLocalPtr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* outLocalPtr = (__ubuf__ T*)outLocal.GetPhyAddr();
 
     ComputeSigmoidAndMulWithDeInterleave<T>(xLocalPtr, outLocalPtr, count);
 

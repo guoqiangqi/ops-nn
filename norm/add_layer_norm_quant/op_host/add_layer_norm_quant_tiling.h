@@ -185,11 +185,6 @@ static auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const int idx, cons
 class AddLayerNormQuantEmptyTiling {
 public:
     explicit AddLayerNormQuantEmptyTiling(gert::TilingContext* context) : context_(context) {}
-    // Tilingִ�п��
-    //     1��GRAPH_SUCCESS: �ɹ������Ҳ���Ҫ����ִ�к���Tiling���ʵ��
-    //     2��GRAPH_FAILED: ʧ�ܣ���ֹ����Tiling����
-    //     3��GRAPH_PARAM_INVALID:
-    //     ���಻֧�֣���Ҫ��������ִ������Tiling���ʵ��
     ge::graphStatus DoTiling();
 
 protected:
@@ -314,6 +309,7 @@ private:
     uint32_t tilingKey_{0};
     int64_t bufferNum_{2};
     uint64_t sysWorkspaceSize_{1};
+    NpuArch arch = NpuArch::DAV_3510;
 
     bool scale1Exist_{false};
     bool scale2Exist_{false};

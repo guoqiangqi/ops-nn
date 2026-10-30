@@ -16,12 +16,14 @@
 #include "quant_batch_matmul_inplace_add_mx_basic_api_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_key.h"
+#include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 
 using namespace QuantBatchMatmulInplaceAddArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201)};
 } // namespace
 
 namespace optiling {
@@ -34,19 +36,16 @@ QuantBatchMatmulInplaceAddMXBasicAPITiling::QuantBatchMatmulInplaceAddMXBasicAPI
 
 void QuantBatchMatmulInplaceAddMXBasicAPITiling::Reset()
 {
-    ResetInplaceTilingData(basicTilingData_);
-    withoutBatchTilingData_ = QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData();
-    useWithoutBatchTilingData_ = false;
-    tilingDataSize_ = sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData);
+    ResetInplaceTilingData(withoutBatchTilingData_);
+    tilingDataSize_ = sizeof(QMMIA::QbmmiaWithoutBatchTilingData);
 }
 
-bool QuantBatchMatmulInplaceAddMXBasicAPITiling::IsCapable() { return IsMxQuant() && inputParams_.batchC == 1UL; }
-
-const void* QuantBatchMatmulInplaceAddMXBasicAPITiling::GetTilingData() const
+bool QuantBatchMatmulInplaceAddMXBasicAPITiling::IsCapable()
 {
-    return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
-                                        static_cast<const void*>(&basicTilingData_);
+    return IsMxBasicApiCapable() && inputParams_.batchC == 1UL;
 }
+
+const void* QuantBatchMatmulInplaceAddMXBasicAPITiling::GetTilingData() const { return &withoutBatchTilingData_; }
 
 void QuantBatchMatmulInplaceAddMXBasicAPITiling::SetTilingData()
 {
@@ -60,17 +59,22 @@ ge::graphStatus QuantBatchMatmulInplaceAddMXBasicAPITiling::DoLibApiTiling()
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
+    // TE HIF4新方案合入并且适配后放开，如果未命中QBMMV3中BLAZE tiling
+    // 基类不会生成 withoutBatch 数据，直接报错避免下发全零 tiling。
+    if (inputParams_.isHif4PerGroup && basicTiling_.baseK % (qmmv3_tiling_const::MXFP_DIVISOR_SIZE * 2UL) != 0UL) {
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "When the dtype of x1 and x2 is HIFLOAT4, baseK[%u] must be an even multiple of 64.",
+                              basicTiling_.baseK);
+        return ge::GRAPH_FAILED;
+    }
     UpdateTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t QuantBatchMatmulInplaceAddMXBasicAPITiling::GetKernelType() const
 {
-    if (IsTensorapiCapable()) {
-        return isAFullLoad_ ? TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH :
-                              TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH;
-    }
-    return isAFullLoad_ ? TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI : TPL_NO_VEC_EPILOGUE_WITH_MMAPI;
+    return isAFullLoad_ ? TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH :
+                          TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH;
 }
 
 uint64_t QuantBatchMatmulInplaceAddMXBasicAPITiling::GetTilingKey() const
@@ -84,45 +88,9 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulInplaceAdd, QuantBatchMatmulI
 
 void QuantBatchMatmulInplaceAddMXBasicAPITiling::UpdateTilingData()
 {
-    useWithoutBatchTilingData_ = IsTensorapiCapable();
-    if (useWithoutBatchTilingData_) {
-        SetWithoutBatchTilingData();
-        tilingDataSize_ = sizeof(QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData);
-        return;
-    }
-    CopyV3BasicApiTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_, basicTilingData_);
-    tilingDataSize_ = sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData);
-}
-
-void QuantBatchMatmulInplaceAddMXBasicAPITiling::SetWithoutBatchTilingData()
-{
-    const auto& v3TilingData = AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
-    const auto& matmulTiling = v3TilingData.matmulTiling;
-    withoutBatchTilingData_.m = static_cast<uint32_t>(inputParams_.mSize);
-    withoutBatchTilingData_.n = static_cast<uint32_t>(inputParams_.nSize);
-    withoutBatchTilingData_.k = static_cast<uint32_t>(inputParams_.kSize);
-    withoutBatchTilingData_.scaleKL1 = matmulTiling.scaleKL1;
-    withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
-    withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
-    withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
-    withoutBatchTilingData_.kAL1 = matmulTiling.kAL1;
-    withoutBatchTilingData_.kBL1 = matmulTiling.kBL1;
-    withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
-    withoutBatchTilingData_.groupSizeN = static_cast<uint16_t>(inputParams_.groupSizeN);
-    withoutBatchTilingData_.groupSizeK = static_cast<uint16_t>(inputParams_.groupSizeK);
-    withoutBatchTilingData_.mTailTile = static_cast<uint16_t>(adaptiveWin_.mTailTile);
-    withoutBatchTilingData_.nTailTile = static_cast<uint16_t>(adaptiveWin_.nTailTile);
-    withoutBatchTilingData_.mBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.mBaseTailSplitCnt);
-    withoutBatchTilingData_.nBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.nBaseTailSplitCnt);
-    withoutBatchTilingData_.mTailMain = static_cast<uint16_t>(adaptiveWin_.mTailMain);
-    withoutBatchTilingData_.nTailMain = static_cast<uint16_t>(adaptiveWin_.nTailMain);
-    withoutBatchTilingData_.x1QuantMode = static_cast<uint8_t>(v3TilingData.params.x1QuantMode);
-    withoutBatchTilingData_.x2QuantMode = static_cast<uint8_t>(v3TilingData.params.x2QuantMode);
-    withoutBatchTilingData_.isBias = matmulTiling.isBias;
-    withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
-    withoutBatchTilingData_.nBufferNum = matmulTiling.nBufferNum;
-    withoutBatchTilingData_.dbL0C = matmulTiling.dbL0C;
-    withoutBatchTilingData_.weightMustHitL2 = matmulTiling.weightMustHitL2;
+    CopyV3WithoutBatchTilingData(AdaptiveSlidingWindowMXBasicAPITiling::withoutBatchTilingData_,
+                                 withoutBatchTilingData_);
+    tilingDataSize_ = sizeof(QMMIA::QbmmiaWithoutBatchTilingData);
 }
 
 } // namespace optiling

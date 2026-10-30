@@ -48,7 +48,7 @@ constexpr int64_t N_BUFFER = 2;
 constexpr int64_t EXIST_NODE_NUM = 3;
 constexpr int64_t ATTR_BLOCK_SIZE = 32;
 constexpr int64_t SCALE_DIM_NUM = 3;
-constexpr size_t WORKSPACE_SIZE = 32;
+constexpr size_t WORKSPACE_SIZE = 0;
 
 constexpr float FP4E2M1_MAX = 6.0;
 constexpr float FP4E1M2_MAX = 1.75;
@@ -77,7 +77,6 @@ static RoundModeList GetRoundMode(const std::string& roundMode)
 
 static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynamicMxQuantTilingParam& tilingParam)
 {
-    OP_LOGD(context, "GetAttr begin.");
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
@@ -156,12 +155,12 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
                                                       "must be within the range [6, 12] or equal to 0"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 1.75) ||
-                 tilingParam.dstTypeMax > 3.5) &&
+                 tilingParam.dstTypeMax >= 3.5) &&
                     tilingParam.outDtype == ge::DT_FLOAT4_E1M2,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type_max",
                                                       std::to_string(tilingParam.dstTypeMax),
                                                       "If the dtype of output y is FLOAT4_E1M2, parameter dst_type_max "
-                                                      "must be within the range [1.75, 3.5] or equal to 0"),
+                                                      "must be within the range [1.75, 3.5) or equal to 0"),
                 return ge::GRAPH_FAILED);
 
     // 当dstTypeMax=0时，默认使用目标数据类型最大值，FP4E2M1最大值6、FP4E1M2最大值1.75、FP8_E4M3FN最大值448、FP8_E5M2最大值57344
@@ -184,7 +183,6 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
 
 static ge::graphStatus CheckDtype(const gert::TilingContext* context, GroupedDynamicMxQuantTilingParam& tilingParam)
 {
-    OP_LOGD(context, "CheckDtype begin.");
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     tilingParam.inDtype = inputXPtr->GetDataType();
@@ -226,7 +224,6 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context, GroupedDyn
 
 static ge::graphStatus CheckShape(const gert::TilingContext* context, GroupedDynamicMxQuantTilingParam& tilingParam)
 {
-    OP_LOGD(context, "CheckShape begin.");
     auto xShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
@@ -290,7 +287,6 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, GroupedDyn
 
 static ge::graphStatus GetPlatInfo(const gert::TilingContext* context, GroupedDynamicMxQuantTilingParam& tilingParam)
 {
-    OP_LOGD(context, "GetPlatInfo begin.");
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -324,8 +320,6 @@ static ge::graphStatus GetPlatInfo(const gert::TilingContext* context, GroupedDy
 
 static ge::graphStatus DoTiling(const gert::TilingContext* context, GroupedDynamicMxQuantTilingParam& tilingParam)
 {
-    OP_LOGD(context, "DoTiling begin.");
-
     tilingParam.blockRowSize = static_cast<int64_t>(tilingParam.vfLen / BYTES_OF_INPUT_TYPE);
     tilingParam.blockRowCount = Ops::Base::CeilDiv(tilingParam.rowSize, tilingParam.blockRowSize);
     tilingParam.blockRowTailSize = tilingParam.rowSize - (tilingParam.blockRowCount - 1) * tilingParam.blockRowSize;
@@ -430,11 +424,7 @@ ge::graphStatus Tiling4GroupedDynamicMxQuant(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4GroupedDynamicMxQuant(gert::TilingParseContext* context)
-{
-    OP_LOGD(context, "TilingPrepare4GroupedDynamicMxQuant entering.");
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepare4GroupedDynamicMxQuant(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 // register tiling interface of the GroupedDynamicMxQuant op.
 IMPL_OP_OPTILING(GroupedDynamicMxQuant)

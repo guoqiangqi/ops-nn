@@ -22,7 +22,7 @@ extern "C" {
  * @domain aclnn_ops_infer
  * 算子功能：实现伪量化场景的右矩阵为NZ场景的矩阵乘。
  * @param [in] x: matmul左矩阵，数据类型支持：float16, bfloat16。
- * @param [in] weight: matmul右矩阵，数据格式支持NZ, 数据类型支持：int32, float, float4_e2m1, int4。
+ * @param [in] weight: matmul右矩阵，数据格式支持NZ, 数据类型支持：int32, float, float4_e2m1, int4, int8。
  * @param [in] antiquantScale: 反量化scale参数，数据类型支持：float16, bfloat16, float8_e8m0。
  * @param [in] antiquantOffsetOptional: 反量化offset参数，数据类型支持：要求和x数据类型保持一致。
  * @param [in] quantScaleOptional: 预留参数，固定传入空指针。
@@ -46,7 +46,7 @@ ACLNN_API aclnnStatus aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu
  * device侧申请的workspace大小，由第一段接口aclnnWeightQuantBatchMatmulNzGetWorkspaceSize获取。
- * @param [in] exector: op执行器，包含了算子计算流程。
+ * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码
  */

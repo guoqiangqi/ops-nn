@@ -9,20 +9,22 @@
  */
 
 /* !
- * \file matmul_v3_to_multi_mul_tiling.cc
+ * \file matmul_v3_to_multi_mul_tiling.cpp
  * \brief
  */
 
 #include "matmul_v3_to_multi_mul_tiling.h"
 #include "matmul_tiling_registry.h"
 #include "matmul_v3_tiling_strategy.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_3510, TO_MULTI_MUL);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_9201, TO_MULTI_MUL);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_9202, TO_MULTI_MUL);
 
 bool MatMulV3ToVectorTiling::IsCapable()
 {

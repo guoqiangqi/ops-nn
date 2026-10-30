@@ -148,12 +148,12 @@ bool AddRmsNormDynamicQuantTilingHelper::DoTiling()
     OP_TILING_CHECK((nullptr == context_),
                     OP_LOGE("AddRmsNormDynamicQuantTiling", "Helper context_ get nullptr, return failed."),
                     return false);
-    OP_TILING_CHECK(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo falied, return false"), return false);
-    OP_TILING_CHECK(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo falied, return false"),
+    OP_TILING_CHECK(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo failed, return false"), return false);
+    OP_TILING_CHECK(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo failed, return false"),
                     return false);
-    OP_TILING_CHECK(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling falied, return false"),
+    OP_TILING_CHECK(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling failed, return false"),
                     return false);
-    OP_TILING_CHECK(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling falied, return false"), return false);
+    OP_TILING_CHECK(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling failed, return false"), return false);
     return true;
 }
 
@@ -281,7 +281,10 @@ bool AddRmsNormDynamicQuantTilingHelper::ValidateInputOutputDtype()
         if (!CheckOptionalShapeExisting(shape)) {
             return true;
         }
-        auto dtype = this->context_->GetInputDesc(idx)->GetDataType();
+        const auto* desc = this->context_->GetOptionalInputDesc(idx);
+        OP_TILING_CHECK(desc == nullptr, OP_LOGE(context_->GetNodeName(), "Get optional input descriptor failed."),
+                        return false);
+        auto dtype = desc->GetDataType();
         OP_TILING_CHECK(ge::GRAPH_SUCCESS != CheckDtypeVaild(dtype, supported),
                         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                             this->context_->GetNodeName(), name, Ops::Base::ToString(dtype).c_str(),
