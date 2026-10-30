@@ -159,12 +159,16 @@ static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const a
         OP_CHECK((x1DimNums >= 2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In dyn quant, x1.dims() >= 2 should be followed"),
                  return false);
 
-        OP_CHECK((x1DimNums == (1 + reduceDimNum)),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of outScales1Out should equals to (x1DimNum - 1)"),
+        // outScales1Out 为 x1 去掉 gamma 所占尾维后的前缀
+        OP_CHECK(
+            (reduceDimNum == (x1DimNums - gammaDimNums)),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of outScales1Out should be equal to (x1DimNum - gammaDimNum)"),
                  return false);
         for (size_t i = 0; i < reduceDimNum; i++) {
-            OP_CHECK((x1->GetViewShape().GetDim(i) == outScales1Out->GetViewShape().GetDim(i)),
-                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of outScales should equals to x1 without last dim"),
+            OP_CHECK(
+                (x1->GetViewShape().GetDim(i) == outScales1Out->GetViewShape().GetDim(i)),
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "Shape of outScales should be equal to the prefix shape of x1 without the last gamma dims"),
                      return false);
         }
     }

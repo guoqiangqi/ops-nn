@@ -37,6 +37,8 @@ constexpr uint32_t TILING_BIAS_BRC = 2;
 constexpr uint32_t TILING_DIV_MODE = 10;
 constexpr uint32_t TILING_DYN_MODE = 20;
 
+constexpr uint32_t TILING_PER_TENSOR = 1000;
+
 constexpr int64_t QUANT_OUT_NUMS_SOLE = 1;
 constexpr int64_t QUANT_OUT_NUMS_DUAL = 2;
 constexpr size_t DEFAULT_WORKSPACE_SIZE = 32;
@@ -96,13 +98,13 @@ void AddLayerNormQuantV2RegbaseTiling::ComputeBinaryAddVars()
 }
 
 // kernel 侧 bias 缓冲：IS_BIAS_ELEWISE 已按 BUFFER_NUM 份计入 inOut/elewise 队列；
-// IS_BIAS_BROADCAST 下 kernel 同样 InitBuffer 一份 bias（full-load 1 份、welford BUFFER_NUM 份），
-// 但 UB 记账原先只算 ELEWISE，导致 broadcast bias 的缓冲未计入 → UB 越界 → 设备 VEC_ERROR。
-// rank-1 bias 已在 GetShapeInfo 中并入 weightTensorNums_（作为一份 weight buffer），
-// 只有 rank>1 的 broadcast bias 需要在这里补一份，避免重复计数。
+// IS_BIAS_BROADCAST 下 kernel 另行 InitBuffer（full-load 1 份、welford BUFFER_NUM 份），
+// UB 记账必须单独补一份，否则 broadcast bias 的缓冲未计入 → UB 越界 → 设备 VEC_ERROR。
+// 分类改为按元素数后，所有 broadcast bias（[N]、[1, N] 等）统一由这里补，
+// weightTensorNums_ 恒为 gamma+beta 的 2 份，避免与 rank 判据耦合产生重复/漏计。
 int64_t AddLayerNormQuantV2RegbaseTiling::GetExtraBroadcastBiasBufNum() const
 {
-    return ((this->biasType_ == BIAS_TYPE::BROADCAST_BIAS) && (this->weightTensorNums_ == CONST_2)) ? 1 : 0;
+    return (this->biasType_ == BIAS_TYPE::BROADCAST_BIAS) ? 1 : 0;
 }
 
 void AddLayerNormQuantV2RegbaseTiling::ApplyFullLoadTilingResult(int64_t rowStep, int64_t binaryAddNum)
@@ -157,6 +159,11 @@ void AddLayerNormQuantV2RegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(Add
         }
     } else if (divMode_) {
         tilingKey += TILING_DIV_MODE;
+    }
+
+    // static per-tensor：只作用于 static（dynamic 无 scales）
+    if (this->isPerTensor_) {
+        tilingKey += TILING_PER_TENSOR;
     }
 
     // deal with small N case:

@@ -336,7 +336,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>outScales1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第一路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的`outScales1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为输入`x1`的shape剔除掉最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape为输入`x1`的shape剔除gamma所占尾维后的前缀（维度数 = x1维度数 − gamma维度数）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-7</td>
@@ -346,7 +346,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>outScales2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第二路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的`outScales2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为输入`x1`的shape剔除掉最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape为输入`x1`的shape剔除gamma所占尾维后的前缀（维度数 = x1维度数 − gamma维度数）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-7</td>
