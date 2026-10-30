@@ -32,20 +32,12 @@ def _compute(var, accum, lr, x1, momentum, x2, use_nesterov, device):
     var, accum, lr, x1, momentum, x2 = map(_numpy, (var, accum, lr, x1, momentum, x2))
     if var.size == 0:
         return [var.copy(), accum.copy()]
-    graph = tf.Graph()
-    with graph.as_default(), tf.device(device):
-        variable = tf.compat.v1.get_variable("var", initializer=var, use_resource=False)
-        grad = tf.multiply(tf.constant(x1), tf.constant(x2.reshape(())))
-        optimizer = tf.compat.v1.train.MomentumOptimizer(
-            tf.constant(lr.reshape(())),
-            tf.constant(momentum.reshape(())),
-            use_nesterov=bool(use_nesterov),
-            use_locking=False,
-        )
-        train = optimizer.apply_gradients([(grad, variable)])
-        slot = optimizer.get_slot(variable, "momentum")
-        initialize = tf.compat.v1.global_variables_initializer()
-        seed = slot.assign(tf.constant(accum))
+    graph, feeds, variable, slot, initialize, seeds, train = _build_graph(
+        [value.shape for value in (var, accum, lr, x1, momentum, x2)],
+        [value.dtype for value in (var, accum, lr, x1, momentum, x2)],
+        use_nesterov,
+        device,
+    )
     config = tf.compat.v1.ConfigProto(
         allow_soft_placement=False,
         intra_op_parallelism_threads=1,
@@ -54,11 +46,42 @@ def _compute(var, accum, lr, x1, momentum, x2, use_nesterov, device):
     config.gpu_options.allow_growth = True
     if device == "/CPU:0":
         config.device_count["GPU"] = 0
+    feed = dict(zip(feeds, (var, accum, lr, x1, momentum, x2)))
     with tf.compat.v1.Session(graph=graph, config=config) as session:
         session.run(initialize)
-        session.run(seed)
-        session.run(train)
+        session.run(seeds, feed_dict=feed)
+        session.run(train, feed_dict=feed)
         return session.run([variable, slot])
+
+
+def _build_graph(shapes, dtypes, use_nesterov, device):
+    # Runtime feeds avoid embedding multi-GiB tensors in a GraphDef/TensorProto.
+    graph = tf.Graph()
+    with graph.as_default(), tf.device(device):
+        feeds = [
+            tf.compat.v1.placeholder(tf.as_dtype(dtype), shape=shape)
+            for shape, dtype in zip(shapes, dtypes)
+        ]
+        var, accum, lr, x1, momentum, x2 = feeds
+        variable = tf.compat.v1.get_variable(
+            "var",
+            shape=shapes[0],
+            dtype=tf.as_dtype(dtypes[0]),
+            initializer=tf.zeros_initializer(),
+            use_resource=False,
+        )
+        grad = tf.multiply(x1, tf.reshape(x2, ()))
+        optimizer = tf.compat.v1.train.MomentumOptimizer(
+            tf.reshape(lr, ()),
+            tf.reshape(momentum, ()),
+            use_nesterov=bool(use_nesterov),
+            use_locking=False,
+        )
+        train = optimizer.apply_gradients([(grad, variable)])
+        slot = optimizer.get_slot(variable, "momentum")
+        initialize = tf.compat.v1.global_variables_initializer()
+        seeds = [variable.assign(var), slot.assign(accum)]
+    return graph, feeds, variable, slot, initialize, seeds, train
 
 
 class _TensorFlowMomentum:
