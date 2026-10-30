@@ -21,6 +21,8 @@
 #endif
 
 #include <cstdint>
+#include <cmath>
+#include <limits>
 
 #define DTYPE_ZERO_POINT DT_FLOAT
 
@@ -205,6 +207,131 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16_mask_range_beyond_half_pr
     ICPU_RUN_KF(fake_quant_affine_cachemask, blockDim, x, scale, zero_point, y, mask, workspace,
                 (uint8_t*)(tilingData));
 
+    EXPECT_EQ(mask[0], 1);
+    EXPECT_EQ(mask[1], 0);
+    EXPECT_EQ(mask[2], 0);
+    EXPECT_EQ(mask[3], 0);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(zero_point);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(fake_quant_affine_achemask_test, test_case_fp16_nan_inf)
+{
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    const uint32_t totalLength = 4;
+    size_t x_size = totalLength * sizeof(half);
+    size_t scale_size = sizeof(half);
+    size_t zero_point_size = sizeof(float);
+    size_t y_size = totalLength * sizeof(half);
+    size_t mask_size = totalLength * sizeof(uint8_t);
+    size_t tiling_data_size = sizeof(FakeQuantAffineCachemaskTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(x_size);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scale_size);
+    uint8_t* zero_point = (uint8_t*)AscendC::GmAlloc(zero_point_size);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(y_size);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(mask_size);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+
+    // Use explicit half bit patterns: casting float NaN to half on this toolchain yields +Inf.
+    ((uint16_t*)x)[0] = 0x3C00U; // 1.0
+    ((uint16_t*)x)[1] = 0x7E00U; // NaN
+    ((uint16_t*)x)[2] = 0x7C00U; // +Inf
+    ((uint16_t*)x)[3] = 0xFC00U; // -Inf
+    ((half*)scale)[0] = (half)0.05f;
+    *(float*)zero_point = 120.0f;
+    for (uint32_t i = 0; i < totalLength; ++i) {
+        mask[i] = 0xFF;
+    }
+
+    auto* td = reinterpret_cast<FakeQuantAffineCachemaskTilingData*>(tiling);
+    td->quantMin = 0;
+    td->quantMax = 255;
+    td->loopNum = 1;
+    td->remainNum = 0;
+    td->calcLength = totalLength;
+    td->headNum = 1;
+    td->dataPerRepeat = 128;
+    td->totalLengthAligned = 16;
+    td->tileLength = 3968;
+
+    ICPU_SET_TILING_KEY(2);
+    ICPU_RUN_KF(fake_quant_affine_cachemask, 1, x, scale, zero_point, y, mask, workspace, (uint8_t*)td);
+
+    half* yh = (half*)y;
+    EXPECT_NEAR((float)yh[0], 1.0f, 1e-3f);
+    EXPECT_TRUE(std::isnan((float)yh[1]));
+    EXPECT_NEAR((float)yh[2], 6.75f, 1e-3f);
+    EXPECT_NEAR((float)yh[3], -6.0f, 1e-3f);
+    EXPECT_EQ(mask[0], 1);
+    EXPECT_EQ(mask[1], 0);
+    EXPECT_EQ(mask[2], 0);
+    EXPECT_EQ(mask[3], 0);
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(zero_point);
+    AscendC::GmFree(y);
+    AscendC::GmFree(mask);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(fake_quant_affine_achemask_test, test_case_fp32_nan_inf)
+{
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    const uint32_t totalLength = 4;
+    size_t x_size = totalLength * sizeof(float);
+    size_t scale_size = sizeof(float);
+    size_t zero_point_size = sizeof(float);
+    size_t y_size = totalLength * sizeof(float);
+    size_t mask_size = totalLength * sizeof(uint8_t);
+    size_t tiling_data_size = sizeof(FakeQuantAffineCachemaskTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(x_size);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scale_size);
+    uint8_t* zero_point = (uint8_t*)AscendC::GmAlloc(zero_point_size);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(y_size);
+    uint8_t* mask = (uint8_t*)AscendC::GmAlloc(mask_size);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 16 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+
+    ((float*)x)[0] = 1.0f;
+    ((float*)x)[1] = std::numeric_limits<float>::quiet_NaN();
+    ((float*)x)[2] = std::numeric_limits<float>::infinity();
+    ((float*)x)[3] = -std::numeric_limits<float>::infinity();
+    ((float*)scale)[0] = 0.05f;
+    *(float*)zero_point = 120.0f;
+    for (uint32_t i = 0; i < totalLength; ++i) {
+        mask[i] = 0xFF;
+    }
+
+    auto* td = reinterpret_cast<FakeQuantAffineCachemaskTilingData*>(tiling);
+    td->quantMin = 0;
+    td->quantMax = 255;
+    td->loopNum = 1;
+    td->remainNum = 0;
+    td->calcLength = totalLength;
+    td->headNum = 1;
+    td->dataPerRepeat = 64;
+    td->totalLengthAligned = 8;
+    td->tileLength = 2688;
+
+    ICPU_SET_TILING_KEY(1);
+    ICPU_RUN_KF(fake_quant_affine_cachemask, 1, x, scale, zero_point, y, mask, workspace, (uint8_t*)td);
+
+    float* yf = (float*)y;
+    EXPECT_NEAR(yf[0], 1.0f, 1e-5f);
+    EXPECT_TRUE(std::isnan(yf[1]));
+    EXPECT_NEAR(yf[2], 6.75f, 1e-5f);
+    EXPECT_NEAR(yf[3], -6.0f, 1e-5f);
     EXPECT_EQ(mask[0], 1);
     EXPECT_EQ(mask[1], 0);
     EXPECT_EQ(mask[2], 0);
