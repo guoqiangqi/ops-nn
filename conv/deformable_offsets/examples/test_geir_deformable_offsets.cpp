@@ -42,7 +42,8 @@ using std::string;
 using std::vector;
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                       \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                      \
-    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0);                             \
+    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex))                                \
+                                       .set_attr_index((inputIndex) - 1);                                              \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape),                 \
                                                            ge::FORMAT_NHWC, inputDtype);                               \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                   \
@@ -342,6 +343,7 @@ int main(int argc, char* argv[])
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
     if (!CreateAndConfigGraph(graph, input)) {
+        ge::GEFinalize();
         return FAILED;
     }
 
@@ -367,5 +369,6 @@ int main(int argc, char* argv[])
     ProcessOutputData(output);
 
     // 清理资源
+    delete session;
     return FinalizeRes();
 }
