@@ -41,7 +41,6 @@ public:
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "apply_gradient_descent");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 
