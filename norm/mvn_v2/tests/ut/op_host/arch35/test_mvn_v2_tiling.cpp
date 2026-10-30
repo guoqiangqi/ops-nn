@@ -245,6 +245,7 @@ TEST(MvnV2Tiling, RejectsUnsupportedRankDtypeFormat)
     EXPECT_EQ(RunTiling({2, 3, 4, -1}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({std::numeric_limits<int64_t>::max(), 2, 1, 1}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_BF16, ge::DT_BF16).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_DOUBLE, ge::DT_DOUBLE).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_INT32, ge::DT_INT32).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT16).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
@@ -378,6 +379,7 @@ TEST(MvnV2Tiling, HandlesInt64CapacityBoundariesWithoutPrivateInt32Cap)
     ASSERT_EQ(largeProduct.status, ge::GRAPH_SUCCESS);
     EXPECT_GT(largeProduct.workspace, 0U);
     EXPECT_LE(PlannedUbBytes(largeProduct.data), 253952);
+    EXPECT_EQ(RunTiling({3037000500LL, 3037000500LL, 1, 1}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_FAILED);
 
     EXPECT_EQ(RunTiling({std::numeric_limits<int64_t>::max(), 2, 1, 1}, &axesFirst, EPS_DEFAULT).status,
               ge::GRAPH_FAILED);
@@ -398,7 +400,7 @@ TEST(MvnV2Tiling, SelectsPrecisionSafeRoutes)
 
     const auto fp32TileAUpper = RunTiling({2, 4096, 32, 4}, &axesChannel, EPS_DEFAULT);
     ASSERT_EQ(fp32TileAUpper.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(fp32TileAUpper.data.kernelMode, 0);
+    EXPECT_EQ(fp32TileAUpper.data.kernelMode, 2);
 
     const auto oddTailR2Fallback = RunTiling({5, 2, 1, 1}, &axesChannel, EPS_DEFAULT);
     ASSERT_EQ(oddTailR2Fallback.status, ge::GRAPH_SUCCESS);
@@ -414,9 +416,59 @@ TEST(MvnV2Tiling, SelectsPrecisionSafeRoutes)
     ASSERT_EQ(rara5.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(rara5.data.kernelMode, 3);
 
+    // A trailing A axis slightly wider than the 64-column chunk target splits into two balanced
+    // RARA5 chunks (33+32 cols, pitch 48) instead of a 64+1 split with a 1-column remainder,
+    // doubling the work-item count for outerA-small shapes.
+    const auto rara5WideTail = RunTiling({200, 3, 200, 65}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16,
+                                         ge::DT_FLOAT16);
+    ASSERT_EQ(rara5WideTail.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(rara5WideTail.data.kernelMode, 3);
+    EXPECT_EQ(rara5WideTail.data.aUbFactorAlign, 33);
+    EXPECT_EQ(rara5WideTail.data.aUbFactor, 48);
+    EXPECT_EQ(rara5WideTail.data.usedCoreNum, 6);
+
+    // Reduce rows just below the old 20000 threshold and huge unsplit reductions both take the
+    // vectorized RARA5 path; only tiny reductions or tails wider than RARA5_MAX_COLS stay generic.
+    const auto rara5RowsBelow = RunTiling({7, 3, 2857, 32}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16);
+    ASSERT_EQ(rara5RowsBelow.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(rara5RowsBelow.data.kernelMode, 3);
+
+    const auto rara5HugeR = RunTiling({2000, 3, 600, 32}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16,
+                                      ge::DT_FLOAT16);
+    ASSERT_EQ(rara5HugeR.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(rara5HugeR.data.kernelMode, 3);
+    EXPECT_EQ(rara5HugeR.data.usedCoreNum, 3);
+
+    const auto rara5TinyR = RunTiling({2, 3, 500, 32}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16,
+                                      ge::DT_FLOAT16);
+    ASSERT_EQ(rara5TinyR.status, ge::GRAPH_SUCCESS);
+    EXPECT_NE(rara5TinyR.data.kernelMode, 3);
+
+    const auto rara5TooWide = RunTiling({2, 3, 400, 300}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16,
+                                        ge::DT_FLOAT16);
+    ASSERT_EQ(rara5TooWide.status, ge::GRAPH_SUCCESS);
+    EXPECT_NE(rara5TooWide.data.kernelMode, 3);
+
+    // R=4096 is the verified upper bound for the tile-A FP32 binned path; longer reductions
+    // stay on the generic element-wise compensated path (see tileAFp32PrecisionLimit).
     const auto longGeneric = RunTiling({500, 9040, 3, 3}, &axesChannel, EPS_DEFAULT);
     ASSERT_EQ(longGeneric.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(longGeneric.data.kernelMode, 0);
+
+    // FP32 huge-reduction precision fallback: the flat single-group pattern [1, R] keeps the
+    // multicore FlatRGroup path (vectorized compensated blocks), while non-flat patterns fall
+    // back to the single-core-per-group compensated walk (rGroupCnt == 0).
+    const std::vector<int64_t> axesDefault = {0, 2, 3};
+    const auto flatHuge = RunTiling({1, 1, 1, 4194304}, &axesDefault, EPS_DEFAULT);
+    ASSERT_EQ(flatHuge.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(flatHuge.data.kernelMode, 0);
+    EXPECT_GT(flatHuge.data.rGroupCnt, 0);
+
+    const auto nonFlatHuge = RunTiling({16, 16, 64, 64}, &axesDefault, EPS_DEFAULT);
+    ASSERT_EQ(nonFlatHuge.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(nonFlatHuge.data.kernelMode, 0);
+    EXPECT_EQ(nonFlatHuge.data.rGroupCnt, 0);
 }
 
 TEST(MvnV2Tiling, ReportsCoherentRuntimePlan)
