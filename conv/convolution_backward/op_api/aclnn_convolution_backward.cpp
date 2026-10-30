@@ -2646,7 +2646,6 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
                                const ConvolutionBackwardParams& params)
 {
     OP_LOGD("Enter IsW1FmNDxTransToMm");
-    // only support  ASCEND950
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
