@@ -44,17 +44,23 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
     constexpr bool bTran = (PERM_X2 == 1);
     constexpr bool IS_INT_8_OUTPUT = std::is_same_v<DTYPE_Y, signed char>;
 
+    // __FIXED_POINT_ONLY_CUBE_TO_L0C__ (supportMmadS8S4 / DAV_RESV) platforms use the legacy
+    // non-arch35 kernel and tiling, where mmadParam carries fixedShiftValue. Keep this arch35
+    // tensor path disabled there so it cannot be instantiated with the HF32 mmadParam semantics.
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     using layoutA = AscendC::Std::conditional_t<aTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
     using layoutB = AscendC::Std::conditional_t<
         bTran, AscendC::Std::conditional_t<X2_IS_FRACTAL_NZ, asc::te::zn_layout_ptn, asc::te::dn_ext_layout_ptn>,
         AscendC::Std::conditional_t<X2_IS_FRACTAL_NZ, asc::te::nz_layout_ptn, asc::te::nd_ext_layout_ptn>>;
     // C GM layout
     using layoutC = asc::te::nd_ext_layout_ptn;
+#endif
 
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
                   TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC) {
         TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
@@ -66,4 +72,5 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
                                                              layoutC, PERM_X1>(aGM, bGM, biasGM, scalesGM, cGM, nullptr,
                                                                                tilingData);
     }
+#endif
 }
