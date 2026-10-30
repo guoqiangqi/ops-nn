@@ -126,7 +126,7 @@ void PpMatMulDefault::GetHardwareInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_LOGE("[PpMatMul]", "platformInfo is nullptr");
+        OP_LOGE_WITH_INVALID_INPUT("[PpMatMul]", "platformInfo");
         return;
     }
     HardwareInfo hardwareInfo;
