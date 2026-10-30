@@ -120,19 +120,24 @@ private:
         Select(curHf16Temp, maskTemp, oneTensor, zeroTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
                repeatParams);
         Mul(curHf16Temp, selectTemp, curHf16Temp, calCount);
-        Cast(maskLocal, curHf16Temp, RoundMode::CAST_RINT, calCount);
+        // NaN is not in range, even though its qval may have been rounded to 0 above.
+        Compare(maskTemp, xLocal, xLocal, CMPMODE::EQ, calCount);
+        Select(selectTemp, maskTemp, curHf16Temp, static_cast<yType>(0.0f), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+               this->mask, repeatTimes, repeatParams);
+        Cast(maskLocal, selectTemp, RoundMode::CAST_RINT, calCount);
 
         // output = (Mins(Maxs(tmp, quant_min), quant_max) - zero_point) * scale
         Cast(curInt32Temp, curTemp, RoundMode::CAST_RINT, calCount);
         Maxs(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMin), calCount);
         Mins(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMax), calCount);
         Cast(curTemp, curInt32Temp, RoundMode::CAST_ROUND, calCount);
-        Compare(maskTemp, xLocal, xLocal, CMPMODE::EQ, calCount);
-        Select(curTemp, maskTemp, curTemp, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, this->mask, repeatTimes,
-               repeatParams);
         Adds(curTemp, curTemp, static_cast<float>(-1 * static_cast<float>(zeroPointValue)), calCount);
         Muls(curTemp, curTemp, static_cast<float>(scaleValue), calCount);
         Cast(yLocal, curTemp, RoundMode::CAST_RINT, calCount);
+        // float->half CAST_RINT maps NaN to 0 on this core; for NaN inputs copy the original
+        // half NaN bit pattern from xLocal instead of going through the float->half cast.
+        Select(yLocal, maskTemp, yLocal, xLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
+               repeatParams);
 
         outQueueOut.EnQue<yType>(yLocal);
         outQueueMask.EnQue<uint8_t>(maskLocal);
