@@ -22,6 +22,37 @@
 namespace conv {
 using namespace AscendC;
 
+enum class ConvFormat : std::uint8_t {
+    ND = 0,
+    NCHW,
+    NHWC,
+    HWCN,
+    NC1HWC0,
+    FRACTAL_Z,
+    FRACTAL_Z_C04,
+    NDC1HWC0,
+    FRACTAL_Z_3D,
+    NCDHW,
+    NDHWC,
+    DHWCN
+};
+
+enum class ConvCoutFallback : uint8_t { COUT, ORG_CO };
+
+template <ConvFormat FMT, ConvCoutFallback FB = ConvCoutFallback::COUT, typename CONV_TILING>
+__aicore__ __forceinline__ uint64_t ConvGetEffectiveCout(const CONV_TILING* tiling)
+{
+    if constexpr (FMT == ConvFormat::NCHW || FMT == ConvFormat::NHWC) {
+        if (tiling->strideWriteDstStride != 0) {
+            return tiling->total_shape_cout;
+        }
+    }
+    if constexpr (FB == ConvCoutFallback::ORG_CO) {
+        return tiling->orgCo;
+    }
+    return tiling->cout;
+}
+
 // 新加bitmode
 #pragma pack(push, 1) // 确保无填充，严格按位排列
 typedef struct {
@@ -59,9 +90,12 @@ union UnionDataXm {
     __aicore__ inline UnionDataXm() : n(0) {}
 };
 
-const static uint64_t L0A_HALF_SIZE = ASC_L0A_SIZE / 2;
-const static uint64_t L0B_HALF_SIZE = ASC_L0B_SIZE / 2;
-const static uint64_t L0C_HALF_SIZE = ASC_L0C_SIZE / 2;
+const static uint64_t L0A_SIZE = 65536;
+const static uint64_t L0B_SIZE = 65536;
+const static uint64_t L0C_SIZE = 262144;
+const static uint64_t L0A_HALF_SIZE = 32768;
+const static uint64_t L0B_HALF_SIZE = 32768;
+const static uint64_t L0C_HALF_SIZE = 131072;
 const static uint64_t C0_SIZE = 32;
 const static uint64_t BT_SIZE = 64;
 const static uint64_t PAD_IDX_T = 2;
