@@ -294,58 +294,61 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
 
     // ===== buffer分配（base pool持有整个UB区域，供FuseStage与stage4的pool共享） =====
     pipe_->InitBufPool(baseBufPool, ubSize);
-    if (curBlockIdx_ < fusedUsedCoreNum) {
-        stageBufPool.Reset();
-        pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
-        // per-g dy/x tile（[fusedCpgChunk,HwAlign]T，Cpg方向分块；双buffer流水；stage1/stage3
-        // 部分共用同一队列）
-        uint32_t tileBufSize = fusedCpgChunk * fusedHwAlign * sizeof(T);
-        stageBufPool.InitBuffer(inQueueDy, DOUBLE_BUFFER, tileBufSize);
-        stageBufPool.InitBuffer(inQueueX, DOUBLE_BUFFER, tileBufSize);
-        if (dxIsRequire) {
-            stageBufPool.InitBuffer(outQueueDx, DOUBLE_BUFFER, tileBufSize);
-        }
-        // mean/rstd整行（U行双buffer[gFAlignBlock]块对齐；fp32行[gFAlignVL]矢量行距；
-        // dgamma或dx才消费，dbeta-only不分配）
-        if (dgammaIsRequire || dxIsRequire) {
-            stageBufPool.InitBuffer(inQueueMean, DOUBLE_BUFFER, fusedGFactorAlignBlock * sizeof(U));
-            stageBufPool.InitBuffer(inQueueRstd, DOUBLE_BUFFER, fusedGFactorAlignBlock * sizeof(U));
-            stageBufPool.InitBuffer(meanF32Buf, fusedGFactorAlignVL * sizeof(float));
-            stageBufPool.InitBuffer(rstdF32Buf, fusedGFactorAlignVL * sizeof(float));
-        }
-        if (dxIsRequire) {
-            // gamma块（U块双buffer[gF,CpgAlignBlock]）+ fp32块（[gF,CpgAlignVL]，stage2乘gamma与
-            // stage3单数brc共用）
-            stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER,
-                                    fusedGFactor * fusedCpgAlignBlock * sizeof(U));
-            stageBufPool.InitBuffer(gammaF32Buf,
-                                    fusedGFactor * fusedCpgAlignVL * sizeof(float));
-            // sum1/sum2行 + c2/c3行（[gFAlignVL]fp32，全程UB驻留不落GM）
-            stageBufPool.InitBuffer(sum1RowBuf, fusedGFactorAlignVL * sizeof(float));
-            stageBufPool.InitBuffer(sum2RowBuf, fusedGFactorAlignVL * sizeof(float));
-            stageBufPool.InitBuffer(c2RowBuf, fusedGFactorAlignVL * sizeof(float));
-            stageBufPool.InitBuffer(c3RowBuf, fusedGFactorAlignVL * sizeof(float));
-        }
-        // dgamma中间量/db块搬出（双buffer[gF,CpgAlignVL]fp32，GM行距CPerG）
-        if (dgammaIsRequire) {
-            stageBufPool.InitBuffer(outQueueDgamma, DOUBLE_BUFFER,
-                                    fusedGFactor * fusedCpgAlignVL * sizeof(float));
-        }
-        if (dbetaIsRequire) {
-            stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER,
-                                    fusedGFactor * fusedCpgAlignVL * sizeof(float));
-        }
-        // ds/db块（[gF,CpgAlignVL]fp32：行AR reduce结果驻留，sum1/sum2前原位乘gamma）
-        stageBufPool.InitBuffer(dsBlockBuf,
-                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
-        stageBufPool.InitBuffer(dbBlockBuf,
-                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
-        // per-g物化tile（[fusedCpgChunk,HwAlign]fp32）
-        stageBufPool.InitBuffer(dsTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
-        stageBufPool.InitBuffer(dbTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
-        // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
-        stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
+    // 非FuseStage参与核（>=用核数）直接return不分配——与ra_reduce公共件"非参与核不
+    // 分配"同款守卫式样；base pool已在上方全核初始化，不受影响
+    if (curBlockIdx_ >= fusedUsedCoreNum) {
+        return;
     }
+    stageBufPool.Reset();
+    pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
+    // per-g dy/x tile（[fusedCpgChunk,HwAlign]T，Cpg方向分块；双buffer流水；stage1/stage3
+    // 部分共用同一队列）
+    uint32_t tileBufSize = fusedCpgChunk * fusedHwAlign * sizeof(T);
+    stageBufPool.InitBuffer(inQueueDy, DOUBLE_BUFFER, tileBufSize);
+    stageBufPool.InitBuffer(inQueueX, DOUBLE_BUFFER, tileBufSize);
+    if (dxIsRequire) {
+        stageBufPool.InitBuffer(outQueueDx, DOUBLE_BUFFER, tileBufSize);
+    }
+    // mean/rstd整行（U行双buffer[gFAlignBlock]块对齐；fp32行[gFAlignVL]矢量行距；
+    // dgamma或dx才消费，dbeta-only不分配）
+    if (dgammaIsRequire || dxIsRequire) {
+        stageBufPool.InitBuffer(inQueueMean, DOUBLE_BUFFER, fusedGFactorAlignBlock * sizeof(U));
+        stageBufPool.InitBuffer(inQueueRstd, DOUBLE_BUFFER, fusedGFactorAlignBlock * sizeof(U));
+        stageBufPool.InitBuffer(meanF32Buf, fusedGFactorAlignVL * sizeof(float));
+        stageBufPool.InitBuffer(rstdF32Buf, fusedGFactorAlignVL * sizeof(float));
+    }
+    if (dxIsRequire) {
+        // gamma块（U块双buffer[gF,CpgAlignBlock]）+ fp32块（[gF,CpgAlignVL]，stage2乘gamma与
+        // stage3单数brc共用）
+        stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER,
+                                fusedGFactor * fusedCpgAlignBlock * sizeof(U));
+        stageBufPool.InitBuffer(gammaF32Buf,
+                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
+        // sum1/sum2行 + c2/c3行（[gFAlignVL]fp32，全程UB驻留不落GM）
+        stageBufPool.InitBuffer(sum1RowBuf, fusedGFactorAlignVL * sizeof(float));
+        stageBufPool.InitBuffer(sum2RowBuf, fusedGFactorAlignVL * sizeof(float));
+        stageBufPool.InitBuffer(c2RowBuf, fusedGFactorAlignVL * sizeof(float));
+        stageBufPool.InitBuffer(c3RowBuf, fusedGFactorAlignVL * sizeof(float));
+    }
+    // dgamma中间量/db块搬出（双buffer[gF,CpgAlignVL]fp32，GM行距CPerG）
+    if (dgammaIsRequire) {
+        stageBufPool.InitBuffer(outQueueDgamma, DOUBLE_BUFFER,
+                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
+    }
+    if (dbetaIsRequire) {
+        stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER,
+                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
+    }
+    // ds/db块（[gF,CpgAlignVL]fp32：行AR reduce结果驻留，sum1/sum2前原位乘gamma）
+    stageBufPool.InitBuffer(dsBlockBuf,
+                            fusedGFactor * fusedCpgAlignVL * sizeof(float));
+    stageBufPool.InitBuffer(dbBlockBuf,
+                            fusedGFactor * fusedCpgAlignVL * sizeof(float));
+    // per-g物化tile（[fusedCpgChunk,HwAlign]fp32）
+    stageBufPool.InitBuffer(dsTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
+    stageBufPool.InitBuffer(dbTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
+    // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
+    stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
 }
 
 template <typename T, typename U>
@@ -356,7 +359,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
     }
 
     // FuseStage：融合stage1~3（本核NGLoop块loop；块内一遍完成，块间无跨核依赖无SyncAll；
-    // blockDim按FuseStage与stage4最大核数下发，非参与核跳过）
+    // blockDim按FuseStage与stage4最大核数下发，非参与核跳过本段但不能return——
+    // 后续SyncAll需全核参与、stage4仍可能在本核执行）
     if (curBlockIdx_ < fusedUsedCoreNum) {
         FuseStageProcess();
     }
