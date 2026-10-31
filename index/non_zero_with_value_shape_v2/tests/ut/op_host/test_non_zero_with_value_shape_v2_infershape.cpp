@@ -14,10 +14,11 @@
 namespace {
 TEST(NonZeroWithValueShapeV2InferShapeRange, IncludesZeroNonzeroCount)
 {
-    gert::Shape valueMin{4};
+    gert::Shape valueMin{0};
     gert::Shape valueMax{4};
-    gert::Shape indexMin{8};
+    gert::Shape indexMin{0};
     gert::Shape indexMax{8};
+    // Shape ranges describe tensor shapes; the count tensor's runtime value is not available here.
     gert::Shape countShape{1};
     gert::Range<gert::Shape> valueRange(&valueMin, &valueMax);
     gert::Range<gert::Shape> indexRange(&indexMin, &indexMax);
