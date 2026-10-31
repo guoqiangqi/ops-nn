@@ -46,7 +46,9 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext*
             d1 = shape1->GetDim(rank1 - 1 - i);
         }
         int64_t outDim;
-        if (d0 == d1) {
+        if (d0 < 0 || d1 < 0) {
+            outDim = -1;
+        } else if (d0 == d1) {
             outDim = d0;
         } else if (d0 == 1) {
             outDim = d1;
