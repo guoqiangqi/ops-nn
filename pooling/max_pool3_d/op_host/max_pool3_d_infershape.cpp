@@ -58,7 +58,7 @@ static int64_t SameUpdateDim(const int64_t ksize, const int64_t strides, int64_t
 static int64_t ValidUpdateDim(const int64_t ksize, const int64_t strides, const int64_t dilation, int64_t dim_size)
 {
     const int64_t effective_ksize = dilation * (ksize - 1) + 1;
-    return (strides == 0) ? (dim_size - effective_ksize + 1) : ((dim_size - effective_ksize + strides) / strides);
+    return (dim_size - effective_ksize) / strides + 1;
 }
 
 static void CalculateUpdateDim(const int64_t ksize, const int64_t stride, const int64_t dilation, const bool ceil_mode,
@@ -197,6 +197,15 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+
+    auto effective_kernel_fits = [&](size_t dim) {
+        const int64_t effective_ksize = dilations_data[dim] * (ksize_data[dim] - 1) + 1;
+        return in_shape->GetDim(dim) >= effective_ksize;
+    };
+    OP_CHECK_IF(!effective_kernel_fits(d_dim) || !effective_kernel_fits(h_dim) || !effective_kernel_fits(w_dim),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "effective_ksize", "exceeds_input",
+                                                      "effective kernel must fit the input in VALID mode"),
+                return GRAPH_FAILED);
 
     *out_shape = *in_shape;
 
