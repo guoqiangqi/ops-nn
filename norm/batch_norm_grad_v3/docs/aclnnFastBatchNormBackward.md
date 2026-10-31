@@ -116,7 +116,7 @@ aclnnStatus aclnnFastBatchNormBackward(
       <td>gradOut（aclTensor*）</td>
       <td>输入</td>
       <td>表示梯度Tensor，对应公式中的`gradOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持的shape和格式有：2维（对应的格式为NC），3维（对应的格式为NCL），4维（对应的格式为NCHW、ND），5维（对应的格式为NCDHW、ND），6-8维（对应的格式为ND，其中第2维固定为channel轴）；其中4维/5维ND格式输入按内存布局等价的NCHW/NCDHW自动处理。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>支持的shape和格式有：2维（对应的格式为NC），3维（对应的格式为NCL），4维（对应的格式为NCHW），5维（对应的格式为NCDHW），6-8维（对应的格式为ND，其中第2维固定为channel轴）。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NC、NCL、NCHW、NCDHW、ND</td>
       <td>2-8</td>

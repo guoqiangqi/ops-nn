@@ -93,7 +93,7 @@ aclnnStatus aclnnBatchNorm(
       <td>input (aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the input for performing the BatchNorm computation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Supports empty tensor.</li><li>Supported shapes and formats: 2D (corresponding format: NC), 3D (corresponding format: NCL), 4D (corresponding formats: NCHW, ND), 5D (corresponding formats: NCDHW, ND), and 6D to 8D (corresponding format: ND, where the second dimension is fixed to the channel axis). 4D/5D ND inputs are automatically handled as the layout-equivalent NCHW/NCDHW.</li></ul></td>
+      <td><ul><li>Supports empty tensor.</li><li>Supported shapes and formats: 2D (corresponding format: NC), 3D (corresponding format: NCL), 4D (corresponding formats: NCHW, NHWC), 5D (corresponding formats: NCDHW, NDHWC), and 6D to 8D (corresponding format: ND, where the second dimension is fixed to the channel axis).</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NC, NCL, NCHW, NHWC, NCDHW, NDHWC, ND</td>
       <td>2-8</td>

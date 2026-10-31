@@ -214,21 +214,6 @@ static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const 
         return false;
     }
 
-    // 4维/5维的ND与NCHW/NCDHW内存布局等价，放行后由主流程ReFormat统一处理；
-    // 其余格式（如NHWC/NDHWC）为真实布局差异，按文档返回161002（issue#7080）
-    if ((input->GetViewShape().GetDimNum() == BN2D_INPUT_DIMS) &&
-        (input->GetStorageFormat() != Format::FORMAT_NCHW) && (input->GetStorageFormat() != Format::FORMAT_ND)) {
-        OP_LOGE_FOR_INVALID_FORMAT("aclnnFastBatchNormBackward", "input",
-                                   op::ToString(input->GetStorageFormat()).GetString(), "NCHW or ND");
-        return false;
-    }
-    if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
-        (input->GetStorageFormat() != Format::FORMAT_NCDHW) && (input->GetStorageFormat() != Format::FORMAT_ND)) {
-        OP_LOGE_FOR_INVALID_FORMAT("aclnnFastBatchNormBackward", "input",
-                                   op::ToString(input->GetStorageFormat()).GetString(), "NCDHW or ND");
-        return false;
-    }
-
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOut->GetStorageFormat()) || op::IsPrivateFormat(input->GetStorageFormat())) {
         OP_LOGE_FOR_INVALID_FORMAT("aclnnFastBatchNormBackward", "gradOut",
