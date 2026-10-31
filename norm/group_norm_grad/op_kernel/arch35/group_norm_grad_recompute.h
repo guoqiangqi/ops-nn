@@ -374,12 +374,24 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
     float gamma = 0;
     LocalTensor<T> xTensor;
     LocalTensor<T> dyTensor;
+    // For C/G == 1, gamma/C2/C3 stay constant across all HxW tiles.  The
+    // scalar-to-vector dependency therefore only needs to be synchronized
+    // once per group instead of once per tile.
+    TEventID eventIDSToV = 0;
+    if (this->C_G_ == 1) {
+        gamma = gammaTensor.GetValue(0);
+        eventIDSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventIDSToV);
+        WaitFlag<HardEvent::S_V>(eventIDSToV);
+    }
     for (int32_t iter_C_G_idx = 0; iter_C_G_idx < this->C_G_ * this->mode2UbIterNum_; iter_C_G_idx++) {
         int64_t offset = taskIdx * this->eleNumPerG_ + iter_C_G_idx / this->mode2UbIterNum_ * this->eleNumPerC_ +
                          iter_C_G_idx % this->mode2UbIterNum_ * this->mode2UbCapEle_;
-        gamma = gammaTensor.GetValue(iter_C_G_idx / this->mode2UbIterNum_);
-        TEventID eventIDSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
-        SetFlag<HardEvent::S_V>(eventIDSToV);
+        if (this->C_G_ != 1) {
+            gamma = gammaTensor.GetValue(iter_C_G_idx / this->mode2UbIterNum_);
+            eventIDSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+            SetFlag<HardEvent::S_V>(eventIDSToV);
+        }
         if (iter_C_G_idx % this->mode2UbIterNum_ != this->mode2UbIterNum_ - 1) {
             xTensor = this->inQueX_.template AllocTensor<T>();
             dyTensor = this->inQueDy_.template AllocTensor<T>();
@@ -389,7 +401,9 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
 
             xTensor = this->inQueX_.template DeQue<T>();
             dyTensor = this->inQueDy_.template DeQue<T>();
-            WaitFlag<HardEvent::S_V>(eventIDSToV);
+            if (this->C_G_ != 1) {
+                WaitFlag<HardEvent::S_V>(eventIDSToV);
+            }
             LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
             ComputeDxParams dxParams = {C2, C3, gamma, this->mode2UbCapEle_};
             VFComputeMode2Dx(dxTensor, xTensor, dyTensor, dxParams);
@@ -416,7 +430,9 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
             this->inQueDy_.EnQue(dyTensor);
             xTensor = this->inQueX_.template DeQue<T>();
             dyTensor = this->inQueDy_.template DeQue<T>();
-            WaitFlag<HardEvent::S_V>(eventIDSToV);
+            if (this->C_G_ != 1) {
+                WaitFlag<HardEvent::S_V>(eventIDSToV);
+            }
             LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
             ComputeDxParams dxParams = {C2, C3, gamma, this->mode2UbTailNum_};
             VFComputeMode2Dx(dxTensor, xTensor, dyTensor, dxParams);
