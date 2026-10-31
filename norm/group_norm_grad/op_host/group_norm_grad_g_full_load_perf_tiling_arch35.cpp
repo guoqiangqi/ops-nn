@@ -235,8 +235,12 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     int64_t fusedGFactorAlignBlock = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
-    // per-g tile的Cpg方向分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
-    int64_t cpgChunk = std::min(commonParams.CPerG, TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES));
+    // per-g tile的分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
+    int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
+    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续，同预算同记账；
+    // Cpg=1且HW=1按HW=1路径走per-g tile，维持C轴chunk）
+    int64_t cpgChunk = (commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ?
+                           chunkCap : std::min(commonParams.CPerG, chunkCap);
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;
     }
@@ -281,8 +285,12 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
 
-    // ---------- fusedCpgChunk：per-g tile的Cpg方向分块行数（fp32字节基准） ----------
-    int64_t cpgChunk = std::min(commonParams.CPerG, TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES));
+    // ---------- fusedCpgChunk：per-g tile的分块行数（fp32字节基准；Cpg=1且HW>1为G轴g批） ----------
+    int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
+    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续，同预算同记账；
+    // Cpg=1且HW=1按HW=1路径走per-g tile，维持C轴chunk）
+    int64_t cpgChunk = (commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ?
+                           chunkCap : std::min(commonParams.CPerG, chunkCap);
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;
     }
