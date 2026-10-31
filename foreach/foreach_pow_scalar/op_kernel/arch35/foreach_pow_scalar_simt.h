@@ -35,7 +35,15 @@ constexpr uint32_t THREAD_NUM = 1024;
 constexpr float INT32_MAX_PLUS_ONE = 2147483648.0f;
 constexpr float PARITY_DIVISOR = 2.0f;
 constexpr float FLOAT32_INT_PRECISION_BOUND = 16777216.0f;
-constexpr float INTEGER_CHECK_EPSILON = 1e-6f;
+constexpr uint32_t FLOAT32_QNAN = 0x7FC00000u;
+
+__simt_callee__ inline float SimtQNaN()
+{
+    uint32_t bits = FLOAT32_QNAN;
+    float v;
+    __builtin_memcpy(&v, &bits, sizeof(v));
+    return v;
+}
 
 __simt_callee__ inline bool IsIntegerExp(float exp)
 {
@@ -46,7 +54,12 @@ __simt_callee__ inline bool IsIntegerExp(float exp)
     if (absExp >= FLOAT32_INT_PRECISION_BOUND) {
         return true;
     }
-    return fabsf(exp - rintf(exp)) < INTEGER_CHECK_EPSILON;
+    // 与 torch 精确对齐：仅当指数值为精确整数时走负底数整数幂路径。
+    // 原实现用 1e-6 容差，会把 |exp|<1e-6 的非零非整数指数（如 -FLT_MIN）
+    // 误判为整数 0，使负底数输出 1.0 而非 torch 的 NaN。torch 对 fp32 指数
+    // 的整数判定为精确判定（非整数指数的舍入由 dtype 本身完成，如
+    // 2.0000001 在 fp32 中恰为 2.0）。
+    return exp == rintf(exp);
 }
 
 /**
@@ -154,11 +167,30 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachPowScalarSi
         } else {
             C xCompute = static_cast<C>(xVal);
             C sCompute = static_cast<C>(scalarVal);
+            // torch 先按输入 dtype 解释标量（fp16/bf16 先把指数舍入到本 dtype 再判定）：
+            // fp16 下 -FLT_MIN 下溢为 -0 → 整数 0 → 负底数结果 1.0；bf16 下 3.001
+            // 舍入为 3.0 → 整数，而 3.01 舍入为非整数 → NaN；fp32 保留原值精确判定。
+            if constexpr (std::is_same_v<T, half>) {
+                sCompute = static_cast<C>(static_cast<half>(scalarVal));
+            } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+                sCompute = static_cast<C>(static_cast<bfloat16_t>(scalarVal));
+            }
             C result;
+            // 有限负底数才需要 torch 的整数/非整数指数语义；|x|=inf 遵循 C99 pow 特例
+            // （如 pow(-inf, -12.5)=+0、pow(-inf, 2.5)=+inf、奇整数保号），走 powf。
+            const bool finiteNeg = isfinite(static_cast<float>(xCompute)) && xCompute < static_cast<C>(0);
             // PyTorch's bf16 _foreach_pow returns +inf for this case while fp16/fp32
             // preserve the negative sign; keep bf16 on the original powf path.
-            if (!isBf16 && xCompute < static_cast<C>(0) && IsIntegerExp(static_cast<float>(sCompute))) {
-                result = static_cast<C>(NegBaseIntExp(static_cast<float>(xCompute), static_cast<float>(sCompute)));
+            if (finiteNeg && IsIntegerExp(static_cast<float>(sCompute))) {
+                if (!isBf16) {
+                    result = static_cast<C>(NegBaseIntExp(static_cast<float>(xCompute), static_cast<float>(sCompute)));
+                } else {
+                    result = powf(xCompute, sCompute);
+                }
+            } else if (finiteNeg) {
+                // 有限负底数 + 非整数指数：torch 语义为 NaN；NPU powf 按 |x| 计算会给出
+                // 有限值（如 pow(-0.005, -FLT_MIN) 得 1.0），需显式置 NaN。
+                result = static_cast<C>(SimtQNaN());
             } else {
                 result = powf(xCompute, sCompute);
             }
