@@ -17,6 +17,10 @@
 #include "error_util.h"
 #include "../../../op_graph/dynamic_quant_v2_proto.h"
 
+namespace error_message {
+void ResetCapture();
+}
+
 class DynamicQuantV2 : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "DynamicQuantV2 SetUp" << std::endl; }
@@ -52,16 +56,20 @@ TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_rank_guard_and_unknown_rank)
         return gert::InferShapeContextFaker().NodeIoNum(1, 3).InputShapes({input}).Build();
     };
 
+    // These expected failures emit EZ9999; clear them before the suite-level guard runs.
     auto nullInputHolder = invoke(static_cast<gert::Shape*>(nullptr));
     EXPECT_EQ(impl->infer_shape(nullInputHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    error_message::ResetCapture();
 
     gert::Shape scalarShape = {};
     auto scalarHolder = invoke(&scalarShape);
     EXPECT_EQ(impl->infer_shape(scalarHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    error_message::ResetCapture();
 
     gert::Shape vectorShape = {16};
     auto vectorHolder = invoke(&vectorShape);
     EXPECT_EQ(impl->infer_shape(vectorHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    error_message::ResetCapture();
 
     gert::Shape inputShape = {2, 16};
     auto knownHolder = invoke(&inputShape);
