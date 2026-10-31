@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 
 set(SUPPORT_COMPUTE_UNIT "ascend910b;ascend910_93")
-set(SUPPORT_TILING_DIR "op_host")
+set(SUPPORT_TILING_DIR "op_host;op_host")
 add_modules_sources(
     HOSTNAME ${OPHOST_NAME}
     MODE PRIVATE
