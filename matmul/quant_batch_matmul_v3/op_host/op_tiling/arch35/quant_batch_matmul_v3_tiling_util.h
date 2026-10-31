@@ -292,8 +292,7 @@ inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 // WeightNz + Blaze: use low-order BasicAPITilingData with Blaze API-level tiling key.
 inline bool IsWeightNzNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() &&
-           IsNonMxCubeBasicApiCapable(inputParams);
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsNonMxCubeBasicApiCapable(inputParams);
 }
 
 enum class QMMKernelType : uint32_t {

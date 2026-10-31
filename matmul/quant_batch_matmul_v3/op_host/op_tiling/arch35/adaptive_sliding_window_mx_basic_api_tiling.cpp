@@ -107,7 +107,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
     return IsTensorApiEnabled() && inputParams_.batchC == 1UL &&
-           (compileInfo_.npuArch == NpuArch::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201) &&
+           (compileInfo_.npuArch == NpuArch::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201 ||
+            compileInfo_.npuArch == NpuArch::DAV_9202) &&
            IsHif4BlazeCapable();
 }
 
@@ -148,8 +149,9 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    const bool supportsBlaze = npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201;
-    return IsTensorApiEnabled() && supportsBlaze && IsHif4BlazeCapable() ?
+    const bool supportsBlaze = npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201 ||
+                               npuArch == NpuArch::DAV_9202;
+    return supportsBlaze && IsHif4BlazeCapable() ?
                static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
                static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }

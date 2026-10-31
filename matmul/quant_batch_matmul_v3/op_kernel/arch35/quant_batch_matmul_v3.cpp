@@ -48,13 +48,14 @@
 #define QBMMV3_IS_HIF4_DTYPE_TPL false
 #endif
 
-#if ((__NPU_ARCH__ != 9201 && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
+#if QBMMV3_IS_HIF4_DTYPE_TPL
 #include "qbmm_mx_basic_api_cmct.h"
-#else
+#endif
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #include "qbmm_cube_basic_api_cmct.h"
 #endif
 
-#if IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #include "tensor_api/tensor.h"
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
@@ -167,7 +168,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                                 \
     } while (0)
 
-#if defined(ORIG_DTYPE_SCALE) && IS_BLAZE && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && \
+    defined(ORIG_DTYPE_SCALE) && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
 #define QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -215,7 +217,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if defined(ORIG_DTYPE_SCALE) && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
+#if QBMMV3_IS_HIF4_DTYPE_TPL
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -226,7 +228,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #define QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                              \
     do {                                                                                                             \
         if ASCEND_IS_AIC {                                                                                           \
@@ -271,7 +273,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
 // ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
-#if CUBE_TEMPLATE_ND
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__ && CUBE_TEMPLATE_ND
 #define QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                   \
     do {                                                                                                            \
         if ASCEND_IS_NOT_AIV {                                                                                      \
@@ -282,7 +284,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 template <int TPL_TRANS>
 struct QbmmV3TeALayout;
 template <>
@@ -317,6 +319,7 @@ struct QbmmV3TeBLayoutNz<1> {
 };
 #endif
 
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__ || QBMMV3_IS_HIF4_DTYPE_TPL || SUPPORT_PERTILE
 template <int TPL_TRANS>
 struct QbmmV3CmctALayout;
 template <>
@@ -349,6 +352,7 @@ template <>
 struct QbmmV3CmctBLayoutNz<1> {
     using Type = Cmct::Gemm::layout::Zn;
 };
+#endif
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BATCHMODE, int TPL_KERNELTYPE, int TPL_APILEVEL>
 UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset,
@@ -367,14 +371,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     REGISTER_NONE_TILING;
     constexpr bool transA = static_cast<bool>(TPL_ATRANS);
     constexpr bool transB = static_cast<bool>(TPL_BTRANS);
-#if IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     using TeALayout = typename QbmmV3TeALayout<TPL_ATRANS>::Type;
     using TeBLayoutNd = typename QbmmV3TeBLayoutNd<TPL_BTRANS>::Type;
     using TeBLayoutNz = typename QbmmV3TeBLayoutNz<TPL_BTRANS>::Type;
 #endif
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__ || QBMMV3_IS_HIF4_DTYPE_TPL || SUPPORT_PERTILE
     using CmctALayout = typename QbmmV3CmctALayout<TPL_ATRANS>::Type;
     using CmctBLayoutNd = typename QbmmV3CmctBLayoutNd<TPL_BTRANS>::Type;
     using CmctBLayoutNz = typename QbmmV3CmctBLayoutNz<TPL_BTRANS>::Type;
+#endif
 
 #ifdef IS_A4W4I
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
@@ -446,7 +452,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if QBMMV3_IS_HIF4_DTYPE_TPL && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     if constexpr (DequantBmm::IsHif4Type<DTYPE_X1, DTYPE_SCALE>()) {
         // hif4: 9202 全部走 CMCT；9201 按 api level 分流 Blaze/CMCT
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
@@ -473,7 +479,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                            Cmct::Gemm::A_FULL_LOAD_MODE);
         }
 #endif
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             // hif4 streamk, blaze(9201/9202)
@@ -485,7 +491,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 
         if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
 #if IS_MX
-#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) && IS_BLAZE
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
         using MxTeBLayout = TeBLayoutNz;
 #else
@@ -527,21 +533,9 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                             Blaze::Gemm::A_FULL_LOAD_MODE);
         }
 #endif
-#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-        using MxCmctBLayout = CmctBLayoutNz;
-#else
-        using MxCmctBLayout = CmctBLayoutNd;
-#endif
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
-            QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, MxCmctBLayout, Cmct::Gemm::layout::RowMajorAlign, 0);
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
-            QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, MxCmctBLayout, Cmct::Gemm::layout::RowMajorAlign,
-                                           Cmct::Gemm::A_FULL_LOAD_MODE);
-        }
 #endif
     } else {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && IS_BLAZE && \
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && \
     SUPPORT_NON_MX_STREAMK_TILING_KEY
         // Non-MX per-tensor StreamK uses the no-batch tiling key; keep it outside the legacy with-batch dispatch.
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
@@ -553,7 +547,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #endif
         }
 #endif
-#if IS_BLAZE
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
 #if CUBE_TEMPLATE_ND
@@ -576,7 +570,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) { // Batch Mode = WITH_BATCH
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #if CUBE_TEMPLATE_ND
-#if IS_BLAZE
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) { // Kernel Type = 0;
                 QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
@@ -586,18 +579,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                 QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
                                                        Blaze::Gemm::A_FULL_LOAD_MODE);
             }
-#endif
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
-                          TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 0;
-                QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign, 0);
-            }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                          TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 1;
-                QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
-                                                 Cmct::Gemm::A_FULL_LOAD_MODE);
-            }
 #elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-#if IS_BLAZE
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
             }
@@ -605,24 +587,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                           TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
                 QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
                                                        Blaze::Gemm::A_FULL_LOAD_MODE);
-            }
-#endif
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
-                GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-                MatMulASWKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                                transA, transB>
-                    op;
-                op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-                op.Process();
-            }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                          TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
-                GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-                QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y,
-                                                               format_x1, format_x2, format_y, transA, transB>
-                    op;
-                op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-                op.Process();
             }
 #endif
 #endif
@@ -649,13 +613,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     }
 #endif
 
-/*
- * 纯cube场景
- * IS_BLAZE && WEIGHT_ND  -> 3510(blaze asw/al1)       FIXED_POINT_ONLY_CUBE_TO_L0C(none)
- * IS_BLAZE && WEIGHT_NZ  -> 3510(blaze asw/al1)       FIXED_POINT_ONLY_CUBE_TO_L0C(none)
- * !IS_BLAZE && WEIGHT_ND -> 3510(cmct asw/al1)        FIXED_POINT_ONLY_CUBE_TO_L0C(cmct asw/al1/bl1; highapi iterbatch)
- * !IS_BLAZE && WEIGHT_NZ -> 3510(highapi asw/al1)     FIXED_POINT_ONLY_CUBE_TO_L0C(highapi asw/al1/bl1/abl1/iterbatch)
- */
+// Fixed-point-only platforms retain their CMCT and High API Cube implementations.
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     // high api iterbatch
     if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_BMMAPI && TPL_APILEVEL == TPL_API_LEVEL_HIGH) {

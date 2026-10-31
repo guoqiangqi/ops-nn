@@ -83,7 +83,11 @@ protected:
         uint64_t biasLoadCount;
     };
 
-    virtual bool IsTensorApiEnabled() const { return IsTensorapiCapable(); }
+    virtual bool IsTensorApiEnabled() const
+    {
+        return compileInfo_.npuArch == NpuArch::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201 ||
+               compileInfo_.npuArch == NpuArch::DAV_9202 || IsTensorapiCapable();
+    }
     virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;
