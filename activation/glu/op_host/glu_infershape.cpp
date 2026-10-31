@@ -82,8 +82,6 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     auto split_dim = *split_dim_ptr;
     *out_shape_y = *x_shape;
     size_t x_dim_num = x_shape->GetDimNum();
-    OP_LOGI(context->GetNodeName(), "shape diagnostic: shape=%s, dim_num=%zu, dim0=%ld, dim1=%ld",
-            Ops::Base::ToString(*x_shape).c_str(), x_dim_num, x_shape->GetDim(0), x_shape->GetDim(1));
 
     OP_CHECK_IF(x_dim_num == 0,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(x_dim_num),
