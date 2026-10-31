@@ -39,7 +39,7 @@ using std::string;
 using std::vector;
 #define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                       \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                      \
-    auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0);                             \
+    auto placeholder##inputIndex = op::Data("placeholder" #inputIndex).set_attr_index(0);                              \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND,      \
                                                            inputDtype);                                                \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                   \
@@ -123,6 +123,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
         *(pData + i) = value;
     }
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -257,10 +258,12 @@ int main(int argc, char* argv[])
     }
 
     if (!AddGraphToSession(session, graph, 0)) {
+        delete session;
         return FAILED;
     }
 
     if (!RunGraph(session, 0, input, output)) {
+        delete session;
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
@@ -304,6 +307,7 @@ int main(int argc, char* argv[])
     printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
 
     if (!FinalizeEnv()) {
+        delete session;
         return FAILED;
     }
 
