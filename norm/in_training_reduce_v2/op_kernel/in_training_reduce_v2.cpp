@@ -30,6 +30,8 @@ extern "C" __global__ __aicore__ void in_training_reduce_v2(GM_ADDR x, GM_ADDR s
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(INTrainingReduceV2ARFullReduceTilingData);
+    // OOM instrumentation locates tensor bounds after the registered TilingData.
+    REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 400000", INTrainingReduceV2ARAReduceTilingData);
     if (TILING_KEY_IS(TILINGKEY_AR_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(INTrainingReduceV2ARFullReduceTilingData, tilingData, tiling);
         INTrainingReduceV2ARFullReduce<DTYPE_X> op(&tilingData);
