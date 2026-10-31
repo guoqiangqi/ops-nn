@@ -24,7 +24,7 @@ namespace GroupNormGrad {
 struct ComputeDxParams {
     float C2;
     float C3;
-    float gamma;
+    float dyMulScalar;
     uint32_t processNum;
 };
 
@@ -372,6 +372,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
     this->outQueDbeta_.FreeTensor(dbetaTensor);
     this->outQueDs_.FreeTensor(dsTensor);
     float gamma = 0;
+    float dyMulScalar = 0;
     LocalTensor<T> xTensor;
     LocalTensor<T> dyTensor;
     // For C/G == 1, gamma/C2/C3 stay constant across all HxW tiles.  The
@@ -380,6 +381,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
     TEventID eventIDSToV = 0;
     if (this->C_G_ == 1) {
         gamma = gammaTensor.GetValue(0);
+        dyMulScalar = this->rstdScalar_ * gamma;
         eventIDSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
@@ -389,6 +391,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
                          iter_C_G_idx % this->mode2UbIterNum_ * this->mode2UbCapEle_;
         if (this->C_G_ != 1) {
             gamma = gammaTensor.GetValue(iter_C_G_idx / this->mode2UbIterNum_);
+            dyMulScalar = this->rstdScalar_ * gamma;
             eventIDSToV = GetTPipePtr()->FetchEventID(HardEvent::S_V);
             SetFlag<HardEvent::S_V>(eventIDSToV);
         }
@@ -405,7 +408,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
                 WaitFlag<HardEvent::S_V>(eventIDSToV);
             }
             LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
-            ComputeDxParams dxParams = {C2, C3, gamma, this->mode2UbCapEle_};
+            ComputeDxParams dxParams = {C2, C3, dyMulScalar, this->mode2UbCapEle_};
             VFComputeMode2Dx(dxTensor, xTensor, dyTensor, dxParams);
             this->inQueX_.FreeTensor(xTensor);
             this->inQueDy_.FreeTensor(dyTensor);
@@ -434,7 +437,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(int32_t task
                 WaitFlag<HardEvent::S_V>(eventIDSToV);
             }
             LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
-            ComputeDxParams dxParams = {C2, C3, gamma, this->mode2UbTailNum_};
+            ComputeDxParams dxParams = {C2, C3, dyMulScalar, this->mode2UbTailNum_};
             VFComputeMode2Dx(dxTensor, xTensor, dyTensor, dxParams);
             this->inQueX_.FreeTensor(xTensor);
             this->inQueDy_.FreeTensor(dyTensor);
@@ -464,9 +467,8 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFComputeMode2Dx(const Loca
     __ubuf__ T* ubDst = (__ubuf__ T*)dstTensor.GetPhyAddr();
     float C2 = dxParams.C2;
     float C3 = dxParams.C3;
-    auto gamma = dxParams.gamma;
     uint32_t calCount = dxParams.processNum;
-    float dyMulScalar = this->rstdScalar_ * gamma;
+    float dyMulScalar = dxParams.dyMulScalar;
     uint16_t repeatTimes = CeilDiv(calCount, VecLen_);
 
     __VEC_SCOPE__
