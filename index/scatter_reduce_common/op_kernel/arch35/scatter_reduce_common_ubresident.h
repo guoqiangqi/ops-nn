@@ -208,11 +208,61 @@ private:
         spanElems_ = spanRows_ * sliceSize_;
         spanBytes_ = spanRows_ * rowBytes_;
         accBytesEff_ = (spanElems_ * static_cast<ADDR_T>(sizeof(ACC_T)) + BLK - 1) / BLK * BLK;
-        ShrinkTile(accBytesEff_);
-        if (!TileFits(accBytesEff_)) {
-            return Step::kFallback; // 触达区间也装不下 -> 回落原路
+        // 🔴 回落判定必须**全核一致**: 无硬件原子的档后续有集合性 barrier, 若本核 span 装得下、
+        // 他核装不下(各核 span 来自各核那段索引, 临界数据下可分叉), 会出现"部分核进合并 barrier、
+        // 部分核回落排序"的挂死。各核把 accBytesEff_ 落 ws 头槽(与 PublishSlotWithHeader 同一位置,
+        // 时序在前), SyncAll 后取全核最大值统一判定。ws 装不下槽区时跳过交换 —— 那时后续
+        // WorkspaceFits 必然全核一致地回落, 分叉自然消除。
+        GateAccBytesUniform();
+        ShrinkTile(gateAcc_);
+        if (!TileFits(gateAcc_)) {
+            return Step::kFallback; // 触达区间也装不下 -> 回落原路(全核一致)
         }
         return Step::kGo;
+    }
+
+    // 预扫后的统一回落判据: 无硬件原子档经 ws 头槽交换取全核最大 accBytesEff_;
+    // 有硬件原子档(后续无集合性 barrier)与 ws 不可用档直接用本核值 —— 分叉无害或必然全核回落。
+    // 结果写 gateAcc_, 供 ResolveSpan 的 ShrinkTile/TileFits 统一判定。
+    __aicore__ inline void GateAccBytesUniform()
+    {
+        gateAcc_ = accBytesEff_;
+        if constexpr (HAS_HW_ATOMIC) {
+            return; // 各核独立原子写回, 无 barrier 耦合, 本核判据即可
+        }
+        if (wsBase_ == nullptr || blockNum_ * slotStride_ > wsBytes_) {
+            return; // ws 不可用/槽区超限: 后续 WorkspaceFits 全核一致回落, 本核判据分叉无害
+        }
+        GlobalTensor<int64_t> hdrW;
+        hdrW.SetGlobalBuffer((__gm__ int64_t*)(wsBase_ + blockIdx_ * slotStride_));
+        TBuf<TPosition::VECCALC> hb0;
+        pipe_.InitBuffer(hb0, 32);
+        LocalTensor<int64_t> hu0 = hb0.Get<int64_t>();
+        hu0.SetValue(0, static_cast<int64_t>(accBytesEff_));
+        const event_t gs3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(gs3);
+        WaitFlag<HardEvent::S_MTE3>(gs3);
+        DataCopyExtParams cpH{1, 16, 0, 0, 0};
+        DataCopyPad(hdrW, hu0, cpH);
+        AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(hdrW);
+        AscendC::SyncAll();
+        TBuf<TPosition::VECCALC> hb1;
+        pipe_.InitBuffer(hb1, 32);
+        LocalTensor<int64_t> hu1 = hb1.Get<int64_t>();
+        const event_t ge2s = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_S));
+        for (ADDR_T c = 0; c < blockNum_; c++) {
+            GlobalTensor<int64_t> oneH;
+            oneH.SetGlobalBuffer((__gm__ int64_t*)(wsBase_ + c * slotStride_));
+            DataCopyPad(hu1, oneH, cpH, DataCopyPadExtParams<int64_t>{false, 0, 0, 0});
+            SetFlag<HardEvent::MTE2_S>(ge2s);
+            WaitFlag<HardEvent::MTE2_S>(ge2s);
+            const ADDR_T v = static_cast<ADDR_T>(hu1.GetValue(0));
+            if (v > gateAcc_) {
+                gateAcc_ = v;
+            }
+        }
+        pipe_.Reset();
     }
 
     // 预扫本体: 一趟向量化筛选求本核 in-range 索引的 [lo, hi]。
@@ -426,6 +476,7 @@ private:
     ADDR_T spanElems_ = 0; // span 内元素数(切片计), slot 数据长度按 ACC 域字节数用它换算
     ADDR_T spanBytes_ = 0;
     ADDR_T accBytesEff_ = 0;
+    ADDR_T gateAcc_ = 0; // 全核一致回落判据用的 acc 字节数(GateAccBytesUniform 填)
     uint32_t tile_ = 1U;
     bool spanEmpty_ = false;
     bool needPrescan_ = false;
