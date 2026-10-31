@@ -14,6 +14,7 @@
  */
 
 #include <iostream>
+#include <cstring>
 #include <vector>
 #include <gtest/gtest.h>
 #include <initializer_list>
@@ -28,7 +29,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../op_host/embedding_bag_tiling.h"
+#include "../embedding_bag_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -183,9 +184,12 @@ void EmbeddingBagTiling::CheckTerminalOffsetFlag(bool includeLastOffset)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
-    optiling::EmbeddingBagTilingData decoded;
-    decoded.SetDataPtr(tiling_context->GetRawTilingData()->GetData());
-    EXPECT_EQ(decoded.get_inclueLastOfst(), includeLastOffset ? 1 : 0);
+    // Scalar get_* accessors read the host object's cached fields, not a buffer
+    // supplied via SetDataPtr. Decode the serialized payload used by the kernel.
+    EmbeddingBagTilingData decoded{};
+    ASSERT_EQ(tiling_context->GetRawTilingData()->GetDataSize(), sizeof(decoded));
+    std::memcpy(&decoded, tiling_context->GetRawTilingData()->GetData(), sizeof(decoded));
+    EXPECT_EQ(decoded.inclueLastOfst, includeLastOffset ? 1 : 0);
 
     // The same valid context must reject missing internal compile metadata before dereferencing it.
     const auto* nodeInfo = tiling_context->GetComputeNodeInfo();

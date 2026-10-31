@@ -12,37 +12,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-struct EmbeddingBagTilingData {
-    int64_t formerOffsetNum;
-    int64_t tailOffsetNum;
-    int64_t numEmbeddings;
-    int64_t computeRepTime;
-    int64_t indicesMaxMoveLength;
-    int64_t usedCoreNum;
-    int64_t paddingIdx;
-    int64_t numIndices;
-    int64_t mode;
-    int64_t tilingKey;
-    int64_t hasPerSampleWeights;
-    int64_t nBags;
-    int64_t embeddingDim;
-    int64_t indiceSize;
-    int64_t rowTileNum;
-    int64_t colTileNum;
-    int64_t rowNormalNum;
-    int64_t colNormalNum;
-    int64_t rowTailNum;
-    int64_t colTailNum;
-    int64_t indicesFactor;
-    int64_t offsetsFactor;
-    int64_t weightDimFactor;
-    int64_t weightRowFactor;
-    int64_t isNeedSampleWeight;
-    int64_t indicesNumel;
-    int64_t indicesLimit;
-    int64_t sampleWeightNum;
-    int64_t inclueLastOfst;
-};
+#include "../embedding_bag_tiling_data.h"
 
 inline void InitEmbeddingBagTilingData(uint8_t* tiling, EmbeddingBagTilingData* data)
 {

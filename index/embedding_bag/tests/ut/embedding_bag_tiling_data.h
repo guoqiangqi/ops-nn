@@ -1,0 +1,48 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef EMBEDDING_BAG_TEST_TILING_DATA_H
+#define EMBEDDING_BAG_TEST_TILING_DATA_H
+
+#include <cstdint>
+
+struct EmbeddingBagTilingData {
+    int64_t formerOffsetNum;
+    int64_t tailOffsetNum;
+    int64_t numEmbeddings;
+    int64_t computeRepTime;
+    int64_t indicesMaxMoveLength;
+    int64_t usedCoreNum;
+    int64_t paddingIdx;
+    int64_t numIndices;
+    int64_t mode;
+    int64_t tilingKey;
+    int64_t hasPerSampleWeights;
+    int64_t nBags;
+    int64_t embeddingDim;
+    int64_t indiceSize;
+    int64_t rowTileNum;
+    int64_t colTileNum;
+    int64_t rowNormalNum;
+    int64_t colNormalNum;
+    int64_t rowTailNum;
+    int64_t colTailNum;
+    int64_t indicesFactor;
+    int64_t offsetsFactor;
+    int64_t weightDimFactor;
+    int64_t weightRowFactor;
+    int64_t isNeedSampleWeight;
+    int64_t indicesNumel;
+    int64_t indicesLimit;
+    int64_t sampleWeightNum;
+    int64_t inclueLastOfst;
+};
+
+#endif // EMBEDDING_BAG_TEST_TILING_DATA_H
