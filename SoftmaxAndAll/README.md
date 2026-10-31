@@ -13,7 +13,7 @@
 
 1. 首轮执行结束后 dump `aclnnSoftmax` 结果到 host 作为**基线**;
 2. 后续每轮执行结束后 dump 该轮 `aclnnSoftmax` 结果, 在 host 上与基线做**位级比对**(按 uint16 位模式比较);
-3. 全部一致输出 `FINAL: PASS`; 任一轮不一致输出 `FINAL: FAIL`, 并打印不一致元素的线性索引、(row, col)、基线值与当前值(hex + 数值, 默认最多 10 条).
+3. 全部一致输出 `FINAL: PASS`; 任一轮不一致输出 `FINAL: FAIL`, 并打印不一致元素的线性索引、(row, col)、基线值与当前值(hex + 16 位二进制位串, 默认最多 10 条).
 
 ## 环境要求
 
@@ -38,7 +38,7 @@ bash run.sh /path/to/cann [-d <device_id>]
 
 device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh -d 3` 表示在 3 号卡上执行; 已 source CANN 环境时选项直接透传给可执行文件).
 
-`run.sh` 会自动完成: 检测 CANN 环境(缺失则报错提示) → cmake 编译 → 链接库归属自检(实际加载的 `libopapi.so` 必须来自编译所用 CANN) → 上板运行.
+`run.sh` 会自动完成: 检测 CANN 环境(缺失则报错提示) → cmake 编译 → 链接库归属自检(实际加载的 `libopapi.so` 必须来自编译所用 CANN) → 上板运行(完整打屏输出同时落盘到 `run_<时间戳>.log`, 退出码透传用例退出码).
 
 ## 关键参数
 
@@ -57,10 +57,10 @@ device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh
 ```
 [INFO] SoftmaxAndAll stress case start
 [INFO] device=0, loop=100, softmax dim=-1, shape=(9216,13312), dtype=fp16, elems=122683392 (233.69 MB per tensor)
-iter 000: baseline dumped (first execution result)
-iter 001: PASS
+[2026-10-30 14:44:48.123] iter 000: baseline dumped (first execution result)
+[2026-10-30 14:44:48.150] iter 001: PASS
 ...
-iter 099: PASS
+[2026-10-30 14:44:51.032] iter 099: PASS
  ============================= RESULT =============================
  FINAL: PASS, 100 iterations executed, 99 compared with baseline, all consistent
 ```
@@ -68,13 +68,15 @@ iter 099: PASS
 失败时(示意):
 
 ```
-iter 042: FAIL, inconsistent element count = 3
+[2026-10-30 14:45:02.664] iter 042: FAIL, inconsistent element count = 3
   diff[0]: idx=12345678 (row=928, col=2790): baseline=0x3C00(0b0011110000000000) current=0x3C01(0b0011110000000001)
   ...
   all 3 inconsistent elements written to err.log
  FINAL: FAIL, 100 iterations executed, failed iters: 42
  FINAL: all inconsistent elements of failed iters are listed in err.log
 ```
+
+iter 行带毫秒级时间戳前缀(格式 `[YYYY-MM-DD HH:MM:SS.mmm]`), 便于与电压/功耗采样日志按时间轴对齐.
 
 同时将**所有**不一致条目(CSV 格式: `idx,row,col,baseline_hex,baseline_bits,current_hex,current_bits`, 按轮次分段, 含每轮 diff 总数)写入运行目录下的 `err.log`; 全 PASS 时不生成该文件, 程序每次启动自动清理上次残留.
 
@@ -84,11 +86,66 @@ iter 042: FAIL, inconsistent element count = 3
 
 ## 逐核屏蔽验证(loop_run.sh)
 
-与 Conv3D 工程同款脚本: 按 `全核执行 -> 屏蔽 core 0 -> 执行 -> 开上一核+关下一核连续切换 -> ... -> 开 core 35 结束` 流程逐个屏蔽 ai core 执行用例(msnpureport 命令, 核列表默认 0..35), 用于定位问题核. 所有日志记录在 `loop_run_<时间戳>.log`, 结束汇总每个配置的 FINAL 结果(PASS/FAIL/SKIP 清单), FAIL 轮的 err.log 备份为 `err_core-<N>.log`. 用法与行为细节参见脚本头部注释, 与 Conv3D/loop_run.sh 一致.
+按以下流程逐个屏蔽 ai core 执行用例, 用于定位问题核:
+
+```
+全核执行 -> 屏蔽 core 0 -> 执行 -> 开 core 0 + 关 core 1 -> 执行 -> ... -> 开 core 34 + 关 core 35 -> 执行 -> 开 core 35 -> 结束
+```
+
+核屏蔽/恢复命令(`--aic_switch 0`=屏蔽, `1`=打开):
+
+```bash
+msnpureport config --set -d 1 --aic_switch 0 --coreid=0   # 屏蔽 device 1 的 core 0
+msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 core 0
+```
+
+用法(目标环境, 先设置 CANN 环境变量):
+
+```bash
+source /path/to/cann/set_env.sh
+cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
+bash loop_run.sh            # device id 默认 1, 核列表默认 0..35
+bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
+```
+
+行为说明:
+
+- 所有日志(含每轮用例输出与 err.log 全部不一致条目)统一记录在 `loop_run_<时间戳>.log`; 每轮 err.log 另存为 `err_core-<N>.log`;
+- 结束时汇总每个配置的 FINAL 结果, 并列出屏蔽哪些核时 PASS / FAIL / SKIP;
+- 某轮 FAIL 不中止流程(正是待捕获的现象); 某核屏蔽失败(如 pg down 核不支持屏蔽)记 SKIP 并继续; 恢复失败或环境异常才中止;
+- 脚本中断(EXIT trap)自动恢复当前被屏蔽的核; 每轮用例有超时保护(`CASE_TIMEOUT`, 默认 1800s);
+- 完整流程 = 1 次全核 + 36 次屏蔽测试, 建议在 tmux/nohup 下执行;
+- 容器内执行时需 `MSN_EXTRA_ARGS="--docker" bash loop_run.sh`(msnpureport 要求, 物理机不需要);
+- 本地小规模验证可用 `CORE_LIST="0 1" bash loop_run.sh` 覆盖核列表.
 
 ## 电压随机扫描(dvfs_run.sh)
 
-与 Conv3D 工程同款脚本: 按最低电压/步长/档位数计算待测档位, 每轮独立随机抽取一档调压(lptest1d0/1d1)后执行用例, 将各档位分散到不同时间段. 每次运行创建独立日志目录 `dvfs_log_<时间戳>/`(存放 dvfs.log 与 err.round.N.log 备份), 结束输出各档位选中轮数/总迭代数/失败迭代数统计表. 用法与行为细节参见脚本头部注释, 与 Conv3D/dvfs_run.sh 一致.
+按最低电压/步长/档位数计算待测档位(等差数列, 含最低档), 每轮从档位集合中**独立随机抽取**一个电压, 调压后执行用例, 将各档位分散到不同时间段, 避免同一档位集中在某段时间测试:
+
+```
+MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
+随机轮 x TEST_COUNT: 抽档 -> lptest1d0/1d1 调压 -> 执行用例 -> 记录 -> 下一轮
+结束: 恢复 RESTORE_VOLT, 输出各档位统计表
+```
+
+用法(先按脚本头部常量区修改 `CASE_DIR`/`TOOL_DIR` 等实际路径, 再设置 CANN 环境变量):
+
+```bash
+source /path/to/cann/set_env.sh
+cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
+bash dvfs_run.sh            # 前台执行
+nohup bash dvfs_run.sh > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
+```
+
+行为说明:
+
+- 每轮调压执行两个命令(参数一致): `./lptest1d0 ${LPTEST_FIXED_ARGS} <volt>` && `./lptest1d1 ${LPTEST_FIXED_ARGS} <volt>`;
+- 单次测试迭代数由 `src/main.cpp` 的 `kLoopCount` 控制(自行修改控制单次时长);
+- 每次运行创建独立日志目录 `dvfs_log_<时间戳>/`, 其中 `dvfs.log` 记录每轮 RESULT(带轮次与电压标注)与结束统计表, FAIL 轮的不一致条目备份为 `err.round.N.log`;
+- 结束统计表: 各档位的选中轮数 / 总迭代次数 / 失败迭代次数(从每轮 RESULT 解析 `N iterations executed` 与 `failed iters` 列表按档位累加)及总计行;
+- 某轮 FAIL 不中止流程; 调压失败则恢复 `RESTORE_VOLT` 并跳过该轮(单独计数 set-voltage skipped); 脚本中断(EXIT trap)自动恢复 `RESTORE_VOLT`;
+- `RANDOM_SEED` 默认 0(每次序列不同), 设为 >0 可复现轮次序列;
+- 固定其它域(如 aic)电压仅扫描目标域(如 bus)时: 外部手动固定 aic 电压, 将 `LPTEST_FIXED_ARGS` 改为 `dvfsbus 0 0 1650` 即可(注意结束时脚本只恢复扫描域的电压).
 
 ## 迁移与可移植性
 
@@ -98,7 +155,7 @@ iter 042: FAIL, inconsistent element count = 3
 - **build 缓存**: 若 build 目录中缓存的 CANN_HOME 与当前环境不一致(如整目录拷贝迁移), `run.sh` 自动清理重编, 避免旧 rpath/链接残留;
 - **库归属自检**: 运行前用 realpath 规范化比对实际加载的 `libopapi.so` 与编译所用 CANN 一致, 防多版本 CANN 环境串扰(链接选项 `--disable-new-dtags` 生成旧式 DT_RPATH, 优先级高于 `LD_LIBRARY_PATH`);
 - **编译器**: fp16 转换使用 CANN 官方标准类型 `op::fp16_t`(`aclnn/opdev/fp16_t.h`, 实现位于 libnnopbase.so), 不依赖编译器 `_Float16` 扩展; 要求 GCC 7+ (C++17) 与 cmake 3.16+, 无其他特殊依赖;
-- **设备号**: 固定使用 device 0, 如需更换修改 `src/main.cpp` 中 `kDeviceId`;
+- **设备号**: 通过 `-d <id>` / `--device <id>` 命令行选项指定, 不传默认 0(run.sh 与可执行文件均支持, 选项透传给用例);
 - **跨平台说明**: `aclnnAll` 的 fp16 输入在 910B/910_93/950PR(DAV_3510) 上直通归约; 其他平台自动经 Cast 转 BOOL 后归约(功能等价, 仅性能路径不同).
 
 ## 备注

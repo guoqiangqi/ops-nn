@@ -27,6 +27,8 @@
 3. 后续每轮 dump 本轮结果, 在 host 上与基线做**位级比对**(按 uint16 位模式比较);
 4. 全部一致输出 `FINAL: PASS`; 任一轮不一致输出 `FINAL: FAIL`, 终端打印前 10 条明细(五维坐标 n/c/d/h/w + hex + 16 位二进制位串), **全部**不一致条目以 CSV 格式(`idx,n,c,d,h,w,baseline_hex,baseline_bits,current_hex,current_bits`)按轮次分段写入运行目录 `err.log`(全 PASS 不生成, 每次启动自动清理残留).
 
+输入数据分布: input 为标准高斯分布 N(0,1), weight 为 [-0.2, 0.2] 均匀分布(固定随机种子, 每次运行逐位一致; 1728 项累加控制在 fp16 安全范围内).
+
 ## 环境要求
 
 - Ascend NPU(已在 Ascend950PR + CANN 9.3.0 上验证)
@@ -48,6 +50,18 @@ bash run.sh /path/to/cann [-d <device_id>]
 ```
 
 device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh -d 3` 表示在 3 号卡上执行; 已 source CANN 环境时选项直接透传给可执行文件).
+
+`run.sh` 上板运行时完整打屏输出(含 iter 时间戳行)同时落盘到 `run_<时间戳>.log`, 退出码透传用例退出码. iter 行带毫秒级时间戳前缀(格式 `[YYYY-MM-DD HH:MM:SS.mmm]`, 与 SoftmaxAndAll 一致):
+
+```
+[INFO] Conv3D consistency case start (no stress)
+[INFO] device=0, loop=100, dtype=fp16, format=NCDHW
+[2026-10-30 14:44:48.505] iter 000: baseline dumped (first execution result)
+[2026-10-30 14:44:48.617] iter 001: PASS
+...
+ ============================= RESULT =============================
+ FINAL: PASS, 100 iterations executed, 99 compared with baseline, all consistent
+```
 
 进程退出码: `0` = PASS, `1` = FAIL.
 
@@ -84,6 +98,35 @@ bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
 - 完整流程 = 1 次全核 + 36 次屏蔽测试, 建议在 tmux/nohup 下执行;
 - 容器内执行时需 `MSN_EXTRA_ARGS="--docker" bash loop_run.sh`(msnpureport 要求, 物理机不需要);
 - 本地小规模验证可用 `CORE_LIST="0 1" bash loop_run.sh` 覆盖核列表.
+
+## 电压随机扫描(dvfs_run.sh)
+
+按最低电压/步长/档位数计算待测档位(等差数列, 含最低档), 每轮从档位集合中**独立随机抽取**一个电压, 调压后执行用例, 将各档位分散到不同时间段, 避免同一档位集中在某段时间测试:
+
+```
+MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
+随机轮 x TEST_COUNT: 抽档 -> lptest1d0/1d1 调压 -> 执行用例 -> 记录 -> 下一轮
+结束: 恢复 RESTORE_VOLT, 输出各档位统计表
+```
+
+用法(先按脚本头部常量区修改 `CASE_DIR`/`TOOL_DIR` 等实际路径, 再设置 CANN 环境变量):
+
+```bash
+source /path/to/cann/set_env.sh
+cd /path/to/Conv3Dcase
+bash dvfs_run.sh            # 前台执行
+nohup bash dvfs_run.sh > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
+```
+
+行为说明:
+
+- 每轮调压执行两个命令(参数一致): `./lptest1d0 ${LPTEST_FIXED_ARGS} <volt>` && `./lptest1d1 ${LPTEST_FIXED_ARGS} <volt>`;
+- 单次测试迭代数由 `src/main.cpp` 的 `kLoopCount` 控制(自行修改控制单次时长);
+- 每次运行创建独立日志目录 `dvfs_log_<时间戳>/`, 其中 `dvfs.log` 记录每轮 RESULT(带轮次与电压标注)与结束统计表, FAIL 轮的不一致条目备份为 `err.round.N.log`;
+- 结束统计表: 各档位的选中轮数 / 总迭代次数 / 失败迭代次数(从每轮 RESULT 解析 `N iterations executed` 与 `failed iters` 列表按档位累加)及总计行;
+- 某轮 FAIL 不中止流程; 调压失败则恢复 `RESTORE_VOLT` 并跳过该轮(单独计数 set-voltage skipped); 脚本中断(EXIT trap)自动恢复 `RESTORE_VOLT`;
+- `RANDOM_SEED` 默认 0(每次序列不同), 设为 >0 可复现轮次序列;
+- 固定其它域(如 aic)电压仅扫描目标域(如 bus)时: 外部手动固定 aic 电压, 将 `LPTEST_FIXED_ARGS` 改为 `dvfsbus 0 0 1650` 即可(注意结束时脚本只恢复扫描域的电压).
 
 ## 头文件说明
 
