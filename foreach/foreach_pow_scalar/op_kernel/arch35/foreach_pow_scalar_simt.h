@@ -71,15 +71,27 @@ __simt_callee__ inline bool IsIntegerExp(float exp)
  * Values at +2^31 are treated as INT32_MAX (odd) because an int32 scalar is
  * converted to float before reaching this kernel.
  */
-__simt_callee__ inline float NegBaseIntExp(float base, float exp)
+__simt_callee__ inline float NegBaseIntExp(float base, float exp, bool int32Scalar)
 {
     // Compute the magnitude on |base| so powf never sees a negative base, then
     // restore the sign from the exponent parity. This keeps the magnitude path
     // identical to the original powf(x, exp) for both positive and negative
     // exponents (a reciprocal of a power underflows where powf does not).
     float result = powf(fabsf(base), exp);
-    float rem = (exp == INT32_MAX_PLUS_ONE) ? 1.0f : fmodf(fabsf(exp), PARITY_DIVISOR);
-    bool odd = (fabsf(exp) >= INT32_MAX_PLUS_ONE) ? (rem == 1.0f) : ((static_cast<int32_t>(rintf(exp)) & 1) != 0);
+    bool odd;
+    if (fabsf(exp) >= INT32_MAX_PLUS_ONE) {
+        // fp32 在该量级只表示偶数（ULP=256），float 标量下恒为偶；
+        // 仅 int32 标量会把 2^31-1（奇）转成浮点 2^31，需按 INT32_MAX 视为奇。
+        if (int32Scalar && exp == INT32_MAX_PLUS_ONE) {
+            odd = true;
+        } else if (int32Scalar) {
+            odd = (fmodf(fabsf(exp), PARITY_DIVISOR) == 1.0f);
+        } else {
+            odd = false;
+        }
+    } else {
+        odd = ((static_cast<int32_t>(rintf(exp)) & 1) != 0);
+    }
     return odd ? -result : result;
 }
 
@@ -183,7 +195,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachPowScalarSi
             // preserve the negative sign; keep bf16 on the original powf path.
             if (finiteNeg && IsIntegerExp(static_cast<float>(sCompute))) {
                 if (!isBf16) {
-                    result = static_cast<C>(NegBaseIntExp(static_cast<float>(xCompute), static_cast<float>(sCompute)));
+                    result = static_cast<C>(NegBaseIntExp(static_cast<float>(xCompute), static_cast<float>(sCompute),
+                                                          std::is_integral_v<S>));
                 } else {
                     result = powf(xCompute, sCompute);
                 }
