@@ -214,18 +214,18 @@ static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const 
         return false;
     }
 
-    // 4维/5维必须与文档物理格式配对（4D仅NCHW、5D仅NCDHW），
-    // 否则流入内置tiling后触发段错误（issue#7080）
+    // 4维/5维的ND与NCHW/NCDHW内存布局等价，放行后由主流程ReFormat统一处理；
+    // 其余格式（如NHWC/NDHWC）为真实布局差异，按文档返回161002（issue#7080）
     if ((input->GetViewShape().GetDimNum() == BN2D_INPUT_DIMS) &&
-        (input->GetStorageFormat() != Format::FORMAT_NCHW)) {
+        (input->GetStorageFormat() != Format::FORMAT_NCHW) && (input->GetStorageFormat() != Format::FORMAT_ND)) {
         OP_LOGE_FOR_INVALID_FORMAT("aclnnFastBatchNormBackward", "input",
-                                   op::ToString(input->GetStorageFormat()).GetString(), "NCHW");
+                                   op::ToString(input->GetStorageFormat()).GetString(), "NCHW or ND");
         return false;
     }
     if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
-        (input->GetStorageFormat() != Format::FORMAT_NCDHW)) {
+        (input->GetStorageFormat() != Format::FORMAT_NCDHW) && (input->GetStorageFormat() != Format::FORMAT_ND)) {
         OP_LOGE_FOR_INVALID_FORMAT("aclnnFastBatchNormBackward", "input",
-                                   op::ToString(input->GetStorageFormat()).GetString(), "NCDHW");
+                                   op::ToString(input->GetStorageFormat()).GetString(), "NCDHW or ND");
         return false;
     }
 
@@ -412,7 +412,14 @@ aclnnStatus FastBatchNormPost(op::Shape& inputShape, aclTensor* bnGradInput, acl
         auto viewCopyResult = l0op::ViewCopy(bnGradInputReformat, gradInput, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        auto viewCopyResult = l0op::ViewCopy(bnGradInput, gradInput, executor);
+        // 4D/5D ND输入经ReFormat为NCHW/NCDHW计算后，写回前需对齐回用户的原始格式，
+        // ViewCopy要求源与目标格式一致（issue#7080）
+        auto bnGradInputAligned = (const aclTensor*)bnGradInput;
+        if (bnGradInput->GetStorageFormat() != gradInput->GetStorageFormat()) {
+            bnGradInputAligned = l0op::ReFormat(bnGradInput, gradInput->GetStorageFormat());
+            CHECK_RET(bnGradInputAligned != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        auto viewCopyResult = l0op::ViewCopy(bnGradInputAligned, gradInput, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -791,6 +798,18 @@ aclnnStatus aclnnFastBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut,
         inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCDHW);
         gradOutContigous = l0op::Reshape(gradOutContigous, shapeArray, uniqueExecutor.get());
         gradOutContigous = l0op::ReFormat(gradOutContigous, Format::FORMAT_NCDHW);
+    } else if ((inputShape.GetDimNum() == BN2D_INPUT_DIMS) && (input->GetStorageFormat() == Format::FORMAT_ND)) {
+        // 4D ND与NCHW布局等价，ReFormat为物理格式，避免ND流入内置tiling段错误（issue#7080）
+        inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCHW);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        gradOutContigous = l0op::ReFormat(gradOutContigous, Format::FORMAT_NCHW);
+        CHECK_RET(gradOutContigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if ((inputShape.GetDimNum() == MAX_BN_DIMS) && (input->GetStorageFormat() == Format::FORMAT_ND)) {
+        // 5D ND与NCDHW布局等价，ReFormat为物理格式统一走NCDHW路径
+        inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCDHW);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        gradOutContigous = l0op::ReFormat(gradOutContigous, Format::FORMAT_NCDHW);
+        CHECK_RET(gradOutContigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     aclTensor* bnGradInput = nullptr;
