@@ -2,6 +2,15 @@
 
 与 SoftmaxAndAll 同一验证框架的**单接口无加压**版本: 单独调用 `aclnnConvolution`(aclnn 直调), 不叠加背景压力用例, 用于在无干扰条件下对比验证计算结果一致性.
 
+**多 case 支持**: 命令行参数 `-c <case_id>` 选择用例(默认 case 0), 不同 case 的输入/输出 shape、dtype、format 与数据分布由 `src/main.cpp` 中的 `kCaseTable` 配置表定义(当前各 case 均为 NCDHW 五维, 卷积属性保持固定). 比对所有 dtype 均按**位级精度**(按 dtype 字节宽度逐字节比较). 已定义:
+
+| case | 名称 | dtype | 与 case0 差异 |
+|---|---|---|---|
+| 0 | case0_fp16 | float16 | 基准 |
+| 1 | case1_bfloat16 | bfloat16 | input/weight/output 全部 dtype 改为 bfloat16 |
+
+dtype 框架支持 float16 / float32 / bfloat16 / hifloat8 四种(CANN 官方 `op::fp16_t` / `op::bfloat16` / `op::HiFloat8` 标准转换), 新增 case 只需在 `kCaseTable` 追加一行配置.
+
 ## 功能说明
 
 | 接口 | 所在 stream | 输入 | 输出 |
@@ -42,14 +51,16 @@
 ```bash
 cd /workspace/chengziyang/code/ops-nn/Conv3D
 # 方式1(推荐)
-source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>]
+source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>] [-c <case_id>]
 # 方式2
-bash run.sh /path/to/cann [-d <device_id>]
+bash run.sh /path/to/cann [-d <device_id>] [-c <case_id>]
 # 也可直接运行可执行文件
-./build/conv3d_test [-d <device_id>]
+./build/conv3d_test [-d <device_id>] [-c <case_id>]
 ```
 
 device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh -d 3` 表示在 3 号卡上执行; 已 source CANN 环境时选项直接透传给可执行文件).
+
+case id 选项: `-c <id>`, 不传默认 case 0; 非法值报错并列出支持的 case 范围. 打屏 INFO 与 FINAL/err.log 均带 `case_id=N(名称)` 标识.
 
 `run.sh` 上板运行时完整打屏输出(含 iter 时间戳行)同时落盘到 `run_<时间戳>.log`, 退出码透传用例退出码. iter 行带毫秒级时间戳前缀(格式 `[YYYY-MM-DD HH:MM:SS.mmm]`, 与 SoftmaxAndAll 一致):
 
@@ -85,8 +96,9 @@ msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/Conv3D
-bash loop_run.sh            # device id 默认 1, 核列表默认 0..35
+bash loop_run.sh            # device id 默认 1, 核列表默认 0..35, case 默认 0
 bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
+bash loop_run.sh -c 1      # 指定用例编号(透传给可执行文件)
 ```
 
 行为说明:
@@ -114,9 +126,12 @@ MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
 ```bash
 source /path/to/cann/set_env.sh
 cd /path/to/Conv3Dcase
-bash dvfs_run.sh            # 前台执行
-nohup bash dvfs_run.sh > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
+bash dvfs_run.sh            # 前台执行(case 默认 0)
+bash dvfs_run.sh -c 1      # 指定用例编号(透传给 run.sh)
+nohup bash dvfs_run.sh -c 1 > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
 ```
+
+case 选择: 命令行选项 `-c <case_id>`(默认 0, 亦可用常量区 `CASE_ID` 修改默认值), 透传给 run.sh; 打屏与 dvfs.log 均带 case 标识; 非法格式在脚本入口拦截, 超范围编号由用例首轮报错体现(WARN + 无 RESULT).
 
 行为说明:
 

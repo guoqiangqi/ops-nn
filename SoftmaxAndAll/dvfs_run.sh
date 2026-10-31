@@ -28,7 +28,7 @@
 #   - 脚本中断(EXIT trap)时会尝试恢复 RESTORE_VOLT.
 #
 # 用法(先按下方常量区修改实际路径):
-#   bash dvfs_run.sh
+#   bash dvfs_run.sh [-c <case_id>]     # case_id 默认 0(常量区 CASE_ID), 可被 -c 命令行选项覆盖
 
 set -u
 
@@ -40,10 +40,25 @@ TEST_COUNT=30                     # 随机选档执行的总轮数
 RANDOM_SEED=0                     # 随机种子(0=不固定, 每次运行序列不同; >0 固定种子可复现轮次序列)
 RESTORE_VOLT=840                  # 结束/调压失败/中断时恢复到的正常工作电压
 DEVICE_ID=1                       # run.sh 使用的 device id
+CASE_ID=0                         # 用例编号(透传给 run.sh 的 -c 参数), 默认 case 0, 可被 -c 命令行选项覆盖
 CASE_DIR="/path/to/SoftmaxAndAllcase"    # SoftmaxAndAll 用例目录(日志目录 dvfs_log_<时间戳>/ 创建在此)
 TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
 LPTEST_FIXED_ARGS="dvfsbus 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
 # ====================================================================
+
+# ------------------------- 参数解析: -c <case_id> 覆盖默认用例 -------------------------
+while [ $# -ge 1 ]; do
+    case "$1" in
+        -c|--case)
+            [ $# -ge 2 ] || { echo "[dvfs][ERROR] option $1 requires a value"; exit 1; }
+            [[ "$2" =~ ^[0-9]+$ ]] || { echo "[dvfs][ERROR] invalid case id: $2 (expected a non-negative integer)"; exit 1; }
+            CASE_ID="$2"; shift 2 ;;
+        -h|--help)
+            sed -n '14,33p' "$0"; exit 0 ;;
+        *)
+            echo "[dvfs][ERROR] unknown argument: $1 (usage: bash dvfs_run.sh [-c <case_id>])"; exit 1 ;;
+    esac
+done
 
 LOG_FILE=""  # dvfs.log 路径(主流程创建日志目录后赋值)
 RESTORE_DONE=0
@@ -90,7 +105,7 @@ run_test()
     echo ""
     echo "================ [${label}] voltage=${volt}: run SoftmaxAndAll test ================"
     local out
-    out=$(cd "${CASE_DIR}" && bash run.sh -d "${DEVICE_ID}" 2>&1)
+    out=$(cd "${CASE_DIR}" && bash run.sh -d "${DEVICE_ID}" -c "${CASE_ID}" 2>&1)
     local rc=$?
     if [ "${rc}" -ne 0 ]; then
         echo "[dvfs][WARN] test [${label}] exited with code ${rc}"

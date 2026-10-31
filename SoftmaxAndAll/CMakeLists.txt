@@ -38,7 +38,9 @@ foreach(HDR aclnnop/aclnn_softmax.h aclnnop/aclnn_all.h)
 endforeach()
 
 add_executable(softmax_and_all src/main.cpp)
-target_include_directories(softmax_and_all PRIVATE "${CANN_INCLUDE_DIR}")
+target_include_directories(softmax_and_all PRIVATE
+    "${CANN_INCLUDE_DIR}"
+    "${CANN_INCLUDE_DIR}/aclnn") # bfloat16.h/hifloat8.h 内部以 "opdev/xxx.h" 引用同级头文件
 target_link_directories(softmax_and_all PRIVATE "${CANN_LIB_DIR}")
 target_link_libraries(softmax_and_all PRIVATE ascendcl opapi nnopbase)
 # 使用旧式 DT_RPATH(优先级高于环境变量 LD_LIBRARY_PATH), 防止运行时被环境中其他版本 CANN 的库路径抢占

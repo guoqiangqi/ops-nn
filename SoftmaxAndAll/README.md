@@ -1,5 +1,14 @@
 # SoftmaxAndAll 压力测试用例工程
 
+**多 case 支持**: 命令行参数 `-c <case_id>` 选择用例(默认 case 0), 不同 case 的 shape、dtype 与数据分布由 `src/main.cpp` 中的 `kCaseTable` 配置表定义(含 `pattern` 分布模式与一组分布参数). 比对所有 dtype 均按**位级精度**(按 dtype 字节宽度逐字节比较). 已定义:
+
+| case | 名称 | dtype | 分布 | 与 case0 差异 |
+|---|---|---|---|---|
+| 0 | case0_fp16_uniform | float16 | 均匀 U(-10,10) | 基准 |
+| 1 | case1_fp16_gaussian | float16 | 高斯 N(0,1) | 仅数据分布不同, dtype/shape 完全相同 |
+
+dtype 框架支持 float16 / float32 / bfloat16 / hifloat8 四种, 但 **aclnnAll 不支持 hifloat8 输入**(其 dtype 校验列表无此类型), 配置 case 时须保证 dtype 兼容; 新增 case 只需在 `kCaseTable` 追加一行配置.
+
 ## 功能说明
 
 在 NPU 上以 **aclnn 直调**方式双 stream 并发执行两个接口, 循环 100 次:
@@ -29,12 +38,14 @@
 ```bash
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
 # 方式1(推荐): 先 source 目标 CANN 环境, 再运行
-source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>]
+source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>] [-c <case_id>]
 # 方式2: 将 CANN 安装路径作为参数传入, 脚本自动 source 其下的 set_env.sh
-bash run.sh /path/to/cann [-d <device_id>]
+bash run.sh /path/to/cann [-d <device_id>] [-c <case_id>]
 # 也可直接运行可执行文件
-./build/softmax_and_all [-d <device_id>]
+./build/softmax_and_all [-d <device_id>] [-c <case_id>]
 ```
+
+case id 选项: `-c <id>`, 不传默认 case 0; 非法值报错并列出支持的 case 范围; 打屏 INFO 与 FINAL/err.log 均带 `case_id=N(名称)` 标识.
 
 device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh -d 3` 表示在 3 号卡上执行; 已 source CANN 环境时选项直接透传给可执行文件).
 
@@ -48,7 +59,7 @@ device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh
 |---|---|---|
 | `SOFTMAX_DIM` | `-1` | aclnnSoftmax 的 dim 参数(最后一维) |
 | `kLoopCount` | `100` | 循环执行次数 |
-| `kRows` / `kCols` | `9216` / `13312` | 输入 shape |
+| `kCaseTable` | 见代码 | case 配置表(名称/dtype/pattern/分布参数/shape), 用例选择用 `-c` 参数 |
 | `kMaxDiffPrint` | `10` | FAIL 时终端最多打印的不一致条目数(全部条目仍会写入 err.log) |
 | `kErrLogPath` | `err.log` | 全部不一致条目的落盘文件(相对运行目录) |
 
@@ -104,8 +115,9 @@ msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
-bash loop_run.sh            # device id 默认 1, 核列表默认 0..35
+bash loop_run.sh            # device id 默认 1, 核列表默认 0..35, case 默认 0
 bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
+bash loop_run.sh -c 1      # 指定用例编号(透传给可执行文件)
 ```
 
 行为说明:
@@ -133,8 +145,9 @@ MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
-bash dvfs_run.sh            # 前台执行
-nohup bash dvfs_run.sh > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
+bash dvfs_run.sh            # 前台执行(case 默认 0)
+bash dvfs_run.sh -c 1      # 指定用例编号(透传给 run.sh)
+nohup bash dvfs_run.sh -c 1 > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
 ```
 
 行为说明:
