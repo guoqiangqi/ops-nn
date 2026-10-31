@@ -721,8 +721,7 @@ __aicore__ inline void QuantMaxV2Regbase<T, U, RoundMode>::EmitAmaxAndYScale()
         DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                      static_cast<uint32_t>(numGroups_ * sizeof(float)),
                                      static_cast<uint32_t>((groupStride_ - numGroups_) * sizeof(float)), 0, 0};
-        if (groupStride_ == numGroups_) {
-            // No row padding: read the entire core-by-group matrix in one contiguous transfer.
+        if (numGroups_ == 1) {
             DataCopy<float>(parts, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
         } else {
             DataCopyPad(parts, coreGroupMaxGm_, copyParams, {true, 0, pad, 0});
