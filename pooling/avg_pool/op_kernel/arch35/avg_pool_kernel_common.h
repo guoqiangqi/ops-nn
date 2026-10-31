@@ -184,11 +184,15 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
     for (uint16_t i = 0; i < batch; i++) {
         auto dstAddr2 = dstAddr1 + i * dstBatchStride;
         auto srcAddr1 = (__ubuf__ T*)srcAddr + i * srcBatchStride;
-        uint32_t sreg = cols;
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
-            preg = Reg::UpdateMask<U>(sreg);
+            // sreg 逐轮递减：每轮实际处理 cols - j*repeatElm 个元素，超过 repeatElm 则 clamp（5162A VL=32B）
+            uint32_t curSreg = static_cast<uint32_t>(cols) - static_cast<uint32_t>(j) * repeatElm;
+            if (curSreg > repeatElm) {
+                curSreg = repeatElm;
+            }
+            preg = Reg::UpdateMask<U>(curSreg);
             for (uint16_t k = 0; k < rows; k++) {
                 Reg::LoadAlign(v0, curSrcAddr + k * srcRowStride);
                 Reg::Scatter(curDstAddr + k * dstRowStride, v0, sIndex, preg);
@@ -1021,6 +1025,9 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
         case 3:
             ComputeDivisorImplB32<true, true>(dstAddr, param, start, num);
             break;
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
+        // Ascend5162A的Reg类算术指令不支持int64（B64）数据类型，不编译B64除数计算分支；
+        // tiling侧（IsCapable）在5162A上已排除需要int64除数计算的shape，不会下发mode 4-7。
         case 4:
             ComputeDivisorImplB64<false, false>(dstAddr, param, start, num);
             break;
@@ -1033,6 +1040,7 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
         case 7:
             ComputeDivisorImplB64<true, true>(dstAddr, param, start, num);
             break;
+#endif
     }
 }
 
