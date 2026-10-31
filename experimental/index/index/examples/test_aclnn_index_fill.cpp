@@ -89,9 +89,8 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\\n", ret); return ret);
 
-    std::vector<int64_t> xShape = {4, 4};
-    std::vector<float> xHostData = {1.0f, -1.0f, 2.0f, -2.0f, 0.5f, -0.5f, 3.0f, -3.0f,
-                                    0.0f, -0.1f, 4.0f, -4.0f, 0.1f, -5.0f, 1.5f, -1.5f};
+    std::vector<int64_t> xShape = {3, 3};
+    std::vector<float> xHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8};
 
     aclTensor* self = nullptr;
     void* selfDeviceAddr = nullptr;
@@ -99,7 +98,9 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* index = nullptr;
     void* indexDeviceAddr = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &indexDeviceAddr, aclDataType::ACL_FLOAT, &index);
+    std::vector<int> indexHostData = {0};
+    std::vector<int64_t> indexShape = {1};
+    ret = CreateAclTensor(indexHostData, indexShape, &indexDeviceAddr, aclDataType::ACL_INT64, &index);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* out = nullptr;
     void* outDeviceAddr = nullptr;
@@ -107,8 +108,8 @@ int main()
     ret = CreateAclTensor(outHostData, xShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    int64_t dim = 0;
-    double valueData = 1.0;
+    int64_t dim = 1;
+    float valueData = 10;
     const aclScalar* value = aclCreateScalar(&valueData, aclDataType::ACL_FLOAT);
     CHECK_RET(value != nullptr, return 1);
 

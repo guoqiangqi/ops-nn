@@ -64,7 +64,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, *deviceAddr);
     return 0;
 }
 
@@ -103,7 +103,7 @@ int main()
         CHECK_RET(aclrtMemcpy(maskAddr, size, maskBytes.data(), size, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
                   return 1);
         std::vector<int64_t> strides(shape.size(), 1);
-        mask = aclCreateTensor(shape.data(), shape.size(), ACL_BOOL, strides.data(), 0, ACL_FORMAT_ND);
+        mask = aclCreateTensor(shape.data(), shape.size(), ACL_BOOL, strides.data(), 0, ACL_FORMAT_ND, maskAddr);
     }
 
     uint64_t workspaceSize = 0;

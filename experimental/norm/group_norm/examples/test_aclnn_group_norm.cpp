@@ -89,9 +89,15 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\\n", ret); return ret);
 
-    std::vector<int64_t> xShape = {4, 4};
+    // N=2, C=2, HxW=4 -> xShape={2,2,2,2}; gamma/beta shape={C}; meanOut/rstdOut shape={N,group}
+    std::vector<int64_t> xShape = {2, 2, 2, 2};
     std::vector<float> xHostData = {1.0f, -1.0f, 2.0f, -2.0f, 0.5f, -0.5f, 3.0f, -3.0f,
                                     0.0f, -0.1f, 4.0f, -4.0f, 0.1f, -5.0f, 1.5f, -1.5f};
+    std::vector<int64_t> cShape = {2};
+    std::vector<float> gammaHostData = {1.0f, 1.0f};
+    std::vector<float> betaHostData = {0.0f, 0.0f};
+    std::vector<int64_t> nmShape = {2, 2};
+    std::vector<float> zerosNM(4, 0.0f);
 
     aclTensor* self = nullptr;
     void* selfDeviceAddr = nullptr;
@@ -99,19 +105,19 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* gamma = nullptr;
     void* gammaDeviceAddr = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
+    ret = CreateAclTensor(gammaHostData, cShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* beta = nullptr;
     void* betaDeviceAddr = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &betaDeviceAddr, aclDataType::ACL_FLOAT, &beta);
+    ret = CreateAclTensor(betaHostData, cShape, &betaDeviceAddr, aclDataType::ACL_FLOAT, &beta);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* meanOut = nullptr;
     void* meanOutDeviceAddr = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &meanOutDeviceAddr, aclDataType::ACL_FLOAT, &meanOut);
+    ret = CreateAclTensor(zerosNM, nmShape, &meanOutDeviceAddr, aclDataType::ACL_FLOAT, &meanOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* rstdOut = nullptr;
     void* rstdOutDeviceAddr = nullptr;
-    ret = CreateAclTensor(xHostData, xShape, &rstdOutDeviceAddr, aclDataType::ACL_FLOAT, &rstdOut);
+    ret = CreateAclTensor(zerosNM, nmShape, &rstdOutDeviceAddr, aclDataType::ACL_FLOAT, &rstdOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     aclTensor* out = nullptr;
     void* outDeviceAddr = nullptr;
@@ -119,11 +125,11 @@ int main()
     ret = CreateAclTensor(outHostData, xShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    int64_t N = 0;
-    int64_t C = 0;
-    int64_t HxW = 0;
-    int64_t group = 0;
-    double eps = 1.0;
+    int64_t N = 2;
+    int64_t C = 2;
+    int64_t HxW = 4;
+    int64_t group = 2;
+    double eps = 1e-5;
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
