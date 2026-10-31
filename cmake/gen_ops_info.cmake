@@ -394,6 +394,8 @@ function(prepare_compile_from_config)
   # add Environment Variable Configurations of python & ccache
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)
+  # 显式传入构建目录，保证隔离构建（如 build_nz/build_gv2）时 binary_script 脚本链不依赖外部环境变量
+  list(APPEND _ASCENDC_ENV_VAR export BUILD_PATH=${CMAKE_BINARY_DIR} &&)
   # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to a5).
   pypto_jit_arch_env("${CONFCMP_COMPUTE_UNIT}" _pypto_arch_env)
   if(_pypto_arch_env)
@@ -483,6 +485,8 @@ function(compile_from_config)
   cmake_parse_arguments(CONFCMP "" "${oneValueArgs}" "" ${ARGN})
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)
+  # 显式传入构建目录，保证隔离构建（如 build_nz/build_gv2）时 binary_script 脚本链不依赖外部环境变量
+  list(APPEND _ASCENDC_ENV_VAR export BUILD_PATH=${CMAKE_BINARY_DIR} &&)
   # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to a5).
   pypto_jit_arch_env("${CONFCMP_COMPUTE_UNIT}" _pypto_arch_env)
   if(_pypto_arch_env)
