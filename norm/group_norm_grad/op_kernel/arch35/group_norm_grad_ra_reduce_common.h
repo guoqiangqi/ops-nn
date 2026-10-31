@@ -47,15 +47,19 @@ public:
     __aicore__ inline GroupNormGradNlaseReduceCommon() : GroupNormGradBase(){};
     __aicore__ inline ~GroupNormGradNlaseReduceCommon(){};
 
-    // 解析tiling并自管理本stage的init与buffer分配：
+    // 解析tiling并自管理本stage的init与buffer分配（dgamma/dbeta双流三段式）：
     // tilingData为调用方GET_TILING_DATA_MEMBER得到的本地子tilingdata指针（公共与各mode专属
-    // 切分量tiling时已算好，非本mode字段为0）；pipeIn/ubSizeIn/basePool为主kernel复用的pipe与pool。
-    // 分配空间前先把本类pool reset并挂回basePool（与主kernel各stage Init同模式）；
-    // 执行核数包裹收敛于此：非参与核在pool reset前直接返回，不做任何分配。
+    // 切分量tiling时已算好，非本mode字段为0）；pipeIn/ubSizeIn/basePool为主kernel复用的pipe与pool；
+    // dgammaRequired/dbetaRequired为两输出流的require开关（自调用方收纳，Process三段各自判断，
+    // 两流buffer按需独立分配——单require时退化为单流）。分配空间前先把本类pool reset并挂回
+    // basePool（与主kernel各stage Init同模式）；执行核数包裹收敛于此：非参与核在pool reset前
+    // 直接返回，不做任何分配。
     __aicore__ inline void Init(const ra_reduce_common* __restrict tilingData, TPipe* pipeIn, uint32_t ubSizeIn,
-                                NlaseReduceBufPool& basePool)
+                                NlaseReduceBufPool& basePool, bool dgammaRequired, bool dbetaRequired)
     {
         curBlockIdx_ = GetBlockIdx();
+        dgammaRequired_ = dgammaRequired;
+        dbetaRequired_ = dbetaRequired;
         cTotal = static_cast<uint32_t>(tilingData->C);
         reduceNCnt = tilingData->N;
         cFactor = tilingData->CFactorAlign;
@@ -80,32 +84,46 @@ public:
         }
     }
 
-    // workspace: [reduceNCnt][C] fp32；gmOut: [C] U类型输出
-    // 执行核数包裹与mode1/mode2派发均在内部消化，调用方不感知
-    __aicore__ inline void Process(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut)
+    // dgWorkspace/dbWorkspace: [reduceNCnt][C] fp32；dgammaOut/dbetaOut: [C] U类型输出
+    // 双流三段式：dgamma/dbeta两流的搬运/计算/搬出段在公共件内各自判断require并交织推进
+    // （两流互为流水掩盖，替代调用方分输出两次串行整流水）；执行核数包裹与mode1/mode2派发
+    // 均在内部消化，调用方不感知
+    __aicore__ inline void Process(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
+                                   const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
     {
         if (curBlockIdx_ >= static_cast<int32_t>(coreUsed)) {
             return;
         }
         if (stage4Mode == STAGE4_MODE_1) {
-            ProcessMode1(workspace, gmOut);
+            ProcessMode1(dgWorkspace, dgammaOut, dbWorkspace, dbetaOut);
         } else {
-            ProcessMode2(workspace, gmOut);
+            ProcessMode2(dgWorkspace, dgammaOut, dbWorkspace, dbetaOut);
         }
     }
 
 private:
-    // mode1 buffer分配（分配参数复制自原InitStage2Mode1Buffer）
+    // mode1 buffer分配（分配参数复制自原InitStage2Mode1Buffer；两流按require独立分配，
+    // castTmp需跨计算/搬出两段持有故各流独立，foldTmp为计算段内scratch两流共享）
     __aicore__ inline void InitMode1Buffer()
     {
         uint32_t cFactorAlign = (((cFactor * sizeof(U) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(U);
         uint32_t tempSize = static_cast<uint32_t>((static_cast<int64_t>(reduceNCnt) + 7) / 8) * cFactorAlign *
                             sizeof(float);
-        bufPool.InitBuffer(outQueueReduce, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
-        bufPool.InitBuffer(inQueueChannel, DOUBLE_BUFFER,
-                           static_cast<uint32_t>(reduceNCnt + 1) * cFactorAlign * sizeof(float));
-        if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-            bufPool.InitBuffer(castTmpBuf, cFactorAlign * sizeof(float));
+        if (dgammaRequired_) {
+            bufPool.InitBuffer(inQueueChannelDg, DOUBLE_BUFFER,
+                               static_cast<uint32_t>(reduceNCnt + 1) * cFactorAlign * sizeof(float));
+            bufPool.InitBuffer(outQueueReduceDg, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
+            if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+                bufPool.InitBuffer(castTmpBufDg, cFactorAlign * sizeof(float));
+            }
+        }
+        if (dbetaRequired_) {
+            bufPool.InitBuffer(inQueueChannelDb, DOUBLE_BUFFER,
+                               static_cast<uint32_t>(reduceNCnt + 1) * cFactorAlign * sizeof(float));
+            bufPool.InitBuffer(outQueueReduceDb, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
+            if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+                bufPool.InitBuffer(castTmpBufDb, cFactorAlign * sizeof(float));
+            }
         }
         if (reduceNCnt > 8) {
             bufPool.InitBuffer(foldTmpBuf, tempSize);
@@ -113,18 +131,31 @@ private:
     }
 
     // mode2 buffer分配（分配参数复制自原InitStage2Mode2Buffer；cache多分配1行作ReduceSum
-    // 临时行——ComputeOnce的tempIndex=cacheBufferCount*cFactor槽位需在分配口径内）
+    // 临时行——ComputeOnce的tempIndex=cacheBufferCount*cFactor槽位需在分配口径内；
+    // 两流按require独立分配，cache跨basicBlock累积故各流独立）
     __aicore__ inline void InitMode2Buffer()
     {
-        bufPool.InitBuffer(inQueueChannelM2, TRIPLE_BUFFER,
-                           static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
-        bufPool.InitBuffer(outQueueReduceM2, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
-        bufPool.InitBuffer(
-            cacheBufM2, static_cast<uint32_t>(cacheBufferCount + 1) * static_cast<uint32_t>(cFactor) * sizeof(float));
+        if (dgammaRequired_) {
+            bufPool.InitBuffer(inQueueChannelM2Dg, TRIPLE_BUFFER,
+                               static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
+            bufPool.InitBuffer(outQueueReduceM2Dg, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
+            bufPool.InitBuffer(cacheBufM2Dg, static_cast<uint32_t>(cacheBufferCount + 1) *
+                                                     static_cast<uint32_t>(cFactor) * sizeof(float));
+        }
+        if (dbetaRequired_) {
+            bufPool.InitBuffer(inQueueChannelM2Db, TRIPLE_BUFFER,
+                               static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
+            bufPool.InitBuffer(outQueueReduceM2Db, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
+            bufPool.InitBuffer(cacheBufM2Db, static_cast<uint32_t>(cacheBufferCount + 1) *
+                                                    static_cast<uint32_t>(cFactor) * sizeof(float));
+        }
     }
 
-    // mode1：cFactor切C轴 + 核内二分折叠
-    __aicore__ inline void ProcessMode1(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut)
+    // mode1：cFactor切C轴 + 核内二分折叠（双流三段式：搬运/计算/搬出段各自按require判断，
+    // 两流交织推进互为流水掩盖——第二流的搬运与第一流的计算由队列双buffer重叠，替代
+    // 两输出各走一遍完整串行流水）
+    __aicore__ inline void ProcessMode1(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
+                                        const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
     {
         uint32_t stage4CurCoreCNum = (curBlockIdx_ == (coreUsed - 1)) ? cTailBlockFactor : cBlockFactor;
         uint32_t quotient = (stage4CurCoreCNum + cFactor - 1) / cFactor;
@@ -132,20 +163,97 @@ private:
             int64_t cOffset = ubLoopIdx * cFactor + curBlockIdx_ * cBlockFactor;
             uint32_t currentC = (ubLoopIdx == (quotient - 1)) ? (stage4CurCoreCNum - (quotient - 1) * cFactor) :
                                                                 cFactor;
-            if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-                Stage4Mode1B16Compute(inQueueChannel, outQueueReduce, castTmpBuf, foldTmpBuf, workspace, gmOut, cOffset,
-                                      currentC);
-            } else {
-                Stage4Mode1B32Compute(inQueueChannel, outQueueReduce, castTmpBuf, foldTmpBuf, workspace, gmOut, cOffset,
-                                      currentC);
+            // ===== 搬运段：两流workspace tile各自按需搬入 =====
+            if (dgammaRequired_) {
+                ReduceNMode1Wsp2Ub(inQueueChannelDg, dgWorkspace, cOffset, currentC);
+            }
+            if (dbetaRequired_) {
+                ReduceNMode1Wsp2Ub(inQueueChannelDb, dbWorkspace, cOffset, currentC);
+            }
+            // ===== 计算段：各自DeQue→折叠→EnQue（castTmp各流独立，foldTmp共享scratch） =====
+            if (dgammaRequired_) {
+                Mode1ComputeOnce(inQueueChannelDg, outQueueReduceDg, castTmpBufDg, foldTmpBuf, currentC);
+            }
+            if (dbetaRequired_) {
+                Mode1ComputeOnce(inQueueChannelDb, outQueueReduceDb, castTmpBufDb, foldTmpBuf, currentC);
+            }
+            // ===== 搬出段：各自DeQue→DataCopyPad→Free =====
+            if (dgammaRequired_) {
+                Mode1CopyOutOnce(outQueueReduceDg, dgammaOut, cOffset, currentC);
+            }
+            if (dbetaRequired_) {
+                Mode1CopyOutOnce(outQueueReduceDb, dbetaOut, cOffset, currentC);
             }
         }
     }
 
-    // mode2：N轴nFactor分块 + 主块折叠块 + UpdataCache
-    __aicore__ inline void ProcessMode2(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut)
+    // mode1单流计算段：DeQue→按N档位折叠→EnQue（fp32直接折叠写入outQue tensor，b16先折叠
+    // 到castTmp再VFCastFloat2T——两dtype路径统一于此；N档位选择与原B32/B16Compute逐字一致）
+    __aicore__ inline void Mode1ComputeOnce(TQue<QuePosition::VECIN, 2>& inQueue,
+                                            TQue<QuePosition::VECOUT, 2>& outQueue,
+                                            TBuf<TPosition::VECCALC>& castTmpBuf,
+                                            TBuf<TPosition::VECCALC>& foldTmpBuf, uint32_t currentCNum)
     {
-        Stage4Mode2Compute(workspace, gmOut, inQueueChannelM2, outQueueReduceM2, cacheBufM2);
+        LocalTensor<float> inUb = inQueue.template DeQue<float>();
+        LocalTensor<U> outUb = outQueue.AllocTensor<U>();
+        __ubuf__ float* inUbAddr = (__ubuf__ float*)inUb.GetPhyAddr();
+        __ubuf__ U* outUbAddr = (__ubuf__ U*)outUb.GetPhyAddr();
+        __ubuf__ float* resultAddr = (__ubuf__ float*)outUbAddr; // fp32：直接写outQue tensor
+        if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+            LocalTensor<float> castTmpUb = castTmpBuf.Get<float>();
+            resultAddr = (__ubuf__ float*)castTmpUb.GetPhyAddr(); // b16：先折叠到castTmp再cast
+        }
+        if (reduceNCnt <= SCALE_COEF_TWO) {
+            ReduceNMode1LessThan2(inUbAddr, resultAddr, currentCNum);
+        } else if (reduceNCnt <= SCALE_COEF_FOUR) {
+            ReduceNMode1LessThan4(inUbAddr, resultAddr, currentCNum);
+        } else if (reduceNCnt <= SCALE_COEF_EIGHT) {
+            ReduceNMode1LessThan8(inUbAddr, resultAddr, currentCNum);
+        } else {
+            LocalTensor<float> tempUb = foldTmpBuf.AllocTensor<float>();
+            __ubuf__ float* tempUbAddr = (__ubuf__ float*)tempUb.GetPhyAddr();
+            ReduceNMode1MoreThan8(inUbAddr, tempUbAddr, resultAddr, currentCNum);
+        }
+        if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+            VFCastFloat2T<U>(outUbAddr, resultAddr, currentCNum, VecLen_);
+        }
+        inQueue.FreeTensor(inUb);
+        outQueue.EnQue(outUb);
+    }
+
+    // mode1单流搬出段：DeQue→DataCopyPad→Free
+    __aicore__ inline void Mode1CopyOutOnce(TQue<QuePosition::VECOUT, 2>& outQueue, GlobalTensor<U>& gmOut,
+                                            int64_t cOffset, uint32_t currentCNum)
+    {
+        LocalTensor<U> outResultUb = outQueue.template DeQue<U>();
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(currentCNum * sizeof(U)), 0, 0, 0};
+        DataCopyPad(gmOut[cOffset], outResultUb, copyParams);
+        outQueue.FreeTensor(outResultUb);
+    }
+
+    // mode2：N轴nFactor分块 + 主块折叠块 + UpdataCache（双流按c块交织：每c块两流各自
+    // ComputeOnce，块内TRIPLE_BUFFER流水已覆盖延迟；两流buffer/cache独立）
+    __aicore__ inline void ProcessMode2(const GlobalTensor<float>& dgWorkspace, GlobalTensor<U>& dgammaOut,
+                                        const GlobalTensor<float>& dbWorkspace, GlobalTensor<U>& dbetaOut)
+    {
+        for (int64_t i = 0; i < cBlockLoop - 1; i++) {
+            if (dgammaRequired_) {
+                Stage4Mode2ComputeOnce(i, cFactor, dgWorkspace, dgammaOut, inQueueChannelM2Dg,
+                                       outQueueReduceM2Dg, cacheBufM2Dg);
+            }
+            if (dbetaRequired_) {
+                Stage4Mode2ComputeOnce(i, cFactor, dbWorkspace, dbetaOut, inQueueChannelM2Db,
+                                       outQueueReduceM2Db, cacheBufM2Db);
+            }
+        }
+        if (dgammaRequired_) {
+            Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, dgWorkspace, dgammaOut, inQueueChannelM2Dg,
+                                   outQueueReduceM2Dg, cacheBufM2Dg);
+        }
+        if (dbetaRequired_) {
+            Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, dbWorkspace, dbetaOut, inQueueChannelM2Db,
+                                   outQueueReduceM2Db, cacheBufM2Db);
+        }
     }
     // mode2：解析专属tiling字段，其余loop/tail参考stage2在init内直接计算
     // （所有核处理同样的N数量，N不分主尾核；C轴主尾核块数由CPerCore/CTailCore算出）
@@ -183,71 +291,6 @@ private:
         copyInParams.dstStride = 0;
         DataCopyPad(vecInTensor, workspaceIn[gmOffset], copyInParams, dataCopyPadExtParams);
         inQueue.EnQue(vecInTensor);
-    }
-
-    __aicore__ inline void Stage4Mode1B32Compute(TQue<QuePosition::VECIN, 2>& inQueue,
-                                                 TQue<QuePosition::VECOUT, 2>& outQueue,
-                                                 TBuf<TPosition::VECCALC>& castTmpBuf,
-                                                 TBuf<TPosition::VECCALC>& foldTmpBuf,
-                                                 const GlobalTensor<float>& workspaceIn, GlobalTensor<U>& gmOut,
-                                                 int64_t cOffset, uint32_t currentCNum)
-    {
-        ReduceNMode1Wsp2Ub(inQueue, workspaceIn, cOffset, currentCNum);
-        LocalTensor<float> inUb = inQueue.template DeQue<float>();
-        LocalTensor<float> outUb = outQueue.AllocTensor<float>();
-        __ubuf__ float* inUbAddr = (__ubuf__ float*)inUb.GetPhyAddr();
-        __ubuf__ float* outUbAddr = (__ubuf__ float*)outUb.GetPhyAddr();
-        if (reduceNCnt <= SCALE_COEF_TWO) {
-            ReduceNMode1LessThan2(inUbAddr, outUbAddr, currentCNum);
-        } else if (reduceNCnt <= SCALE_COEF_FOUR) {
-            ReduceNMode1LessThan4(inUbAddr, outUbAddr, currentCNum);
-        } else if (reduceNCnt <= SCALE_COEF_EIGHT) {
-            ReduceNMode1LessThan8(inUbAddr, outUbAddr, currentCNum);
-        } else {
-            LocalTensor<float> tempUb = foldTmpBuf.AllocTensor<float>();
-            __ubuf__ float* tempUbAddr = (__ubuf__ float*)tempUb.GetPhyAddr();
-            ReduceNMode1MoreThan8(inUbAddr, tempUbAddr, outUbAddr, currentCNum);
-        }
-        inQueue.FreeTensor(inUb);
-        outQueue.EnQue(outUb);
-        LocalTensor<float> outResultUb = outQueue.template DeQue<float>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(currentCNum * sizeof(float)), 0, 0, 0};
-        DataCopyPad(gmOut[cOffset], outResultUb, copyParams);
-        outQueue.FreeTensor(outResultUb);
-    }
-
-    __aicore__ inline void Stage4Mode1B16Compute(TQue<QuePosition::VECIN, 2>& inQueue,
-                                                 TQue<QuePosition::VECOUT, 2>& outQueue,
-                                                 TBuf<TPosition::VECCALC>& castTmpBuf,
-                                                 TBuf<TPosition::VECCALC>& foldTmpBuf,
-                                                 const GlobalTensor<float>& workspaceIn, GlobalTensor<U>& gmOut,
-                                                 int64_t cOffset, uint32_t currentCNum)
-    {
-        ReduceNMode1Wsp2Ub(inQueue, workspaceIn, cOffset, currentCNum);
-        LocalTensor<float> inUb = inQueue.template DeQue<float>();
-        LocalTensor<U> outUb = outQueue.AllocTensor<U>();
-        __ubuf__ float* inUbAddr = (__ubuf__ float*)inUb.GetPhyAddr();
-        __ubuf__ U* outUbAddr = (__ubuf__ U*)outUb.GetPhyAddr();
-        LocalTensor<float> castTmpUb = castTmpBuf.Get<float>();
-        __ubuf__ float* castTmpUbAddr = (__ubuf__ float*)castTmpUb.GetPhyAddr();
-        if (reduceNCnt <= SCALE_COEF_TWO) {
-            ReduceNMode1LessThan2(inUbAddr, castTmpUbAddr, currentCNum);
-        } else if (reduceNCnt <= SCALE_COEF_FOUR) {
-            ReduceNMode1LessThan4(inUbAddr, castTmpUbAddr, currentCNum);
-        } else if (reduceNCnt <= SCALE_COEF_EIGHT) {
-            ReduceNMode1LessThan8(inUbAddr, castTmpUbAddr, currentCNum);
-        } else {
-            LocalTensor<float> tempUb = foldTmpBuf.AllocTensor<float>();
-            __ubuf__ float* tempUbAddr = (__ubuf__ float*)tempUb.GetPhyAddr();
-            ReduceNMode1MoreThan8(inUbAddr, tempUbAddr, castTmpUbAddr, currentCNum);
-        }
-        VFCastFloat2T<U>((__ubuf__ U*)outUbAddr, (__ubuf__ float*)castTmpUbAddr, currentCNum, VecLen_);
-        inQueue.FreeTensor(inUb);
-        outQueue.EnQue(outUb);
-        LocalTensor<U> outResultUb = outQueue.template DeQue<U>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(currentCNum * sizeof(U)), 0, 0, 0};
-        DataCopyPad(gmOut[cOffset], outResultUb, copyParams);
-        outQueue.FreeTensor(outResultUb);
     }
 
     __aicore__ inline void ReduceNMode1LessThan2(__ubuf__ float* inUbAddr, __ubuf__ float* outUbAddr,
@@ -530,17 +573,6 @@ private:
     }
 
     // ---------------- mode2：提取自 ProcessStage2Mode2 ----------------
-    __aicore__ inline void Stage4Mode2Compute(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
-                                              TQue<QuePosition::VECIN, 3>& inQueueChannel,
-                                              TQue<QuePosition::VECOUT, 2>& outQueueReduce,
-                                              TBuf<TPosition::VECCALC>& cacheBuf)
-    {
-        for (int64_t i = 0; i < cBlockLoop - 1; i++) {
-            Stage4Mode2ComputeOnce(i, cFactor, workspace, gmOut, inQueueChannel, outQueueReduce, cacheBuf);
-        }
-        Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, workspace, gmOut, inQueueChannel, outQueueReduce, cacheBuf);
-    }
-
     __aicore__ inline void Stage4Mode2ComputeOnce(int64_t ubTimes, int64_t currentCNum,
                                                   const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
                                                   TQue<QuePosition::VECIN, 3>& inQueueChannel,
@@ -645,15 +677,25 @@ private:
     TPipe* pipe_ = nullptr;
     uint32_t ubSize = 0;
     NlaseReduceBufPool bufPool;
-    // mode1 buffer（Init内从bufPool分配，与主kernel各stage同模式）
-    TQue<QuePosition::VECIN, 2> inQueueChannel;
-    TQue<QuePosition::VECOUT, 2> outQueueReduce;
-    TBuf<TPosition::VECCALC> castTmpBuf;
+    // mode1 buffer（Init内从bufPool分配，与主kernel各stage同模式；两流按require独立分配，
+    // castTmp跨计算/搬出两段持有故各流独立，foldTmp为计算段内scratch两流共享）
+    TQue<QuePosition::VECIN, 2> inQueueChannelDg;
+    TQue<QuePosition::VECIN, 2> inQueueChannelDb;
+    TQue<QuePosition::VECOUT, 2> outQueueReduceDg;
+    TQue<QuePosition::VECOUT, 2> outQueueReduceDb;
+    TBuf<TPosition::VECCALC> castTmpBufDg;
+    TBuf<TPosition::VECCALC> castTmpBufDb;
     TBuf<TPosition::VECCALC> foldTmpBuf;
-    // mode2 buffer
-    TQue<QuePosition::VECIN, 3> inQueueChannelM2;
-    TQue<QuePosition::VECOUT, 2> outQueueReduceM2;
-    TBuf<TPosition::VECCALC> cacheBufM2;
+    // mode2 buffer（两流按require独立分配，cache跨basicBlock累积故各流独立）
+    TQue<QuePosition::VECIN, 3> inQueueChannelM2Dg;
+    TQue<QuePosition::VECIN, 3> inQueueChannelM2Db;
+    TQue<QuePosition::VECOUT, 2> outQueueReduceM2Dg;
+    TQue<QuePosition::VECOUT, 2> outQueueReduceM2Db;
+    TBuf<TPosition::VECCALC> cacheBufM2Dg;
+    TBuf<TPosition::VECCALC> cacheBufM2Db;
+    // 双流require（Init自调用方收纳，Process三段各自判断；单require退化为单流）
+    bool dgammaRequired_ = true;
+    bool dbetaRequired_ = true;
     // 公共tiling字段（ra_reduce_common公共部分）
     uint32_t stage4Mode = 1;       // ReduceMode：模式（1/2）
     uint32_t cTotal = 0;           // C：输出C总长（workspace行宽）

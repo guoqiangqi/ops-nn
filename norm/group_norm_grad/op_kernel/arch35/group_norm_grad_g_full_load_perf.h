@@ -346,13 +346,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
     // 全核参与（含非FuseStage核），同时隔离FuseStage的MTE并发
     SyncAll();
     GET_TILING_DATA_MEMBER(GroupNormGradGFullLoadPerfTilingData, raReduceCommon, stage4Td, tilingDataAddr_);
-    nlaseReduce_.Init(&stage4Td, pipe_, ubSize, baseBufPool);
-    if (dgammaIsRequire) {
-        nlaseReduce_.Process(dgWorkspaceGM, dgammaOutTensorGM);
-    }
-    if (dbetaIsRequire) {
-        nlaseReduce_.Process(dbWorkspaceGM, dbetaOutTensorGM);
-    }
+    // 双流三段式：dgamma/dbeta的搬运/计算/搬出段由公共件内各自判断require并交织推进（两流
+    // 互为流水掩盖），kernel侧不再分输出两次串行调用
+    nlaseReduce_.Init(&stage4Td, pipe_, ubSize, baseBufPool, dgammaIsRequire, dbetaIsRequire);
+    nlaseReduce_.Process(dgWorkspaceGM, dgammaOutTensorGM, dbWorkspaceGM, dbetaOutTensorGM);
 }
 
 // ============================ FuseStage：融合stage1~3（NGLoop分核） ============================

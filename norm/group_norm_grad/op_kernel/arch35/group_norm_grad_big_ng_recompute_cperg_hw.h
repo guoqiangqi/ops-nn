@@ -369,13 +369,10 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     // 全部搬出落地后才能进入pool reset，同时隔离相邻stage的MTE并发；SyncAll需全核参与
     SyncAll();
     GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, raReduceCommon, stage4Td, tilingDataAddr_);
-    nlaseReduce_.Init(&stage4Td, pipe_, ubSize, baseBufPool);
-    if (dgammaIsRequire) {
-        nlaseReduce_.Process(dgammaWorkspaceGM, dgammaOutTensorGM);
-    }
-    if (dbetaIsRequire) {
-        nlaseReduce_.Process(dbWorkspaceGM, dbetaOutTensorGM);
-    }
+    // 双流三段式：dgamma/dbeta的搬运/计算/搬出段由公共件内各自判断require并交织推进（两流
+    // 互为流水掩盖），kernel侧不再分输出两次串行调用
+    nlaseReduce_.Init(&stage4Td, pipe_, ubSize, baseBufPool, dgammaIsRequire, dbetaIsRequire);
+    nlaseReduce_.Process(dgammaWorkspaceGM, dgammaOutTensorGM, dbWorkspaceGM, dbetaOutTensorGM);
 }
 
 // ============================ stage1: reduce HW得ds/db（NC分核、HW二分折叠分块） ============================
