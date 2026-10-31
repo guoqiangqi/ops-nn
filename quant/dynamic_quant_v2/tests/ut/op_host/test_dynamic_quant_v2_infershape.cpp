@@ -24,8 +24,6 @@ protected:
     static void TearDownTestCase() { std::cout << "DynamicQuantV2 TearDown" << std::endl; }
 };
 
-class DynamicQuantV2InvalidInput : public testing::Test {};
-
 TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_case_0)
 {
     ge::op::DynamicQuantV2 op;
@@ -44,7 +42,7 @@ TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_case_0)
     EXPECT_EQ(output_offset.GetShape().GetDims(), expected_offset_shape);
 }
 
-TEST_F(DynamicQuantV2InvalidInput, DynamicQuantV2_infershape_rank_guard_and_unknown_rank)
+TEST(DynamicQuantV2InvalidInput, DynamicQuantV2_infershape_rank_guard_and_unknown_rank)
 {
     auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicQuantV2");
     ASSERT_NE(impl, nullptr);
