@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持（通过 regbase 独立配置注册，非 legacy ini/json 路径）
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -472,8 +472,3 @@ int main()
     return 0;
 }
 ```
-
-## 约束说明补充
-
-- 架构注册：ascend910b/ascend910_93 通过 op_host/config/ 的 ini/json 注册；ascend950 通过 OpDef 内 regbase 独立配置注册（modulate_grad_def.cpp）。
-- proto 导出：算子 proto 文件由构建系统自动生成（ascendc_op_para_size 等），不在交付件中单独提供。
