@@ -59,28 +59,31 @@ static graphStatus InferShapeForFakeQuantWithMinMaxVarsGradient(gert::InferShape
         }
     }
 
-    // Validate min and max have shape (1,)
+    // Validate min and max: rank-0 scalar (TF-native graphs feed scalars) or shape (1,);
+    // unknown descriptors (-1/-2) are exempted and deferred to runtime as before.
     OP_CHECK_IF(!Ops::Base::IsUnknownRank(*minShape) &&
-                    (minShape->GetDimNum() != 1 || (minShape->GetDim(0) >= 0 && minShape->GetDim(0) != 1)),
-                OP_LOGE(context, "min must have shape (1,)."), return ge::GRAPH_FAILED);
+                    (minShape->GetDimNum() > 1 ||
+                     (minShape->GetDimNum() == 1 && minShape->GetDim(0) >= 0 && minShape->GetDim(0) != 1)),
+                OP_LOGE(context, "min must be a scalar or have shape (1,)."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!Ops::Base::IsUnknownRank(*maxShape) &&
-                    (maxShape->GetDimNum() != 1 || (maxShape->GetDim(0) >= 0 && maxShape->GetDim(0) != 1)),
-                OP_LOGE(context, "max must have shape (1,)."), return ge::GRAPH_FAILED);
+                    (maxShape->GetDimNum() > 1 ||
+                     (maxShape->GetDimNum() == 1 && maxShape->GetDim(0) >= 0 && maxShape->GetDim(0) != 1)),
+                OP_LOGE(context, "max must be a scalar or have shape (1,)."), return ge::GRAPH_FAILED);
 
     // Set output shapes
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_IDX_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     *yShape = *xShape; // backprops_wrt_x shape = x shape
 
+    // backprop_wrt_min/max follow the min/max input shape (aligned with the canndev
+    // baseline and TF-native semantics): scalar in -> scalar out, (1,) in -> (1,) out.
     gert::Shape* minOutShape = context->GetOutputShape(OUTPUT_IDX_MIN);
     OP_CHECK_NULL_WITH_CONTEXT(context, minOutShape);
-    minOutShape->SetDimNum(1);
-    minOutShape->SetDim(0, 1);
+    *minOutShape = *minShape;
 
     gert::Shape* maxOutShape = context->GetOutputShape(OUTPUT_IDX_MAX);
     OP_CHECK_NULL_WITH_CONTEXT(context, maxOutShape);
-    maxOutShape->SetDimNum(1);
-    maxOutShape->SetDim(0, 1);
+    *maxOutShape = *maxShape;
 
     OP_LOGI(context->GetNodeName(), "FakeQuantWithMinMaxVarsGradient output shapes: y=%s, min=%s, max=%s.",
             Ops::Base::ToString(*yShape).c_str(), Ops::Base::ToString(*minOutShape).c_str(),

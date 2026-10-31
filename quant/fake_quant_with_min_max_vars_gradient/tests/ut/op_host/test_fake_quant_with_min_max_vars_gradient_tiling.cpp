@@ -717,3 +717,13 @@ TEST_F(FakeQuantWithMinMaxVarsGradientTilingTest, tiling_fail_7_grad_x_shape_mis
     gert::StorageShape maxShape = {{1}, {1}};
     DoTilingCase(8, false, gradShape, xShape, minShape, maxShape, ge::GRAPH_FAILED);
 }
+
+// case_22: min/max fed as rank-0 scalars (TF-native graphs) — accepted, mirrors InferShape
+TEST_F(FakeQuantWithMinMaxVarsGradientTilingTest, tiling_case_22_scalar_min_max)
+{
+    gert::StorageShape gradShape = {{1024}, {1024}};
+    gert::StorageShape xShape = {{1024}, {1024}};
+    gert::StorageShape minShape = {{}, {}};
+    gert::StorageShape maxShape = {{}, {}};
+    DoTilingCase(8, false, gradShape, xShape, minShape, maxShape, ge::GRAPH_SUCCESS, true);
+}

@@ -15,7 +15,8 @@
  * Key differences from args version:
  *  - min/max are tensor inputs, NOT read in Tiling
  *  - No CalcNudge() — nudgedMin/nudgedMax computed on Device side
- *  - Workspace = 0 (multi-core reduce via SetAtomicAdd, no workspace needed)
+ *  - Multi-core reduce via SetAtomicAdd direct to output GM; a small legacy workspace
+ *    (2 * max(numCore, 1) * sizeof(float)) is still requested but never read/written
  *  - TilingData includes numBits and narrowRange (NOT nudgedMin/nudgedMax)
  */
 
@@ -93,22 +94,23 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
                     return ge::GRAPH_FAILED);
     }
 
-    // Validate min and max have shape (1,); concrete storage shapes at tiling time
+    // Validate min/max: rank-0 scalar or shape (1,); concrete storage shapes at tiling
+    // time, mirroring the InferShape acceptance (TF-native scalar min/max)
     auto minShape = context_->GetInputShape(INPUT_MIN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, minShape);
     auto maxShape = context_->GetInputShape(INPUT_MAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, maxShape);
     const gert::Shape& minStorage = minShape->GetStorageShape();
     const gert::Shape& maxStorage = maxShape->GetStorageShape();
-    OP_CHECK_IF((minStorage.GetDimNum() != 1 || minStorage.GetDim(0) != 1),
+    OP_CHECK_IF((minStorage.GetDimNum() > 1 || (minStorage.GetDimNum() == 1 && minStorage.GetDim(0) != 1)),
                 OP_LOGE(context_->GetNodeName(),
-                        "FakeQuantWithMinMaxVarsGradient min must have shape (1,), "
+                        "FakeQuantWithMinMaxVarsGradient min must be a scalar or have shape (1,), "
                         "got dimNum %zu dim0 %ld.",
                         minStorage.GetDimNum(), minStorage.GetDim(0)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((maxStorage.GetDimNum() != 1 || maxStorage.GetDim(0) != 1),
+    OP_CHECK_IF((maxStorage.GetDimNum() > 1 || (maxStorage.GetDimNum() == 1 && maxStorage.GetDim(0) != 1)),
                 OP_LOGE(context_->GetNodeName(),
-                        "FakeQuantWithMinMaxVarsGradient max must have shape (1,), "
+                        "FakeQuantWithMinMaxVarsGradient max must be a scalar or have shape (1,), "
                         "got dimNum %zu dim0 %ld.",
                         maxStorage.GetDimNum(), maxStorage.GetDim(0)),
                 return ge::GRAPH_FAILED);

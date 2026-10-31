@@ -602,6 +602,27 @@ TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_dyn_4_guard_concrete_mis
     EXPECT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims), ge::GRAPH_FAILED);
 }
 
+// scalar_0: min/max fed as rank-0 scalars (TF-native graphs) — accepted, outputs follow
+// the input shape (scalar in -> scalar out), aligned with the canndev baseline
+TEST_F(FakeQuantWithMinMaxVarsGradientProto, infershape_scalar_min_max)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FakeQuantWithMinMaxVarsGradient"), nullptr);
+
+    gert::StorageShape gradShape = {{4, 256}, {4, 256}};
+    gert::StorageShape xShape = {{4, 256}, {4, 256}};
+    gert::StorageShape minShape = {{}, {}};
+    gert::StorageShape maxShape = {{}, {}};
+    std::vector<int64_t> outYDims, outMinDims, outMaxDims;
+
+    ASSERT_EQ(RunInferShape(gradShape, xShape, minShape, maxShape, outYDims, outMinDims, outMaxDims),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outYDims.size(), 2u);
+    EXPECT_EQ(outYDims[0], 4);
+    EXPECT_EQ(outYDims[1], 256);
+    ASSERT_EQ(outMinDims.size(), 0u);
+    ASSERT_EQ(outMaxDims.size(), 0u);
+}
+
 // ============================================================
 // InferDataType test
 // ============================================================
