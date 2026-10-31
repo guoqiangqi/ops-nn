@@ -13,7 +13,9 @@
 
 ## 功能说明
 
-融合MX量化矩阵乘、激活和动态MX量化，输出量化结果及对应scale。支持GELU（tanh/erf）、SiLU和SwiGLU；数据类型及转置组合见[约束说明](#约束说明)。MX模式介绍见[量化模式](../../docs/zh/context/quant_mode_introduction.md)。
+- 算子功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应scale。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）。数据类型及转置组合见[约束说明](#约束说明)，MX模式介绍见[量化模式](../../docs/zh/context/quant_mode_introduction.md)。
+
+- 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。各步骤的计算公式如下。
 
 以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。
 
@@ -144,35 +146,35 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
   <tr>
     <td>x1</td>
     <td>输入</td>
-    <td>矩阵乘的左矩阵。</td>
+    <td>矩阵乘的左矩阵，对应公式中的X<sub>1</sub>。</td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2</td>
     <td>输入</td>
-    <td>矩阵乘的右矩阵。NZ不支持FLOAT8_E5M2。</td>
+    <td>矩阵乘的右矩阵，对应公式中的X<sub>2</sub>。NZ不支持FLOAT8_E5M2。</td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND、FRACTAL_NZ</td>
   </tr>
   <tr>
     <td>bias</td>
     <td>可选输入</td>
-    <td>在矩阵乘后、激活前相加的偏置。</td>
+    <td><ul><li>在矩阵乘后、激活前相加的偏置，对应公式中的b。</li><li>无默认值，未提供时不加偏置。</li></ul></td>
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x1_scale</td>
     <td>可选输入</td>
-    <td>x1的分组scale；当前MX模式必须提供。</td>
+    <td><ul><li>x1的分组scale，对应公式中的S<sub>1</sub>。</li><li>算子定义为可选输入，无默认值；当前MX模式必须提供。</li></ul></td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2_scale</td>
     <td>可选输入</td>
-    <td>x2的分组scale；当前MX模式必须提供。</td>
+    <td><ul><li>x2的分组scale，对应公式中的S<sub>2</sub>。</li><li>算子定义为可选输入，无默认值；当前MX模式必须提供。</li></ul></td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
@@ -193,64 +195,64 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
   <tr>
     <td>transpose_x1</td>
     <td>可选属性</td>
-    <td>是否转置x1的最后两维，默认false。</td>
+    <td><ul><li>是否转置x1的最后两维：false表示不转置，true表示转置。</li><li>默认false。</li></ul></td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
   <tr>
     <td>transpose_x2</td>
     <td>可选属性</td>
-    <td>是否转置x2的最后两维，默认false。</td>
+    <td><ul><li>是否转置x2的最后两维：false表示不转置，true表示转置。</li><li>默认false。</li></ul></td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
   <tr>
     <td>group_size</td>
     <td>可选属性</td>
-    <td>输入量化的分组大小；支持0（默认）或4295032864，均表示[1,1,32]。</td>
+    <td><ul><li>输入量化的分组大小，支持0或4295032864，均表示[1,1,32]。</li><li>默认0。</li></ul></td>
     <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>
     <td>activation_type</td>
     <td>可选属性</td>
-    <td>支持"gelu_tanh"（默认）、"gelu_erf"、"silu"、"swiglu"。</td>
+    <td><ul><li>激活类型，支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。</li><li>默认"gelu_tanh"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>y_dtype</td>
     <td>可选属性</td>
-    <td>y的数据类型枚举，须与x1一致；默认为DT_FLOAT8_E4M3FN。</td>
+    <td><ul><li>y的数据类型枚举，须与x1一致。</li><li>默认为FLOAT8_E4M3FN对应的枚举值。</li></ul></td>
     <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>
     <td>quant_mode</td>
     <td>可选属性</td>
-    <td>仅支持"mx"，默认"mx"。</td>
+    <td><ul><li>量化模式，仅支持"mx"。</li><li>默认"mx"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>round_mode</td>
     <td>可选属性</td>
-    <td>输出量化的舍入模式，默认"rint"；FP4还支持"floor"和"round"。</td>
+    <td><ul><li>输出量化的舍入模式，"rint"表示就近取偶数。</li><li>FP4还支持"floor"（向负无穷取整）和"round"（就近取整，中间值远离0）。</li><li>默认"rint"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>scale_alg</td>
     <td>可选属性</td>
-    <td>输出scale的计算方法，默认0；FP8支持0、1，FP4支持0、2。</td>
+    <td><ul><li>输出scale的计算方法，FP8支持0、1，FP4支持0、2。</li><li>算法定义见功能说明，默认0。</li></ul></td>
     <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>
     <td>dst_type_max</td>
     <td>可选属性</td>
-    <td>仅scale_alg=2时生效：支持0.0（默认，等价于6.0）或[6.0,12.0]内的有限值；其他算法忽略该属性。</td>
-    <td>FLOAT</td>
+    <td><ul><li>仅scale_alg=2时生效：支持0.0（等价于6.0）或[6.0,12.0]内的有限值。</li><li>默认0.0；其他算法忽略该属性。</li></ul></td>
+    <td>FLOAT32</td>
     <td>-</td>
   </tr>
 </tbody>
@@ -307,10 +309,13 @@ FP4仅支持GELU，且K > 2、N为偶数。x1和x2在连续存储布局下的最
 
 ## 调用说明
 
-| 调用方式 | 接口文档 | 样例代码 |
+| 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
-| ACLNN，ND权重 | [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md) | [GELU样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)、[SwiGLU样例](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) |
-| ACLNN，NZ权重 | [aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md) | [GELU WeightNZ样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) |
-| PyTorch | [quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md) | 见接口文档中的调用示例 |
+| aclnn API | [GELU样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)、[SwiGLU样例](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | 通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)调用，x2使用ND格式。 |
+| aclnn API | [GELU WeightNZ样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | 通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)调用，x2使用FRACTAL_NZ格式。 |
+| GE图模式 | - | 通过[QuantMatmulActivationQuant算子IR](op_graph/quant_matmul_activation_quant_proto.h)构图调用。 |
+| PyTorch API | [FP8和FP4调用示例](docs/torchapi_quant_matmul_activation_quant.md#调用示例) | 通过[cann_ops_nn.quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md)调用；扩展安装方法见[PyTorch扩展说明](../../torch_extension/README.md)。 |
+
+## 参考资源
 
 测试运行方式见[测试说明](tests/README.md)。
