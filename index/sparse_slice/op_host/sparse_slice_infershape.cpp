@@ -143,6 +143,23 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
                     (!size_unknown_rank && size_shape->GetDimNum() != kRank1),
                 OP_LOGE(context->GetNodeName(), "SparseSlice input ranks must be [2, 1, 1, 1, 1]"),
                 return ge::GRAPH_FAILED);
+    const int64_t rank = shape_unknown_rank ? UNKNOWN_DIM_VALUE_ : shape_shape->GetDim(kInputIndex0);
+    const int64_t indices_rank = indices_unknown_rank ? UNKNOWN_DIM_VALUE_ : indices_shape->GetDim(kInputIndex1);
+    const int64_t start_rank = start_unknown_rank ? UNKNOWN_DIM_VALUE_ : start_shape->GetDim(kInputIndex0);
+    const int64_t size_rank = size_unknown_rank ? UNKNOWN_DIM_VALUE_ : size_shape->GetDim(kInputIndex0);
+    OP_CHECK_IF((rank >= 0 && (rank < kRank1 || rank > kRank24)) ||
+                    (indices_rank >= 0 && (indices_rank < kRank1 || indices_rank > kRank24)) ||
+                    (start_rank >= 0 && (start_rank < kRank1 || start_rank > kRank24)) ||
+                    (size_rank >= 0 && (size_rank < kRank1 || size_rank > kRank24)),
+                OP_LOGE(context->GetNodeName(), "SparseSlice rank must be in range [1, 24]"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((rank >= 0 && indices_rank >= 0 && rank != indices_rank) ||
+                    (rank >= 0 && start_rank >= 0 && rank != start_rank) ||
+                    (rank >= 0 && size_rank >= 0 && rank != size_rank) ||
+                    (indices_rank >= 0 && start_rank >= 0 && indices_rank != start_rank) ||
+                    (indices_rank >= 0 && size_rank >= 0 && indices_rank != size_rank) ||
+                    (start_rank >= 0 && size_rank >= 0 && start_rank != size_rank),
+                OP_LOGE(context->GetNodeName(), "SparseSlice shape, start and size lengths must match indices rank"),
+                return ge::GRAPH_FAILED);
     if (indices_unknown_rank || shape_unknown_rank) {
         gert::Shape* y_indices_shape = context->GetOutputShape(kOutputIndex0);
         gert::Shape* y_values_shape = context->GetOutputShape(kOutputIndex1);
@@ -164,17 +181,6 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
         }
         return ge::GRAPH_SUCCESS;
     }
-    const int64_t rank = shape_shape->GetDim(kInputIndex0);
-    const int64_t indices_rank = indices_shape->GetDim(kInputIndex1);
-    const int64_t start_rank = start_unknown_rank ? UNKNOWN_DIM_VALUE_ : start_shape->GetDim(kInputIndex0);
-    const int64_t size_rank = size_unknown_rank ? UNKNOWN_DIM_VALUE_ : size_shape->GetDim(kInputIndex0);
-    OP_CHECK_IF(rank >= 0 && (rank < kRank1 || rank > kRank24),
-                OP_LOGE(context->GetNodeName(), "SparseSlice rank must be in range [1, 24]"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((rank >= 0 && indices_rank >= 0 && rank != indices_rank) ||
-                    (!start_unknown_rank && rank >= 0 && start_rank >= 0 && rank != start_rank) ||
-                    (!size_unknown_rank && rank >= 0 && size_rank >= 0 && rank != size_rank),
-                OP_LOGE(context->GetNodeName(), "SparseSlice shape, start and size lengths must match indices rank"),
-                return ge::GRAPH_FAILED);
     const int64_t indices_count = indices_shape->GetDim(kInputIndex0);
     const int64_t values_count = values_unknown_rank ? UNKNOWN_DIM_VALUE_ : values_shape->GetDim(kInputIndex0);
     OP_CHECK_IF(!values_unknown_rank && indices_count >= 0 && values_count >= 0 && indices_count != values_count,

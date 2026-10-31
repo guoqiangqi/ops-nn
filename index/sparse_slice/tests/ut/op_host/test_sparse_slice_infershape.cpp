@@ -185,6 +185,28 @@ TEST_F(SparseSliceRt2UTest, InferShape_validates_rank_bounds_and_values_count)
     gert::StorageShape size_25 = {{25}, {25}};
     EXPECT_EQ(infer_shape(indices_rank_25, values_25, shape_25, start_25, size_25), ge::GRAPH_FAILED);
 
+    gert::StorageShape indices_unknown_rank = {{-2}, {-2}};
+    gert::StorageShape shape_unknown_rank_over_limit = {{25}, {25}};
+    gert::StorageShape start_unknown_rank_over_limit = {{25}, {25}};
+    gert::StorageShape size_unknown_rank_over_limit = {{25}, {25}};
+    EXPECT_EQ(infer_shape(indices_unknown_rank, values_25, shape_unknown_rank_over_limit, start_unknown_rank_over_limit,
+                          size_unknown_rank_over_limit),
+              ge::GRAPH_FAILED);
+
+    gert::StorageShape indices_rank_over_limit = {{4, 25}, {4, 25}};
+    gert::StorageShape shape_unknown_rank = {{-2}, {-2}};
+    EXPECT_EQ(infer_shape(indices_rank_over_limit, values_25, shape_unknown_rank, start_unknown_rank_over_limit,
+                          size_unknown_rank_over_limit),
+              ge::GRAPH_FAILED);
+
+    gert::StorageShape indices_rank_two = {{4, 2}, {4, 2}};
+    gert::StorageShape shape_unknown_rank_with_mismatched_start = {{-2}, {-2}};
+    gert::StorageShape start_rank_three = {{3}, {3}};
+    gert::StorageShape size_rank_two = {{2}, {2}};
+    EXPECT_EQ(infer_shape(indices_rank_two, values_zero, shape_unknown_rank_with_mismatched_start, start_rank_three,
+                          size_rank_two),
+              ge::GRAPH_FAILED);
+
     gert::StorageShape indices_shape_mismatch = {{4, 2}, {4, 2}};
     gert::StorageShape values_mismatch = {{5}, {5}};
     gert::StorageShape shape_two = {{2}, {2}};
