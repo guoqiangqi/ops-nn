@@ -839,7 +839,7 @@ bool CheckBiasParams(gert::TilingContext* context, const OtherParams& otherParam
                 return false);
 
     ge::DataType biasDtype = biasDesc->GetDataType();
-    // Bias的输入类型，在非量化和量化场景有差异，分别进行判断
+    // Bias的输入类型，在非量化和量化场景有差异，分别进行判断；5162A 特例放最后
     if (otherParams.a_dtype == ge::DT_INT8) {
         OP_CHECK_IF(
             biasDtype != ge::DT_INT32,
@@ -848,11 +848,19 @@ bool CheckBiasParams(gert::TilingContext* context, const OtherParams& otherParam
                                                    ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
                                           .c_str()),
             return false);
-    } else {
+    } else if (!IsSocVersion5162A(context)) {
         OP_CHECK_IF(
             biasDtype != ge::DT_FLOAT,
             OP_LOGE_FOR_INVALID_DTYPE(op_name, "biasDtype", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
                                       FormatString("bias dtype has incorrect value %s, should be FP32",
+                                                   ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
+                                          .c_str()),
+            return false);
+    } else {
+        OP_CHECK_IF(
+            biasDtype != ge::DT_FLOAT16,
+            OP_LOGE_FOR_INVALID_DTYPE(op_name, "biasDtype", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+                                      FormatString("bias dtype has incorrect value %s, should be FP16",
                                                    ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str())
                                           .c_str()),
             return false);
