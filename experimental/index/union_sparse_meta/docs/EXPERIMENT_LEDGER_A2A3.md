@@ -18,3 +18,17 @@ Isolated installation: /home/chenlinxin/fzy/union_sparse_meta_a2a3_install.
 Isolated Python wheel: /home/chenlinxin/fzy/union_sparse_meta_a2a3_torch_install.
 
 No A3 hardware results, formal perf results, sanitizer acceptance or convergence claim yet.
+## Tiled integer-tree checkpoint
+
+- Packed baseline after alignment/metadata fixes: existing full suite 287 passed (169.15s).
+- Runtime UB budget, 32 KiB output ping-pong, Brcb Y8/16, Duplicate Y128,
+  vector padding, sequential request progression, int64 output/address arithmetic.
+- Tiled full suite: 287 passed (168.92s).
+- Independent per-query reference: main315 + edge42 cases, both public wrapper
+  and direct formal extension/ACLNN invocation, all three complete int32 outputs.
+- All Y/W and K16/17/128/129/512/513/1025, filtered/duplicate/single/switch inputs;
+  B4097, effective lengths, G0, disjoint inputs and IDs above2^24 included.
+- Actual large-output execution: U4194321, Y128, output2164269640 bytes;
+  all541067410 int32 values compared, passed on physical7 (1.445s including checks).
+- Candidate snapshot: remote results/tree/ binary + host + SHA256SUMS.
+- Performance forward/reverse windows running; no algorithm dispatch accepted yet.

@@ -214,6 +214,25 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     tiling->threadNum = 1;
     tiling->hasSeqUsedQ = context->GetOptionalInputDesc(4) != nullptr ? 1 : 0;
     tiling->hasSeqUsedKv = context->GetOptionalInputDesc(5) != nullptr ? 1 : 0;
+    // Account for all TBufs, compiler/private state and two output tiles. Input
+    // windows and output tiles shrink before any legal public shape is rejected.
+    uint64_t window = 128;
+    uint64_t outputBytes = 32U * 1024U;
+    constexpr uint64_t reserve = 16U * 1024U;
+    constexpr uint64_t metadataBytes = 4U * 136U * 4U + 128U;
+    auto fixedBytes = [&]() {
+        return reserve + metadataBytes + 32U * window * 4U + 2U * outputBytes +
+            2U * (outputBytes / (*blockY * 4U)) * 8U;
+    };
+    while (fixedBytes() > ubSize && outputBytes > 1024U) outputBytes /= 2U;
+    while (fixedBytes() > ubSize && window > 8U) window /= 2U;
+    if (fixedBytes() > ubSize) {
+        OP_LOGE(kOpName, "UB cannot fit the minimum SIMD dataflow");
+        return ge::GRAPH_FAILED;
+    }
+    tiling->simdInputWindow = window;
+    tiling->simdTileBlocks = outputBytes / (*blockY * 4U);
+    tiling->simdAlgorithmBytes = ((ubSize - fixedBytes()) / 32U) * 32U;
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     const uint64_t base = platform.GetLibApiWorkSpaceSize();

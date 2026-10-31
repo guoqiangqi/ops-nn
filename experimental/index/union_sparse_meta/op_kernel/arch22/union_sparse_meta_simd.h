@@ -1,22 +1,22 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software under CANN Open Software License Agreement Version 2.0.
  */
-
 #ifndef UNION_SPARSE_META_ARCH22_SIMD_H
 #define UNION_SPARSE_META_ARCH22_SIMD_H
-
 #include "kernel_operator.h"
 #include "../union_sparse_meta_tiling_data.h"
 
 namespace UnionSparseMetaArch22 {
 using namespace AscendC;
-
-constexpr int32_t kWindow = 128;
-constexpr int32_t kMetaStride = 136; // 129 prefix values, rounded up to a 32-byte boundary.
+// Candidate builds may override this for controlled same-interface A/B. The
+// production default is the generic integer tree until dispatch is calibrated.
+#ifndef UNION_SPARSE_META_SIMD_ALGORITHM
+#define UNION_SPARSE_META_SIMD_ALGORITHM 0
+#endif
+constexpr int32_t kMetaWindow = 128;
+constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
-constexpr int32_t kOutputTile = 4096;
 
 class UnionSparseMeta {
 public:
@@ -25,303 +25,334 @@ public:
         GM_ADDR workspace, const UnionSparseMetaTilingData& t)
     {
         (void)workspace;
-        sparseIdx_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseIdx));
-        sparseCount_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseCount));
-        cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuQ));
-        cuKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuKv));
-        usedQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedQ));
-        usedKv_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usedKv));
-        unionIdx_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionIdx));
-        unionCount_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(unionCount));
-        exactMask_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(exactMask));
-        batch_ = t.batchSize;
-        heads_ = t.headCount;
-        totalQ_ = t.totalQ;
-        topK_ = t.topK;
-        groups_ = t.numGroups;
-        maxBlocks_ = t.maxLogicalBlocks;
-        capacity_ = t.unionCapacity;
-        unionSize_ = t.unionSize;
-        blockY_ = t.blockY;
-        usedCore_ = t.usedCoreNum;
-        workPerCore_ = t.workPerCore;
-        workTail_ = t.workTail;
-        hasUsedQ_ = t.hasSeqUsedQ != 0;
-        hasUsedKv_ = t.hasSeqUsedKv != 0;
-        pipe_.InitBuffer(metaBuf_, static_cast<uint32_t>(4 * kMetaStride * sizeof(int32_t)));
-        pipe_.InitBuffer(inputBuf_, static_cast<uint32_t>(kMaxRows * kWindow * sizeof(int32_t)));
-        pipe_.InitBuffer(countBuf_, static_cast<uint32_t>(kMaxRows * sizeof(int32_t)));
-        pipe_.InitBuffer(idxBuf_, static_cast<uint32_t>(kOutputTile * sizeof(int32_t)));
-        pipe_.InitBuffer(maskBuf_, static_cast<uint32_t>(128 * sizeof(uint32_t)));
-        metaLocal_ = metaBuf_.Get<int32_t>();
-        metaQ_ = metaLocal_;
-        metaKv_ = metaLocal_[kMetaStride];
-        usedQLocal_ = metaLocal_[2 * kMetaStride];
-        usedKvLocal_ = metaLocal_[3 * kMetaStride];
-        inputLocal_ = inputBuf_.Get<int32_t>();
-        countLocal_ = countBuf_.Get<int32_t>();
-        idxLocal_ = idxBuf_.Get<int32_t>();
-        maskLocal_ = maskBuf_.Get<uint32_t>();
-        metaStart_ = -1;
+        input_.SetGlobalBuffer((__gm__ int32_t*)sparseIdx);
+        counts_.SetGlobalBuffer((__gm__ int32_t*)sparseCount);
+        cuQ_.SetGlobalBuffer((__gm__ int32_t*)cuQ);
+        cuKv_.SetGlobalBuffer((__gm__ int32_t*)cuKv);
+        usedQ_.SetGlobalBuffer((__gm__ int32_t*)usedQ);
+        usedKv_.SetGlobalBuffer((__gm__ int32_t*)usedKv);
+        indices_.SetGlobalBuffer((__gm__ int32_t*)unionIdx);
+        outCounts_.SetGlobalBuffer((__gm__ int32_t*)unionCount);
+        mask_.SetGlobalBuffer((__gm__ int32_t*)exactMask);
+        batch_ = t.batchSize; totalQ_ = t.totalQ; topK_ = t.topK;
+        groups_ = t.numGroups; capacity_ = t.unionCapacity;
+        width_ = t.unionSize; by_ = t.blockY;
+        usedCore_ = t.usedCoreNum; workPerCore_ = t.workPerCore; workTail_ = t.workTail;
+        hasQ_ = t.hasSeqUsedQ != 0; hasKv_ = t.hasSeqUsedKv != 0;
+        window_ = t.simdInputWindow; tile_ = t.simdTileBlocks;
+        algorithmBytes_ = t.simdAlgorithmBytes;
+        pipe_.InitBuffer(metaBuf_, 4 * kMetaStride * sizeof(int32_t));
+        pipe_.InitBuffer(inputBuf_, kMaxRows * window_ * sizeof(int32_t));
+        pipe_.InitBuffer(countBuf_, kMaxRows * sizeof(int32_t));
+        pipe_.InitBuffer(pairBuf_, 2 * tile_ * 2 * sizeof(int32_t));
+        pipe_.InitBuffer(outputBuf_, 2 * tile_ * by_ * sizeof(int32_t));
+        pipe_.InitBuffer(algorithmBuf_, algorithmBytes_ > 0 ? algorithmBytes_ : 32);
+        meta_ = metaBuf_.Get<int32_t>();
+        rowData_ = inputBuf_.Get<int32_t>();
+        cnt_ = countBuf_.Get<int32_t>();
+        metaStart_ = -1; request_ = 0; requestGroup_ = 0;
+        pending_[0] = false; pending_[1] = false;
     }
 
     __aicore__ inline void Process()
     {
-        const int64_t block = static_cast<int64_t>(GetBlockIdx());
-        if (block >= usedCore_ || groups_ <= 0 || heads_ <= 0) {
-            return;
+        const int64_t block = GetBlockIdx();
+        if (block >= usedCore_ || groups_ == 0) return;
+        const int64_t first = block * workPerCore_ + (block < workTail_ ? block : workTail_);
+        const int64_t n = workPerCore_ + (block < workTail_ ? 1 : 0);
+        for (int64_t flat = first; flat < first + n; ++flat) {
+            head_ = flat / groups_;
+            if (!Locate(flat % groups_)) continue;
+            outputBase_ = flat * capacity_;
+            Merge();
         }
-        const int64_t begin = block * workPerCore_ + (block < workTail_ ? block : workTail_);
-        const int64_t length = workPerCore_ + (block < workTail_ ? 1 : 0);
-        for (int64_t work = 0; work < length; ++work) {
-            const int64_t flat = begin + work;
-            const int64_t head = flat / groups_;
-            const int64_t group = flat - head * groups_;
-            ProcessGroup(head, group, flat);
-        }
+        WaitSlot(0); WaitSlot(1);
+        SetMaskNorm(); ResetMask();
     }
 
 private:
     template<HardEvent E> __aicore__ inline void Fence()
-    {
-        SetFlag<E>(EVENT_ID0);
-        WaitFlag<E>(EVENT_ID0);
-    }
+    { SetFlag<E>(EVENT_ID0); WaitFlag<E>(EVENT_ID0); }
 
-    __aicore__ inline void CopyIn(LocalTensor<int32_t> dst, const GlobalTensor<int32_t>& src,
-        int64_t offset, uint32_t bytes)
+    __aicore__ inline void Read(LocalTensor<int32_t> dst, GlobalTensor<int32_t> src, uint32_t n)
     {
-        DataCopyPad(dst, src[offset], DataCopyExtParams{1, bytes, 0, 0, 0},
+        // All UB destinations are 32-byte aligned. GM addresses need only element alignment.
+        Fence<HardEvent::S_MTE2>();
+        DataCopyPad(dst, src, DataCopyExtParams{1, n * 4U, 0, 0, 0},
             DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
         Fence<HardEvent::MTE2_S>();
     }
+    __aicore__ inline void Write(GlobalTensor<int32_t> dst, LocalTensor<int32_t> src, uint32_t n)
+    { if (n) DataCopyPad(dst, src, DataCopyExtParams{1, n * 4U, 0, 0, 0}); }
 
-    __aicore__ inline void CopyOut(GlobalTensor<int32_t>& dst, int64_t offset,
-        LocalTensor<int32_t> src, uint32_t bytes)
+    __aicore__ inline void WaitSlot(int32_t slot)
     {
-        Fence<HardEvent::S_MTE3>();
-        DataCopyPad(dst[offset], src, DataCopyExtParams{1, bytes, 0, 0, 0});
-        Fence<HardEvent::MTE3_S>();
+        if (!pending_[slot]) return;
+        const event_t event = slot == 0 ? EVENT_ID1 : EVENT_ID2;
+        WaitFlag<HardEvent::MTE3_S>(event);
+        WaitFlag<HardEvent::MTE3_V>(event);
+        pending_[slot] = false;
     }
-
-    __aicore__ inline void CopyOutMask(int64_t offset, uint32_t bytes)
+    __aicore__ inline void BeginTile()
     {
-        Fence<HardEvent::S_MTE3>();
-        DataCopyPad(exactMask_[offset], maskLocal_.ReinterpretCast<int32_t>(),
-            DataCopyExtParams{1, bytes, 0, 0, 0});
-        Fence<HardEvent::MTE3_S>();
+        WaitSlot(slot_);
+        auto pairs = pairBuf_.Get<int32_t>();
+        pairIdx_ = pairs[slot_ * tile_ * 2];
+        pairMask_ = pairs[slot_ * tile_ * 2 + tile_].ReinterpretCast<uint32_t>();
+        out_ = outputBuf_.Get<uint32_t>()[slot_ * tile_ * by_];
     }
-
-    __aicore__ inline void LoadMeta(int32_t request)
+    __aicore__ inline void LoadMeta(int64_t request)
     {
-        const int32_t start = (request / kWindow) * kWindow;
-        if (start == metaStart_) {
-            return;
-        }
-        const int32_t n = static_cast<int32_t>(batch_ - start < kWindow ? batch_ - start : kWindow);
-        const int32_t prefixN = n + 1;
-        CopyIn(metaQ_, cuQ_, start, static_cast<uint32_t>(prefixN * sizeof(int32_t)));
-        CopyIn(metaKv_, cuKv_, start, static_cast<uint32_t>(prefixN * sizeof(int32_t)));
-        if (hasUsedQ_) {
-            CopyIn(usedQLocal_, usedQ_, start, static_cast<uint32_t>(n * sizeof(int32_t)));
-        }
-        if (hasUsedKv_) {
-            CopyIn(usedKvLocal_, usedKv_, start, static_cast<uint32_t>(n * sizeof(int32_t)));
-        }
+        const int64_t start = (request / kMetaWindow) * kMetaWindow;
+        if (start == metaStart_) return;
+        const int32_t n = batch_ - start < kMetaWindow ? batch_ - start : kMetaWindow;
+        Read(meta_, cuQ_[start], n + 1);
+        Read(meta_[kMetaStride], cuKv_[start], n + 1);
+        if (hasQ_) Read(meta_[kMetaStride * 2], usedQ_[start], n);
+        if (hasKv_) Read(meta_[kMetaStride * 3], usedKv_[start], n);
         metaStart_ = start;
     }
-
-    __aicore__ inline bool FindGroup(int64_t target, int32_t& qStart, int32_t& rows,
-        int32_t& qLocalStart, int32_t& kvLen)
+    __aicore__ inline bool Locate(int64_t target)
     {
-        int64_t seen = 0;
-        for (int32_t request = 0; request < batch_; ++request) {
-            LoadMeta(request);
-            const int32_t local = request - metaStart_;
-            const int32_t qBase = metaQ_.GetValue(local);
-            const int32_t qEnd = metaQ_.GetValue(local + 1);
-            const int32_t kvBase = metaKv_.GetValue(local);
-            const int32_t kvEnd = metaKv_.GetValue(local + 1);
-            const int32_t effectiveQ = hasUsedQ_ ? usedQLocal_.GetValue(local) : qEnd - qBase;
-            const int32_t effectiveKv = hasUsedKv_ ? usedKvLocal_.GetValue(local) : kvEnd - kvBase;
-            const int32_t count = effectiveQ > 0 ?
-                (effectiveQ + static_cast<int32_t>(unionSize_) - 1) / static_cast<int32_t>(unionSize_) : 0;
-            if (target < seen + count) {
-                qLocalStart = static_cast<int32_t>((target - seen) * unionSize_);
-                qStart = qBase + qLocalStart;
-                effectiveQ_ = effectiveQ;
-                validBlocks_ = (static_cast<int64_t>(effectiveKv) + blockY_ - 1) / blockY_;
-                const int64_t remain = effectiveQ - qLocalStart;
-                rows = static_cast<int32_t>(remain < unionSize_ ? remain : unionSize_);
-                kvLen = effectiveKv;
-                return rows > 0;
+        if (target < requestGroup_) { request_ = 0; requestGroup_ = 0; }
+        while (request_ < batch_) {
+            LoadMeta(request_);
+            const int32_t r = request_ - metaStart_;
+            const int64_t qBase = meta_.GetValue(r);
+            qLen_ = hasQ_ ? meta_.GetValue(2 * kMetaStride + r) :
+                int64_t(meta_.GetValue(r + 1)) - qBase;
+            kvLen_ = hasKv_ ? meta_.GetValue(3 * kMetaStride + r) :
+                int64_t(meta_.GetValue(kMetaStride + r + 1)) - meta_.GetValue(kMetaStride + r);
+            const int64_t n = (qLen_ + width_ - 1) / width_;
+            if (target < requestGroup_ + n) {
+                q0_ = (target - requestGroup_) * width_;
+                rows_ = qLen_ - q0_ < width_ ? qLen_ - q0_ : width_;
+                qStart_ = qBase + q0_;
+                logicalBlocks_ = (kvLen_ + by_ - 1) / by_;
+                causal_ = kvLen_ - qLen_ + q0_;
+                return true;
             }
-            seen += count;
+            requestGroup_ += n; ++request_;
         }
         return false;
     }
-
-    __aicore__ inline void LoadRow(int32_t row, int32_t qStart, int32_t pos, int32_t limit)
+    __aicore__ inline void Next(int32_t row)
     {
-        const int32_t remain = limit - pos;
-        const int32_t count = remain < kWindow ? remain : kWindow;
-        const int64_t base = (static_cast<int64_t>(currentHead_) * totalQ_ + qStart + row) * topK_ + pos;
-        CopyIn(inputLocal_[static_cast<int64_t>(row) * kWindow], sparseIdx_, base,
-            static_cast<uint32_t>(count * sizeof(int32_t)));
-    }
-
-    __aicore__ inline void Advance(int32_t row, int32_t qStart)
-    {
-        while (positions_[row] < limits_[row]) {
-            const int32_t pos = positions_[row];
-            if ((pos & (kWindow - 1)) == 0) {
-                LoadRow(row, qStart, pos, limits_[row]);
+        live_[row] = false;
+        while (pos_[row] < limit_[row]) {
+            const int32_t s = pos_[row] % window_;
+            if (s == 0) {
+                const int32_t remain = limit_[row] - pos_[row];
+                const int32_t n = remain < window_ ? remain : window_;
+                Read(rowData_[row * window_],
+                    input_[(head_ * totalQ_ + qStart_ + row) * topK_ + pos_[row]], n);
             }
-            const int32_t slot = pos & (kWindow - 1);
-            positions_[row] = pos + 1;
-            const int32_t value = inputLocal_.GetValue(static_cast<int64_t>(row) * kWindow + slot);
-            if (value >= 0 && value < validBlocks_) {
-                values_[row] = value;
-                live_[row] = true;
-                return;
+            const int32_t value = rowData_.GetValue(row * window_ + s);
+            ++pos_[row];
+            if (value >= 0 && int64_t(value) < logicalBlocks_) {
+                value_[row] = value; live_[row] = true; return;
             }
         }
-        values_[row] = -1;
-        live_[row] = false;
     }
-
     __aicore__ inline int32_t Winner(int32_t a, int32_t b)
     {
         if (a < 0) return b;
         if (b < 0) return a;
-        return values_[a] <= values_[b] ? a : b;
+        return value_[a] <= value_[b] ? a : b;
     }
-
-    __aicore__ inline void UpdateTree(int32_t row)
+    __aicore__ inline void Update(int32_t row)
     {
-        int32_t node = kMaxRows + row;
+        int32_t node = width_ + row;
         tree_[node] = live_[row] ? row : -1;
-        node >>= 1;
-        while (node > 0) {
-            tree_[node] = Winner(tree_[node << 1], tree_[(node << 1) | 1]);
-            node >>= 1;
-        }
+        for (node >>= 1; node; node >>= 1)
+            tree_[node] = Winner(tree_[node * 2], tree_[node * 2 + 1]);
     }
-
-    __aicore__ inline uint32_t MakeMask(int32_t id, uint32_t membership, int32_t rowCount,
-        int32_t qLocalStart, int32_t kvLen, int32_t token) const
+    __aicore__ inline void Flush(int32_t n, bool padding = false)
     {
-        const int64_t p = static_cast<int64_t>(id) * blockY_ + token;
-        const int64_t causalBase = static_cast<int64_t>(kvLen) - effectiveQ_ + qLocalStart;
-        if (p >= kvLen || p >= causalBase + rowCount) return 0U;
-        if (p <= causalBase) return membership;
-        const int64_t shift = p - causalBase;
-        if (shift <= 0) return membership;
-        if (shift >= 32) return 0U;
-        return membership & (0xffffffffU << static_cast<uint32_t>(shift));
-    }
-
-    __aicore__ inline void WriteMask(int32_t rank, int32_t id, uint32_t membership,
-        int32_t rows, int32_t qLocalStart, int32_t kvLen, int64_t maskBase)
-    {
-        for (int32_t token = 0; token < blockY_; ++token) {
-            maskLocal_.SetValue(token, MakeMask(id, membership, rows, qLocalStart, kvLen, token));
-        }
-        CopyOutMask(maskBase + static_cast<int64_t>(rank) * blockY_,
-            static_cast<uint32_t>(blockY_ * sizeof(uint32_t)));
-    }
-
-    __aicore__ inline void ProcessGroup(int64_t head, int64_t group, int64_t flat)
-    {
-        currentHead_ = head;
-        int32_t qStart = 0;
-        int32_t rows = 0;
-        int32_t qLocalStart = 0;
-        int32_t kvLen = 0;
-        if (!FindGroup(group, qStart, rows, qLocalStart, kvLen)) return;
-        CopyIn(countLocal_, sparseCount_, head * totalQ_ + qStart,
-            static_cast<uint32_t>(rows * sizeof(int32_t)));
-        for (int32_t row = 0; row < rows; ++row) {
-            positions_[row] = 0;
-            limits_[row] = countLocal_.GetValue(row);
-            if (limits_[row] < 0) limits_[row] = 0;
-            if (limits_[row] > topK_) limits_[row] = topK_;
-            Advance(row, qStart);
-        }
-        for (int32_t row = rows; row < kMaxRows; ++row) {
-            values_[row] = -1;
-            live_[row] = false;
-        }
-        for (int32_t node = 0; node < 2 * kMaxRows; ++node) tree_[node] = -1;
-        for (int32_t row = 0; row < kMaxRows; ++row) tree_[kMaxRows + row] = live_[row] ? row : -1;
-        for (int32_t node = kMaxRows - 1; node > 0; --node) {
-            tree_[node] = Winner(tree_[node << 1], tree_[(node << 1) | 1]);
-        }
-        const int64_t groupBase = (head * groups_ + group) * capacity_;
-        const int64_t maskBase = groupBase * blockY_;
-        int32_t rank = 0;
-        int32_t tileStart = 0;
-        uint32_t membership = 0U;
-        while (tree_[1] >= 0 && rank < capacity_) {
-            const int32_t id = values_[tree_[1]];
-            membership = 0U;
-            while (tree_[1] >= 0 && values_[tree_[1]] == id) {
-                const int32_t row = tree_[1];
-                membership |= (1U << static_cast<uint32_t>(row));
-                do {
-                    Advance(row, qStart);
-                    UpdateTree(row);
-                } while (live_[row] && values_[row] == id);
+        if (padding) {
+            Fence<HardEvent::S_V>();
+            Duplicate(pairIdx_, int32_t(-1), uint32_t(n));
+            Duplicate(out_, uint32_t(0), uint32_t(n * by_));
+        } else {
+            bool boundary = false;
+            for (int32_t i = 0; i < n; ++i) {
+                const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
+                if (p >= causal_ + rows_ || p >= kvLen_) pairMask_.SetValue(i, 0U);
+                else if (p + by_ - 1 > causal_ || p + by_ - 1 >= kvLen_) boundary = true;
             }
-            idxLocal_.SetValue(rank - tileStart, id);
-            WriteMask(rank, id, membership, rows, qLocalStart, kvLen, maskBase);
-            ++rank;
-            if (rank - tileStart == kOutputTile) {
-                CopyOut(unionIdx_, groupBase + tileStart, idxLocal_,
-                    static_cast<uint32_t>(kOutputTile * sizeof(int32_t)));
-                tileStart = rank;
+            const int32_t aligned = (n + 7) / 8 * 8;
+            for (int32_t i = n; i < aligned; ++i) pairMask_.SetValue(i, 0U);
+            Fence<HardEvent::S_V>();
+            if (by_ == 8 || by_ == 16) {
+                const int32_t parts = by_ / 8;
+                for (int32_t part = 0; part < parts; ++part)
+                    Brcb(out_[part * 8], pairMask_, uint8_t(aligned / 8),
+                        BrcbRepeatParams{uint16_t(parts), uint16_t(parts * 8)});
+            } else {
+                for (int32_t i = 0; i < n; ++i)
+                    Duplicate(out_[i * by_], pairMask_.GetValue(i), uint32_t(by_));
+            }
+            if (boundary) {
+                Fence<HardEvent::V_S>();
+                for (int32_t i = 0; i < n; ++i) {
+                    const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
+                    if (p + by_ - 1 <= causal_ && p + by_ - 1 < kvLen_) continue;
+                    if (p >= causal_ + rows_ || p >= kvLen_) continue;
+                    const uint32_t membership = pairMask_.GetValue(i);
+                    for (int32_t t = 0; t < by_; ++t) {
+                        const int64_t shift = p + t - causal_;
+                        const uint32_t value = p + t >= kvLen_ || shift >= rows_ ? 0U :
+                            (shift <= 0 ? membership : membership & (0xffffffffU << uint32_t(shift)));
+                        out_.SetValue(i * by_ + t, value);
+                    }
+                }
             }
         }
-        const int32_t count = rank;
-        if (rank > tileStart) {
-            CopyOut(unionIdx_, groupBase + tileStart, idxLocal_,
-                static_cast<uint32_t>((rank - tileStart) * sizeof(int32_t)));
+        Fence<HardEvent::S_MTE3>();
+        Fence<HardEvent::V_MTE3>();
+        Write(indices_[outputBase_ + rank_], pairIdx_, n);
+        Write(mask_[(outputBase_ + rank_) * by_], out_.ReinterpretCast<int32_t>(), n * by_);
+        const event_t event = slot_ == 0 ? EVENT_ID1 : EVENT_ID2;
+        SetFlag<HardEvent::MTE3_S>(event);
+        SetFlag<HardEvent::MTE3_V>(event);
+        pending_[slot_] = true;
+        rank_ += n; buffered_ = 0; slot_ ^= 1;
+        BeginTile();
+    }
+    __aicore__ inline void Emit(int32_t id, uint32_t membership)
+    {
+        pairIdx_.SetValue(buffered_, id); pairMask_.SetValue(buffered_, membership);
+        ++buffered_;
+        if (buffered_ == tile_) Flush(buffered_);
+    }
+    __aicore__ inline void Tree()
+    {
+        for (int32_t r = 0; r < width_; ++r) tree_[width_ + r] = live_[r] ? r : -1;
+        for (int32_t p = width_ - 1; p > 0; --p) tree_[p] = Winner(tree_[2*p], tree_[2*p+1]);
+        while (tree_[1] >= 0) {
+            const int32_t id = value_[tree_[1]];
+            uint32_t bits = 0;
+            while (tree_[1] >= 0 && value_[tree_[1]] == id) {
+                const int32_t r = tree_[1]; bits |= 1U << uint32_t(r);
+                do { Next(r); } while (live_[r] && value_[r] == id);
+                Update(r);
+            }
+            Emit(id, bits);
         }
-        idxLocal_.SetValue(0, -1);
-        for (int32_t pos = rank; pos < capacity_;) {
-            const int32_t n = (capacity_ - pos < kOutputTile) ? capacity_ - pos : kOutputTile;
-            for (int32_t i = 0; i < n; ++i) idxLocal_.SetValue(i, -1);
-            CopyOut(unionIdx_, groupBase + pos, idxLocal_, static_cast<uint32_t>(n * sizeof(int32_t)));
-            pos += n;
+    }
+    __aicore__ inline void Table()
+    {
+        auto table = algorithmBuf_.Get<uint32_t>();
+        Duplicate(table, uint32_t(0), uint32_t(logicalBlocks_)); Fence<HardEvent::V_S>();
+        for (int32_t r = 0; r < rows_; ++r) {
+            while (live_[r]) {
+                const int32_t id = value_[r];
+                table.SetValue(id, table.GetValue(id) | (1U << uint32_t(r)));
+                do { Next(r); } while (live_[r] && value_[r] == id);
+            }
         }
-        for (int32_t token = 0; token < blockY_; ++token) maskLocal_.SetValue(token, 0U);
-        for (int32_t r = count; r < capacity_; ++r) {
-            CopyOutMask(maskBase + static_cast<int64_t>(r) * blockY_,
-                static_cast<uint32_t>(blockY_ * sizeof(uint32_t)));
+        // Integer membership is never interpreted numerically as FP32.
+        for (int32_t id = 0; id < logicalBlocks_; ++id) {
+            const uint32_t bits = table.GetValue(id);
+            if (bits != 0) Emit(id, bits);
         }
-        countLocal_.SetValue(0, count);
-        CopyOut(unionCount_, head * groups_ + group, countLocal_, sizeof(int32_t));
+    }
+    __aicore__ inline void VectorMerge()
+    {
+        const int32_t runLength = (topK_ + 31) / 32 * 32;
+        const int32_t total = width_ * runLength;
+        auto src = algorithmBuf_.Get<float>();
+        auto dst = src[total * 2];
+        auto words = src.ReinterpretCast<uint32_t>();
+        for (int32_t r = 0; r < width_; ++r) {
+            int32_t j = 0;
+            while (live_[r]) {
+                const int32_t id = value_[r];
+                // Legal int32 token lengths imply IDs <2^28 for supported blockY.
+                // This subtraction encodes order into finite NORMAL float bits;
+                // no integer-to-float numeric conversion or NaN/subnormal key.
+                words.SetValue((r * runLength + j) * 2, 0x7effffffU - uint32_t(id));
+                words.SetValue((r * runLength + j) * 2 + 1, 1U << uint32_t(r));
+                ++j; do { Next(r); } while (live_[r] && value_[r] == id);
+            }
+            for (; j < runLength; ++j) {
+                words.SetValue((r * runLength + j) * 2, 0U);
+                words.SetValue((r * runLength + j) * 2 + 1, 0U);
+            }
+        }
+        Fence<HardEvent::S_V>();
+        int32_t runs = width_, run = runLength;
+        while (runs > 1) {
+            const int32_t nextRuns = (runs + 3) / 4;
+            for (int32_t p = 0; p < nextRuns; ++p) {
+                const int32_t n = runs - p * 4 < 4 ? runs - p * 4 : 4;
+                uint16_t lens[4] = {}; for (int32_t s = 0; s < n; ++s) lens[s] = run;
+                auto first = src[p * 4 * run * 2];
+                MrgSortSrcList<float> list(first, src[(p*4+(n>1?1:0))*run*2],
+                    src[(p*4+(n>2?2:0))*run*2], src[(p*4+(n>3?3:0))*run*2]);
+                MrgSort(dst[p*4*run*2], list, MrgSort4Info(lens, false, uint16_t((1U<<n)-1), 1));
+            }
+            PipeBarrier<PIPE_V>(); auto tmp = src; src = dst; dst = tmp;
+            runs = nextRuns; run *= 4;
+        }
+        Fence<HardEvent::V_S>(); words = src.ReinterpretCast<uint32_t>();
+        int32_t at = 0;
+        while (at < total && words.GetValue(at*2) != 0) {
+            const uint32_t key = words.GetValue(at*2); uint32_t bits = 0;
+            do { bits |= words.GetValue(at*2+1); ++at; }
+            while (at < total && words.GetValue(at*2) == key);
+            Emit(int32_t(0x7effffffU - key), bits);
+        }
+    }
+    __aicore__ inline void Merge()
+    {
+        rank_ = 0; buffered_ = 0; slot_ = 0; BeginTile();
+        Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
+        int32_t active = 0, single = -1; int64_t entries = 0;
+        for (int32_t r = 0; r < width_; ++r) {
+            pos_[r] = 0; limit_[r] = r < rows_ ? cnt_.GetValue(r) : 0;
+            if (limit_[r] < 0) limit_[r] = 0;
+            if (limit_[r] > topK_) limit_[r] = topK_;
+            entries += limit_[r]; Next(r);
+            if (live_[r]) { ++active; single = r; }
+        }
+        if (active == 1) {
+            while (live_[single]) {
+                const int32_t id = value_[single]; Emit(id, 1U << uint32_t(single));
+                do { Next(single); } while (live_[single] && value_[single] == id);
+            }
+        } else if (active > 1) {
+            const int64_t proposals = width_ * ((topK_ + 31) / 32 * 32);
+            if (UNION_SPARSE_META_SIMD_ALGORITHM == 1 && logicalBlocks_ * 4 <= algorithmBytes_)
+                Table();
+            else if (UNION_SPARSE_META_SIMD_ALGORITHM == 2 && proposals * 16 <= algorithmBytes_ &&
+                proposals < 65536) VectorMerge();
+            else Tree();
+        }
+        if (buffered_) Flush(buffered_);
+        const int64_t count = rank_;
+        while (rank_ < capacity_) {
+            const int32_t n = capacity_ - rank_ < tile_ ? capacity_ - rank_ : tile_;
+            Flush(n, true);
+        }
+        WaitSlot(0); WaitSlot(1);
+        cnt_.SetValue(0, int32_t(count)); Fence<HardEvent::S_MTE3>();
+        Write(outCounts_[outputBase_ / capacity_], cnt_, 1);
+        Fence<HardEvent::MTE3_MTE2>(); Fence<HardEvent::MTE3_S>();
     }
 
     TPipe pipe_;
-    TBuf<TPosition::VECCALC> metaBuf_, inputBuf_, countBuf_, idxBuf_, maskBuf_;
-    LocalTensor<int32_t> metaLocal_, metaQ_, metaKv_, usedQLocal_, usedKvLocal_;
-    LocalTensor<int32_t> inputLocal_, countLocal_, idxLocal_;
-    LocalTensor<uint32_t> maskLocal_;
-    GlobalTensor<int32_t> sparseIdx_, sparseCount_, cuQ_, cuKv_, usedQ_, usedKv_;
-    GlobalTensor<int32_t> unionIdx_, unionCount_, exactMask_;
-    int64_t batch_ = 0, heads_ = 0, totalQ_ = 0, topK_ = 0, groups_ = 0;
-    int64_t maxBlocks_ = 0, capacity_ = 0, unionSize_ = 0, blockY_ = 0;
-    int64_t usedCore_ = 0, workPerCore_ = 0, workTail_ = 0, currentHead_ = 0;
-    int64_t effectiveQ_ = 0, validBlocks_ = 0;
-    int32_t metaStart_ = -1;
-    bool hasUsedQ_ = false, hasUsedKv_ = false;
-    int32_t positions_[kMaxRows] = {};
-    int32_t limits_[kMaxRows] = {};
-    int32_t values_[kMaxRows] = {};
-    bool live_[kMaxRows] = {};
-    int32_t tree_[2 * kMaxRows] = {};
+    TBuf<TPosition::VECCALC> metaBuf_, inputBuf_, countBuf_, pairBuf_, outputBuf_, algorithmBuf_;
+    GlobalTensor<int32_t> input_, counts_, cuQ_, cuKv_, usedQ_, usedKv_, indices_, outCounts_, mask_;
+    LocalTensor<int32_t> meta_, rowData_, cnt_, pairIdx_;
+    LocalTensor<uint32_t> pairMask_, out_;
+    int64_t batch_, totalQ_, topK_, groups_, capacity_, width_, by_, usedCore_, workPerCore_, workTail_;
+    int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, causal_, outputBase_, rank_;
+    int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
+    int32_t rows_, window_, tile_, buffered_, slot_;
+    bool hasQ_, hasKv_, pending_[2];
+    int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2*kMaxRows];
+    bool live_[kMaxRows];
 };
 } // namespace UnionSparseMetaArch22
-
 #endif

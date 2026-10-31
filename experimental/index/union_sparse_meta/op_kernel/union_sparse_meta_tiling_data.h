@@ -34,6 +34,10 @@ struct UnionSparseMetaTilingData {
     int64_t threadNum = 0;
     int64_t hasSeqUsedQ = 0;
     int64_t hasSeqUsedKv = 0;
+    // SIMD-only UB plan; zero for the SIMT backend.
+    int64_t simdInputWindow = 0;
+    int64_t simdTileBlocks = 0;
+    int64_t simdAlgorithmBytes = 0;
 };
 
 #endif

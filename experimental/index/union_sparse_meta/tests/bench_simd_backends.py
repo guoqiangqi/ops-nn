@@ -1,0 +1,217 @@
+"""Formal SIMD precision/performance evidence; same inputs for every candidate.
+
+Event times include the formal ACLNN launcher and allocation; they are not pure
+kernel times. Use msprof separately for kernel/pipe/core metrics.
+"""
+import argparse
+import itertools
+import json
+import os
+import statistics
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch_npu  # noqa: F401
+import cann_ops_nn_custom as ops
+
+
+def prefix(values):
+    return torch.tensor([0, *itertools.accumulate(values)], dtype=torch.int32)
+
+
+def make_case(spec):
+    y, w, k = spec['y'], spec['w'], spec['k']
+    rng = np.random.default_rng(spec.get('seed', 20261031))
+    qc = spec.get('q', [w + 3, 0, w - 1])
+    kc = spec.get('kv', [(k + 17) * y - 1, 0, 129 * y + 3])
+    sq, sk = spec.get('sq', qc), spec.get('sk', kc)
+    h = spec.get('h', 2)
+    idx = np.full((h, sum(qc), k), -1, dtype=np.int32)
+    counts = np.zeros((h, sum(qc)), dtype=np.int32)
+    qbase = 0
+    mode = spec.get('pattern', 'random')
+    for b, (qcap, qused, kvused) in enumerate(zip(qc, sq, sk)):
+        length = (kvused + y - 1) // y
+        for head in range(h):
+            for row in range(qcap):
+                n = k
+                if mode == 'mixed':
+                    n = (0, 1, k // 2, k)[(head + row + b) % 4]
+                elif mode == 'empty':
+                    n = 0
+                elif mode == 'single' and row % w != w - 1:
+                    n = 0
+                if row >= qused:
+                    # Query padding and hidden suffix are poisoned deliberately.
+                    idx[head, qbase + row] = 2147483647
+                    counts[head, qbase + row] = k
+                    continue
+                if mode == 'overlap':
+                    values = np.arange(n, dtype=np.int64) % max(1, min(17, length))
+                elif mode == 'unique':
+                    values = np.arange(n, dtype=np.int64) + (row % w) * max(1, n // w)
+                elif mode == 'disjoint':
+                    values = np.arange(n, dtype=np.int64) + (row % w) * k
+                elif mode == 'switch':
+                    values = (rng.integers(-3, length + 3, n) if row % w < w // 2 else
+                              np.arange(n, dtype=np.int64) % max(1, min(7, length)))
+                elif mode == 'large_id':
+                    values = rng.integers(max(0, length - 257), length + 3, n)
+                else:
+                    values = rng.integers(-3, length + 3, n)
+                idx[head, qbase + row, :n] = np.sort(values).astype(np.int32)
+                idx[head, qbase + row, n:] = 2147483647
+                counts[head, qbase + row] = n
+        qbase += qcap
+    return torch.from_numpy(idx), torch.from_numpy(counts), prefix(qc), prefix(kc), (
+        torch.tensor(sq, dtype=torch.int32) if 'sq' in spec else None), (
+        torch.tensor(sk, dtype=torch.int32) if 'sk' in spec else None)
+
+
+def reference(args, spec, capacity):
+    """Independent per-query bit accumulation; no causal partition formula."""
+    idx, count, cq, ck, sq, sk = args
+    y, w = spec['y'], spec['w']
+    qlens = sq.tolist() if sq is not None else torch.diff(cq).tolist()
+    klens = sk.tolist() if sk is not None else torch.diff(ck).tolist()
+    groups = sum((q + w - 1) // w for q in qlens)
+    h = idx.shape[0]
+    out_idx = np.full((h, groups, capacity), -1, dtype=np.int32)
+    out_count = np.zeros((h, groups), dtype=np.int32)
+    out_mask = np.zeros((h, groups, capacity * y), dtype=np.uint32)
+    ix, ct = idx.numpy(), count.numpy()
+    for head in range(h):
+        group = 0
+        for request, (q, kv) in enumerate(zip(qlens, klens)):
+            for start in range(0, q, w):
+                row_ids = []
+                for r in range(min(w, q - start)):
+                    row = int(cq[request]) + start + r
+                    values = ix[head, row, :int(ct[head, row])]
+                    row_ids.append(set(int(v) for v in values if 0 <= v < (kv + y - 1) // y))
+                union = sorted(set().union(*row_ids))
+                out_idx[head, group, :len(union)] = union
+                out_count[head, group] = len(union)
+                positions = np.asarray(union, dtype=np.int64)[:, None] * y + np.arange(y)
+                masks = np.zeros(positions.shape, dtype=np.uint32)
+                for r, selected in enumerate(row_ids):
+                    selected_mask = np.asarray([v in selected for v in union], dtype=np.bool_)[:, None]
+                    keep = selected_mask & (positions < kv) & (positions <= kv - q + start + r)
+                    masks |= np.where(keep, np.uint32(1 << r), np.uint32(0))
+                out_mask[head, group, :len(union) * y] = masks.reshape(-1)
+                group += 1
+    return out_idx, out_count, out_mask.view(np.int32)
+
+
+def prepare(spec):
+    args = make_case(spec)
+    idx, count, cq, ck, sq, sk = args
+    ql = sq.tolist() if sq is not None else torch.diff(cq).tolist()
+    kl = sk.tolist() if sk is not None else torch.diff(ck).tolist()
+    length = max(1, max(((v + spec['y'] - 1) // spec['y'] for v in kl), default=0))
+    capacity = spec.get('u', min(spec['w'] * spec['k'], length))
+    groups = sum((q + spec['w'] - 1) // spec['w'] for q in ql)
+    gpu_idx, gpu_count = idx.npu(), count.npu()
+    public = lambda: ops.union_sparse_meta(gpu_idx, gpu_count, cq, ck, sq, sk,
+        block_y=spec['y'], union_size=spec['w'], max_union_sparse_count=capacity)
+    # Formal C++ extension/ACLNN entry with metadata already on device. This
+    # isolates CPU wrapper metadata validation/copies from the launcher window.
+    metadata = [t.npu() if t is not None else None for t in (cq, ck, sq, sk)]
+    formal = lambda: torch.ops.cann_ops_nn.union_sparse_meta_launch(
+        gpu_idx, gpu_count, *metadata, 1, spec['y'], spec['w'], True, capacity, groups, length)
+    expected = reference(args, spec, capacity)
+    got = public()
+    for actual, want in zip(got, expected):
+        assert actual.dtype == torch.int32
+        np.testing.assert_array_equal(actual.cpu().numpy(), want)
+    got = formal()
+    for actual, want in zip(got, expected):
+        np.testing.assert_array_equal(actual.cpu().numpy(), want)
+    union_count = int(expected[1].astype(np.int64).sum())
+    output_bytes = 4 * idx.shape[0] * groups * (capacity * (1 + spec['y']) + 1)
+    record = dict(spec=spec, E=int(count.sum()), actual_union_count=union_count,
+        U=capacity, G=groups, output_bytes=output_bytes,
+        padding_ratio=1-union_count/max(1, idx.shape[0]*groups*capacity), precision=True)
+    return public, formal, record
+
+
+def precision_cases():
+    for y, w, k, pattern in itertools.product((8, 16, 128), (8, 16, 32),
+            (16, 17, 128, 129, 512, 513, 1025), ('random', 'overlap', 'mixed', 'single', 'switch')):
+        yield dict(y=y, w=w, k=k, pattern=pattern)
+    for y, w in itertools.product((8, 16, 128), (8, 16, 32)):
+        yield dict(y=y, w=w, k=513, pattern='disjoint', h=1, q=[w], kv=[w*513*y], u=w*513+3)
+        yield dict(y=y, w=w, k=129, pattern='random', q=[w+3, 0, w+1],
+            kv=[129*y-1, 0, 511*y+3], sq=[w+1, 0, 3], sk=[65*y+1, 0, y-1])
+        yield dict(y=y, w=w, k=513, pattern='empty', q=[w, w], kv=[100*y, 100*y], sq=[0, 0])
+        yield dict(y=y, w=w, k=513, pattern='random', h=1,
+            q=[0 if b % 3 == 0 else 1 for b in range(4097)], kv=[y]*4097)
+    for y, w in itertools.product((8, 16), (8, 16, 32)):
+        yield dict(y=y, w=w, k=513, pattern='large_id', h=1, q=[w+1], kv=[2147483647])
+
+
+def perf_cases():
+    # A held-out seed and abrupt within-group distribution switch guard dispatch.
+    for y, w, k, pattern in itertools.product((8,16,128), (8,16,32), (512,513),
+            ('random','overlap','unique','switch')):
+        yield dict(y=y,w=w,k=k,pattern=pattern,h=1,q=[w*64],kv=[16384],seed=99137)
+    for w in (8,16,32):
+        yield dict(y=8,w=w,k=513,pattern='random',h=1,q=[w],kv=[16384])
+        yield dict(y=8,w=w,k=513,pattern='empty',h=1,q=[w*64],kv=[65536])
+        yield dict(y=8,w=w,k=513,pattern='random',h=1,q=[w*64],kv=[65536])
+        yield dict(y=8,w=w,k=513,pattern='random',h=1,q=[w]*257,kv=[16384]*257)
+    # The priority GBSA packed shape, with overlapping and random top-k.
+    for pattern in ('random','overlap','switch'):
+        yield dict(y=8,w=8,k=513,pattern=pattern,h=1,q=[16384],kv=[16384])
+
+
+def measure(fn):
+    for _ in range(5): fn()
+    torch.npu.synchronize()
+    result, wall = [], []
+    for _ in range(3):
+        start, end = torch.npu.Event(enable_timing=True), torch.npu.Event(enable_timing=True)
+        tick = time.perf_counter()
+        start.record()
+        for _ in range(50): fn()
+        end.record(); end.synchronize()
+        result.append(start.elapsed_time(end)*1000/50)
+        wall.append((time.perf_counter()-tick)*1e6/50)
+    return dict(event_us=result, event_median_us=statistics.median(result), wall_us=wall,
+        wall_median_us=statistics.median(wall))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--suite', choices=('precision','perf'), required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--candidate', required=True)
+    parser.add_argument('--reverse', action='store_true')
+    parser.add_argument('--shard', type=int, default=0)
+    parser.add_argument('--shards', type=int, default=1)
+    parser.add_argument('--kind', choices=('main','edge','all'), default='all')
+    options = parser.parse_args()
+    torch.set_num_threads(4)
+    cases = list(precision_cases() if options.suite == 'precision' else perf_cases())
+    if options.suite == 'precision' and options.kind != 'all':
+        cases = cases[:315] if options.kind == 'main' else cases[315:]
+    cases = [c for i,c in enumerate(cases) if i % options.shards == options.shard]
+    if options.reverse: cases.reverse()
+    data = dict(candidate=options.candidate,suite=options.suite,reverse=options.reverse,
+        device=torch.npu.get_device_name(0),physical=os.getenv('ASCEND_RT_VISIBLE_DEVICES'),
+        timing='formal launcher/allocation event; public wrapper wall separately', records=[])
+    options.out.parent.mkdir(parents=True, exist_ok=True)
+    for i, spec in enumerate(cases):
+        public, formal, result = prepare(spec)
+        if options.suite == 'perf':
+            result['formal'] = measure(formal)
+            result['public'] = measure(public)
+        data['records'].append(result)
+        options.out.write_text(json.dumps(data,indent=2))
+        print(f"{i+1}/{len(cases)} {spec['y']}/{spec['w']}/{spec['k']} {spec['pattern']} OK", flush=True)
+    print('PASS',len(cases),flush=True)
+
+if __name__ == '__main__':
+    main()
