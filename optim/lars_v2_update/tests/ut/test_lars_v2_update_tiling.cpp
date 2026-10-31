@@ -63,27 +63,35 @@ OraPadSqueeze OraPadAndSqueeze(const std::vector<std::vector<int64_t>>& in,
     r.normal_input_shapes.assign(ni, {});
     r.normal_output_shapes.assign(no, {});
     for (int64_t d = 0; d < mr; d++) {
-        bool all_one = true;
-        bool has_zero = false;
-        int64_t md = 0;
-        for (int64_t i = 0; i < ni; i++) {
-            if (pin[i][d] != 1)
-                all_one = false;
-            if (pin[i][d] == 0)
-                has_zero = true;
-            md = std::max(md, pin[i][d]);
+        // 独立按 numpy 广播语义推导该维结果，刻意不采用实现里的
+        // "running max + has_zero 标志" 结构，避免 oracle 与实现同构而失去差分能力：
+        //   1) 收集该维所有参与方（6 input + 1 output，已补 1）的取值
+        //   2) 全为 1 -> 该维被 squeeze
+        //   3) 否则取所有 != 1 的取值集合 S：
+        //        0 ∈ S      -> 结果为 0（0 是广播湮灭元：0 与 1 广播得 0）
+        //        S 只有一个值 v -> 结果为 v（1 可广播到 v）
+        //        S 有多个值   -> 非法广播，交由 CheckBroadcastShape 拒绝，此处取 -1 作哨兵
+        std::vector<int64_t> vals;
+        for (int64_t i = 0; i < ni; i++)
+            vals.push_back(pin[i][d]);
+        for (int64_t i = 0; i < no; i++)
+            vals.push_back(pout[i][d]);
+        std::vector<int64_t> nonOne;
+        for (int64_t v : vals) {
+            if (v == 1)
+                continue;
+            if (std::find(nonOne.begin(), nonOne.end(), v) == nonOne.end())
+                nonOne.push_back(v);
         }
-        for (int64_t i = 0; i < no; i++) {
-            if (pout[i][d] != 1)
-                all_one = false;
-            if (pout[i][d] == 0)
-                has_zero = true;
-            md = std::max(md, pout[i][d]);
-        }
-        if (!all_one) {
-            // 0 是广播的湮灭元，不是可广播的 1：任一参与方在该维为 0 则整维为 0，
-            // 否则标量补位的 1 会把 0 吞掉，tiling 按非空规模切分导致 kernel 越界写。
-            r.maximum_bro_shape.push_back(has_zero ? 0 : md);
+        if (!nonOne.empty()) {
+            int64_t resolved;
+            if (std::find(nonOne.begin(), nonOne.end(), 0) != nonOne.end())
+                resolved = 0;
+            else if (nonOne.size() == 1)
+                resolved = nonOne[0];
+            else
+                resolved = -1; // 非法广播哨兵
+            r.maximum_bro_shape.push_back(resolved);
             for (int64_t i = 0; i < ni; i++)
                 r.normal_input_shapes[i].push_back(pin[i][d]);
             for (int64_t i = 0; i < no; i++)
