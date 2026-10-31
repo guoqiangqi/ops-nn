@@ -161,6 +161,9 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1001);
+
+    input_shape_min_ps = {{8, 1}, {8, 1}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
 TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_002_BFLOAT16)
