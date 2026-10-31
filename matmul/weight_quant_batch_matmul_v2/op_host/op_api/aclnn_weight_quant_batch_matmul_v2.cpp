@@ -14,6 +14,7 @@
 #include "aclnn_weight_quant_batch_matmul_nz.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "weight_quant_batch_matmul_v2.h"
+#include "../weight_quant_batch_matmul_v2_blaze_contract.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/transpose.h"
@@ -2261,6 +2262,74 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor
 
     return ACLNN_SUCCESS;
 }
+
+static Ops::NN::WqbmmV2::BlazeTensorDesc GetBlazeApiTensorDesc(const aclTensor* tensor)
+{
+    Ops::NN::WqbmmV2::BlazeTensorDesc result;
+    if (tensor == nullptr) {
+        return result;
+    }
+    result.present = true;
+    result.dtype = tensor->GetDataType();
+    result.format = tensor->GetStorageFormat();
+    result.contiguous = IsContiguous(tensor);
+    const auto& shape = tensor->GetViewShape();
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        result.shape.push_back(shape.GetDim(i));
+    }
+    return result;
+}
+
+static Ops::NN::WqbmmV2::BlazeB8Result ClassifyBlazeB8Api(
+    const aclTensor* x, const aclTensor* weight, const aclTensor* scale, const aclTensor* offset,
+    const aclTensor* quantScale, const aclTensor* quantOffset, const aclTensor* bias, const aclTensor* y,
+    int groupSize, bool transposeWeight)
+{
+    Ops::NN::WqbmmV2::BlazeB8Contract c;
+    c.isDav9201 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201;
+    if (!c.isDav9201) {
+        return {Ops::NN::WqbmmV2::BlazeB8Status::NOT_CANDIDATE, "not DAV_9201"};
+    }
+    c.x = GetBlazeApiTensorDesc(x);
+    c.weight = GetBlazeApiTensorDesc(weight);
+    // A transposed view is backed by contiguous [N,K] storage. Its logical shape remains [K,N].
+    c.weight.contiguous = c.weight.contiguous || transposeWeight;
+    c.scale = GetBlazeApiTensorDesc(scale);
+    c.offset = GetBlazeApiTensorDesc(offset);
+    c.quantScale = GetBlazeApiTensorDesc(quantScale);
+    c.quantOffset = GetBlazeApiTensorDesc(quantOffset);
+    c.bias = GetBlazeApiTensorDesc(bias);
+    c.y = GetBlazeApiTensorDesc(y);
+    c.transA = !c.x.contiguous && IsTransposeLastTwoDims(x);
+    c.transB = transposeWeight;
+    c.groupSize = groupSize;
+    return Ops::NN::WqbmmV2::ClassifyBlazeB8(c);
+}
+
+static bool NormalizeBlazeVector(const aclTensor*& tensor, const op::Shape& shape, aclOpExecutor* executor)
+{
+    if (tensor == nullptr) {
+        return true;
+    }
+    CHECK_RET(CreateContiguous(tensor, executor), false);
+    tensor = executor->CreateView(tensor, shape, tensor->GetViewOffset());
+    return tensor != nullptr;
+}
+
+static aclnnStatus PrepareBlazeB8Inputs(const aclTensor*& weight, const aclTensor*& scale,
+                                      const aclTensor*& offset, const aclTensor*& bias,
+                                      bool transposeWeight, aclOpExecutor* executor)
+{
+    const int64_t n = weight->GetViewShape().GetDim(1);
+    const bool scalar = scale->GetViewShape().GetShapeSize() == 1 && weight->GetDataType() == DataType::DT_INT8;
+    const op::Shape scaleShape = scalar ? op::Shape{1} :
+                                       (transposeWeight ? op::Shape{n, 1} : op::Shape{1, n});
+    CHECK_RET(TensorContiguousProcess(weight, transposeWeight, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(NormalizeBlazeVector(scale, scaleShape, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(NormalizeBlazeVector(offset, scaleShape, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(NormalizeBlazeVector(bias, op::Shape{n}, executor), ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
 } // namespace
 
 #ifdef __cplusplus
@@ -2292,11 +2361,23 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2GetWorkspaceSize(
                             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) ?
                                true :
                                IsTransposeLastTwoDims(tensorWeight);
-    aclnnStatus res = AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(
-        std::tie(x, weight, tensorWeight, antiquantScale, y, antiquantScaleRef),
-        std::tie(antiquantOffsetOptional, quantScaleOptional, tensorQuantScaleOptional, quantOffsetOptional,
-                 biasOptional, reservedRef),
-        std::tie(antiquantGroupSize, transposeX, transposeWeight), uniqueExecutor.get());
+    const auto blaze = ClassifyBlazeB8Api(x, weight, antiquantScale, antiquantOffsetOptional, quantScaleOptional,
+                                        quantOffsetOptional, biasOptional, y, antiquantGroupSize, transposeWeight);
+    OP_CHECK(blaze.status != Ops::NN::WqbmmV2::BlazeB8Status::INVALID,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "Blaze B8 inputs", "invalid", blaze.reason),
+             return ACLNN_ERR_PARAM_INVALID);
+    aclnnStatus res;
+    if (blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::VALID) {
+        transposeX = false;
+        res = PrepareBlazeB8Inputs(tensorWeight, antiquantScaleRef, antiquantOffsetOptional, biasOptional,
+                                  transposeWeight, uniqueExecutor.get());
+    } else {
+        res = AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(
+            std::tie(x, weight, tensorWeight, antiquantScale, y, antiquantScaleRef),
+            std::tie(antiquantOffsetOptional, quantScaleOptional, tensorQuantScaleOptional, quantOffsetOptional,
+                     biasOptional, reservedRef),
+            std::tie(antiquantGroupSize, transposeX, transposeWeight), uniqueExecutor.get());
+    }
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     // dtype=-1表示输出dtype和输入x dtype一致

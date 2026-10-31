@@ -14,6 +14,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
+#include "weight_quant_batch_matmul_v2_blaze_tiling.h"
 
 #include <array>
 
@@ -53,6 +54,87 @@ constexpr int32_t ADAPTIVE_SPLIT_PRIORITY = 7;
 constexpr std::array<int64_t, 4> SUPPORTED_GROUP_SIZE{32L, 64L, 128L, 256L};
 constexpr uint64_t SUPPORT_C0_SIZE = 16;
 
+bool WeightQuantBatchMatmulV2TilingAS::IsDav9201Blaze() const
+{
+    return compileInfoPtr_->npuArch == static_cast<int32_t>(NpuArch::DAV_9201);
+}
+
+ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazePlatform()
+{
+    if (context_->GetPlatformInfo() != nullptr) {
+        const auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        compileInfoPtr_->socVersion = platform.GetSocVersion();
+    }
+    // These minima match the current Blaze B8 buffer layout and AS base tiles.
+    // In particular, do not replace a reported DT UB size with the A5 workaround.
+    constexpr uint64_t BLAZE_UB_BYTES = 248UL * KILOBYTE;
+    constexpr uint64_t MIN_L0_AB = 64UL * KILOBYTE;
+    constexpr uint64_t MIN_L0_C = 256UL * KILOBYTE;
+    OP_TILING_CHECK(compileInfoPtr_->ubSize < BLAZE_UB_BYTES || compileInfoPtr_->l1Size < L1_MAX_SIZE ||
+                        compileInfoPtr_->l0aSize < MIN_L0_AB || compileInfoPtr_->l0bSize < MIN_L0_AB ||
+                        compileInfoPtr_->l0cSize < MIN_L0_C || compileInfoPtr_->aivNum < NUM_TWO,
+                    OP_LOGE(opName_, "DAV_9201 Blaze requires UB>=248KiB, L1>=512KiB, L0A/B>=64KiB, "
+                                    "L0C>=256KiB and at least two AIVs; got %lu/%lu/%lu/%lu/%lu bytes, %u AIVs",
+                            compileInfoPtr_->ubSize, compileInfoPtr_->l1Size, compileInfoPtr_->l0aSize,
+                            compileInfoPtr_->l0bSize, compileInfoPtr_->l0cSize, compileInfoPtr_->aivNum),
+                    return ge::GRAPH_FAILED);
+    // A launched Cube block owns two Vector blocks, even when the exposed counts differ.
+    compileInfoPtr_->aicNum = std::min(compileInfoPtr_->aicNum, compileInfoPtr_->aivNum / 2);
+    aicoreParams_.aicNum = compileInfoPtr_->aicNum;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus WeightQuantBatchMatmulV2TilingAS::CheckBlazeTile() const
+{
+    const auto& t = tilingData_->matmulTiling;
+    const uint64_t baseM = t.baseM;
+    const uint64_t baseN = t.baseN;
+    const uint64_t baseK = t.baseK;
+    const uint64_t ka = baseK * t.stepKa;
+    const uint64_t kb = baseK * t.stepKb;
+    const uint64_t maxN = std::max(tilingData_->mainBlockL1Size,
+                                  std::max(tilingData_->firstTailBlockL1Size, tilingData_->secondTailBlockL1Size));
+    constexpr uint64_t ELEMENT_BYTES = 2;
+    constexpr uint64_t BIAS_L1_BYTES = 4096;
+    const uint64_t biasBytes = matmulInfoPtr_->hasBias ? BIAS_L1_BYTES : 0;
+    const uint64_t weightBytes = baseN * kb * ELEMENT_BYTES;
+    // AS uses at most 512KiB even if this target exposes more L1.
+    const uint64_t halfL1 = std::min(compileInfoPtr_->l1Size, L1_MAX_SIZE) / DOUBLE_BUFFER_NUM;
+    OP_TILING_CHECK(baseM == 0 || baseN == 0 || baseK == 0 || ka == 0 || kb == 0 || maxN > baseN ||
+                        weightBytes + biasBytes >= halfL1,
+                    OP_LOGE(opName_, "Invalid DAV_9201 Blaze tile or L1 weight/bias allocation"),
+                    return ge::GRAPH_FAILED);
+    const uint64_t aHalfBytes = halfL1 - weightBytes - biasBytes;
+    const bool fullA = ka > kb;
+    const uint64_t aBytes = baseM * (fullA ? ops::CeilAlign(matmulInfoPtr_->kSize, uint64_t{BLOCK_CUBE}) : kb) *
+                            ELEMENT_BYTES;
+    OP_TILING_CHECK(aBytes > aHalfBytes * (fullA ? DOUBLE_BUFFER_NUM : SINGLE_BUFFER_NUM) ||
+                        baseM * baseK * ELEMENT_BYTES * DOUBLE_BUFFER_NUM > compileInfoPtr_->l0aSize ||
+                        baseN * baseK * ELEMENT_BYTES * DOUBLE_BUFFER_NUM > compileInfoPtr_->l0bSize ||
+                        compileInfoPtr_->l0aSize / DOUBLE_BUFFER_NUM + baseN * baseK * ELEMENT_BYTES >
+                            compileInfoPtr_->l0bSize ||
+                        baseM * baseN * sizeof(float) > compileInfoPtr_->l0cSize ||
+                        tilingData_->aPreloadSize * ELEMENT_BYTES > aHalfBytes * DOUBLE_BUFFER_NUM,
+                    OP_LOGE(opName_, "DAV_9201 Blaze tile exceeds L1/L0 buffer capacity"),
+                    return ge::GRAPH_FAILED);
+
+    const auto config = static_cast<uint32_t>(mte2Config_);
+    const uint64_t ubInner = config == 0 || config == 1 || config == 4 ? 512 : (config == 2 ? 1024 : 256);
+    const uint64_t ubBuffers = config == 0 || config == 2 || config == 4 ? DOUBLE_BUFFER_NUM : QUARTER_BUFFER_NUM;
+    const uint64_t ubRows = matmulInfoPtr_->transB ? ops::CeilDiv(maxN, NUM_TWO) : kb / NUM_TWO;
+    const uint64_t scaleElements = matmulInfoPtr_->transB ? ops::CeilDiv(maxN, NUM_TWO) : maxN;
+    constexpr uint64_t WEIGHT_UB_BYTES = 174UL * KILOBYTE;
+    constexpr uint64_t SCALE_UB_BYTES = 4UL * KILOBYTE;
+    OP_TILING_CHECK(config > 4 || kb % BLOCK_CUBE != 0 ||
+                        (matmulInfoPtr_->transB && (kb > ubInner || ubInner % kb != 0)) ||
+                        (!matmulInfoPtr_->transB && maxN > ubInner) ||
+                        ubRows * ubInner > WEIGHT_UB_BYTES / ubBuffers ||
+                        scaleElements * ELEMENT_BYTES > SCALE_UB_BYTES / ubBuffers,
+                    OP_LOGE(opName_, "DAV_9201 Blaze tile exceeds a UB slot or disagrees with the MTE2 row pitch"),
+                    return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize_);
@@ -75,6 +157,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::PostTiling()
 
 bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 {
+    if (IsDav9201Blaze()) {
+        return ClassifyBlazeB8Tiling(context_, true).status == Ops::NN::WqbmmV2::BlazeB8Status::VALID;
+    }
     OP_TILING_CHECK(matmulInfoPtr_->antiQuantScaleDtype == ge::DT_UINT64,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         opName_, "antiQuantScaleDtype",
@@ -135,6 +220,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::InstantiateTilingData()
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::DoOpTiling()
 {
+    if (IsDav9201Blaze() && CheckBlazePlatform() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
     if (compileInfoPtr_->socVersion != SocVersion::ASCEND910_55) {
@@ -169,6 +257,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::DoOpTiling()
         SetPreLoad();
     }
 
+    if (IsDav9201Blaze()) {
+        return CheckBlazeTile();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -832,7 +923,9 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeBasicTiling()
 uint64_t WeightQuantBatchMatmulV2TilingAS::GetTilingKey() const
 {
     uint64_t socVersionType = 1UL; // 1 means SUPPORT_L0C_TO_OUT
-    if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
+    if (IsDav9201Blaze()) {
+        socVersionType = WQBMMV2_SOC_ASCEND960DT;
+    } else if (compileInfoPtr_->socVersion == SocVersion::ASCEND910_55) {
         socVersionType = WQBMMV2_SOC_ASCEND910_55;
     } else {
         socVersionType = WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16;
