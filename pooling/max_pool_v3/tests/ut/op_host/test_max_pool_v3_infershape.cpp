@@ -134,6 +134,32 @@ TEST_F(MaxPoolV3UT, InferShapeCalculatedCeilMode)
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
+TEST_F(MaxPoolV3UT, InferShapeCalculatedCeilModeAsymmetricPadding)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3")->infer_shape;
+    gert::StorageShape x_shape = {{1, 3, 7, 10}, {1, 3, 7, 10}};
+    std::vector<gert::StorageShape> output_shapes(1);
+    std::vector<void*> output_shapes_ref(1);
+    output_shapes_ref[0] = &output_shapes[0];
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&x_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 3, 4})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 3})},
+                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 2, 1})},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(output_shapes[0].GetStorageShape(), (gert::Shape({1, 3, 4, 4})));
+}
+
 // ======================== Global Pooling ========================
 
 TEST_F(MaxPoolV3UT, InferShapeGlobalPooling)
