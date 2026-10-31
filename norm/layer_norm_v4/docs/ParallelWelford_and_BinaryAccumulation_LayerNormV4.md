@@ -84,6 +84,7 @@ CANN算子开发者需要同时维护Host端和Kernel端代码。
 | 400-422 | Parallel Welford | 基数400 = Welford算法族的起始编号 |
 | 300-322 | Two-Pass + Binary累加 | 基数300 = TwoPass算法族的起始编号 |
 | 500-522 | Two-Pass Perf（优化版） | 基数500 = TwoPassPerf算法族的起始编号 |
+| 800-822 | SplitR 跨核分段归约 | 基数800 = SplitR算法族的起始编号 |
 
 每个算法族内的取值范围（如400-422）覆盖了不同的**数据类型组合**（如`FLOAT_FLOAT`、`HALF_FLOAT`、`BF16_FLOAT`等），即每个具体的`(src_dtype, accum_dtype)`组合占用一个TILING_KEY值。因此`400-422`意味着Welford族覆盖了约23种数据类型组合。这些范围值的设定是CANN框架的命名约定，与底层实现无直接数学关联。
 
@@ -98,7 +99,7 @@ if (TILING_KEY_IS(LNV4_REGBASE_WELFORD_FLOAT_FLOAT)) { ... }
 
 **TILING_KEY与Tiling模板优先级的关系：**
 
-Tiling模板注册时附带一个优先级数值（如Welford为4000，TwoPass为200，TwoPassPerf为150）。框架按优先级从高到低尝试匹配：先检查Welford（4000）是否满足`IsCapable()`，不满足则尝试TwoPass（200），再不满足则尝试TwoPassPerf（150）。这与TILING_KEY的范围值（400/300/500）是两套独立的编号体系 —— 前者控制模板匹配顺序，后者是算法标识符。
+Tiling模板注册时附带一个优先级数值（如SplitR为140，TwoPassPerf为150，TwoPass为200，Welford为4000）。框架按优先级数值从小到大依次尝试匹配：先检查SplitR（140）是否满足`IsCapable()`，不满足则尝试TwoPassPerf（150），再不满足则尝试TwoPass（200），最后尝试Welford（4000）。这与TILING_KEY的范围值（400/300/500/800）是两套独立的编号体系 —— 前者控制模板匹配顺序，后者是算法标识符。
 
 #### 0.3.4 regbase（寄存器基址寻址模式）
 
@@ -108,7 +109,7 @@ Tiling模板注册时附带一个优先级数值（如Welford为4000，TwoPass�
 - **支持向量融合**：部分CANN向量融合指令（如`FusedMulDstAdd`）要求在regbase模式下才能使用
 - **减少UB访问冲突**：通过寄存器中转减少了UB的读取次数
 
-`isRegBase`是一个由Host端根据输入shape和数据类型计算出的布尔值，通过tiling参数传递给Kernel端。如果当前shape不满足regbase的硬件要求（如对齐约束），`isRegBase`会被置为`false`，此时三个算法分支均不会被选中，算子回退到通用（非regbase）路径。
+`isRegBase`是一个由Host端根据输入shape和数据类型计算出的布尔值，通过tiling参数传递给Kernel端。如果当前shape不满足regbase的硬件要求（如对齐约束），`isRegBase`会被置为`false`，此时四个算法分支均不会被选中，算子回退到通用（非regbase）路径。
 
 **为什么Welford和TwoPass都要求isRegBase == true？**因为并行Welford和二分累加算法需要频繁访问M2累加器、临时缓冲区等，regbase模式能保证这些访问以最高效的方式进行。当前不存在不需要regbase的Welford/TwoPass降级路径 —— 如果不满足regbase条件，算子会回退到其他LayerNorm实现（如V3或通用路径）。
 
@@ -195,19 +196,22 @@ y = gamma * ((x - mean) * rstd) + beta         // 归一化 + 仿射变换
 
 ## 2. 总体架构
 
-LayerNormV4在950（arch35）平台上有三个算法分支，通过**TILING_KEY**在编译期动态选择：
+LayerNormV4在950（arch35）平台上有四个算法分支，通过**TILING_KEY**在编译期动态选择：
 
 | TILING_KEY | 算法 | 模板优先级 | 适用场景 |
 |-----------|------|--------|---------|
-| 400-422 | Parallel Welford | 最高（4000） | 通用场景，单遍扫描 |
+| 800-822 | SplitR 跨核分段归约 | 最高（140，最先尝试） | 小A大R：R≥65536 且 A≤AIV核数/4，每核扫描连续片段后经workspace交换、一次全核同步与固定顺序合并 |
+| 400-422 | Parallel Welford | 最低（4000，最后尝试） | 通用场景，单遍扫描 |
 | 300-322 | Two-Pass + Binary累加 | 中（200） | 超长轴场景（R较大，Welford不满足UB约束时） |
-| 500-522 | Two-Pass Perf | 低（150） | 中等长度轴，极致性能（额外要求rowAlign不超硬限制、colSize/rowAlign不触发联立阈值） |
+| 500-522 | Two-Pass Perf | 次之（150） | 中等长度轴，极致性能（额外要求rowAlign不超硬限制、colSize/rowAlign不触发联立阈值） |
 
 **分派逻辑**（入口代码位于`op_kernel/layer_norm_v4_apt.h:80-143`）：
 
 ```cpp
 __aicore__ inline void layer_norm_impl(...) {
-    if (TILING_KEY_IS(LNV4_REGBASE_TWO_PASS_FLOAT_FLOAT)) {
+    if (TILING_KEY_IS(LNV4_REGBASE_SPLIT_R_FLOAT_FLOAT)) {
+        RegbaseSplitRImpl<float, float>(...);
+    } else if (TILING_KEY_IS(LNV4_REGBASE_TWO_PASS_FLOAT_FLOAT)) {
         RegbaseTwoPassImpl<float, float, DTYPE_MEAN>(...);
     } else if (TILING_KEY_IS(LNV4_REGBASE_WELFORD_FLOAT_FLOAT)) {
         RegbaseWelfordImpl<float, float, DTYPE_MEAN>(...);
@@ -217,7 +221,7 @@ __aicore__ inline void layer_norm_impl(...) {
 }
 ```
 
-`TILING_KEY_IS()`宏在编译期展开为常量比较，三个分支中只有匹配的一个会被保留，其余在编译优化阶段被删除，无运行时开销。宏的参数命名规则参见 [前置知识0.3.3](#033-tiling_key--算法选择键)。
+`TILING_KEY_IS()`宏在编译期展开为常量比较，四个分支中只有匹配的一个会被保留，其余在编译优化阶段被删除，无运行时开销。宏的参数命名规则参见 [前置知识0.3.3](#033-tiling_key--算法选择键)。
 
 ---
 
