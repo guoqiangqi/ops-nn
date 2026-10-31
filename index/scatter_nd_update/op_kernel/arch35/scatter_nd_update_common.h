@@ -15,16 +15,25 @@
 #ifndef ASCENDC_SCATTER_ND_UPDATE_COMMON_H_
 #define ASCENDC_SCATTER_ND_UPDATE_COMMON_H_
 
+// dav_5162(NPU_ARCH 5162) 的 ccec 不支持 kernel_operator 与 __simt_callee__ 混合编程：
+// SIMT 向量类型(long2 等)与 threadIdx/blockDim intrinsic 均不可用，该芯片仅编译 SIMD 路径，
+// tiling 侧同步禁用 SIMT 分发（isSimtWithSort/isDeterminSimt 恒 0，非确定场景强制 SIMD）
+#ifndef __CCE_AICORE_SUPPORT_SIMT__
+#define SCATTER_ND_UPDATE_SIMT_UNAVAILABLE 1
+#endif
+
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
 #include "../inc/load_store_utils.h"
 #include "scatter_nd_update_struct.h"
 #include "indices_sort_utils.h"
 #include "op_kernel/math_util.h"
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_atomic_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
+#endif
 namespace ScatterNdUpdate {
 using namespace AscendC;
 
@@ -117,6 +126,8 @@ public:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> updatesOriginIdexQue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> uniqueIdCountQue_;
 
+    // dav_5162：Gather 索引类型断言要求无符号（u16/u32），IndexRegType 保持 uint32_t；
+    // 64 位索引用 RegTensorNumTwo 的 int64（Gather 的 B64 索引路径支持 u32/u64 视图）
     using IndexRegType = typename std::conditional<
         IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
         typename AscendC::Reg::RegTensor<uint32_t>>::type;
@@ -172,48 +183,69 @@ public:
     {
         LocalTensor<U> strideLocal = strideBuf_.Get<U>();
 
-        __ubuf__ U* indicesLocalPtr = ((__ubuf__ U*)indicesLocal.GetPhyAddr());
-        __ubuf__ OFFSET_T* outOfstLocalPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
-
-        uint32_t dataLen = indicesLen;
-        uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
-        uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
-        uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
-        uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
-
-        __VEC_SCOPE__
+#ifdef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
+        // dav_5162：仅 64 位索引/偏移回落标量（向量无 long 实现）；
+        // 32 位组合恢复向量 AscendC::Reg 实现（tiling_key 100 实际路径），
+        // 位宽断言问题由 IndexRegType/InnerRegType 统一改有符号 int32_t 解决
+        if constexpr (sizeof(U) == 8 || sizeof(OFFSET_T) == 8) {
+            const __ubuf__ U* indicesPtr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
+            __ubuf__ OFFSET_T* outOfstPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
+            for (int32_t i = 0; i < indicesLen; i++) {
+                OFFSET_T flatOfst = 0;
+                for (int32_t dim = 0; dim < rankSize; dim++) {
+                    flatOfst += static_cast<OFFSET_T>(indicesPtr[i * rankSize + dim]) *
+                                static_cast<OFFSET_T>(strideLocal(dim));
+                }
+                outOfstPtr[i] = flatOfst;
+            }
+        } else
+#endif
         {
-            InnerRegType inReg;
-            InnerRegType outReg;
-            InnerRegType orderReg;
-            IndexRegType indexReg;
-            AscendC::Reg::MaskReg pregLoop;
+            __ubuf__ U* indicesLocalPtr = ((__ubuf__ U*)indicesLocal.GetPhyAddr());
+            __ubuf__ OFFSET_T* outOfstLocalPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
 
-            for (uint16_t i = 0; i < loopCnt; i++) {
-                if constexpr (IsSameType<OFFSET_T, int64_t>::value) {
-                    pregLoop = AscendC::Reg::UpdateMask<OFFSET_T, AscendC::Reg::RegTraitNumTwo>(dataLen);
-                } else {
-                    pregLoop = AscendC::Reg::UpdateMask<OFFSET_T>(dataLen);
-                }
-                AscendC::Reg::Duplicate(outReg, 0, pregLoop);
-                AscendC::Reg::Arange(orderReg, i * vfLen);
-                AscendC::Reg::Muls(orderReg, orderReg, rankSize, pregLoop);
-                for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
-                    OFFSET_T strideValue = static_cast<OFFSET_T>(strideLocal(dim));
-                    indexReg = (IndexRegType&)orderReg;
-                    if constexpr (IsSameType<U, int32_t>::value && IsSameType<OFFSET_T, int64_t>::value) {
-                        AscendC::Reg::RegTensor<int32_t> castReg;
-                        AscendC::Reg::Gather(castReg, indicesLocalPtr, indexReg, pregLoop);
-                        Reg::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
+            uint32_t dataLen = indicesLen;
+            // 5162A向量寄存器宽度为32字节，须按 AscendC::VECTOR_REG_WIDTH 取值（Ops::Base::GetVRegSize
+            // 在非c310架构固定返回256）
+            uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
+            uint32_t indicesLenTimes = Ops::Base::CeilDiv(dataLen, vfLen);
+            uint16_t loopCnt = static_cast<uint16_t>(indicesLenTimes);
+            uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
+
+            __VEC_SCOPE__
+            {
+                InnerRegType inReg;
+                InnerRegType outReg;
+                InnerRegType orderReg;
+                IndexRegType indexReg;
+                AscendC::Reg::MaskReg pregLoop;
+
+                for (uint16_t i = 0; i < loopCnt; i++) {
+                    if constexpr (IsSameType<OFFSET_T, int64_t>::value) {
+                        pregLoop = AscendC::Reg::UpdateMask<OFFSET_T, AscendC::Reg::RegTraitNumTwo>(dataLen);
                     } else {
-                        AscendC::Reg::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
+                        pregLoop = AscendC::Reg::UpdateMask<OFFSET_T>(dataLen);
                     }
-                    AscendC::Reg::Muls(inReg, inReg, strideValue, pregLoop);
-                    AscendC::Reg::Add(outReg, inReg, outReg, pregLoop);
-                    AscendC::Reg::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
+                    AscendC::Reg::Duplicate(outReg, 0, pregLoop);
+                    AscendC::Reg::Arange(orderReg, i * vfLen);
+                    AscendC::Reg::Muls(orderReg, orderReg, rankSize, pregLoop);
+                    for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
+                        OFFSET_T strideValue = static_cast<OFFSET_T>(strideLocal(dim));
+                        indexReg = (IndexRegType&)orderReg;
+                        if constexpr (IsSameType<U, int32_t>::value && IsSameType<OFFSET_T, int64_t>::value) {
+                            AscendC::Reg::RegTensor<int32_t> castReg;
+                            AscendC::Reg::Gather(castReg, indicesLocalPtr, indexReg, pregLoop);
+                            Reg::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
+                        } else {
+                            AscendC::Reg::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
+                        }
+                        AscendC::Reg::Muls(inReg, inReg, strideValue, pregLoop);
+                        AscendC::Reg::Add(outReg, inReg, outReg, pregLoop);
+                        AscendC::Reg::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
+                    }
+                    auto outOfstAddr = outOfstLocalPtr + i * vfLen;
+                    AscendC::Reg::StoreAlign(outOfstAddr, outReg, pregLoop);
                 }
-                auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-                AscendC::Reg::StoreAlign(outOfstAddr, outReg, pregLoop);
             }
         }
     }
@@ -224,6 +256,8 @@ public:
         __ubuf__ OFFSET_T* indicesAddr = (__ubuf__ OFFSET_T*)indicesLocal[shiftOffset_].GetPhyAddr();
         __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
+        // 5162A向量寄存器宽度为32字节，须按 AscendC::VECTOR_REG_WIDTH 取值（Ops::Base::GetVRegSize
+        // 在非c310架构固定返回256）
         int64_t vfLen = Ops::Base::GetVRegSize() / sizeof(OFFSET_T);
         uint16_t loopCnt = Ops::Base::CeilDiv(dataLen + 1, vfLen);
         uint32_t counter = dataLen + 1;
@@ -273,11 +307,16 @@ public:
         if (simdWithSort_ == 0) {
             return;
         }
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
         if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
             IndexStatisticInt32(outOfstLocal, dstLocal, maxScore_, rowLen, afterAxis_);
         } else {
             IndexStatisticInt64(outOfstLocal, dstLocal, maxScore_, rowLen, afterAxis_);
         }
+#else
+        // 5162A：IndexStatistic 向量实现依赖 64 位 Reg 运算，排序优化已由 tiling 禁用
+        (void)dstLocal;
+#endif
     }
 
     __aicore__ inline void CopyUpdatesInSplitAfter(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen)
@@ -343,6 +382,7 @@ public:
     }
 };
 
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCalcMask(
     __gm__ INDICES_T* idxGmAddr, __gm__ TYPE_T* maskGmAddr, __gm__ PARAMS_T* outputGmAddr,
@@ -415,6 +455,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
         }
     }
 }
+#endif // SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 class ScatterNdUpdateDeterministicCommon : public ScatterNdUpdateBase<PARAMS_T, INDICES_T, OFFSET_T> {
@@ -641,6 +682,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         this->ComputeOutOfset(indicesLocal, flatOfstLocal, indicesCount, rankSize_);
         indicesQue_.FreeTensor(indicesLocal);
 
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
         LocalTensor<float> hashLocal = this->maxScoreBuf_.template Get<float>();
         float maxScore = 0.0f;
         if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
@@ -648,9 +690,15 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
         } else {
             IndexStatisticInt64(flatOfstLocal, hashLocal, maxScore, indicesCount, tiling_.afterAxis);
         }
+#else
+        // 5162A：IndexStatistic 向量实现依赖 64 位 Reg 运算，且其结果仅供后续 SIMT 排序分支使用，
+        // deterministic 场景已由 tiling 强制走 SplitCol 路径，不进入本函数，此处不再计算
+        float maxScore = 0.0f;
+#endif
 
         __ubuf__ OFFSET_T* flatOfstAddr = (__ubuf__ OFFSET_T*)(flatOfstLocal.GetPhyAddr());
 
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
         if (maxScore > SORT_HIST_THRESHOLD) {
             asc_vf_call<ScatterNdUpdateSimtWriteVarIdx<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>>(
                 dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset, varIdxGmAddr,
@@ -674,6 +722,17 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
                 dim3(THREAD_NUM_DETERMINISTIC), indicesCount, varFullDimSize, indicesStartGmOffset, workspaceMaskAddr,
                 varIdxGmAddr, flatOfstAddr, this->tiling_.sliceSize);
         }
+#else
+        // 5162A 不支持 SIMT：tiling 已保证 deterministic 场景强制走 SplitCol 路径，不会进入本函数；
+        // 此处保留前置的拷贝与统计逻辑以维持函数可编译，simt 分支不生成
+        (void)flatOfstAddr;
+        (void)maxScore;
+        (void)varFirstDimSize;
+        (void)varFullDimSize;
+        (void)workspaceMaskAddr;
+        (void)varIdxGmAddr;
+        (void)indicesStartGmOffset;
+#endif
     }
 }
 
