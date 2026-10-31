@@ -20,8 +20,6 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
-- <term>Kirin X90处理器系列产品</term>：支持（FLOAT32、FLOAT16、INT32、INT16）；不支持BFLOAT16
-- <term>Kirin 9030处理器系列产品</term>：支持（FLOAT32、FLOAT16、INT32、INT16）；不支持BFLOAT16
 
 ## 功能说明
 
@@ -36,8 +34,6 @@
   $$
   x_i = 0 (i=0,1,...n-1)
   $$
-
-- 特殊值语义：浮点输入中的`-0.0`、`NaN`、`+Inf`和`-Inf`均被覆盖为`+0.0`；整数输入（包括最小值和最大值）被覆盖为整数`0`。算子不读取输入值，结果按数据类型精确为零。
 
 ## 函数原型
 
@@ -62,7 +58,7 @@ aclnnStatus aclnnForeachZeroInplace(
 
 - **参数说明**
 
-  <table style="table-layout: fixed; width: 1550px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
@@ -85,14 +81,14 @@ aclnnStatus aclnnForeachZeroInplace(
     </tr></thead>
   <tbody>
     <tr>
-      <td>x（const aclTensorList *）</td>
+      <td>x（aclTensorList*）</td>
       <td>输入/输出</td>
-      <td>表示进行置0运算的输入张量列表，对应公式中的`x`。调用后更新同一批Tensor的storage，不产生独立输出，列表成员数量和顺序保持不变。</td>
-      <td><ul><li>支持空Tensor和空TensorList；空TensorList返回成功并且不产生数据写入。</li><li>该参数中所有Tensor的数据类型保持一致，成员shape、rank和元素数可以不同。</li><li>当前ACLNN实现单次最多接收256个成员；超过该容量时明确返回561002，不会静默处理前缀。该容量是当前实现边界，不是算子的数学语义最大值。</li><li>ACLNN调用方提供每个成员的具体shape；动态shape/rank的图模式实例化后仍须满足rank 0-8。</li></ul></td>
+      <td>表示进行置0运算的输入和输出张量列表，对应公式中的`x`。</td>
+      <td><ul><li>支持空Tensor和空TensorList。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>支持的最大长度为256个。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>Atlas A2/A3、Ascend 950PR/950DT：支持</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -123,7 +119,7 @@ aclnnStatus aclnnForeachZeroInplace(
 
   第一段接口完成入参校验，出现以下场景时报错：
 
-  <table style="table-layout: fixed;width: 1170px"><colgroup>
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
@@ -144,7 +140,7 @@ aclnnStatus aclnnForeachZeroInplace(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>x的数据类型不在支持的范围之内，或TensorList中存在空指针元素，或任一Tensor使用私有storage format。</td>
+      <td>x的数据类型不在支持的范围之内，或TensorList中存在空指针元素，或Tensor使用私有格式。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -155,7 +151,7 @@ aclnnStatus aclnnForeachZeroInplace(
       <td>x中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>当前ACLNN实现中，x的成员数量超过256个。</td>
+      <td>x的长度超过256个。</td>
     </tr>
   </tbody></table>
 
@@ -163,7 +159,7 @@ aclnnStatus aclnnForeachZeroInplace(
 
 - **参数说明**
 
-  <table style="table-layout: fixed; width: 953px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
   <col style="width: 668px">
@@ -178,7 +174,7 @@ aclnnStatus aclnnForeachZeroInplace(
     <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。当workspaceSize为0时可传入nullptr；否则必须传入大小不小于workspaceSize的有效Device地址。</td>
+      <td>在Device侧申请的workspace内存地址。</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -202,22 +198,18 @@ aclnnStatus aclnnForeachZeroInplace(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第二段接口通过stream异步执行。必须在对应stream同步或等待事件完成后读取原地更新后的x；在执行完成前，workspace、executor、stream、x及其成员storage必须保持有效。
-
 ## 约束说明
 
-- aclnnForeachZeroInplace在Atlas A2/A3以及Ascend 950PR/950DT系列产品上支持非连续Tensor的原地清零，仅更新各Tensor逻辑view对应的元素，shape、stride和offset保持不变，view范围之外的storage数据保持不变。ACLNN路径先将非连续view转为连续Tensor计算，再按原view的stride和offset回写。
-- 本接口公开format合同仍为ND。为保持原有兼容行为，第一段参数校验仅拒绝私有storage format；非私有非ND通过参数校验不表示扩展公开format合同。
+- TensorList中的所有Tensor必须使用相同的数据类型。
+- aclnnForeachZeroInplace在Atlas A2/A3系列产品上支持非连续Tensor的原地清零，仅更新各Tensor逻辑view对应的元素，shape、stride和offset保持不变，view范围之外的storage数据保持不变。
 - x为空TensorList或所有Tensor均为空时，执行成功空操作。
-- 空TensorList的成功语义只适用于本ACLNN接口；PyTorch/TorchAir不属于本算子包的支持通路，`torch._foreach_zero_`仅作为竞品语义参考。
-- 本包不提供PyTorch eager或TorchAir Aten converter文档/实现；需要批量置零时应直接调用本ACLNN接口或GEIR节点。
-- GEIR OpDef同时注册动态输入`x`和同名动态ref输出`x`；输出逐项镜像输入的origin shape、storage shape和dtype，并复用原地更新后的storage，不产生独立结果storage。Kernel和GEIR公开描述符为连续ND成员，arch35 Tiling不重复校验format；普通Tensor的origin shape必须等于storage shape，rank-0标量允许GE规范表示`origin shape=()`、`storage shape=(1,)`。该图接口声明不改变本ACLNN接口的两段式函数原型。
+- 调用方需保证可写Tensor的逻辑元素以及列表中各Tensor的可写区域不重叠；共享storage的多个互不重叠view可以使用。
 - 确定性计算：
   - aclnnForeachZeroInplace默认确定性实现。
 
 ## 调用示例
 
-以下代码完整展示初始化、输入构造、两段式调用、同步、结果回传和资源释放。仓内可编译版本见 [test_aclnn_foreach_zero_inplace.cpp](../examples/test_aclnn_foreach_zero_inplace.cpp)，编译执行过程见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+以下代码展示初始化、输入构造、两段式调用、同步、结果回传和资源释放。
 
 ```Cpp
 #include <iostream>
