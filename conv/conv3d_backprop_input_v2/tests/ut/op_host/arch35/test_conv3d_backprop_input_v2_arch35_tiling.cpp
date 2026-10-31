@@ -2718,6 +2718,43 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
     });
 }
 
+// KB 回放场景契约：A16W8+FZ 条目按当前输入回填 loadB1FractalZ；small_kernel 条目即使 enlarge>1
+// 也固定 ORIGIN 分组，避免回放 key 漂移到非法 (SMALL_KERNEL, ENLARGE) 组合；非 small_kernel 条目
+// 仍按 enlarge 推导；非 FZ 场景 loadB1FractalZ 回填 0，行为与放通前一致。
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, repo_replay_scene_contract_a16w8_fz)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        constexpr uint8_t enableSmallKernel = 4;
+        constexpr uint8_t gmToL1 = 0;
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        tiling.runInfo_.filterFormat = ge::FORMAT_FRACTAL_Z;
+        tiling.dtypeByteL0a_ = 2;
+        tiling.dtypeByteL0b_ = 1;
+        tiling.tilingData_.set_enlarge(2);
+        tiling.loadB2Condition_ = Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE;
+
+        // small_kernel 条目（FZ 多组 enlarge>1）：回放后 loadB1FractalZ=1 且 key 保持 ORIGIN 组合。
+        tiling.loadB1Condition_ = enableSmallKernel;
+        tiling.ApplyRepoSceneContract();
+        EXPECT_EQ(tiling.tilingData_.get_loadB1FractalZ(), 1U);
+        EXPECT_EQ(tiling.groupConvMode_, Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x09000000ULL);
+
+        // 非 small_kernel 条目：仍按 enlarge 推导 ENLARGE，loadB1FractalZ 同样按场景回填。
+        tiling.loadB1Condition_ = gmToL1;
+        tiling.ApplyRepoSceneContract();
+        EXPECT_EQ(tiling.tilingData_.get_loadB1FractalZ(), 1U);
+        EXPECT_EQ(tiling.groupConvMode_, Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01010000ULL);
+
+        // 非 FZ 场景：loadB1FractalZ 回填 0，与放通前行为一致。
+        tiling.runInfo_.filterFormat = ge::FORMAT_NDHWC;
+        tiling.ApplyRepoSceneContract();
+        EXPECT_EQ(tiling.tilingData_.get_loadB1FractalZ(), 0U);
+    });
+}
+
 TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
 
 INSTANTIATE_TEST_CASE_P(CONV3DDX_cases_params_950, Conv3DBackpropInputV2TilingRunTime3,

@@ -1354,10 +1354,6 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
-    if (IsLoadB1FractalZ()) {
-        OP_LOGD(context_->GetNodeName(), "Load B1 FRACTAL_Z skip knowledge tiling.");
-        return false;
-    }
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
     if (tuningTiling == nullptr) {
         return false;
@@ -1371,7 +1367,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
-    tilingData_.set_loadB1FractalZ(0);
+    ApplyRepoSceneContract();
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
     std::fill_n(tilingData_.get_reserved(), RESERVED_SIZE, uint8_t{0});
     tilingData_.set_polyphaseMode(0);
@@ -1379,12 +1375,22 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     tilingData_.set_polyphaseDense(0);
     tilingData_.set_polyphaseDualAiv(0);
     tilingData_.set_polyphaseBulkFilter(0);
-    if (tilingData_.get_enlarge() == 1) {
+    return true;
+}
+
+void Conv3DDXV2InnerProductTiling::ApplyRepoSceneContract()
+{
+    // A16W8+FZ 放通 KB 回放：bank key 含 filterFormat/dtype，FZ 条目只会命中 FZ 场景，
+    // 但调优条目不含 loadB1FractalZ，须按当前输入（soc+dtype+filterFormat）回填，
+    // kernel 侧才能命中 fractal_z 分支（block base 按 tiling->loadB1FractalZ 路由 B1 搬运）。
+    tilingData_.set_loadB1FractalZ(IsLoadB1FractalZ());
+    // small_kernel 条目固定 ORIGIN 分组（多组由 FZ 物理段承接，不走 ENLARGE 机制）；其 enlarge 可能大于
+    // 1，仅按 enlarge 推导会得到 ENLARGE，漂移出非法 (SMALL_KERNEL, ENLARGE) tilingKey 组合。
+    if (tilingData_.get_enlarge() == 1 || loadB1Condition_ == ENABLE_SMALL_KERNEL) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
     }
-    return true;
 }
 
 std::shared_ptr<tuningtiling::TuningTilingDef> Conv3DDXV2InnerProductTiling::GetKnowledgeTiling()
