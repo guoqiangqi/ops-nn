@@ -265,6 +265,9 @@ function(gen_cust_opapi_symbol)
     PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
     -Wl,-Bsymbolic
     )
+  if("index_put_v2" IN_LIST ASCEND_COMPILE_OPS)
+    target_link_libraries(cust_opapi PRIVATE tiling_api platform unified_dlog register graph c_sec)
+  endif()
 endfunction()
 
 function(gen_cust_optiling_symbol)

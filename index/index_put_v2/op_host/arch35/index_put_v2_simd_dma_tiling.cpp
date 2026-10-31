@@ -99,7 +99,7 @@ void IndexPutV2SimdDmaTiling::DoUBTiling()
 
 uint64_t IndexPutV2SimdDmaTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(0, 0, 1, 1, 0, static_cast<uint64_t>(accumulateMode_), 0);
+    return GET_TPL_TILING_KEY(0, 0, 1, 1, 0, static_cast<uint64_t>(accumulateMode_), 0, 0);
 }
 
 REGISTER_OPS_TILING_TEMPLATE(IndexPutV2, IndexPutV2SimdDmaTiling, 8);
