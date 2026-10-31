@@ -19,6 +19,7 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include "types.h"
 
 #include "../../op_graph/conv2d_proto.h"
+#include "conv2d_example_data.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -67,23 +69,24 @@ uint32_t GetDataTypeSize(DataType dt)
     return oneByte;
 }
 
-int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                    int value)
+int32_t GenTwosData(const vector<int64_t>& shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
+                    DataType data_type)
 {
-    input_tensor_desc.SetRealDimCnt(shapes.size());
-    size_t size = 1;
-    for (uint32_t i = 0; i < shapes.size(); i++) {
-        size *= static_cast<size_t>(shapes[i]);
-    }
-    uint32_t data_len = static_cast<uint32_t>(size) * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
-    if (pData == nullptr) {
+    // Both graph inputs in this example are FLOAT16 tensors filled with 2.0.
+    if (data_type != ge::DT_FLOAT16) {
         return FAILED;
     }
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+    input_tensor_desc.SetRealDimCnt(shapes.size());
+    try {
+        vector<uint16_t> data;
+        if (!conv2d_example::MakeFloat16Twos(shapes, data)) {
+            return FAILED;
+        }
+        input_tensor = Tensor(input_tensor_desc, reinterpret_cast<const uint8_t*>(data.data()),
+                              data.size() * sizeof(uint16_t));
+    } catch (const std::bad_alloc&) {
+        return FAILED;
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     return SUCCESS;
 }
 
@@ -108,8 +111,8 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     placeholder##inputIndex##_desc.SetFormat(FORMAT_NCHW);                                                             \
     placeholder##inputIndex##_desc.SetOriginFormat(FORMAT_NCHW);                                                       \
     Tensor tensor_placeholder##inputIndex;                                                                             \
-    ret = GenOnesData(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, \
-                      inputDtype, 2);                                                                                  \
+    ret = GenTwosData(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, \
+                      inputDtype);                                                                                     \
     if (ret != SUCCESS) {                                                                                              \
         printf("%s - ERROR - [XIR]: Generate inputTensors data failed\n", GetTime().c_str());                          \
         return FAILED;                                                                                                 \
