@@ -114,9 +114,14 @@ TEST_P(AvgPoolTilingRunTime2, general_cases)
     platform_info.Init();
 
     // get function
-    ASSERT_NE(OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str()), nullptr);
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str())->tiling;
-    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str())->tiling_parse;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(param.opType.c_str());
+    ASSERT_NE(opImpl, nullptr);
+    // 目标 SoC 未编译该算子 tiling（如 ascend5162a 构建下 AvgPool 不交付）时跳过，避免空指针调用
+    if ((opImpl->tiling == nullptr) || (opImpl->tiling_parse == nullptr)) {
+        GTEST_SKIP() << "AvgPool tiling not registered for current build soc, skip.";
+    }
+    auto tilingFunc = opImpl->tiling;
+    auto tilingParseFunc = opImpl->tiling_parse;
 
     AvgPoolTilingParseInfo opInfo;
     auto kernelHolder = gert::KernelRunContextFaker()
