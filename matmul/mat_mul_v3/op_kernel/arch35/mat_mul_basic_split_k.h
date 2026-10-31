@@ -25,8 +25,7 @@ namespace MatmulV3Advanced {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           bool IS_SPLIT_SINGLE_CORE_K = true, uint64_t NON_CONTIGIOUS_TYPE = 0>
 __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
-                                               GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
-                                               int64_t batch = 0)
+                                               GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
@@ -40,7 +39,7 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     using LayoutBias = LayoutC;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, Blaze::_1>;
 
     // 定义scheduler类型
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, NONE_FULL_LOAD_MODE>;
@@ -56,8 +55,16 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    using Params = typename MatmulKernel::Params;
-    Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
+    auto strideA = [&]() __aicore__ {
+        if constexpr (AscendC::Std::is_same_v<LayoutA, asc::te::nd_ext_layout_ptn>) {
+            int64_t rowStride = tilingData.rowStride == 0 ? tilingData.k : tilingData.rowStride;
+            return Blaze::make_stride(static_cast<int64_t>(tilingData.m) * rowStride, rowStride, Blaze::_1{});
+        } else {
+            return AscendC::Std::ignore_t{};
+        }
+    }();
+    using Params = typename MatmulKernel::template Params<decltype(strideA)>;
+    Params params = {{tilingData.m, tilingData.n, tilingData.k, Blaze::_1{}}, // shape
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
                       tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB,
                       tilingData.k, tilingData.rowStride, tilingData.splitSingleCoreKBase},
@@ -66,7 +73,8 @@ __aicore__ inline void MatMulBasicSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-                      tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+                      tilingData.innerBatch, tilingData.aswWindowLen}, // scheduler params
+                     strideA};
     MatmulKernel mm;
     mm(params);
 }
