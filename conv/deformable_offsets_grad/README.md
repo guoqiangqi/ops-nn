@@ -55,14 +55,14 @@
       <td>grad_x</td>
       <td>输出</td>
       <td>x的梯度。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>grad_offsets</td>
       <td>输出</td>
       <td>相对于input_offsets的梯度。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
