@@ -35,7 +35,8 @@ main() {
             pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config
+  # 支持通过环境变量 BUILD_PATH 指定隔离构建目录（如 build_nz/build_gnd），默认仍为 ${topdir}/build
+  local binary_config_dir=${BUILD_PATH:-${topdir}/build}/tbe/config
   ini_file="${binary_config_dir}/aic-${soc_version_lower}-ops-info.ini"  # modify ini path
   echo "[INFO] op ini path: ${ini_file}"
   if [ ! -f "${ini_file}" ]; then

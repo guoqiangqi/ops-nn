@@ -76,3 +76,5 @@ oat_reports/
 log/
 .claude/
 .opencode/
+kernel_meta_*/
+pr_filelist*.txt
