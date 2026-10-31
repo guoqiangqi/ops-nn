@@ -230,9 +230,9 @@ ge::graphStatus FusedAdamWTiling::GetInputTensorInfo()
         OP_CHECK_NULL_WITH_CONTEXT(context_, stateStepsShapePtr);
         OP_TILING_CHECK(
             stateStepsShapePtr->GetStorageShape().GetShapeSize() != 1,
-            VECTOR_INNER_ERR_REPORT_TILIING(
-                context_->GetNodeName(), "each state_steps tensor must contain exactly one element, but got %s",
-                Ops::Base::ToString(stateStepsShapePtr->GetStorageShape()).c_str()),
+            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+                                            "each state_steps tensor must contain exactly one element, but got %s",
+                                            Ops::Base::ToString(stateStepsShapePtr->GetStorageShape()).c_str()),
             return ge::GRAPH_FAILED);
 
         auto paramsShapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
