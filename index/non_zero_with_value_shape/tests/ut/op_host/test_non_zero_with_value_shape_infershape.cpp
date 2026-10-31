@@ -14,14 +14,14 @@
 namespace {
 void ExpectZeroCountShapeRangeIsRepresentable(const std::string& opType)
 {
-    gert::Shape valueMin{0};
-    gert::Shape valueMax{4};
-    gert::Shape indexMin{0};
-    gert::Shape indexMax{8};
+    gert::Shape valueInputMin{0};
+    gert::Shape valueInputMax{4};
+    gert::Shape indexInputMin{0};
+    gert::Shape indexInputMax{8};
     // Shape ranges describe tensor shapes; the count tensor's runtime value is not available here.
     gert::Shape countShape{1};
-    gert::Range<gert::Shape> valueRange(&valueMin, &valueMax);
-    gert::Range<gert::Shape> indexRange(&indexMin, &indexMax);
+    gert::Range<gert::Shape> valueRange(&valueInputMin, &valueInputMax);
+    gert::Range<gert::Shape> indexRange(&indexInputMin, &indexInputMax);
     gert::Range<gert::Shape> countRange(&countShape, &countShape);
 
     gert::Shape outValueMin{};
