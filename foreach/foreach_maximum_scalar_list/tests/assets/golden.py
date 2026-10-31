@@ -22,7 +22,16 @@ import numpy as np
 import ml_dtypes
 import torch
 
-_TOLERANCE = {"float16": {"standard": "binary_equal"}, "float32": {"standard": "binary_equal"}, "bfloat16": {"standard": "binary_equal"}, "int8": {"standard": "binary_equal"}, "int16": {"standard": "binary_equal"}, "int32": {"standard": "binary_equal"}, "int64": {"standard": "binary_equal"}, "uint8": {"standard": "binary_equal"}}
+_TOLERANCE = {
+    "float16": {"standard": "binary_equal"},
+    "float32": {"standard": "binary_equal"},
+    "bfloat16": {"standard": "binary_equal"},
+    "int8": {"standard": "binary_equal"},
+    "int16": {"standard": "binary_equal"},
+    "int32": {"standard": "binary_equal"},
+    "int64": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+}
 
 
 def _fix_zero_tie(xs, scalars, results):
@@ -33,7 +42,7 @@ def _fix_zero_tie(xs, scalars, results):
         if not torch.is_floating_point(x) or s != 0:
             fixed.append(r)
             continue
-        mask = (x == 0)
+        mask = x == 0
         if not bool(mask.any()):
             fixed.append(r)
             continue
@@ -75,6 +84,7 @@ class _TorchForeachMaximumScalarListE2EImpl:
 _THIRD_PARTY = {"torch": _TorchForeachMaximumScalarListImpl}
 _E2E_THIRD_PARTY = {"torch": _TorchForeachMaximumScalarListE2EImpl}
 
+
 class ForeachMaximumScalarListKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""
 
@@ -84,14 +94,16 @@ class ForeachMaximumScalarListKernelSpec:
         if int_mode:
             s_list = [int(np.int64(v)) for v in s_list]
         else:
-            with np.errstate(over='ignore'):
+            with np.errstate(over="ignore"):
                 s_list = [float(np.float32(v)) for v in s_list]
 
         def _to_torch(t):
             a = np.ascontiguousarray(t)
             if a.dtype == ml_dtypes.bfloat16:
-                return (torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16).float(),
-                        torch.bfloat16)
+                return (
+                    torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16).float(),
+                    torch.bfloat16,
+                )
             if a.dtype == np.float16:
                 return torch.from_numpy(a).float(), torch.float16
             if a.dtype == np.int32:
@@ -108,7 +120,12 @@ class ForeachMaximumScalarListKernelSpec:
         out = []
         for r, dt in zip(result, out_dtypes):
             if dt == torch.bfloat16:
-                out.append(r.to(torch.bfloat16).view(torch.uint16).numpy().view(ml_dtypes.bfloat16))
+                out.append(
+                    r.to(torch.bfloat16)
+                    .view(torch.uint16)
+                    .numpy()
+                    .view(ml_dtypes.bfloat16)
+                )
             else:
                 out.append(r.to(dt).numpy())
         return out

@@ -46,8 +46,7 @@ constexpr int32_t TILING_KEY_BF16 = 3;
 
 namespace {
 
-struct ForeachMaximumScalarListCompileInfo {
-};
+struct ForeachMaximumScalarListCompileInfo {};
 
 struct TensorSpec {
     gert::StorageShape shape;
@@ -66,13 +65,9 @@ struct TilingRunResult {
     bool ready = false;
 };
 
-static gert::StorageShape MakeShape(std::initializer_list<int64_t> dims)
-{
-    return gert::StorageShape(dims, dims);
-}
+static gert::StorageShape MakeShape(std::initializer_list<int64_t> dims) { return gert::StorageShape(dims, dims); }
 
-static void AppendInputTensor(const TensorSpec& spec, TilingRunResult& result,
-                              std::vector<gert::TensorV2*>& tensorPtrs)
+static void AppendInputTensor(const TensorSpec& spec, TilingRunResult& result, std::vector<gert::TensorV2*>& tensorPtrs)
 {
     auto tensor = std::make_unique<gert::TensorV2>(
         spec.shape, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()), spec.dtype);
@@ -85,8 +80,8 @@ static void AppendInputTensor(const TensorSpec& spec, TilingRunResult& result,
 // 第二个 vector 对应 1 个 IR 输出（y 列表实例数）。
 static TilingRunResult RunForeachMaximumScalarListTiling(const std::vector<TensorSpec>& xSpecs,
                                                          const TensorSpec& scalarsSpec,
-                                                         const std::vector<TensorSpec>& ySpecs,
-                                                         uint32_t xInstanceNum, uint32_t yInstanceNum)
+                                                         const std::vector<TensorSpec>& ySpecs, uint32_t xInstanceNum,
+                                                         uint32_t yInstanceNum)
 {
     TilingRunResult result;
     result.platformInfo = std::make_unique<fe::PlatFormInfos>();
@@ -114,8 +109,7 @@ static TilingRunResult RunForeachMaximumScalarListTiling(const std::vector<Tenso
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
-    std::map<std::string, std::string> socVersionInfos = {{"Short_SoC_version", "Ascend950"},
-                                                          {"NpuArch", "3510"}};
+    std::map<std::string, std::string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     std::string opType("ForeachMaximumScalarList");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());

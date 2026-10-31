@@ -101,8 +101,7 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             context->GetNodeName(), "scalars",
             ge::TypeUtils::DataTypeToSerialString(scalarsDesc->GetDataType()).c_str(),
-            ("The dtype of scalars must be " +
-             std::string(ge::TypeUtils::DataTypeToSerialString(expectedScalarDtype)) +
+            ("The dtype of scalars must be " + std::string(ge::TypeUtils::DataTypeToSerialString(expectedScalarDtype)) +
              " when the dtype of x is " + std::string(ge::TypeUtils::DataTypeToSerialString(dataType)))
                 .c_str()),
         return ge::GRAPH_FAILED);
@@ -161,16 +160,15 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                     return ge::GRAPH_FAILED);
         int64_t outShapeSize = outputStorageShape.GetShapeSize();
         // 校验 y 的元素数不小于对应位置的 x，Kernel 按 x 的 numel 写 y，y 过小会越界写
-        OP_CHECK_IF(
-            outShapeSize < numel,
-            OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                context->GetNodeName(), "x and y",
-                (std::to_string(numel) + " and " + std::to_string(outShapeSize)).c_str(),
-                ("The shape size of the " + std::to_string(i) +
-                 "th tensor in tensor list y should be greater than or equal to that of the tensor "
-                 "in the same position of the another tensor list x")
-                    .c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outShapeSize < numel,
+                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                        context->GetNodeName(), "x and y",
+                        (std::to_string(numel) + " and " + std::to_string(outShapeSize)).c_str(),
+                        ("The shape size of the " + std::to_string(i) +
+                         "th tensor in tensor list y should be greater than or equal to that of the tensor "
+                         "in the same position of the another tensor list x")
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = numel;
         totalElements += numel;
     }
