@@ -32,6 +32,37 @@ namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
 constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
+
+// MTE2 单核有效读带宽随单核 Cin 展宽的分段曲线, 单位 GB/s。
+// 超出末锚点按末段斜率外推, 下限 20 GB/s。
+struct Mte2RatePoint {
+    uint64_t cin;
+    double rateGb;
+};
+
+double GetCalibMte2RateByScCin(const uint64_t scCin)
+{
+    constexpr Mte2RatePoint ratePts[] = {{64, 77.9}, {160, 48.5}, {224, 44.0}, {256, 26.0}};
+    constexpr double rateMin = 20.0;
+    constexpr size_t ptsNum = sizeof(ratePts) / sizeof(ratePts[0]);
+    if (scCin <= ratePts[0].cin) {
+        return ratePts[0].rateGb;
+    }
+    for (size_t i = 1; i < ptsNum; i++) {
+        if (scCin <= ratePts[i].cin) {
+            const double x0 = static_cast<double>(ratePts[i - 1].cin);
+            const double x1 = static_cast<double>(ratePts[i].cin);
+            return ratePts[i - 1].rateGb +
+                   (ratePts[i].rateGb - ratePts[i - 1].rateGb) * (static_cast<double>(scCin) - x0) / (x1 - x0);
+        }
+    }
+    const double x0 = static_cast<double>(ratePts[ptsNum - 2].cin);
+    const double x1 = static_cast<double>(ratePts[ptsNum - 1].cin);
+    const double y0 = ratePts[ptsNum - 2].rateGb;
+    const double y1 = ratePts[ptsNum - 1].rateGb;
+    const double rate = y1 + (y1 - y0) * (static_cast<double>(scCin) - x1) / (x1 - x0);
+    return rate > rateMin ? rate : rateMin;
+}
 } // namespace
 
 namespace Ops {
@@ -334,6 +365,41 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
     return true;
 }
 
+// H 与 HW 拆分模式选择: 临界核模型比较两模式时间差,
+// H 优于 HW 当 ΔMTE2 + ΔVec > ΔMAC + ΔScalar + 5us 安全裕量:
+//   ΔMTE2: HW 输出经 workspace 中转(3 搬) vs H 直出 GM(1 搬), 净省 2 倍输出流量的 MTE2 时间;
+//   ΔVec: 尾 M-chunk 输出重排(A6 搜索流水掩盖后约 2us); ΔScalar: H 的 K 轴放大带来的标量开销(约 2us);
+//   ΔMAC: H 不切 W, W 方向 (stride_w - 1) 个额外 tap 扫过整个 M 空间的算力代价。
+bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
+{
+    if (!IsSocVersion960() || runInfo_.groups != 1) {
+        return false;
+    }
+    // 仅对 kernel == stride 的完美切分建模(HW 限定 stride=2, 此时 kernel 即 2x2);
+    // kernel > stride 场景 H 的 W 向放大倍数未建模, 维持 HW 优先
+    if (runInfo_.kernel_h != runInfo_.stride_h || runInfo_.kernel_w != runInfo_.stride_w) {
+        return false;
+    }
+
+    const uint64_t nValue = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
+    const uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    const uint64_t outBytes = batchDepth * runInfo_.dedx_h * runInfo_.dedx_w * runInfo_.dedx_cin_g * dtypeByteL0c_;
+    // GB/s/核 -> B/us/核: x1e3, 按全核聚合带宽折算 MTE2 节省时间
+    const double deltaMte2 = 2.0 * static_cast<double>(outBytes) / (GetCalibMte2RateByScCin(nValue) * 1e3 * coreNum_);
+
+    const uint64_t splitHiWiHW = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
+                                 Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
+    const uint64_t extraMacs = batchDepth * splitHiWiHW * static_cast<uint64_t>(runInfo_.stride_w - 1) * nValue *
+                               runInfo_.dedy_cout_g * runInfo_.kernel_d;
+    constexpr double MAC_PEAK = 6.48e6; // cube 有效峰值, MAC/us/核
+    const double deltaMac = static_cast<double>(extraMacs) / (MAC_PEAK * coreNum_);
+
+    constexpr double deltaVec = 2.0;
+    constexpr double deltaScalar = 2.0;
+    constexpr double safetyMarginUs = 5.0;
+    return deltaMte2 + deltaVec > deltaMac + deltaScalar + safetyMarginUs;
+}
+
 bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 {
     if (!IsSocVersionFuse(context_)) {
@@ -450,9 +516,14 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 
     constexpr uint32_t bestBaseMN = 256;
 
-    // 开启双输出不支持KernelSplitHW场景
-    if (!hasDualOutput_ && TryKernelSplitHW(bestBaseMN)) {
-        return true;
+    // 性能模型判 H 更优时优先尝试 H 拆分, H 不可行时回退 HW, 保持原 HW 优先语义
+    if (!hasDualOutput_) {
+        if (IsPreferKernelSplitHOverHW() && TryKernelSplitH(bestBaseMN)) {
+            return true;
+        }
+        if (TryKernelSplitHW(bestBaseMN)) {
+            return true;
+        }
     }
 
     return TryKernelSplitH(bestBaseMN);

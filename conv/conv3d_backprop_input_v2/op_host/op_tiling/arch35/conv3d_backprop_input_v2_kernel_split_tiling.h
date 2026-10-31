@@ -104,6 +104,7 @@ private:
                                   const uint32_t bestBaseMN);
     bool IsBaseShapeFitKernelSplitH(const uint32_t bestBaseMN);
     bool CheckKernelSplitHEnable(const uint32_t bestBaseMN);
+    bool IsPreferKernelSplitHOverHW();
 
     void ShrinkCoutA1B1(L1TilingParams& l1Params, L0TilingParams& l0Params, const uint64_t minAl1Size,
                         const uint64_t minBl1Size);
