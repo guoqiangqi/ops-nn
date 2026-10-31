@@ -335,3 +335,71 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_3)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1111);
 }
+
+TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_ranks)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+
+    const std::string opType("GroupNormV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    optiling::GroupNormV2CompileInfo compile_info;
+    compile_info.coreNum = 64;
+    compile_info.ubSize = 245760;
+    compile_info.blockSize = 32;
+    compile_info.vectorLength = 256;
+
+    auto expectInvalid = [&](gert::StorageShape& x, gert::StorageShape& gamma, gert::StorageShape& beta) {
+        auto param = gert::TilingData::CreateCap(4096);
+        ASSERT_NE(param, nullptr);
+        auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+        auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+        gert::StorageShape y = {{1, 4, 2, 2}, {1, 4, 2, 2}};
+
+        auto holder = gert::TilingContextFaker()
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&x, &gamma, &beta})
+                          .OutputShapes({&y})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
+                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                                      {"eps", Ops::NN::AnyValue::CreateFrom<float>(0)}})
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
+
+        auto tiling_context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tiling_context, nullptr);
+        auto platform = tiling_context->GetPlatformInfo();
+        ASSERT_NE(platform, nullptr);
+        platform->SetPlatformRes("SoCInfo", socInfos);
+        platform->SetPlatformRes("AICoreSpec", aicoreSpec);
+        platform->SetCoreNumByCoreType("AICore");
+        platform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        platform->SetPlatformRes("version", socVersion);
+
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    };
+
+    gert::StorageShape xRankOne = {{4}, {4}};
+    gert::StorageShape xRankNine = {{1, 4, 1, 1, 1, 1, 1, 1, 1}, {1, 4, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape validX = {{1, 4}, {1, 4}};
+    gert::StorageShape validAffine = {{4}, {4}};
+    gert::StorageShape scalar = {{}, {}};
+
+    expectInvalid(xRankOne, validAffine, validAffine);
+    expectInvalid(xRankNine, validAffine, validAffine);
+    expectInvalid(validX, scalar, validAffine);
+    expectInvalid(validX, validAffine, scalar);
+}
