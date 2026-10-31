@@ -15,27 +15,12 @@
  * \brief arch35 (Ascend950) tiling UT for foreach_maximum_scalar_list
  */
 
-#include <algorithm>
-#include <fstream>
 #include <iostream>
-#include <map>
-#include <memory>
-#include <string>
-#include <vector>
 #include <gtest/gtest.h>
-
-#include "log/log.h"
-#include "kernel_run_context_facker.h"
-#include "test_cube_util.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "exe_graph/runtime/tensor.h"
-#include "platform/platform_infos_def.h"
-#include "ut_op_util.h"
-#include "op_host/tiling_base.h"
+#include "tiling_context_faker.h"
+#include "tiling_case_executor.h"
 #include "../../../../op_kernel/arch35/foreach_maximum_scalar_list_tiling_data.h"
 
-using namespace ut_util;
 using namespace std;
 using namespace ge;
 
@@ -44,152 +29,7 @@ constexpr int32_t TILING_KEY_FLOAT16 = 1;
 constexpr int32_t TILING_KEY_INT32 = 2;
 constexpr int32_t TILING_KEY_BF16 = 3;
 
-namespace {
-
 struct ForeachMaximumScalarListCompileInfo {};
-
-struct TensorSpec {
-    gert::StorageShape shape;
-    ge::DataType dtype;
-};
-
-struct TilingRunResult {
-    std::unique_ptr<fe::PlatFormInfos> platformInfo;
-    std::unique_ptr<ForeachMaximumScalarListCompileInfo> compileInfo;
-    std::vector<std::unique_ptr<gert::TensorV2>> inputTensors;
-    std::unique_ptr<uint8_t[]> tilingDataCap;
-    std::unique_ptr<uint8_t[]> workspaceCap;
-    gert::KernelRunContextHolder holder;
-    gert::TilingContext* context = nullptr;
-    ge::graphStatus status = ge::GRAPH_FAILED;
-    bool ready = false;
-};
-
-static gert::StorageShape MakeShape(std::initializer_list<int64_t> dims) { return gert::StorageShape(dims, dims); }
-
-static void AppendInputTensor(const TensorSpec& spec, TilingRunResult& result, std::vector<gert::TensorV2*>& tensorPtrs)
-{
-    auto tensor = std::make_unique<gert::TensorV2>(
-        spec.shape, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()), spec.dtype);
-    tensorPtrs.emplace_back(tensor.get());
-    result.inputTensors.emplace_back(std::move(tensor));
-}
-
-// 使用 TensorV2 逐实例构造输入，可表达 x 列表内各 Tensor dtype 不一致的场景；
-// IrInstanceNum 的第一个 vector 对应 2 个 IR 输入（x 列表实例数、scalars 恒为 1），
-// 第二个 vector 对应 1 个 IR 输出（y 列表实例数）。
-static TilingRunResult RunForeachMaximumScalarListTiling(const std::vector<TensorSpec>& xSpecs,
-                                                         const TensorSpec& scalarsSpec,
-                                                         const std::vector<TensorSpec>& ySpecs, uint32_t xInstanceNum,
-                                                         uint32_t yInstanceNum)
-{
-    TilingRunResult result;
-    result.platformInfo = std::make_unique<fe::PlatFormInfos>();
-    result.platformInfo->Init();
-    result.compileInfo = std::make_unique<ForeachMaximumScalarListCompileInfo>();
-
-    const std::string compileInfoString = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    std::map<std::string, std::string> socInfos;
-    std::map<std::string, std::string> aicoreSpec;
-    std::map<std::string, std::string> intrinsics;
-    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
-    std::map<std::string, std::string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-
-    std::string opType("ForeachMaximumScalarList");
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
-    if (opImpl == nullptr || opImpl->tiling == nullptr || opImpl->tiling_parse == nullptr) {
-        return result;
-    }
-    auto tilingFunc = opImpl->tiling;
-    auto tilingParseFunc = opImpl->tiling_parse;
-
-    auto kernelHolder = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoString.c_str()),
-                                     reinterpret_cast<void*>(result.platformInfo.get())})
-                            .Outputs({result.compileInfo.get()})
-                            .Build();
-    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
-    if (parseContext == nullptr || parseContext->GetPlatformInfo() == nullptr) {
-        return result;
-    }
-    auto parsePlatformInfo = parseContext->GetPlatformInfo();
-    if (!parsePlatformInfo->Init()) {
-        return result;
-    }
-    parsePlatformInfo->SetPlatformRes("SoCInfo", socInfos);
-    parsePlatformInfo->SetPlatformRes("AICoreSpec", aicoreSpec);
-    parsePlatformInfo->SetCoreNumByCoreType("AICore");
-    parsePlatformInfo->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    parsePlatformInfo->SetPlatformRes("version", socVersionInfos);
-    if (tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
-        return result;
-    }
-
-    std::vector<gert::TensorV2*> inputTensorPtrs;
-    for (const auto& spec : xSpecs) {
-        AppendInputTensor(spec, result, inputTensorPtrs);
-    }
-    AppendInputTensor(scalarsSpec, result, inputTensorPtrs);
-
-    std::vector<gert::StorageShape> yShapes;
-    std::vector<gert::StorageShape*> yShapePtrs;
-    yShapes.reserve(ySpecs.size());
-    for (const auto& spec : ySpecs) {
-        yShapes.push_back(spec.shape);
-    }
-    for (auto& shape : yShapes) {
-        yShapePtrs.push_back(&shape);
-    }
-
-    result.tilingDataCap = gert::TilingData::CreateCap(4096);
-    result.workspaceCap = gert::ContinuousVector::Create<size_t>(4096);
-    if (result.tilingDataCap == nullptr || result.workspaceCap == nullptr) {
-        return result;
-    }
-    auto workspace = reinterpret_cast<gert::ContinuousVector*>(result.workspaceCap.get());
-
-    gert::TilingContextFaker faker;
-    faker.SetOpType(opType)
-        .IrInstanceNum({xInstanceNum, 1U}, {yInstanceNum})
-        .InputTensors(inputTensorPtrs)
-        .OutputShapes(yShapePtrs)
-        .CompileInfo(result.compileInfo.get())
-        .PlatformInfo(result.platformInfo.get())
-        .TilingData(result.tilingDataCap.get())
-        .Workspace(workspace);
-    const size_t outputDescNum = std::min(ySpecs.size(), static_cast<size_t>(yInstanceNum));
-    for (size_t i = 0; i < outputDescNum; ++i) {
-        faker.NodeOutputTd(static_cast<int32_t>(i), ySpecs[i].dtype, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
-
-    result.holder = faker.Build();
-    result.context = result.holder.GetContext<gert::TilingContext>();
-    if (result.context == nullptr) {
-        return result;
-    }
-    result.ready = true;
-    result.status = tilingFunc(result.context);
-    return result;
-}
-
-} // namespace
 
 class ForeachMaximumScalarListTilingTest : public testing::Test {
 protected:
@@ -198,510 +38,135 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachMaximumScalarListTilingTest TearDown" << std::endl; }
 };
 
+// 正向：x (4,4) float32，scalars (1,) float32，y (4,4) float32，tiling key = 0
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_float32_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    string compile_info_string = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    struct ForeachMaximumScalarListCompileInfo {
-    } compile_info;
-
-    std::string op_type("ForeachMaximumScalarList");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    gert::StorageShape inputShape = {{4, 4}, {4, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{4, 4}, {4, 4}};
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputShape, &scalarShape})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_FLOAT);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    uint64_t expectTilingKey = TILING_KEY_FLOAT;
+    vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, EMPTY_EXPECT_TILING_DATA, expectWorkspaces);
 }
 
+// 正向：x (4,4) float16，scalars (1,) float32，y (4,4) float16，tiling key = 1
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_float16_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    string compile_info_string = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    struct ForeachMaximumScalarListCompileInfo {
-    } compile_info;
-
-    std::string op_type("ForeachMaximumScalarList");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    gert::StorageShape inputShape = {{4, 4}, {4, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{4, 4}, {4, 4}};
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputShape, &scalarShape})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_FLOAT16);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    uint64_t expectTilingKey = TILING_KEY_FLOAT16;
+    vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, EMPTY_EXPECT_TILING_DATA, expectWorkspaces);
 }
 
+// 正向：x (4,4) int32，scalars (1,) int64，y (4,4) int32，tiling key = 2
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_int32_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    string compile_info_string = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    struct ForeachMaximumScalarListCompileInfo {
-    } compile_info;
-
-    std::string op_type("ForeachMaximumScalarList");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    gert::StorageShape inputShape = {{4, 4}, {4, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{4, 4}, {4, 4}};
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputShape, &scalarShape})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_INT32);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_INT32, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    uint64_t expectTilingKey = TILING_KEY_INT32;
+    vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, EMPTY_EXPECT_TILING_DATA, expectWorkspaces);
 }
 
+// 正向：x (4,4) bf16，scalars (1,) float32，y (4,4) bf16，tiling key = 3
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_bf16_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    string compile_info_string = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    struct ForeachMaximumScalarListCompileInfo {
-    } compile_info;
-
-    std::string op_type("ForeachMaximumScalarList");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    gert::StorageShape inputShape = {{4, 4}, {4, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{4, 4}, {4, 4}};
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputShape, &scalarShape})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_BF16);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_BF16, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_BF16, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    uint64_t expectTilingKey = TILING_KEY_BF16;
+    vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, EMPTY_EXPECT_TILING_DATA, expectWorkspaces);
 }
 
+// 反向：x shape size 为 16，y shape size 为 4，y 小于 x，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_smaller_than_input_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    string compile_info_string = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    struct ForeachMaximumScalarListCompileInfo {
-    } compile_info;
-
-    std::string op_type("ForeachMaximumScalarList");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    // x shape size 为 16，y shape size 为 4，y 小于 x，Tiling 应失败
-    gert::StorageShape inputShape = {{4, 4}, {4, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{2, 2}, {2, 2}};
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputShape, &scalarShape})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{2, 2}, {2, 2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
+// 反向：x 为 9 维，超过 8 维上限，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_input_dim_exceeds_max_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    string compile_info_string = R"({
-                                    "hardware_info": {
-                                        "BT_SIZE": 0,
-                                        "load3d_constraints": "1",
-                                        "Intrinsic_fix_pipe_l0c2out": false,
-                                        "Intrinsic_data_move_l12ub": true,
-                                        "Intrinsic_data_move_l0c2ub": true,
-                                        "Intrinsic_data_move_out2l1_nd2nz": false,
-                                        "UB_SIZE": 262144,
-                                        "L2_SIZE": 33554432,
-                                        "L1_SIZE": 524288,
-                                        "L0A_SIZE": 65536,
-                                        "L0B_SIZE": 65536,
-                                        "L0C_SIZE": 131072,
-                                        "CORE_NUM": 64
-                                    }
-                                })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-
-    struct ForeachMaximumScalarListCompileInfo {
-    } compile_info;
-
-    std::string op_type("ForeachMaximumScalarList");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    auto kernel_holder = gert::KernelRunContextFaker()
-                             .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
-                             .Outputs({&compile_info})
-                             .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    // x 为 9 维，超过 8 维上限，Tiling 应失败
-    gert::StorageShape inputShape = {{1, 1, 1, 1, 1, 1, 1, 1, 4}, {1, 1, 1, 1, 1, 1, 1, 1, 4}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape outputShape = {{4}, {4}};
-
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputShape, &scalarShape})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara(
+        "ForeachMaximumScalarList",
+        {
+            {{{1, 1, 1, 1, 1, 1, 1, 1, 4}, {1, 1, 1, 1, 1, 1, 1, 1, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
 // 多实例正向用例：x/y 各 2 个实例，关键覆盖 i=1 时 GetOutputDesc(1)/GetOutputShape(1) 的扁平实例索引分支。
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_multi_instance_success_001)
 {
-    const std::vector<TensorSpec> xSpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT},
-    };
-    const TensorSpec scalarsSpec = {MakeShape({2}), ge::DT_FLOAT};
-    const std::vector<TensorSpec> ySpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT},
-    };
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  // DYNAMIC_INPUT x: 2 instances, (4,4) and (4,), float32
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  // scalars: 2 elements, one per x tensor
+                                                  {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  // DYNAMIC_OUTPUT y: 2 instances, (4,4) and (4,)
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {2, 1}, {2}, &compileInfo, 64, 262144, 4096);
 
-    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 2U);
-    ASSERT_TRUE(run.ready);
-    ASSERT_NE(run.context, nullptr);
-    EXPECT_EQ(run.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(run.context->GetTilingKey(), TILING_KEY_FLOAT);
-
-    auto tilingData = run.context->GetTilingData<ForeachMaximumScalarListTilingData>();
+    TilingInfo tilingInfo;
+    ASSERT_TRUE(ExecuteTiling(tilingContextPara, tilingInfo));
+    EXPECT_EQ(tilingInfo.tilingKey, TILING_KEY_FLOAT);
+    ASSERT_GE(tilingInfo.tilingDataSize, sizeof(ForeachMaximumScalarListTilingData));
+    auto tilingData = reinterpret_cast<const ForeachMaximumScalarListTilingData*>(tilingInfo.tilingData.get());
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(tilingData->tensorCount, 2);
     EXPECT_EQ(tilingData->totalElements, 20);
@@ -709,87 +174,87 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_multi_instance_success_00
     EXPECT_EQ(tilingData->tensorElements[1], 4);
 }
 
-// 覆盖校验 1：x 2 个实例、y 1 个实例，x/y 实例数不一致，Tiling 应失败。
+// 反向：x 2 个实例、y 1 个实例，x/y 实例数不一致，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_xy_instance_num_mismatch_001)
 {
-    const std::vector<TensorSpec> xSpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT},
-    };
-    const TensorSpec scalarsSpec = {MakeShape({2}), ge::DT_FLOAT};
-    const std::vector<TensorSpec> ySpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-    };
-
-    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 1U);
-    ASSERT_TRUE(run.ready);
-    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {2, 1}, {1}, &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
-// 覆盖校验 2：x 2 个实例，但 scalars 只有 1 个元素，Tiling 应失败。
+// 反向：x 2 个实例，但 scalars 只有 1 个元素，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_scalars_count_mismatch_001)
 {
-    const std::vector<TensorSpec> xSpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT},
-    };
-    const TensorSpec scalarsSpec = {MakeShape({1}), ge::DT_FLOAT};
-    const std::vector<TensorSpec> ySpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT},
-    };
-
-    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 2U);
-    ASSERT_TRUE(run.ready);
-    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {2, 1}, {2}, &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
-// 覆盖校验 3：x 为 FLOAT 时 scalars 应为 FLOAT，此处传入 INT64，Tiling 应失败。
+// 反向：x 为 FLOAT 时 scalars 应为 FLOAT，此处传入 INT64，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_scalars_dtype_mismatch_001)
 {
-    const std::vector<TensorSpec> xSpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-    };
-    const TensorSpec scalarsSpec = {MakeShape({1}), ge::DT_INT64};
-    const std::vector<TensorSpec> ySpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-    };
-
-    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 1U, 1U);
-    ASSERT_TRUE(run.ready);
-    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
-// 覆盖校验 4：x 列表内 dtype 不一致（FLOAT / FLOAT16），Tiling 应失败。
+// 反向：x 列表内 dtype 不一致（FLOAT / FLOAT16），Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_input_list_dtype_mismatch_001)
 {
-    const std::vector<TensorSpec> xSpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT16},
-    };
-    const TensorSpec scalarsSpec = {MakeShape({2}), ge::DT_FLOAT};
-    const std::vector<TensorSpec> ySpecs = {
-        {MakeShape({4, 4}), ge::DT_FLOAT},
-        {MakeShape({4}), ge::DT_FLOAT},
-    };
-
-    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 2U);
-    ASSERT_TRUE(run.ready);
-    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                                  {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {2, 1}, {2}, &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
-// 覆盖校验 6：x 元素数为负，Tiling 应失败。
+// 反向：x 元素数为负，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_invalid_numel_001)
 {
-    const std::vector<TensorSpec> xSpecs = {
-        {MakeShape({-1, 4}), ge::DT_FLOAT},
-    };
-    const TensorSpec scalarsSpec = {MakeShape({1}), ge::DT_FLOAT};
-    const std::vector<TensorSpec> ySpecs = {
-        {MakeShape({-1, 4}), ge::DT_FLOAT},
-    };
-
-    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 1U, 1U);
-    ASSERT_TRUE(run.ready);
-    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{-1, 4}, {-1, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{-1, 4}, {-1, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
