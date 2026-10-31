@@ -1253,7 +1253,8 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2ConditionByFormatAndKernel(const
     uint64_t kernelDHW = static_cast<uint64_t>(runInfo_.kernel_d) * kernelHW;
     if (kernelDHW == ONE_U64 && tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
         groupConvMode_ == TILING_GROUP_MODE_ORIGIN) {
-        return B2_TRANSPOSE_ONLY; // kernel为1, 不需要逆序，DHWCN除外
+        // kernel为1时逆序为恒等操作，复用 TRANSPOSE_AND_REVERSE 模板；kernel 侧按 dkHkWk==1 走专用搬运
+        return B2_TRANSPOSE_AND_REVERSE;
     }
 
     if (runInfo_.filterFormat == ge::FORMAT_NDHWC && l0Params.baseN >= kernelHW) {
