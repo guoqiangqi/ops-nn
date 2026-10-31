@@ -51,7 +51,11 @@ def _compute(grads, scale, batch_variance, epsilon, format_x):
     # 输出仍按 dtype 舍入，常规值域与 FP32 计算逐位一致。
     grads_c = grads.to(torch.float64) if grads.is_floating_point() else grads
     scale_c = scale.to(torch.float64) if scale.is_floating_point() else scale
-    var_c = batch_variance.to(torch.float64) if batch_variance.is_floating_point() else batch_variance
+    var_c = (
+        batch_variance.to(torch.float64)
+        if batch_variance.is_floating_point()
+        else batch_variance
+    )
 
     data_add = torch.add(var_c, epsilon)
     data_abs = torch.abs(data_add)

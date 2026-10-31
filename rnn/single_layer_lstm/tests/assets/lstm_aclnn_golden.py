@@ -29,7 +29,9 @@ def _to_torch(value):
     if isinstance(value, np.ndarray):
         name = getattr(value.dtype, "name", str(value.dtype))
         if "bfloat16" in name:
-            return torch.from_numpy(np.ascontiguousarray(value).view(np.int16)).view(torch.bfloat16)
+            return torch.from_numpy(np.ascontiguousarray(value).view(np.int16)).view(
+                torch.bfloat16
+            )
         return torch.from_numpy(value)
     return value
 
