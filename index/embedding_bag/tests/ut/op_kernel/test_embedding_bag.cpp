@@ -53,6 +53,7 @@ TEST_F(embedding_bag_test, params_sum_false)
     uint8_t* bag_size = (uint8_t*)AscendC::GmAlloc(bag_size_);
     uint8_t* max_indices = (uint8_t*)AscendC::GmAlloc(max_indices_);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_);
+    memset(tiling, 0, tiling_);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
 
     memset(workspace, 0, 16 * 1024 * 1024);

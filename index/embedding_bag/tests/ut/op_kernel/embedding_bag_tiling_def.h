@@ -24,6 +24,24 @@ struct EmbeddingBagTilingData {
     int64_t mode;
     int64_t tilingKey;
     int64_t hasPerSampleWeights;
+    int64_t nBags;
+    int64_t embeddingDim;
+    int64_t indiceSize;
+    int64_t rowTileNum;
+    int64_t colTileNum;
+    int64_t rowNormalNum;
+    int64_t colNormalNum;
+    int64_t rowTailNum;
+    int64_t colTailNum;
+    int64_t indicesFactor;
+    int64_t offsetsFactor;
+    int64_t weightDimFactor;
+    int64_t weightRowFactor;
+    int64_t isNeedSampleWeight;
+    int64_t indicesNumel;
+    int64_t indicesLimit;
+    int64_t sampleWeightNum;
+    int64_t inclueLastOfst;
 };
 
 inline void InitEmbeddingBagTilingData(uint8_t* tiling, EmbeddingBagTilingData* data)

@@ -28,6 +28,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "../../../op_host/embedding_bag_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -41,6 +42,7 @@ int GetReportCount() __attribute__((weak));
 
 class EmbeddingBagTiling : public testing::Test {
 protected:
+    static void CheckTerminalOffsetFlag(bool includeLastOffset);
     static void ResetErrorReports()
     {
         (void)ErrorManager::GetInstance().GetRawErrorMessages();
@@ -86,7 +88,7 @@ protected:
     static void TearDownTestCase() { std::cout << "EmbeddingBagTiling TearDown" << std::endl; }
 };
 
-TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)
+void EmbeddingBagTiling::CheckTerminalOffsetFlag(bool includeLastOffset)
 {
     std::string op_type("EmbeddingBag");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -139,10 +141,11 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)
     gert::StorageShape input_0 = {{1024, 4096}, {1024, 4096}};
     gert::StorageShape input_1 = {{1024}, {1024}};
     gert::StorageShape input_2 = {{1024}, {1024}};
-    gert::StorageShape output_shape0 = {{1024, 4096}, {1024, 4096}};
+    const int64_t bags = includeLastOffset ? 1023 : 1024;
+    gert::StorageShape output_shape0 = {{bags, 4096}, {bags, 4096}};
     gert::StorageShape output_shape1 = {{1024}, {1024}};
-    gert::StorageShape output_shape2 = {{1024}, {1024}};
-    gert::StorageShape output_shape3 = {{1024}, {1024}};
+    gert::StorageShape output_shape2 = {{bags}, {bags}};
+    gert::StorageShape output_shape3 = {{bags}, {bags}};
 
     // tilingParseFunc simulate
     auto holder = gert::TilingContextFaker()
@@ -154,7 +157,7 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)
                       .NodeAttrs({{"mode", Ops::NN::AnyValue::CreateFrom<std::string>("sum")},
                                   {"scale_grad_by_freq", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"sparse", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"include_last_offset", Ops::NN::AnyValue::CreateFrom<bool>(includeLastOffset)},
                                   {"padding_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -180,6 +183,9 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
+    optiling::EmbeddingBagTilingData decoded;
+    decoded.SetDataPtr(tiling_context->GetRawTilingData()->GetData());
+    EXPECT_EQ(decoded.get_inclueLastOfst(), includeLastOffset ? 1 : 0);
 
     // The same valid context must reject missing internal compile metadata before dereferencing it.
     const auto* nodeInfo = tiling_context->GetComputeNodeInfo();
@@ -192,6 +198,10 @@ TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     ExpectSingleErrorReport("EZ1008", {"tiling execution failed"});
 }
+
+TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0) { CheckTerminalOffsetFlag(false); }
+
+TEST_F(EmbeddingBagTiling, legacy_tiling_preserves_terminal_offset_flag) { CheckTerminalOffsetFlag(true); }
 
 TEST_F(EmbeddingBagTiling, embedding_bag_tiling_1)
 {
