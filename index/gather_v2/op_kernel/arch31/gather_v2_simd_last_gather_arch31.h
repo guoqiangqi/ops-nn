@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gather_v2_simd_last_gather.h
+ * \file gather_v2_simd_last_gather_arch31.h
  * \brief
  */
 #ifndef GATHER_V2_SIMD_LAST_GATHER

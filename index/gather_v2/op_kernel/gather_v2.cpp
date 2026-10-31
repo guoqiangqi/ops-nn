@@ -13,11 +13,11 @@
 // gather_v2_simd_full_load.h(Gatherv2SimdFullLoad) 删除原 simt 头: gather_v2.h / gather_v2_simt_two_dim.h /
 // gather_v2_after_gather_full_load.h
 #include "arch31/gather_v2_simd_1d.h" // 替代 gather_v2.h (Gatherv2)
-#include "arch31/gather_v2_simd.h"
-#include "arch31/gather_v2_simd_two_dim.h"
+#include "arch31/gather_v2_simd_arch31.h"
+#include "arch31/gather_v2_simd_two_dim_arch31.h"
 #include "arch31/gather_v2_simd_full_load.h" // 替代 gather_v2_after_gather_full_load.h (Gatherv2FullLoad)
 #include "arch31/gather_v2_simd_2d.h"        // 替代 gather_v2_simt_two_dim.h (Gatherv2SimtTwoDim)
-#include "arch31/gather_v2_empty.h"
+#include "arch31/gather_v2_empty_arch31.h"
 
 using namespace AscendC;
 using namespace gatherv2;

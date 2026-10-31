@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file dynamic_quant_regbase_base.h
+ * \file dynamic_quant_regbase_base_arch31.h
  * \brief
  */
 #ifndef DYNAMIC_QUANT_REGBASE_BASE_H

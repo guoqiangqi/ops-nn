@@ -14,7 +14,7 @@
  */
 
 #include "gather_v2_tiling_arch31.h"
-#include "gather_v2_tiling.h"
+#include "gather_v2_tiling_data_arch31.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_util.h"

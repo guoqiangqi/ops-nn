@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file dynamic_quant_regbase_moe_full_load.h
+ * \file dynamic_quant_regbase_perchannel_recompute_arch31.h
  * \brief
  */
 #ifndef DYNAMIC_QUANT_REGBASE_RECOMPUTE_H
 #define DYNAMIC_QUANT_REGBASE_RECOMPUTE_H
 
-#include "dynamic_quant_regbase_perchannel_base.h"
-#include "dynamic_quant_regbase_base.h"
+#include "dynamic_quant_regbase_perchannel_base_arch31.h"
+#include "dynamic_quant_regbase_base_arch31.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"

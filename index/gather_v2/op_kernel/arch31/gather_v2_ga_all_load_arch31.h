@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gather_v2_ga_all_load.h
+ * \file gather_v2_ga_all_load_arch31.h
  * \brief
  */
 #ifndef GATHER_V2_GA_ALL_LOAD_H

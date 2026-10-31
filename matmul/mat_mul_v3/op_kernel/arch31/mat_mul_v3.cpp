@@ -10,7 +10,7 @@
 #include "kernel_operator.h"
 #include "../mat_mul_v3_tiling_data.h"
 #include "mat_mul_al1_strip_kernel.h"
-#include "mat_mul_base_kernel.h"
+#include "mat_mul_base_kernel_arch31.h"
 #include "mat_mul_splitk_al1_kernel.h"
 #include "mat_mul_v3_l1_policy.h"
 
