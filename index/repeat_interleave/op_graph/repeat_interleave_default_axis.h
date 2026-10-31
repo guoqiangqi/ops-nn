@@ -1,0 +1,10 @@
+#ifndef OPS_BUILT_IN_REPEAT_INTERLEAVE_DEFAULT_AXIS_H_
+#define OPS_BUILT_IN_REPEAT_INTERLEAVE_DEFAULT_AXIS_H_
+
+#include <cstdint>
+
+namespace ops {
+constexpr int64_t REPEAT_INTERLEAVE_DEFAULT_AXIS = 1000;
+} // namespace ops
+
+#endif // OPS_BUILT_IN_REPEAT_INTERLEAVE_DEFAULT_AXIS_H_

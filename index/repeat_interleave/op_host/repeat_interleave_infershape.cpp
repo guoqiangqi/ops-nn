@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include "../op_graph/repeat_interleave_default_axis.h"
 
 using namespace gert;
 using namespace ge;
@@ -23,7 +24,6 @@ constexpr size_t ATTR_AXIS_IDX = 0;
 constexpr size_t INPUT_X_ID = 0;
 constexpr size_t INPUT_REPEATS_ID = 1;
 constexpr size_t OUTPUT_Y_ID = 0;
-constexpr int64_t DEFAULT_AXIS_VALUE = 1000;
 } // namespace
 namespace ops {
 inline bool IsConstTensor(const gert::Tensor* input_tensor)
@@ -83,7 +83,7 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
 
     int64_t xDimNum = xShape->GetDimNum();
     int64_t axisAttr = *axis;
-    const bool flatten = (*axis == DEFAULT_AXIS_VALUE);
+    const bool flatten = (*axis == ops::REPEAT_INTERLEAVE_DEFAULT_AXIS);
     if (!flatten && (axisAttr < -xDimNum || axisAttr >= xDimNum)) {
         OP_LOGE(context->GetNodeName(),
                 "InferShape4RepeatInterleave FAILED, axisAttr %ld is out of range, expected in [%ld, %ld)", axisAttr,
@@ -98,6 +98,10 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
 
     // axis=1000 means no dim was specified: the API flattens x and returns a 1-D tensor.
     if (flatten) {
+        if (xShape->GetShapeSize() == 0) {
+            OP_LOGE(context->GetNodeName(), "flatten input must contain at least one element");
+            return ge::GRAPH_FAILED;
+        }
         yShape->SetDimNum(1);
     }
 

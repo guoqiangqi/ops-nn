@@ -15,6 +15,7 @@
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
 #define OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
 #include "graph/operator_reg.h"
+#include "repeat_interleave_default_axis.h"
 
 namespace ge {
 /**
@@ -32,7 +33,8 @@ uint8, uint16, uint32, uint64, bool.
 * y: A Tensor, which is the same dtype as x.
 
 * @attention Constraints:
-* @li When "axis" is omitted (default 1000), x is flattened and y is 1-D; repeats must have size 1 or x.numel().
+* @li When "axis" is omitted (default 1000), x must be nonempty, is flattened, and y is 1-D; repeats must have size 1 or
+x.numel().
 * @li When "axis" is specified, a 1-D repeats tensor must have size 1 or x.size()[axis].
 
 * @par Third-party framework compatibility
@@ -42,7 +44,7 @@ REG_OP(RepeatInterleave)
     .INPUT(x, TensorType::BasicType())
     .INPUT(repeats, TensorType({DT_INT32, DT_INT64}))
     .OUTPUT(y, TensorType::BasicType())
-    .ATTR(axis, Int, 1000)
+    .ATTR(axis, Int, ops::REPEAT_INTERLEAVE_DEFAULT_AXIS)
     .OP_END_FACTORY_REG(RepeatInterleave)
 } // namespace ge
 

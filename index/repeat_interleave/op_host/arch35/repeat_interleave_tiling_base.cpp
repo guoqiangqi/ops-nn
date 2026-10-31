@@ -15,13 +15,13 @@
 
 #include "repeat_interleave_tiling_base.h"
 #include "repeat_interleave_tiling_arch35.h"
+#include "../../op_graph/repeat_interleave_default_axis.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 static constexpr uint32_t INDEX_X_INPUT = 0;
 static constexpr uint32_t INDEX_REPEATS_INPUT = 1;
-static constexpr int64_t AXIS_DEFAULT_VALUE = 1000;
 static constexpr int64_t CUMSUM_COMPUTE_THRESHOLD = 16384; // repeats字节数小于16K时，单核算前缀和
 static constexpr int64_t INT32_MAX_LIM = 2147483647;
 static constexpr int64_t DOUBLE = 2;
@@ -83,6 +83,11 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
     int64_t inputNumel = 1;
     for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
         inputNumel *= inputShape_.GetDim(i);
+    }
+
+    if (isDefaultAxis_ && inputNumel == 0) {
+        OP_LOGE(context_->GetNodeName(), "flatten input must contain at least one element");
+        return ge::GRAPH_FAILED;
     }
 
     if ((!isDefaultAxis_) && (axis_ < 0 || axis_ >= static_cast<int64_t>(inputShape_.GetDimNum()))) {
@@ -155,7 +160,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
     axis_ = *attrAxis;
 
     axis_ = axis_ < 0 ? axis_ + inputShape_.GetDimNum() : axis_;
-    if (axis_ == AXIS_DEFAULT_VALUE) {
+    if (axis_ == ops::REPEAT_INTERLEAVE_DEFAULT_AXIS) {
         axis_ = 0;
         isDefaultAxis_ = true;
     }

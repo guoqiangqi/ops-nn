@@ -47,3 +47,26 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_test)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_rejects_empty_flatten_input)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
+
+    gert::StorageShape xShape = {{2, 0}, {}};
+    gert::StorageShape repeatsShape = {{1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(ops::REPEAT_INTERLEAVE_DEFAULT_AXIS)}})
+                      .InputShapes({&xShape, &repeatsShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
