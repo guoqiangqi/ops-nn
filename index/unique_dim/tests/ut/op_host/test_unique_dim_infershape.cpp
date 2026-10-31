@@ -267,6 +267,43 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_empty_trailing_dimension)
     ASSERT_EQ(Ops::Base::ToString(*countShape), Ops::Base::ToString(gert::Shape({-1})));
 }
 
+// A zero-sized trailing dimension in a 3D input still processes dim[0] rows.
+TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_empty_trailing_dimension_3d)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape input_x_shape = {3, 0, 4};
+    gert::Shape output_y_shape = {};
+    gert::Shape output_idx_shape = {};
+    gert::Shape output_count_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 3)
+                      .IrInputNum({1})
+                      .InputShapes({&input_x_shape})
+                      .OutputShapes({&output_y_shape, &output_idx_shape, &output_count_shape})
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"sorted", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"return_inverse", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+
+    auto* yShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    auto* idxShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    auto* countShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(2);
+
+    ASSERT_EQ(Ops::Base::ToString(*yShape), Ops::Base::ToString(gert::Shape({-1, -1, -1})));
+    ASSERT_EQ(Ops::Base::ToString(*idxShape), Ops::Base::ToString(gert::Shape({3})));
+    ASSERT_EQ(Ops::Base::ToString(*countShape), Ops::Base::ToString(gert::Shape({-1})));
+}
+
 // dim != 0 should fail
 TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_invalid_dim)
 {
