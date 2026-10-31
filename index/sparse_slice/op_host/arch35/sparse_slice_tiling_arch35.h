@@ -23,6 +23,7 @@
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "../sparse_slice_shape_utils.h"
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -30,7 +31,7 @@
 
 namespace optiling {
 using namespace Ops::NN::Optiling;
-constexpr int64_t RANK_DIM_LIMIT = 24;
+constexpr int64_t RANK_DIM_LIMIT = ops::SPARSE_SLICE_MAX_RANK;
 
 BEGIN_TILING_DATA_DEF(SparseSliceTilingData)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);

@@ -14,6 +14,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "sparse_slice_shape_utils.h"
 #include "util/shape_util.h"
 
 using namespace ge;
@@ -35,7 +36,7 @@ constexpr int64_t kRank0 = 0U;
 constexpr int64_t kRank1 = 1U;
 constexpr int64_t kRank2 = 2U;
 constexpr int64_t kRank3 = 3U;
-constexpr int64_t kRank24 = 24;
+constexpr int64_t kRank24 = SPARSE_SLICE_MAX_RANK;
 
 constexpr int64_t kNum0 = 0U;
 constexpr int64_t kNum1 = 1U;
