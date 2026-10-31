@@ -12,10 +12,10 @@
 """
 TTK golden plugin for batch_norm_ext2 in the TestSpec multi-path format.
 
-**Implemented with torch tensor ops** (torch.mean / torch.rsqrt / addcmul), not hand-written
-numpy formulas — the semantics were validated against tf.raw_ops.FusedBatchNormV2 on GPU:
+**Implemented with torch tensor ops** (torch.mean / torch.rsqrt / torch.mul + torch.add two-step),
+not hand-written numpy formulas — the semantics were validated against tf.raw_ops.FusedBatchNormV2 on GPU:
   training : output_mean = batch mean (biased), output_variance = unbiased var (Bessel),
-             reserve_space_1 = batch mean, reserve_space_2 = rstd = 1/sqrt(var+eps)
+             reserve_space_1 = batch mean, reserve_space_2 = biased var E[(x-mean)^2]
   inference: y = scale*(x-mean)*rsqrt(var+eps)+offset; the 4 stats outputs equal the
              input mean/variance (CANN compatibility behavior).
 
@@ -170,42 +170,51 @@ def _golden_batch_norm_ext2(
         mean_t, var_t = _spatial_mean_var(xt, data_format)
         rstd_t = torch.rsqrt(var_t + eps)
         # y = scale * (x - mean) * rstd + offset  (competing-op composition, same algorithm)
-        y_t = torch.addcmul(
+        # 两步拼接(禁 addcmul 这类 FMA 融合算子):先逐元素乘、再逐个加,
+        # 保持运算序列可分离(golden_standard.md §三 / 旧模板「禁用融合算子」条款)。
+        bias_t = (
             ot.reshape(1, 1, 1, -1)
             if data_format == "NHWC"
-            else ot.reshape(1, -1, 1, 1),
-            (xt - mean_t) * rstd_t,
+            else ot.reshape(1, -1, 1, 1)
+        )
+        scale_t = (
             st.reshape(1, 1, 1, -1)
             if data_format == "NHWC"
-            else st.reshape(1, -1, 1, 1),
+            else st.reshape(1, -1, 1, 1)
         )
+        # 逐元素乘 + 逐个加两步拼接(禁 addcmul 这类 FMA 融合算子)。
+        # 逐元素乘之前先把按通道的两个因子合成一次:y = (x-mean)*(rstd*scale)+offset,
+        # 与 (x-mean)*rstd*scale 数学等价(fp64 下差异 <= 数个 ulp),但逐元素乘法
+        # 由两次并为一次——scale 极小时 (x-mean)*rstd 的假 inf 不再出现。
+        k_t = rstd_t * scale_t
+        y_t = torch.add(torch.mul(xt - mean_t, k_t), bias_t)
         batch_mean = mean_t.reshape(-1).numpy()
-        batch_var = var_t.reshape(-1).numpy()
-        rstd = rstd_t.reshape(-1).numpy()
+        batch_var_t = var_t.reshape(-1)
+        batch_var = batch_var_t.numpy()  # 有偏方差，给 out_rs2
         # output_variance is unbiased (Bessel correction) — same as TF FusedBatchNormV2
         unbiased_var = (
-            batch_var * (num / (num - 1)) if num > 1 else batch_var * float("inf")
-        )
+            batch_var_t * (num / (num - 1)) if num > 1 else batch_var_t * float("inf")
+        ).numpy()
         out_mean = batch_mean
         out_variance = unbiased_var
         out_rs1 = batch_mean
-        out_rs2 = rstd
+        # reserve_space_2 是**有偏方差** E[(x-mean)^2]（= batch_var，已经是无贝塞尔校正的 M2/n），
+        # 与 output_variance（无偏）不同；不能用 rstd。
+        out_rs2 = batch_var
     else:
         mt = torch.from_numpy(mean_in.astype(compute_dtype))
         vt = torch.from_numpy(var_in.astype(compute_dtype))
         rstd_t = torch.rsqrt(vt + eps)
         if data_format == "NHWC":
-            y_t = torch.addcmul(
-                ot.reshape(1, 1, 1, -1),
-                (xt - mt.reshape(1, 1, 1, -1)) * rstd_t.reshape(1, 1, 1, -1),
-                st.reshape(1, 1, 1, -1),
-            )
+            bias_t = ot.reshape(1, 1, 1, -1)
+            scale_t = st.reshape(1, 1, 1, -1)
+            centered = (xt - mt.reshape(1, 1, 1, -1)) * rstd_t.reshape(1, 1, 1, -1)
         else:  # NCHW
-            y_t = torch.addcmul(
-                ot.reshape(1, -1, 1, 1),
-                (xt - mt.reshape(1, -1, 1, 1)) * rstd_t.reshape(1, -1, 1, 1),
-                st.reshape(1, -1, 1, 1),
-            )
+            bias_t = ot.reshape(1, -1, 1, 1)
+            scale_t = st.reshape(1, -1, 1, 1)
+            centered = (xt - mt.reshape(1, -1, 1, 1)) * rstd_t.reshape(1, -1, 1, 1)
+        # 两步拼接(禁 addcmul/FMA),同训练分支。
+        y_t = torch.add(torch.mul(centered, scale_t), bias_t)
         out_mean = mean_in
         out_variance = var_in
         out_rs1 = mean_in
@@ -279,6 +288,10 @@ class _BatchNormExt2Compose:
             mean_t = mean_flat.reshape(bshape)
             var_t = var_flat.reshape(bshape)
             rstd_t = torch.rsqrt(var_t + eps_t)
+            # 训练分支与训练 kernel 的归一化段逐项对齐:Sub→Mul(rstd)→Mul(gamma)→Add(beta),
+            # 即 ((x-mean)*rstd)*scale+offset(见 batch_norm_ext2_welford.h /
+            # batch_norm_ext2_rar_block_split_r.h 的 CalculateNormalizeVF)。
+            # 推理分支是 scale 先乘,见下方注释;两个分支各自对齐对应的 kernel 分支。
             y = (x_f32 - mean_t) * rstd_t * s_f32.reshape(bshape) + o_f32.reshape(
                 bshape
             )
@@ -288,14 +301,18 @@ class _BatchNormExt2Compose:
             else:
                 out_var = var_flat.reshape(-1) * float("inf")
             out_rs1 = mean_flat.reshape(-1)
-            out_rs2 = rstd_t.reshape(-1)
+            # reserve_space_2 = 有偏方差 E[(x-mean)^2]（var_flat 本身即 M2/n），不是 rstd。
+            out_rs2 = var_flat.reshape(-1)
         else:
             m_f32 = input_mean.to(dtype=torch.float32).reshape(-1)
             v_f32 = input_variance.to(dtype=torch.float32).reshape(-1)
             rstd_t = torch.rsqrt(v_f32 + eps_t)
-            y = (x_f32 - m_f32.reshape(bshape)) * rstd_t.reshape(
+            # 推理分支与推理 kernel 对齐(Sub→Mul(gamma)→Mul(rstd)→Add(beta),
+            # 见 batch_norm_ext2_infer.h):|mean| 可达 FLT_MAX 时,先乘 rstd 会让中间量
+            # ((x-m)*rstd) 先溢出为 inf,即便随后乘 <1 的 scale 本可回落 -> 竞品多出假 inf。
+            y = (x_f32 - m_f32.reshape(bshape)) * s_f32.reshape(
                 bshape
-            ) * s_f32.reshape(bshape) + o_f32.reshape(bshape)
+            ) * rstd_t.reshape(bshape) + o_f32.reshape(bshape)
             out_mean = m_f32
             out_var = v_f32
             out_rs1 = m_f32
