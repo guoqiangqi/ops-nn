@@ -21,8 +21,9 @@ class UnionSparseMeta {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv,
         GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,
-        const UnionSparseMetaTilingData& t)
+        GM_ADDR workspace, const UnionSparseMetaTilingData& t)
     {
+        (void)workspace;
         sparseIdx_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseIdx));
         sparseCount_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sparseCount));
         cuQ_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(cuQ));
