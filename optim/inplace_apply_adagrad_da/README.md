@@ -30,7 +30,7 @@
 
   其中`lr`为学习率，`l1`为 L1 正则化系数，`l2`为 L2 正则化系数，`global_step`为训练步数。仅当 `l1 > 0` 时执行稀疏截断；数值边界行为（NaN/Inf、值域、空 Tensor）见[约束说明](#约束说明)。
 
-  > **注**：`var_out` 为按对偶平均法（Dual Averaging）从梯度累加器直接重算得到的**新参数值**，计算不依赖 `var` 输入（TF `ApplyAdagradDA` 与 CANN 内置 `InplaceApplyAdagradDA` 同此语义）。请勿将其理解为"待应用的更新量"——配合本算子的 inplace 写回，若下游再执行一次 `var = var - var_out` 将导致双重应用。
+  > **注**：`var_out` 为按对偶平均法（Dual Averaging）从梯度累加器直接重算得到的**新参数值**，计算不依赖 `var` 输入（TF `ApplyAdagradDA` 与 CANN 内置 `ApplyAdagradDA`（含废弃别名 `ApplyAdagradDAD`）同此语义）。请勿将其理解为"待应用的更新量"——配合本算子的 inplace 写回，若下游再执行一次 `var = var - var_out` 将导致双重应用。
 
 ## 参数说明
 
@@ -130,7 +130,7 @@
   <tr>
     <td>use_locking</td>
     <td>属性</td>
-    <td>是否在更新时加锁。默认false。当前实现不支持true：传入true时在Tiling阶段被拒绝（返回GRAPH_FAILED，日志"use_locking=true is unsupported by this kernel"），详见错误行为说明。</td>
+    <td>是否在更新时加锁。默认false。true 时忽略并正常计算（对齐 CANN TBE 内置实现与 TF——锁为并发保护语义，单算子执行无并发更新场景）。</td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
@@ -157,7 +157,6 @@
 | 标量输入 shape 非 [1] | Host InferShape / Tiling | input[i] must have scalar shape [1]; ... |
 | dtype 域外或与 var 不一致 / global_step 非整型 | Host InferDataType / Tiling | unsupported dtype ... / dtype must match input var dtype ... |
 | format 非 ND | Tiling | input[i] format ... is unsupported; legal format=ND |
-| use_locking=true | Tiling | use_locking=true is unsupported by this kernel |
 
 注：动态 Shape 图（含 -1 未知维标记）在图构造期不做 shape 关系判定，由 Tiling 以绑定后的实际 shape 校验。
 
@@ -166,3 +165,4 @@
 | 调用方式 | 样例代码                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | GE图模式 | [test_geir_inplace_apply_adagrad_da](./examples/arch35/test_geir_inplace_apply_adagrad_da.cpp) | 通过 [算子IR](./op_graph/inplace_apply_adagrad_da_proto.h) 构图方式调用 InplaceApplyAdagradDA 算子。 |
+| TF前端接入 | — | TF 图中的 `ApplyAdagradDA`/`ResourceApplyAdagradDA` 经 [framework/apply_adagrad_da_tf_plugin.cpp](./framework/apply_adagrad_da_tf_plugin.cpp) 映射接入（承诺支持；plugin 注册名与算子注册名统一修复后开放端到端验证）。 |
