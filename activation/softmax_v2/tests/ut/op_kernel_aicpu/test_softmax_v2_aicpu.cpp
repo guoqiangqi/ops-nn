@@ -328,6 +328,10 @@ TEST_F(TEST_SOFTMAXV2_AICPU_UT, MULTI_AXES_DUPLICATE_DIMENSION_INVALID)
     vector<float> x(24, 1.0f);
     RunSoftmaxV2Kernel(shapes, data_types, x, {}, {0, 2, 0}, KERNEL_STATUS_PARAM_INVALID);
     RunSoftmaxV2Kernel(shapes, data_types, x, {}, {-3, 0}, KERNEL_STATUS_PARAM_INVALID);
+
+    vector<vector<int64_t>> repeated_axis_shape = {{2, 2, 3}, {2, 2, 3}};
+    vector<float> repeated_axis_input(12, 1.0f);
+    RunSoftmaxV2Kernel(repeated_axis_shape, data_types, repeated_axis_input, {}, {0, 0}, KERNEL_STATUS_PARAM_INVALID);
 }
 
 TEST_F(TEST_SOFTMAXV2_AICPU_UT, SCALAR_SUCC)
