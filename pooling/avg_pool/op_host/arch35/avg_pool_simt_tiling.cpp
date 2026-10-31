@@ -16,6 +16,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 #include "avg_pool_simt_tiling.h"
 
@@ -29,7 +30,17 @@ static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT32 = 911101;
 static constexpr uint64_t POOL_TILING_KEY_SIMT_NCHW_INT64 = 911110;
 static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT64 = 911111;
 
-bool PoolSimtTiling::IsCapable() { return true; }
+bool PoolSimtTiling::IsCapable()
+{
+    // dav-516r2 (Ascend5162A) 编译器不支持SIMT编程模型，kernel侧未编译9111xx tiling key分支
+    // （avg_pool/avg_pool_v2_apt.cpp按__NPU_ARCH__裁剪），tiling侧同步禁用SIMT模板
+    // （AvgPool/AvgPoolV2共用本模板），避免运行时下发kernel无法处理的tiling key
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr != nullptr) {
+        return platform_ascendc::PlatformAscendC(platformPtr).GetCurNpuArch() != static_cast<NpuArch>(5162);
+    }
+    return true;
+}
 
 ge::graphStatus PoolSimtTiling::DoOpTiling()
 {
