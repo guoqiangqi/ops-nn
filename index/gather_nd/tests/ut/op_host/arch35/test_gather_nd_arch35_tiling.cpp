@@ -735,6 +735,76 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend950_b128_shape_keep_b64)
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
+// 5162A 无SIMT单元：950上走SIMT NORM的小尾轴场景，回落SIMD行拷贝(tiling key 11111111)
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_norm_shape_fallback_simd)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT16;
+    opsParamInfos.xShape = {{1024, 256}, {1024, 256}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{640, 1}, {640, 1}};
+    opsParamInfos.yShape = {{640, 256}, {640, 256}};
+    uint64_t expectTilingKey = 11111111;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
+}
+
+// 5162A 无SIMT单元：950上走MIX的场景(rank>1、尾轴<=SIMD_THRES、indicesNum>=640)，回落SIMD行拷贝
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_mix_shape_fallback_simd)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT16;
+    opsParamInfos.xShape = {{100, 200, 8}, {100, 200, 8}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{640, 2}, {640, 2}};
+    opsParamInfos.yShape = {{640, 200, 8}, {640, 200, 8}};
+    uint64_t expectTilingKey = 11111111;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
+}
+
+// 相同 shape 在 950 上仍走MIX(X_B64_INDICES_32提升后)，验证5162A回落逻辑不影响950既有行为
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend950_mix_shape_keep_mix)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT16;
+    opsParamInfos.xShape = {{100, 200, 8}, {100, 200, 8}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{640, 2}, {640, 2}};
+    opsParamInfos.yShape = {{640, 200, 8}, {640, 200, 8}};
+    uint64_t expectTilingKey = 840;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey);
+}
+
+// 5162A 上GA全载路径(GatherNdAllLoadV)不受无SIMT裁剪影响，保持与950一致的tiling key
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_ga_all_load_vgather)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_FLOAT16;
+    opsParamInfos.xShape = {{64, 6, 41}, {64, 6, 41}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{10, 33, 24, 1}, {10, 33, 24, 1}};
+    opsParamInfos.yShape = {{10, 33, 24, 6, 41}, {10, 33, 24, 6, 41}};
+    uint64_t expectTilingKey = 4000;
+    opsParamInfos.negativeIndexSupport = false;
+    ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
+}
+
+// 5162A 上零shape走GatherNdZero，与950行为一致
+TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_indices_zero)
+{
+    GatherNdParam opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT8;
+    opsParamInfos.xShape = {{8, 127, 127}, {8, 127, 127}};
+    opsParamInfos.indicesDtype = ge::DT_INT32;
+    opsParamInfos.indicesShape = {{0, 1700, 2}, {0, 1700, 2}};
+    opsParamInfos.yShape = {{0, 1700, 127}, {0, 1700, 127}};
+    uint64_t expectTilingKey = 10000000000231110000;
+    opsParamInfos.negativeIndexSupport = true;
+    ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
+}
+
 using namespace ge;
 
 static void runCase(gert::StorageShape x, gert::StorageShape indices, gert::StorageShape y)
