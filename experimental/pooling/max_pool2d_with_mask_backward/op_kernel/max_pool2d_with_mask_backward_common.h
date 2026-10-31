@@ -1,12 +1,17 @@
+// clang-format off
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
+ *
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ *
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+// clang-format on
 
 /* !
  * \file max_pool2d_with_mask_backward_common.h
@@ -34,6 +39,19 @@ const uint64_t NUM_TWO = 2;
 const uint64_t BITSIZE = 16;
 constexpr uint32_t FLOAT_BLOCK_ELEM = 8;
 constexpr uint32_t MAX_REP_NUM = 255;
+
+// Shared by the entry guard and Normal::Process. Zero user workspace does not
+// imply zero system workspace: output initialization is followed by SyncAll.
+template <typename Params>
+__aicore__ inline bool NeedsOutputInitialization(const Params& params, bool isOverlap)
+{
+    return (params.doDim * params.kd < params.diDim + params.padDTop + params.padDBottom) ||
+           (params.hoDim * params.kh < params.hiDim + params.padHTop + params.padHBottom) ||
+           (params.woDim * params.kw < params.wiDim + params.padWTop + params.padWBottom) ||
+           (params.doDim - 1) * params.sd + params.kd < (params.diDim + params.padDTop) ||
+           (params.hoDim - 1) * params.sh + params.kh < (params.hiDim + params.padHTop) ||
+           (params.woDim - 1) * params.sw + params.kw < (params.wiDim + params.padWTop) || isOverlap;
+}
 
 struct BlockParams : public BlockParamsCommon {
     uint64_t wiShapeAlign = 0;

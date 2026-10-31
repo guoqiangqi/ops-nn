@@ -1,12 +1,17 @@
+// clang-format off
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
+ *
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ *
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+// clang-format on
 
 #include <cstdint>
 #include <cstring>
@@ -15,6 +20,8 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_kernel/max_pool2d_with_mask_backward_tiling_key.h"
+#include "kernel_operator.h"
+#include "../../../op_kernel/max_pool2d_with_mask_backward_common.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
@@ -46,7 +53,8 @@ constexpr size_t kTilingFields = 42;
 // therefore verify that the kernel can be launched for different tiling shapes and overlap
 // modes without crashing; numeric precision is covered by the 140-case NPU self-test
 // (tests/acceptance_910b) and the AscendOpTest runs.
-void RunKernelCase(uint64_t tilingKey, uint64_t nc, uint64_t hi, uint64_t wi, uint64_t k, uint64_t s, uint64_t p)
+void RunKernelCase(uint64_t tilingKey, uint64_t nc, uint64_t hi, uint64_t wi, uint64_t k, uint64_t s, uint64_t p,
+                   bool emptyWorkspace = false)
 {
     const uint64_t ho = (hi + 2 * p - k) / s + 1;
     const uint64_t wo = (wi + 2 * p - k) / s + 1;
@@ -59,20 +67,24 @@ void RunKernelCase(uint64_t tilingKey, uint64_t nc, uint64_t hi, uint64_t wi, ui
     uint8_t* grad = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(outElems * sizeof(float)));
     uint8_t* argmax = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(idxBytes));
     uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(inElems * sizeof(float)));
-    uint8_t* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(1024 * 1024));
+    uint8_t* workspace = emptyWorkspace ? nullptr : reinterpret_cast<uint8_t*>(AscendC::GmAlloc(1024 * 1024));
     uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(tilingBytes));
 
     ASSERT_NE(x, nullptr);
     ASSERT_NE(grad, nullptr);
     ASSERT_NE(argmax, nullptr);
     ASSERT_NE(y, nullptr);
-    ASSERT_NE(workspace, nullptr);
+    if (!emptyWorkspace) {
+        ASSERT_NE(workspace, nullptr);
+    }
     ASSERT_NE(tiling, nullptr);
 
     memset(x, 0, inElems * sizeof(float));
     memset(grad, 0, outElems * sizeof(float));
     memset(y, 0, inElems * sizeof(float));
-    memset(workspace, 0, 1024 * 1024);
+    if (workspace != nullptr) {
+        memset(workspace, 0, 1024 * 1024);
+    }
     memset(tiling, 0, tilingBytes);
     memset(argmax, 0, idxBytes);
 
@@ -146,7 +158,9 @@ void RunKernelCase(uint64_t tilingKey, uint64_t nc, uint64_t hi, uint64_t wi, ui
     AscendC::GmFree(grad);
     AscendC::GmFree(argmax);
     AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
+    if (workspace != nullptr) {
+        AscendC::GmFree(workspace);
+    }
     AscendC::GmFree(tiling);
 }
 } // namespace
@@ -167,4 +181,24 @@ TEST_F(MaxPool2dWithMaskBackwardKernelTest, test_fp32_overlap_k3s1)
 TEST_F(MaxPool2dWithMaskBackwardKernelTest, test_fp32_unaligned_width)
 {
     RunKernelCase(MaxPool2dWithMaskBackwardTilingKey::NORMAL, 1, 8, 7, 2, 2, 0);
+}
+
+// Complete coverage needs neither GM scratch nor an output-initialization barrier.
+TEST_F(MaxPool2dWithMaskBackwardKernelTest, test_fp32_non_overlap_null_workspace)
+{
+    RunKernelCase(MaxPool2dWithMaskBackwardTilingKey::NORMAL, 1, 8, 8, 2, 2, 0, true);
+}
+
+TEST_F(MaxPool2dWithMaskBackwardKernelTest, test_workspace_coverage_policy)
+{
+    MaxPool2dWithMaskBackwardComm::TilingParams params{};
+    params.diDim = params.doDim = params.kd = params.sd = 1;
+    params.hiDim = params.wiDim = 8;
+    params.hoDim = params.woDim = 4;
+    params.kh = params.kw = params.sh = params.sw = 2;
+    EXPECT_FALSE(MaxPool2dWithMaskBackwardComm::NeedsOutputInitialization(params, false));
+    EXPECT_TRUE(MaxPool2dWithMaskBackwardComm::NeedsOutputInitialization(params, true));
+    params.wiDim = 7;
+    params.woDim = 3;
+    EXPECT_TRUE(MaxPool2dWithMaskBackwardComm::NeedsOutputInitialization(params, false));
 }

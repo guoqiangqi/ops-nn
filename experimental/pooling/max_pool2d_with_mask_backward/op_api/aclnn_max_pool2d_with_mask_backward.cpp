@@ -1,12 +1,17 @@
+// clang-format off
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
+ *
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ *
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+// clang-format on
 
 /*
  * New-mask backward ACLNN integration.
@@ -51,15 +56,15 @@ static const std::initializer_list<op::DataType> V1_MASK_DTYPE_SUPPORT_910B_LIST
                                                                                     op::DataType::DT_FLOAT};
 static const int V1_DTYPE = 3;
 
-static inline std::initializer_list<op::DataType> GetV1DtypeSupportListBySocVersion(const bool isMask)
+static inline std::initializer_list<op::DataType> GetV1DtypeSupportListByNpuArch(const bool isMask)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND910B: {
+    auto arch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (arch) {
+        // Atlas A2 (910B) and A3 (910_93) share this architecture.
+        case NpuArch::DAV_2201: {
             return isMask ? V1_MASK_DTYPE_SUPPORT_910B_LIST : V1_DTYPE_SUPPORT_910B_LIST;
         }
-        case SocVersion::ASCEND910: {
+        case NpuArch::DAV_1001: {
             return isMask ? V1_MASK_DTYPE_SUPPORT_910_LIST : V1_DTYPE_SUPPORT_910_LIST;
         }
         default: {
@@ -71,7 +76,7 @@ static inline std::initializer_list<op::DataType> GetV1DtypeSupportListBySocVers
 static inline bool IsV1AiCoreSupport(const aclTensor* self)
 {
     const bool isMask = op::GetPrimaryFormat(self->GetStorageFormat()) == op::Format::FORMAT_NC1HWC0;
-    const std::initializer_list<op::DataType> dtypeSupportList = GetV1DtypeSupportListBySocVersion(isMask);
+    const std::initializer_list<op::DataType> dtypeSupportList = GetV1DtypeSupportListByNpuArch(isMask);
     if (!CheckType(self->GetDataType(), dtypeSupportList)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self dtype not supported. support list is %s",
                 op::ToString(dtypeSupportList).GetString());
@@ -226,8 +231,6 @@ static const int DIM_INX_4 = 4;
 
 static const int INDICES_TYPE_CONVERT = 2;
 static const int64_t BLOCKSIZE = 16;
-static const int KERNEL_SIZE_32 = 32;
-static const int KERNEL_SIZE_64 = 64;
 
 static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion(const bool isMask,
                                                                                         const bool isMask2ND)

@@ -87,6 +87,38 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
 
 返回值 `aclnnStatus` 为状态码。调用后应检查返回值，并在读取结果前同步 Stream。
 
+## indices 编码契约（indices encoding contract）
+
+`indices` 的公开 dtype 为 INT8，shape 为 `[N, C, K, L]`，其中
+`K = kH * kW`，`L = (ceil(H_out * W_out / 16) + 1) * 32`。
+该 shape 描述存储容器，不能单独用于判断内部编码是否兼容。
+
+- **K >= 2**：从容器存储起始地址开始，紧凑存放
+  `N * C * H_out * W_out` 个 INT32 索引，按 `[N, C, H_out, W_out]`
+  行优先顺序排列；不是每个 `[K, L]` 切片分别存放一个前缀。
+  索引为同一输入通道平面中的 `h * W_in + w`，范围为
+  `[0, H_in * W_in)`。该前缀占用的字节数必须不超过容器容量；
+  其余容量不参与反向计算。ACLNN 内部只创建 INT32 视图，不将 bitmap 转换成索引。
+- **K == 1 且为恒等池化**（stride 为 1、padding 为 0）：在参数校验后复制梯度，
+  不读取索引内容。
+- **K == 1 且不是恒等池化**：DAV_2201 使用系统 V1 bitmap 路径，
+  INT8 容器承载配套 V1 前向产生的位图，ACLNN 内部将其作为
+  UINT16 / NC1HWC0 mask 视图使用，不将其解释为 INT32 索引。
+  DAV_2002（310P）的现有路径仍使用上述 INT32 前缀，调用者必须保证容器容量足够；
+  不能将 V1 bitmap 直接交给该路径。
+
+实际业务必须使用满足对应编码契约的配套前向输出，并保持其内容不变。
+仅有相同 dtype 和 shape 的其他前向 bitmap 与 INT32 前缀并不互通。
+调用示例中的固定索引用于说明和验证该契约，不要求业务侧自行重写前向输出。
+
+## 工作区说明
+
+Host 侧为 Kernel 申请的总工作区为用户临时缓冲区与系统工作区之和。
+用户临时缓冲区大小为 0，不表示系统工作区也为 0；需要输出清零及核间同步的路径
+仍保留系统工作区。普通 ACLNN 调用应严格按第一段返回的 `workspaceSize` 分配内存。
+Kernel 直调时，只有无重叠、完整覆盖输出且不需要清零/同步的 Normal 路径允许空工作区；
+不能把 ACLNN 的零大小规则直接套用于所有 Kernel 分支。
+
 ## 约束说明
 
 - 当前公开契约支持 NCHW 4D 输入输出；`gradInput` 与 `self` 的 shape 和 format 必须一致。

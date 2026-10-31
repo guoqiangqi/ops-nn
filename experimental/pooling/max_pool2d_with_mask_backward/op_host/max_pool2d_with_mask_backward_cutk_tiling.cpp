@@ -1,12 +1,17 @@
+// clang-format off
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
+ *
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ *
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+// clang-format on
 
 /*!
  * \file max_pool2d_with_mask_backward_cutk_tiling.cpp
@@ -30,7 +35,10 @@ constexpr uint64_t WHITE_SW = 18;
 constexpr uint64_t WHITE_TILING_KEY = 31;
 ge::graphStatus MaxPool2dWithMaskBackwardCutKTiling::GetShapeAttrsInfo()
 {
-    MaxPool2dWithMaskBackwardTilingBase::GetShapeAttrsInfo();
+    auto ret = MaxPool2dWithMaskBackwardTilingBase::GetShapeAttrsInfo();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -286,6 +294,7 @@ ge::graphStatus MaxPool2dWithMaskBackwardCutKTiling::DoOpTiling()
     maxPoolGradParams.tilingType = TILING_TYPE_CUTK;
     SetOtherTilingParams();
     SetBaseTilingData();
+    CalcIsInitOutput();
     PrintTilingData();
     if (maxPoolGradParams.isInitOutput || maxPoolGradParams.isNeedWorkspace) {
         context_->SetScheduleMode(1);

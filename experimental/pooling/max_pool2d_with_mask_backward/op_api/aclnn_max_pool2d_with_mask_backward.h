@@ -1,20 +1,24 @@
+// clang-format off
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of CANN Open Software License Agreement Version 2.0 (the "License").
+ *
  * Please refer to the License for details. You may not use this file except in compliance with the License.
+ *
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ *
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+// clang-format on
 
 /*!
  * \file aclnn_max_pool2d_with_mask_backward.h
  * \brief MaxPool2dWithMaskBackward L2 interface.
  *
- * The public indices tensor remains an INT8 mask-shaped container.  Its
- * payload is defined by notes/maxpool2d_with_mask_backward/MASK_CONTRACT.md:
- * K>=2 stores an INT32 argmax prefix; K==1 retains V1 bitmap semantics.
+ * The public indices tensor is an INT8 storage container. Its payload must
+ * match the encoding expected by the target platform and pooling path.
  */
 #ifndef OP_API_INC_LEVEL2_ACLNN_MAX_POOL2D_WITH_MASK_BACKWARD_H_
 #define OP_API_INC_LEVEL2_ACLNN_MAX_POOL2D_WITH_MASK_BACKWARD_H_
@@ -32,8 +36,7 @@ extern "C" {
  *        FP16/FP32/BF16 according to target SoC, NCHW/CHW, and non-contiguous views.
  * @param self Forward input tensor; same dtype as gradOutput and shape-matched
  *        with gradInput.
- * @param indices INT8 mask-shaped container returned by the paired forward op.
- *        K>=2 uses only its INT32 argmax prefix; K==1 uses V1 bitmap semantics.
+ * @param indices INT8 storage container returned by the compatible paired forward op.
  * @param kernelSize Pooling kernel, length 1 or 2.
  * @param stride Pooling stride, length 0, 1 or 2; empty means kernelSize.
  * @param padding Symmetric padding, length 1 or 2.
