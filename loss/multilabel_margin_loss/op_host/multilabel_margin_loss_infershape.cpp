@@ -56,7 +56,7 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
                 "the rank of x must be equal to target");
             return GRAPH_FAILED;
         }
-        if (!multilabel_margin_loss::ShapesMatch(*x1_shape, *target_shape, true)) {
+        if (!ops::multilabel_margin_loss::ShapesMatch(*x1_shape, *target_shape, true)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context->GetNodeName(), "x, target",
                 (Ops::Base::ToString(*x1_shape) + ", " + Ops::Base::ToString(*target_shape)).c_str(),

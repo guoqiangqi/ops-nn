@@ -167,7 +167,7 @@ ge::graphStatus ParseShapeAndReduction(gert::TilingContext* context, uint32_t& N
     OP_CHECK_NULL_WITH_CONTEXT(context, targetShape);
     const auto& tStorage = targetShape->GetStorageShape();
     // target 必须与 x 形状完全一致(rank 与逐维), 与 InferShape 共用同一比较逻辑。
-    bool shapeMismatch = !multilabel_margin_loss::ShapesMatch(xShape->GetStorageShape(), tStorage, false);
+    bool shapeMismatch = !ops::multilabel_margin_loss::ShapesMatch(xShape->GetStorageShape(), tStorage, false);
     OP_CHECK_IF(shapeMismatch,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "x, target",
