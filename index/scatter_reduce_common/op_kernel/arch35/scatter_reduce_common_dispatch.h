@@ -54,12 +54,17 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Try
 // uint8 无硬件原子, 但本路径的跨核合并有 workspace 变体(不需要 x^0x80 变换), 故判据用
 // UsableRow1D 把 uint8 一并纳入 —— 实测 uint8 的 4 例(L1_337/L1_291/L1_187/L1_233)
 // 在 v1 只接硬件原子时是 1.0x 未生效, 接上 workspace 合并后才能吃到这条路。
+// MUL(2026-10-31)同样接入: 乘法序无关, 按 M 分并行成立; 无硬件原子乘, 一律走 workspace
+// 合并(slot 按 ACC 域), 判据不再看 dtype。排序路径的全局排序恰是 MUL 不达标集(120 例,
+// 108 例 ss==1)的主开销 —— 48 例索引全越界(排序后折叠零命中)、48 例热点行(span 1~101 行),
+// 全部由"预扫 span + UB 驻留折叠"消解。
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::TryUbResident(ADDR_T sliceSize,
                                                                                            ADDR_T varFirstDim,
                                                                                            const UbBufSpec& ubSpec)
 {
-    if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinUsableRow1D<PARAMS_T>()) {
+    if constexpr (((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinUsableRow1D<PARAMS_T>()) ||
+                  Mode == MODE_MUL) {
         if (!(totalIdxn_ > 0 && varFirstDim > 0 && sliceSize > 0)) {
             return false;
         }

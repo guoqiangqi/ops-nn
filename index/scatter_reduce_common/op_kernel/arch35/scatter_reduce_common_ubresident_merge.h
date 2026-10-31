@@ -63,8 +63,8 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Pub
     GM_ADDR myBase = wsBase_ + blockIdx_ * slotStride_;
     GlobalTensor<int64_t> hdrGm;
     hdrGm.SetGlobalBuffer((__gm__ int64_t*)myBase);
-    GlobalTensor<PARAMS_T> dataGm;
-    dataGm.SetGlobalBuffer((__gm__ PARAMS_T*)(myBase + 32));
+    GlobalTensor<ACC_T> dataGm;
+    dataGm.SetGlobalBuffer((__gm__ ACC_T*)(myBase + 32));
     {
         TBuf<TPosition::VECCALC> hb;
         pipe_.InitBuffer(hb, 32);
@@ -76,7 +76,7 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Pub
         DataCopyExtParams cpH{1, 16, 0, 0, 0};
         DataCopyPad(hdrGm, hu, cpH);
         if (!spanEmpty_) {
-            DataCopyPad(dataGm, accUb_, cpOut_);
+            DataCopyPad(dataGm, accUb_, cpSlot_); // slot 数据按 ACC 域字节数搬出
         }
     }
     AscendC::DataCacheCleanAndInvalid<int64_t, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
@@ -115,21 +115,33 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Rea
 }
 
 // 本核负责并集的 [sLo, sLo+sCnt) 段: 读 var 原值, 把各核 slot 与之折叠, 平写回。
+// 选档: ACC 域与 PARAMS 域同型(MAX/MIN)走 Native(原路径逐位不变); MUL 加宽档走 Widen。
 template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldUnionSegment(ADDR_T sLo, ADDR_T sCnt)
+{
+    if constexpr (AscendC::IsSameType<PARAMS_T, ACC_T>::value) {
+        FoldUnionSegNative(sLo, sCnt);
+    } else {
+        FoldUnionSegWiden(sLo, sCnt);
+    }
+}
+
+// Native 档: var/slot 均为 PARAMS 域, 纯 MTE2_S/S_MTE3 事件链(与既有 uint8 MAX/MIN 路径一致)。
+template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldUnionSegNative(ADDR_T sLo, ADDR_T sCnt)
 {
     const uint32_t sBytes = static_cast<uint32_t>(sCnt * rowBytes_);
     TBuf<TPosition::VECCALC> vb2, tb2, hb2;
     pipe_.InitBuffer(vb2, static_cast<uint32_t>((sBytes + 31U) / 32U * 32U));
     pipe_.InitBuffer(tb2, static_cast<uint32_t>((sBytes + 31U) / 32U * 32U));
     pipe_.InitBuffer(hb2, 32);
-    LocalTensor<PARAMS_T> vu = vb2.template Get<PARAMS_T>();
-    LocalTensor<PARAMS_T> tu = tb2.template Get<PARAMS_T>();
+    LocalTensor<ACC_T> vu = vb2.template Get<ACC_T>();
+    LocalTensor<ACC_T> tu = tb2.template Get<ACC_T>();
     LocalTensor<int64_t> au2 = hb2.template Get<int64_t>();
     const event_t m2s2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_S));
     const event_t s2m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
     DataCopyExtParams cpS{1, sBytes, 0, 0, 0};
-    DataCopyPad(vu, outputGm_[sLo * sliceSize_], cpS, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+    DataCopyPad(vu, outputGm_[sLo * sliceSize_], cpS, DataCopyPadExtParams<ACC_T>{false, 0, 0, 0});
     SetFlag<HardEvent::MTE2_S>(m2s2);
     WaitFlag<HardEvent::MTE2_S>(m2s2);
     for (ADDR_T c = 0; c < blockNum_; c++) {
@@ -152,10 +164,10 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Fol
             continue;
         }
         const ADDR_T oCnt = oHi - oLo + 1;
-        GlobalTensor<PARAMS_T> oneD;
-        oneD.SetGlobalBuffer((__gm__ PARAMS_T*)(cb + 32));
+        GlobalTensor<ACC_T> oneD;
+        oneD.SetGlobalBuffer((__gm__ ACC_T*)(cb + 32));
         DataCopyExtParams cpO{1, static_cast<uint32_t>(oCnt * rowBytes_), 0, 0, 0};
-        DataCopyPad(tu, oneD[(oLo - cl) * sliceSize_], cpO, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+        DataCopyPad(tu, oneD[(oLo - cl) * sliceSize_], cpO, DataCopyPadExtParams<ACC_T>{false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_S>(m2s2);
         WaitFlag<HardEvent::MTE2_S>(m2s2);
         FoldOneSlotInto(vu, tu, oLo, sLo, oCnt);
@@ -165,15 +177,89 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Fol
     DataCopyPad(outputGm_[sLo * sliceSize_], vu, cpS);
 }
 
-// 把一个核的 slot 片段折叠进本核的 var 窗口。
+// Widen 档(MUL): var 以 PARAMS 域搬入 -> widen 到 ACC 域(1 字节走 SubwordWidenToI32 零扩展,
+// 模 2^8 乘法下精确; fp16 走 Cast) -> 与 P 份 slot 在 ACC 域连乘 -> 窄回一次 -> 平写回。
+// 事件链: MTE2_V(载入供向量消费) -> V_S(向量完, 标量可读) -> 逐 slot MTE2_S -> S_V(标量完,
+// 向量可读) -> V_MTE3(窄回完, 可写回)。
+template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldUnionSegWiden(ADDR_T sLo, ADDR_T sCnt)
+{
+    const uint32_t sBytes = static_cast<uint32_t>(sCnt * rowBytes_);
+    const uint32_t segElems = static_cast<uint32_t>(sCnt * sliceSize_);
+    const uint32_t sAccBytes = static_cast<uint32_t>((segElems * sizeof(ACC_T) + 31U) / 32U * 32U);
+    TBuf<TPosition::VECCALC> vb2, ab2, tb2, hb2;
+    pipe_.InitBuffer(vb2, static_cast<uint32_t>((sBytes + 31U) / 32U * 32U));
+    pipe_.InitBuffer(ab2, sAccBytes);
+    pipe_.InitBuffer(tb2, sAccBytes);
+    pipe_.InitBuffer(hb2, 32);
+    LocalTensor<PARAMS_T> vu = vb2.template Get<PARAMS_T>();
+    LocalTensor<ACC_T> au = ab2.template Get<ACC_T>();
+    LocalTensor<ACC_T> tu = tb2.template Get<ACC_T>();
+    LocalTensor<int64_t> hu2 = hb2.template Get<int64_t>();
+    const event_t m2v2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
+    const event_t v2s2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
+    const event_t m2s2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_S));
+    const event_t s2v2 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_V));
+    const event_t v3m3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
+    DataCopyExtParams cpS{1, sBytes, 0, 0, 0};
+    DataCopyPad(vu, outputGm_[sLo * sliceSize_], cpS, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+    SetFlag<HardEvent::MTE2_V>(m2v2);
+    WaitFlag<HardEvent::MTE2_V>(m2v2);
+    if constexpr (sizeof(PARAMS_T) == 1) {
+        SubwordWidenToI32(au, vu, segElems);
+    } else {
+        Cast(au, vu, RoundMode::CAST_NONE, static_cast<int32_t>(segElems));
+    }
+    SetFlag<HardEvent::V_S>(v2s2);
+    WaitFlag<HardEvent::V_S>(v2s2);
+    for (ADDR_T c = 0; c < blockNum_; c++) {
+        GM_ADDR cb = wsBase_ + c * slotStride_;
+        GlobalTensor<int64_t> oneH;
+        oneH.SetGlobalBuffer((__gm__ int64_t*)cb);
+        DataCopyExtParams cpH{1, 16, 0, 0, 0};
+        DataCopyPad(hu2, oneH, cpH, DataCopyPadExtParams<int64_t>{false, 0, 0, 0});
+        SetFlag<HardEvent::MTE2_S>(m2s2);
+        WaitFlag<HardEvent::MTE2_S>(m2s2);
+        const ADDR_T cl = static_cast<ADDR_T>(hu2.GetValue(0));
+        const ADDR_T cr = static_cast<ADDR_T>(hu2.GetValue(1));
+        if (cr <= 0) {
+            continue;
+        }
+        const ADDR_T oLo = (cl > sLo) ? cl : sLo;
+        const ADDR_T oHi = ((cl + cr - 1) < (sLo + sCnt - 1)) ? (cl + cr - 1) : (sLo + sCnt - 1);
+        if (oHi < oLo) {
+            continue;
+        }
+        const ADDR_T oCnt = oHi - oLo + 1;
+        GlobalTensor<ACC_T> oneD;
+        oneD.SetGlobalBuffer((__gm__ ACC_T*)(cb + 32));
+        DataCopyExtParams cpO{1, static_cast<uint32_t>(oCnt * sliceSize_ * sizeof(ACC_T)), 0, 0, 0};
+        DataCopyPad(tu, oneD[(oLo - cl) * sliceSize_], cpO, DataCopyPadExtParams<ACC_T>{false, 0, 0, 0});
+        SetFlag<HardEvent::MTE2_S>(m2s2);
+        WaitFlag<HardEvent::MTE2_S>(m2s2);
+        FoldOneSlotInto(au, tu, oLo, sLo, oCnt);
+    }
+    SetFlag<HardEvent::S_V>(s2v2);
+    WaitFlag<HardEvent::S_V>(s2v2);
+    if constexpr (sizeof(PARAMS_T) == 1) {
+        SubwordNarrowFromI32(vu, au, segElems);
+    } else {
+        Cast(vu, au, RoundMode::CAST_NONE, static_cast<int32_t>(segElems));
+    }
+    SetFlag<HardEvent::V_MTE3>(v3m3);
+    WaitFlag<HardEvent::V_MTE3>(v3m3);
+    DataCopyPad(outputGm_[sLo * sliceSize_], vu, cpS);
+}
+
+// 把一个核的 slot 片段折叠进本核的 var 窗口(ACC 域; Native 档 ACC_T 即 PARAMS_T)。
 template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldOneSlotInto(
-    const LocalTensor<PARAMS_T>& vu, const LocalTensor<PARAMS_T>& tu, ADDR_T oLo, ADDR_T sLo, ADDR_T oCnt)
+    const LocalTensor<ACC_T>& vu, const LocalTensor<ACC_T>& tu, ADDR_T oLo, ADDR_T sLo, ADDR_T oCnt)
 {
     for (ADDR_T t = 0; t < oCnt * sliceSize_; t++) {
         const uint32_t du = static_cast<uint32_t>((oLo - sLo) * sliceSize_ + t);
-        vu.SetValue(du, ScalarReduceFold<static_cast<uint64_t>(Mode), PARAMS_T>(vu.GetValue(du),
-                                                                                tu.GetValue(static_cast<uint32_t>(t))));
+        vu.SetValue(du, ScalarReduceFold<static_cast<uint64_t>(Mode), ACC_T>(vu.GetValue(du),
+                                                                             tu.GetValue(static_cast<uint32_t>(t))));
     }
 }
 
@@ -181,10 +267,10 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Fol
 template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::MergeWsWholeVar()
 {
-    GlobalTensor<PARAMS_T> slotGm;
-    slotGm.SetGlobalBuffer((__gm__ PARAMS_T*)(wsBase_) + blockIdx_ * varFirstDim_ * sliceSize_);
-    DataCopyPad(slotGm, accUb_, cpOut_);
-    AscendC::DataCacheCleanAndInvalid<PARAMS_T, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
+    GlobalTensor<ACC_T> slotGm;
+    slotGm.SetGlobalBuffer((__gm__ ACC_T*)(wsBase_) + blockIdx_ * varFirstDim_ * sliceSize_);
+    DataCopyPad(slotGm, accUb_, cpSlot_);
+    AscendC::DataCacheCleanAndInvalid<ACC_T, AscendC::CacheLine::ENTIRE_DATA_CACHE, AscendC::DcciDst::CACHELINE_OUT>(
         slotGm);
     AscendC::SyncAll();
     // 本核负责的 var 区间 [lo, hi)
@@ -197,32 +283,99 @@ __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::Mer
     }
 }
 
-// 本核负责的 var 段: 读原值进 acc 缓冲前段, 逐核 slot 读入 updUb 折叠, 平写回。
+// 本核负责的 var 段: 读原值, 逐核 slot 折叠, 平写回。选档同并集段合并。
 template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldWholeVarSegment(ADDR_T lo,
                                                                                                  ADDR_T segCnt)
 {
+    if constexpr (AscendC::IsSameType<PARAMS_T, ACC_T>::value) {
+        FoldWholeVarSegNative(lo, segCnt);
+    } else {
+        FoldWholeVarSegWiden(lo, segCnt);
+    }
+}
+
+// Native 档(与既有 uint8 MAX/MIN 路径逐位一致): 读原值进 acc 缓冲前段, 逐核 slot 读入 updUb 折叠。
+template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldWholeVarSegNative(ADDR_T lo,
+                                                                                                   ADDR_T segCnt)
+{
     const uint32_t segBytes = static_cast<uint32_t>(segCnt * rowBytes_);
     DataCopyExtParams cpSeg{1, segBytes, 0, 0, 0};
     // 复用 acc 缓冲的前段做折叠(本核已不再需要其余部分), 逐核 slot 读入 updUb 暂存位
-    DataCopyPad(accUb_, outputGm_[lo * sliceSize_], cpSeg, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+    DataCopyPad(accUb_, outputGm_[lo * sliceSize_], cpSeg, DataCopyPadExtParams<ACC_T>{false, 0, 0, 0});
     SetFlag<HardEvent::MTE2_S>(e2s_);
     WaitFlag<HardEvent::MTE2_S>(e2s_);
     for (ADDR_T c = 0; c < blockNum_; c++) {
-        GlobalTensor<PARAMS_T> one;
-        one.SetGlobalBuffer((__gm__ PARAMS_T*)(wsBase_) + (c * varFirstDim_ + lo) * sliceSize_);
-        DataCopyPad(updUb_, one, cpSeg, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+        GlobalTensor<ACC_T> one;
+        one.SetGlobalBuffer((__gm__ ACC_T*)(wsBase_) + (c * varFirstDim_ + lo) * sliceSize_);
+        DataCopyPad(updUb_, one, cpSeg, DataCopyPadExtParams<ACC_T>{false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_S>(e2s_);
         WaitFlag<HardEvent::MTE2_S>(e2s_);
         for (ADDR_T t = 0; t < segCnt * sliceSize_; t++) {
             const uint32_t u = static_cast<uint32_t>(t);
             accUb_.SetValue(
-                u, ScalarReduceFold<static_cast<uint64_t>(Mode), PARAMS_T>(accUb_.GetValue(u), updUb_.GetValue(u)));
+                u, ScalarReduceFold<static_cast<uint64_t>(Mode), ACC_T>(accUb_.GetValue(u),
+                                                                        static_cast<ACC_T>(updUb_.GetValue(u))));
         }
     }
     SetFlag<HardEvent::S_MTE3>(es3_);
     WaitFlag<HardEvent::S_MTE3>(es3_);
     DataCopyPad(outputGm_[lo * sliceSize_], accUb_, cpSeg);
+}
+
+// Widen 档(MUL): var 以 PARAMS 域搬入 -> widen 到 acc 缓冲前段 -> 逐核 slot 连乘 -> 窄回一次。
+// slot 暂存单开 ACC 缓冲(updUb_ 是 PARAMS 域, 装不下加宽后的 slot)。
+template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline void UbResidentReducer<Mode, PARAMS_T, INDICES_T, ADDR_T>::FoldWholeVarSegWiden(ADDR_T lo,
+                                                                                                  ADDR_T segCnt)
+{
+    const uint32_t segElems = static_cast<uint32_t>(segCnt * sliceSize_);
+    const uint32_t segBytes = static_cast<uint32_t>(segCnt * rowBytes_);
+    TBuf<TPosition::VECCALC> vb3, tb3;
+    pipe_.InitBuffer(vb3, static_cast<uint32_t>((segBytes + 31U) / 32U * 32U));
+    pipe_.InitBuffer(tb3, static_cast<uint32_t>((segElems * sizeof(ACC_T) + 31U) / 32U * 32U));
+    LocalTensor<PARAMS_T> vu = vb3.template Get<PARAMS_T>();
+    LocalTensor<ACC_T> tu = tb3.template Get<ACC_T>();
+    const event_t m2v3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
+    const event_t v2s3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
+    const event_t m2s3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_S));
+    const event_t s2v3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_V));
+    const event_t v3m3b = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
+    DataCopyExtParams cpSeg{1, segBytes, 0, 0, 0};
+    DataCopyExtParams cpSlotSeg{1, static_cast<uint32_t>(segElems * sizeof(ACC_T)), 0, 0, 0};
+    DataCopyPad(vu, outputGm_[lo * sliceSize_], cpSeg, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+    SetFlag<HardEvent::MTE2_V>(m2v3);
+    WaitFlag<HardEvent::MTE2_V>(m2v3);
+    if constexpr (sizeof(PARAMS_T) == 1) {
+        SubwordWidenToI32(accUb_, vu, segElems);
+    } else {
+        Cast(accUb_, vu, RoundMode::CAST_NONE, static_cast<int32_t>(segElems));
+    }
+    SetFlag<HardEvent::V_S>(v2s3);
+    WaitFlag<HardEvent::V_S>(v2s3);
+    for (ADDR_T c = 0; c < blockNum_; c++) {
+        GlobalTensor<ACC_T> one;
+        one.SetGlobalBuffer((__gm__ ACC_T*)(wsBase_) + (c * varFirstDim_ + lo) * sliceSize_);
+        DataCopyPad(tu, one, cpSlotSeg, DataCopyPadExtParams<ACC_T>{false, 0, 0, 0});
+        SetFlag<HardEvent::MTE2_S>(m2s3);
+        WaitFlag<HardEvent::MTE2_S>(m2s3);
+        for (ADDR_T t = 0; t < segElems; t++) {
+            const uint32_t u = static_cast<uint32_t>(t);
+            accUb_.SetValue(u, ScalarReduceFold<static_cast<uint64_t>(Mode), ACC_T>(accUb_.GetValue(u),
+                                                                                     tu.GetValue(u)));
+        }
+    }
+    SetFlag<HardEvent::S_V>(s2v3);
+    WaitFlag<HardEvent::S_V>(s2v3);
+    if constexpr (sizeof(PARAMS_T) == 1) {
+        SubwordNarrowFromI32(vu, accUb_, segElems);
+    } else {
+        Cast(vu, accUb_, RoundMode::CAST_NONE, static_cast<int32_t>(segElems));
+    }
+    SetFlag<HardEvent::V_MTE3>(v3m3b);
+    WaitFlag<HardEvent::V_MTE3>(v3m3b);
+    DataCopyPad(outputGm_[lo * sliceSize_], vu, cpSeg);
 }
 
 #endif // SCATTER_REDUCE_COMMON_UBRESIDENT_MERGE_H

@@ -24,7 +24,7 @@
 #ifndef SCATTER_REDUCE_COMMON_UBRESIDENT_H
 #define SCATTER_REDUCE_COMMON_UBRESIDENT_H
 
-// ===== var 整体驻留 UB 的多核归约 (MAX/MIN) =====
+// ===== var 整体驻留 UB 的多核归约 (MAX/MIN/MUL) =====
 //
 // 机理: 当整个 var 装得进 UB 时, 每核持一份**私有副本**, 把本核那段 M 的命中全部在 UB 内折叠,
 // 收尾只做一次"整份 var 的原子写"。每命中的成本从一次 32B GM 原子事务(实测 c_write=42.8ns,
@@ -45,11 +45,34 @@
 // max(var, 本核所有命中)。跨核合并即 P 次整份原子写, 总搬运 P*varBytes(<=56*126KB≈7MB)可忽略。
 // UB 内折叠复用 scalar.h 的 ScalarReduceFold —— 与既有 scalar 路径同一套 ±0/NaN 处置, 不引入
 // 新的实现自由度(NaN 经 `a != a` 自比较传播)。
+//
+// ===== MUL 接入(2026-10-31) =====
+// MUL 没有任何 dtype 有硬件原子乘(SetAtomic* 只有 Add/Max/Min/And/Or/Xor), 故 MUL 一律走
+// workspace 跨核合并(即 uint8 MAX/MIN 那条: 各核私有 acc 落 slot -> SyncAll -> 各核分担一段,
+// 平写回)。乘法结合+交换, 与 MAX/MIN 同为序无关归约, 按 M 分并行同样成立。acc 活在 ACC 域
+// (fp16->float / int8/uint8->int32, 与 sort 路径的 AccT 同规), 单位元为 1; int8 的零扩展在
+// 模 2^8 乘法下精确(-1 == 255 (mod 256)), 末尾 PACK4_B32 低字节回绕即正确 —— 与 sort 路径
+// MulRangeIntoAcc 的零扩展处置同源。跨核合并把 var 原值与 P 份 slot 在 ACC 域连乘后窄回一次,
+// 与 sort 路径"fold 全程 AccT、NarrowStore 一次"的精度口径一致。
 template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 class UbResidentReducer {
 public:
     // 阶段推进结果: 继续 / 本核已可直接判成功 / 容量不够回落老路。
     enum class Step : uint8_t { kGo = 0, kDoneOk = 1, kFallback = 2 };
+
+    // acc 所在的域: MAX/MIN 在 PARAMS_T 原生域(既有行为, uint8 也不变换); MUL 按算子 AccT 规则
+    // 提升(fp16->float、int8/uint8->int32、fp32/int32 原生), 与 sort 路径/ScalarReduce1D 同源。
+    // 域决定两件事: 单位元的取值(MUL 填 1 而非 ∓inf)与 slot 里数据的字节宽度。
+    using ACC_T = typename Conditional<
+        Mode == MODE_MUL,
+        typename Conditional<sizeof(PARAMS_T) == 4, PARAMS_T,
+                             typename Conditional<AscendC::IsSameType<PARAMS_T, half>::value, float,
+                                                 int32_t>::type>::type,
+        PARAMS_T>::type;
+    // "本 dtype 有可用的硬件原子"必须同时看 Mode: IsAtomicMaxMinSupported 只判 dtype, MUL+fp32
+    // 会误判为真而走进 SetAtomicMax 的合并(把乘积当 max 比, 结果全错)。MUL 恒走 workspace 合并。
+    static constexpr bool HAS_HW_ATOMIC =
+        (Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>();
 
     __aicore__ inline UbResidentReducer(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm, GlobalTensor<PARAMS_T>& xGm,
                                         GlobalTensor<PARAMS_T>& outputGm, ADDR_T m, ADDR_T varFirstDim,
@@ -73,13 +96,16 @@ public:
         // rowBytes: 一行(一个切片)的字节数。ss==1 时等于 sizeof(PARAMS_T), ss>=2 时按切片宽度。
         rowBytes_ = sliceSize_ * static_cast<ADDR_T>(sizeof(PARAMS_T));
         varBytes_ = varFirstDim_ * rowBytes_;
-        accBytes_ = (varBytes_ + BLK - 1) / BLK * BLK;
+        // acc 的字节数按 ACC 域计(MAX/MIN 即 PARAMS 域, MUL 对 fp16/int8/uint8 加宽)。
+        accBytes_ = (varFirstDim_ * sliceSize_ * static_cast<ADDR_T>(sizeof(ACC_T)) + BLK - 1) / BLK * BLK;
         // UB 账本: acc + idx + updates + pos 四块都要真的装得下。预算用 host 按实测 UB 反解下发的
         // ubUsable(保守, 它只是 UB 的一半), 内核不写死 KB 级常量 —— 同 L1_105 那次越界的教训。
         perTile_ = static_cast<ADDR_T>(sizeof(INDICES_T)) + rowBytes_ + static_cast<ADDR_T>(4);
         spanRows_ = varFirstDim_;
+        spanElems_ = varFirstDim_ * sliceSize_;
         spanBytes_ = varBytes_;
         accBytesEff_ = accBytes_;
+        // slot 数据按 ACC 域最坏(整个 ubUsable 都给 acc)预留: 头 32B + ubUsable 字节。
         slotStride_ = 32 + ubUsable_;
     }
 
@@ -103,7 +129,7 @@ public:
         AllocAndFillAcc();
         FoldHits();
         FinishFold();
-        if constexpr (IsAtomicMaxMinSupported<PARAMS_T>()) {
+        if constexpr (HAS_HW_ATOMIC) {
             MergeByAtomic();
         } else {
             return MergeByWorkspace();
@@ -170,7 +196,7 @@ private:
         if (hi < 0) {
             // 本核无命中。有硬件原子时各核独立写回, 直接返回即正确;
             // 无硬件原子时后面有集合性 barrier, **绝不能在此早退** —— 置空区间继续走完全程。
-            if constexpr (IsAtomicMaxMinSupported<PARAMS_T>()) {
+            if constexpr (HAS_HW_ATOMIC) {
                 return Step::kDoneOk;
             }
             lo = 0;
@@ -179,8 +205,9 @@ private:
         }
         spanLo_ = lo;
         spanRows_ = hi - lo + 1;
+        spanElems_ = spanRows_ * sliceSize_;
         spanBytes_ = spanRows_ * rowBytes_;
-        accBytesEff_ = (spanBytes_ + BLK - 1) / BLK * BLK;
+        accBytesEff_ = (spanElems_ * static_cast<ADDR_T>(sizeof(ACC_T)) + BLK - 1) / BLK * BLK;
         ShrinkTile(accBytesEff_);
         if (!TileFits(accBytesEff_)) {
             return Step::kFallback; // 触达区间也装不下 -> 回落原路
@@ -232,7 +259,7 @@ private:
     //    且进入后**不得有任何提前 return** —— 空命中的核写 spanRows=0 照样走完。
     __aicore__ inline bool WorkspaceFits() const
     {
-        if constexpr (IsAtomicMaxMinSupported<PARAMS_T>()) {
+        if constexpr (HAS_HW_ATOMIC) {
             return true;
         } else {
             if (wsBase_ == nullptr) {
@@ -242,7 +269,9 @@ private:
                 return blockNum_ * slotStride_ <= wsBytes_;
             }
             const ADDR_T segPer = (varFirstDim_ + blockNum_ - 1) / blockNum_;
-            return blockNum_ * varBytes_ <= wsBytes_ && segPer <= static_cast<ADDR_T>(tile_);
+            // 未预扫布局的 slot 是整份 var, 按 ACC 域字节数计(MUL 加宽档比 var 本体宽)。
+            return blockNum_ * varFirstDim_ * sliceSize_ * static_cast<ADDR_T>(sizeof(ACC_T)) <= wsBytes_ &&
+                   segPer <= static_cast<ADDR_T>(tile_);
         }
     }
 
@@ -252,7 +281,7 @@ private:
         pipe_.InitBuffer(idxBuf_, ubSpec_.idxBytes);
         pipe_.InitBuffer(updBuf_, ubSpec_.updBytes);
         pipe_.InitBuffer(posBuf_, ubSpec_.posBytes);
-        accUb_ = accBuf_.template Get<PARAMS_T>();
+        accUb_ = accBuf_.template Get<ACC_T>();
         idxUb_ = idxBuf_.template Get<INDICES_T>();
         updUb_ = updBuf_.template Get<PARAMS_T>();
         posUb_ = posBuf_.template Get<int32_t>();
@@ -261,9 +290,15 @@ private:
         evs_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_S));
         es3_ = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_MTE3));
         // 单位元填满整份 acc(含 32B 对齐余量: 余量落在 varFirstDim 之外, 收尾按真实字节数搬出, 不写出界)
-        // 🔴 false = 原生域: 本路径的 uint8 分支走 workspace 跨核合并、**不做** x^0x80 变换,
-        // 所以单位元必须是 uint8 的 0x00/0xFF, 不能用 int8 的 0x80/0x7F(否则 <=128 的数据被压成 128)。
-        FillReduceIdentity<Mode, PARAMS_T, false>(accUb_, static_cast<uint32_t>(accBytesEff_ / sizeof(PARAMS_T)));
+        if constexpr (Mode == MODE_MUL) {
+            // MUL 的单位元是 1, 活在 ACC 域(Duplicate 支持该域的全部取值: float/int32)。
+            // 未触达行保持 1, 合并时 var*1*...*1 == var, 天生安全。
+            Duplicate(accUb_, static_cast<ACC_T>(1), static_cast<int32_t>(accBytesEff_ / sizeof(ACC_T)));
+        } else {
+            // 🔴 false = 原生域: 本路径的 uint8 分支走 workspace 跨核合并、**不做** x^0x80 变换,
+            // 所以单位元必须是 uint8 的 0x00/0xFF, 不能用 int8 的 0x80/0x7F(否则 <=128 的数据被压成 128)。
+            FillReduceIdentity<Mode, PARAMS_T, false>(accUb_, static_cast<uint32_t>(accBytesEff_ / sizeof(PARAMS_T)));
+        }
         SetFlag<HardEvent::V_S>(evs_);
         WaitFlag<HardEvent::V_S>(evs_);
     }
@@ -296,6 +331,7 @@ private:
     }
 
     // 一个 tile 内的命中逐个折叠。拆出来是为了让 FoldHits 保持短小(CodeCheck 函数长度阈值 50 行)。
+    // MUL 在 ACC 域折叠: fp16/int8/uint8 提升后连乘(与 sort 路径同口径), int8 零扩展在模 2^8 下精确。
     __aicore__ inline void FoldOneTile(uint32_t hits)
     {
         for (uint32_t k = 0; k < hits; k++) {
@@ -308,18 +344,21 @@ private:
             const ADDR_T ub = static_cast<ADDR_T>(j) * sliceSize_;
             for (ADDR_T c = 0; c < sliceSize_; c++) {
                 const uint32_t ao = static_cast<uint32_t>(ab + c);
-                accUb_.SetValue(ao, ScalarReduceFold<static_cast<uint64_t>(Mode), PARAMS_T>(
-                                        accUb_.GetValue(ao), updUb_.GetValue(static_cast<uint32_t>(ub + c))));
+                accUb_.SetValue(ao, ScalarReduceFold<static_cast<uint64_t>(Mode), ACC_T>(
+                                        accUb_.GetValue(ao), static_cast<ACC_T>(updUb_.GetValue(static_cast<uint32_t>(ub + c)))));
             }
         }
     }
 
     // 收尾前的一次 S->MTE3 同步 + 写回长度。长度按**真实** spanBytes 下发, 32B 对齐余量不写出界。
+    // 收尾前的一次 S->MTE3 同步 + 写回长度。var 侧按 PARAMS 域真实字节数(spanBytes_), acc 落
+    // slot 侧按 ACC 域(spanElems_) —— MUL 两域宽度不同, 必须各带一份。
     __aicore__ inline void FinishFold()
     {
         SetFlag<HardEvent::S_MTE3>(es3_);
         WaitFlag<HardEvent::S_MTE3>(es3_);
         cpOut_ = DataCopyExtParams{1, static_cast<uint32_t>(spanBytes_), 0, 0, 0};
+        cpSlot_ = DataCopyExtParams{1, static_cast<uint32_t>(spanElems_ * sizeof(ACC_T)), 0, 0, 0};
     }
 
     // 有硬件原子: 各核独立原子写整份 var, 无需任何跨核同步。
@@ -342,14 +381,25 @@ private:
 
     __aicore__ inline void ReadUnionRange(ADDR_T& uLo, ADDR_T& uHi);
 
+    // 并集段合并: ACC 域与 PARAMS 域同型(MAX/MIN)走 Native, MUL 的加宽档(fp16/int8/uint8)走
+    // Widen(widen var -> ACC 域连乘 P 份 slot -> 窄回一次)。两档的同步事件链不同
+    // (Native 纯 MTE2_S/S_MTE3, Widen 另需 MTE2_V/V_S/S_V/V_MTE3), 拆开各自保持短小。
     __aicore__ inline void FoldUnionSegment(ADDR_T sLo, ADDR_T sCnt);
 
-    __aicore__ inline void FoldOneSlotInto(const LocalTensor<PARAMS_T>& vu, const LocalTensor<PARAMS_T>& tu, ADDR_T oLo,
+    __aicore__ inline void FoldUnionSegNative(ADDR_T sLo, ADDR_T sCnt);
+
+    __aicore__ inline void FoldUnionSegWiden(ADDR_T sLo, ADDR_T sCnt);
+
+    __aicore__ inline void FoldOneSlotInto(const LocalTensor<ACC_T>& vu, const LocalTensor<ACC_T>& tu, ADDR_T oLo,
                                            ADDR_T sLo, ADDR_T oCnt);
 
     __aicore__ inline void MergeWsWholeVar();
 
     __aicore__ inline void FoldWholeVarSegment(ADDR_T lo, ADDR_T segCnt);
+
+    __aicore__ inline void FoldWholeVarSegNative(ADDR_T lo, ADDR_T segCnt);
+
+    __aicore__ inline void FoldWholeVarSegWiden(ADDR_T lo, ADDR_T segCnt);
 
     TPipe& pipe_;
     GlobalTensor<INDICES_T>& idxGm_;
@@ -373,6 +423,7 @@ private:
     ADDR_T slotStride_ = 0;
     ADDR_T spanLo_ = 0;
     ADDR_T spanRows_ = 0;
+    ADDR_T spanElems_ = 0; // span 内元素数(切片计), slot 数据长度按 ACC 域字节数用它换算
     ADDR_T spanBytes_ = 0;
     ADDR_T accBytesEff_ = 0;
     uint32_t tile_ = 1U;
@@ -380,7 +431,7 @@ private:
     bool needPrescan_ = false;
 
     TBuf<TPosition::VECCALC> accBuf_, idxBuf_, updBuf_, posBuf_;
-    LocalTensor<PARAMS_T> accUb_;
+    LocalTensor<ACC_T> accUb_;
     LocalTensor<INDICES_T> idxUb_;
     LocalTensor<PARAMS_T> updUb_;
     LocalTensor<int32_t> posUb_;
@@ -388,7 +439,8 @@ private:
     event_t e2v_ = static_cast<event_t>(0);
     event_t evs_ = static_cast<event_t>(0);
     event_t es3_ = static_cast<event_t>(0);
-    DataCopyExtParams cpOut_{};
+    DataCopyExtParams cpOut_{};  // var 写回(PARAMS 域)
+    DataCopyExtParams cpSlot_{}; // acc 落 slot(ACC 域, MUL 与 PARAMS 域等宽时两者相同)
 };
 
 #include "scatter_reduce_common_ubresident_merge.h" // 跨核合并阶段的类外定义
