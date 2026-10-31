@@ -8,10 +8,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""CPU golden for the DeformableOffsetsGrad backward operator (TTK kernel path).
+"""CPU golden and independent torch reference for the DeformableOffsetsGrad backward operator.
 
-The reference reproduces the arch35 grad kernel exactly (explicit analytic
-derivative of the forward bilinear sampling, NOT autodiff):
+Contract (``deformable_offsets_grad_def.cpp`` / arch35 kernel
+``deformable_offsets_grad_arch35.h``) — explicit analytic derivative of the
+forward bilinear sampling (NOT autodiff):
 
   For each (n, oh, ow, group, kh, kw):
     originH = oh*strideH - padU + kh*dilH + offY   (W analogous)
@@ -31,10 +32,12 @@ Low precision is computed in fp32 and cast back, mirroring the kernel.
 """
 
 import numpy as np
+import torch
 
 
 __input__ = {"kernel": {"deformable_offsets_grad": "deformable_offsets_grad_input"}}
 __golden__ = {"kernel": {"deformable_offsets_grad": "deformable_offsets_grad_golden"}}
+__spec__ = {"deformable_offsets_grad": "DeformableOffsetsGradKernelSpec"}
 
 
 def _is_bf16(arr):
@@ -235,3 +238,165 @@ def deformable_offsets_grad_input(
     one = np.ones(1, dtype=new_off.dtype)[0]
     new_off[..., 2 * comp_stride : 3 * comp_stride] = one  # mask = 1
     return [grad, x, new_off.astype(offsets.dtype)]
+
+
+class DeformableOffsetsGradTorchCompetitor:
+    """Independent torch reference for the Kernel/GEIR ``deformable_offsets_grad`` entry.
+
+    Receives ``torch.Tensor`` inputs (TTK converts numpy -> torch for the kernel
+    path), computes the explicit analytic gradient with pure torch tensor ops on
+    the configured device (CPU/GPU), and returns ``[grad_x, grad_offsets]``.  It
+    never calls the NPU DUT nor any deformable-convolution entry.
+
+    Semantics exactly mirror the arch35 grad kernel:
+      * the ``-1 < origin < in_`` gate is applied by zeroing the outgoing pixel
+        gradient before the corner scatter (the kernel's else-branch writes
+        zero grad_offsets and contributes nothing to grad_x);
+      * grad_x is accumulated by ``index_put_(..., accumulate=True)`` — the same
+        scatter-add the kernel performs via ``asc_atomic_add``;
+      * gH/gW are accumulated WITHOUT the mask factor then multiplied by ``mask``,
+        gMask is accumulated WITHOUT the mask factor, matching the kernel.
+    """
+
+    def __init__(
+        self,
+        strides,
+        pads,
+        ksize,
+        dilations=(1, 1, 1, 1),
+        data_format="NHWC",
+        deformable_groups=1,
+        modulated=True,
+        **kwargs,
+    ):
+        self.stride_h, self.stride_w = _hw_components(strides, data_format)
+        self.dil_h, self.dil_w = _hw_components(dilations, data_format)
+        self.pad_u, self.pad_l = int(pads[0]), int(pads[2])
+        self.k_h, self.k_w = int(ksize[0]), int(ksize[1])
+        self.groups = int(deformable_groups)
+
+    def __call__(self, grad, x, offsets, **kwargs):
+        grad = grad.to(torch.float32)
+        x = x.to(torch.float32)
+        offsets = offsets.to(torch.float32)
+        n, in_h, in_w, in_c = x.shape
+        _, out_h, out_w, off_c = offsets.shape
+
+        k_h, k_w = self.k_h, self.k_w
+        cpg = in_c // self.groups
+        comp_stride = self.groups * k_h * k_w
+        group_stride = k_h * k_w
+
+        grad_x = torch.zeros((n, in_h, in_w, in_c), dtype=torch.float32)
+        grad_off = torch.zeros((n, out_h, out_w, off_c), dtype=torch.float32)
+
+        oh = torch.arange(out_h, dtype=torch.float32).view(1, out_h, 1, 1, 1)
+        ow = torch.arange(out_w, dtype=torch.float32).view(1, 1, out_w, 1, 1)
+        kh = torch.arange(k_h, dtype=torch.float32).view(1, 1, 1, k_h, 1)
+        kw = torch.arange(k_w, dtype=torch.float32).view(1, 1, 1, 1, k_w)
+        bn = torch.arange(n, dtype=torch.int64).view(n, 1, 1, 1, 1)
+
+        out_row = (oh * k_h + kh).to(torch.int64)  # (1, out_h, 1, k_h, 1)
+        out_col = (ow * k_w + kw).to(torch.int64)  # (1, 1, out_w, 1, k_w)
+        c_idx = torch.arange(cpg, dtype=torch.int64).view(1, 1, 1, 1, 1, cpg)
+
+        for g in range(self.groups):
+            bx = 0 * comp_stride + g * group_stride
+            by = 1 * comp_stride + g * group_stride
+            bm = 2 * comp_stride + g * group_stride
+            off_x = offsets[:, :, :, bx : bx + group_stride].reshape(
+                n, out_h, out_w, k_h, k_w
+            )
+            off_y = offsets[:, :, :, by : by + group_stride].reshape(
+                n, out_h, out_w, k_h, k_w
+            )
+            mask = offsets[:, :, :, bm : bm + group_stride].reshape(
+                n, out_h, out_w, k_h, k_w
+            )
+
+            origin_h = oh * self.stride_h - self.pad_u + kh * self.dil_h + off_y
+            origin_w = ow * self.stride_w - self.pad_l + kw * self.dil_w + off_x
+
+            in_gate = (
+                (origin_h > -1)
+                & (origin_h < in_h)
+                & (origin_w > -1)
+                & (origin_w < in_w)
+            )  # (n, out_h, out_w, k_h, k_w)
+
+            h0 = torch.floor(origin_h).to(torch.int64)
+            w0 = torch.floor(origin_w).to(torch.int64)
+            lh = (origin_h - h0.to(torch.float32)).unsqueeze(-1)  # (..., 1)
+            lw = (origin_w - w0.to(torch.float32)).unsqueeze(-1)
+            hh = 1.0 - lh
+            hw = 1.0 - lw
+
+            gc = slice(g * cpg, (g + 1) * cpg)
+            g_vec = grad[bn, out_row, out_col, gc]  # (n, oh, ow, kh, kw, cpg)
+            g_vec = g_vec * in_gate.unsqueeze(-1)  # gate: else-branch -> 0
+
+            mask1 = mask.unsqueeze(-1)  # (n, oh, ow, kh, kw, 1)
+
+            g_h = torch.zeros_like(mask1)
+            g_w = torch.zeros_like(mask1)
+            g_mask = torch.zeros_like(mask1)
+
+            # corner table: (dh_off, dw_off, wh, ww, coef_h, coef_w)
+            corners = (
+                (0, 0, hh, hw, -hw, -hh),
+                (0, 1, hh, lw, -lw, hh),
+                (1, 0, lh, hw, hw, -lh),
+                (1, 1, lh, lw, lw, lh),
+            )
+            for dh_off, dw_off, wh, ww_, coef_h, coef_w in corners:
+                hh_i = h0 + dh_off  # (n, oh, ow, kh, kw)
+                ww_i = w0 + dw_off
+                valid = (hh_i >= 0) & (hh_i < in_h) & (ww_i >= 0) & (ww_i < in_w)
+                hhc = hh_i.clamp(0, in_h - 1)
+                wwc = ww_i.clamp(0, in_w - 1)
+                v = x[bn, hhc, wwc, gc]  # (n, oh, ow, kh, kw, cpg)
+                v = torch.where(valid.unsqueeze(-1), v, torch.zeros_like(v))
+                w = wh * ww_  # (..., 1)
+
+                # grad_x scatter-add (kernel asc_atomic_add); only for in-bounds
+                # corners — the kernel guards each corner before the atomic add.
+                contrib = g_vec * (mask1 * w) * valid.unsqueeze(-1)
+                idx_n = bn.unsqueeze(-1)  # (n,1,1,1,1,1)
+                idx_h = hhc.unsqueeze(-1)  # (n,oh,ow,kh,kw,1)
+                idx_w = wwc.unsqueeze(-1)
+                idx_c = g * cpg + c_idx  # (1,1,1,1,1,cpg)
+                grad_x.index_put_(
+                    (idx_n, idx_h, idx_w, idx_c), contrib, accumulate=True
+                )
+
+                g_h = g_h + (g_vec * (coef_h * v)).sum(dim=-1, keepdim=True)
+                g_w = g_w + (g_vec * (coef_w * v)).sum(dim=-1, keepdim=True)
+                g_mask = g_mask + (g_vec * (w * v)).sum(dim=-1, keepdim=True)
+
+            # write grad_offsets (unique per query point, no accumulation needed);
+            # component+group channels flatten as [kh, kw] row-major (kh*k_w + kw).
+            grad_off[:, :, :, by : by + group_stride] = (mask1 * g_h).reshape(
+                n, out_h, out_w, group_stride
+            )
+            grad_off[:, :, :, bx : bx + group_stride] = (mask1 * g_w).reshape(
+                n, out_h, out_w, group_stride
+            )
+            grad_off[:, :, :, bm : bm + group_stride] = g_mask.reshape(
+                n, out_h, out_w, group_stride
+            )
+
+        return [grad_x, grad_off]
+
+
+class DeformableOffsetsGradKernelSpec:
+    """Kernel / GEIR spec — numpy golden, torch third_party baseline."""
+
+    golden = staticmethod(deformable_offsets_grad_golden)
+    third_party = {"torch": DeformableOffsetsGradTorchCompetitor}
+    customize_inputs = staticmethod(deformable_offsets_grad_input)
+
+    tolerance = {
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+    }
