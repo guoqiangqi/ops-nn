@@ -1,6 +1,5 @@
 # aclnnIndexAdd
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -112,9 +111,9 @@ aclnnStatus aclnnIndexAdd(
         <td>源张量。</td>
         <td>source的shape除dim维度之外，其他维度的值需要与self的shape相等。</td>
         <td>与self一致</td>
-        <td>-</td>
+        <td>ND</td>
         <td>与self一致</td>
-        <td>-</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>alpha（aclScalar*）</td>
@@ -256,7 +255,7 @@ aclnnStatus aclnnIndexAdd(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnIndexAdd默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexAdd默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 - index取值范围
   - index输入取值范围在[0，self.shape[dim])范围内，即索引值输入范围为self在dim维度上的shape大小。
 
