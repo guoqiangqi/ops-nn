@@ -33,14 +33,6 @@ static ge::graphStatus ReportInferShapeFailure(const char* opName, const std::st
     return ge::GRAPH_FAILED;
 }
 
-static ge::graphStatus ReportInvalidRank(const char* opName, size_t rank)
-{
-    const auto rankStr = std::to_string(rank);
-    const auto reason = "Input x rank must be in [1, 8], but got " + rankStr + ".";
-    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "x", rankStr.c_str(), reason.c_str());
-    return ge::GRAPH_FAILED;
-}
-
 static ge::graphStatus InferShapeRangeWhere(gert::InferShapeRangeContext* context)
 {
     OP_LOGI(context->GetNodeName(), "InferShapeRangeWhere running begin");
@@ -97,9 +89,14 @@ static ge::graphStatus InferShape4Where(gert::InferShapeContext* context)
     }
 
     auto dims_num = inShape->GetDimNum();
-    if (dims_num < 1 || dims_num > kMaxDimSize) {
-        return ReportInvalidRank(context->GetNodeName(), dims_num);
-    }
+    OP_CHECK_IF(dims_num < 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(dims_num).c_str(),
+                                                         "the rank of input x must be at least 1"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dims_num > kMaxDimSize,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(dims_num).c_str(),
+                                                         "the rank of input x must be at most 8"),
+                return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*inShape)) {
         OP_LOGW("InferShape4Where", "the input shape is [-2], set output shape is [-1, -1]!");
