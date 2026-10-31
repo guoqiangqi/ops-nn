@@ -79,35 +79,59 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Stage1Process()
 {
     int64_t baseOffset = this->startTaskId_ * this->eleNumPerG_;
     uint32_t ubLoopCnt = (this->curCoreTaskNum_ + this->mode0UbCapGNum_ - 1) / this->mode0UbCapGNum_;
-    LocalTensor<T> dyTensor;
-    LocalTensor<T> xTensor;
+    // 将本 core 全部 mean/rstd 一次性批量搬入 UB：原先每个 group 都要走一次
+    // LoadDataToUb(DataCopyPad) + EnQue/DeQue，引入 2 次 MTE2->V 同步打断 scalar 流水；
+    // 批量搬入后每 group 仅剩一次 GetValue 标量读取，显著减少同步次数。
+    this->LoadDataToUb(this->inQueMean_, this->tempMeanBuf_, this->meanGm_, this->startTaskId_, this->curCoreTaskNum_);
+    this->LoadDataToUb(this->inQueRstd_, this->tempRstdBuf_, this->rstdGm_, this->startTaskId_, this->curCoreTaskNum_);
+    LocalTensor<float> meanTensor = this->inQueMean_.template DeQue<float>();
+    LocalTensor<float> rstdTensor = this->inQueRstd_.template DeQue<float>();
+
+    // 软件流水：把下一次迭代的 x/dy 搬运提前到当前迭代 compute 之前发起，使 MTE2 搬运与
+    // vec 计算 / MTE3 回写并行。此前每次迭代都严格"搬入->DeQue 等待->计算->搬出"串行，
+    // MTE2 占 ~55% 但总耗时远大于 MTE2 耗时，说明搬运与计算之间被 scalar 同步打断形成气泡。
+    uint32_t currGNum0 = this->mode0UbCapGNum_;
+    if ((ubLoopCnt == 1) && (this->curCoreTaskNum_ % this->mode0UbCapGNum_ != 0)) {
+        currGNum0 = this->curCoreTaskNum_ % this->mode0UbCapGNum_;
+    }
+    LocalTensor<T> xTensor = this->inQueX_.template AllocTensor<T>();
+    LocalTensor<T> dyTensor = this->inQueDy_.template AllocTensor<T>();
+    this->CopyInDyAndX(dyTensor, xTensor, baseOffset, this->eleNumPerG_ * currGNum0);
+    this->inQueX_.EnQue(xTensor);
+    this->inQueDy_.EnQue(dyTensor);
+
     for (uint32_t loopIdx = 0; loopIdx < ubLoopCnt; loopIdx++) {
-        int64_t offset = baseOffset + loopIdx * (this->eleNumPerG_ * this->mode0UbCapGNum_);
         auto currGNum = this->mode0UbCapGNum_;
         if ((loopIdx == ubLoopCnt - 1) && (this->curCoreTaskNum_ % this->mode0UbCapGNum_ != 0)) {
             currGNum = this->curCoreTaskNum_ % this->mode0UbCapGNum_;
         }
 
-        xTensor = this->inQueX_.template AllocTensor<T>();
-        dyTensor = this->inQueDy_.template AllocTensor<T>();
-        this->CopyInDyAndX(dyTensor, xTensor, offset, this->eleNumPerG_ * currGNum);
-        this->inQueX_.EnQue(xTensor);
-        this->inQueDy_.EnQue(dyTensor);
-
-        dyTensor = this->inQueDy_.template DeQue<T>();
         xTensor = this->inQueX_.template DeQue<T>();
+        dyTensor = this->inQueDy_.template DeQue<T>();
+
+        // 预取下一次迭代的 x/dy（与本次 compute 并行）
+        if (loopIdx + 1 < ubLoopCnt) {
+            uint32_t nextGNum = this->mode0UbCapGNum_;
+            if ((loopIdx + 1 == ubLoopCnt - 1) && (this->curCoreTaskNum_ % this->mode0UbCapGNum_ != 0)) {
+                nextGNum = this->curCoreTaskNum_ % this->mode0UbCapGNum_;
+            }
+            int64_t nextOffset = baseOffset + (loopIdx + 1) * (this->eleNumPerG_ * this->mode0UbCapGNum_);
+            LocalTensor<T> nextX = this->inQueX_.template AllocTensor<T>();
+            LocalTensor<T> nextDy = this->inQueDy_.template AllocTensor<T>();
+            this->CopyInDyAndX(nextDy, nextX, nextOffset, this->eleNumPerG_ * nextGNum);
+            this->inQueX_.EnQue(nextX);
+            this->inQueDy_.EnQue(nextDy);
+        }
+
         LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
         int64_t baseTaskId = this->startTaskId_ + loopIdx * this->mode0UbCapGNum_;
-        this->LoadDataToUb(this->inQueMean_, this->tempMeanBuf_, this->meanGm_, baseTaskId, currGNum);
-        this->LoadDataToUb(this->inQueRstd_, this->tempRstdBuf_, this->rstdGm_, baseTaskId, currGNum);
-        LocalTensor<float> meanTensor = this->inQueMean_.template DeQue<float>();
-        LocalTensor<float> rstdTensor = this->inQueRstd_.template DeQue<float>();
         for (int32_t gIdx = 0; gIdx < currGNum; gIdx++) {
+            int64_t meanRstdIdx = loopIdx * this->mode0UbCapGNum_ + gIdx;
             LocalTensor<T> xSubTensor = xTensor[gIdx * this->eleNumPerG_];
             LocalTensor<T> dySubTensor = dyTensor[gIdx * this->eleNumPerG_];
             LocalTensor<T> dxSubTensor = dxTensor[gIdx * this->eleNumPerG_];
-            float mean = meanTensor.GetValue(gIdx);
-            float rstd = rstdTensor.GetValue(gIdx);
+            float mean = meanTensor.GetValue(meanRstdIdx);
+            float rstd = rstdTensor.GetValue(meanRstdIdx);
             TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
             SetFlag<HardEvent::S_V>(eventIDSToV0);
             WaitFlag<HardEvent::S_V>(eventIDSToV0);
@@ -116,21 +140,22 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Stage1Process()
             SetFlag<HardEvent::V_S>(eventIDVToS0);
             WaitFlag<HardEvent::V_S>(eventIDVToS0);
         }
-        this->inQueMean_.FreeTensor(meanTensor);
-        this->inQueRstd_.FreeTensor(rstdTensor);
         this->inQueX_.FreeTensor(xTensor);
         this->inQueDy_.FreeTensor(dyTensor);
         this->outQueDx_.EnQue(dxTensor);
         this->StoreDxToGm(this->outQueDx_, baseTaskId * this->eleNumPerG_, currGNum * this->eleNumPerG_);
     }
+    this->inQueMean_.FreeTensor(meanTensor);
+    this->inQueRstd_.FreeTensor(rstdTensor);
 }
 
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoad<T, U>::InitBuffer(const GroupNormGradRegBaseTilingData* tilingData)
 {
     // for cast mean, rstd, for store sum1, sum2
-    this->pipe->InitBuffer(this->tempMeanBuf_, CeilAlign(this->mode0UbCapGNum_, this->elemUPerBlock_) * sizeof(U));
-    this->pipe->InitBuffer(this->tempRstdBuf_, CeilAlign(this->mode0UbCapGNum_, this->elemUPerBlock_) * sizeof(U));
+    // mean/rstd 改为整 core 批量加载，buffer 按 curCoreTaskNum_ 扩容（远小于 UB 预算）
+    this->pipe->InitBuffer(this->tempMeanBuf_, CeilAlign(this->curCoreTaskNum_, this->elemUPerBlock_) * sizeof(U));
+    this->pipe->InitBuffer(this->tempRstdBuf_, CeilAlign(this->curCoreTaskNum_, this->elemUPerBlock_) * sizeof(U));
     uint32_t gElemAllocSpace = CeilAlign(static_cast<uint32_t>(this->eleNumPerG_ * this->mode0UbCapGNum_),
                                          this->elemTPerBlock_) *
                                sizeof(T);
@@ -138,8 +163,8 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::InitBuffer(const GroupNormG
     // VEC_IN
     this->pipe->InitBuffer(this->inQueDy_, DOUBLE_BUFFER, gElemAllocSpace);
     this->pipe->InitBuffer(this->inQueX_, DOUBLE_BUFFER, gElemAllocSpace);
-    this->pipe->InitBuffer(this->inQueMean_, 1, CeilAlign(this->mode0UbCapGNum_, PF32_PER_BLOCK) * sizeof(float));
-    this->pipe->InitBuffer(this->inQueRstd_, 1, CeilAlign(this->mode0UbCapGNum_, PF32_PER_BLOCK) * sizeof(float));
+    this->pipe->InitBuffer(this->inQueMean_, 1, CeilAlign(this->curCoreTaskNum_, PF32_PER_BLOCK) * sizeof(float));
+    this->pipe->InitBuffer(this->inQueRstd_, 1, CeilAlign(this->curCoreTaskNum_, PF32_PER_BLOCK) * sizeof(float));
     this->pipe->InitBuffer(this->inQueGamma_, 1, cGAllocSpace);
     // VEC_OUT
     this->pipe->InitBuffer(this->outQueDx_, DOUBLE_BUFFER, gElemAllocSpace);
