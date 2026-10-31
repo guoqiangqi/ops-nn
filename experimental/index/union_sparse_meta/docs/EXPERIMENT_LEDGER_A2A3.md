@@ -131,3 +131,92 @@ configuration. Logs retained in the A5 dedicated regression directory.
 Frozen A2 tree true-dump six cases (Y8,W8/16/32,K512/513) passed full comparisons
 and both windows. This dump is never rebinned to Y16/128. Final optimized dump
 windows, four sanitizer tools, final A3 target build and convergence remain open.
+
+## Formal release aa6b85cde and final-candidate checkpoint
+
+The entries above are chronological checkpoints, not current acceptance status.
+The authoritative A2 result root is
+`/home/chenlinxin/fzy/union_sparse_meta_a2a3_results`; each candidate directory
+contains its base commit, exact source diff/archive, kernel and tiling hashes.
+Stable improvement/regression requires the entire three-sample envelope to
+exceed 5% in BOTH independent order windows. All timed cases first compare the
+three complete int32 outputs, including padding, with the independent reference.
+
+| Candidate / base | Precision | Paired windows | Decision |
+|---|---|---|---|
+| table_compact_v3 / b84670762 development |357 pass|87:41 gains/0 regressions vs fused_causal;45 guards:41/0|Retain integer zero bitmap + GatherMask compaction after the rounded-64 comparison fix; this is not Gather-based token-mask broadcasting|
+| causal_w64/w256/o16 / b846 development |357 each|87 vs fused_causal:0/9,0/0,0/0|Discard tuning without >5% confirmed benefit|
+| causal_b128 / b846 development |357|87:6/0|Retain Brcb Y128; full-operator evidence, not microbenchmark-only|
+| compact_b128 / b846 development |357|87 vs compact_v3:6/0|Retain combined implementation|
+| compact_legacy / b846 development |357|87:6/42|Reject unconditional legacy causal writer|
+| dispatch_v1 / aa6b85cde |357|87 vs provisional tree:80/2;45 guards:37/0;24 held-out completed|Retain conservative on-device table/tree dispatch, subject to final quiet-window guard check|
+| dispatch_w64 / aa6b85cde |357|Complete156:0 gains/17 regressions vs dispatch_v1|Discard, round1_comparison.json|
+| dispatch_w256 / aa6b85cde |357|Complete156:0/3|Discard, round2_comparison.json|
+| dispatch_o16 / aa6b85cde |357|Complete156:0/6|Discard, round3_comparison.json|
+| release_v1 / aa6b85cde |Original287 + independent357 + native ACLNN + actual >2GiB output pass|Quiet complete156:138 gains/1 regression vs provisional tree; real dump6:6 gains/0 regressions|Reproducible packaged checkpoint; empty Y8/W8/K513 formal-call regression remains open, do not claim blanket performance acceptance|
+| padding_reuse / aa6b85cde + exact snapshot |357|Complete156 vs release_v1:6 gains/0 regressions|Candidate retained for final verification: six Y128/unique cases improve about9–10%; full public padding still written|
+| resident_final/stream_final/pre_stream_final / aa6b85cde + snapshots |357 each|Extended237 cases (complete156 + large-L fallback81) running|No new vector path enabled without complete comparison|
+| pre_tree_final/pre_resident_final / aa6b85cde + snapshots |Running|Extended237 planned|Recheck resident preprocessing on large-L fallback; do not infer dispatch from test labels|
+| resident_bulk / aa6b85cde + snapshot |Not yet checked|Pending|Experimental vector-zero proposal padding instead of scalar zero stores; not production default|
+
+Additional release evidence:
+
+- `release_v1/`: fresh package, fresh isolated wheel, exact LF source archive,
+  CMake cache and SHA256; original287 passed197.09s; ACLNN example reports success.
+- Actual output2164269640 bytes, including an exactMask larger than2^31 bytes:
+  all541067410 int32 values compared, passed; no sparse-only check substituted.
+- `release_v1/determinism.json`:54 shapes x50 public +50 formal invocations =5400
+  calls; full independent-output comparisons passed on physical6. This is our
+  repeatability stress, not an official ATK DC50 certification.
+- `dispatch_v1_san_final_audit/`: instrumented memcheck/synccheck/racecheck/
+  initcheck x5 targeted cases,20 checks passed, three active clean launches per
+  case. Earlier uninstrumented ignored-tool runs are not acceptance evidence.
+- `profile_and_sanitizer_summary.json`: actual final-binary GBSA G64 kernel
+ 1004.840us provisional tree ->323.360us dispatch;40 AIVs. Weighted scalar ratio
+ 97.735% ->92.471%; vector0.0454% ->0.5948%. Scalar work remains the bottleneck.
+ Seven metric captures succeeded. PipeTimeline rejects its metric on this
+ platform despite exit0; explicitly unavailable, not a pass or inferred ratio.
+- `a3_release_v1/`: full ascend910_93 package compilation passed. No A3 hardware
+  precision, sanitizer or performance claim.
+- A5 dedicated `final_aa6b85cde/`: fresh latest-source package/wheel,287 passed
+ 95.18s; true dump Y8 x W8/16/32 x K512/513, both windows and full outputs pass.
+ Formal and Python-wrapper times are distinct; do not compare the earlier
+ wrapper2.20ms with the new formal-launcher timing as a kernel speedup.
+
+Focused empty-input diagnostics and BasicInfo profiling are retained. Pure
+kernel empty8 is13.52us tree vs13.18us dispatch; empty16 is17.70us vs16.52us.
+Formal-call timing includes output allocation and ACLNN setup and still needs
+its final-window check. No causal explanation is asserted from these numbers.
+The common zero-workspace tree diagnostic did not establish a workspace-related
+cause; the original provisional comparison is preserved.
+
+ATK source metadata identifies26.9.8, not the requested26.9.24snapshot. CANN
+mssanitizer26.2.0 checks above are independently identified. A real GBSA attention
+end-to-end run additionally needs the consumer vendor and full Q/K/V dump;
+the supplied indexer-ID tensor alone is not an attention/TPS benchmark.
+
+## Large-L fallback decision
+
+All candidates below use aa6b85cde plus their retained exact source snapshots,
+357 precision cases, and the SAME237 inputs in two50x3 timing windows.
+
+| Candidate | Base comparison | Stable gains / regressions | Decision |
+|---|---|---|---|
+| resident_final |release_v1|47 /137|Reject unconditional selection; large-L random/disjoint shows useful20–40% gains, overlap still regresses|
+| stream_final |release_v1|15 /165|Reject unconditional suspended streaming path|
+| pre_stream_final |release_v1|26 /179|Reject unconditional preprocessing + streaming|
+| pre_tree_final |release_v1|32 /187|Reject unconditional resident preprocessing + tree|
+| pre_resident_final |release_v1|36 /146|Reject unconditional resident preprocessing + vector merge|
+| resident_bulk |release_v1|49 /130|Bulk vector proposal-zero evaluated, still unsuitable as unconditional algorithm|
+| dispatch_vector |padding_reuse|38 /0|Retain conditional resident merge ONLY if table cannot fit UB, declared entries>=512 and both complete proposal buffers fit; otherwise prior table/tree selection|
+
+`dispatch_vector_accept_comparison.json` contains all237 identical-input rows,
+raw-window references, per-case union/padding/output statistics and decisions.
+No NPU-to-CPU algorithm selection, benchmark-label dispatch or new shape whitelist
+is introduced. Default algorithm15 uses the accepted conditional path and bulk
+proposal zero; writer remains Brcb and causal partition with padding-slot reuse.
+Three new full237 configuration rounds (input64, input256, output16KiB) are
+running against this combined checkpoint; prior release_v1 tuning rounds are
+not substituted for the new version's convergence check. Instrumented checks
+now additionally target resident random/overlap, bit31 with large legal IDs,
+and repeated padding-slot reuse across groups.

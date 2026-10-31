@@ -86,11 +86,23 @@ use because its extra scalar work regressed random/unique inputs. D is
 reported by the independent reference for analysis, not copied back from NPU
 to choose a path.
 
+When the table and bitmap cannot fit remaining UB, a sufficiently large input
+(at least512 declared entries) may use resident four-way merge if BOTH complete
+proposal buffers fit. Proposal keys are `0x7effffff-ID` reinterpreted as finite
+normal float bits, with separate bit-preserved uint32 membership payloads. Legal
+int32 token lengths bound supported IDs below2^28; no numeric integer-to-float
+conversion is used. Vector Duplicate initializes proposal padding in bulk before
+scalar packing, replacing per-proposal scalar zero stores. The final sorted
+stream combines equal integer IDs before emitting. All other cases retain the
+integer tree. This UB-based branch was accepted only after237 identical-input
+paired windows against the table/tree writer:38 stable gains, no stable
+regressions. It does not select paths by test pattern or transfer NPU data to CPU.
+
 Resident and suspended four-way vector merges were also implemented and tested
 as controlled candidates. Exact finite-normal float-bit keys preserve integer
 order; no numeric int32→float conversion is used. Their packing, decoding and
 compaction costs prevented unconditional adoption. Experimental macros are not
-public operator attributes; unsupported configurations always fall back to
+public operator attributes; configurations that do not fit always fall back to
 the exact tree.
 
 ## Mask and padding writer
@@ -106,7 +118,13 @@ not the original prototype assumption. Boundary correction remains scalar and
 bounded; most output tokens require no per-token causal computation.
 
 Valid outputs and padding are generated separately. Padding uses vector -1/0
-fill plus DMA; the complete output is not cleared and then rewritten. Required
+fill plus DMA; the complete output is not cleared and then rewritten. Full
+padding tiles leave an immutable -1/0 pattern in each ping-pong slot. Once
+that slot's prior DMA completes, subsequent padding can reuse the pattern while
+still writing every required GM element. Valid output invalidates the slot;
+a partially initialized padding slot cannot establish readiness for a full tile.
+The acceptance comparison confirmed six Y128 cases improve about9–10% without
+stable regressions across156 cases. Required
 public write volume is `4*H*G*(U*(1+Y)+1)` bytes, independent of actual union
 count. Performance reports include this volume and padding ratio.
 
@@ -136,7 +154,8 @@ binary from a directory name alone.
 comparison through both wrapper and formal extension. It covers357 main/edge
 cases. The performance complete set has156 synthetic cases (87 primary,
 45 small/neighbor-K guards,24 seed/distribution heldouts), with full comparison
-before warmup5/repeat50/3 groups in forward/reverse windows. Real dump coverage
+before warmup5/repeat50/3 groups in forward/reverse windows. The final-candidates
+set adds81 large-L fallback cases, for237 total. Real dump coverage
 is six Y8 cases at W8/16/32 and K512/513. Event times include formal launcher
 and output allocation; public wrapper wall/event costs and msprof kernel
 durations are separate measurements.

@@ -12,13 +12,19 @@ using namespace AscendC;
 // Candidate builds may override this for controlled same-interface A/B. The
 // production dispatch uses a bounded integer table and an exact tree fallback.
 #ifndef UNION_SPARSE_META_SIMD_ALGORITHM
-#define UNION_SPARSE_META_SIMD_ALGORITHM 14
+#define UNION_SPARSE_META_SIMD_ALGORITHM 15
 #endif
 #ifndef UNION_SPARSE_META_SIMD_BRCB128
 #define UNION_SPARSE_META_SIMD_BRCB128 1
 #endif
 #ifndef UNION_SPARSE_META_SIMD_CAUSAL_RANGE
 #define UNION_SPARSE_META_SIMD_CAUSAL_RANGE 1
+#endif
+#ifndef UNION_SPARSE_META_SIMD_REUSE_PADDING
+#define UNION_SPARSE_META_SIMD_REUSE_PADDING 1
+#endif
+#ifndef UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO
+#define UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO 1
 #endif
 constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
@@ -58,6 +64,7 @@ public:
         cnt_ = countBuf_.Get<int32_t>();
         metaStart_ = -1; request_ = 0; requestGroup_ = 0;
         pending_[0] = false; pending_[1] = false;
+        paddingReady_[0] = false; paddingReady_[1] = false;
     }
 
     __aicore__ inline void Process()
@@ -194,10 +201,16 @@ private:
     __aicore__ inline void Flush(int32_t n, bool padding = false)
     {
         if (padding) {
-            Fence<HardEvent::S_V>();
-            Duplicate(pairIdx_, int32_t(-1), uint32_t(n));
-            Duplicate(out_, uint32_t(0), uint32_t(n * by_));
+            // A fully padded slot is immutable across subsequent padding DMA
+            // reads, including the next group. Valid writes invalidate it.
+            if (!UNION_SPARSE_META_SIMD_REUSE_PADDING || !paddingReady_[slot_]) {
+                Fence<HardEvent::S_V>();
+                Duplicate(pairIdx_, int32_t(-1), uint32_t(n));
+                Duplicate(out_, uint32_t(0), uint32_t(n * by_));
+                paddingReady_[slot_] = n == tile_;
+            }
         } else {
+            paddingReady_[slot_] = false;
             bool boundary = false;
             int32_t boundaryFirst = 0, boundaryEnd = n, zeroAligned = 0;
             if (UNION_SPARSE_META_SIMD_CAUSAL_RANGE) {
@@ -406,6 +419,10 @@ private:
         auto src = algorithmBuf_.Get<float>();
         auto dst = src[total * 2];
         auto words = src.ReinterpretCast<uint32_t>();
+        if (UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO && !residentInput_) {
+            Duplicate(words, uint32_t(0), total * 2);
+            Fence<HardEvent::V_S>();
+        }
         if (residentInput_) {
             // First repack rows without clobbering unread IDs, then expand
             // backwards to key/payload proposals in the SAME UB allocation.
@@ -434,7 +451,7 @@ private:
                 words.SetValue((r * runLength + j) * 2 + 1, 1U << uint32_t(r));
                 ++j; do { Next(r); } while (live_[r] && value_[r] == id);
             }
-            for (; j < runLength; ++j) {
+            for (; !UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO && j < runLength; ++j) {
                 words.SetValue((r * runLength + j) * 2, 0U);
                 words.SetValue((r * runLength + j) * 2 + 1, 0U);
             }
@@ -624,10 +641,15 @@ private:
             if ((UNION_SPARSE_META_SIMD_ALGORITHM == 1 && logicalBlocks_ * 4 <= algorithmBytes_) ||
                 ((UNION_SPARSE_META_SIMD_ALGORITHM == 5 || UNION_SPARSE_META_SIMD_ALGORITHM == 9 ||
                     UNION_SPARSE_META_SIMD_ALGORITHM == 11 || UNION_SPARSE_META_SIMD_ALGORITHM == 13 ||
-                    (UNION_SPARSE_META_SIMD_ALGORITHM == 14 && PreferTable(entries, active))) &&
+                    ((UNION_SPARSE_META_SIMD_ALGORITHM == 14 ||
+                        UNION_SPARSE_META_SIMD_ALGORITHM == 15) && PreferTable(entries, active))) &&
                     residentWords_ * 4 + tableBytes <= algorithmBytes_))
                 Table();
-            else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 2 || UNION_SPARSE_META_SIMD_ALGORITHM == 6) &&
+            // A table-ineligible request may use exact resident proposals only
+            // when both proposal buffers fit. The ordinary table/tree region
+            // keeps its previously measured dispatch; no preprocessing pass.
+            else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 2 || UNION_SPARSE_META_SIMD_ALGORITHM == 6 ||
+                (UNION_SPARSE_META_SIMD_ALGORITHM == 15 && tableBytes > algorithmBytes_ && entries >= 512)) &&
                 proposals * 16 <= algorithmBytes_ &&
                 proposals < 65536) VectorMerge();
             else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 3 || UNION_SPARSE_META_SIMD_ALGORITHM == 7) &&
@@ -656,7 +678,7 @@ private:
     int64_t head_, qStart_, q0_, qLen_, kvLen_, logicalBlocks_, causal_, outputBase_, rank_;
     int64_t metaStart_, request_, requestGroup_, algorithmBytes_;
     int32_t rows_, window_, tile_, buffered_, slot_;
-    bool hasQ_, hasKv_, pending_[2];
+    bool hasQ_, hasKv_, pending_[2], paddingReady_[2];
     int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2*kMaxRows];
     bool live_[kMaxRows];
     LocalTensor<uint32_t> stream_;

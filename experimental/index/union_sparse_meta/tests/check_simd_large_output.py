@@ -1,12 +1,19 @@
 """Execute and compare every int32 in a real >2 GiB output allocation."""
 import json
+import argparse
 import os
-import sys
 import time
 from pathlib import Path
 import torch
-import torch_npu  # noqa: F401
-import cann_ops_nn_custom as ops
+from bench_simd_backends import ops, provenance
+
+parser = argparse.ArgumentParser()
+parser.add_argument('output', nargs='?', type=Path)
+parser.add_argument('--out', type=Path)
+options = parser.parse_args()
+destination = options.out or options.output
+if destination is None:
+    parser.error('provide --out or a positional output path')
 
 torch.set_num_threads(4)
 y = 128
@@ -29,7 +36,9 @@ for tensor, fill, prefix in ((actual[0], -1, [0]), (actual[2], 0, [1]*y)):
         if begin == 0: expected[:len(prefix)] = torch.tensor(prefix,dtype=torch.int32)
         assert torch.equal(host, expected), (begin,end)
 report = dict(passed=True, physical=os.getenv('ASCEND_RT_VISIBLE_DEVICES'),U=u,
+    provenance=provenance(),
     shapes=[list(t.shape) for t in actual],output_bytes=sum(t.numel()*4 for t in actual),
     compared_int32=sum(t.numel() for t in actual),elapsed_s=time.perf_counter()-start)
-Path(sys.argv[1]).write_text(json.dumps(report,indent=2))
+destination.parent.mkdir(parents=True, exist_ok=True)
+destination.write_text(json.dumps(report,indent=2))
 print(json.dumps(report),flush=True)
