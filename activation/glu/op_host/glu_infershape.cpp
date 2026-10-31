@@ -105,7 +105,7 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
 
     const auto original_split_dim = split_dim;
     if (split_dim < 0) {
-        split_dim += x_dim_num;
+        split_dim += static_cast<int64_t>(x_dim_num);
     }
 
     OP_CHECK_IF((split_dim < 0 || split_dim >= static_cast<int64_t>(x_dim_num)),
