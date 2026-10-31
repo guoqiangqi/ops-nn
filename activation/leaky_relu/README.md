@@ -62,7 +62,7 @@
   </tbody>
   </table>
 
-  - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  - 上表为GE图模式（Arch35 AICore）支持的数据类型。独立aclnn接口的类型范围按产品区分；Atlas训练系列产品还支持DOUBLE，详见[aclnn接口文档](docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu.md)。
 
 ## 约束说明
 

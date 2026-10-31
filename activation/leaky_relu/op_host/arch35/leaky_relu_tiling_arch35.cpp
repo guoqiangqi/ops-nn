@@ -55,7 +55,7 @@ ge::graphStatus LeakyReluTiling::CalcInputDtype()
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             tilingContext->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->inputDtype)),
-            "The dtype of x must be DT_FLOAT16, DT_BF16, or DT_FLOAT"),
+            "The GE graph-mode dtype of x must be DT_FLOAT16, DT_BF16, or DT_FLOAT"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
