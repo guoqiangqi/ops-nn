@@ -2,11 +2,12 @@
 import argparse
 import json
 import torch
-from bench_simd_backends import prepare
+from bench_simd_backends import prepare, provenance
 
 p = argparse.ArgumentParser()
 p.add_argument('--case', choices=('gbsa', 'stream', 'boundary', 'padding', 'single'), default='gbsa')
 p.add_argument('--launches', type=int, default=1)
+p.add_argument('--small', action='store_true', help='One-group sanitizer workload, same K and data path')
 a = p.parse_args()
 specs = {
     'gbsa': dict(y=8, w=8, k=513, pattern='random', h=1, q=[512], kv=[16384]),
@@ -17,6 +18,9 @@ specs = {
     'single': dict(y=8, w=32, k=513, pattern='single', h=1, q=[32], kv=[16384]),
 }
 torch.set_num_threads(4)
+if a.small and a.case == 'gbsa':
+    specs[a.case]['q'] = [8]
+print(json.dumps({'provenance':provenance()}), flush=True)
 public, formal, record = prepare(specs[a.case])
 for _ in range(a.launches):
     formal()

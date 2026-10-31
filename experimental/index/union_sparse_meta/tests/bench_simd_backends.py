@@ -5,6 +5,7 @@ kernel times. Use msprof separately for kernel/pipe/core metrics.
 """
 import argparse
 import hashlib
+import inspect
 import itertools
 import json
 import os
@@ -26,7 +27,7 @@ def provenance():
     vendor = Path(os.environ['USM_EXPECTED_VENDOR']).resolve()
     actual = os.environ.get('ASCEND_CUSTOM_OPP_PATH', '').split(':')
     assert actual and Path(actual[0]).resolve() == vendor, (str(vendor), actual)
-    files = list(vendor.glob('op_impl/ai_core/tbe/kernel/ascend910b/union_sparse_meta/*'))
+    files = list(vendor.glob('op_impl/ai_core/tbe/kernel/*/union_sparse_meta/*'))
     files += [vendor/'op_impl/ai_core/tbe/op_tiling/liboptiling.so']
     assert files and all(p.is_file() for p in files)
     return dict(vendor=str(vendor), custom_opp=actual,
@@ -89,7 +90,7 @@ def make_case(spec):
         torch.tensor(sk, dtype=torch.int32) if 'sk' in spec else None)
 
 
-def reference(args, spec, capacity):
+def reference(args, spec, capacity, stats=None):
     """Independent per-query bit accumulation; no causal partition formula."""
     idx, count, cq, ck, sq, sk = args
     y, w = spec['y'], spec['w']
@@ -101,6 +102,7 @@ def reference(args, spec, capacity):
     out_count = np.zeros((h, groups), dtype=np.int32)
     out_mask = np.zeros((h, groups, capacity * y), dtype=np.uint32)
     ix, ct = idx.numpy(), count.numpy()
+    distinct, active, entries = [], [], 0
     for head in range(h):
         group = 0
         for request, (q, kv) in enumerate(zip(qlens, klens)):
@@ -109,7 +111,10 @@ def reference(args, spec, capacity):
                 for r in range(min(w, q - start)):
                     row = int(cq[request]) + start + r
                     values = ix[head, row, :int(ct[head, row])]
+                    entries += max(0, min(int(ct[head,row]), idx.shape[-1]))
                     row_ids.append(set(int(v) for v in values if 0 <= v < (kv + y - 1) // y))
+                distinct.append(sum(map(len,row_ids)))
+                active.append(sum(bool(v) for v in row_ids))
                 union = sorted(set().union(*row_ids))
                 out_idx[head, group, :len(union)] = union
                 out_count[head, group] = len(union)
@@ -121,6 +126,10 @@ def reference(args, spec, capacity):
                     masks |= np.where(keep, np.uint32(1 << r), np.uint32(0))
                 out_mask[head, group, :len(union) * y] = masks.reshape(-1)
                 group += 1
+    if stats is not None:
+        stats.update(E_effective=entries, D_row_unique=sum(distinct),
+            D_group_min=min(distinct,default=0), D_group_max=max(distinct,default=0),
+            active_rows_min=min(active,default=0), active_rows_max=max(active,default=0))
     return out_idx, out_count, out_mask.view(np.int32)
 
 
@@ -140,19 +149,51 @@ def prepare(spec):
     metadata = [t.npu() if t is not None else None for t in (cq, ck, sq, sk)]
     formal = lambda: torch.ops.cann_ops_nn.union_sparse_meta_launch(
         gpu_idx, gpu_count, *metadata, 1, spec['y'], spec['w'], True, capacity, groups, length)
-    expected = reference(args, spec, capacity)
+    stats = {}
+    cache = os.getenv('USM_GOLDEN_CACHE')
+    if cache:
+        digest = hashlib.sha256(inspect.getsource(reference).encode())
+        digest.update(json.dumps(dict(spec=spec,capacity=capacity,numpy=np.__version__),sort_keys=True).encode())
+        for tensor in args:
+            digest.update(str(None if tensor is None else tuple(tensor.shape)).encode())
+            if tensor is not None: digest.update(tensor.numpy().tobytes())
+        cache_key = digest.hexdigest()
+        folder = Path(cache);folder.mkdir(parents=True,exist_ok=True)
+        path = folder/(cache_key+'.npz')
+        if path.exists():
+            with np.load(path,allow_pickle=False) as stored:
+                expected = tuple(stored['arr'+str(i)] for i in range(3))
+                stats = json.loads(str(stored['stats'].item()))
+        else:
+            expected = reference(args,spec,capacity,stats)
+            temporary = folder/(cache_key+'.'+str(os.getpid())+'.npz')
+            np.savez(temporary,**{'arr'+str(i):v for i,v in enumerate(expected)},stats=json.dumps(stats))
+            os.replace(temporary,path)
+        stats['golden_cache_key'] = cache_key
+    else:
+        expected = reference(args,spec,capacity,stats)
+    assert all(v.dtype==np.int32 for v in expected)
+    assert [v.shape for v in expected]==[(idx.shape[0],groups,capacity),(idx.shape[0],groups),
+        (idx.shape[0],groups,capacity*spec['y'])]
+    tick = time.perf_counter()
     got = public()
+    torch.npu.synchronize()
+    first_public_us = (time.perf_counter()-tick)*1e6
     for actual, want in zip(got, expected):
         assert actual.dtype == torch.int32
         np.testing.assert_array_equal(actual.cpu().numpy(), want)
+    tick = time.perf_counter()
     got = formal()
+    torch.npu.synchronize()
+    first_formal_us = (time.perf_counter()-tick)*1e6
     for actual, want in zip(got, expected):
         np.testing.assert_array_equal(actual.cpu().numpy(), want)
     union_count = int(expected[1].astype(np.int64).sum())
     output_bytes = 4 * idx.shape[0] * groups * (capacity * (1 + spec['y']) + 1)
     record = dict(spec=spec, E=int(count.sum()), actual_union_count=union_count,
         U=capacity, G=groups, output_bytes=output_bytes,
-        padding_ratio=1-union_count/max(1, idx.shape[0]*groups*capacity), precision=True)
+        padding_ratio=1-union_count/max(1, idx.shape[0]*groups*capacity), precision=True,
+        first_public_wall_us=first_public_us, first_formal_wall_us=first_formal_us, **stats)
     return public, formal, record
 
 
@@ -211,13 +252,15 @@ def main():
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--kind', choices=('main','edge','all'), default='all')
-    parser.add_argument('--case-set', choices=('all','gbsa','guards','heldout'), default='all')
+    parser.add_argument('--case-set', choices=('all','gbsa','priority-small','guards','heldout'), default='all')
     options = parser.parse_args()
     torch.set_num_threads(4)
     cases = list(precision_cases() if options.suite == 'precision' else perf_cases())
     if options.suite == 'perf':
         if options.case_set == 'gbsa':
             cases = [c for c in cases if c['y'] == 8 and c['w'] == 8 and len(c['q']) == 1]
+        elif options.case_set == 'priority-small':
+            cases = cases[:8]
         elif options.case_set == 'guards':
             cases = [dict(y=y,w=w,k=k,pattern='random',h=1,q=[w*64],kv=[16384],seed=31591)
                      for y,w,k in itertools.product((8,16,128),(8,16,32),(16,17,128,129,1025))]
@@ -230,6 +273,7 @@ def main():
     if options.reverse: cases.reverse()
     data = dict(candidate=options.candidate,suite=options.suite,reverse=options.reverse,
         provenance=provenance(),
+        harness_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         device=torch.npu.get_device_name(0),physical=os.getenv('ASCEND_RT_VISIBLE_DEVICES'),
         timing='formal launcher/allocation event; public wrapper wall separately', records=[])
     options.out.parent.mkdir(parents=True, exist_ok=True)

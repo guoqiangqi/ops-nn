@@ -216,15 +216,22 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     tiling->hasSeqUsedKv = context->GetOptionalInputDesc(5) != nullptr ? 1 : 0;
     // Account for all TBufs, compiler/private state and two output tiles. Input
     // windows and output tiles shrink before any legal public shape is rejected.
-    uint64_t window = 128;
-    uint64_t outputBytes = 32U * 1024U;
+#ifndef UNION_SPARSE_META_SIMD_INPUT_WINDOW
+#define UNION_SPARSE_META_SIMD_INPUT_WINDOW 128
+#endif
+#ifndef UNION_SPARSE_META_SIMD_OUTPUT_KIB
+#define UNION_SPARSE_META_SIMD_OUTPUT_KIB 32
+#endif
+    uint64_t window = UNION_SPARSE_META_SIMD_INPUT_WINDOW;
+    uint64_t outputBytes = UNION_SPARSE_META_SIMD_OUTPUT_KIB * 1024U;
     constexpr uint64_t reserve = 16U * 1024U;
     constexpr uint64_t metadataBytes = 4U * 136U * 4U + 128U;
     auto fixedBytes = [&]() {
         return reserve + metadataBytes + 32U * window * 4U + 2U * outputBytes +
             2U * (outputBytes / (*blockY * 4U)) * 8U;
     };
-    while (fixedBytes() > ubSize && outputBytes > 1024U) outputBytes /= 2U;
+    const uint64_t minOutputBytes = std::max<uint64_t>(1024U, *blockY * 8U * 4U);
+    while (fixedBytes() > ubSize && outputBytes > minOutputBytes) outputBytes /= 2U;
     while (fixedBytes() > ubSize && window > 8U) window /= 2U;
     if (fixedBytes() > ubSize) {
         OP_LOGE(kOpName, "UB cannot fit the minimum SIMD dataflow");
@@ -235,8 +242,8 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     tiling->simdAlgorithmBytes = ((ubSize - fixedBytes()) / 32U) * 32U;
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    const uint64_t base = platform.GetLibApiWorkSpaceSize();
-    workspaces[0] = static_cast<size_t>(base + 512U);
+    // No GM bitset or high-level API scratch is used by the SIMD backend.
+    workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
     return ge::GRAPH_SUCCESS;
 }

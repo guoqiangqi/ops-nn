@@ -14,6 +14,12 @@ using namespace AscendC;
 #ifndef UNION_SPARSE_META_SIMD_ALGORITHM
 #define UNION_SPARSE_META_SIMD_ALGORITHM 0
 #endif
+#ifndef UNION_SPARSE_META_SIMD_BRCB128
+#define UNION_SPARSE_META_SIMD_BRCB128 0
+#endif
+#ifndef UNION_SPARSE_META_SIMD_CAUSAL_RANGE
+#define UNION_SPARSE_META_SIMD_CAUSAL_RANGE 0
+#endif
 constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
@@ -174,6 +180,17 @@ private:
         for (node >>= 1; node; node >>= 1)
             tree_[node] = Winner(tree_[node * 2], tree_[node * 2 + 1]);
     }
+    __aicore__ inline int32_t CausalRank(int32_t n, bool zero)
+    {
+        int32_t low = 0, high = n;
+        while (low < high) {
+            const int32_t mid = (low + high) / 2;
+            const int64_t p = int64_t(pairIdx_.GetValue(mid)) * by_;
+            const bool before = zero ? p < causal_ + rows_ : p + by_ - 1 <= causal_;
+            if (before) low = mid + 1; else high = mid;
+        }
+        return low;
+    }
     __aicore__ inline void Flush(int32_t n, bool padding = false)
     {
         if (padding) {
@@ -182,7 +199,17 @@ private:
             Duplicate(out_, uint32_t(0), uint32_t(n * by_));
         } else {
             bool boundary = false;
-            for (int32_t i = 0; i < n; ++i) {
+            int32_t boundaryFirst = 0, boundaryEnd = n, zeroAligned = 0;
+            if (UNION_SPARSE_META_SIMD_CAUSAL_RANGE) {
+                // Sorted IDs delimit one full-keep prefix, <=31 transition
+                // tokens and an all-zero suffix. No per-block scalar scan.
+                boundaryFirst = CausalRank(n, false);
+                boundaryEnd = CausalRank(n, true);
+                boundary = boundaryFirst < boundaryEnd;
+                zeroAligned = (boundaryEnd + 7) / 8 * 8;
+                const int32_t end = zeroAligned < n ? zeroAligned : n;
+                for (int32_t i = boundaryEnd; i < end; ++i) pairMask_.SetValue(i, 0U);
+            } else for (int32_t i = 0; i < n; ++i) {
                 const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
                 if (p >= causal_ + rows_ || p >= kvLen_) pairMask_.SetValue(i, 0U);
                 else if (p + by_ - 1 > causal_ || p + by_ - 1 >= kvLen_) boundary = true;
@@ -190,7 +217,11 @@ private:
             const int32_t aligned = (n + 7) / 8 * 8;
             for (int32_t i = n; i < aligned; ++i) pairMask_.SetValue(i, 0U);
             Fence<HardEvent::S_V>();
-            if (by_ == 8 || by_ == 16) {
+            if (UNION_SPARSE_META_SIMD_CAUSAL_RANGE && zeroAligned < aligned) {
+                Duplicate(pairMask_[zeroAligned], uint32_t(0), uint32_t(aligned - zeroAligned));
+                PipeBarrier<PIPE_V>();
+            }
+            if (by_ == 8 || by_ == 16 || UNION_SPARSE_META_SIMD_BRCB128) {
                 const int32_t parts = by_ / 8;
                 for (int32_t part = 0; part < parts; ++part)
                     Brcb(out_[part * 8], pairMask_, uint8_t(aligned / 8),
@@ -201,7 +232,7 @@ private:
             }
             if (boundary) {
                 Fence<HardEvent::V_S>();
-                for (int32_t i = 0; i < n; ++i) {
+                for (int32_t i = boundaryFirst; i < boundaryEnd; ++i) {
                     const int64_t p = int64_t(pairIdx_.GetValue(i)) * by_;
                     if (p + by_ - 1 <= causal_ && p + by_ - 1 < kvLen_) continue;
                     if (p >= causal_ + rows_ || p >= kvLen_) continue;
@@ -251,12 +282,40 @@ private:
     {
         auto table = algorithmBuf_.Get<uint32_t>()[residentWords_];
         Duplicate(table, uint32_t(0), uint32_t(logicalBlocks_)); Fence<HardEvent::V_S>();
-        for (int32_t r = 0; r < rows_; ++r) {
+        if (UNION_SPARSE_META_SIMD_ALGORITHM >= 11) for (int32_t r = 0; r < rows_; ++r) {
+            if (!live_[r]) continue;
+            int32_t last = value_[r];
+            const uint32_t bit = 1U << uint32_t(r);
+            table.SetValue(last, table.GetValue(last) | bit);
+            int32_t at = pos_[r], loaded = (at - 1) / window_;
+            while (at < limit_[r]) {
+                const int32_t window = at / window_, offset = at % window_;
+                const int32_t available = limit_[r] - window * window_;
+                const int32_t n = available < window_ ? available : window_;
+                if (window != loaded) {
+                    Read(rowData_[r * window_],
+                        input_[(head_ * totalQ_ + qStart_ + r) * topK_ + window * window_], n);
+                    loaded = window;
+                }
+                // Keep cursor, window and duplicate state in scalar locals;
+                // update the integer table once per distinct valid row ID.
+                for (int32_t i = offset; i < n; ++i) {
+                    const int32_t id = rowData_.GetValue(r * window_ + i);
+                    if (id >= 0 && int64_t(id) < logicalBlocks_ && id != last) {
+                        table.SetValue(id, table.GetValue(id) | bit); last = id;
+                    }
+                }
+                at = window * window_ + n;
+            }
+        } else for (int32_t r = 0; r < rows_; ++r) {
             while (live_[r]) {
                 const int32_t id = value_[r];
                 table.SetValue(id, table.GetValue(id) | (1U << uint32_t(r)));
                 do { Next(r); } while (live_[r] && value_[r] == id);
             }
+        }
+        if (UNION_SPARSE_META_SIMD_ALGORITHM >= 13) {
+            CompactTable(table); return;
         }
         // A2 int32 CompareScalar supports EQ. Inspect an integer zero bitmap,
         // then enumerate only nonzero lanes; bit31 never becomes a float/NaN.
@@ -281,6 +340,39 @@ private:
             for (int32_t id = 0; id < logicalBlocks_; ++id) {
                 const uint32_t bits = table.GetValue(id);
                 if (bits != 0) Emit(id, bits);
+            }
+        }
+    }
+    __aicore__ inline void CompactTable(LocalTensor<uint32_t> table)
+    {
+        const int32_t aligned = (logicalBlocks_ + 63) / 64 * 64;
+        for (int32_t i = logicalBlocks_; i < aligned; ++i) table.SetValue(i, 0U);
+        auto selected = table[aligned].ReinterpretCast<uint8_t>();
+        // The input windows are dead after the table update. Reuse their UB for
+        // exact int32 IDs; no full-L sequence or additional persistent buffer.
+        const int32_t chunk = tile_ < kMaxRows * window_ ? tile_ : kMaxRows * window_;
+        for (int32_t start = 0; start < logicalBlocks_; start += chunk) {
+            const int32_t n = logicalBlocks_ - start < chunk ? logicalBlocks_ - start : chunk;
+            Fence<HardEvent::S_V>();
+            CompareScalar(selected, table[start].ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, uint32_t((n + 63) / 64 * 64));
+            PipeBarrier<PIPE_V>();
+            auto shorts = selected.ReinterpretCast<uint16_t>();
+            Not(shorts, shorts, uint32_t((n + 63) / 64 * 4));
+            PipeBarrier<PIPE_V>();
+            CreateVecIndex(rowData_, int32_t(start), uint32_t(n));
+            PipeBarrier<PIPE_V>();
+            uint64_t indicesCount = 0, membershipCount = 0;
+            GatherMask(pairIdx_, rowData_, selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
+                GatherMaskParams{1,1,8,8}, indicesCount);
+            PipeBarrier<PIPE_V>();
+            GatherMask(pairMask_, table[start], selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
+                GatherMaskParams{1,1,8,8}, membershipCount);
+            Fence<HardEvent::V_S>();
+            ResetMask();
+            // Identical bitmaps and lengths imply identical retained counts.
+            if (indicesCount != 0) {
+                buffered_ = int32_t(membershipCount);
+                Flush(buffered_);
             }
         }
     }
@@ -483,6 +575,18 @@ private:
         }
         if (lastId >= 0) Emit(lastId,bits);
     }
+    __aicore__ inline bool PreferTable(int64_t entries, int32_t active)
+    {
+        // Conservative work-unit model calibrated on formal A2 calls. Its
+        // inputs are request-local integer metadata, never benchmark labels or
+        // a CPU inspection of NPU data. Avoid paying a preprocessing pass merely
+        // to collect D: that pass regressed the random/unique priority cases.
+        // Require >=10% predicted benefit; uncovered/small work uses the tree.
+        if (entries < 512) return false;
+        const int64_t treeWork = 2 * entries;
+        const int64_t tableWork = entries + (logicalBlocks_ + 7) / 8 + 64 * active;
+        return 10 * tableWork < 9 * treeWork;
+    }
     __aicore__ inline void Merge()
     {
         rank_ = 0; buffered_ = 0; slot_ = 0; BeginTile();
@@ -515,7 +619,9 @@ private:
             const int64_t tableLength = (logicalBlocks_ + 63) / 64 * 64;
             const int64_t tableBytes = tableLength * 4 + ((tableLength / 8 + 31) / 32 * 32);
             if ((UNION_SPARSE_META_SIMD_ALGORITHM == 1 && logicalBlocks_ * 4 <= algorithmBytes_) ||
-                ((UNION_SPARSE_META_SIMD_ALGORITHM == 5 || UNION_SPARSE_META_SIMD_ALGORITHM == 9) &&
+                ((UNION_SPARSE_META_SIMD_ALGORITHM == 5 || UNION_SPARSE_META_SIMD_ALGORITHM == 9 ||
+                    UNION_SPARSE_META_SIMD_ALGORITHM == 11 || UNION_SPARSE_META_SIMD_ALGORITHM == 13 ||
+                    (UNION_SPARSE_META_SIMD_ALGORITHM == 14 && PreferTable(entries, active))) &&
                     residentWords_ * 4 + tableBytes <= algorithmBytes_))
                 Table();
             else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 2 || UNION_SPARSE_META_SIMD_ALGORITHM == 6) &&

@@ -14,6 +14,9 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuSqlenQ, GM_ADDR cuSqlenKv, GM_ADDR seqUsedQ,
     GM_ADDR seqUsedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask, GM_ADDR workspace, GM_ADDR tiling)
 {
+#if !defined(__CCE_AICORE__) || __CCE_AICORE__ >= 300
+    // The A5 SIMT bitset backend requires its system/user workspace. The arch22
+    // SIMD backend uses only bounded UB/basic APIs and also accepts nullptr.
     if (workspace == nullptr) {
         return;
     }
@@ -22,6 +25,7 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     if (userWorkspace == nullptr) {
         return;
     }
+#endif
     REGISTER_TILING_DEFAULT(UnionSparseMetaTilingData);
     GET_TILING_DATA_WITH_STRUCT(UnionSparseMetaTilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
