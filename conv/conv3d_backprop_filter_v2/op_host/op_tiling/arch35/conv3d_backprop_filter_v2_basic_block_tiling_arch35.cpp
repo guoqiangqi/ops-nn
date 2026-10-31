@@ -40,7 +40,6 @@ constexpr size_t OUTPUT_BP_INDEX = 0;
 constexpr size_t FILTER_SIZE_INDEX = 1;
 constexpr int32_t FILTER_SIZE_DIM = 1;
 constexpr int32_t CONV3D_BP_DIM = 5;
-constexpr int32_t PADS_DIM = 6;
 constexpr int32_t STRIDE_INDEX = 0;
 constexpr int32_t DILATION_INDEX = 2;
 constexpr int32_t GROUPS_INDEX = 3;
