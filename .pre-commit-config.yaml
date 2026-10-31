@@ -8,6 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ---------------------------------------------------------------------------------------------------------
 minimum_pre_commit_version: 4.0.0
+default_install_hook_types: [pre-commit, pre-push]
 exclude: ^LICENSES/|\.(html|csv|svg)$
 
 default_stages: [pre-commit]

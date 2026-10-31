@@ -62,7 +62,7 @@ def torch_fused_matmul_core(
     """Core fused matmul for aclnn goldens.
 
     Precision flow:
-      * cube_math_type in (1,3) + fp32 -> HF32 truncation (11-bit mantissa)
+      * cube_math_type in (1,3) + fp32 -> HF32 rounding (10 explicit fraction bits)
       * cube_math_type == 2 + fp32 -> forced downgrade to fp16
       * bf16/fp16 inputs -> upcast to fp32 (mirrors NPU cube fp32 accumulator)
       * matmul + bias (if present)
@@ -71,6 +71,18 @@ def torch_fused_matmul_core(
     """
     import torch
 
+    # GetInnerPrecise selects FP32 vector fusion only for these USE_FP32_ADD
+    # inputs. Determine it before promoting the input tensors for CPU matmul.
+    high_precision = (
+        cube_math_type == 4
+        and fused_op_type in ("add", "mul")
+        and x1.dim() in (2, 3)
+        and x1.dim() == x2.dim()
+        and x1.dtype in (torch.float16, torch.bfloat16)
+        and x1.dtype == x2.dtype
+        and x3 is not None
+        and x3.dtype == x1.dtype
+    )
     x1, x2 = _apply_cube_precision([x1, x2], cube_math_type)
 
     if x1.dtype in (torch.float16, torch.bfloat16):
@@ -86,11 +98,12 @@ def torch_fused_matmul_core(
         if fused_op_type == "add" and (alpha != 1.0 or beta != 1.0):
             mm_out = alpha * mm_out + beta * x3.to(torch.float32)
         else:
-            mm_out = mm_out.to(out_dtype)
+            fusion_dtype = torch.float32 if high_precision else out_dtype
+            mm_out = mm_out.to(fusion_dtype)
             if fused_op_type == "add":
-                mm_out = mm_out + x3.to(out_dtype)
+                mm_out = mm_out + x3.to(fusion_dtype)
             else:
-                mm_out = mm_out * x3.to(out_dtype)
+                mm_out = mm_out * x3.to(fusion_dtype)
     elif fused_op_type == "relu":
         mm_out = torch.clamp(mm_out, min=0)
     elif fused_op_type == "sigmoid":

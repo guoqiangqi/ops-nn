@@ -182,6 +182,19 @@ struct MatmulMultiBlockWithStreamK {
     constexpr static MatMulL0C2Out fixpOpti_ = FixpOpti;
 };
 
+/**
+ * @struct MatmulMixStreamKPolicy
+ * @brief Tag policy for the Mix StreamK path (pure-DP cube fixpipe -> shared UB -> AIV fusion).
+ *        Inherits MatmulMultiBlockWithStreamK so it still satisfies the BlockMmadBuilder
+ *        is_base_of_v enable_if, but also inherits the non-templated MatmixStreamKPolicyTag
+ *        so the builder can detect it via is_base_of_v and route it to the standalone
+ *        BlockMmadMixStreamK (not the BlockMmad partial specialization, which would otherwise
+ *        be ambiguous with the StreamK ADD/MUL spec).
+ */
+struct MatmixStreamKPolicyTag {};
+template <MatMulL0C2Out FixpOpti = MatMulL0C2Out::ON_THE_FLY, uint64_t FUSED_OP_TYPE_ = 0>
+struct MatmulMixStreamKPolicy : MatmulMultiBlockWithStreamK<FixpOpti, FUSED_OP_TYPE_>, MatmixStreamKPolicyTag {};
+
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct BatchMatmulToMul {
     using ScheduleType = KernelBatchMatMulToMul;

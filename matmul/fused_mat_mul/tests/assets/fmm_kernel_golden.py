@@ -77,9 +77,13 @@ def _kernel_compute(
         output_dtypes = kwargs.get("output_dtypes", None)
         if output_dtypes is not None and x1_dtype in (np.float16, _util.np_bfloat16):
             out_dt = _util.cast_output_dtype(np.array(0), output_dtypes[0]).dtype
-            mm_out = mm_out.astype(out_dt)
+            # Match the shared Mix selector: Add retains FP32 in both modes;
+            # only high-performance Mul rounds the MM result before fusion.
+            keep_fp32 = fused_op_type == "add" or kwargs.get("inner_precise", 1) == 0
+            intermediate_dtype = np.float32 if keep_fp32 else out_dt
+            mm_out = mm_out.astype(intermediate_dtype)
             if x3 is not None:
-                x3 = x3.astype(out_dt)
+                x3 = x3.astype(intermediate_dtype)
 
     if fused_op_type == "relu":
         mm_out = np.maximum(mm_out, 0)
