@@ -65,7 +65,8 @@ static void DoSCEWithLogtisSplitRTilingCase(std::initializer_list<int64_t>& feat
                                             std::initializer_list<int64_t>& labelsShape,
                                             std::initializer_list<int64_t>& lossShape,
                                             std::initializer_list<int64_t>& backPropShape, ge::DataType inputDtype,
-                                            std::string& expectStr)
+                                            std::string& expectStr,
+                                            ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -139,7 +140,10 @@ static void DoSCEWithLogtisSplitRTilingCase(std::initializer_list<int64_t>& feat
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
+    if (expectedStatus != ge::GRAPH_SUCCESS) {
+        return;
+    }
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
@@ -159,6 +163,19 @@ TEST_F(SoftmaxCrossEntropyWithLogitsRegBaseSplitRTiling, test_tiling_fp32_elewis
     std::string expectStr = "49 49 112595 1 1 1472 8 0 0 1 1 77 723 728 13 64 0 0 ";
 
     DoSCEWithLogtisSplitRTilingCase(featuresShape, labelsShape, lossShape, backPropShape, inputDtype, expectStr);
+}
+
+TEST_F(SoftmaxCrossEntropyWithLogitsRegBaseSplitRTiling, test_tiling_rejects_double)
+{
+    std::initializer_list<int64_t> featuresShape = {2, 3};
+    std::initializer_list<int64_t> labelsShape = {2, 3};
+    std::initializer_list<int64_t> lossShape = {2};
+    std::initializer_list<int64_t> backPropShape = {2, 3};
+    ge::DataType inputDtype = ge::DT_DOUBLE;
+    std::string expectStr;
+
+    DoSCEWithLogtisSplitRTilingCase(featuresShape, labelsShape, lossShape, backPropShape, inputDtype, expectStr,
+                                    ge::GRAPH_FAILED);
 }
 
 TEST_F(SoftmaxCrossEntropyWithLogitsRegBaseSplitRTiling, test_tiling_fp16_elewise)
