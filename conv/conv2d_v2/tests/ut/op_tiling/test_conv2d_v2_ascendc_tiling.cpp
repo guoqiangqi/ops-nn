@@ -837,9 +837,10 @@ struct Conv2DParams {
     std::string padMode;
     bool isErrorCaseFlag;
     std::string format;
+    std::string weightFmt = "NCHW"; // "NCHW"/"HWCN" (storage = origin) or "FRACTAL_Z" (NZ storage)
 };
 
-void Conv2DTestCase(const Conv2DParams& params)
+void Conv2DTestCase(const Conv2DParams& params, TilingParam* outTiling = nullptr, uint64_t* outKey = nullptr)
 {
     bool hasBias = params.isHasBias == 1;
     bool hasScale = params.isHasScale == 1;
@@ -872,7 +873,10 @@ void Conv2DTestCase(const Conv2DParams& params)
 
     // Set shapes
     gert::StorageShape featuremap = {{batch, cin, hi, wi}, {batch, cin, hi, wi}};
-    gert::StorageShape weight = {{cout, cin / params.groups, kH, kW}, {cout, cin / params.groups, kH, kW}};
+    gert::StorageShape weight = params.format == "NHWC" ? gert::StorageShape{{kH, kW, cin / params.groups, cout},
+                                                                             {kH, kW, cin / params.groups, cout}} :
+                                                          gert::StorageShape{{cout, cin / params.groups, kH, kW},
+                                                                             {cout, cin / params.groups, kH, kW}};
     gert::StorageShape bias = {{cout}, {cout}};
     gert::StorageShape quantScale = {{cout}, {cout}};
     gert::StorageShape offset_w;
@@ -884,8 +888,16 @@ void Conv2DTestCase(const Conv2DParams& params)
         weightFormat = ge::FORMAT_HWCN;
         outputFormat = ge::FORMAT_NHWC;
         featuremap = {{batch, hi, wi, cin}, {batch, hi, wi, cin}};
-        weight = {{kH, kW, cin / params.groups, cout}, {kH, kW, cin / params.groups, cout}};
         output = {{batch, ho, wo, cout}, {batch, ho, wo, cout}};
+    }
+
+    // Weight: origin keeps NCHW/HWCN semantics; FRACTAL_Z storage selects the NZ
+    // (small-kernel capable) weight path, mirroring the real transdata flow. The
+    // NZ storage dims are rebuilt after k0 is known (see below).
+    ge::Format weightOriginFormat = weightFormat;
+    ge::Format weightStorageFormat = weightFormat;
+    if (params.weightFmt == "FRACTAL_Z") {
+        weightStorageFormat = ge::FORMAT_FRACTAL_Z;
     }
 
     // Prepare input and output shapes
@@ -915,6 +927,11 @@ void Conv2DTestCase(const Conv2DParams& params)
         "core_type_list": "CubeCore,VectorCore"}})";
     std::map<std::string, std::string> soc_infos, aicore_spec, intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    if (params.weightFmt == "FRACTAL_Z") {
+        // Real 3510 SoCs are cube-vector fused: the format check then uses the
+        // weight ORIGIN format (NCHW/HWCN) and accepts the FRACTAL_Z storage.
+        soc_infos.insert({"cube_vector_combine", "fuse"});
+    }
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     aicore_spec.insert({"fb0_size", "4096"});
 
@@ -939,6 +956,38 @@ void Conv2DTestCase(const Conv2DParams& params)
     uint64_t k0 = CUBE_C0_SIZE / featuremapDtyeSize;
     ge::DataType bias_dtype = (!hasScale && params.dtype == ge::DT_HIFLOAT8) ? ge::DT_FLOAT : params.dtype;
 
+    if (params.weightFmt == "FRACTAL_Z") {
+        // NZ storage shape of the [N=cout, K=cin*kH*kW] weight matrix:
+        // [K blocks, N blocks, k0, k0].
+        uint64_t k1 = ConvCeilDiv(static_cast<uint64_t>(cin / params.groups * kH * kW), k0);
+        uint64_t n1 = ConvCeilDiv(static_cast<uint64_t>(cout), k0);
+        if (params.format == "NHWC") {
+            weight = {{kH, kW, cin / params.groups, cout},
+                      {static_cast<int64_t>(k1), static_cast<int64_t>(n1), static_cast<int64_t>(k0),
+                       static_cast<int64_t>(k0)}};
+        } else {
+            weight = {{cout, cin / params.groups, kH, kW},
+                      {static_cast<int64_t>(k1), static_cast<int64_t>(n1), static_cast<int64_t>(k0),
+                       static_cast<int64_t>(k0)}};
+        }
+    }
+
+    // Node attrs: proto attrs 0-7, then (fuse/NZ cases only) the placeholder at
+    // index 8 and the fixed_shift_value private attr at index 9.
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> nodeAttrs = {
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(stridesVec)},
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(padsVec)},
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilationsVec)},
+        {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(params.groups)},
+        {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(params.format)},
+        {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>(params.padMode)},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(params.enableHf32Mode)}};
+    if (params.weightFmt == "FRACTAL_Z") {
+        nodeAttrs.push_back({"placehodlder", Ops::NN::AnyValue::CreateFrom<int64_t>(0)});
+        nodeAttrs.push_back({"fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0)});
+    }
+
     // Build tiling context
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -949,18 +998,11 @@ void Conv2DTestCase(const Conv2DParams& params)
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, params.dtype, fmapFormat, fmapFormat)
-                      .NodeInputTd(1, params.dtype, weightFormat, weightFormat)
+                      .NodeInputTd(1, params.dtype, weightOriginFormat, weightStorageFormat)
                       .NodeInputTd(DIM_2, bias_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(DIM_3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, params.dtype, outputFormat, outputFormat)
-                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(stridesVec)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(padsVec)},
-                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilationsVec)},
-                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(params.groups)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(params.format)},
-                                  {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"pad_mode", Ops::NN::AnyValue::CreateFrom<std::string>(params.padMode)},
-                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(params.enableHf32Mode)}})
+                      .NodeAttrs(nodeAttrs)
                       .TilingData(tilingDataPtr.get())
                       .Workspace(ws_size)
                       .Build();
@@ -984,6 +1026,12 @@ void Conv2DTestCase(const Conv2DParams& params)
     auto buf = reinterpret_cast<TilingParam*>(tiling_context->GetRawTilingData()->GetData());
     TilingParam tilingParam = *buf;
     uint64_t tilingKey = tiling_context->GetTilingKey();
+    if (outTiling != nullptr) {
+        *outTiling = tilingParam;
+    }
+    if (outKey != nullptr) {
+        *outKey = tilingKey;
+    }
     // hf32Enable must always equal (fp32-in/fp32-out && attr enable_hf32), both on first run
     // (computed from attrs) and on ConvTilingCache-hit runs (restored from snapshot)
     uint8_t expectedHf32 = (params.dtype == ge::DT_FLOAT && params.enableHf32Mode) ? 1 : 0;
@@ -1024,6 +1072,145 @@ TEST_F(Conv2dv2Tiling, run_conv2d_case_cache_1)
                                     false,
                                     "NCHW"});
     }
+}
+
+// Tiling-key field bit offsets (LSB-first packing by ASCENDC_TPL_UINT_DECL order,
+// after the IterOrder/DisContinuous trim, cf fe954de05):
+// InnerBatch is the 10th field (2 bits at offset 15), SmallKernel is the 14th
+// field (2 bits at offset 21). Values: InnerBatch 0=SINGLE/1=KERNEL_1X1_MULTI/2=MULTI,
+// SmallKernel 0=NOT/1=SMALL/2=FM_PARTLOAD.
+constexpr uint64_t TILING_KEY_INNER_BATCH_MASK = 0x3UL << 15;
+constexpr uint64_t TILING_KEY_SMALL_KERNEL_MASK = 0x3UL << 21;
+
+TEST_F(Conv2dv2Tiling, run_conv2d_small_kernel_innerbatch_1x1_nchw)
+{
+    // Small map x large batch, 1x1 pure conv: innerbatch enables via the
+    // basic-block path and the fullload shape hits the small-kernel template.
+    TilingParam tp;
+    uint64_t key = 0;
+    Conv2DTestCase(Conv2DParams{{64, 64, 7, 7},
+                                {128, 1, 1},
+                                {0, 0, 0, 0},
+                                {1, 1},
+                                {1, 1},
+                                ge::DT_FLOAT16,
+                                0,
+                                0,
+                                false,
+                                1,
+                                "SPECIFIC",
+                                false,
+                                "NCHW",
+                                "FRACTAL_Z"},
+                   &tp, &key);
+    EXPECT_GT(tp.innerBatch, 1U);
+    EXPECT_EQ(static_cast<uint64_t>(tp.innerBatch), tp.singleCoreBatch); // mL1 fullload: whole group in L1
+    EXPECT_GE(tp.singleCoreHo, tp.hout * tp.wout);            // full-map M (m0 aligned) for the 1x1 merged window
+    EXPECT_EQ(key & TILING_KEY_SMALL_KERNEL_MASK, 1UL << 21); // SmallKernel = CONV_SMALL_KERNEL
+    EXPECT_EQ(key & TILING_KEY_INNER_BATCH_MASK, 1UL << 15);  // InnerBatch = KERNEL_1X1_MULTI
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_small_kernel_innerbatch_multi_3x3_nchw)
+{
+    // General 3x3 conv with pad: MULTI mode (per-map NZ matrices in L1).
+    TilingParam tp;
+    uint64_t key = 0;
+    Conv2DTestCase(Conv2DParams{{64, 64, 9, 9},
+                                {128, 3, 3},
+                                {1, 1, 1, 1},
+                                {1, 1},
+                                {1, 1},
+                                ge::DT_FLOAT16,
+                                0,
+                                0,
+                                false,
+                                1,
+                                "SPECIFIC",
+                                false,
+                                "NCHW",
+                                "FRACTAL_Z"},
+                   &tp, &key);
+    EXPECT_GT(tp.innerBatch, 1U);
+    EXPECT_EQ(static_cast<uint64_t>(tp.innerBatch), tp.singleCoreBatch);
+    EXPECT_EQ(key & TILING_KEY_SMALL_KERNEL_MASK, 1UL << 21); // SmallKernel = CONV_SMALL_KERNEL
+    EXPECT_EQ(key & TILING_KEY_INNER_BATCH_MASK, 2UL << 15);  // InnerBatch = MULTI
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_small_kernel_innerbatch_1x1_nhwc)
+{
+    TilingParam tp;
+    uint64_t key = 0;
+    Conv2DTestCase(Conv2DParams{{64, 64, 7, 7},
+                                {128, 1, 1},
+                                {0, 0, 0, 0},
+                                {1, 1},
+                                {1, 1},
+                                ge::DT_FLOAT16,
+                                0,
+                                0,
+                                false,
+                                1,
+                                "SPECIFIC",
+                                false,
+                                "NHWC",
+                                "FRACTAL_Z"},
+                   &tp, &key);
+    EXPECT_GT(tp.innerBatch, 1U);
+    EXPECT_EQ(static_cast<uint64_t>(tp.innerBatch), tp.singleCoreBatch);
+    EXPECT_EQ(key & TILING_KEY_SMALL_KERNEL_MASK, 1UL << 21);
+    EXPECT_EQ(key & TILING_KEY_INNER_BATCH_MASK, 1UL << 15);
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_innerbatch_nchw_weight_fallback)
+{
+    // Same innerbatch shape but NCHW weight storage: not the NZ small-kernel
+    // path, falls back to the legacy framework (SmallKernel stays NOT).
+    TilingParam tp;
+    uint64_t key = 0;
+    Conv2DTestCase(Conv2DParams{{64, 64, 7, 7},
+                                {128, 1, 1},
+                                {0, 0, 0, 0},
+                                {1, 1},
+                                {1, 1},
+                                ge::DT_FLOAT16,
+                                0,
+                                0,
+                                false,
+                                1,
+                                "SPECIFIC",
+                                false,
+                                "NCHW",
+                                "NCHW"},
+                   &tp, &key);
+    EXPECT_GT(tp.innerBatch, 1U);                       // innerbatch itself is still enabled
+    EXPECT_EQ(key & TILING_KEY_SMALL_KERNEL_MASK, 0UL); // no small kernel
+    EXPECT_NE(key & TILING_KEY_INNER_BATCH_MASK, 0UL);  // legacy innerbatch path
+}
+
+TEST_F(Conv2dv2Tiling, run_conv2d_small_kernel_single_batch_regression)
+{
+    // batch == 1: no innerbatch, small kernel keeps the SINGLE path unchanged.
+    TilingParam tp;
+    uint64_t key = 0;
+    Conv2DTestCase(Conv2DParams{{1, 64, 7, 7},
+                                {128, 1, 1},
+                                {0, 0, 0, 0},
+                                {1, 1},
+                                {1, 1},
+                                ge::DT_FLOAT16,
+                                0,
+                                0,
+                                false,
+                                1,
+                                "SPECIFIC",
+                                false,
+                                "NCHW",
+                                "FRACTAL_Z"},
+                   &tp, &key);
+    EXPECT_EQ(tp.innerBatch, 1U);
+    EXPECT_EQ(tp.singleCoreBatch, 1U);
+    EXPECT_EQ(key & TILING_KEY_INNER_BATCH_MASK, 0UL);        // InnerBatch = SINGLE
+    EXPECT_EQ(key & TILING_KEY_SMALL_KERNEL_MASK, 1UL << 21); // small kernel still selected
 }
 
 // fp32 input with enable_hf32=false: 2nd/3rd iterations hit ConvTilingCache,

@@ -179,11 +179,13 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
             uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
             bool isParallelism = false;
-            if constexpr (!isHw) { // The current L1 splitting is not suitable for the HW mode.
-                if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
-                    isParallelism = true;
-                } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
-                    isParallelism = true;
+            if constexpr (!isHw) {                // The current L1 splitting is not suitable for the HW mode.
+                if (tilingData.innerBatch == 1) { // Phase 1: innerbatch uses the base class only.
+                    if (tilingData.kernelHxkernelW == 1 && cinAligned >= 2 * 2 * GK0) {
+                        isParallelism = true;
+                    } else if (tilingData.kernelHxkernelW != 1 && cinAligned >= 2 * GK0) {
+                        isParallelism = true;
+                    }
                 }
             }
 
@@ -195,14 +197,14 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
                 op.Process(x, filter, bias, y, nullptr);
             } else {
                 Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                  ConvFormat::FRACTAL_Z, isHw>
+                                  ConvFormat::FRACTAL_Z, isHw, InnerBatch>
                     op;
                 op.Init(tilingData);
                 op.Process(x, filter, bias, y, nullptr);
             }
         } else {
             Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, weightFormat,
-                              isHw>
+                              isHw, InnerBatch>
                 op;
             op.Init(tilingData);
             op.Process(x, filter, bias, y, nullptr);
