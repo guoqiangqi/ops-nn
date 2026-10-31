@@ -141,7 +141,9 @@ def sigmoid_cross_entropy_with_logits_v2_golden(
     loss = _bce_with_logits_elementwise(predict_t, target_t, weight_t, pos_weight_t)
 
     reduction_str = str(reduction)
-    if reduction_str == "mean":
+    if reduction_str == "none":
+        loss = loss.reshape(predict.shape)
+    elif reduction_str == "mean":
         loss = torch.mean(loss)
     elif reduction_str == "sum":
         loss = torch.sum(loss)

@@ -113,7 +113,7 @@ def _compute(input, target, **kwargs):
 def _to_torch(arr):
     """numpy → torch，原样保留 dtype（fp64/fp32 直转；fp16 直转；
     bf16 经 ml_dtypes 按位 view，无损机械转换，非精度决策）。"""
-    a = np.ascontiguousarray(arr)
+    a = np.ascontiguousarray(arr).reshape(np.shape(arr))
     if _bf16 is not None and a.dtype == _bf16:
         return torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16)
     return torch.from_numpy(a)

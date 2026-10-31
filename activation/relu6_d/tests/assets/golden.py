@@ -80,7 +80,7 @@ def relu6d_golden(x, scale=1.0, **kwargs):
 
     upper = _upper_threshold(scale, "int32" in ori_dtype_str)
 
-    x_torch = torch.from_numpy(np.ascontiguousarray(x_compute))
+    x_torch = torch.from_numpy(np.ascontiguousarray(x_compute).reshape(x.shape))
     result = torch.clamp(x_torch, min=0, max=upper)
     return [result.numpy().astype(ori_dtype)]
 
