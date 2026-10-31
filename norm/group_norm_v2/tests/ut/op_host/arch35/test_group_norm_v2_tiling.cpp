@@ -335,7 +335,6 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_3)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1111);
 }
-
 TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_contracts)
 {
     fe::PlatFormInfos platFormInfo;
