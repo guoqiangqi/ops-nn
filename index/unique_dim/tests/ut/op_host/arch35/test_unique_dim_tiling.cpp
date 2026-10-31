@@ -220,7 +220,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
     // dlog_setlevel(0, 0, 0);
     // Runtime contexts may expose an all-zero origin shape for an empty input;
     // tiling metadata must then retain the non-selected storage dimension.
-    gert::StorageShape x_shape = {{0, 5}, {0, 0}};
+    gert::StorageShape x_shape = CreateStorageShape({0, 0}, {0, 5});
     gert::StorageShape y_shape = {{0, 5}, {0, 5}};
     gert::StorageShape idx_shape = {{0}, {0}};
     gert::StorageShape count_shape = {{0}, {0}};
@@ -297,6 +297,13 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
+    auto* input_shape = tiling_context->GetInputShape(0);
+    ASSERT_NE(input_shape, nullptr);
+    ASSERT_EQ(input_shape->GetOriginShape().GetDimNum(), 2);
+    EXPECT_EQ(input_shape->GetOriginShape().GetDim(1), 0);
+    ASSERT_EQ(input_shape->GetStorageShape().GetDimNum(), 2);
+    EXPECT_EQ(input_shape->GetStorageShape().GetDim(1), 5);
+
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
     // empty input -> tiling key = 0 (TILING_KEY_EMPTY)
@@ -314,7 +321,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
 // Empty 3D input must preserve rank and every non-selected dimension in kernel metadata.
 TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input_3d)
 {
-    gert::StorageShape x_shape = {{0, 5, 6}, {0, 5, 6}};
+    gert::StorageShape x_shape = CreateStorageShape({0, 0, 0}, {0, 5, 6});
     gert::StorageShape y_shape = {{0, 5, 6}, {0, 5, 6}};
     gert::StorageShape idx_shape = {{0}, {0}};
     gert::StorageShape count_shape = {{0}, {0}};
@@ -385,6 +392,15 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input_3d)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    auto* input_shape = tiling_context->GetInputShape(0);
+    ASSERT_NE(input_shape, nullptr);
+    ASSERT_EQ(input_shape->GetOriginShape().GetDimNum(), 3);
+    EXPECT_EQ(input_shape->GetOriginShape().GetDim(1), 0);
+    ASSERT_EQ(input_shape->GetStorageShape().GetDimNum(), 3);
+    EXPECT_EQ(input_shape->GetStorageShape().GetDim(1), 5);
+    EXPECT_EQ(input_shape->GetStorageShape().GetDim(2), 6);
+
     ASSERT_EQ(op_impl->tiling(tiling_context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling_context->GetTilingKey(), 0);
 
