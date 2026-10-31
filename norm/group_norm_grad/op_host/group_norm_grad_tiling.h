@@ -198,12 +198,10 @@ TILING_DATA_FIELD_DEF(uint32_t, fusedUsedCoreNum);   // FuseStage使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, fusedGFactor);       // FuseStage的G方向标准块长度（组数/块）
 TILING_DATA_FIELD_DEF(uint32_t, fusedNGLoopPerCore); // FuseStage主核处理的NGLoop块数
 TILING_DATA_FIELD_DEF(uint32_t, fusedCpgChunk);      // per-g tile的Cpg方向分块行数（UB预算下发）
-TILING_DATA_FIELD_DEF(int64_t, fusedGFactorAlignBlock); // G方向U行行距（mean/rstd DMA行，块对齐）
-TILING_DATA_FIELD_DEF(int64_t, fusedGFactorAlignVL);    // G方向fp32矢量行行距（VL对齐）
+TILING_DATA_FIELD_DEF(int64_t, fusedGFactorAlignBlock); // G方向行距（mean/rstd U行与fp32行统一块对齐）
 TILING_DATA_FIELD_DEF(int64_t, fusedGLoopCnt);          // G方向可切块数（块序号取余定位gIdx）
 TILING_DATA_FIELD_DEF(int64_t, fusedGTailBlockLen);     // G尾块实际组数（0=整除无尾块）
-TILING_DATA_FIELD_DEF(int64_t, fusedCpgAlignBlock);     // Cpg方向U块行pitch（gamma DMA块，块对齐）
-TILING_DATA_FIELD_DEF(int64_t, fusedCpgAlignVL);        // Cpg方向fp32块行pitch（VL对齐）
+TILING_DATA_FIELD_DEF(int64_t, fusedCpgAlignBlock);     // Cpg方向块行pitch（[gF,Cpg]块统一块对齐）
 TILING_DATA_FIELD_DEF(int64_t, fusedHwAlign);           // HW方向行距（dy/x/dx tile的UB行pitch）
 TILING_DATA_FIELD_DEF(float, sInv);                     // 1/(CPerG*HxW)（c2/c3系数）
 END_TILING_DATA_DEF;

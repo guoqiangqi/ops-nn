@@ -21,8 +21,8 @@
  * tiling职责（bigNG stage2样式）：fusedCpgChunk（单tile buffer按fp32字节基准不超TILE_CAP_BYTES）
  * →fusedGFactor三重上限（UB精确口径最大值 ∩ G ∩ 并行度上限G/ceil(coreNum/N)）→NGLoop分核
  * （N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、尾核块数kernel侧派生）→派生量
- * 下发（各轴对齐行距gF/Cpg的Block/VL与HW、fusedGLoopCnt/fusedGTailBlockLen、sInv按最终gFactor
- * 算好下发，kernel侧零派生计算）；
+ * 下发（各轴对齐行距gF/Cpg的Block与HW、fusedGLoopCnt/fusedGTailBlockLen、sInv按最终gFactor
+ * 算好下发，kernel侧零派生计算；行距统一Block对齐——矢量VL跨步尾段由mask正确处理）；
  * stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  */
@@ -126,11 +126,9 @@ private:
     uint32_t fusedCpgChunk_ = 0;
     // 派生量下发（kernel侧零派生计算；按最终gFactor与shape算好，与FusedGFactorUbBytes口径一致）
     int64_t fusedGFactorAlignBlock_ = 0;
-    int64_t fusedGFactorAlignVL_ = 0;
     int64_t fusedGLoopCnt_ = 0;
     int64_t fusedGTailBlockLen_ = 0;
     int64_t fusedCpgAlignBlock_ = 0;
-    int64_t fusedCpgAlignVL_ = 0;
     int64_t fusedHwAlign_ = 0;
     float sInv_ = 1.0f;
     // stage4（ra_reduce_common）
@@ -220,23 +218,17 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
 }
 
 // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配逐项
-// 一致；行距双口径——[gF]行：U行block对齐、fp32矢量行VL对齐；[gF,Cpg]块行距：U块(gamma DMA)
-// 按block、fp32块按VL）：per-g dy/x tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]
-// 与fp32行(dgamma||dx) + gamma双buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 +
-// per-g物化tile两份 + sum1/sum2与c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
+// 一致；行距统一block对齐——矢量VL跨步的尾段由mask正确处理，无需VL对齐分配）：per-g dy/x
+// tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行(dgamma||dx) + gamma双
+// buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + per-g物化tile两份 + sum1/sum2与
+// c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
 int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor) const
 {
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-    // G方向行距双口径（与kernel侧逐字对齐）：U行（mean/rstd DMA行）按block对齐；fp32矢量行
-    // （mean/rstd fp32行与sum/c2/c3行）按VL对齐（kernel矢量按VL跨步整寄存器访问）
+    // 行距统一block对齐（与kernel侧逐字对齐；矢量VL跨步的尾段由mask正确处理）
     int64_t fusedGFactorAlignBlock = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
-    int64_t fusedGFactorAlignVL =
-        Ops::Base::CeilAlign(gFactor, static_cast<int64_t>(commonParams.vectorLen));
-    // Cpg方向块行距双口径（与kernel侧逐字对齐）：U块（gamma DMA块）按block对齐；fp32块按VL对齐
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
-    int64_t fusedCpgAlignVL =
-        Ops::Base::CeilAlign(commonParams.CPerG, static_cast<int64_t>(commonParams.vectorLen));
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     // per-g tile的Cpg方向分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
     int64_t cpgChunk = std::min(commonParams.CPerG, TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES));
@@ -247,28 +239,27 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     // 共(4+dx?2)份buffer——此处曾按3份少算导致cpg=128实际分配超UB）
     int64_t bytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
                     tTypeBytes;
-    // mean/rstd：U行双buffer×2队列（gFAlignBlock口径）+ fp32行×2（gFAlignVL口径）
-    // （dgamma或dx才消费）
+    // mean/rstd：U行双buffer×2队列 + fp32行×2（gFAlignBlock统一口径；dgamma或dx才消费）
     if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
         bytes += UB_COPIES_4 * fusedGFactorAlignBlock * uTypeBytes;
-        bytes += UB_COPIES_2 * fusedGFactorAlignVL * FLOAT_DTYPE_BYTES;
+        bytes += UB_COPIES_2 * fusedGFactorAlignBlock * FLOAT_DTYPE_BYTES;
     }
-    // gamma：U块双buffer[gF,CpgAlignBlock] + fp32块[gF,CpgAlignVL]（dx才消费）
+    // gamma：U块双buffer[gF,CpgAlignBlock] + fp32块[gF,CpgAlignBlock]统一口径（dx才消费）
     if (commonParams.dxIsRequire) {
         bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * uTypeBytes;
-        bytes += gFactor * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
-        // sum1/sum2 + c2/c3行（gFAlignVL口径）
-        bytes += UB_COPIES_4 * fusedGFactorAlignVL * FLOAT_DTYPE_BYTES;
+        bytes += gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
+        // sum1/sum2 + c2/c3行（gFAlignBlock统一口径）
+        bytes += UB_COPIES_4 * fusedGFactorAlignBlock * FLOAT_DTYPE_BYTES;
     }
     // dgamma/db块双buffer（各自require）
     if (commonParams.dgammaIsRequire) {
-        bytes += UB_COPIES_2 * gFactor * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
+        bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     }
     if (commonParams.dbetaIsRequire) {
-        bytes += UB_COPIES_2 * gFactor * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
+        bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     }
     // ds/db块 + per-g物化tile两份（[fusedCpgChunk,HwAlign]fp32）
-    bytes += UB_COPIES_2 * gFactor * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
+    bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     bytes += UB_COPIES_2 * cpgChunk * hwAlign * FLOAT_DTYPE_BYTES;
     // LastReduceSum折叠临时占位
     bytes += static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
@@ -282,10 +273,8 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-    // Cpg方向块行距双口径（与FusedGFactorUbBytes/kernel侧一致）：U块按block、fp32块按VL
+    // Cpg方向块行距（block对齐，与FusedGFactorUbBytes/kernel侧一致；矢量VL尾段由mask处理）
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
-    int64_t fusedCpgAlignVL =
-        Ops::Base::CeilAlign(commonParams.CPerG, static_cast<int64_t>(commonParams.vectorLen));
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
 
     // ---------- fusedCpgChunk：per-g tile的Cpg方向分块行数（fp32字节基准） ----------
@@ -303,16 +292,16 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         perGfBytes += UB_COPIES_4 * uTypeBytes + UB_COPIES_2 * FLOAT_DTYPE_BYTES;
     }
     if (commonParams.dxIsRequire) {
-        perGfBytes += UB_COPIES_2 * fusedCpgAlignBlock * uTypeBytes + fusedCpgAlignVL *
+        perGfBytes += UB_COPIES_2 * fusedCpgAlignBlock * uTypeBytes + fusedCpgAlignBlock *
                       FLOAT_DTYPE_BYTES + UB_COPIES_4 * FLOAT_DTYPE_BYTES;
     }
     if (commonParams.dgammaIsRequire) {
-        perGfBytes += UB_COPIES_2 * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
+        perGfBytes += UB_COPIES_2 * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     }
     if (commonParams.dbetaIsRequire) {
-        perGfBytes += UB_COPIES_2 * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
+        perGfBytes += UB_COPIES_2 * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     }
-    perGfBytes += UB_COPIES_2 * fusedCpgAlignVL * FLOAT_DTYPE_BYTES;
+    perGfBytes += UB_COPIES_2 * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     int64_t fixedBytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
                              tTypeBytes +
                          UB_COPIES_2 * cpgChunk * hwAlign * FLOAT_DTYPE_BYTES +
@@ -328,7 +317,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     if (gBlocksPerN > CONST_ONE) {
         gFactor = std::min(gFactor, std::max(CONST_ONE, commonParams.G / gBlocksPerN));
     }
-    // 精确口径校验（递减；gF/Cpg各Block/VL对齐的非严格线性台阶项在此兜底）
+    // 精确口径校验（递减；gF/Cpg的Block对齐台阶项在此兜底）
     while (gFactor >= CONST_ONE && FusedGFactorUbBytes(gFactor) + UB_RESERVE_SIZE > ubSize) {
         gFactor--;
     }
@@ -343,9 +332,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     fusedGLoopCnt_ = Ops::Base::CeilDiv(commonParams.G, gFactor);
     fusedGTailBlockLen_ = commonParams.G % gFactor;
     fusedGFactorAlignBlock_ = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
-    fusedGFactorAlignVL_ = Ops::Base::CeilAlign(gFactor, static_cast<int64_t>(commonParams.vectorLen));
     fusedCpgAlignBlock_ = fusedCpgAlignBlock;
-    fusedCpgAlignVL_ = fusedCpgAlignVL;
     fusedHwAlign_ = hwAlign;
     sInv_ = 1.0f / static_cast<float>(commonParams.CPerG * commonParams.HxW);
 
@@ -437,11 +424,9 @@ void GroupNormGradGFullLoadPerfTiling::SetTilingData()
     tilingData.gFullLoadPerfBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
     tilingData.gFullLoadPerfBase.set_fusedCpgChunk(fusedCpgChunk_);
     tilingData.gFullLoadPerfBase.set_fusedGFactorAlignBlock(fusedGFactorAlignBlock_);
-    tilingData.gFullLoadPerfBase.set_fusedGFactorAlignVL(fusedGFactorAlignVL_);
     tilingData.gFullLoadPerfBase.set_fusedGLoopCnt(fusedGLoopCnt_);
     tilingData.gFullLoadPerfBase.set_fusedGTailBlockLen(fusedGTailBlockLen_);
     tilingData.gFullLoadPerfBase.set_fusedCpgAlignBlock(fusedCpgAlignBlock_);
-    tilingData.gFullLoadPerfBase.set_fusedCpgAlignVL(fusedCpgAlignVL_);
     tilingData.gFullLoadPerfBase.set_fusedHwAlign(fusedHwAlign_);
     tilingData.gFullLoadPerfBase.set_sInv(sInv_);
 
@@ -478,11 +463,9 @@ void GroupNormGradGFullLoadPerfTiling::PrintTilingData()
     OP_LOGD(opName, "g_full_load_perf fusedNGLoopPerCore:%u.", fusedNGLoopPerCore_);
     OP_LOGD(opName, "g_full_load_perf fusedCpgChunk:     %u.", fusedCpgChunk_);
     OP_LOGD(opName, "g_full_load_perf fusedGFactorAlignBlock: %ld.", fusedGFactorAlignBlock_);
-    OP_LOGD(opName, "g_full_load_perf fusedGFactorAlignVL:    %ld.", fusedGFactorAlignVL_);
     OP_LOGD(opName, "g_full_load_perf fusedGLoopCnt:          %ld.", fusedGLoopCnt_);
     OP_LOGD(opName, "g_full_load_perf fusedGTailBlockLen:     %ld.", fusedGTailBlockLen_);
     OP_LOGD(opName, "g_full_load_perf fusedCpgAlignBlock:     %ld.", fusedCpgAlignBlock_);
-    OP_LOGD(opName, "g_full_load_perf fusedCpgAlignVL:        %ld.", fusedCpgAlignVL_);
     OP_LOGD(opName, "g_full_load_perf fusedHwAlign:           %ld.", fusedHwAlign_);
     OP_LOGD(opName, "g_full_load_perf sInv:                  %f.", sInv_);
     OP_LOGD(opName, "g_full_load_perf stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
