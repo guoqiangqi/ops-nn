@@ -53,6 +53,28 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_qu
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_points_mismatch)
+{
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({1, 16, 2, 8}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 32, 2, 1, 3, 2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("attention_weights", create_desc({1, 32, 2, 1, 4}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_transpose_points_mismatch)
+{
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({1, 2, 16, 8}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 3, 2, 33}, ge::DT_FLOAT));
+    op.UpdateInputDesc("attention_weights", create_desc({1, 2, 1, 4, 33}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
 TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_transpose_query_match)
 {
     ge::op::MultiScaleDeformableAttnFunction op;
