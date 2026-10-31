@@ -90,7 +90,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOut(const GlobalTensor<int32_t>& dst, int64_t offset,
+    __aicore__ inline void CopyOut(GlobalTensor<int32_t>& dst, int64_t offset,
         LocalTensor<int32_t> src, uint32_t bytes)
     {
         const uint32_t count = bytes / sizeof(int32_t);
