@@ -168,14 +168,14 @@ def _tp_widen(t):
 
     本算子对重复索引是链式规约, 内核**整条链都在 fp32 accUb 上做**, 只在 NarrowStore
     时窄一次。三方若在 fp16 上逐步截断, 就不是同一个算法: 实测 A100 上中间量会溢出成
-    inf(链长 257 的用例 13 个位置), 而内核算得出有限值。整型不涉及: 整型判据是 binary_equal, need_3party=False, TTK 不执行 GPU 腿。
+    inf(链长 257 的用例 13 个位置), 而内核算得出有限值。
+
+    只处理浮点: 整型判据是 binary_equal, need_3party=False, 本腿对整型从不执行
+    (子字整型的 int32 提升由 golden 侧 numpy 复刻)。若将来整型要走三方(如性能采集),
+    原生位宽即正确 —— 模 2^8 乘法下零扩展精确, 且子字 IO 才对应 NPU 内核的搬运宽度。
     """
     if t.dtype in (torch.float16, torch.bfloat16):
         return t.float()
-    if t.dtype in (torch.int8, torch.uint8):
-        return t.to(
-            torch.int32
-        )  # 内核 AccT 对 1 字节类型提升到 int32(SubwordWidenToI32)
     return t
 
 
