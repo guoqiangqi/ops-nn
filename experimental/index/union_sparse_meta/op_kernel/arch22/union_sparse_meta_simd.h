@@ -304,7 +304,10 @@ private:
     __aicore__ inline void Table()
     {
         auto table = algorithmBuf_.Get<uint32_t>()[residentWords_];
-        Duplicate(table, uint32_t(0), uint32_t(logicalBlocks_)); Fence<HardEvent::V_S>();
+        // Include one extra64-lane block in the budgeted table allocation.
+        // Short output tiles may round their final bitmap read past ceil(L/64).
+        Duplicate(table, uint32_t(0), uint32_t((logicalBlocks_ + 63) / 64 * 64 + 64));
+        Fence<HardEvent::V_S>();
         if (UNION_SPARSE_META_SIMD_ALGORITHM >= 11) for (int32_t r = 0; r < rows_; ++r) {
             if (!live_[r]) continue;
             int32_t last = value_[r];
@@ -368,26 +371,18 @@ private:
     }
     __aicore__ inline void CompactTable(LocalTensor<uint32_t> table)
     {
-        const int32_t aligned = (logicalBlocks_ + 63) / 64 * 64;
-        for (int32_t i = logicalBlocks_; i < aligned; ++i) table.SetValue(i, 0U);
+        const int32_t aligned = (logicalBlocks_ + 63) / 64 * 64 + 64;
         auto selected = table[aligned].ReinterpretCast<uint8_t>();
         // The input windows are dead after the table update. Reuse their UB for
         // exact int32 IDs; no full-L sequence or additional persistent buffer.
         const int32_t chunk = tile_ < kMaxRows * window_ ? tile_ : kMaxRows * window_;
         for (int32_t start = 0; start < logicalBlocks_; start += chunk) {
             const int32_t n = logicalBlocks_ - start < chunk ? logicalBlocks_ - start : chunk;
-            const int32_t compareLength = (n + 63) / 64 * 64;
-            auto compareSource = table[start].ReinterpretCast<int32_t>();
-            if (start + compareLength > aligned) {
-                // A resource-reduced tile can be shorter than 64 lanes. Stage
-                // its last comparison in the now-dead input window so the
-                // vector read never reaches the bitmap or uninitialized UB.
-                for (int32_t i = 0; i < compareLength; ++i)
-                    rowData_.SetValue(i, i < n ? int32_t(table.GetValue(start + i)) : 0);
-                compareSource = rowData_;
-            }
             Fence<HardEvent::S_V>();
-            CompareScalar(selected, compareSource, int32_t(0), CMPMODE::EQ, uint32_t(compareLength));
+            // All rounded reads remain inside the initialized table, including
+            // a last tile shorter than64 lanes. GatherMask consumes actual n.
+            CompareScalar(selected, table[start].ReinterpretCast<int32_t>(), int32_t(0),
+                CMPMODE::EQ, uint32_t((n + 63) / 64 * 64));
             PipeBarrier<PIPE_V>();
             auto shorts = selected.ReinterpretCast<uint16_t>();
             Not(shorts, shorts, uint32_t((n + 63) / 64 * 4));
@@ -653,9 +648,9 @@ private:
             }
         } else if (active > 1) {
             const int64_t proposals = width_ * (((residentInput_ ? maxUnique_ : topK_) + 31) / 32 * 32);
-            const int64_t tableLength = (logicalBlocks_ + 63) / 64 * 64;
+            const int64_t tableLength = (logicalBlocks_ + 63) / 64 * 64 + 64;
             const int64_t tableBytes = tableLength * 4 + ((tableLength / 8 + 31) / 32 * 32);
-            if ((UNION_SPARSE_META_SIMD_ALGORITHM == 1 && logicalBlocks_ * 4 <= algorithmBytes_) ||
+            if ((UNION_SPARSE_META_SIMD_ALGORITHM == 1 && tableBytes <= algorithmBytes_) ||
                 ((UNION_SPARSE_META_SIMD_ALGORITHM == 5 || UNION_SPARSE_META_SIMD_ALGORITHM == 9 ||
                     UNION_SPARSE_META_SIMD_ALGORITHM == 11 || UNION_SPARSE_META_SIMD_ALGORITHM == 13 ||
                     ((UNION_SPARSE_META_SIMD_ALGORITHM == 14 ||
