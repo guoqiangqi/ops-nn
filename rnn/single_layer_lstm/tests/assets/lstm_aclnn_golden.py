@@ -12,9 +12,26 @@ three-output schema. The third-party reference uses explicit PyTorch operations,
 including the seven caches. TTK places its inputs on the reference device.
 """
 
+import numpy as np
 import torch
 
 __spec__ = {"aclnnLSTM": "AclnnLstmTestSpec"}
+
+
+def _to_torch(value):
+    """numpy -> torch 桥接：库用例（TTK aclnn schema）经 function-form golden 传入
+    numpy 数组，repo ST 用例传入 torch 张量；参考实现统一按 torch 计算。
+    bf16（ml_dtypes）经 int16 位桥无损转 torch.bfloat16。标量原样透传。"""
+    if value is None or isinstance(value, torch.Tensor):
+        return value
+    if isinstance(value, (list, tuple)):
+        return type(value)(_to_torch(v) for v in value)
+    if isinstance(value, np.ndarray):
+        name = getattr(value.dtype, "name", str(value.dtype))
+        if "bfloat16" in name:
+            return torch.from_numpy(np.ascontiguousarray(value).view(np.int16)).view(torch.bfloat16)
+        return torch.from_numpy(value)
+    return value
 
 
 def wide(value):
@@ -140,6 +157,11 @@ class AclnnLstmGolden:
         bidirectional,
         batchFirst,
     ):
+        # 库用例走 function-form ABI 传入 numpy；桥接为 torch 后统一计算。
+        input = _to_torch(input)
+        params = _to_torch(params)
+        hx = _to_torch(hx)
+        batchSizes = _to_torch(batchSizes)
         check_options(batchSizes, numLayers, dropout, bidirectional)
         result = forward_reference(input, params, hx, hasBias, numLayers, batchFirst)
         return result if train else result[:3]
