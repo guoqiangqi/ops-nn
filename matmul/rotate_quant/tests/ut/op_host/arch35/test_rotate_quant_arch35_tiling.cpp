@@ -39,6 +39,12 @@ static void GetPlatFormInfosDavAware(const string& compileInfo, map<string, stri
     if (IsDav3510CompileInfo(compileInfo)) {
         socVersion.clear();
         socVersion["NpuArch"] = "3510";
+    } else if (compileInfo.find(R"("npuArch": "dav9201")") != string::npos ||
+               compileInfo.find(R"("npuArch":"dav9201")") != string::npos) {
+        socVersion["NpuArch"] = "9201";
+    } else if (compileInfo.find(R"("npuArch": "dav9202")") != string::npos ||
+               compileInfo.find(R"("npuArch":"dav9202")") != string::npos) {
+        socVersion["NpuArch"] = "9202";
     }
 }
 
@@ -210,8 +216,9 @@ static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, 
     RotateQuantArch35Data data;
     data.case_name = soc + (hif4 ? "_hif4" : multiRot ? "_mx_multi_rot" : "_mx_shared");
     data.compile_info = COMPILE_INFO_DAV_3510;
-    const string oldSoc = "Ascend950";
-    data.compile_info.replace(data.compile_info.find(oldSoc), oldSoc.size(), soc);
+    const string oldArch = "dav3510";
+    const string newArch = (soc == "Ascend960DT") ? "dav9201" : "dav9202";
+    data.compile_info.replace(data.compile_info.find(oldArch), oldArch.size(), newArch);
     const string oldCores = "\"vector_core_cnt\": 64";
     data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(),
                               "\"vector_core_cnt\": " + std::to_string(vectorCores));
@@ -355,8 +362,11 @@ static vector<RotateQuantArch35Data> MakeEffectiveMOverflowCases()
             RotateQuantArch35Data data;
             data.case_name = string(soc) + "_shared_effective_m_" + boundary.name;
             data.compile_info = COMPILE_INFO_DAV_3510;
-            const string oldSoc = "Ascend950";
-            data.compile_info.replace(data.compile_info.find(oldSoc), oldSoc.size(), soc);
+            const string oldArch = "dav3510";
+            const string newArch = (soc == string("Ascend960DT")) ? "dav9201" :
+                                   (soc == string("Ascend960PR")) ? "dav9202" :
+                                                                    oldArch;
+            data.compile_info.replace(data.compile_info.find(oldArch), oldArch.size(), newArch);
             const bool isDav920Series = string(soc) == "Ascend960DT" || string(soc) == "Ascend960PR";
             if (isDav920Series) {
                 const string oldCores = "\"vector_core_cnt\": 64";
@@ -460,9 +470,13 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_DAV_3510;
-    const auto socPos = test_params.compile_info.find("Ascend950");
-    ASSERT_NE(socPos, string::npos);
-    test_params.compile_info.replace(socPos, string("Ascend950").size(), socVersion);
+    const string oldArch = "dav3510";
+    const string newArch = (socVersion == "Ascend960DT") ? "dav9201" :
+                           (socVersion == "Ascend960PR") ? "dav9202" :
+                                                           oldArch;
+    const auto archPos = test_params.compile_info.find(oldArch);
+    ASSERT_NE(archPos, string::npos);
+    test_params.compile_info.replace(archPos, oldArch.size(), newArch);
     const bool isDav920Series = socVersion == "Ascend960DT" || socVersion == "Ascend960PR";
     if (isDav920Series) {
         const string oldCores = "\"vector_core_cnt\": 64";
@@ -485,9 +499,10 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfosDavAware(test_params.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
     // Use the real core ratio and architecture so rejection reaches the group guard.
     soc_version["NpuArch"] = isDav920Series ? (socVersion == "Ascend960DT" ? "9201" : "9202") : "3510";
+    soc_version["Short_SoC_version"] = socVersion;
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
