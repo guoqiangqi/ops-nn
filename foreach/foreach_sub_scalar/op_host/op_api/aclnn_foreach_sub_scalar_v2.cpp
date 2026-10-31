@@ -142,14 +142,9 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
         OP_CHECK_MAX_DIM((*self)[p], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
-    // 对齐 arch22(910b) 契约：out 的 shape size 大于等于 self 即合法，仅当 out 元素数小于 self 时拒绝
+    // self和out的shape必须一致
     for (uint64_t p = 0; p < self->Size(); p++) {
-        if ((*self)[p]->GetViewShape().GetShapeSize() > (*out)[p]->GetViewShape().GetShapeSize()) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The shape size of out should be greater than or equal to self. self [%s], out [%s].",
-                    ToString((*self)[p]->GetViewShape()).GetString(), ToString((*out)[p]->GetViewShape()).GetString());
-            return false;
-        }
+        OP_CHECK_SHAPE_NOT_EQUAL((*self)[p], (*out)[p], return false);
     }
     return true;
 }
@@ -224,8 +219,9 @@ static aclnnStatus ExecForeachSubScalarV2GetWorkspaceSize(const aclTensorList* x
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachSubScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar, aclTensorList* out,
-                                                    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnForeachSubScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
+                                                    const aclTensorList* out, uint64_t* workspaceSize,
+                                                    aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnForeachSubScalarV2, DFX_IN(x, scalar), DFX_OUT(out));
     return ExecForeachSubScalarV2GetWorkspaceSize(x, scalar, out, workspaceSize, executor);
