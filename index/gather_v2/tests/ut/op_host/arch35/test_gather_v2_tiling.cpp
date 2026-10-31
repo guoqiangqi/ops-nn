@@ -165,6 +165,87 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_1)
     std::cout << tiling_data_result << std::endl;
 }
 
+// 5162A 无SIMT单元：950上走SIMT_TWO_DIM(2000000004)的场景，回落SIMD(1000000099)
+TEST_F(GatherV2TilingTest, gather_v2_ascend5162a_simt_fallback_simd)
+{
+    gert::StorageShape params_shape = {{2, 5}, {2, 5}};
+    gert::StorageShape indices_shape = {{2, 3}, {2, 3}};
+    gert::StorageShape axis_shape = {{1}, {1}};
+    gert::StorageShape y_shape = {{2, 3, 5}, {2, 3, 5}};
+    ge::DataType params_dtype = ge::DT_INT32;
+    ge::DataType indices_dtype = ge::DT_INT32;
+
+    int64_t axis = 0;
+    int64_t batch_dims = 0;
+
+    int64_t deq_data[1] = {0};
+    deq_data[0] = axis;
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> axis_tensors;
+    SetConstInput(2, DT_INT32, deq_data, 1, axis_tensors);
+
+    string compile_info_string = R"({
+	         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+	                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+	                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+	                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+	                           "CORE_NUM": 64}
+	                           })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    // GetCurNpuArch 读取 version res 中的 NpuArch 键，模拟 Ascend5162A 平台
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend5162A"}, {"NpuArch", "5162"}};
+
+    // platform info
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    // compile info
+    optiling::GatherV2CompileInfo compile_info;
+
+    std::string op_type("GatherV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&params_shape, &indices_shape, &axis_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, params_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, indices_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, params_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .ConstInput(axis_tensors)
+                      .NodeAttrs({{"batch_dims", Ops::NN::AnyValue::CreateFrom<int64_t>(batch_dims)},
+                                  {"negative_index_support", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, 1000000099);
+
+    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+    std::cout << tiling_data_result << std::endl;
+}
+
 TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_2)
 {
     gert::StorageShape params_shape = {{11, 69}, {11, 69}};
