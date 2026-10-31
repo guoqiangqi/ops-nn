@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-set(SUPPORT_COMPUTE_UNIT "ascend910b")
+set(SUPPORT_COMPUTE_UNIT "ascend910b;ascend910_93")
 set(SUPPORT_TILING_DIR "op_host")
 add_modules_sources(
     HOSTNAME ${OPHOST_NAME}
