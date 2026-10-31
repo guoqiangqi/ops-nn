@@ -85,6 +85,18 @@ def _get_dtype_range(dt):
     return numpy_info.min, numpy_info.max
 
 
+def _get_target_max_value(dst_type, dst_type_max):
+    if dst_type == 2:
+        return 127.0
+    if dst_type == 34:
+        return dst_type_max if dst_type_max != 0 else 32768.0
+    if dst_type == 35:
+        return 57344.0
+    if dst_type == 36:
+        return 448.0
+    raise ValueError(f"Unsupported dst_type: {dst_type}")
+
+
 def dynamic_block_quant_golden(
     x,
     *,
@@ -160,15 +172,7 @@ def dynamic_block_quant_golden(
         return result
 
     dst_type_str = DATA_TYPE_INT_TO_STR[dst_type]
-    max_value = 0
-
-    # 计算 max_value 根据 dst_type_str
-    if dst_type_str == "hifloat8":
-        max_value = pow(2, 15)
-    elif dst_type_str == "float8_e5m2":
-        max_value = (2 - pow(2, -2)) * pow(2, 15)
-    elif dst_type_str == "float8_e4m3fn":
-        max_value = (2 - pow(2, -2)) * pow(2, 8)
+    max_value = _get_target_max_value(dst_type, dst_type_max)
 
     # 替换 inf 和 nan 为 0，并获取掩码张量
     x_cleaned, mask_tensor = replace_inf_nan_with_zero(x)

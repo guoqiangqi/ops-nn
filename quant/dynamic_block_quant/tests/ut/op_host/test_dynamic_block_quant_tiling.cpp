@@ -649,6 +649,20 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1)
                       dstTypeMax, expectTilingData);
 }
 
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_a2_rejects_row128_col1)
+{
+    gert::StorageShape shape = {{128, 256}, {128, 256}};
+    gert::StorageShape scaleShape = {{1, 256}, {1, 256}};
+    float minScale = 0.0;
+    string roundMode = "rint";
+    int64_t rowBlockSize = 128;
+    int64_t colBlockSize = 1;
+    float dstTypeMax = 0.0;
+
+    ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+                      dstTypeMax, "", ge::GRAPH_FAILED);
+}
+
 TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_largeShape)
 {
     gert::StorageShape shape = {{851, 312}, {851, 312}};
