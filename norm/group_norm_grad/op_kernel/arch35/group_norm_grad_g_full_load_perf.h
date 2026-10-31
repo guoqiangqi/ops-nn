@@ -45,8 +45,11 @@
  * gamma与sum1/sum2/c2/c3/dx部分；全false整核空转）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  * 变量命名与循环结构设计（与tiling侧逐字对齐）：fusedGFactor/fusedNGLoopPerCore自tiling
- * 下发，fusedGLoopCnt/fusedGTailBlockLen/fusedNGLoopCurCore/gCurCoreFirstIdx按bigNG stage2
- * 样式Init内派生。
+ * 下发，fusedGLoopCnt/fusedGTailBlockLen/fusedNGLoopCurCore/gCurCoreFirstIdx等派生量全部在
+ * Init内一次派生。
+ * init为单函数设计（不参考bigNG的base+多stage拆分：FuseStage123已融合为单模块）：
+ * gFullLoadPerfBase只读取一次，内部按功能分段隔开（基础量读取→FuseStage切分量与G方向派生→
+ * 本核NGLoop块范围→GM tensor绑定→buffer分配），各派生行行尾注释说明用途。
  */
 #ifndef GROUP_NORM_GRAD_G_FULL_LOAD_PERF_H
 #define GROUP_NORM_GRAD_G_FULL_LOAD_PERF_H
@@ -72,10 +75,7 @@ public:
     __aicore__ inline void Process();
 
 private:
-    // 总体
-    __aicore__ inline void GFullLoadPerfBaseInit();
     // ==================== FuseStage：融合stage1~3（NGLoop分核） ====================
-    __aicore__ inline void FuseStageInit();
     __aicore__ inline void FuseStageProcess();
     // 单个NGLoop数据块处理：stage1部分（per-g ds/db）→批级搬入→stage2部分（dgamma/dbeta中间量
     // +sum1/sum2+c2/c3）→stage3部分（per-g dx），一遍完成
@@ -155,7 +155,7 @@ private:
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
     bool dbetaIsRequire = true;
-    // FuseStage使用核数（Process派发守卫先于FuseStageInit执行，从base tilingdata解析）
+    // FuseStage使用核数（Process派发守卫与Init内buffer分配守卫用，从base tilingdata解析）
     uint32_t fusedUsedCoreNum = 0;
     // FuseStage tiling（tiling下发）+派生
     uint32_t fusedGFactor = 0;        // G方向标准块长度（组数/块）
@@ -225,9 +225,22 @@ private:
 };
 
 // ============================ 总体 ============================
+// 单init设计（不参考bigNG的base+多stage拆分init）：gFullLoadPerfBase只读取一次，基础量/
+// 切分派生/GM绑定/buffer分配按功能分段隔开；stage4的raReduceCommon仍由Process在SyncAll后
+// 读取（公共件自管理init）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::GFullLoadPerfBaseInit()
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
+                                                              GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,
+                                                              GM_ADDR dbeta, GM_ADDR workspace,
+                                                              GM_ADDR tilingData, TPipe* pipeIn)
 {
+    ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
+    pipe_ = pipeIn;
+    curBlockIdx_ = GetBlockIdx();
+    tilingDataAddr_ = tilingData;
+    workspaceAddr_ = workspace;
+
+    // ===== 基础量：tilingdata读取 + shape/requires派生 =====
     GET_TILING_DATA_MEMBER(GroupNormGradGFullLoadPerfTilingData, gFullLoadPerfBase, baseTd, tilingDataAddr_);
     N = baseTd.N;
     C = baseTd.C;
@@ -238,26 +251,32 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::GFullLoadPerfBaseInit()
     dxIsRequire = (baseTd.dxIsRequire != 0);
     dgammaIsRequire = (baseTd.dgammaIsRequire != 0);
     dbetaIsRequire = (baseTd.dbetaIsRequire != 0);
-    fusedUsedCoreNum = baseTd.fusedUsedCoreNum;
-    NG = N * G;
-    allEleNum = N * C * HxW;
-    // base pool持有整个UB区域，供FuseStage与stage4的pool共享
-    pipe_->InitBufPool(baseBufPool, ubSize);
-}
+    NG = N * G;              // mean/rstd的总行数（[N*G]一维）
+    allEleNum = N * C * HxW; // dy/x/dx的总元素数
 
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
-                                                               GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,
-                                                               GM_ADDR dbeta, GM_ADDR workspace,
-                                                               GM_ADDR tilingData, TPipe* pipeIn)
-{
-    ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
-    pipe_ = pipeIn;
-    curBlockIdx_ = GetBlockIdx();
-    tilingDataAddr_ = tilingData;
-    workspaceAddr_ = workspace;
-    GFullLoadPerfBaseInit();
+    // ===== FuseStage切分量下发 + G方向派生（Init内计算不下发） =====
+    fusedUsedCoreNum = baseTd.fusedUsedCoreNum; // FuseStage参与核数（buffer分配与Process派发守卫）
+    fusedGFactor = baseTd.fusedGFactor;         // G方向标准块长度（组数/块，tiling按UB预算下发）
+    fusedNGLoopPerCore = baseTd.fusedNGLoopPerCore; // 主核NGLoop块数（尾核块数由此派生）
+    fusedCpgChunk = baseTd.fusedCpgChunk;       // per-g tile的Cpg方向分块行数（tiling按UB预算下发）
+    fusedGLoopCnt = CeilDiv(G, static_cast<int64_t>(fusedGFactor)); // G方向可切块数（块序号对它取余得gIdx）
+    fusedGTailBlockLen = G % static_cast<int64_t>(fusedGFactor); // G尾块实际组数（0=整除无尾块）
+    fusedGFactorAlign = CeilAlign(fusedGFactor, GF_CPG_ALIGN_ELEMS); // G方向行距：[gF]行buffer分配口径
+    fusedCpgAlign = CeilAlign(static_cast<uint32_t>(CPerG), GF_CPG_ALIGN_ELEMS); // Cpg方向行距：[gF,Cpg]块UB行pitch
+    fusedHwAlign = CeilAlign(static_cast<uint32_t>(HxW),
+                             static_cast<uint32_t>(BLOCK_BYTES / sizeof(T))); // HW方向行距：dy/x/dx tile的UB行pitch
+    sInv = 1.0f / static_cast<float>(CPerG * HxW); // 1/(CPerG*HxW)：c2/c3公式的组内元素数倒数系数
 
+    // ===== 本核NGLoop块范围（尾核承担均分余量） =====
+    bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(fusedUsedCoreNum - 1)); // 尾核标记
+    int64_t ngLoopBlocks = N * fusedGLoopCnt; // NGLoop总块数（N*G方向的[gFactor]块数）
+    fusedNGLoopCurCore = isTailCore ? ngLoopBlocks - static_cast<int64_t>(fusedNGLoopPerCore) *
+                                                        (static_cast<int64_t>(fusedUsedCoreNum) - 1) :
+                                     static_cast<int64_t>(fusedNGLoopPerCore); // 本核NGLoop块数
+    gCurCoreFirstIdx = static_cast<int64_t>(curBlockIdx_) *
+                       static_cast<int64_t>(fusedNGLoopPerCore); // 本核首个NGLoop块的全局块序号
+
+    // ===== GM tensor绑定 =====
     dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy, allEleNum);
     xInTensorGM.SetGlobalBuffer((__gm__ T*)x, allEleNum);
     dxOutTensorGM.SetGlobalBuffer((__gm__ T*)dx, allEleNum);
@@ -271,6 +290,57 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     int64_t nc = N * C;
     dbWorkspaceGM.SetGlobalBuffer(wsBase, nc);
     dgWorkspaceGM.SetGlobalBuffer(wsBase + nc, nc);
+
+    // ===== buffer分配（base pool持有整个UB区域，供FuseStage与stage4的pool共享） =====
+    pipe_->InitBufPool(baseBufPool, ubSize);
+    if (curBlockIdx_ < static_cast<int32_t>(fusedUsedCoreNum)) {
+        stageBufPool.Reset();
+        pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
+        // per-g dy/x tile（[fusedCpgChunk,HwAlign]T，Cpg方向分块；双buffer流水；stage1/stage3
+        // 部分共用同一队列）
+        uint32_t tileBufSize = fusedCpgChunk * fusedHwAlign * sizeof(T);
+        stageBufPool.InitBuffer(inQueueDy, DOUBLE_BUFFER, tileBufSize);
+        stageBufPool.InitBuffer(inQueueX, DOUBLE_BUFFER, tileBufSize);
+        if (dxIsRequire) {
+            stageBufPool.InitBuffer(outQueueDx, DOUBLE_BUFFER, tileBufSize);
+        }
+        // mean/rstd整行（双buffer[gFAlign]U；dgamma或dx才消费，dbeta-only不分配）
+        if (dgammaIsRequire || dxIsRequire) {
+            stageBufPool.InitBuffer(inQueueMean, DOUBLE_BUFFER, fusedGFactorAlign * sizeof(U));
+            stageBufPool.InitBuffer(inQueueRstd, DOUBLE_BUFFER, fusedGFactorAlign * sizeof(U));
+            stageBufPool.InitBuffer(meanF32Buf, fusedGFactorAlign * sizeof(float));
+            stageBufPool.InitBuffer(rstdF32Buf, fusedGFactorAlign * sizeof(float));
+        }
+        if (dxIsRequire) {
+            // gamma块（双buffer[gF,CpgAlign]U）+ fp32块（stage2乘gamma与stage3单数brc共用）
+            stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER,
+                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(U));
+            stageBufPool.InitBuffer(gammaF32Buf,
+                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
+            // sum1/sum2行 + c2/c3行（[gFAlign]fp32，全程UB驻留不落GM）
+            stageBufPool.InitBuffer(sum1RowBuf, fusedGFactorAlign * sizeof(float));
+            stageBufPool.InitBuffer(sum2RowBuf, fusedGFactorAlign * sizeof(float));
+            stageBufPool.InitBuffer(c2RowBuf, fusedGFactorAlign * sizeof(float));
+            stageBufPool.InitBuffer(c3RowBuf, fusedGFactorAlign * sizeof(float));
+        }
+        // dgamma中间量/db块搬出（双buffer[gF,CpgAlign]fp32，GM行距CPerG）
+        if (dgammaIsRequire) {
+            stageBufPool.InitBuffer(outQueueDgamma, DOUBLE_BUFFER,
+                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
+        }
+        if (dbetaIsRequire) {
+            stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER,
+                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
+        }
+        // ds/db块（[gF,CpgAlign]fp32：行AR reduce结果驻留，sum1/sum2前原位乘gamma）
+        stageBufPool.InitBuffer(dsBlockBuf, static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
+        stageBufPool.InitBuffer(dbBlockBuf, static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
+        // per-g物化tile（[fusedCpgChunk,HwAlign]fp32）
+        stageBufPool.InitBuffer(dsTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
+        stageBufPool.InitBuffer(dbTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
+        // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
+        stageBufPool.InitBuffer(reduceSumTmpBuf, static_cast<uint32_t>(VecLen_) * sizeof(float));
+    }
 }
 
 template <typename T, typename U>
@@ -283,7 +353,6 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
     // FuseStage：融合stage1~3（本核NGLoop块loop；块内一遍完成，块间无跨核依赖无SyncAll；
     // blockDim按FuseStage与stage4最大核数下发，非参与核跳过）
     if (curBlockIdx_ < static_cast<int32_t>(fusedUsedCoreNum)) {
-        FuseStageInit();
         FuseStageProcess();
     }
 
@@ -305,76 +374,6 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
 }
 
 // ============================ FuseStage：融合stage1~3（NGLoop分核） ============================
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageInit()
-{
-    GET_TILING_DATA_MEMBER(GroupNormGradGFullLoadPerfTilingData, gFullLoadPerfBase, fusedTd, tilingDataAddr_);
-    fusedGFactor = fusedTd.fusedGFactor;
-    fusedNGLoopPerCore = fusedTd.fusedNGLoopPerCore;
-    fusedCpgChunk = fusedTd.fusedCpgChunk;
-
-    // G方向派生（Init内计算不下发）：GLoopCnt用于块序号取余定位G尾块
-    fusedGLoopCnt = CeilDiv(G, static_cast<int64_t>(fusedGFactor));
-    fusedGTailBlockLen = G % static_cast<int64_t>(fusedGFactor);
-    fusedGFactorAlign = CeilAlign(fusedGFactor, GF_CPG_ALIGN_ELEMS);
-    fusedCpgAlign = CeilAlign(static_cast<uint32_t>(CPerG), GF_CPG_ALIGN_ELEMS);
-    fusedHwAlign = CeilAlign(static_cast<uint32_t>(HxW), static_cast<uint32_t>(BLOCK_BYTES / sizeof(T)));
-    sInv = 1.0f / static_cast<float>(CPerG * HxW);
-    // 本核NGLoop块范围（尾核块数派生=N*GLoopCnt-PerCore*(used-1)；g方向起点=PerCore×blockIdx）
-    bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(fusedUsedCoreNum - 1));
-    int64_t ngLoopBlocks = N * fusedGLoopCnt;
-    fusedNGLoopCurCore = isTailCore ? ngLoopBlocks - static_cast<int64_t>(fusedNGLoopPerCore) *
-                                                          (static_cast<int64_t>(fusedUsedCoreNum) - 1) :
-                                     static_cast<int64_t>(fusedNGLoopPerCore);
-    gCurCoreFirstIdx = static_cast<int64_t>(curBlockIdx_) * static_cast<int64_t>(fusedNGLoopPerCore);
-
-    stageBufPool.Reset();
-    pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
-    // per-g dy/x tile（[fusedCpgChunk,HwAlign]T，Cpg方向分块；双buffer流水；stage1/stage3
-    // 部分共用同一队列）
-    uint32_t tileBufSize = fusedCpgChunk * fusedHwAlign * sizeof(T);
-    stageBufPool.InitBuffer(inQueueDy, DOUBLE_BUFFER, tileBufSize);
-    stageBufPool.InitBuffer(inQueueX, DOUBLE_BUFFER, tileBufSize);
-    if (dxIsRequire) {
-        stageBufPool.InitBuffer(outQueueDx, DOUBLE_BUFFER, tileBufSize);
-    }
-    // mean/rstd整行（双buffer[gFAlign]U；dgamma或dx才消费，dbeta-only不分配）
-    if (dgammaIsRequire || dxIsRequire) {
-        stageBufPool.InitBuffer(inQueueMean, DOUBLE_BUFFER, fusedGFactorAlign * sizeof(U));
-        stageBufPool.InitBuffer(inQueueRstd, DOUBLE_BUFFER, fusedGFactorAlign * sizeof(U));
-        stageBufPool.InitBuffer(meanF32Buf, fusedGFactorAlign * sizeof(float));
-        stageBufPool.InitBuffer(rstdF32Buf, fusedGFactorAlign * sizeof(float));
-    }
-    if (dxIsRequire) {
-        // gamma块（双buffer[gF,CpgAlign]U）+ fp32块（stage2乘gamma与stage3单数brc共用）
-        stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER,
-                                static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(U));
-        stageBufPool.InitBuffer(gammaF32Buf, static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
-        // sum1/sum2行 + c2/c3行（[gFAlign]fp32，全程UB驻留不落GM）
-        stageBufPool.InitBuffer(sum1RowBuf, fusedGFactorAlign * sizeof(float));
-        stageBufPool.InitBuffer(sum2RowBuf, fusedGFactorAlign * sizeof(float));
-        stageBufPool.InitBuffer(c2RowBuf, fusedGFactorAlign * sizeof(float));
-        stageBufPool.InitBuffer(c3RowBuf, fusedGFactorAlign * sizeof(float));
-    }
-    // dgamma中间量/db块搬出（双buffer[gF,CpgAlign]fp32，GM行距CPerG）
-    if (dgammaIsRequire) {
-        stageBufPool.InitBuffer(outQueueDgamma, DOUBLE_BUFFER,
-                                static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
-    }
-    if (dbetaIsRequire) {
-        stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER,
-                                static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
-    }
-    // ds/db块（[gF,CpgAlign]fp32：行AR reduce结果驻留，sum1/sum2前原位乘gamma）
-    stageBufPool.InitBuffer(dsBlockBuf, static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
-    stageBufPool.InitBuffer(dbBlockBuf, static_cast<uint32_t>(fusedGFactor) * fusedCpgAlign * sizeof(float));
-    // per-g物化tile（[fusedCpgChunk,HwAlign]fp32）
-    stageBufPool.InitBuffer(dsTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
-    stageBufPool.InitBuffer(dbTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
-    // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
-    stageBufPool.InitBuffer(reduceSumTmpBuf, static_cast<uint32_t>(VecLen_) * sizeof(float));
-}
-
 // UB切分层：本核NGLoop块loop（块序号取余/取商定位g/n），单块交给ComputeBlock一遍完成；块间串行
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()

@@ -54,7 +54,7 @@ constexpr uint32_t UB_RESERVE_SIZE = 1024;
 // workspace段数：wsDb/wsDg两段[NC]（stage4输入）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
-// UB份数口径（与kernel侧FuseStageInit的InitBuffer逐项对应）
+// UB份数口径（与kernel侧Init的buffer分配逐项对应）
 constexpr int64_t UB_COPIES_1 = 1;  // 单buffer
 constexpr int64_t UB_COPIES_2 = 2;  // 双buffer
 constexpr int64_t UB_COPIES_4 = 4;  // 双队列×双buffer
@@ -107,8 +107,8 @@ private:
 
     void SetTilingData();
     void PrintTilingData();
-    // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧FuseStageInit的
-    // InitBuffer逐项一致）
+    // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配
+    // 逐项一致）
     int64_t FusedGFactorUbBytes(const int64_t gFactor) const;
 
 private:
@@ -208,8 +208,8 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
     return true;
 }
 
-// 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧FuseStageInit的InitBuffer
-// 逐项一致）：per-g dy/x tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行
+// 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配逐项
+// 一致）：per-g dy/x tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行
 // (dgamma||dx) + gamma双buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + per-g物化
 // tile两份 + sum1/sum2与c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
 int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor) const
