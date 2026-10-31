@@ -179,6 +179,8 @@ private:
     int64_t colIndicesTailNum_ = 0;
 
     bool isAscend960DT_ = false;
+    // 5162A 无 SIMT kernel（ccec 不支持 kernel_operator 与 __simt_callee__ 混合编程），tiling 禁用 SIMT 分发
+    bool isSimtUnsupported_ = false;
 
     const char* opName = "ScatterNdUpdate";
 };
