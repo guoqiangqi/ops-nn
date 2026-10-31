@@ -160,6 +160,16 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_same_numel_dimension_mism
     EXPECT_EQ(RunInferShape(varShape, mgShape, stateShape, stateShape, stateShape), ge::GRAPH_FAILED);
 }
 
+TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_same_numel_mismatch_for_each_tensor_input)
+{
+    gert::StorageShape validShape = {{2, 3}, {2, 3}};
+    gert::StorageShape mismatchedShape = {{3, 2}, {3, 2}};
+
+    EXPECT_EQ(RunInferShape(validShape, validShape, mismatchedShape, validShape, validShape), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInferShape(validShape, validShape, validShape, mismatchedShape, validShape), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunInferShape(validShape, validShape, validShape, validShape, mismatchedShape), ge::GRAPH_FAILED);
+}
+
 TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_compatible_dynamic_dimensions)
 {
     gert::StorageShape dynamicShape = {{2, ge::UNKNOWN_DIM}, {2, ge::UNKNOWN_DIM}};
@@ -173,7 +183,19 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_unknown_rank_input)
     gert::StorageShape unknownRankShape = {{ge::UNKNOWN_DIM_NUM}, {ge::UNKNOWN_DIM_NUM}};
     gert::StorageShape knownShape = {{2, 3}, {2, 3}};
     gert::StorageShape gradShape = {{2, 3}, {2, 3}};
-    EXPECT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape), ge::GRAPH_SUCCESS);
+    gert::StorageShape varOut;
+    gert::StorageShape mgOut;
+    gert::StorageShape msOut;
+    gert::StorageShape momOut;
+
+    ASSERT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape, &varOut, &mgOut, &msOut,
+                            &momOut),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(varOut.GetStorageShape().GetDimNum(), 1);
+    EXPECT_EQ(varOut.GetStorageShape().GetDim(0), ge::UNKNOWN_DIM_NUM);
+    EXPECT_EQ(mgOut.GetStorageShape(), knownShape.GetStorageShape());
+    EXPECT_EQ(msOut.GetStorageShape(), knownShape.GetStorageShape());
+    EXPECT_EQ(momOut.GetStorageShape(), knownShape.GetStorageShape());
 }
 
 TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_rank_above_max)
