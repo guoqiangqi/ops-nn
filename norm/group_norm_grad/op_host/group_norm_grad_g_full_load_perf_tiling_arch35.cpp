@@ -20,7 +20,9 @@
  * reduce。
  * tiling职责（bigNG stage2样式）：fusedCpgChunk（单tile buffer按fp32字节基准不超TILE_CAP_BYTES）
  * →fusedGFactor三重上限（UB精确口径最大值 ∩ G ∩ 并行度上限G/ceil(coreNum/N)）→NGLoop分核
- * （N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、尾核块数kernel侧派生）；
+ * （N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、尾核块数kernel侧派生）→派生量
+ * 下发（各轴对齐行距gF/Cpg的Block/VL与HW、fusedGLoopCnt/fusedGTailBlockLen、sInv按最终gFactor
+ * 算好下发，kernel侧零派生计算）；
  * stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  */
@@ -122,6 +124,15 @@ private:
     uint32_t fusedGFactor_ = 0;
     uint32_t fusedNGLoopPerCore_ = 0;
     uint32_t fusedCpgChunk_ = 0;
+    // 派生量下发（kernel侧零派生计算；按最终gFactor与shape算好，与FusedGFactorUbBytes口径一致）
+    int64_t fusedGFactorAlignBlock_ = 0;
+    int64_t fusedGFactorAlignVL_ = 0;
+    int64_t fusedGLoopCnt_ = 0;
+    int64_t fusedGTailBlockLen_ = 0;
+    int64_t fusedCpgAlignBlock_ = 0;
+    int64_t fusedCpgAlignVL_ = 0;
+    int64_t fusedHwAlign_ = 0;
+    float sInv_ = 1.0f;
     // stage4（ra_reduce_common）
     ra_reduce_common raReduce_;
     uint32_t stage4UsedCoreNum_ = 0;
@@ -327,11 +338,21 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
                     return ge::GRAPH_PARAM_INVALID);
     fusedGFactor_ = static_cast<uint32_t>(gFactor);
 
+    // ---------- 派生量下发（kernel侧零派生计算）：G方向派生 + 各轴对齐行距 + sInv ----------
+    // 各量按最终gFactor计算；Cpg/HW行距复用DoOpTiling开头的同口径局部量
+    fusedGLoopCnt_ = Ops::Base::CeilDiv(commonParams.G, gFactor);
+    fusedGTailBlockLen_ = commonParams.G % gFactor;
+    fusedGFactorAlignBlock_ = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
+    fusedGFactorAlignVL_ = Ops::Base::CeilAlign(gFactor, static_cast<int64_t>(commonParams.vectorLen));
+    fusedCpgAlignBlock_ = fusedCpgAlignBlock;
+    fusedCpgAlignVL_ = fusedCpgAlignVL;
+    fusedHwAlign_ = hwAlign;
+    sInv_ = 1.0f / static_cast<float>(commonParams.CPerG * commonParams.HxW);
+
     // ---------- NGLoop分核 ----------
     // N×G/GFactor个数据块均分各核：主核fusedNGLoopPerCore块（尾核块数kernel侧派生）；
     // g方向非合轴分块，G尾块由kernel侧按fusedGLoopCnt定位
-    int64_t gLoopCnt = Ops::Base::CeilDiv(commonParams.G, gFactor);
-    int64_t ngLoopBlocks = commonParams.N * gLoopCnt;
+    int64_t ngLoopBlocks = commonParams.N * fusedGLoopCnt_;
     int64_t ngLoopPerCore = Ops::Base::CeilDiv(ngLoopBlocks, coreNum);
     fusedNGLoopPerCore_ = static_cast<uint32_t>(ngLoopPerCore);
     fusedUsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(ngLoopBlocks, ngLoopPerCore));
@@ -415,6 +436,14 @@ void GroupNormGradGFullLoadPerfTiling::SetTilingData()
     tilingData.gFullLoadPerfBase.set_fusedGFactor(fusedGFactor_);
     tilingData.gFullLoadPerfBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
     tilingData.gFullLoadPerfBase.set_fusedCpgChunk(fusedCpgChunk_);
+    tilingData.gFullLoadPerfBase.set_fusedGFactorAlignBlock(fusedGFactorAlignBlock_);
+    tilingData.gFullLoadPerfBase.set_fusedGFactorAlignVL(fusedGFactorAlignVL_);
+    tilingData.gFullLoadPerfBase.set_fusedGLoopCnt(fusedGLoopCnt_);
+    tilingData.gFullLoadPerfBase.set_fusedGTailBlockLen(fusedGTailBlockLen_);
+    tilingData.gFullLoadPerfBase.set_fusedCpgAlignBlock(fusedCpgAlignBlock_);
+    tilingData.gFullLoadPerfBase.set_fusedCpgAlignVL(fusedCpgAlignVL_);
+    tilingData.gFullLoadPerfBase.set_fusedHwAlign(fusedHwAlign_);
+    tilingData.gFullLoadPerfBase.set_sInv(sInv_);
 
     // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
     // stage4读到N=0/C=0直接空转，dgamma/dbeta不落盘）
@@ -448,6 +477,14 @@ void GroupNormGradGFullLoadPerfTiling::PrintTilingData()
     OP_LOGD(opName, "g_full_load_perf fusedGFactor:      %u.", fusedGFactor_);
     OP_LOGD(opName, "g_full_load_perf fusedNGLoopPerCore:%u.", fusedNGLoopPerCore_);
     OP_LOGD(opName, "g_full_load_perf fusedCpgChunk:     %u.", fusedCpgChunk_);
+    OP_LOGD(opName, "g_full_load_perf fusedGFactorAlignBlock: %ld.", fusedGFactorAlignBlock_);
+    OP_LOGD(opName, "g_full_load_perf fusedGFactorAlignVL:    %ld.", fusedGFactorAlignVL_);
+    OP_LOGD(opName, "g_full_load_perf fusedGLoopCnt:          %ld.", fusedGLoopCnt_);
+    OP_LOGD(opName, "g_full_load_perf fusedGTailBlockLen:     %ld.", fusedGTailBlockLen_);
+    OP_LOGD(opName, "g_full_load_perf fusedCpgAlignBlock:     %ld.", fusedCpgAlignBlock_);
+    OP_LOGD(opName, "g_full_load_perf fusedCpgAlignVL:        %ld.", fusedCpgAlignVL_);
+    OP_LOGD(opName, "g_full_load_perf fusedHwAlign:           %ld.", fusedHwAlign_);
+    OP_LOGD(opName, "g_full_load_perf sInv:                  %f.", sInv_);
     OP_LOGD(opName, "g_full_load_perf stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
 }
 

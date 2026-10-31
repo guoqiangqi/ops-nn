@@ -44,12 +44,13 @@
  * tiling按UB预算下发），大shape下tile不超UB。requires开关全组合支持（dbeta-only跳过mean/rstd/
  * gamma与sum1/sum2/c2/c3/dx部分；全false整核空转）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
- * 变量命名与循环结构设计（与tiling侧逐字对齐）：fusedGFactor/fusedNGLoopPerCore自tiling
- * 下发，fusedGLoopCnt/fusedGTailBlockLen/fusedNGLoopCurCore/gCurCoreFirstIdx等派生量全部在
- * Init内一次派生。
+ * 变量命名与循环结构设计（与tiling侧逐字对齐）：切分量与派生量（fusedGFactor/
+ * fusedNGLoopPerCore/fusedCpgChunk/fusedGFactorAlignBlock/VL/fusedGLoopCnt/fusedGTailBlockLen/
+ * fusedCpgAlignBlock/VL/fusedHwAlign/sInv）全部自tiling下发，kernel侧零除法/取模/对齐派生计算；
+ * 仅本核范围量（fusedNGLoopCurCore/gCurCoreFirstIdx）由Init按blockIdx派生。
  * init为单函数设计（不参考bigNG的base+多stage拆分：FuseStage123已融合为单模块）：
- * gFullLoadPerfBase只读取一次，内部按功能分段隔开（基础量读取→FuseStage切分量与G方向派生→
- * 本核NGLoop块范围→GM tensor绑定→buffer分配），各派生行行尾注释说明用途。
+ * gFullLoadPerfBase只读取一次，内部按功能分段隔开（基础量与切分派生量下发→本核NGLoop块范围→
+ * GM tensor绑定→buffer分配），各行行尾注释说明用途。
  */
 #ifndef GROUP_NORM_GRAD_G_FULL_LOAD_PERF_H
 #define GROUP_NORM_GRAD_G_FULL_LOAD_PERF_H
@@ -155,24 +156,24 @@ private:
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
     bool dbetaIsRequire = true;
-    // FuseStage切分与派生成员统一int64_t（与N/C/G/CPerG/HxW同宽直算无类型转换；tiling下发的
-    // uint32字段赋值时自然拓宽）
+    // FuseStage切分与派生成员统一int64_t，全部自tilingdata下发（kernel侧零派生计算；仅本核
+    // 范围量fusedNGLoopCurCore/gCurCoreFirstIdx由Init按blockIdx派生）
     int64_t fusedUsedCoreNum = 0;     // FuseStage参与核数（Process派发守卫与Init内buffer分配守卫用）
     int64_t fusedGFactor = 0;         // G方向标准块长度（组数/块，tiling按UB预算下发）
     int64_t fusedNGLoopPerCore = 0;   // 主核NGLoop块数（尾核块数由此派生）
     int64_t fusedCpgChunk = 0;        // per-g tile的Cpg方向分块行数（tiling按UB预算下发）
-    int64_t fusedGFactorAlignBlock = 0; // G方向U行行距（mean/rstd DMA搬入行，gF按16元素上取整块对齐）
-    int64_t fusedGFactorAlignVL = 0;    // G方向fp32矢量行行距（gF按VecLen_上取整；矢量按VL跨步整寄存器
-                                        // 访问不越buffer界）
-    int64_t fusedCpgAlignBlock = 0;  // Cpg方向U块行pitch（gamma DMA搬入块，CPerG按16元素上取整块对齐）
-    int64_t fusedCpgAlignVL = 0;     // Cpg方向fp32块行pitch（CPerG按VecLen_上取整；矢量按VL跨步整寄存器
-                                      // 访问不越行界，VL×4B同时满足32B块对齐）
-    int64_t fusedHwAlign = 0;        // dy/x/dx tile行pitch（HxW按32B/T元素数上取整，行首32B对齐）
-    int64_t fusedGLoopCnt = 0;        // G可切分的块数量（定位G尾块）
-    int64_t fusedGTailBlockLen = 0;   // G尾块大小
+    int64_t fusedGFactorAlignBlock = 0; // G方向U行行距（mean/rstd DMA搬入行，块对齐，tiling下发）
+    int64_t fusedGFactorAlignVL = 0;    // G方向fp32矢量行行距（VL对齐，矢量按VL跨步整寄存器访问不越
+                                        // buffer界，tiling下发）
+    int64_t fusedCpgAlignBlock = 0;  // Cpg方向U块行pitch（gamma DMA搬入块，块对齐，tiling下发）
+    int64_t fusedCpgAlignVL = 0;     // Cpg方向fp32块行pitch（VL对齐，矢量VL跨步读不越行界且满足32B
+                                      // 块对齐，tiling下发）
+    int64_t fusedHwAlign = 0;        // dy/x/dx tile行pitch（行首32B对齐，tiling下发）
+    int64_t fusedGLoopCnt = 0;        // G可切分的块数量（定位G尾块，tiling下发）
+    int64_t fusedGTailBlockLen = 0;   // G尾块大小（tiling下发）
     int64_t fusedNGLoopCurCore = 0;   // 本核NGLoop块数
     int64_t gCurCoreFirstIdx = 0;     // 本核g方向起点块索引（=PerCore×blockIdx）
-    float sInv = 1.0f;                // 1/(CPerG*HxW)（c2/c3系数）
+    float sInv = 1.0f;                // 1/(CPerG*HxW)（c2/c3系数，tiling下发）
     // stage4
     GroupNormGradNlaseReduceCommon<U> nlaseReduce_;
     // GM：全局输入输出
@@ -222,9 +223,6 @@ private:
     TBuf<TPosition::VECCALC> reduceSumTmpBuf;
 
     constexpr static int64_t DOUBLE_BUFFER = 2;
-    // G/Cpg方向blocksize对齐粒度（元素，与tiling侧FUSED_GF_ALIGN一致）：同时满足fp32(8)与
-    // b16(16)的32B对齐
-    constexpr static uint32_t GF_CPG_ALIGN_ELEMS = 16;
 };
 
 // ============================ 总体 ============================
@@ -257,27 +255,20 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     NG = N * G;              // mean/rstd的总行数（[N*G]一维）
     allEleNum = N * C * HxW; // dy/x/dx的总元素数
 
-    // ===== FuseStage切分量下发 + G方向派生（Init内计算不下发；对齐上取整用平铺整除算式，
-    // 不经函数封装；切分成员统一int64与shape量直算，无类型转换） =====
+    // ===== FuseStage切分量与派生量下发（全部自tilingdata下发，kernel侧零派生计算；仅本核
+    // 范围量在下方按blockIdx派生） =====
     fusedUsedCoreNum = baseTd.fusedUsedCoreNum; // FuseStage参与核数（buffer分配与Process派发守卫）
     fusedGFactor = baseTd.fusedGFactor;         // G方向标准块长度（组数/块，tiling按UB预算下发）
     fusedNGLoopPerCore = baseTd.fusedNGLoopPerCore; // 主核NGLoop块数（尾核块数由此派生）
     fusedCpgChunk = baseTd.fusedCpgChunk;       // per-g tile的Cpg方向分块行数（tiling按UB预算下发）
-    // 对齐粒度（int64局部量，供平铺上取整算式直接使用）
-    int64_t blockAlignElems = GF_CPG_ALIGN_ELEMS;   // G/Cpg方向block对齐粒度（元素）
-    int64_t vecLenElems = VecLen_;                  // 矢量寄存器长度（fp32元素数）
-    int64_t hwAlignElems = BLOCK_BYTES / sizeof(T); // T类型行首32B对齐的元素数
-    fusedGLoopCnt = (G + fusedGFactor - 1) / fusedGFactor; // G方向可切块数（块序号对它取余得gIdx）
-    fusedGTailBlockLen = G % fusedGFactor; // G尾块实际组数（0=整除无尾块）
-    fusedGFactorAlignBlock = (fusedGFactor + blockAlignElems - 1) / blockAlignElems *
-                             blockAlignElems; // U行行距：mean/rstd DMA行块对齐
-    fusedGFactorAlignVL = (fusedGFactor + vecLenElems - 1) / vecLenElems *
-                          vecLenElems; // fp32矢量行行距：C2C3Rows按VL跨步整寄存器读不越界
-    fusedCpgAlignBlock = (CPerG + blockAlignElems - 1) / blockAlignElems *
-                         blockAlignElems; // U块行距：gamma DMA块
-    fusedCpgAlignVL = (CPerG + vecLenElems - 1) / vecLenElems * vecLenElems; // fp32块行距：矢量VL跨步读不越行界
-    fusedHwAlign = (HxW + hwAlignElems - 1) / hwAlignElems * hwAlignElems; // HW方向行距：dy/x/dx tile的UB行pitch
-    sInv = 1.0f / static_cast<float>(CPerG * HxW); // 1/(CPerG*HxW)：c2/c3公式的组内元素数倒数系数
+    fusedGFactorAlignBlock = baseTd.fusedGFactorAlignBlock; // G方向U行行距（mean/rstd DMA行，块对齐）
+    fusedGFactorAlignVL = baseTd.fusedGFactorAlignVL; // G方向fp32矢量行行距（VL跨步整寄存器读不越界）
+    fusedGLoopCnt = baseTd.fusedGLoopCnt;       // G方向可切块数（块序号对它取余得gIdx）
+    fusedGTailBlockLen = baseTd.fusedGTailBlockLen; // G尾块实际组数（0=整除无尾块）
+    fusedCpgAlignBlock = baseTd.fusedCpgAlignBlock; // Cpg方向U块行pitch（gamma DMA块，块对齐）
+    fusedCpgAlignVL = baseTd.fusedCpgAlignVL;   // Cpg方向fp32块行pitch（VL跨步读不越行界）
+    fusedHwAlign = baseTd.fusedHwAlign;         // HW方向行距（dy/x/dx tile的UB行pitch）
+    sInv = baseTd.sInv;                         // 1/(CPerG*HxW)：c2/c3公式的组内元素数倒数系数
 
     // ===== 本核NGLoop块范围（尾核承担均分余量） =====
     bool isTailCore = (curBlockIdx_ == fusedUsedCoreNum - 1); // 尾核标记
