@@ -39,7 +39,6 @@ public:
         this->Attr("min_val").AttrType(REQUIRED).Float(-1.0);
         this->Attr("max_val").AttrType(REQUIRED).Float(1.0);
         this->AICore().AddConfig("ascend910b");
-        this->AICore().AddConfig("ascend910_93");
     }
 };
 
