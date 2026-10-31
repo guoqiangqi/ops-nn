@@ -45,6 +45,7 @@ public:
         this->Attr("data_format").AttrType(OPTIONAL).String("NDHWC");
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 

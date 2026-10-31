@@ -100,6 +100,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend910b", config_910b);
+        this->AICore().AddConfig("ascend910_93", config_910b);
     }
 };
 

@@ -25,8 +25,7 @@
 
 namespace ops {
 
-class AveragePoolingGrad : public OpDef
-{
+class AveragePoolingGrad : public OpDef {
 public:
     explicit AveragePoolingGrad(const char* name) : OpDef(name)
     {
@@ -66,6 +65,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "average_pooling_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 

@@ -85,6 +85,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "sync_batch_norm_gather_stats");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
         this->AICore().AddConfig("ascend310p", aicoreConfig);
     }
 };

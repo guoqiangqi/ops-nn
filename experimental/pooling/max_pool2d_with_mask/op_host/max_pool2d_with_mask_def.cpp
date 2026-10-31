@@ -80,6 +80,7 @@ public:
         OpAICoreConfig a2Config;
         SetCommonConfig(a2Config);
         this->AICore().AddConfig("ascend910b", a2Config);
+        this->AICore().AddConfig("ascend910_93", a2Config);
 
         OpAICoreConfig arch310pConfig;
         AddInput(arch310pConfig, ARCH310P_VALUE_TYPES, ARCH310P_FORMATS);

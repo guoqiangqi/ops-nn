@@ -39,8 +39,7 @@ namespace ops {
  * 支持的数据类型: FLOAT, FLOAT16, BFLOAT16
  * 支持的格式: ND (n维格式)
  */
-class BatchNormalizationGrad : public OpDef
-{
+class BatchNormalizationGrad : public OpDef {
 public:
     explicit BatchNormalizationGrad(const char* name) : OpDef(name)
     {
@@ -80,9 +79,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("epsilon")
-            .AttrType(OPTIONAL)
-            .Float(1e-5);
+        this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5);
         this->Output("grad_input")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
@@ -111,6 +108,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "batch_normalization_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 

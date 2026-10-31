@@ -48,7 +48,8 @@ public:
         this->Output("y").ParamType(REQUIRED).DataType(OUTPUT_DATA_TYPE).Format(FORMAT).UnknownShapeFormat(FORMAT);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_FLOAT16);
         this->Attr("sqrt_mode").AttrType(OPTIONAL).Bool(false);
-        this->AICore().AddConfig("ascend910b"); // 其他的soc版本补充部分配置项
+        this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93"); // 其他的soc版本补充部分配置项
     }
 };
 
