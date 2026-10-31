@@ -448,6 +448,7 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
             isFusedMatMulBlaze = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV);
         }
     }
+
     // fusedMatMul(empty + relu) checkout to tensor api
     basicApi_ = (isFusedMatMul && !isFusedMatMulBlaze) || args_.isAvoidTensorApi;
     isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi_ && !isFusedMatMul,
