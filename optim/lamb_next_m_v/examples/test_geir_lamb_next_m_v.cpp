@@ -24,7 +24,6 @@
 #include "ge_error_codes.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
-#include "array_ops.h"
 #include "ge_ir_build.h"
 #include "array_ops.h"
 #include "../op_graph/lamb_next_m_v_proto.h"
