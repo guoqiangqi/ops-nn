@@ -8,22 +8,32 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""CPU golden for the DeformableOffsets forward operator (TTK kernel path).
+"""CPU golden and independent torch reference for the DeformableOffsets forward operator.
 
-The reference reproduces the arch35 kernel semantics exactly:
+Contract (``deformable_offsets_def.cpp`` / arch35 kernel ``deformable_offsets.h``):
   * NHWC tensors, offsets channel layout ``[component(0=x, 1=y, 2=mask), group, kh, kw]``;
   * sampled coordinate ``pointH = oh*strideH - padU + kh*dilH + offY`` (W analogous);
-  * bilinear interpolation with per-neighbour out-of-bound -> 0;
+  * bilinear interpolation with per-neighbour out-of-bound -> 0 (``__floorf`` + 4 corners);
   * ``y[n, oh*kH+kh, ow*kW+kw, c] = mask * sum(weight_ij * x[n, hi, wj, c])``.
-Low precision (fp16/bf16) is computed in fp32 and cast back to the output dtype,
-mirroring the kernel float accumulation.
+  The ``modulated`` attribute is declared by the OpDef but is NOT consumed by the
+  forward kernel (the mask component is always read and multiplied), so the
+  reference always applies the mask, exactly like the kernel.
+  Low precision (fp16/bf16) is computed in fp32 and cast back to the output dtype,
+  mirroring the kernel float accumulation.
+
+Non-finite support contract (FR-04): the arch35 kernel leaves ``floor`` of a
+NaN/Inf coordinate undefined (``__floorf`` then a float->int cast has no defined
+value).  The golden therefore REJECTS non-finite offsets explicitly instead of
+silently producing a fabricated value or skipping the comparison.
 """
 
 import numpy as np
+import torch
 
 
 __input__ = {"kernel": {"deformable_offsets": "deformable_offsets_input"}}
 __golden__ = {"kernel": {"deformable_offsets": "deformable_offsets_golden"}}
+__spec__ = {"deformable_offsets": "DeformableOffsetsKernelSpec"}
 
 
 def _is_bf16(arr):
@@ -90,6 +100,15 @@ def deformable_offsets_golden(
 
     x_f = _to_fp32(x)
     off_f = _to_fp32(offsets)
+
+    # FR-04: the arch35 kernel has no defined behaviour for NaN/Inf offsets
+    # (__floorf + float->int cast is undefined). Reject instead of fabricating.
+    if not np.isfinite(off_f).all():
+        raise ValueError(
+            "deformable_offsets golden does not support non-finite (NaN/Inf) "
+            "offsets: the arch35 kernel leaves such coordinates undefined, so "
+            "the reference rejects them rather than producing a fabricated value."
+        )
 
     n, in_h, in_w, in_c = x_f.shape
     _, out_h, out_w, off_c = off_f.shape
@@ -192,3 +211,114 @@ def deformable_offsets_input(
     one = np.ones(1, dtype=new_off.dtype)[0]
     new_off[..., 2 * comp_stride : 3 * comp_stride] = one
     return [x, new_off]
+
+
+class DeformableOffsetsTorchCompetitor:
+    """Independent torch reference for the Kernel/GEIR ``deformable_offsets`` entry.
+
+    Receives ``torch.Tensor`` inputs (TTK converts numpy -> torch for the kernel
+    path), computes the bilinear sampling with pure torch tensor ops on the
+    configured device (CPU/GPU), and returns ``[y]``.  It never calls the NPU DUT
+    nor any deformable-convolution entry: the offsets sub-operator is recomposed
+    from tensor primitives only, so it cross-checks the numpy golden instead of
+    reproducing it.
+
+    The math is bit-for-bit equivalent to the kernel: ``torch.floor`` + per-corner
+    out-of-bound zeroing with fp32 accumulation; the mask component is always
+    applied (the forward kernel ignores ``modulated``).
+    """
+
+    def __init__(
+        self,
+        strides,
+        pads,
+        ksize,
+        dilations=(1, 1, 1, 1),
+        data_format="NHWC",
+        deformable_groups=1,
+        modulated=True,
+        **kwargs,
+    ):
+        self.stride_h, self.stride_w = _hw_components(strides, data_format)
+        self.dil_h, self.dil_w = _hw_components(dilations, data_format)
+        self.pad_u, self.pad_l = int(pads[0]), int(pads[2])
+        self.k_h, self.k_w = int(ksize[0]), int(ksize[1])
+        self.groups = int(deformable_groups)
+
+    def __call__(self, x, offsets, **kwargs):
+        x = x.to(torch.float32)
+        offsets = offsets.to(torch.float32)
+        n, in_h, in_w, in_c = x.shape
+        _, out_h, out_w, _ = offsets.shape
+
+        k_h, k_w = self.k_h, self.k_w
+        cpg = in_c // self.groups
+        comp_stride = self.groups * k_h * k_w
+        group_stride = k_h * k_w
+
+        y = torch.zeros((n, out_h * k_h, out_w * k_w, in_c), dtype=torch.float32)
+
+        oh = torch.arange(out_h, dtype=torch.float32).view(1, out_h, 1, 1, 1)
+        ow = torch.arange(out_w, dtype=torch.float32).view(1, 1, out_w, 1, 1)
+        kh = torch.arange(k_h, dtype=torch.float32).view(1, 1, 1, k_h, 1)
+        kw = torch.arange(k_w, dtype=torch.float32).view(1, 1, 1, 1, k_w)
+        bn = torch.arange(n, dtype=torch.int64).view(n, 1, 1, 1, 1)
+
+        for g in range(self.groups):
+            bx = 0 * comp_stride + g * group_stride
+            by = 1 * comp_stride + g * group_stride
+            bm = 2 * comp_stride + g * group_stride
+            off_x = offsets[:, :, :, bx : bx + group_stride].reshape(
+                n, out_h, out_w, k_h, k_w
+            )
+            off_y = offsets[:, :, :, by : by + group_stride].reshape(
+                n, out_h, out_w, k_h, k_w
+            )
+            mask = offsets[:, :, :, bm : bm + group_stride].reshape(
+                n, out_h, out_w, k_h, k_w
+            )
+
+            point_h = oh * self.stride_h - self.pad_u + kh * self.dil_h + off_y
+            point_w = ow * self.stride_w - self.pad_l + kw * self.dil_w + off_x
+
+            h0 = torch.floor(point_h).to(torch.int64)
+            w0 = torch.floor(point_w).to(torch.int64)
+            dh = (point_h - h0.to(torch.float32)).unsqueeze(-1)
+            dw = (point_w - w0.to(torch.float32)).unsqueeze(-1)
+
+            xg = x[:, :, :, g * cpg : (g + 1) * cpg]
+
+            acc = None
+            for dhh, wh in ((0, 1.0 - dh), (1, dh)):
+                hh = h0 + dhh
+                for dww, ww_ in ((0, 1.0 - dw), (1, dw)):
+                    ww = w0 + dww
+                    valid = (hh >= 0) & (hh < in_h) & (ww >= 0) & (ww < in_w)
+                    hhc = hh.clamp(0, in_h - 1)
+                    wwc = ww.clamp(0, in_w - 1)
+                    v = xg[bn, hhc, wwc, :]
+                    v = torch.where(valid.unsqueeze(-1), v, torch.zeros_like(v))
+                    term = (wh * ww_) * v
+                    acc = term if acc is None else acc + term
+
+            acc = acc * mask.unsqueeze(-1)
+
+            out_row = (oh * k_h + kh).to(torch.int64)
+            out_col = (ow * k_w + kw).to(torch.int64)
+            y[bn, out_row, out_col, g * cpg : (g + 1) * cpg] = acc
+
+        return [y]
+
+
+class DeformableOffsetsKernelSpec:
+    """Kernel / GEIR spec — numpy golden, torch third_party baseline."""
+
+    golden = staticmethod(deformable_offsets_golden)
+    third_party = {"torch": DeformableOffsetsTorchCompetitor}
+    customize_inputs = staticmethod(deformable_offsets_input)
+
+    tolerance = {
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+    }
