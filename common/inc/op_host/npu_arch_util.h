@@ -34,6 +34,25 @@ inline bool IsDav3510Arch()
     return std::string(npuArchStr) == "3510";
 }
 
+/**
+ * @brief Check if current platform is DAV_5162 arch (Ascend5162A, dav-516r2).
+ *        Uses rtGetSocSpec (same pattern as IsDav3510Arch), no dependency on
+ *        platform_ascendc.h which is only available in tiling compilation contexts.
+ *
+ * @return true if current platform is DAV_5162, false otherwise or on failure.
+ */
+inline bool IsDav5162Arch()
+{
+    constexpr uint32_t kMaxLen = 32;
+    char npuArchStr[kMaxLen] = {};
+    if (rtGetSocSpec("version", "NpuArch", npuArchStr, kMaxLen) != 0) {
+        OP_LOGW("IsDav5162Arch", "rtGetSocSpec failed, cannot get NpuArch.");
+        return false;
+    }
+    OP_LOGD("IsDav5162Arch", "Current NpuArch: %s", npuArchStr);
+    return std::string(npuArchStr) == "5162";
+}
+
 } // namespace ops
 
 #endif // OP_HOST_NPU_ARCH_UTIL_H_
