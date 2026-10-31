@@ -749,9 +749,21 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
+// dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT分支，tiling统一回退到SIMD类路径
+static bool IsSimtUnsupportedSoc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
+}
+
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
+    // dav-516r2 (Ascend5162A)：opbase GetVRegSize 已按架构隔离（5162A=32B，其余 256B），统一走公共接口
     vRegSize_ = static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -781,11 +793,12 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
         tilingMode_ = TILING_GA_ALL_LOAD;
         return GaAllLoadTiling();
     }
-    if (IsSimtTwoDim()) {
+    const bool simtDisabled = IsSimtUnsupportedSoc(context_);
+    if (!simtDisabled && IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;
         return SimtTwoDimTiling();
     }
-    if (IsAfterGdimFullLoad()) {
+    if (!simtDisabled && IsAfterGdimFullLoad()) {
         tilingMode_ = TILING_AFTER_GDIM;
         return CalFullLoadTiling();
     }
@@ -794,6 +807,9 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
          (improveDtypeSize_ == INPUT_DTYPE_B32 && innerSize_ * improveDtypeSize_ >= SIMD_B32_THRES) ||
          innerSize_ * improveDtypeSize_ >= SIMD_THRES) &&
         ubSize_ >= NUM_TWO * INDICES_SIZE && batchSize_ * outerSize_ * gatherSize_ >= aivNum_ / NUM_TWO) {
+        tilingMode_ = TILING_SIMD;
+        CalcSimdTiling();
+    } else if (simtDisabled) {
         tilingMode_ = TILING_SIMD;
         CalcSimdTiling();
     } else {
