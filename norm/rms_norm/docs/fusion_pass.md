@@ -80,6 +80,17 @@ gamma 在这些轴上广播，归约轴不可作为独立的图切分轴。本 P
 外部消费者、控制依赖、目标 checker 拒绝及幂等性。UT 的目标 checker 使用替身；
 真实 checker 和设备运行由以下 GE 集成测试验证。
 
+仓库正式 UT 入口会通过 `tests/ut/op_graph/CMakeLists.txt` 收集测例，并使用
+`common/stub/op_graph` 中的 math IR 生成 ES 构图接口。在仓库根目录执行：
+
+```bash
+source /path/to/cann/set_env.sh
+bash build.sh --opgraph -u --ops=rms_norm --soc=ascend950 -j8
+```
+
+应核对 `nn_op_graph_ut` 实际运行 18 组测试；仅构建成功或“0 tests”不代表测试通过。
+也可以使用下面的独立构建入口，直接链接 CANN 提供的 ES 库：
+
 ```bash
 source /path/to/cann/set_env.sh
 cmake -S norm/rms_norm/tests/st/fusion_pass -B build-rms-fusion \
