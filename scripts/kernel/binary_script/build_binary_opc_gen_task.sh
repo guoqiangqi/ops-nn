@@ -26,7 +26,8 @@ function get_binary_config_file() {
   local op_type="$3"
   local op_file_name="$4"
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config  #build dir
+  # 支持通过环境变量 BUILD_PATH 指定隔离构建目录（如 build_nz/build_gnd），默认仍为 ${topdir}/build
+  local binary_config_dir=${BUILD_PATH:-${topdir}/build}/tbe/config  #build dir
 
   # 优先级1：build/tbe/config路径下，带_binary后缀
   local primary_pattern="${binary_config_dir}/${soc_version_lower}/${op_file_name}/${op_file_name}_binary.json"
@@ -61,7 +62,7 @@ function get_kernel_option_config_file() {
   local workdir="$1"
   local soc_version_lower="$2"
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config
+  local binary_config_dir=${BUILD_PATH:-${topdir}/build}/tbe/config
 
   local primary_pattern="${binary_config_dir}/kernel-options-${soc_version_lower}.ini"
   if [ -f "${primary_pattern}" ]; then
@@ -80,7 +81,8 @@ function get_simplified_key_config_file() {
   local op_file_name="$3"
   local soc_version_lower="$4"
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config  #build dir
+  # 支持通过环境变量 BUILD_PATH 指定隔离构建目录（如 build_nz/build_gnd），默认仍为 ${topdir}/build
+  local binary_config_dir=${BUILD_PATH:-${topdir}/build}/tbe/config  #build dir
 
   # 优先级1： 搜索build/tbe/config路径，后缀simplified_key.ini
   local primary_pattern="${binary_config_dir}/${soc_version_lower}/${op_file_name}/${op_file_name}_simplified_key.ini"
@@ -119,7 +121,8 @@ main() {
     pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_param_dir=${topdir}/build/tbe
+  # 支持通过环境变量 BUILD_PATH 指定隔离构建目录（如 build_nz/build_gnd），默认仍为 ${topdir}/build
+  local binary_param_dir=${BUILD_PATH:-${topdir}/build}/tbe
   local op_type=$1
   local soc_version=$2
   local soc_version_lower=${soc_version,,}
