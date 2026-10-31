@@ -56,28 +56,11 @@ def nanaware_eq(a, b):
     return bool(torch.all((a == b) | (torch.isnan(a) & torch.isnan(b))).item())
 
 
-def golden_dynamic(x_cpu, boundaries, dmax, rows):
-    """Golden per aclnnGroupedQuantMaxV2.md:
-    a_g = max(|x_g|);  q_g = dstTypeMax / a_g  (a_g = 0 -> 0);
-    y_g = Cast(x_g * q_g, dstType, roundMode);  yScale[g] = a_g / dstTypeMax (a_g = 0 -> 0).
-    Evaluated elementwise in fp32 (kernel q path is the same fp32 division);
-    the kernel's y_scale uses reciprocal-multiply, so y_scale is compared with
-    a <=1e-5 absolute tolerance (same threshold as the accuracy suite)."""
-    xc = x_cpu.float().abs()
-    y_ref = torch.zeros_like(x_cpu, dtype=torch.float32)
-    amax_ref = []
-    ys_ref = []
-    dmax32 = torch.tensor(dmax, dtype=torch.float32)
-    starts = [0] + list(boundaries[:-1])
-    for i, e in enumerate(boundaries):
-        s = starts[i]
-        am32 = torch.tensor(xc[s:e].max().item() if e > s else 0.0, dtype=torch.float32)
-        amax_ref.append(am32)
-        q32 = dmax32 / am32 if am32.item() > 0 else torch.tensor(0.0, dtype=torch.float32)
-        y_ref[s:e] = torch.clamp(torch.round(x_cpu[s:e].float() * q32), -dmax, dmax)
-        ys = am32 / dmax32 if am32.item() > 0 and dmax > 0 else torch.tensor(0.0, dtype=torch.float32)
-        ys_ref.append(ys)
-    return y_ref, torch.stack(ys_ref), torch.stack(amax_ref)
+# Golden reuse: the accuracy suite's cpu_golden/npu_small_ops/compare_cv are the
+# house implementation of the design-doc precision-2.1 L2 standard (CPU float64
+# truth + NPU small-op benchmark); cpu_golden's static branch is bit-exact
+# cross-validated against V1 (aclnnGroupedQuantMax) outputs.
+from accuracy_grouped_quant_max_v2 import cpu_golden, npu_small_ops, compare_cv  # noqa: E402
 
 
 def close_enough(a, b, atol=1e-5):
@@ -91,25 +74,26 @@ def numeric_distribution():
     rows, cols = 8, 256
     gl = torch.tensor([2, 4, 6, 8], dtype=torch.int64).npu()
     bounds = [2, 4, 6, 8]
+    out_dtype = torch.float8_e4m3fn
 
     def amax_of(x_cpu):
         xc = x_cpu.float().abs()
-        return torch.tensor([xc[s:e].max() if e > s else torch.tensor(0.0) for s, e in
+        return torch.tensor([xc[s:e].max().item() if e > s else 0.0 for s, e in
                              zip([0, 2, 4, 6], [2, 4, 6, 8])])
 
-    def check(name, x_cpu, y_semantics=True):
-        y, ys, amax = run(x_cpu.to(torch.bfloat16).npu(), None, gl)
+    def check(name, x_cpu):
+        xb = x_cpu.to(torch.bfloat16)
+        y, ys, amax = run(xb.npu(), None, gl)
         want = amax_of(x_cpu)
-        ok = nanaware_eq(amax.cpu(), want)
-        if not y_semantics:
-            # ±Inf: scale=0 -> finite*0=0, inf*0=NaN; NaN group: hardware max
-            # semantics (NaN-propagating vs IEEE maxNum) is documented, not
-            # asserted per element.
-            record(name, ok, "amax asserted; y saturation/NaN documented")
-            return
-        y_ref, ys_ref, _ = golden_dynamic(x_cpu.to(torch.bfloat16), bounds, 15.0, rows)
-        ok = ok and nanaware_eq(y.cpu().float(), y_ref) and close_enough(ys.cpu(), ys_ref)
-        record(name, ok)
+        ok = nanaware_eq(amax.cpu(), want.to(amax.dtype))
+        # design-doc L2 dual benchmark: CPU f64 truth vs NPU small ops vs fused
+        pre64, amax_g, ys_g = cpu_golden(xb, None, bounds, 15.0)
+        y_small, _, ys_s = npu_small_ops(xb.npu(), None, gl, 15.0, out_dtype)
+        cv = compare_cv(pre64, y_small, y)
+        ok = ok and cv["pass"] and nanaware_eq(amax.cpu(), amax_g.cpu()) and close_enough(ys.cpu(), ys_g.cpu())
+        r = cv["rates"]
+        record(name, ok,
+               f"L2 MERE={r['max_relative']:.2f} MARE={r['mean_relative']:.2f} RMSE={r['rmse']:.2f}")
 
     base = torch.zeros(rows, cols, dtype=torch.float32)
     check("dist_65_all_zero", base.clone())
