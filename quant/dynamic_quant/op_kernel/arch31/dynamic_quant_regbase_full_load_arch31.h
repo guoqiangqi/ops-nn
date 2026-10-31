@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file dynamic_quant_regbase_full_load.h
+ * \file dynamic_quant_regbase_full_load_arch31.h
  * \brief
  */
 #ifndef DYNAMIC_QUANT_REGBASE_FULL_LOAD_H
 #define DYNAMIC_QUANT_REGBASE_FULL_LOAD_H
 
-#include "dynamic_quant_regbase_base.h"
+#include "dynamic_quant_regbase_base_arch31.h"
 
 namespace DynamicQuantNDOpt {
 using namespace AscendC;

@@ -12,7 +12,7 @@
  * \file gather_v2_tiling.cpp
  * \brief
  */
-#include "gather_v2_tiling.h"
+#include "gather_v2_tiling_data_arch31.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_common/op_host/util/platform_util.h"

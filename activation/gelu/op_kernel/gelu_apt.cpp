@@ -15,7 +15,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-#include "arch31/gelu_dag.h"
+#include "arch31/gelu_dag_arch31.h"
 #include "arch31/gelu_struct.h"
 #include "atvoss/elewise/elewise_sch_with_scalar.h"
 #include "atvoss/elewise/elewise_sch_16b.h"

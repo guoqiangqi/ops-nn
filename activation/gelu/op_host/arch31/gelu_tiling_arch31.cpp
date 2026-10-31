@@ -13,7 +13,7 @@
 #include <graph/utils/type_utils.h>
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
-#include "../op_kernel/arch31/gelu_dag.h"
+#include "../op_kernel/arch31/gelu_dag_arch31.h"
 #include "../op_kernel/arch31/gelu_struct.h"
 #include "op_host/tiling_util.h"
 #include <iostream>

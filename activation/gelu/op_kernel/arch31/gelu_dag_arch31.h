@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file gelu_dag.h
+ * \file gelu_dag_arch31.h
  * \brief
  */
 

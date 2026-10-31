@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file dynamic_quant_regbase_full_load.h
+ * \file dynamic_quant_regbase_perchannel_full_load_arch31.h
  * \brief
  */
 #ifndef DYNAMIC_QUANT_REGBASE_PERCHANNEL_FULL_LOAD_H
 #define DYNAMIC_QUANT_REGBASE_PERCHANNEL_FULL_LOAD_H
 
-#include "dynamic_quant_regbase_base.h"
-#include "dynamic_quant_regbase_perchannel_base.h"
+#include "dynamic_quant_regbase_base_arch31.h"
+#include "dynamic_quant_regbase_perchannel_base_arch31.h"
 #include "../inc/kernel_utils.h"
 
 namespace DynamicQuantPerChannel {

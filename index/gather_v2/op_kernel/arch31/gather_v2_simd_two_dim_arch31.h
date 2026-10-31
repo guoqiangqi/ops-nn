@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gather_v2_simd_tow_dim.h
+ * \file gather_v2_simd_two_dim_arch31.h
  * \brief
  */
 #ifndef GATHER_V2_SIMD_TWO_DIM_H

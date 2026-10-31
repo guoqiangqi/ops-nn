@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gather_v2_simd.h
+ * \file gather_v2_simd_arch31.h
  * \brief
  */
 #ifndef GATHER_V2_SIMD_H

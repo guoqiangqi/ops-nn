@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file dynamic_quant_regbase_perchannel_base.h
+ * \file dynamic_quant_regbase_perchannel_base_arch31.h
  * \brief
  */
 #ifndef DYNAMIC_QUANT_REGBASE_PERCHANNEL_BASE_H

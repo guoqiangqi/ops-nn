@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gather_v2_tiling.h
+ * \file gather_v2_tiling_data_arch31.h
  * \brief
  */
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_GATHERV2_H
