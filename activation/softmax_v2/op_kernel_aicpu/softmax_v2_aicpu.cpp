@@ -18,6 +18,7 @@
 #include <complex>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 #include "cpu_types.h"
 #include "log.h"
 #include "securec.h"
@@ -100,6 +101,7 @@ template <typename T>
 uint32_t MultiAxesComputeStridedResult(T* input, T* output, int64_t total, const std::vector<int64_t>& dims,
                                        const std::vector<int64_t>& axes, int64_t reduce_size)
 {
+    using AccT = typename std::conditional<std::is_same<T, Eigen::half>::value, float, T>::type;
     const int64_t group_count = total / reduce_size;
     std::vector<bool> reduced_dims(dims.size(), false);
     for (int64_t axis : axes) {
@@ -112,9 +114,9 @@ uint32_t MultiAxesComputeStridedResult(T* input, T* output, int64_t total, const
                                                   dims[static_cast<size_t>(dim + 1)];
     }
 
-    std::unique_ptr<T[]> group_maximum(new (std::nothrow) T[static_cast<size_t>(group_count)]);
+    std::unique_ptr<AccT[]> group_maximum(new (std::nothrow) AccT[static_cast<size_t>(group_count)]);
     KERNEL_CHECK_NULLPTR(group_maximum, KERNEL_STATUS_INNER_ERROR, "Fail to allocate group_maximum.");
-    std::unique_ptr<T[]> group_exp_sum(new (std::nothrow) T[static_cast<size_t>(group_count)]);
+    std::unique_ptr<AccT[]> group_exp_sum(new (std::nothrow) AccT[static_cast<size_t>(group_count)]);
     KERNEL_CHECK_NULLPTR(group_exp_sum, KERNEL_STATUS_INNER_ERROR, "Fail to allocate group_exp_sum.");
     std::unique_ptr<std::uint8_t[]> initialized(new (std::nothrow) std::uint8_t[static_cast<size_t>(group_count)]());
     KERNEL_CHECK_NULLPTR(initialized, KERNEL_STATUS_INNER_ERROR, "Fail to allocate group initialization flags.");
@@ -129,10 +131,10 @@ uint32_t MultiAxesComputeStridedResult(T* input, T* output, int64_t total, const
             }
         }
         if (initialized[group] == 0) {
-            group_maximum[group] = input[index];
+            group_maximum[group] = static_cast<AccT>(input[index]);
             initialized[group] = 1;
-        } else if (input[index] > group_maximum[group]) {
-            group_maximum[group] = input[index];
+        } else if (static_cast<AccT>(input[index]) > group_maximum[group]) {
+            group_maximum[group] = static_cast<AccT>(input[index]);
         }
     }
 
@@ -144,7 +146,8 @@ uint32_t MultiAxesComputeStridedResult(T* input, T* output, int64_t total, const
                 group = group * dims[dim] + coordinate;
             }
         }
-        group_exp_sum[group] += Eigen::numext::exp(input[index] - group_maximum[group]);
+        const AccT value = static_cast<AccT>(input[index]);
+        group_exp_sum[group] += Eigen::numext::exp(value - group_maximum[group]);
     }
 
     for (int64_t index = 0; index < total; ++index) {
@@ -155,12 +158,13 @@ uint32_t MultiAxesComputeStridedResult(T* input, T* output, int64_t total, const
                 group = group * dims[dim] + coordinate;
             }
         }
-        T sum = group_exp_sum[group];
-        if (sum == static_cast<T>(0)) {
+        const AccT sum = group_exp_sum[group];
+        if (sum == static_cast<AccT>(0)) {
             KERNEL_LOG_ERROR("SoftmaxV2 multi-axes sum is zero, division by zero.");
             return KERNEL_STATUS_PARAM_INVALID;
         }
-        output[index] = Eigen::numext::exp(input[index] - group_maximum[group]) / sum;
+        const AccT value = static_cast<AccT>(input[index]);
+        output[index] = static_cast<T>(Eigen::numext::exp(value - group_maximum[group]) / sum);
     }
 
     return KERNEL_STATUS_OK;

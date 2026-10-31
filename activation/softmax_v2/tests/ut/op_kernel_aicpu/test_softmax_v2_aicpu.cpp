@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <numeric>
+#include <type_traits>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -143,6 +144,7 @@ vector<float> SoftmaxRefAxes02(const vector<float>& input)
 template <typename T>
 vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>& dims, const vector<int64_t>& axes)
 {
+    using AccT = typename conditional<is_same<T, Eigen::half>::value, float, T>::type;
     int64_t reduce_size = 1;
     for (int64_t axis : axes) {
         const int64_t normalized = axis < 0 ? axis + static_cast<int64_t>(dims.size()) : axis;
@@ -172,12 +174,12 @@ vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>
             return flat_index;
         };
 
-        T maximum = input[static_cast<size_t>(index)];
+        AccT maximum = static_cast<AccT>(input[static_cast<size_t>(index)]);
         bool initialized = false;
-        T sum = T(0);
+        AccT sum = AccT(0);
         for (int64_t reduced_index = 0; reduced_index < reduce_size; ++reduced_index) {
             const int64_t flat_index = reduced_flat_index(reduced_index);
-            const T value = input[static_cast<size_t>(flat_index)];
+            const AccT value = static_cast<AccT>(input[static_cast<size_t>(flat_index)]);
             if (!initialized || value > maximum) {
                 maximum = value;
                 initialized = true;
@@ -185,9 +187,11 @@ vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>
         }
         for (int64_t reduced_index = 0; reduced_index < reduce_size; ++reduced_index) {
             const int64_t flat_index = reduced_flat_index(reduced_index);
-            sum += SoftmaxExp(input[static_cast<size_t>(flat_index)] - maximum);
+            const AccT value = static_cast<AccT>(input[static_cast<size_t>(flat_index)]);
+            sum += SoftmaxExp(value - maximum);
         }
-        output[static_cast<size_t>(index)] = SoftmaxExp(input[static_cast<size_t>(index)] - maximum) / sum;
+        const AccT value = static_cast<AccT>(input[static_cast<size_t>(index)]);
+        output[static_cast<size_t>(index)] = static_cast<T>(SoftmaxExp(value - maximum) / sum);
     }
     return output;
 }
