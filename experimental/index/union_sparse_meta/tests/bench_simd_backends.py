@@ -60,6 +60,9 @@ def make_case(spec):
                     n = 0
                 elif mode == 'single' and row % w != w - 1:
                     n = 0
+                n = min(n, spec.get('count_limit', k))
+                if row % w >= spec.get('active_rows', w):
+                    n = 0
                 if row >= qused:
                     # Query padding and hidden suffix are poisoned deliberately.
                     idx[head, qbase + row] = 2147483647
@@ -212,6 +215,27 @@ def precision_cases():
         yield dict(y=y, w=w, k=513, pattern='large_id', h=1, q=[w+1], kv=[2147483647])
 
 
+def strided_cases():
+    for y,w,pattern in itertools.product((8,16,128),(8,16,32),('random','mixed')):
+        yield dict(y=y,w=w,k=513,pattern=pattern,h=2,q=[w*48+3],kv=[1024*y],
+            sq=[w*40+1],sk=[79*y-1],seed=6103140)
+    for y,w in itertools.product((8,16,128),(8,16,32)):
+        yield dict(y=y,w=w,k=17,pattern='random',h=2,q=[w*40+1],kv=[131072*y],seed=6103141)
+
+
+def count_guard_cases():
+    for y,w,k in itertools.product((8,16,128),(8,16,32),(512,513)):
+        u=w*k
+        g=max(1,min(64,(16*1024*1024)//(4*(u*(y+1)+1))))
+        for limit in (17,129,257):
+            yield dict(y=y,w=w,k=k,pattern='random',h=1,q=[w*g],
+                kv=[131072*y],seed=6103172,count_limit=limit)
+        if w == 8:
+            for extra in (dict(pattern='mixed'),dict(pattern='overlap',count_limit=129),
+                          dict(pattern='random',active_rows=2)):
+                yield dict(y=y,w=w,k=k,h=1,q=[w*g],kv=[131072*y],seed=6103172,**extra)
+
+
 def perf_cases():
     # A held-out seed and abrupt within-group distribution switch guard dispatch.
     for y, w, k, pattern in itertools.product((8,16,128), (8,16,32), (512,513),
@@ -251,8 +275,8 @@ def main():
     parser.add_argument('--reverse', action='store_true')
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--shards', type=int, default=1)
-    parser.add_argument('--kind', choices=('main','edge','all'), default='all')
-    parser.add_argument('--case-set', choices=('all','gbsa','priority-small','guards','heldout','complete','fallback','final-candidates'), default='all')
+    parser.add_argument('--kind', choices=('main','edge','strided','all'), default='all')
+    parser.add_argument('--case-set', choices=('all','gbsa','priority-small','guards','heldout','complete','fallback','final-candidates','count-guards','acceptance'), default='all')
     options = parser.parse_args()
     torch.set_num_threads(4)
     cases = list(precision_cases() if options.suite == 'precision' else perf_cases())
@@ -282,8 +306,15 @@ def main():
             cases = fallback
         elif options.case_set == 'final-candidates':
             cases += guards + heldout + fallback
-    if options.suite == 'precision' and options.kind != 'all':
-        cases = cases[:315] if options.kind == 'main' else cases[315:]
+        elif options.case_set == 'count-guards':
+            cases=list(count_guard_cases())
+        elif options.case_set == 'acceptance':
+            cases += guards + heldout + fallback + list(count_guard_cases())
+    if options.suite == 'precision':
+        if options.kind == 'all': cases += list(strided_cases())
+        elif options.kind == 'strided': cases=list(strided_cases())
+        elif options.kind == 'main': cases=cases[:315]
+        else: cases=cases[315:357]
     cases = [c for i,c in enumerate(cases) if i % options.shards == options.shard]
     if options.reverse: cases.reverse()
     data = dict(candidate=options.candidate,suite=options.suite,reverse=options.reverse,

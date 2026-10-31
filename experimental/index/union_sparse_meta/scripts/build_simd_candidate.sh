@@ -9,6 +9,7 @@ BRCB128=${5:-1}
 CAUSAL_RANGE=${6:-1}
 REUSE_PADDING=${7:-1}
 BULK_PROPOSAL_ZERO=${8:-1}
+STRIDED_B1=${9:-1}
 TASK_ROOT=${USM_BUILD_ROOT:-/home/chenlinxin/fzy/union_sparse_meta_a2a3_build}
 RESULT_ROOT=${USM_RESULTS:-/home/chenlinxin/fzy/union_sparse_meta_a2a3_results}
 INSTALL_BASE=${USM_INSTALL_BASE:-/home/chenlinxin/fzy/union_sparse_meta_a2a3_install}
@@ -20,7 +21,7 @@ TILING=experimental/index/union_sparse_meta/op_host/arch22/union_sparse_meta_til
 cp "$KERNEL" "$RESULT_ROOT/$TAG/kernel.default.h"
 cp "$TILING" "$RESULT_ROOT/$TAG/tiling.default.cpp"
 trap 'cp "$RESULT_ROOT/$TAG/kernel.default.h" "$KERNEL"; cp "$RESULT_ROOT/$TAG/tiling.default.cpp" "$TILING"' EXIT
-python3 - "$KERNEL" "$ALGORITHM" "$TILING" "$INPUT_WINDOW" "$OUTPUT_KIB" "$BRCB128" "$CAUSAL_RANGE" "$REUSE_PADDING" "$BULK_PROPOSAL_ZERO" <<'PY'
+python3 - "$KERNEL" "$ALGORITHM" "$TILING" "$INPUT_WINDOW" "$OUTPUT_KIB" "$BRCB128" "$CAUSAL_RANGE" "$REUSE_PADDING" "$BULK_PROPOSAL_ZERO" "$STRIDED_B1" <<'PY'
 from pathlib import Path
 import re,sys
 p=Path(sys.argv[1]); text=p.read_text()
@@ -44,6 +45,11 @@ p.write_text(text)
 p=Path(sys.argv[1]); text=p.read_text()
 text,n=re.subn(r'#define UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO \d+',
     '#define UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO '+sys.argv[9],text)
+assert n==1
+p.write_text(text)
+p=Path(sys.argv[1]); text=p.read_text()
+text,n=re.subn(r'#define UNION_SPARSE_META_SIMD_STRIDED_B1 \d+',
+    '#define UNION_SPARSE_META_SIMD_STRIDED_B1 '+sys.argv[10],text)
 assert n==1
 p.write_text(text)
 p=Path(sys.argv[3]); text=p.read_text()

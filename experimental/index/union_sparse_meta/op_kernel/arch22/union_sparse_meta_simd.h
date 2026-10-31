@@ -26,6 +26,9 @@ using namespace AscendC;
 #ifndef UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO
 #define UNION_SPARSE_META_SIMD_BULK_PROPOSAL_ZERO 1
 #endif
+#ifndef UNION_SPARSE_META_SIMD_STRIDED_B1
+#define UNION_SPARSE_META_SIMD_STRIDED_B1 1
+#endif
 constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
@@ -71,9 +74,16 @@ public:
     {
         const int64_t block = GetBlockIdx();
         if (block >= usedCore_ || groups_ == 0) return;
-        const int64_t first = block * workPerCore_ + (block < workTail_ ? block : workTail_);
+        // Real prefill has a large count gradient across its query sequence.
+        // Interleave a single request without paying multi-request relocation;
+        // retain contiguous intervals for the general packed-request path.
+        const bool strided = UNION_SPARSE_META_SIMD_STRIDED_B1 && batch_ == 1 && groups_ >= usedCore_;
+        const int64_t first = strided ? block :
+            block * workPerCore_ + (block < workTail_ ? block : workTail_);
+        const int64_t step = strided ? usedCore_ : 1;
         const int64_t n = workPerCore_ + (block < workTail_ ? 1 : 0);
-        for (int64_t flat = first; flat < first + n; ++flat) {
+        for (int64_t i = 0; i < n; ++i) {
+            const int64_t flat = first + i * step;
             head_ = flat / groups_;
             if (!Locate(flat % groups_)) continue;
             outputBase_ = flat * capacity_;
@@ -366,11 +376,18 @@ private:
         const int32_t chunk = tile_ < kMaxRows * window_ ? tile_ : kMaxRows * window_;
         for (int32_t start = 0; start < logicalBlocks_; start += chunk) {
             const int32_t n = logicalBlocks_ - start < chunk ? logicalBlocks_ - start : chunk;
+            const int32_t compareLength = (n + 63) / 64 * 64;
+            auto compareSource = table[start].ReinterpretCast<int32_t>();
+            if (start + compareLength > aligned) {
+                // A resource-reduced tile can be shorter than 64 lanes. Stage
+                // its last comparison in the now-dead input window so the
+                // vector read never reaches the bitmap or uninitialized UB.
+                for (int32_t i = 0; i < compareLength; ++i)
+                    rowData_.SetValue(i, i < n ? int32_t(table.GetValue(start + i)) : 0);
+                compareSource = rowData_;
+            }
             Fence<HardEvent::S_V>();
-            // CompareScalar's packed int32 bitmap tail is generated in full
-            // 64-lane units. The padded table lanes are initialized to zero;
-            // GatherMask below still consumes exactly n real source elements.
-            CompareScalar(selected, table[start].ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, uint32_t((n + 63) / 64 * 64));
+            CompareScalar(selected, compareSource, int32_t(0), CMPMODE::EQ, uint32_t(compareLength));
             PipeBarrier<PIPE_V>();
             auto shorts = selected.ReinterpretCast<uint16_t>();
             Not(shorts, shorts, uint32_t((n + 63) / 64 * 4));
