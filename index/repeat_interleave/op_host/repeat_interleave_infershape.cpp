@@ -144,8 +144,13 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED;
         }
     } else {
-        OP_LOGD(context->GetNodeName(),
-                "If not satisfy that repeats is ConstTensor and input[axisAttr] != -1, then set output shape to -2");
+        OP_LOGD(
+            context->GetNodeName(),
+            "If repeats is not a ConstTensor or the input axis dimension is unknown, infer an unknown output shape");
+        if (flatten) {
+            yShape->SetDim(0, -1);
+            return ge::GRAPH_SUCCESS;
+        }
         Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
