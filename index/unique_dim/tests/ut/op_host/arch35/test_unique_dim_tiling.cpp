@@ -300,7 +300,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
     // empty input -> tiling key = 0 (TILING_KEY_EMPTY)
     EXPECT_EQ(tiling_context->GetTilingKey(), 0);
 
-    const auto* tiling_data = tiling_context->GetTilingData<optiling::UniqueDimTilingData>();
+    auto* tiling_data = tiling_context->GetTilingData<optiling::UniqueDimTilingData>();
     ASSERT_NE(tiling_data, nullptr);
     EXPECT_EQ(tiling_data->get_inputDimNum(), 2);
     EXPECT_EQ(tiling_data->get_inputDim0(), 0);
@@ -386,7 +386,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input_3d)
     ASSERT_EQ(op_impl->tiling(tiling_context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling_context->GetTilingKey(), 0);
 
-    const auto* tiling_data = tiling_context->GetTilingData<optiling::UniqueDimTilingData>();
+    auto* tiling_data = tiling_context->GetTilingData<optiling::UniqueDimTilingData>();
     ASSERT_NE(tiling_data, nullptr);
     EXPECT_EQ(tiling_data->get_inputDimNum(), 3);
     EXPECT_EQ(tiling_data->get_inputDim0(), 0);
