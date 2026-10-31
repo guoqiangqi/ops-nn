@@ -24,7 +24,7 @@ namespace ge {
 
 * @par Inputs:
 * One input:
-* x: An ND or 5HD tensor. Support 1D~8D. Must be one of the following types: bfloat16, float32, float16, double.
+* x: An ND or 5HD tensor. Support 1D~8D. Must be one of the following types: bfloat16, float32, float16.
 *
 * @par Attributes:
 * negative_slope: A float32. Defaults to "0.0".
