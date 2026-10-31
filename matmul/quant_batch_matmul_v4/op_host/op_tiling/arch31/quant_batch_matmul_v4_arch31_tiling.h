@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_batch_matmul_v4_arch31_tiling.h
- * \brief KirinX90/Kirin9030 arch31 S8S4 (x2=int32 打包 int4, 8 个 int4 拼 1 个 int32) tiling
+ * \brief KirinX90/Kirin9030 arch31 S8S4 tiling
  */
 
 #ifndef OPS_MATMUL_QUANT_BATCH_MATMUL_V4_ARCH31_TILING_H

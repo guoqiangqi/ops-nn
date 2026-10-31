@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_batch_matmul_v4.cpp
- * \brief KirinX90/Kirin9030 arch31 S8S4 (x2=int32 打包 int4, 8 个 int4 拼 1 个 int32) kernel
+ * \brief KirinX90/Kirin9030 arch31 S8S4 kernel
  */
 
 #include "kernel_operator.h"

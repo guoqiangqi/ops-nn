@@ -2,7 +2,7 @@
     "op_type": "QuantBatchMatmulV4",
     "op_list": [
         {
-            "bin_filename": "QuantBatchMatmulV4_ND_NZ_int8_int32_fp16_gs128",
+            "bin_filename": "QuantBatchMatmulV4_ND_NZ_int8_int4_fp16_gs128",
             "inputs": [
                 {
                     "name": "x1",
@@ -18,7 +18,7 @@
                 {
                     "name": "x2",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int4",
                     "format": "FRACTAL_Z",
                     "paramType": "required",
                     "shape": [
@@ -157,7 +157,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV4_ND_NZ_int8_int32_fp16_gs256",
+            "bin_filename": "QuantBatchMatmulV4_ND_NZ_int8_int4_fp16_gs256",
             "inputs": [
                 {
                     "name": "x1",
@@ -173,7 +173,7 @@
                 {
                     "name": "x2",
                     "index": 1,
-                    "dtype": "int32",
+                    "dtype": "int4",
                     "format": "FRACTAL_Z",
                     "paramType": "required",
                     "shape": [
