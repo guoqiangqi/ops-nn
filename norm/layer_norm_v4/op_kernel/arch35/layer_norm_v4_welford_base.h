@@ -131,10 +131,13 @@ protected:
                 copyInParamsTail.blockLen = tailSize * sizeof(M);
                 copyInParamsTail.srcStride = 0;
                 copyInParamsTail.dstStride = 0;
+                // meanTensor is a LocalTensor<float> and the cast output packs each
+                // repeat slot at VECTOR_REG_WIDTH bytes, so the tail must be indexed in
+                // float units (castDmaLoops * VL_F32), matching the GM offset above.
                 DataCopyPad(meanGm[paramAddr + castDmaLoops * VL_F32],
-                            meanTensor[castDmaLoops * VL_MEAN].ReinterpretCast<M>(), copyInParamsTail);
+                            meanTensor[castDmaLoops * VL_F32].ReinterpretCast<M>(), copyInParamsTail);
                 DataCopyPad(rstdGm[paramAddr + castDmaLoops * VL_F32],
-                            rstdTensor[castDmaLoops * VL_MEAN].ReinterpretCast<M>(), copyInParamsTail);
+                            rstdTensor[castDmaLoops * VL_F32].ReinterpretCast<M>(), copyInParamsTail);
             }
             outQueueMean.FreeTensor(meanTensor);
             outQueueRstd.FreeTensor(rstdTensor);

@@ -48,8 +48,12 @@ protected:
         return splitR_ >= 2;
     }
 
-    ge::graphStatus DoOpTiling() override { return LayerNormV4WelfordTiling::DoOpTiling(); }
-
+    // The UB deduction must wrap the base DoLibApiTiling call: the tileLength
+    // selection loop (IsValidTileLength vs commonParams.ubSizePlatForm) runs
+    // inside it, so the reserved partial-queue UB is excluded before
+    // tileLength is chosen. The base DoOpTiling only derives the block
+    // partitioning from M/coreNum and reads no UB budget, so it needs no
+    // deduction and is inherited unchanged.
     ge::graphStatus DoLibApiTiling() override
     {
         // These queues coexist with the original Welford buffers.
