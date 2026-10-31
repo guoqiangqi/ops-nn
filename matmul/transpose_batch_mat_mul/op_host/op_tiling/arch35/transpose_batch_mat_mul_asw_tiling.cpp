@@ -94,17 +94,14 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
     }
 }
 
-void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
+void TransposeBatchMatMulAswTiling::CheckModel()
 {
-    bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
-    bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !isNoSupportNpuArch);
+    bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, true);
     if (isSplitK) {
         runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue, args_.kValue,
                                                                      runInfo_.baseK);
         model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
     }
-
-    apiLevel_ = (!isNoSupportNpuArch) ? TBMMApiLevel::TBMM_TENSOR_LEVEL : TBMMApiLevel::TBMM_HIGH_LEVEL;
 }
 
 ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
@@ -118,7 +115,7 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
-    CheckApiLevelAndModel();
+    CheckModel();
     return ge::GRAPH_SUCCESS;
 }
 
