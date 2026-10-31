@@ -30,6 +30,16 @@ static graphStatus InferShapeForFakeQuantWithMinMaxArgs(gert::InferShapeContext*
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_IDX_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
+    // 不支持 rank-0 标量：CANN codegen 对空 shape 的 reduce 会抛
+    // "reduce() of empty iterable"，这里显式拒绝并给出可读错误。
+    // 空 Tensor（含 0 元素，如 [0,4]）不受影响，仍按 shape 透传。
+    size_t xDimNum = xShape->GetDimNum();
+    OP_CHECK_IF(xDimNum == 0,
+                OP_LOGE(context->GetNodeName(),
+                        "FakeQuantWithMinMaxArgs: input x must have rank >= 1, got 0-D scalar; "
+                        "please reshape to at least [1] before calling."),
+                return ge::GRAPH_FAILED);
+
     // y has same shape as x.
     *yShape = *xShape;
 
