@@ -21,6 +21,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "util/math_util.h"
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -362,8 +363,18 @@ ge::graphStatus DequantBiasTiling::GetShapeAttrsInfo()
     }
 
     // 设置tilingData基本参数
-    M = xShape.GetDim(0);
-    N = xShape.GetDim(1);
+    // M/N are uint32_t members; validate the int64 dims BEFORE truncating —
+    // N=2^32 truncates to 0 (division by zero below), N=2^32+k silently tiles k
+    // columns, and M=2^32+5 bypasses the M<=25000 rejection.
+    const int64_t mVal = xShape.GetDim(0);
+    const int64_t nVal = xShape.GetDim(1);
+    OP_CHECK_IF(mVal < 1 || nVal < 1 || mVal > INT32_MAX || nVal > INT32_MAX,
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context_->GetNodeName(), "x",
+                                                           std::to_string(mVal) + "," + std::to_string(nVal),
+                                                           "M and N must be positive integers within [1, 2147483647]"),
+                return ge::GRAPH_FAILED);
+    M = static_cast<uint32_t>(mVal);
+    N = static_cast<uint32_t>(nVal);
     nAlign = (N * sizeof(float) + 63) / 64 * 64 / sizeof(float); // 63, 64 , align with 64 bytes
 
     asExist = (activateScaleShape == nullptr || activateScaleShape->GetStorageShape().GetShapeSize() == 0) ? 0 : 1;
@@ -542,8 +553,14 @@ ge::graphStatus DequantBiasTiling::TilingGradCompute()
     }
 
     uint32_t releaseUbSizeForX = aicoreParams_.ubSize - (weightScaleBuffSize + asBuffSize + biasBuffSize);
-    perCoreLoopRow = std::min(releaseUbSizeForX / inBuffSize, perCoreRow);
-    tailCoreLoopRow = std::min(releaseUbSizeForX / inBuffSize, tailCoreRow);
+    // Batch multiple rows per loop only for the N<=8192 single-block path. The
+    // N>8192 multi path keeps 1 row per loop: its ping/pong kernel processes one
+    // row per iteration, and a larger perCoreLoopRow would make perCoreLoops <
+    // perCoreRow, leaving rows unprocessed.
+    if (N <= PART_LEN) {
+        perCoreLoopRow = std::min(releaseUbSizeForX / inBuffSize, perCoreRow);
+        tailCoreLoopRow = std::min(releaseUbSizeForX / inBuffSize, tailCoreRow);
+    }
     perCoreLoops = Ops::Base::CeilDiv(perCoreRow, perCoreLoopRow);
     perCoreTailLoopRow = perCoreRow - perCoreLoopRow * (perCoreLoops - 1);
     tailCoreLoops = Ops::Base::CeilDiv(tailCoreRow, tailCoreLoopRow);
