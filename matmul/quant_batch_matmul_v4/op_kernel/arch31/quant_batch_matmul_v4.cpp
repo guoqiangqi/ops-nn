@@ -867,7 +867,7 @@ private:
                                          uint32_t tAct, uint32_t jTotal)
     {
         const uint32_t bytesPerRow = tAct * B_FRAC_BYTES;
-        __gm__ int8_t * gmByteBase = reinterpret_cast<__gm__ int8_t*>(const_cast<__gm__ int32_t*>(x2Gm_.GetPhyAddr()));
+        __gm__ int8_t* gmByteBase = reinterpret_cast<__gm__ int8_t*>(const_cast<__gm__ int32_t*>(x2Gm_.GetPhyAddr()));
 
         for (uint32_t j = 0; j < jTotal; ++j) {
             const uint32_t j0 = j0Start + j;
@@ -876,7 +876,7 @@ private:
 
             GlobalTensor<int8_t> srcView;
             srcView.SetGlobalBuffer(gmByteBase + srcByteOffset);
-#if defined (__NPU_ARCH__) && (__NPU_ARCH__ == 3113)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3113)
             LoadData2DParamsV2 params;
             params.mStartPosition = 0;
             params.kStartPosition = 0;
@@ -887,7 +887,7 @@ private:
             params.ifTranspose = false;
             params.sid = 0;
             LoadData(bL0[dstByteOffset], srcView, params);
-#elif defined (__NPU_ARCH__) && (__NPU_ARCH__ == 3003)
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003)
             LoadData2DParams params;
             params.startIndex = 0;
             params.repeatTimes = static_cast<uint8_t>(tAct);
