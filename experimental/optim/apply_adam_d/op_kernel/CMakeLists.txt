@@ -13,5 +13,5 @@
 # ascend910b 端侧原生 AscendC kernel；KERNEL_SRC 缺省为 apply_adam_d.cpp。
 # AUTO_SYNC 缺省 true：标准 AscendC 向量路径由框架自动插入流水同步（Compute 内无手写 PipeBarrier）。
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b
+    COMPUTE_UNITS ascend910b ascend910_93
 )

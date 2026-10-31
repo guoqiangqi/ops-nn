@@ -11,7 +11,7 @@
 # technically reviewed for functional accuracy and security
 
 # 设置算子定义时支持的芯片类型（ascend910b / DAV_2201）
-set(SUPPORT_COMPUTE_UNIT "ascend910b")
+set(SUPPORT_COMPUTE_UNIT "ascend910b;ascend910_93")
 # FLAT 布局：op_host 下不再有 arch 子目录，tiling 文件直接位于 op_host/ 下
 set(SUPPORT_TILING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/op_host")
 
