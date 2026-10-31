@@ -44,7 +44,7 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 ```Cpp
 aclnnStatus aclnnForeachErfcGetWorkspaceSize(
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -61,7 +61,7 @@ aclnnStatus aclnnForeachErfc(
 
 - **Parameters**
 
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <table style="table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
     <col style="width: 120px">
     <col style="width: 271px">
@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachErfc(
       <td>x (aclTensorList*)</td>
       <td>Input</td>
       <td>Input tensor list of the operation that returns the integral of the complementary error function from x to infinity element-wise. Corresponds to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li><li>The tensor list length is limited to 256, i.e., len(x) ≤ 256; exceeding the limit fails tiling validation and returns 561002.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,11 +97,11 @@ aclnnStatus aclnnForeachErfc(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list of the operation that returns the integral of the complementary error function from x to infinity element-wise. Corresponds to `y` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape size is greater than or equal to that of input `x`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input `x`, and the shape size is equal to that of input `x`.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnForeachErfc(
 
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
 
-  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <table style="table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
   <col style="width: 762px">
@@ -151,16 +151,14 @@ aclnnStatus aclnnForeachErfc(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>The data type of x or out is not in the supported range.</td>
     </tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
       <td>The shapes of x and out do not meet the constraints.</td>
     </tr>
     <tr>
@@ -169,13 +167,27 @@ aclnnStatus aclnnForeachErfc(
     <tr>
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
+    <tr>
+      <td>The numbers of tensors in x and out are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>A null tensor exists in the tensor list of x or out.</td>
+    </tr>
+    <tr>
+      <td>The format of a tensor in x or out is a private format.</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>The number of tensors in a single tensor list of x or out exceeds 256.</td>
+    </tr>
   </tbody></table>
 
 ## aclnnForeachErfc
 
 - **Parameters**
 
-  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <table style="table-layout: fixed; width: 953px"><colgroup>
   <col style="width: 173px">
   <col style="width: 112px">
   <col style="width: 668px">
@@ -216,6 +228,9 @@ aclnnStatus aclnnForeachErfc(
 
 ## Constraints
 
+- The number of tensors in a single tensor list of x/out cannot exceed 256.
+- When the numbers of tensors in x and out are 0 (empty lists), the API returns success directly without performing computation.
+- Non-contiguous tensors are supported: non-contiguous inputs/outputs are automatically made contiguous for computation, and results are written back in the original layout.
 - Deterministic computation:
   - aclnnForeachErfc defaults to a deterministic implementation.
 
