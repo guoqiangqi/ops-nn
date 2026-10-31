@@ -96,7 +96,8 @@ static ge::graphStatus TilingFuncUpdateTensorDesc(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
         if (shapeVals[i] != 0 && numel > std::numeric_limits<int64_t>::max() / shapeVals[i]) {
-            OP_LOGE(nodeName, "numel(attr shape) overflows int64 at dimension %ld", i);
+            OP_LOGE(nodeName, "numel(attr shape) overflows int64 at dimension %ld: numel=%ld, dim=%ld", i,
+                    numel, shapeVals[i]);
             return ge::GRAPH_FAILED;
         }
         numel *= shapeVals[i];

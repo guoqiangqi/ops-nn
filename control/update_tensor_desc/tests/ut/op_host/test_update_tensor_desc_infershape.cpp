@@ -110,6 +110,12 @@ TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_rejects_numel_o
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
+TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_accepts_numel_int64_max)
+{
+    const auto r = RunInferShapeWithAttr({INT64_MAX, 1});
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+}
+
 TEST_F(UpdateTensorDescInfershape, update_tensor_desc_infershape_test6)
 {
     // 非法场景：存在负维度

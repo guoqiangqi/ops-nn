@@ -50,7 +50,8 @@ static ge::graphStatus InferShape4UpdateTensorDesc(gert::InferShapeContext* cont
             return ge::GRAPH_FAILED;
         }
         if (dims[i] != 0 && numel > std::numeric_limits<int64_t>::max() / dims[i]) {
-            OP_LOGE(nodeName, "numel(attr shape) overflows int64 at dimension %ld", i);
+            OP_LOGE(nodeName, "numel(attr shape) overflows int64 at dimension %ld: numel=%ld, dim=%ld", i,
+                    numel, dims[i]);
             return ge::GRAPH_FAILED;
         }
         numel *= dims[i];
