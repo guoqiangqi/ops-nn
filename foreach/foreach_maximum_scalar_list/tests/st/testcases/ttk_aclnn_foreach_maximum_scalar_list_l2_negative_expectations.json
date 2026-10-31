@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "operator": "aclnnForeachMaximumScalarList",
+  "source_csv": "ttk_aclnn_foreach_maximum_scalar_list_l2_st.csv",
+  "accepted_status_default": [
+    "FAIL",
+    "PARAM_INVALID",
+    "TILING_ERROR",
+    "ACLNN_ERROR"
+  ],
+  "note": "baseline=implementation_observed (aclnnGetWorkspaceSize precheck). doc_expected_code records the public documentation code where implementation and documentation disagree; the doc/impl conflict is registered, not treated as a case defect. Align to doc 561002 only after the authoritative code is confirmed.",
+  "codes": {
+    "161001": "ACLNN_ERR_PARAM_NULLPTR",
+    "161002": "ACLNN_ERR_PARAM_INVALID",
+    "561002": "ACLNN_ERR_INNER_TILING_ERROR"
+  },
+  "cases": [
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_out_dtype_mismatch",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "out dtype differs from x dtype"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_x_dtype_bool",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "x dtype bool not in supported dtype set"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_x_dtype_float64",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "x dtype float64 not in supported dtype set"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_scalars_dtype_int64_for_fp32",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "int64 scalar with float32 x; docs allow float32/double only"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_int32_float_scalars",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "int32 x requires int64 scalar; float scalar rejected"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_scalars_dtype_float16",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "float16 scalar not in supported scalar dtype set"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_rank9",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "member rank 9 exceeds 8",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_list257",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 561002,
+      "code_symbol": "ACLNN_ERR_INNER_TILING_ERROR",
+      "invalid_condition": "TensorList length 257 exceeds 256"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_scalars_len_mismatch",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "scalars length differs from x TensorList length",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_out_smaller",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "out element count smaller than x",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_out_larger",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "out shape differs from x (out larger)",
+      "note": "doc and implementation now uniformly require out shape to equal x; aclnn precheck rejects the larger out with 161002, consistent with docs (no doc/impl conflict)"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_out_list_shorter",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "out TensorList length differs from x TensorList length",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_out_member_dtype_mixed",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "out members have inconsistent dtype",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_x_dtype_mixed_bf16",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "x TensorList members mix bfloat16 and float16",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    },
+    {
+      "testcase_name": "aclnnForeachMaximumScalarList_l2_neg_x_dtype_mixed",
+      "stage": "get_workspace_size",
+      "expected_outcome": "REJECT",
+      "expected_code": 161002,
+      "code_symbol": "ACLNN_ERR_PARAM_INVALID",
+      "invalid_condition": "x TensorList members have inconsistent dtype",
+      "doc_expected_code": 561002,
+      "doc_impl_conflict": true,
+      "note": "public doc lists 561002 for this condition, but aclnn precheck returns 161002 (ACLNN_ERR_PARAM_INVALID) before tiling; recorded actual stage and doc conflict"
+    }
+  ],
+  "nullptr_cases": [
+    {
+      "expected_code": 161001,
+      "code_symbol": "ACLNN_ERR_PARAM_NULLPTR",
+      "invalid_condition": "NULL x/out/scalars list pointer or NULL member; not expressible in TTK CSV, host probe required"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "operator": "foreach_maximum_scalar_list",
+  "source_csv": "ttk_kernel_foreach_maximum_scalar_list_l2_negative_st.csv",
+  "accepted_status_default": [
+    "INVALID_TILING",
+    "DYN_COMPILE_FAILURE",
+    "CST_COMPILE_FAILURE",
+    "BINARY_MATCH_FAILURE",
+    "MANUAL_COMPILE_FAILURE"
+  ],
+  "note": "Kernel has no public error code. expected_code stays null; REJECT only asserts the case must not execute successfully.",
+  "kernel_not_applicable_note": "[VALUES-ORACLE-007/008/009] Five kernel negative cases are not expressible on kernel path: (1) neg_x_dtype_mixed and (2) neg_x_dtype_mixed_bf16 -- kernel/GE IR tensor list carries a single dtype, so per-member mixed dtype cannot be expressed; (3) neg_out_list_shorter -- TTK normalizes output tensor-list length to x before tiling (tiling sees tensorCount=2), so the output-count check is not reached; (4) neg_out_dtype_mismatch -- TTK collapses output dtype to x before tiling (tiling key=0/FLOAT), so the y dtype check is not reached; (5) neg_scalars_len_mismatch -- TTK normalizes the scalars length to the x tensor count before tiling, so the scalars-length check is not reached. Rejection for (1)(2)(5) is covered by aclnn negative cases; rejection for (3)(4) is guaranteed by the tiling output-count and output-dtype checks respectively.",
+  "cases": [
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_scalars_dtype_mismatch",
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "scalars dtype int64 for float32 x"
+    },
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_int32_float_scalars",
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "scalars dtype float32 for int32 x"
+    },
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_x_dtype_float64",
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "x dtype float64 outside supported dtype set"
+    },
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_list257",
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "TensorList length 257 exceeds declared maximum 256"
+    },
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_rank9",
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "member rank 9 exceeds declared maximum 8",
+      "basis": "supporting/4-01_se_spec.yaml rank_range [0,8] and 3-01_..._se.md §2.2; kernel README omits rank bound (doc gap kernel-readme-omits-rank-and-empty-tensor-constraints)",
+      "basis_note": "rank>8 rejection is asserted from design spec, not from kernel README; keep as REJECT only while that design basis is authoritative"
+    },
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_out_smaller",
+      "stage": "tiling",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "y element count smaller than x element count"
+    },
+    {
+      "testcase_name": "foreach_maximum_scalar_list_l2_neg_format_fractal_nz",
+      "stage": "compile",
+      "expected_outcome": "REJECT",
+      "expected_code": null,
+      "invalid_condition": "input format FRACTAL_NZ while OpDef registers ND only"
+    }
+  ]
+}
