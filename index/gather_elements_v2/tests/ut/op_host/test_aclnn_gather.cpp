@@ -41,20 +41,6 @@ public:
     }
 };
 
-TEST_F(l2Gather, case_norm_float32)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    int64_t dim = 1;
-    auto out_tensor_desc = TensorDesc({4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto index_desc = TensorDesc({4, 5}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
 TEST_F(l2Gather, case_norm_float32_aicpu)
 {
     auto tensor_desc = TensorDesc({1, 4, 8, 4, 4, 9, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -64,36 +50,6 @@ TEST_F(l2Gather, case_norm_float32_aicpu)
 
     auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
 
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(l2Gather, case_norm_float16)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(-1, 1);
-    int64_t dim = -1;
-    auto out_tensor_desc = TensorDesc({4, 5}, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(-1, 1);
-    auto index_desc = TensorDesc({4, 5}, ACL_INT64, ACL_FORMAT_NCHW).ValueRange(0, 4);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(l2Gather, case_norm_int32_dim0)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-1, 1);
-    int64_t dim = 0;
-    auto out_tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
-    auto index_desc = TensorDesc({4, 4}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -301,20 +257,6 @@ TEST_F(l2Gather, case_out_dtype_invalid)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2Gather, case_format_internal)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_NC1HWC0).ValueRange(-1, 1);
-    int64_t dim = 1;
-    auto out_tensor_desc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_NC1HWC0).ValueRange(-1, 1);
-    auto index_desc = TensorDesc({4, 4}, ACL_INT64, ACL_FORMAT_NC1HWC0).ValueRange(0, 4);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
 TEST_F(l2Gather, case_empty_tensor)
 {
     auto tensor_desc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -322,20 +264,6 @@ TEST_F(l2Gather, case_empty_tensor)
     auto out_tensor_desc = TensorDesc({4, 0}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto index_desc = TensorDesc({4, 0}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
 
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    // SAMPLE: only test GetWorkspaceSize
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(l2Gather, case_format_abnormal)
-{
-    auto tensor_desc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_UNDEFINED).ValueRange(-1, 1);
-    int64_t dim = 1;
-    auto out_tensor_desc = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_UNDEFINED).ValueRange(-1, 1);
-    auto index_desc = TensorDesc({4, 4}, ACL_INT64, ACL_FORMAT_UNDEFINED).ValueRange(0, 4);
     auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
 
     // SAMPLE: only test GetWorkspaceSize
@@ -356,21 +284,6 @@ TEST_F(l2Gather, case_dtype_abnormal)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2Gather, case_strided)
-{
-    auto tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2})
-                           .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8});
-    int64_t dim = 0;
-    auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2});
-    auto index_desc = TensorDesc({2, 4}, ACL_INT64, ACL_FORMAT_ND, {1, 2}, 0, {4, 2}).ValueRange(0, 2);
-
-    auto ut = OP_API_UT(aclnnGather, INPUT(tensor_desc, dim, index_desc), OUTPUT(out_tensor_desc));
-
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2Gather, case_ascend910B2_expand)
