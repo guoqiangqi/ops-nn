@@ -13,13 +13,15 @@
 
 ## 功能说明
 
-融合MX量化矩阵乘、激活和动态MX量化，输出量化结果及对应scale。支持GELU（tanh/erf）、SiLU和SwiGLU；数据类型及转置组合见[约束说明](#约束说明)。MX模式介绍见[量化模式](../../docs/zh/context/quant_mode_introduction.md)。
+- 算子功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应的缩放因子（scale）。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）。数据类型及转置组合见[约束说明](#约束说明)，MX模式介绍见[量化模式](../../docs/zh/context/quant_mode_introduction.md)。
 
-以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。
+- 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。各步骤的计算公式如下。
+
+以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。M为左矩阵的行数，K为公共归约维度，N为右矩阵的列数。
 
 ### MX量化矩阵乘
 
-沿K轴按`group_size`指定的大小分组，每组矩阵乘结果乘以对应的输入scale，再累加并加上bias，得到$C$：
+沿K轴每32个元素划为一组，每组矩阵乘结果乘以对应的输入scale，再与偏置累加，得到$C$：
 
 $$
 C_{m,n}=\sum_{j=0}^{L-1}\left[
@@ -27,7 +29,7 @@ C_{m,n}=\sum_{j=0}^{L-1}\left[
 S_{1,m,j}\,S_{2,j,n}\right]+b_n
 $$
 
-其中，$g_M$、$g_N$、$g_K$分别为M、N、K方向的分组大小，当前固定为$(1,1,32)$；$L=\lceil K/g_K\rceil$，$g_j=\min(g_K,K-jg_K)$。$S_1$、$S_2$分别表示`x1_scale`、`x2_scale`中第$j$组的scale，实际存储形状见参数和约束说明。矩阵乘采用FP32累加，bias在激活前相加；未传入bias时，$b_n=0$。
+其中，$g_M$、$g_N$、$g_K$分别为M、N、K方向的分组大小，当前固定为$(1,1,32)$；$L=\lceil K/g_K\rceil$，$g_j=\min(g_K,K-jg_K)$。$S_1$、$S_2$分别表示`x1_scale`、`x2_scale`中第$j$组的scale，实际存储形状见参数和约束说明。矩阵乘采用FP32累加，偏置在激活前相加；未传入偏置时，$b_n=0$。
 
 ### 激活
 
@@ -61,7 +63,7 @@ $$
 
 ### 动态MX量化
 
-将激活结果按就近取偶数（RNE）舍入为BF16，再沿最后一维每32个元素划为一组。最后一组不足32个元素时补0参与scale计算，补齐元素不写入输出。
+将激活结果按最近偶数舍入模式（RNE）转换为BF16，即舍入到最近的可表示值，中间值取尾数最低位为0的值，再沿最后一维每32个元素划为一组。最后一组不足32个元素时补0参与scale计算，补齐元素不写入输出。
 
 $$
 V_i=\operatorname{BF16}_{RNE}(A_i),\qquad a=\max_i|V_i|,\qquad s=2^e
@@ -78,13 +80,11 @@ $$
 
 `y_scale`使用FLOAT8_E8M0存储scale。第$j$组写入`y_scale[..., m, j // 2, j % 2]`，输出形状为`(..., M, ceil(H/64), 2)`。
 
-
-<details>
-<summary><strong>scale的计算方法</strong></summary>
+#### scale的计算方法
 
 以下公式适用于$a>0$且有限的情况，令$p=\lfloor\log_2a\rfloor$。
 
-- `scale_alg=0`：OCP共享指数算法，支持FP8和FP4。
+- `scale_alg=0`：OCP（Open Compute Project，开放计算项目）共享指数算法，支持FP8和FP4。
 
   $$
   e=\max(-127,p-e_{\max})
@@ -121,11 +121,9 @@ $$
 
 E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 
-- 全零组的量化结果为0，scale的编码为0；为凑齐末维2而补出的scale槽位也填编码0。该编码表示$2^{-127}$。
+- 全零组的量化结果为0，scale的编码为0；输出scale中无对应数据分组的补齐位置也填入编码0。该编码表示$2^{-127}$。
 - $S=0$时取$e=-127$。算法0，以及算法2中$d=6$或$d=7$的分支，在scale编码为0时将该组量化结果置0。
 - 含NaN或Inf的组，scale的编码为255（NaN）。
-
-</details>
 
 ## 参数说明
 
@@ -138,119 +136,163 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 <col style="width: 150px">
 </colgroup>
 <thead>
-  <tr><th>参数名</th><th>输入/输出/属性</th><th>描述</th><th>数据类型</th><th>数据格式</th></tr>
+  <tr>
+    <th>参数名</th>
+    <th>输入/输出/属性</th>
+    <th>描述</th>
+    <th>数据类型</th>
+    <th>数据格式</th>
+  </tr>
 </thead>
 <tbody>
   <tr>
     <td>x1</td>
     <td>输入</td>
-    <td>矩阵乘的左矩阵。</td>
+    <td>矩阵乘的左矩阵，对应公式中的X<sub>1</sub>。</td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2</td>
     <td>输入</td>
-    <td>矩阵乘的右矩阵。NZ不支持FLOAT8_E5M2。</td>
+    <td>矩阵乘的右矩阵，对应公式中的X<sub>2</sub>。NZ不支持FLOAT8_E5M2。</td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND、FRACTAL_NZ</td>
   </tr>
   <tr>
     <td>bias</td>
     <td>可选输入</td>
-    <td>在矩阵乘后、激活前相加的偏置。</td>
+    <td><ul>
+      <li>在激活前相加的偏置，对应公式中的b。</li>
+      <li>未提供时不加偏置。</li>
+    </ul></td>
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x1_scale</td>
     <td>可选输入</td>
-    <td>x1的分组scale；当前MX模式必须提供。</td>
+    <td><ul>
+      <li>x1的分组scale，对应公式中的S<sub>1</sub>。</li>
+      <li>在算子原型中定义为可选输入；本算子仅支持MX模式，执行时必须提供。</li>
+    </ul></td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>x2_scale</td>
     <td>可选输入</td>
-    <td>x2的分组scale；当前MX模式必须提供。</td>
+    <td><ul>
+      <li>x2的分组scale，对应公式中的S<sub>2</sub>。</li>
+      <li>在算子原型中定义为可选输入；本算子仅支持MX模式，执行时必须提供。</li>
+    </ul></td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>y</td>
     <td>输出</td>
-    <td>动态量化结果，数据类型须与x1一致。</td>
+    <td>动态量化结果，对应公式中的y，数据类型须与x1一致。</td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>y_scale</td>
     <td>输出</td>
-    <td>每32个输出元素对应的scale。</td>
+    <td>每32个输出元素对应的scale，对应公式中的s。</td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>transpose_x1</td>
     <td>可选属性</td>
-    <td>是否转置x1的最后两维，默认false。</td>
+    <td><ul>
+      <li>是否转置x1的最后两维：false表示不转置，true表示转置。</li>
+      <li>默认false。</li>
+    </ul></td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
   <tr>
     <td>transpose_x2</td>
     <td>可选属性</td>
-    <td>是否转置x2的最后两维，默认false。</td>
+    <td><ul>
+      <li>是否转置x2的最后两维：false表示不转置，true表示转置。</li>
+      <li>默认false。</li>
+    </ul></td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
   <tr>
     <td>group_size</td>
     <td>可选属性</td>
-    <td>输入量化的分组大小；支持0（默认）或4295032864，均表示[1,1,32]。</td>
+    <td><ul>
+      <li>输入量化在M、N、K方向的分组大小编码，仅支持0或4295032864，均表示[1,1,32]。</li>
+      <li>默认0。</li>
+    </ul></td>
     <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>
     <td>activation_type</td>
     <td>可选属性</td>
-    <td>支持"gelu_tanh"（默认）、"gelu_erf"、"silu"、"swiglu"。</td>
+    <td><ul>
+      <li>激活类型，支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。</li>
+      <li>默认"gelu_tanh"。</li>
+    </ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>y_dtype</td>
     <td>可选属性</td>
-    <td>y的数据类型枚举，须与x1一致；默认为DT_FLOAT8_E4M3FN。</td>
+    <td><ul>
+      <li>y的数据类型枚举，支持FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1对应的枚举值，所指定的数据类型须与x1一致。</li>
+      <li>默认为FLOAT8_E4M3FN对应的枚举值。</li>
+    </ul></td>
     <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>
     <td>quant_mode</td>
     <td>可选属性</td>
-    <td>仅支持"mx"，默认"mx"。</td>
+    <td><ul>
+      <li>量化模式，仅支持"mx"。</li>
+      <li>默认"mx"。</li>
+    </ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>round_mode</td>
     <td>可选属性</td>
-    <td>输出量化的舍入模式，默认"rint"；FP4还支持"floor"和"round"。</td>
+    <td><ul>
+      <li>转换为输出数据类型时的舍入模式。FP8仅支持"rint"，表示舍入到最近的可表示值，中间值取尾数最低位为0的值。</li>
+      <li>FP4还支持"floor"（向负无穷方向舍入）和"round"（舍入到最近的可表示值，中间值向远离0的方向舍入）。</li>
+      <li>默认"rint"。</li>
+    </ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>scale_alg</td>
     <td>可选属性</td>
-    <td>输出scale的计算方法，默认0；FP8支持0、1，FP4支持0、2。</td>
+    <td><ul>
+      <li>输出scale的计算方法，FP8支持0、1，FP4支持0、2。</li>
+      <li>算法定义见<a href="#scale的计算方法">scale的计算方法</a>，默认0。</li>
+    </ul></td>
     <td>INT64</td>
     <td>-</td>
   </tr>
   <tr>
     <td>dst_type_max</td>
     <td>可选属性</td>
-    <td>仅scale_alg=2时生效：支持0.0（默认，等价于6.0）或[6.0,12.0]内的有限值；其他算法忽略该属性。</td>
-    <td>FLOAT</td>
+    <td><ul>
+      <li>scale_alg=2时计算输出scale所用的参考上限，对应公式中的d。</li>
+      <li>支持0.0（等价于6.0）或[6.0,12.0]内的有限值。</li>
+      <li>默认0.0；其他算法忽略该属性。</li>
+    </ul></td>
+    <td>FLOAT32</td>
     <td>-</td>
   </tr>
 </tbody>
@@ -262,7 +304,9 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 
 - x1、x2的逻辑维数为2～6；不支持空Tensor，各维度须为正整数。
 - x1、x2的各逻辑维度及广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
-- 输入scale和输出scale均为FLOAT8_E8M0；bias为FLOAT32或不传入。矩阵和输出支持以下组合：
+- 输入scale和输出scale均为FLOAT8_E8M0；bias传入时的数据类型须为FLOAT32。
+
+矩阵和输出支持以下组合：
 
 | x1 | x2 | y | x2格式 |
 | --- | --- | --- | --- |
@@ -276,6 +320,8 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 
 <a id="激活能力对照表"></a>
 
+下表中，FP8指FLOAT8_E4M3FN或FLOAT8_E5M2，FP4指FLOAT4_E2M1；同时须满足上方的数据类型组合要求。
+
 | activation_type | 数据类型 | 输出宽度H | N的要求 | x2为ND时的transpose_x1 | x2为NZ时的transpose_x1 |
 | --- | --- | --- | --- | --- | --- |
 | "gelu_tanh"、"gelu_erf" | FP8 | N | N > 0 | false、true | false、true |
@@ -285,11 +331,11 @@ E8M0以字节值$e+127$编码$2^e$。特殊情况如下：
 
 `transpose_x2`均支持false、true。x2为NZ时，K、N均须大于1。
 
-FP4仅支持GELU，且K > 2、N为偶数。x1和x2在连续存储布局下的最内轴须为偶数：x1不转置时检查K，转置时检查M；x2不转置时检查N，转置时检查K。
+FP4仅支持GELU，且K > 2、N为偶数。FP4输入x1和x2在连续存储布局下的最内轴须为偶数：x1不转置时检查K，转置时检查M；x2不转置时检查N，转置时检查K。
 
 ### 形状
 
-`batch1`、`batch2`表示各输入前0～4个batch维，`batch`表示右对齐广播后的batch维；没有batch维时省略该部分。令`K64=ceil(K/64)`，各张量的形状如下：
+`batch1`、`batch2`表示各输入前0～4个batch维，`batch`表示右对齐广播后的batch维；没有batch维时省略该部分。令`K64=ceil(K/64)`，其中ceil表示向上取整。以下均为逻辑形状，FP4的维度按4位元素计数：
 
 | 张量 | 不转置 | 转置 |
 | --- | --- | --- |
@@ -299,7 +345,7 @@ FP4仅支持GELU，且K > 2、N为偶数。x1和x2在连续存储布局下的最
 | x2_scale | `(batch2, K64, N, 2)` | `(batch2, N, K64, 2)` |
 
 - 两个输入的K必须相等；输入scale的batch维必须与对应矩阵逐维一致。
-- 相邻两个K分组的scale按顺序存放在scale的末维2中。
+- 每32个K元素对应一个输入scale，相邻两组scale按顺序存放在长度为2的末维中。
 - `y`的形状为`(batch, M, H)`，`y_scale`为`(batch, M, ceil(H/64), 2)`，H由激活类型决定。
 - bias的形状为`(N,)`；仅当输出为三维时，还支持`(B, 1, N)`，B须等于广播后的batch大小。SwiGLU的bias长度仍为激活前的N。
 
@@ -307,10 +353,13 @@ FP4仅支持GELU，且K > 2、N为偶数。x1和x2在连续存储布局下的最
 
 ## 调用说明
 
-| 调用方式 | 接口文档 | 样例代码 |
+| 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
-| ACLNN，ND权重 | [aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md) | [GELU样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)、[SwiGLU样例](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) |
-| ACLNN，NZ权重 | [aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md) | [GELU WeightNZ样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) |
-| PyTorch | [quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md) | 见接口文档中的调用示例 |
+| aclnn API | [GELU样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)、[SwiGLU样例](examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp) | 通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)调用，x2使用ND格式。 |
+| aclnn API | [GELU的NZ权重样例](examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant_weight_nz.cpp) | 通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)调用，x2使用FRACTAL_NZ格式。 |
+| GE图模式 | - | 通过[QuantMatmulActivationQuant算子IR](op_graph/quant_matmul_activation_quant_proto.h)构图调用。 |
+| PyTorch API | [FP8和FP4调用示例](docs/torchapi_quant_matmul_activation_quant.md#调用示例) | 通过[cann_ops_nn.quant_matmul_activation_quant](docs/torchapi_quant_matmul_activation_quant.md)调用；扩展安装方法见[PyTorch扩展说明](../../torch_extension/README.md)。 |
 
-测试运行方式见[测试说明](tests/README.md)。
+## 参考资源
+
+- 测试运行方式见[测试说明](tests/README.md)。
