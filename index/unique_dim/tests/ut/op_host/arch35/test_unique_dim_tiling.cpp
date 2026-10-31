@@ -218,7 +218,9 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_float16)
 TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
 {
     // dlog_setlevel(0, 0, 0);
-    gert::StorageShape x_shape = {{0, 5}, {0, 5}};
+    // Runtime contexts may expose an all-zero origin shape for an empty input;
+    // tiling metadata must then retain the non-selected storage dimension.
+    gert::StorageShape x_shape = {{0, 5}, {0, 0}};
     gert::StorageShape y_shape = {{0, 5}, {0, 5}};
     gert::StorageShape idx_shape = {{0}, {0}};
     gert::StorageShape count_shape = {{0}, {0}};

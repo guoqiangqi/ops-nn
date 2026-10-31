@@ -99,24 +99,31 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     }
     innerSize_ = (numInp_ > 0) ? rowLen_ / outerSize_ : 0;
 
-    // Empty tensors may have a normalized storage shape. Preserve the
-    // original rank and non-selected dimensions only for that path.
-    // Prefer the shape that carries the most metadata. Runtime contexts may
-    // normalize empty tensors to zero-filled storage/origin shapes, so rank
-    // alone is insufficient to choose the useful representation.
-    bool useOriginShape = totalElements_ == 0 && originDimNum >= dimNum;
-    if (useOriginShape && originDimNum == dimNum) {
-        for (int64_t i = 0; i < dimNum; ++i) {
-            if (inputOriginShape.GetDim(i) != inputShape.GetDim(i)) {
-                useOriginShape = inputOriginShape.GetDim(i) > inputShape.GetDim(i);
-                break;
-            }
+    // Empty tensors may have a normalized origin or storage shape. Prefer the
+    // origin shape when it carries any positive dimension; otherwise use the
+    // storage shape, while retaining a larger origin rank if one is present.
+    bool originHasMetadata = false;
+    for (int64_t i = 0; i < originDimNum; ++i) {
+        if (inputOriginShape.GetDim(i) > 0) {
+            originHasMetadata = true;
+            break;
         }
     }
-    const auto& metadataShape = useOriginShape ? inputOriginShape : inputShape;
-    inputDimNum_ = useOriginShape ? originDimNum : dimNum;
-    for (int64_t i = 0; i < inputDimNum_; i++) {
-        inputDims_[i] = metadataShape.GetDim(i);
+    if (totalElements_ == 0 && originHasMetadata && originDimNum >= dimNum) {
+        inputDimNum_ = originDimNum;
+        for (int64_t i = 0; i < inputDimNum_; ++i) {
+            inputDims_[i] = inputOriginShape.GetDim(i);
+        }
+    } else if (totalElements_ == 0 && originDimNum > dimNum) {
+        inputDimNum_ = originDimNum;
+        for (int64_t i = 0; i < inputDimNum_; ++i) {
+            inputDims_[i] = (i < dimNum) ? inputShape.GetDim(i) : inputOriginShape.GetDim(i);
+        }
+    } else {
+        inputDimNum_ = dimNum;
+        for (int64_t i = 0; i < inputDimNum_; ++i) {
+            inputDims_[i] = inputShape.GetDim(i);
+        }
     }
 
     OP_LOGI("GetShapeInfo", "dataType=%d, dtSize=%ld, dim=%ld, numInp=%ld, rowLen=%ld, outerSize=%ld, innerSize=%ld",
