@@ -2053,13 +2053,17 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
                       static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w)) :
                       0;
     if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
+        // KERNEL_SPLIT_HW: hwI 为切分后的虚拟视图, 与 kernel 实际按真实 M 轴切任务相差
+        // stride_h*stride_w 倍; iterScale 用于按真实任务数评估轮次和均衡
         uint64_t splitHiWi = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
                              Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         ctx.hwI = splitHiWi;
-        // KERNEL_SPLIT_HW 的 hwI 为切分后的虚拟视图, 与 kernel 实际按真实 M 轴(dedx_h*dedx_w)切任务
-        // 相差 stride_h*stride_w 倍; 轮次约束/均衡评估必须按真实任务数计算, 否则会在
-        // 真实任务已完美分核时仍触发搜索(sw_0008: 真实384块=6整轮, 虚拟96块=1.5轮被误判不均衡)
         ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h) * runInfo_.stride_w;
+    } else if (kernelSplitMode_ == 2) { // 2 = KERNEL_SPLIT_H
+        // KERNEL_SPLIT_H: hwI 为 H 切分后的虚拟视图(仅按 stride_h 切, W 不切),
+        // iterScale = stride_h 对应 H 拆分循环次数(kSCnt), 使搜索任务数与实际一致
+        ctx.hwI = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) * runInfo_.dedx_w;
+        ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h);
     }
     uint64_t initTotalIter = CalcSearchTotalIter(ctx, baseM, baseN);
     uint64_t initTasksPerCore = (initTotalIter + coreNum_ - 1) / coreNum_;
@@ -2407,8 +2411,8 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
 
         // baseM 按 m0 步长从大到小搜索
         for (uint32_t candBaseM = innerMaxBaseM; candBaseM >= minBaseM; candBaseM -= m0) {
-            // 除非用例M太小，否则不允许切出来BaseN比BaseM大2倍以上的基本块
-            if (ctx.preferLargeM && candBaseM * 1.5 < candBaseN && ctx.hwI >= BASIC_BLOCK_SIZE_128) {
+            // 除非用例M太小，否则不允许切出来BaseN比BaseM大1.5倍以上的基本块
+            if (ctx.preferLargeM && candBaseM * 3 < candBaseN * 2 && ctx.hwI >= BASIC_BLOCK_SIZE_128) {
                 continue;
             }
             // 跳过 baseM 或 baseN < 64 的候选，除非 mValue 或 nValue < 64

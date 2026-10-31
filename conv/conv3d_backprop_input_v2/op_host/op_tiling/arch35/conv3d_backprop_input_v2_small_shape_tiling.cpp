@@ -63,22 +63,22 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
 
     // 小shape的情况下, 负载均衡的矛盾占主导，优先保证分核的均匀性
     // 当 nValue 或 mValue < 256 时，无法切出 256×256 的标准基本块，
-    // 需要调整 blockSizeLimit：限制小维度到其实际大小，放大另一维度到 min(实际值, MAX_BASE_MN)
-    blockSizeLimit = static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * BASIC_BLOCK_SIZE_256;
+    // 需要调整 blockSizeLimit_：限制小维度到其实际大小，放大另一维度到 min(实际值, MAX_BASE_MN)
+    blockSizeLimit_ = static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * BASIC_BLOCK_SIZE_256;
     uint64_t alignedNVal = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t alignedMVal = Ops::Base::CeilAlign(tilingRunInfo_.mValue, static_cast<uint64_t>(tilingRunInfo_.m0));
     if (alignedNVal < BASIC_BLOCK_SIZE_256 && alignedMVal >= BASIC_BLOCK_SIZE_256) {
         uint64_t limitedM = std::min(alignedMVal, static_cast<uint64_t>(MAX_BASE_MN));
-        blockSizeLimit = limitedM * alignedNVal;
+        blockSizeLimit_ = limitedM * alignedNVal;
     } else if (alignedMVal < BASIC_BLOCK_SIZE_256 && alignedNVal >= BASIC_BLOCK_SIZE_256) {
         uint64_t limitedN = std::min(alignedNVal, static_cast<uint64_t>(MAX_BASE_MN));
-        blockSizeLimit = alignedMVal * limitedN;
+        blockSizeLimit_ = alignedMVal * limitedN;
     }
     // 保护：放宽后的块上限不允许超过标准基本块 256*256，避免切出超出 kernel 支持范围的大基本块
-    blockSizeLimit = std::min(blockSizeLimit, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * BASIC_BLOCK_SIZE_256);
+    blockSizeLimit_ = std::min(blockSizeLimit_, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * BASIC_BLOCK_SIZE_256);
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
-                                  static_cast<uint64_t>(blockSizeLimit * ge::GetSizeByDataType(ge::DT_FLOAT))) *
+                                  static_cast<uint64_t>(blockSizeLimit_ * ge::GetSizeByDataType(ge::DT_FLOAT))) *
                               runInfo_.batch_n * runInfo_.dedx_d * runInfo_.real_g;
     // 经验值，平均任务伦次小于2.5且不能均分时负载均衡矛盾占主导
     auto thresholdCnt = (static_cast<uint64_t>(coreNum_) * 5U / 2U);
@@ -176,7 +176,7 @@ void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, uin
     }
     uint64_t tmpBaseN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(tilingRunInfo_.nValue, j),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
-    if (tmpBaseM * tmpBaseN > blockSizeLimit) {
+    if (tmpBaseM * tmpBaseN > blockSizeLimit_) {
         return;
     }
     if (tilingRunInfo_.enableFullLoadTiling) {
