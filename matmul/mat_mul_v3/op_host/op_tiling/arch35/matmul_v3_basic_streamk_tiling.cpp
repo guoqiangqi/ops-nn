@@ -438,6 +438,7 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
         runInfo_.stepKb = NUM_THREE; // reserve L1 space for bias
         runInfo_.stepKa = NUM_THREE;
     }
+
     // fusedMatMul do not checkout to tensor api
     bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
     isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi, runInfo_.singleCoreK);
