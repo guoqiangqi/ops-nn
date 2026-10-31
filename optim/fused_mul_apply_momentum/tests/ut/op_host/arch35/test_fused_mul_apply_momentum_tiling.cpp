@@ -258,3 +258,36 @@ TEST_F(TestFusedMulApplyMomentumTiling, runtime_platform_overrides_stale_compile
     std::initializer_list<int64_t> inputShape = {1048576};
     DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false, true);
 }
+
+TEST_F(TestFusedMulApplyMomentumTiling, rank9_dense_fp32)
+{
+    std::initializer_list<int64_t> inputShape = {2, 2, 2, 2, 2, 2, 2, 2, 2};
+    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, rank16_dense_fp16)
+{
+    std::initializer_list<int64_t> inputShape = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
+    DoTilingCase(inputShape, ge::DT_FLOAT16, ge::FORMAT_ND, true);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, rank25_sparse_fp32)
+{
+    std::initializer_list<int64_t> inputShape = {2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2,
+                                                 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2};
+    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, true);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, rank9_scalar_single_element)
+{
+    std::initializer_list<int64_t> inputShape = {2, 2};
+    std::initializer_list<int64_t> x2Shape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, unresolved_runtime_dimension_rejected)
+{
+    std::initializer_list<int64_t> inputShape = {-1};
+    std::initializer_list<int64_t> x2Shape = {1};
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+}

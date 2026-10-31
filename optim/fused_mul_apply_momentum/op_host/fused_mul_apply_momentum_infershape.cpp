@@ -25,8 +25,8 @@ using namespace ge;
 
 namespace ops {
 
-// rank-unknown shape: (-2,) single negative dim
-static bool IsUnknownRankShape(const gert::Shape& s) { return s.GetDimNum() == 1 && s.GetDim(0) < 0; }
+// Only (-2,) denotes unknown rank; (-1,) is a known rank-one tensor.
+static bool IsUnknownRankShape(const gert::Shape& s) { return s.GetDimNum() == 1 && s.GetDim(0) == -2; }
 
 // consistent when ranks equal (or either unknown) and every dim pair equal (or either unknown)
 static bool ShapeConsistentWithVar(const gert::Shape& varShape, const gert::Shape& other)

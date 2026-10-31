@@ -66,7 +66,7 @@
 - use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
 - 算子默认确定性实现，相同输入产生相同输出。
 - 支持空 Tensor（0 元素）输入：Host 侧 Tiling 短路直接返回，输出为同 shape 空 Tensor（自动处理）。
-- Tensor rank 范围 0~8。
+- 算子不额外限制输入rank；具体维数受调用框架的张量表示能力约束。高维输入在Tiling内部折叠执行，输入/输出shape保持原接口语义。
 - Kernel直接处理具体shape。图模式可用-1描述动态维度、-2描述未知rank，执行时需具体化并满足上述输入约束。
 
 ## 调用说明

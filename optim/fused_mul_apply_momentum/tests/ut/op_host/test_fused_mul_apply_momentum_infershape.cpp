@@ -61,3 +61,53 @@ TEST_F(FusedMulApplyMomentumInferShape, infershape_rank_6)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+static void CheckDynamicRanks(std::initializer_list<int64_t> varDims, std::initializer_list<int64_t> accumDims,
+                              ge::graphStatus expected)
+{
+    auto infer = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMulApplyMomentum")->infer_shape;
+    ASSERT_NE(infer, nullptr);
+    gert::StorageShape varShape = {varDims, varDims};
+    gert::StorageShape accumShape = {accumDims, accumDims};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    gert::StorageShape outVar = {{}, {}};
+    gert::StorageShape outAccum = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &scalarShape, &varShape, &scalarShape, &scalarShape})
+                      .OutputShapes({&outVar, &outAccum})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(infer(context), expected);
+    if (expected == ge::GRAPH_SUCCESS) {
+        for (size_t output = 0; output < 2; ++output) {
+            const auto shape = context->GetOutputShape(output);
+            ASSERT_EQ(shape->GetDimNum(), varDims.size());
+            size_t i = 0;
+            for (auto dim : varDims) {
+                EXPECT_EQ(shape->GetDim(i++), dim);
+            }
+        }
+    }
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, dynamic_dim_is_not_unknown_rank)
+{
+    CheckDynamicRanks({-1}, {2, 3}, ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, unknown_rank_is_deferred)
+{
+    CheckDynamicRanks({-2}, {2, 3}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, same_rank_dynamic_dimension)
+{
+    CheckDynamicRanks({-1, 3}, {2, 3}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, known_dynamic_dimension_conflict)
+{
+    CheckDynamicRanks({-1, 3}, {2, 4}, ge::GRAPH_FAILED);
+}
