@@ -105,7 +105,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 // 引擎选择阶段算子 binary 的格式白名单(否则报 "origin format ND ... not supported")。
 #define ADD_INPUT(idx, opInputName, inDtype, inShape)                                               \
     vector<int64_t> ph##idx##_shape = inShape;                                                      \
-    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index(0);                            \
+    auto ph##idx = op::Data("ph" + std::string(#idx)).set_attr_index(idx - 1);                      \
     TensorDesc ph##idx##_desc = TensorDesc(ge::Shape(ph##idx##_shape), FORMAT_ND, inDtype);         \
     ph##idx##_desc.SetPlacement(ge::kPlacementHost);                                                \
     ph##idx##_desc.SetFormat(FORMAT_ND);                                                            \
