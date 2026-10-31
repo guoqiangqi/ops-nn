@@ -4,95 +4,142 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  */
 
-#include "register/op_impl_registry.h"
+#include <algorithm>
+#include <cstring>
+#include <initializer_list>
+#include <limits>
+
+#include "graph/utils/type_utils.h"
+#include "log/log.h"
 #include "op_host/tiling_util.h"
 #include "platform/platform_ascendc.h"
+#include "register/op_impl_registry.h"
 #include "../../op_kernel/union_sparse_meta_tiling_data.h"
-
-#include <algorithm>
-#include <cstdint>
-#include <limits>
-#include <initializer_list>
 
 namespace optiling {
 namespace {
-constexpr char kOpName[] = "UnionSparseMeta";
+constexpr const char* kOpName = "UnionSparseMeta";
 constexpr int64_t kRequiredBlockX = 1;
-constexpr uint64_t kWorkspaceAlign = 512U;
+constexpr uint64_t kReservedUbBytes = 64U * 1024U;
+constexpr uint64_t kBlockMaskUbBytes = 8U * 1024U;
+constexpr int64_t kBlockMaskBufferCount = 2;
+constexpr int64_t kDefaultThreadNum = 512;
+constexpr int64_t kWorkspaceAlign = 512;
 
-bool ProductFitsInt32(std::initializer_list<int64_t> values)
+bool ProductFitsInt32(std::initializer_list<int64_t> factors)
 {
+    constexpr int64_t kInt32Max = std::numeric_limits<int32_t>::max();
     int64_t product = 1;
-    for (const int64_t value : values) {
-        if (value < 0 || (value != 0 && product > std::numeric_limits<int32_t>::max() / value)) {
+    for (int64_t factor : factors) {
+        if (factor < 0 || (factor != 0 && product > kInt32Max / factor)) {
             return false;
         }
-        product *= value;
+        product *= factor;
     }
-    return true;
+    return product <= kInt32Max;
 }
 
-ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t index, const char* name, int64_t& value)
+ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t index, const char* attrName, int64_t& value)
 {
-    const auto* attrs = context->GetAttrs();
-    const int64_t* ptr = attrs->GetAttrPointer<int64_t>(index);
-    if (ptr == nullptr) {
-        OP_LOGE(kOpName, "attribute %s is null", name);
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* attr = attrs->GetAttrPointer<int64_t>(index);
+    if (attr == nullptr) {
+        OP_LOGE(kOpName, "missing required attribute %s", attrName);
         return ge::GRAPH_FAILED;
     }
-    value = *ptr;
+    value = *attr;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t blockX, int64_t blockY,
-    int64_t unionSize, bool isCausal, int64_t capacity, int64_t numGroups, int64_t maxLogicalBlocks)
+                               int64_t unionSize, bool isCausal, int64_t capacity, int64_t numGroups,
+                               int64_t maxLogicalBlocks)
 {
-    if (blockX != kRequiredBlockX || (blockY != 8 && blockY != 16 && blockY != 128) ||
-        (unionSize != 8 && unionSize != 16 && unionSize != 32) || !isCausal) {
-        OP_LOGE(kOpName, "unsupported attributes blockX=%ld blockY=%ld unionSize=%ld isCausal=%d", blockX,
-            blockY, unionSize, static_cast<int32_t>(isCausal));
-        return ge::GRAPH_FAILED;
-    }
-    if (numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0) {
-        OP_LOGE(kOpName, "numGroups/maxLogicalBlocks/capacity must be valid");
-        return ge::GRAPH_FAILED;
+    for (size_t i = 0; i < 4; ++i) {
+        const auto* desc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        if (desc->GetDataType() != ge::DT_INT32) {
+            OP_LOGE(kOpName, "input %zu must be DT_INT32", i);
+            return ge::GRAPH_FAILED;
+        }
     }
     const auto* sparseShape = context->GetInputShape(0);
     const auto* countShape = context->GetInputShape(1);
     const auto* qShape = context->GetInputShape(2);
     const auto* kvShape = context->GetInputShape(3);
-    if (sparseShape == nullptr || countShape == nullptr || qShape == nullptr || kvShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, sparseShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, countShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, qShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, kvShape);
     const auto& sd = sparseShape->GetStorageShape();
     const auto& cd = countShape->GetStorageShape();
     if (sd.GetDimNum() != 3 || cd.GetDimNum() != 2 || qShape->GetStorageShape().GetDimNum() != 1 ||
-        kvShape->GetStorageShape().GetDimNum() != 1 || cd.GetDim(0) != sd.GetDim(0) ||
-        cd.GetDim(1) != sd.GetDim(1) || qShape->GetStorageShape().GetDim(0) != kvShape->GetStorageShape().GetDim(0)) {
-        OP_LOGE(kOpName, "invalid input shapes");
+        kvShape->GetStorageShape().GetDimNum() != 1) {
+        OP_LOGE(kOpName, "invalid input ranks");
         return ge::GRAPH_FAILED;
     }
+    if (cd.GetDim(0) != sd.GetDim(0) || cd.GetDim(1) != sd.GetDim(1)) {
+        OP_LOGE(kOpName, "sparse_count shape must be [H,T]");
+        return ge::GRAPH_FAILED;
+    }
+    if (qShape->GetStorageShape().GetDim(0) != kvShape->GetStorageShape().GetDim(0)) {
+        OP_LOGE(kOpName, "cu_sqlen_q and cu_sqlen_kv must have the same length");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t batch = qShape->GetStorageShape().GetDim(0) - 1;
     for (size_t i = 4; i <= 5; ++i) {
-        if (context->GetOptionalInputDesc(i) == nullptr) {
+        const auto* desc = context->GetOptionalInputDesc(i);
+        if (desc == nullptr) {
             continue;
         }
         const auto* shape = context->GetOptionalInputShape(i);
-        if (shape == nullptr || shape->GetStorageShape().GetDimNum() != 1 ||
-            shape->GetStorageShape().GetDim(0) != qShape->GetStorageShape().GetDim(0) - 1) {
-            OP_LOGE(kOpName, "optional sequence input has invalid shape");
+        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+        if (desc->GetDataType() != ge::DT_INT32 || shape->GetStorageShape().GetDimNum() != 1 ||
+            shape->GetStorageShape().GetDim(0) != batch) {
+            OP_LOGE(kOpName, "optional input %zu must be int32[B]", i);
             return ge::GRAPH_FAILED;
         }
     }
-    const int64_t topK = sd.GetDim(2);
-    if (topK <= 0 || !ProductFitsInt32({sd.GetDim(0), sd.GetDim(1), topK}) ||
-        !ProductFitsInt32({sd.GetDim(0), numGroups, capacity, blockY}) ||
-        !ProductFitsInt32({maxLogicalBlocks, blockY}) ||
-        capacity < std::min(unionSize * topK, maxLogicalBlocks)) {
-        OP_LOGE(kOpName, "input or output product exceeds A2/A3 int32 constraints");
+    if (blockX != kRequiredBlockX || (blockY != 8 && blockY != 16 && blockY != 128) ||
+        (unionSize != 8 && unionSize != 16 && unionSize != 32) || !isCausal) {
+        OP_LOGE(kOpName, "unsupported attributes blockX=%ld blockY=%ld unionSize=%ld isCausal=%d", blockX, blockY,
+                unionSize, static_cast<int32_t>(isCausal));
+        return ge::GRAPH_FAILED;
+    }
+    if (numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 || sd.GetDim(2) <= 0) {
+        OP_LOGE(kOpName, "numGroups/maxLogicalBlocks/capacity/topK must be positive");
         return ge::GRAPH_FAILED;
     }
     if (capacity > std::numeric_limits<int64_t>::max() / blockY) {
-        OP_LOGE(kOpName, "mask dimension overflows int64");
+        OP_LOGE(kOpName, "mask dimension exceeds int64 range");
+        return ge::GRAPH_FAILED;
+    }
+    if (maxLogicalBlocks > std::numeric_limits<int32_t>::max()) {
+        OP_LOGE(kOpName, "maxLogicalBlocks exceeds int32 index range");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t safeCapacity = std::min(unionSize * static_cast<int64_t>(sd.GetDim(2)), maxLogicalBlocks);
+    if (capacity < safeCapacity) {
+        OP_LOGE(kOpName, "capacity %ld is smaller than safe lower bound %ld", capacity, safeCapacity);
+        return ge::GRAPH_FAILED;
+    }
+    const auto* unionOutput = context->GetOutputShape(0);
+    const auto* countOutput = context->GetOutputShape(1);
+    const auto* maskOutput = context->GetOutputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, unionOutput);
+    OP_CHECK_NULL_WITH_CONTEXT(context, countOutput);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maskOutput);
+    if (unionOutput->GetStorageShape().GetDimNum() != 3 ||
+        unionOutput->GetStorageShape().GetDim(0) != sd.GetDim(0) ||
+        unionOutput->GetStorageShape().GetDim(1) != numGroups ||
+        unionOutput->GetStorageShape().GetDim(2) != capacity ||
+        countOutput->GetStorageShape().GetDimNum() != 2 ||
+        countOutput->GetStorageShape().GetDim(0) != sd.GetDim(0) ||
+        countOutput->GetStorageShape().GetDim(1) != numGroups ||
+        maskOutput->GetStorageShape().GetDimNum() != 3 ||
+        maskOutput->GetStorageShape().GetDim(2) != capacity * blockY) {
+        OP_LOGE(kOpName, "output shapes do not match inferred shapes");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

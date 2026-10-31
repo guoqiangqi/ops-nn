@@ -14,6 +14,7 @@ namespace UnionSparseMetaArch22 {
 using namespace AscendC;
 
 constexpr int32_t kWindow = 128;
+constexpr int32_t kMetaStride = 136; // 129 prefix values, rounded up to a 32-byte boundary.
 constexpr int32_t kMaxRows = 32;
 constexpr int32_t kOutputTile = 4096;
 
@@ -47,16 +48,16 @@ public:
         workTail_ = t.workTail;
         hasUsedQ_ = t.hasSeqUsedQ != 0;
         hasUsedKv_ = t.hasSeqUsedKv != 0;
-        pipe_.InitBuffer(metaBuf_, static_cast<uint32_t>(4 * (kWindow + 1) * sizeof(int32_t)));
+        pipe_.InitBuffer(metaBuf_, static_cast<uint32_t>(4 * kMetaStride * sizeof(int32_t)));
         pipe_.InitBuffer(inputBuf_, static_cast<uint32_t>(kMaxRows * kWindow * sizeof(int32_t)));
         pipe_.InitBuffer(countBuf_, static_cast<uint32_t>(kMaxRows * sizeof(int32_t)));
         pipe_.InitBuffer(idxBuf_, static_cast<uint32_t>(kOutputTile * sizeof(int32_t)));
-        pipe_.InitBuffer(maskBuf_, static_cast<uint32_t>(kMaxRows * sizeof(uint32_t)));
+        pipe_.InitBuffer(maskBuf_, static_cast<uint32_t>(128 * sizeof(uint32_t)));
         metaLocal_ = metaBuf_.Get<int32_t>();
         metaQ_ = metaLocal_;
-        metaKv_ = metaLocal_[kWindow + 1];
-        usedQLocal_ = metaLocal_[2 * (kWindow + 1)];
-        usedKvLocal_ = metaLocal_[3 * (kWindow + 1)];
+        metaKv_ = metaLocal_[kMetaStride];
+        usedQLocal_ = metaLocal_[2 * kMetaStride];
+        usedKvLocal_ = metaLocal_[3 * kMetaStride];
         inputLocal_ = inputBuf_.Get<int32_t>();
         countLocal_ = countBuf_.Get<int32_t>();
         idxLocal_ = idxBuf_.Get<int32_t>();
@@ -81,30 +82,34 @@ public:
     }
 
 private:
+    template<HardEvent E> __aicore__ inline void Fence()
+    {
+        SetFlag<E>(EVENT_ID0);
+        WaitFlag<E>(EVENT_ID0);
+    }
+
     __aicore__ inline void CopyIn(LocalTensor<int32_t> dst, const GlobalTensor<int32_t>& src,
         int64_t offset, uint32_t bytes)
     {
-        const uint32_t count = bytes / sizeof(int32_t);
-        for (uint32_t i = 0; i < count; ++i) {
-            dst.SetValue(i, src.GetValue(offset + i));
-        }
+        DataCopyPad(dst, src[offset], DataCopyExtParams{1, bytes, 0, 0, 0},
+            DataCopyPadExtParams<int32_t>{false, 0, 0, 0});
+        Fence<HardEvent::MTE2_S>();
     }
 
     __aicore__ inline void CopyOut(GlobalTensor<int32_t>& dst, int64_t offset,
         LocalTensor<int32_t> src, uint32_t bytes)
     {
-        const uint32_t count = bytes / sizeof(int32_t);
-        for (uint32_t i = 0; i < count; ++i) {
-            dst.SetValue(offset + i, src.GetValue(i));
-        }
+        Fence<HardEvent::S_MTE3>();
+        DataCopyPad(dst[offset], src, DataCopyExtParams{1, bytes, 0, 0, 0});
+        Fence<HardEvent::MTE3_S>();
     }
 
     __aicore__ inline void CopyOutMask(int64_t offset, uint32_t bytes)
     {
-        const uint32_t count = bytes / sizeof(uint32_t);
-        for (uint32_t i = 0; i < count; ++i) {
-            exactMask_.SetValue(offset + i, static_cast<int32_t>(maskLocal_.GetValue(i)));
-        }
+        Fence<HardEvent::S_MTE3>();
+        DataCopyPad(exactMask_[offset], maskLocal_.ReinterpretCast<int32_t>(),
+            DataCopyExtParams{1, bytes, 0, 0, 0});
+        Fence<HardEvent::MTE3_S>();
     }
 
     __aicore__ inline void LoadMeta(int32_t request)
@@ -113,7 +118,7 @@ private:
         if (start == metaStart_) {
             return;
         }
-        const int32_t n = static_cast<int32_t>(batch_ - start);
+        const int32_t n = static_cast<int32_t>(batch_ - start < kWindow ? batch_ - start : kWindow);
         const int32_t prefixN = n + 1;
         CopyIn(metaQ_, cuQ_, start, static_cast<uint32_t>(prefixN * sizeof(int32_t)));
         CopyIn(metaKv_, cuKv_, start, static_cast<uint32_t>(prefixN * sizeof(int32_t)));
@@ -142,8 +147,10 @@ private:
             const int32_t count = effectiveQ > 0 ?
                 (effectiveQ + static_cast<int32_t>(unionSize_) - 1) / static_cast<int32_t>(unionSize_) : 0;
             if (target < seen + count) {
-                qStart = qBase;
                 qLocalStart = static_cast<int32_t>((target - seen) * unionSize_);
+                qStart = qBase + qLocalStart;
+                effectiveQ_ = effectiveQ;
+                validBlocks_ = (static_cast<int64_t>(effectiveKv) + blockY_ - 1) / blockY_;
                 const int64_t remain = effectiveQ - qLocalStart;
                 rows = static_cast<int32_t>(remain < unionSize_ ? remain : unionSize_);
                 kvLen = effectiveKv;
@@ -173,7 +180,7 @@ private:
             const int32_t slot = pos & (kWindow - 1);
             positions_[row] = pos + 1;
             const int32_t value = inputLocal_.GetValue(static_cast<int64_t>(row) * kWindow + slot);
-            if (value >= 0 && value < maxBlocks_) {
+            if (value >= 0 && value < validBlocks_) {
                 values_[row] = value;
                 live_[row] = true;
                 return;
@@ -205,8 +212,7 @@ private:
         int32_t qLocalStart, int32_t kvLen, int32_t token) const
     {
         const int64_t p = static_cast<int64_t>(id) * blockY_ + token;
-        const int64_t causalBase = static_cast<int64_t>(kvLen) -
-            (static_cast<int64_t>(qLocalStart) + rowCount);
+        const int64_t causalBase = static_cast<int64_t>(kvLen) - effectiveQ_ + qLocalStart;
         if (p >= kvLen || p >= causalBase + rowCount) return 0U;
         if (p <= causalBase) return membership;
         const int64_t shift = p - causalBase;
@@ -307,6 +313,7 @@ private:
     int64_t batch_ = 0, heads_ = 0, totalQ_ = 0, topK_ = 0, groups_ = 0;
     int64_t maxBlocks_ = 0, capacity_ = 0, unionSize_ = 0, blockY_ = 0;
     int64_t usedCore_ = 0, workPerCore_ = 0, workTail_ = 0, currentHead_ = 0;
+    int64_t effectiveQ_ = 0, validBlocks_ = 0;
     int32_t metaStart_ = -1;
     bool hasUsedQ_ = false, hasUsedKv_ = false;
     int32_t positions_[kMaxRows] = {};
