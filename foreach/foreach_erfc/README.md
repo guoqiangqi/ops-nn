@@ -29,7 +29,7 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+<table style="table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
   <col style="width: 352px">
@@ -48,14 +48,14 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示进行误差函数运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示进行互补误差函数运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行误差函数运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</td>
+      <td>表示进行互补误差函数运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x`的数据类型和数据格式一致，每个Tensor的shape与入参`x`中对应Tensor的shape一致（y[i].shape = x[i].shape），且len(y) == len(x)。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -65,6 +65,8 @@
 
 ## 约束说明
 
+- 输入`x`与输出`y`的张量列表长度上限为256（len(x) ≤ 256），超限时tiling校验失败并报错（561002）。
+- 支持输入`x`与输出`y`传入同一张量（内存重叠/别名用法），用于原地计算场景（如`torch._foreach_erfc_`）。
 - 输出不支持非连续Tensor。
 
 ## 调用说明
