@@ -52,11 +52,17 @@ TEST_F(DynamicQuant, DynamicQuant_infershape_rank_guard_and_unknown_rank)
 
     gert::Shape scalarShape = {};
     auto scalarHolder = gert::InferShapeContextFaker().NodeIoNum(1, 2).InputShapes({&scalarShape}).Build();
-    EXPECT_EQ(impl->infer_shape(scalarHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    auto* scalarContext = scalarHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(scalarContext), ge::GRAPH_FAILED);
+    EXPECT_EQ(scalarContext->GetOutputShape(0)->GetDimNum(), 0);
+    EXPECT_EQ(scalarContext->GetOutputShape(1)->GetDimNum(), 0);
 
     gert::Shape vectorShape = {16};
     auto vectorHolder = gert::InferShapeContextFaker().NodeIoNum(1, 2).InputShapes({&vectorShape}).Build();
-    EXPECT_EQ(impl->infer_shape(vectorHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    auto* vectorContext = vectorHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(impl->infer_shape(vectorContext), ge::GRAPH_FAILED);
+    EXPECT_EQ(vectorContext->GetOutputShape(0)->GetDimNum(), 0);
+    EXPECT_EQ(vectorContext->GetOutputShape(1)->GetDimNum(), 0);
 
     gert::Shape inputShape = {2, 16};
     auto knownHolder = gert::InferShapeContextFaker().NodeIoNum(1, 2).InputShapes({&inputShape}).Build();
