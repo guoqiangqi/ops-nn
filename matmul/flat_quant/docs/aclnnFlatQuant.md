@@ -1,26 +1,24 @@
 # aclnnFlatQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/flat_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -142,7 +140,7 @@ aclnnStatus aclnnFlatQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入的原始数据，对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，其中，M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[M, N1, N2]，M为第一维大小，N1和N2分别为第二维和第三维大小；M不超过262144，N1和N2不超过256。</li><li>如果out的数据类型为INT32，N2必须是8的整数倍。</li><li>如果out的数据类型为INT4，N2必须是偶数。</li><li>如果out的数据类型为FLOAT4_E2M1，N2必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>3</td>
@@ -152,7 +150,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP1（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵1，对应公式中的`kroneckerP1`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，N1与x中N1维一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N1, N1]，两维大小均与x的第二维大小N1一致。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -162,7 +160,7 @@ aclnnStatus aclnnFlatQuant(
       <td>kroneckerP2（aclTensor*）</td>
       <td>输入</td>
       <td>输入的计算矩阵2，对应公式中的`kroneckerP2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，其中N2与x中N2维一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[N2, N2]，两维大小均与x的第三维大小N2一致。仅在perGroup场景下支持shape为[0,0]，表示算子不使用右矩阵计算，只进行左矩阵相乘。</li><li>数据类型与入参x的数据类型一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>

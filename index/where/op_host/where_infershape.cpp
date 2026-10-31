@@ -32,6 +32,7 @@ static ge::graphStatus ReportInferShapeFailure(const char* opName, const std::st
     OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
     return ge::GRAPH_FAILED;
 }
+
 static ge::graphStatus InferShapeRangeWhere(gert::InferShapeRangeContext* context)
 {
     OP_LOGI(context->GetNodeName(), "InferShapeRangeWhere running begin");
