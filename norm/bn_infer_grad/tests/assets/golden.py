@@ -44,16 +44,21 @@ def _compute(grads, scale, batch_variance, epsilon, format_x):
         scale = scale.reshape(channel_shape)
         batch_variance = batch_variance.reshape(channel_shape)
 
-    data_add = torch.add(batch_variance, epsilon)
+    # 参考实现在 FP64 中计算后再回写输出 dtype：输入取到 ±FLT_MAX 时
+    # grads*scale / scale*rsqrt 任一结合顺序在 FP32 中间域都会溢出为 inf，
+    # 而真实结果可能仍是有限值（如 scale=-FLT_MAX、variance=FLT_MAX 时
+    # 结果为 grads*1.8e19）。FP64 中间域无此溢出，作为参考口径更准确；
+    # 输出仍按 dtype 舍入，常规值域与 FP32 计算逐位一致。
+    grads_c = grads.to(torch.float64) if grads.is_floating_point() else grads
+    scale_c = scale.to(torch.float64) if scale.is_floating_point() else scale
+    var_c = batch_variance.to(torch.float64) if batch_variance.is_floating_point() else batch_variance
+
+    data_add = torch.add(var_c, epsilon)
     data_abs = torch.abs(data_add)
     data_sqrt = torch.sqrt(data_abs)
-    # Keep the same left-to-right order as the documented formula
-    # grads * scale / sqrt(|variance + epsilon|). Computing (scale * 1/sqrt)
-    # first overflows to infinity for |scale| near FLT_MAX and then turns
-    # grads == 0 into 0 * inf = NaN; the operator's overflow fallback returns
-    # the mathematically correct 0 there.
-    scale_broadcast = torch.broadcast_to(scale, shape_x)
-    result = torch.divide(torch.multiply(grads, scale_broadcast), data_sqrt)
+    # 文档公式：grads * scale / sqrt(|variance + epsilon|)
+    scale_broadcast = torch.broadcast_to(scale_c, shape_x)
+    result = torch.divide(torch.multiply(grads_c, scale_broadcast), data_sqrt)
     result = result.to(output_dtype)
     return result if is_torch else torch_to_numpy_tensor(result.detach().cpu())
 
