@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 接口功能：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuantV2算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致，当前仅支持下游有1个AscendQuantV2量化算子。
+- 接口功能：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuantV2算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
 - 计算公式：
 
   $$
@@ -179,7 +179,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5。</li><li>应当大于0；传入小于等于0时算子照常执行（方差为0时可能产生inf/NaN），仅打印告警。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -214,7 +214,7 @@
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td>表示x1和x2的和，对应公式中的`x`。</td>
+      <td>表示x1+x2+bias，对应公式中的`x`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -241,11 +241,79 @@
     </tr>
   </tbody></table>
 
-- <term>Atlas推理系列产品</term>：不支持BFLOAT16。
-
 ## 约束说明
 
-无
+- 支持产品约束：
+
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - 支持`quant_mode`取值"static"或"dynamic"；`quant_mode="dynamic"`时`gamma`支持2-8维。
+    - 支持perChannel与perTensor两种量化模式：perChannel时`scales1Optional`、`scales2Optional`、`zero_points1Optional`、`zero_points2Optional`的shape与`gamma`一致；perTensor时上述输入的shape为`[1]`，`gamma`为`[1, x1的最后一维]`。
+    - `scales1Optional`、`scales2Optional`、`zero_points1Optional`、`zero_points2Optional`的数据类型可为与`x1`一致，或为FLOAT32（`x1`为FLOAT16/BFLOAT16时）。
+
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+    - 当前场景仅支持`quant_mode`、`additional_output`、`div_mode`分别取值为`static`、`false`、`false`。
+    - 当前场景仅支持`scales2Optional`、`zero_points2Optional`为空。
+    - 当前场景仅支持perTensor量化模式，即`scales1Optional`、`zero_points1Optional`的shape为`[1]`，`gamma`、`beta`的shape为`[1, x1的最后一维]`。
+    - 当前场景仅支持`scales1Optional`、`zero_points1Optional`数据类型与`x1`保持一致。
+
+  - <term>Atlas推理系列产品</term>：
+    - 当前场景仅支持`quant_mode`、`additional_output`、`div_mode`分别取值为`static`、`false`、`false`。
+    - 当前场景仅支持`scales2Optional`、`zero_points2Optional`为空。
+    - 当前场景仅支持perTensor量化模式，即`scales1Optional`、`zero_points1Optional`的shape为`[1]`，`gamma`、`beta`的shape为`[1, x1的最后一维]`。
+    - 当前场景仅支持`scales1Optional`、`zero_points1Optional`数据类型与`x1`保持一致。
+    - 当前场景不支持BFLOAT16类型。
+    - 入参`x1`、`x2`的norm轴长度必须大于等于32 Byte。
+
+- 形状约束：
+
+  - `beta`的shape需与`gamma`一致。
+  - `biasOptional`存在时，其shape需与`x1`或`gamma`一致。
+  - perTensor模式时，`gamma`的shape应为`[1, x1的最后一维]`；其他情况时，`gamma`的维度数应小于`x`的维度数，且shape需等于`x1`的后`gammaDimNum`维的shape。
+  - `quant_mode="dynamic"`时，`x1`的维数需不小于2，`out_scales1`、`out_scales2`为`x1`去掉`gamma`所占尾维后的前缀。
+
+- 功能维度：
+
+  * 可选输入（scales1Optional、scales2Optional、zero_points1Optional、zero_points2Optional）支持的可选输入组合如下所示：
+
+    | scales1Optional | scales2Optional | zero_points1Optional | zero_points2Optional | quant_mode | 是否合法 |
+    | --------------- | --------------- | -------------------- | -------------------- | ---------- | :------: |
+    | T               | T               | T                    | T                    | "static"   |    T     |
+    | T               | T               | T                    | F                    | "static"   |    F     |
+    | T               | T               | F                    | T                    | "static"   |    F     |
+    | T               | T               | F                    | F                    | "static"   |    T     |
+    | T               | F               | T                    | T                    | "static"   |    F     |
+    | T               | F               | T                    | F                    | "static"   |    T     |
+    | T               | F               | F                    | T                    | "static"   |    F     |
+    | T               | F               | F                    | F                    | "static"   |    T     |
+    | F               | X               | X                    | X                    | "static"   |    F     |
+    | T               | T               | F                    | F                    | "dynamic"  |    T     |
+    | T               | F               | F                    | F                    | "dynamic"  |    T     |
+    | F               | T               | F                    | F                    | "dynamic"  |    F     |
+    | F               | F               | F                    | F                    | "dynamic"  |    T     |
+    | X               | X               | T                    | X                    | "dynamic"  |    F     |
+    | X               | X               | X                    | T                    | "dynamic"  |    F     |
+
+    其中：`T`代表可选输入存在或组合方式合法；`F`代表可选输入不存在或组合方式不合法；`X`代表任意情况均可。
+
+  * 数据类型支持说明：
+
+    - 当`quant_mode`为"static"时：
+
+      | x1 | x2 | gamma | beta | bias | scales1 | scales2 | zero_points1 | zero_points2 | y1 | y2 | x | layernorm_res | out_scales1 | out_scales2 |
+      | -- | -- | ----- | ---- | ---- | ------- | ------- | ------------ | ------------ | -- | -- | - | ------------- | ----------- | ----------- |
+      | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | INT8 | INT8 | FLOAT16  | FLOAT16  | FLOAT32 | FLOAT32 |
+      | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | INT8 | INT8 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 |
+      | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | INT8 | INT8 | FLOAT32  | FLOAT32  | FLOAT32 | FLOAT32 |
+      | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | INT8 | INT8 | FLOAT16  | FLOAT16  | FLOAT32 | FLOAT32 |
+      | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | INT8 | INT8 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 |
+
+    - 当`quant_mode`为"dynamic"时：
+
+      | x1 | x2 | gamma | beta | bias | scales1 | scales2 | zero_points1 | zero_points2 | y1 | y2 | x | layernorm_res | out_scales1 | out_scales2 |
+      | -- | -- | ----- | ---- | ---- | ------- | ------- | ------------ | ------------ | -- | -- | - | ------------- | ----------- | ----------- |
+      | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | INT8 | INT8 | FLOAT16  | FLOAT16  | FLOAT32 | FLOAT32 |
+      | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | INT8 | INT8 | BFLOAT16 | BFLOAT16 | FLOAT32 | FLOAT32 |
+
 
 ## 调用说明
 
