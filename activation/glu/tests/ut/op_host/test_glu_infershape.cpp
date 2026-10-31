@@ -72,6 +72,7 @@ TEST_F(GLU, GLU_infershape_invalid_negative_split_dimension_fails)
 {
     ge::op::GLU op;
     op.UpdateInputDesc("x", create_desc({4, -2}, ge::DT_FLOAT16));
+    EXPECT_EQ(op.GetInputDesc("x").GetShape().GetDims(), (std::vector<int64_t>{4, -2}));
     op.SetAttr("dim", -1);
     Runtime2TestParam param{{"dim"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
