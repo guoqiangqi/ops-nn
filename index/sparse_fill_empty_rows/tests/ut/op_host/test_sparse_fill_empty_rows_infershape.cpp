@@ -153,6 +153,7 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangePreservesUnknownIndices
     ASSERT_EQ(inferShapeRangeFunc(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputShapeRange(kYIndicesOutputIdx)->GetMax()->GetDim(0), -1);
     EXPECT_EQ(context->GetOutputShapeRange(kYValuesOutputIdx)->GetMax()->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShapeRange(kReverseIndexMapOutputIdx)->GetMax()->GetDim(0), -1);
 }
 
 TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeFailedWhenIndicesDtypeInvalid)
