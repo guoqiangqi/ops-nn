@@ -17,11 +17,11 @@ __input__ = {"kernel": {"sparse_fill_empty_rows": "sparse_fill_empty_rows_input"
 
 
 def sparse_fill_empty_rows_input(indices, values, dense_shape, default_value, **kwargs):
-    """Provide the empty sparse input for the zero-width dense-shape case."""
+    """Provide two empty rows for the zero-width dense-shape case."""
     return [
         np.empty((0, 2), dtype=indices.dtype),
         np.empty((0,), dtype=values.dtype),
-        np.array([dense_shape[0], 0], dtype=dense_shape.dtype),
+        np.array([2, 0], dtype=dense_shape.dtype),
         np.asarray(77, dtype=default_value.dtype),
     ]
 
