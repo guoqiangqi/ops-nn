@@ -64,7 +64,7 @@ TEST_F(l2_index_test, l2_test_self_empty_fp32)
 
 TEST_F(l2_index_test, l2_test_out_empty_fp32)
 {
-    vector<int64_t> self_shape = {30, 10};
+    vector<int64_t> self_shape = {30, 0};
     vector<int64_t> indices_shape = {5};
     vector<int64_t> out_shape = {{5, 0}};
 
