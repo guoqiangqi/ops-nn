@@ -117,8 +117,8 @@ bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
                                                  MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
     bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                               GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
-    return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
+    return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && isMxDataInput &&
+           isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,
