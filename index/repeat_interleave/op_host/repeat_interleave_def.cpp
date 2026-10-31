@@ -13,7 +13,7 @@
  */
 #include <cstdint>
 #include "register/op_def_registry.h"
-#include "../op_graph/repeat_interleave_default_axis.h"
+#include "repeat_interleave_default_axis.h"
 
 namespace ops {
 class RepeatInterleave : public OpDef {
@@ -65,7 +65,7 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->Attr("axis").AttrType(OPTIONAL).Int(REPEAT_INTERLEAVE_DEFAULT_AXIS);
+        this->Attr("axis").AttrType(OPTIONAL).Int(optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS);
 
         OpAICoreConfig config910d;
         config910d.DynamicCompileStaticFlag(true)

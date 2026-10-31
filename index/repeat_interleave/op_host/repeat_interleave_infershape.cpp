@@ -15,7 +15,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
-#include "../op_graph/repeat_interleave_default_axis.h"
+#include "repeat_interleave_default_axis.h"
 
 using namespace gert;
 using namespace ge;
@@ -83,7 +83,7 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
 
     int64_t xDimNum = xShape->GetDimNum();
     int64_t axisAttr = *axis;
-    const bool flatten = (*axis == ops::REPEAT_INTERLEAVE_DEFAULT_AXIS);
+    const bool flatten = (*axis == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS);
     if (!flatten && (axisAttr < -xDimNum || axisAttr >= xDimNum)) {
         OP_LOGE(context->GetNodeName(),
                 "InferShape4RepeatInterleave FAILED, axisAttr %ld is out of range, expected in [%ld, %ld)", axisAttr,

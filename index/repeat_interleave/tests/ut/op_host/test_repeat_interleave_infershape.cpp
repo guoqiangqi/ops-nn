@@ -16,8 +16,12 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include "../../../op_graph/repeat_interleave_proto.h"
+#include "../../../op_host/repeat_interleave_default_axis.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
+
+static_assert(ge::REPEAT_INTERLEAVE_DEFAULT_AXIS == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS,
+              "proto and op host default axis values must match");
 
 class RepeatInterleave : public testing::Test {
 protected:
@@ -63,7 +67,7 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_rejects_empty_flatten_input
                       .NodeInputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeAttrs(
-                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(ops::REPEAT_INTERLEAVE_DEFAULT_AXIS)}})
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS)}})
                       .InputShapes({&xShape, &repeatsShape})
                       .OutputShapes({&yShape})
                       .Build();

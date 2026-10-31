@@ -13,8 +13,8 @@
 
 #include <cstdint>
 
-namespace ops {
+namespace optiling {
 constexpr int64_t REPEAT_INTERLEAVE_DEFAULT_AXIS = 1000;
-} // namespace ops
+} // namespace optiling
 
 #endif // OPS_BUILT_IN_REPEAT_INTERLEAVE_DEFAULT_AXIS_H_

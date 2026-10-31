@@ -15,7 +15,7 @@
 
 #include "repeat_interleave_tiling_base.h"
 #include "repeat_interleave_tiling_arch35.h"
-#include "../../op_graph/repeat_interleave_default_axis.h"
+#include "../repeat_interleave_default_axis.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
@@ -160,7 +160,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
     axis_ = *attrAxis;
 
     axis_ = axis_ < 0 ? axis_ + inputShape_.GetDimNum() : axis_;
-    if (axis_ == ops::REPEAT_INTERLEAVE_DEFAULT_AXIS) {
+    if (axis_ == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS) {
         axis_ = 0;
         isDefaultAxis_ = true;
     }
