@@ -27,15 +27,12 @@
 - **计算公式**：
 
 $$
-len = outputOffset[i+1] - outputOffset[i]
+len = outputOffsets[i+1] - outputOffsets[i]
 $$
 
 $$
-outputPermuteOut[outputOffset[i]:outputOffset[i+1]] = arange(inputOffset[permute[i]],inputOffset[permute[i]]+len)
+out[outputOffsets[i]:outputOffsets[i+1]] = arange(inputOffsets[permute[i]],inputOffsets[permute[i]]+len)
 $$
-
-公式中的`inputOffset`、`outputOffset`和`outputPermuteOut`分别对应接口参数`inputOffsets`、
-`outputOffsets`和`out`；单数写法表示公式中的单个张量变量。
 
 ## 函数原型
 
@@ -87,57 +84,57 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
     </tr></thead>
     <tbody>
     <tr>
-        <td>permute（const aclTensor *）</td>
+        <td>permute</td>
         <td>输入</td>
         <td>公式中的输入permute，代表表级别的置换索引。</td>
-        <td>要求为一维的Tensor。设P为permute长度，取值范围为[0,P-1]；支持空Tensor（P=0）。</td>
+        <td>要求为一维的Tensor，取值范围为[0,inputLen-1]。</td>
         <td>INT32</td>
         <td>ND</td>
-        <td>P</td>
+        <td>inputLen</td>
         <td>√</td>
     </tr>
     <tr>
-        <td>inputOffsets（const aclTensor *）</td>
+        <td>inputOffsets</td>
         <td>输入</td>
-        <td>公式中的inputOffset，代表表级别长度的互斥偏移量。</td>
-        <td>要求为一维的Tensor，Tensor的值严格单调递增且首值为0；末值表示源数据空间长度，不要求等于outputSize；不支持空Tensor，P=0时shape为[1]。</td>
+        <td>公式中的inputOffsets，代表表级别长度的互斥偏移量。</td>
+        <td>要求为一维的Tensor。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>P+1，其中P为permute长度</td>
+        <td>inputLen+1</td>
         <td>√</td>
     </tr>
     <tr>
-        <td>outputOffsets（const aclTensor *）</td>
+        <td>outputOffsets</td>
         <td>输入</td>
-        <td>公式中的outputOffset，表示目标段在展平输出空间中的互斥偏移量。</td>
-        <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize；不支持空Tensor，P=0时shape为[1]。</td>
+        <td>公式中的outputOffsets，表示目标段在展平输出空间中的互斥偏移量。</td>
+        <td>要求为一维的Tensor，Tensor的值严格单调递增且最后一个值等于outputSize。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>P+1，其中P为permute长度</td>
+        <td>inputLen+1</td>
         <td>√</td>
     </tr>
     <tr>
-        <td>outputSize（int64_t）</td>
+        <td>outputSize</td>
         <td>输入</td>
         <td>代表输出结果的长度。</td>
         <td>-</td>
-        <td>INT64_t；取值范围[0, INT32_MAX]</td>
+        <td>INT32、INT64</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
     </tr>
     <tr>
-        <td>out（const aclTensor *）</td>
+        <td>out</td>
         <td>输出</td>
         <td>公式中的输出。</td>
-        <td>shape为(outputSize)；支持空Tensor（outputSize=0）。</td>
+        <td>shape为(outputSize)。</td>
         <td>与permute一致。</td>
         <td>ND</td>
-        <td>outputSize</td>
+        <td>-</td>
         <td>√</td>
     </tr>
     <tr>
-        <td>workspaceSize（uint64_t *）</td>
+        <td>workspaceSize</td>
         <td>输出</td>
         <td>返回需要在Device侧申请的workspace大小。</td>
         <td>-</td>
@@ -147,7 +144,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>-</td>
     </tr>
     <tr>
-        <td>executor（aclOpExecutor **）</td>
+        <td>executor</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -197,8 +194,6 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
             </tr>
         </tbody></table>
 
-    第一段接口校验必选参数、数据类型/格式、P与outputSize关系、offset长度关系和输出view范围。offset值关系和permute索引范围是调用方的合法输入前提；当前Host Tiling不读取这些元素值，因此不保证在第一段接口拒绝非法元素值，也不承诺其输出内容。Kernel的防御性边界检查只用于避免非法数据导致未受保护的访问。具体错误码以当前CANN版本的实际返回值和错误码文档为准。
-
 ## aclnnExpandIntoJaggedPermute
 
 - **参数说明：**
@@ -247,25 +242,11 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 - 确定性计算：
   - aclnnExpandIntoJaggedPermute默认确定性实现。
 
-1. inputOffset、outputOffset的shape要相同。
+1. inputOffsets、outputOffsets的shape要相同。
 
-2. permute、inputOffset、outputOffset、outputPermuteOut的数据类型需要相同。
+2. permute、inputOffsets、outputOffsets、out的数据类型需要相同。
 
-3. outputOffset的值要求严格单调递增且最后一个值等于outputSize。
-
-4. 设P为permute的长度：inputOffset和outputOffset均为一维[P+1]，outputPermuteOut为一维[outputSize]。
-
-5. P=0时outputSize必须为0；P>0时outputSize必须满足P<=outputSize<=INT32_MAX。
-
-6. inputOffset和outputOffset首值必须为0且严格单调递增；inputOffset末值表示源数据空间长度，不要求等于outputSize。
-
-7. 对每个目标段i，必须满足`inputOffset[permute[i]] + (outputOffset[i+1] - outputOffset[i]) - 1 <= INT32_MAX`，保证每个生成索引都能由INT32输出表示；目标段长度不要求小于所选源段长度。
-
-8. outputPermuteOut支持一维非连续view；view stride必须为非负元素步长，outputSize>1时不能为0，且offset、stride和outputSize计算出的最大物理字节偏移必须可表示。
-
-9. 当前公开调用方式为两段式ACLNN单算子接口。进入tiling和两段式ACLNN调用前，四个Tensor必须具体化为一维、长度关系明确的实际shape；未知维度或未知rank不能直接作为执行输入。
-
-10. 第二段接口通过stream异步执行。必须在对应stream同步或等待事件完成后读取outputPermuteOut；在执行完成前，workspace、executor、stream和相关Tensor必须保持有效。
+3. outputOffsets的值要求严格单调递增且最后一个值等于outputSize。
 
 ## 调用示例
 
