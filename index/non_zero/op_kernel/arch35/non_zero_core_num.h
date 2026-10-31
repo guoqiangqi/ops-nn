@@ -35,6 +35,51 @@ __aicore__ inline int32_t GetReduceRegionSize(int32_t realCoreNum, int32_t slotN
     int32_t coreNum = realCoreNum > CORE_NUM_CAP ? realCoreNum : CORE_NUM_CAP;
     return coreNum * slotNumPerCore;
 }
+
+// dav-516r2 (Ascend5162A) 无 vmull，仓内 32x32->64 软实现避免依赖工具链头修改：
+// a*b = p3*2^32 + (p1+p2)*2^16 + p0（16 位乘积不超过 32 位，无精度损失），
+// 进位 = ((p0>>16) + midLo) >> 16（半字和不超过 17 位，>>16 自然得到进位）。
+// 其余架构走原生 Mull，行为不变。
+__aicore__ inline void NonZeroMull(AscendC::Reg::RegTensor<uint32_t>& dstReg0,
+                                   AscendC::Reg::RegTensor<uint32_t>& dstReg1,
+                                   AscendC::Reg::RegTensor<uint32_t>& srcReg0,
+                                   AscendC::Reg::RegTensor<uint32_t>& srcReg1, AscendC::Reg::MaskReg& mask)
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    using AscendC::Reg::MaskReg;
+    using AscendC::Reg::RegTensor;
+    RegTensor<uint32_t> ah, bh, al, bl;
+    RegTensor<uint32_t> p0, p1, p2, p3, t0, t2, mid, loLo, midLo;
+    constexpr int16_t shift = 16;
+    ShiftLefts(al, srcReg0, shift, mask);
+    ShiftRights(al, al, shift, mask);
+    ShiftRights(ah, srcReg0, shift, mask);
+    ShiftLefts(bl, srcReg1, shift, mask);
+    ShiftRights(bl, bl, shift, mask);
+    ShiftRights(bh, srcReg1, shift, mask);
+    Mul(p0, al, bl, mask);
+    Mul(p1, al, bh, mask);
+    Mul(p2, ah, bl, mask);
+    Mul(p3, ah, bh, mask);
+    ShiftRights(mid, p1, shift, mask);
+    ShiftLefts(midLo, p1, shift, mask);
+    ShiftRights(midLo, midLo, shift, mask);
+    ShiftRights(t2, p2, shift, mask);
+    ShiftLefts(t0, p2, shift, mask);
+    ShiftRights(t0, t0, shift, mask);
+    Add(midLo, midLo, t0, mask);
+    Add(mid, mid, t2, mask);
+    ShiftLefts(loLo, midLo, shift, mask);
+    Add(dstReg0, p0, loLo, mask);
+    ShiftRights(t0, p0, shift, mask);
+    Add(t0, t0, midLo, mask);
+    ShiftRights(t0, t0, shift, mask);
+    Add(mid, p3, mid, mask);
+    Add(dstReg1, mid, t0, mask);
+#else
+    Mull(dstReg0, dstReg1, srcReg0, srcReg1, mask);
+#endif
+}
 } // namespace NonZero
 
 #endif // CANN_NON_ZERO_CORE_NUM_H
