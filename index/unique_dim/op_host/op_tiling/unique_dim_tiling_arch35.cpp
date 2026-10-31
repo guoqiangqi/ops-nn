@@ -101,10 +101,18 @@ bool UniqueDimTilingHelper::GetShapeInfo()
 
     // Empty tensors may have a normalized storage shape. Preserve the
     // original rank and non-selected dimensions only for that path.
-    // Prefer the original shape when it carries the full rank (for example,
-    // a normalized storage shape [0] with original shape [0, 5]); fall back
-    // to storage shape when a test/runtime context leaves origin shape empty.
-    const bool useOriginShape = totalElements_ == 0 && originDimNum >= dimNum;
+    // Prefer the shape that carries the most metadata. Runtime contexts may
+    // normalize empty tensors to zero-filled storage/origin shapes, so rank
+    // alone is insufficient to choose the useful representation.
+    bool useOriginShape = totalElements_ == 0 && originDimNum >= dimNum;
+    if (useOriginShape && originDimNum == dimNum) {
+        for (int64_t i = 0; i < dimNum; ++i) {
+            if (inputOriginShape.GetDim(i) != inputShape.GetDim(i)) {
+                useOriginShape = inputOriginShape.GetDim(i) > inputShape.GetDim(i);
+                break;
+            }
+        }
+    }
     const auto& metadataShape = useOriginShape ? inputOriginShape : inputShape;
     inputDimNum_ = useOriginShape ? originDimNum : dimNum;
     for (int64_t i = 0; i < inputDimNum_; i++) {
