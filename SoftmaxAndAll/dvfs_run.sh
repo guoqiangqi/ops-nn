@@ -28,7 +28,10 @@
 #   - 脚本中断(EXIT trap)时会尝试恢复 RESTORE_VOLT.
 #
 # 用法(先按下方常量区修改实际路径):
-#   bash dvfs_run.sh [-c <case_id>]     # case_id 默认 0(常量区 CASE_ID), 可被 -c 命令行选项覆盖
+#   bash dvfs_run.sh [-d <device_id>] [-c <case_id>]
+#     device_id 默认 1(常量区 DEVICE_ID), 可被 -d 命令行选项覆盖;
+#     调压工具按 device_id 命名: lptest<device_id>d0 / lptest<device_id>d1,
+#     执行前会检查二者是否存在于 TOOL_DIR, 缺失则报错退出.
 
 set -u
 
@@ -43,12 +46,16 @@ DEVICE_ID=1                       # run.sh 使用的 device id
 CASE_ID=0                         # 用例编号(透传给 run.sh 的 -c 参数), 默认 case 0, 可被 -c 命令行选项覆盖
 CASE_DIR="/path/to/SoftmaxAndAllcase"    # SoftmaxAndAll 用例目录(日志目录 dvfs_log_<时间戳>/ 创建在此)
 TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
-LPTEST_FIXED_ARGS="dvfsbus 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
+LPTEST_FIXED_ARGS="dvfsaic 0 0 1650"  # lptest<device_id>d0/1d1 的固定参数(电压值追加在最后)
 # ====================================================================
 
 # ------------------------- 参数解析: -c <case_id> 覆盖默认用例 -------------------------
 while [ $# -ge 1 ]; do
     case "$1" in
+        -d|--device)
+            [ $# -ge 2 ] || { echo "[dvfs][ERROR] option $1 requires a value"; exit 1; }
+            [[ "$2" =~ ^[0-9]+$ ]] || { echo "[dvfs][ERROR] invalid device id: $2 (expected a non-negative integer)"; exit 1; }
+            DEVICE_ID="$2"; shift 2 ;;
         -c|--case)
             [ $# -ge 2 ] || { echo "[dvfs][ERROR] option $1 requires a value"; exit 1; }
             [[ "$2" =~ ^[0-9]+$ ]] || { echo "[dvfs][ERROR] invalid case id: $2 (expected a non-negative integer)"; exit 1; }
@@ -56,9 +63,19 @@ while [ $# -ge 1 ]; do
         -h|--help)
             sed -n '14,33p' "$0"; exit 0 ;;
         *)
-            echo "[dvfs][ERROR] unknown argument: $1 (usage: bash dvfs_run.sh [-c <case_id>])"; exit 1 ;;
+            echo "[dvfs][ERROR] unknown argument: $1 (usage: bash dvfs_run.sh [-d <device_id>] [-c <case_id>])"; exit 1 ;;
     esac
 done
+
+# 前置检查: 调压工具按 device_id 命名, 须存在于 TOOL_DIR 且可执行
+LPTEST_D0="${TOOL_DIR}/lptest${DEVICE_ID}d0"
+LPTEST_D1="${TOOL_DIR}/lptest${DEVICE_ID}d1"
+if [ ! -x "${LPTEST_D0}" ] || [ ! -x "${LPTEST_D1}" ]; then
+    echo "[dvfs][ERROR] lptest tools for device ${DEVICE_ID} not found in ${TOOL_DIR}:"
+    echo "  need: lptest${DEVICE_ID}d0 and lptest${DEVICE_ID}d1"
+    echo "  existing: $(ls "${TOOL_DIR}" 2>/dev/null | grep -E "lptest.*d[01]$" | tr "\n" " ")"
+    exit 1
+fi
 
 LOG_FILE=""  # dvfs.log 路径(主流程创建日志目录后赋值)
 RESTORE_DONE=0
@@ -92,9 +109,9 @@ trap on_exit EXIT
 set_voltage()
 {
     local volt="$1"
-    echo "[dvfs] set voltage to ${volt}: lptest1d0 ${LPTEST_FIXED_ARGS} ${volt} && lptest1d1 ${LPTEST_FIXED_ARGS} ${volt}"
-    (cd "${TOOL_DIR}" && ./lptest1d0 ${LPTEST_FIXED_ARGS} "${volt}") || { echo "[dvfs][ERROR] lptest1d0 failed"; return 1; }
-    (cd "${TOOL_DIR}" && ./lptest1d1 ${LPTEST_FIXED_ARGS} "${volt}") || { echo "[dvfs][ERROR] lptest1d1 failed"; return 1; }
+    echo "[dvfs] set voltage to ${volt}: lptest${DEVICE_ID}d0 ${LPTEST_FIXED_ARGS} ${volt} && lptest${DEVICE_ID}d1 ${LPTEST_FIXED_ARGS} ${volt}"
+    (cd "${TOOL_DIR}" && ./lptest${DEVICE_ID}d0 ${LPTEST_FIXED_ARGS} "${volt}") || { echo "[dvfs][ERROR] lptest${DEVICE_ID}d0 failed"; return 1; }
+    (cd "${TOOL_DIR}" && ./lptest${DEVICE_ID}d1 ${LPTEST_FIXED_ARGS} "${volt}") || { echo "[dvfs][ERROR] lptest${DEVICE_ID}d1 failed"; return 1; }
     return 0
 }
 
