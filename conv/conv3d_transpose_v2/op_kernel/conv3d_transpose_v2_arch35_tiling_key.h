@@ -20,7 +20,6 @@
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
 #define TPL_TRANSPOSE_AND_REVERSE 1
 #define TPL_REVERSE_ONLY 2
-#define TPL_TRANSPOSE_ONLY 3
 
 #define TPL_NO_SPLIT_KERNEL 0
 #define TPL_SPLIT_KERNEL_HW 1
@@ -42,8 +41,7 @@
 // 模板参数
 ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
                       ASCENDC_TPL_UINT_DECL(loadB2Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST,
-                                            TPL_NO_TRANSPOSE_NO_REVERSE, TPL_TRANSPOSE_AND_REVERSE, TPL_REVERSE_ONLY,
-                                            TPL_TRANSPOSE_ONLY), // LIST模式, 穷举
+                                            TPL_NO_TRANSPOSE_NO_REVERSE, TPL_TRANSPOSE_AND_REVERSE, TPL_REVERSE_ONLY), // LIST模式, 穷举
                       ASCENDC_TPL_UINT_DECL(kernelSplitMode, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL,
                                             TPL_SPLIT_KERNEL_HW, TPL_SPLIT_KERNEL_H),
                       ASCENDC_TPL_UINT_DECL(loadB1Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1,
@@ -59,10 +57,6 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1)),
     ASCENDC_TPL_ARGS_SEL(CONV3D_TRANSPOSE_KERNEL_TYPE_SEL,
                          ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_TRANSPOSE_AND_REVERSE),
-                         ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
-                         ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1)),
-    ASCENDC_TPL_ARGS_SEL(CONV3D_TRANSPOSE_KERNEL_TYPE_SEL,
-                         ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_TRANSPOSE_ONLY),
                          ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
                          ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1)),
     ASCENDC_TPL_ARGS_SEL(CONV3D_TRANSPOSE_KERNEL_TYPE_SEL,

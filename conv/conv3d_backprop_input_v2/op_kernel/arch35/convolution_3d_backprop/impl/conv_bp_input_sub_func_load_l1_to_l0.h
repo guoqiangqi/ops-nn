@@ -272,16 +272,7 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
     uint32_t blockSize = self->ctx.tiling_->c0 << 4;
     uint32_t srcB1Offset = 0;
     uint32_t dstB2Offset = 0;
-    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
-        uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB; // 转置逆序
-        uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
-        for (uint32_t i = 0; i < curKRepeat; i++) {
-            uint32_t idxC1out = kBlockC0Num + i;
-            dstB2Offset = i * self->ctx.blockBaseN_ * blockSize;
-            srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize;
-            LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
-        }
-    } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
+    if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
         LoadToB2ReverseOnly<Intf, ksCoutFullLoad>(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
