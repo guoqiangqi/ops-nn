@@ -1003,7 +1003,7 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateTuningData(
     dwt.singleCoreCin = tunerTiling->singleCoreCin;
     dwt.singleCoreBatchDout = tunerTiling->singleCoreBatchDout;
     dwt.streamkType = tunerTiling->streamkType;
-    dwt.coreNum = tunerTiling->coreNum;
+    dwt.coreNum = tunerTiling->coreNum == 0 ? platformInfo_.core_num : tunerTiling->coreNum;
     dwt.singleCoreM = tunerTiling->singleCoreM;
     dwt.singleCoreN = tunerTiling->singleCoreN;
     dwt.singleCoreK = tunerTiling->singleCoreK;
