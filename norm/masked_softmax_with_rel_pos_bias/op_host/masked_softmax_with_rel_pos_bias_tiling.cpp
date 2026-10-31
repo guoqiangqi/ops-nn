@@ -326,17 +326,37 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
         bias_s2_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_4));
     }
     if (bias_b_ != 1 || bias_w_ != 1) {
-        OP_LOGE(context_, "Do tiling failed, bias_b_[%u], bias_w_[%u]", bias_b_, bias_w_);
+        OP_LOGE_WITHOUT_REPORT(context_, "Do tiling failed, bias_b_[%u], bias_w_[%u]", bias_b_, bias_w_);
+        std::string incorrectShapes = Ops::Base::ToString(bias_shape->GetStorageShape());
+        const char* nodeName = context_->GetNodeName() != nullptr ? context_->GetNodeName() : "MaskedSoftmaxWithRelPosBias";
+        const std::vector<const char*> msgKey = {"param_names", "op_name", "incorrect_shapes", "reason"};
+        const std::vector<const char*> msgValue = {"relative_pos_bias", nodeName, incorrectShapes.c_str(),
+                                                   "the B and W dims of relative_pos_bias must be 1"};
+        REPORT_PREDEFINED_ERR_MSG("EZ0010", msgKey, msgValue);
         return ge::GRAPH_FAILED;
     }
     if (bias_b_ == 0 || bias_w_ == 0 || bias_n_ == 0 || bias_s1_ == 0 || bias_s2_ == 0) {
-        OP_LOGE(context_, "Do tiling failed,  bias_b_[%u],  bias_w_[%u], bias_n_[%u], bias_s1_[%u], bias_s2_[%u]",
+        OP_LOGE_WITHOUT_REPORT(context_, "Do tiling failed,  bias_b_[%u],  bias_w_[%u], bias_n_[%u], bias_s1_[%u], bias_s2_[%u]",
                 bias_b_, bias_w_, bias_n_, bias_s1_, bias_s2_);
+        const char* nodeName = context_->GetNodeName() != nullptr ? context_->GetNodeName() : "MaskedSoftmaxWithRelPosBias";
+        const std::vector<const char*> msgKey = {"param_name", "op_name", "incorrect_value", "reason"};
+        const std::vector<const char*> msgValue = {"relative_pos_bias", nodeName, "0",
+                                                   "all dims of relative_pos_bias must be greater than 0"};
+        REPORT_PREDEFINED_ERR_MSG("EZ0026", msgKey, msgValue);
         return ge::GRAPH_FAILED;
     }
     if (!(n_ == bias_n_ && s1_ == bias_s1_ && s2_ == bias_s2_)) {
-        OP_LOGE(context_, "Do tiling failed, n_[%u], bias_n_[%u], s1_[%u], bias_s1_[%u], s2_[%u], bias_s2_[%u]", n_,
+        OP_LOGE_WITHOUT_REPORT(context_, "Do tiling failed, n_[%u], bias_n_[%u], s1_[%u], bias_s1_[%u], s2_[%u], bias_s2_[%u]", n_,
                 bias_n_, s1_, bias_s1_, s2_, bias_s2_);
+        std::string incorrectShapes =
+            "x[N=" + std::to_string(n_) + ", S1=" + std::to_string(s1_) + ", S2=" + std::to_string(s2_) +
+            "], relative_pos_bias[N=" + std::to_string(bias_n_) + ", S1=" + std::to_string(bias_s1_) +
+            ", S2=" + std::to_string(bias_s2_) + "]";
+        const char* nodeName = context_->GetNodeName() != nullptr ? context_->GetNodeName() : "MaskedSoftmaxWithRelPosBias";
+        const std::vector<const char*> msgKey = {"param_names", "op_name", "incorrect_shapes", "reason"};
+        const std::vector<const char*> msgValue = {"x, relative_pos_bias", nodeName, incorrectShapes.c_str(),
+                                                   "the N, S1 and S2 dims of relative_pos_bias must match x"};
+        REPORT_PREDEFINED_ERR_MSG("EZ0010", msgKey, msgValue);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
