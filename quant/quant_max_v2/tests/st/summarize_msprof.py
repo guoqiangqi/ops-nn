@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract 20 QuantMaxV2 kernel durations from msprof CSV exports."""
+"""Drop warmup rows and summarize measured QuantMaxV2 durations."""
 
 import argparse
 import csv
@@ -20,7 +20,7 @@ def first_present(row, candidates):
 
 def collect(profile_dir):
     matches = []
-    for path in profile_dir.rglob("op_summary_*.csv"):
+    for path in sorted(profile_dir.rglob("op_summary_*.csv")):
         try:
             with path.open(encoding="utf-8-sig", newline="") as handle:
                 for row in csv.DictReader(handle):
@@ -37,15 +37,27 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("profile_dir", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--warmup-calls", type=int, default=10,
+                        help="leading target-kernel rows to discard")
+    parser.add_argument("--repeat", type=int, default=20,
+                        help="measured target-kernel rows expected after warmup")
     args = parser.parse_args()
+    if args.warmup_calls < 0 or args.repeat <= 0:
+        parser.error("warmup-calls must be >= 0 and repeat must be > 0")
+    if args.repeat < 10:
+        parser.error("repeat must be >= 10 for the fastest-10 metric")
     matches = collect(args.profile_dir)
-    if len(matches) != 20:
-        raise SystemExit(f"Expected exactly 20 V2 kernel rows, found {len(matches)}. "
+    expected = args.warmup_calls + args.repeat
+    if len(matches) != expected:
+        raise SystemExit(f"Expected {expected} V2 kernel rows ({args.warmup_calls} warmup + "
+                         f"{args.repeat} measured), found {len(matches)}. "
                          "Inspect msprof CSV schema/filters before reporting a mean.")
-    values = [value for value, _ in matches]
-    best10 = sorted(values)[:10]
-    report = {"source": str(args.profile_dir), "calls": 20,
-              "durations_us": values, "best10_mean_us": sum(best10) / 10,
+    warmup_values = [value for value, _ in matches[:args.warmup_calls]]
+    values = [value for value, _ in matches[args.warmup_calls:]]
+    best10 = sorted(values)[:min(10, len(values))]
+    report = {"source": str(args.profile_dir), "warmup_calls": args.warmup_calls,
+              "warmup_durations_us": warmup_values, "calls": args.repeat,
+              "durations_us": values, "best10_mean_us": sum(best10) / len(best10),
               "csv_files": sorted({path for _, path in matches})}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
