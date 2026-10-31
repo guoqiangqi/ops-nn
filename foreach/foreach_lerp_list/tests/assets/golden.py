@@ -44,11 +44,24 @@ class ForeachLerpListKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。公式: y[i]=x1[i]+weight[i]*(x2[i]-x1[i])"""
 
     def golden(x1, x2, weight, **kwargs):
-        x1_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x1]
-        x2_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x2]
-        w_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in weight]
+        def _to_torch(t):
+            a = np.ascontiguousarray(t)
+            if a.dtype.name == "bfloat16":
+                return torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16).float()
+            return torch.from_numpy(a)
+
+        x1_list = [_to_torch(t) for t in x1]
+        x2_list = [_to_torch(t) for t in x2]
+        w_list = [_to_torch(t) for t in weight]
         result = torch._foreach_lerp(x1_list, x2_list, w_list)
-        return [t.numpy() for t in result]
+        out = []
+        for r, src in zip(result, x1):
+            src_arr = np.ascontiguousarray(src)
+            arr = r.numpy()
+            if src_arr.dtype.name == "bfloat16":
+                arr = arr.astype(src_arr.dtype)
+            out.append(arr)
+        return out
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
