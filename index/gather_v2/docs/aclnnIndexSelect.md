@@ -177,8 +177,8 @@ aclnnStatus aclnnIndexSelect(
       <td>参数self、index、out是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>参数self、index的数据类型不在支持的范围内。</td>
       </tr>
       <tr>
@@ -189,6 +189,9 @@ aclnnStatus aclnnIndexSelect(
       </tr>
       <tr>
       <td>self维度大于8。</td>
+      </tr>
+      <tr>
+      <td>self为标量时，out不是标量。</td>
       </tr>
     </tbody>
     </table>
@@ -237,7 +240,8 @@ aclnnStatus aclnnIndexSelect(
 
 ## 约束说明
 
-- 当self的shape为[]时，index的shape只能为[1]。
+- 当self的shape为[]时，index的shape只能为[1]，且out也必须为标量（shape为[]）；shape为[1]的out不是标量。
+  例如：self.shape=[]、dim=0、index.shape=[1]且index=[0]时，out.shape=[]。
 
 - 确定性计算：
   - aclnnIndexSelect默认确定性实现。
