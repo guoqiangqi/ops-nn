@@ -86,13 +86,19 @@ ge::graphStatus GetCommonShapeAttrsInfo(gert::TilingContext* context, uint64_t c
     OP_CHECK_IF(colSize <= 0,
                 OP_LOGE(context, "colSize must be greater than 0, colSize: %u", static_cast<uint32_t>(colSize)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(rowSize <= 0,
-                OP_LOGE(context, "rowSize must be greater than 0, rowSize: %u", static_cast<uint32_t>(rowSize)),
-                return ge::GRAPH_FAILED);
+    if (rowSize == 0) {
+        const auto* compileInfo = context->GetCompileInfo<LayerNormV4CompileInfo>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+        OP_CHECK_IF(!compileInfo->isRegBase,
+                    OP_LOGE(context, "Zero reduction size is only supported on regbase platforms"),
+                    return ge::GRAPH_FAILED);
+    }
 
     commonParams.colSize = colSize;
     commonParams.rowSize = rowSize;
-    commonParams.coefficient = static_cast<float>(1.0) / static_cast<float>(commonParams.rowSize);
+    if (rowSize != 0) {
+        commonParams.coefficient = 1.0f / static_cast<float>(rowSize);
+    }
     uint64_t alignment = 16;
     if (DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != DTYPE_SIZE_MAP.end()) {
         alignment = Ops::Base::GetUbBlockSize(context) / DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
