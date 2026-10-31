@@ -24,14 +24,7 @@
 
 #include "log/log.h"
 #include "graph/ascend_string.h"
-
-/* Local declaration of the runtime soc query: runtime headers are not
- * visible in plugin TUs. No RT_ERROR_NONE here (collision with local
- * copies in plugin TUs). */
-extern "C" {
-typedef int32_t rtError_t;
-rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
-}
+#include "acl/acl_base_rt.h" /* aclrtGetSocName */
 
 namespace domi {
 
@@ -67,11 +60,11 @@ inline std::string GetOpName(const T& op)
  */
 inline bool ShouldUseInplaceOpMapping()
 {
-    char socVersion[256] = {0};
-    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
+    const char* const socName = aclrtGetSocName();
+    if (socName == nullptr) { /* 查询失败保守回退 */
         return false;
     }
-    const std::string soc(socVersion);
+    const std::string soc(socName);
     const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
     return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(), [&soc](const auto& prefix) {
                return soc.compare(0, prefix.size(), prefix) == 0;
