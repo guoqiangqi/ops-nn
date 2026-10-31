@@ -78,10 +78,7 @@ __aicore__ inline void QuantBatchMatmulV3BaseKernel<TemplateBasicValue>::InitInp
 {
     x1Global_.SetGlobalBuffer((__gm__ x1Type*)x1);
     x2Global_.SetGlobalBuffer((__gm__ x2Type*)x2);
-    // 双页表
-    if (block_.matmulTilingData_->M <= block_.matmulTilingData_->baseM) {
-        x2Global_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    }
+    // IPC 共享的权重没有双页表镜像，不能把地址改写到 non-cacheable 窗口。
     scaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(scale)); // int64/uint64 -> uint64, 硬件不关心符号位
     if (isPerTensor_) {
         scaleScalar_ = *((__gm__ uint64_t*)scale);

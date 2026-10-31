@@ -74,9 +74,7 @@ public:
         }
         xGm_.SetGlobalBuffer((__gm__ xType*)x1);
         weightGm_.SetGlobalBuffer((__gm__ wType*)x2);
-        if (m_ <= baseM_) {
-            weightGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-        }
+        // IPC 共享的权重没有双页表镜像，不能把地址改写到 non-cacheable 窗口。
         if (hasBias_ != 0U) {
             if (biasDtype_ == DT_BF16) {
                 biasGmBf16_.SetGlobalBuffer((__gm__ bfloat16_t*)bias);

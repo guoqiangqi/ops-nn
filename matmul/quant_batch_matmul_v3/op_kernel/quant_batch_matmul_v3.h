@@ -80,9 +80,7 @@ public:
         // update global buffer
         xGm_.SetGlobalBuffer((__gm__ xType*)x1);
         weightGm_.SetGlobalBuffer((__gm__ wType*)x2);
-        if (m_ <= baseM_) {
-            weightGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-        }
+        // IPC 共享的权重没有双页表镜像，不能把地址改写到 non-cacheable 窗口。
         if (hasBias_ != 0U) {
             biasGm_.SetGlobalBuffer((__gm__ biasType*)bias);
         }
