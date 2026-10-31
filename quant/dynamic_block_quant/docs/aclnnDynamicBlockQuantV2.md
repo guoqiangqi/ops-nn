@@ -34,7 +34,11 @@
   $$
 
   $$
-  scaleOut = min(input\_max / target\_max, 1/minScale)
+  scaleOut =
+  \begin{cases}
+  input\_max / target\_max, & minScale = 0 \\
+  \min(input\_max / target\_max, 1/minScale), & minScale > 0
+  \end{cases}
   $$
 
   $$
