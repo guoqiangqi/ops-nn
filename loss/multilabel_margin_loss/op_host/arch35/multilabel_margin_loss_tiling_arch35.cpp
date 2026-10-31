@@ -28,6 +28,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "securec.h"
 #include "../../op_kernel/arch35/multilabel_margin_loss_tiling_data_arch35.h"
+#include "../multilabel_margin_loss_shape_util.h"
 
 namespace optiling {
 namespace {
@@ -165,19 +166,8 @@ ge::graphStatus ParseShapeAndReduction(gert::TilingContext* context, uint32_t& N
     const gert::StorageShape* targetShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, targetShape);
     const auto& tStorage = targetShape->GetStorageShape();
-    // target 必须与 x 形状完全一致(rank 与逐维). 两种不一致合用一条日志: 用 mismatchDim 区分
-    // —— SIZE_MAX 表示 rank 不等, 其余为首个不等的维下标。避免为同一类错误铺两条 OP_LOGE。
-    size_t mismatchDim = SIZE_MAX;
-    bool shapeMismatch = (tStorage.GetDimNum() != dimNum);
-    if (!shapeMismatch) {
-        for (size_t i = 0; i < dimNum; i++) {
-            if (tStorage.GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
-                shapeMismatch = true;
-                mismatchDim = i;
-                break;
-            }
-        }
-    }
+    // target 必须与 x 形状完全一致(rank 与逐维), 与 InferShape 共用同一比较逻辑。
+    bool shapeMismatch = !multilabel_margin_loss::ShapesMatch(xShape->GetStorageShape(), tStorage, false);
     OP_CHECK_IF(shapeMismatch,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "x, target",

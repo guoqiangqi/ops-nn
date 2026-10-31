@@ -16,6 +16,7 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "util/shape_util.h"
+#include "multilabel_margin_loss_shape_util.h"
 
 using namespace ge;
 
@@ -55,16 +56,12 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
                 "the rank of x must be equal to target");
             return GRAPH_FAILED;
         }
-        for (size_t i = 0; i < x1_shape->GetDimNum(); ++i) {
-            const int64_t x_dim = x1_shape->GetDim(i);
-            const int64_t target_dim = target_shape->GetDim(i);
-            if (x_dim >= 0 && target_dim >= 0 && x_dim != target_dim) {
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "x, target",
-                    (Ops::Base::ToString(*x1_shape) + ", " + Ops::Base::ToString(*target_shape)).c_str(),
-                    "the shape of x must be equal to target");
-                return GRAPH_FAILED;
-            }
+        if (!multilabel_margin_loss::ShapesMatch(*x1_shape, *target_shape, true)) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x, target",
+                (Ops::Base::ToString(*x1_shape) + ", " + Ops::Base::ToString(*target_shape)).c_str(),
+                "the shape of x must be equal to target");
+            return GRAPH_FAILED;
         }
     }
 

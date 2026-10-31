@@ -174,3 +174,11 @@ TEST_F(MultilabelMarginLossInferShapeTest, target_dynamic_dim_compatible)
     EXPECT_EQ(ShapeToVec(y), (std::vector<int64_t>{-1}));
     EXPECT_EQ(ShapeToVec(it), (std::vector<int64_t>{-1, 8}));
 }
+
+TEST_F(MultilabelMarginLossInferShapeTest, target_unknown_rank_compatible)
+{
+    gert::Shape x = {2, 8}, target = {-2}, y, it;
+    EXPECT_EQ(RunInfer(x, "none", y, it, true, &target), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVec(y), (std::vector<int64_t>{2}));
+    EXPECT_EQ(ShapeToVec(it), (std::vector<int64_t>{2, 8}));
+}
