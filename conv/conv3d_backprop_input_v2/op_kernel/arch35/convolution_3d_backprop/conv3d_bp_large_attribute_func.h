@@ -24,7 +24,7 @@ template <class Intf>
 static __aicore__ inline bool ComputeForWkLoop(Intf* self, uint32_t kwDilation, uint32_t woExpand, int32_t woStartIdx,
                                                int64_t curWkIdx)
 {
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
+    if (self->ctx.tiling_->enableWkOuter == 0) {
         return true;
     }
 
@@ -93,10 +93,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
                 continue;
             }
 
-            int64_t wkIter = self->ctx.tiling_->wk;
-            if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
-                wkIter = 1;
-            }
+            int64_t wkIter = self->ctx.tiling_->enableWkOuter ? self->ctx.tiling_->wk : 1;
 
             for (int64_t curWkIdx = 0; curWkIdx < wkIter; curWkIdx++) {
                 if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
@@ -163,7 +160,7 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf* self)
             curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
             continue;
         }
-        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+        if (self->ctx.tiling_->enableWkOuter) {
             if (curHoIdx > 0 && curHoIdx % self->ctx.tiling_->strideH != 0) {
                 curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
                 continue;
@@ -179,7 +176,7 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf* self)
         break;
     }
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+    if (self->ctx.tiling_->enableWkOuter) {
         UpdateWkComputeStatus<Intf>(self);
     }
 }

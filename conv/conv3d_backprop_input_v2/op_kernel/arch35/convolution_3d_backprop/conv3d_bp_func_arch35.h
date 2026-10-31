@@ -314,9 +314,7 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
     self->ctx.singleShapeCout_ = 0;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
-        self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
-    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-        self->ctx.singleShapeHWk_ = 1;
+        self->ctx.singleShapeHWk_ = self->ctx.tiling_->enableWkOuter ? 1U : self->ctx.tiling_->wk;
     }
 }
 
@@ -388,8 +386,8 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
             aMatrixByteSize = hoSize * self->ctx.tiling_->wo * self->ctx.tiling_->strideW * C04_COUT_SIZE *
                               sizeof(typename Intf::SrcAT);
-        } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-            // 不加载L1不加载完整的hkwk时, wo无需搬一整行
+        } else if (self->ctx.tiling_->enableWkOuter) {
+            // TILING_HK_WK：不加载L1不加载完整的hkwk时, wo无需搬一整行
             aMatrixByteSize = self->ctx.tiling_->baseM *
                               DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK) *
                               sizeof(typename Intf::SrcAT);
