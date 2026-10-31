@@ -79,12 +79,25 @@
 #define SIMD_GA_ALL_LOAD_TILING_KEY 3000UL
 #define SIMD_GA_ALL_LOAD_SUPPORT_NEG_INDICE_TILING_KEY 3100UL
 
+// SIMT编程模型仅部分架构支持（与CANN simt_api的门控一致：__NPU_ARCH__为3510/5102/9201/9202），
+// dav-516r2(Ascend5162A)无SIMT单元，编译期裁剪SIMT/MIX分支，tiling侧不会下发SIMT/MIX tiling key。
+#if defined(__NPU_ARCH__) && \
+    ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#define GATHER_ND_SIMT_ENABLED 1
+#else
+#define GATHER_ND_SIMT_ENABLED 0
+#endif
+
 #include "./arch35/gather_nd_simd.h"
+#if GATHER_ND_SIMT_ENABLED
 #include "./arch35/gather_nd_simt.h"
+#endif
 #include "./arch35/gather_nd_zero.h"
 #include "./arch35/gather_nd_full_load_vgather.h"
 #include "./arch35/gather_nd_all_load.h"
+#if GATHER_ND_SIMT_ENABLED
 #include "./arch35/gather_nd_mix.h"
+#endif
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
 #include "./arch35/gather_nd_simd_dma.h"
@@ -117,6 +130,7 @@ extern "C" __global__ __aicore__ void gather_nd(GM_ADDR x, GM_ADDR indices, GM_A
         GatherNdAllLoad<DTYPE_INDICES, true> op(&pipeIn);
         op.Init(x, indices, y, &tiling_data);
         op.Process();
+#if GATHER_ND_SIMT_ENABLED
     } else if (TILING_KEY_IS(SIMT_NOSUPPORT_NEGATIVE_X_B128_INDICES_64_INDEX_64)) {
         GET_TILING_DATA_WITH_STRUCT(GatherNdTilingData, tiling_data, tiling);
         GatherNdSimt<int4, int64_t, uint64_t, false> op;
@@ -292,6 +306,7 @@ extern "C" __global__ __aicore__ void gather_nd(GM_ADDR x, GM_ADDR indices, GM_A
         GatherNdSimt<int8_t, int32_t, uint64_t, true> op;
         op.Init(x, indices, y, &tiling_data, &pipeIn);
         op.Process();
+#endif
     } else if (TILING_KEY_IS(ZERO_SHAPE_X_B64_INDICES_64)) {
         GET_TILING_DATA_WITH_STRUCT(GatherNdTilingData, tiling_data, tiling);
         GatherNdZero<int64_t> op;
@@ -339,6 +354,7 @@ extern "C" __global__ __aicore__ void gather_nd(GM_ADDR x, GM_ADDR indices, GM_A
         op.Init(x, indices, y, &tiling_data, &pipeIn);
         op.Process();
 #endif
+#if GATHER_ND_SIMT_ENABLED
     } else if (TILING_KEY_IS(MIX_KERNEL_X_B8_INDICES_32_INDEX_32)) {
         GET_TILING_DATA_WITH_STRUCT(GatherNdTilingData, tiling_data, tiling);
         GatherNdMixKernel<int8_t, int32_t, int32_t> op;
@@ -399,5 +415,6 @@ extern "C" __global__ __aicore__ void gather_nd(GM_ADDR x, GM_ADDR indices, GM_A
         GatherNdMixKernel<int64_t, int64_t, int64_t> op;
         op.Init(x, indices, y, &tiling_data, &pipeIn);
         op.Process();
+#endif
     }
 }
