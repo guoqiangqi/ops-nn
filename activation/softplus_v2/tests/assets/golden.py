@@ -47,7 +47,7 @@ def _numpy_to_torch_tensor(array):
 
     if "bfloat16" in array.dtype.name:
         # The int16 reinterpretation below requires a contiguous last axis.
-        contiguous = np.ascontiguousarray(array)
+        contiguous = np.ascontiguousarray(array).reshape(array.shape)
         return torch.from_numpy(contiguous.view(dtype=np.int16)).view(torch.bfloat16)
     return torch.from_numpy(array)
 

@@ -33,7 +33,7 @@ __spec__ = {
 
 def _np_to_torch(array):
     """numpy → torch CPU 张量（bf16 经 uint16 位视图无损转换）。"""
-    array = np.ascontiguousarray(array)
+    array = np.ascontiguousarray(array).reshape(np.shape(array))
     if ml_dtypes is not None and array.dtype == np.dtype(ml_dtypes.bfloat16):
         return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
     return torch.from_numpy(array)
@@ -50,7 +50,9 @@ def _compute_dtype(*tensors):
 def _torch_to_numpy(tensor, dtype_name):
     """结果 → numpy，cast 到输出 dtype。"""
     array = tensor.detach().cpu().numpy()
-    return np.ascontiguousarray(array.astype(dtype_name, copy=False))
+    return np.ascontiguousarray(array.astype(dtype_name, copy=False)).reshape(
+        array.shape
+    )
 
 
 def _normalize_axes(axes, ndim):
