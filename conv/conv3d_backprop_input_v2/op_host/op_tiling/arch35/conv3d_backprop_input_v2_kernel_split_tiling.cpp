@@ -754,9 +754,9 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
         // cout1*splitHkWkC0 不对齐，后续 L1 装载参数非法导致 950 L1 兜底失败）
         if (alignedMin > 1) {
             // 按比例缩放 coutA1/coutB1，保持 AL1/BL1 利用率均衡
-            uint32_t ratio = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutA1 / minCout1 : coutA1);
+            uint32_t ratioA = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutA1 / minCout1 : coutA1);
             uint32_t ratioB = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutB1 / minCout1 : coutB1);
-            coutA1 = (coutA1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratio;
+            coutA1 = (coutA1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratioA;
             coutB1 = (coutB1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratioB;
             if (coutA1 < 1) {
                 coutA1 = 1;
