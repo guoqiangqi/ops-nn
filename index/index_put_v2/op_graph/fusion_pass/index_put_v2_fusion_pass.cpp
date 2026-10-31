@@ -513,6 +513,7 @@ Status IndexPutV2FusionPass::Run(GraphPtr& graph, CustomPassContext& passContext
     return SUCCESS;
 }
 
-REG_FUSION_PASS(IndexPutV2FusionPass).Stage(CustomPassStage::kAfterInferShape);
+// Kept for reference only. Deterministic IndexPutV2 is now a single AICore launch;
+// registering this legacy rewrite would replace it with Sort/IndexPutWithSortV2 or AICPU.
 
 } // namespace ge::fusion
