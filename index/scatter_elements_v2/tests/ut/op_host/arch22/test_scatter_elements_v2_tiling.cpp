@@ -979,6 +979,16 @@ TEST_F(ScatterElementsV2Tiling, reject_updates_shape_larger_than_indices)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
+TEST_F(ScatterElementsV2Tiling, reject_updates_shape_smaller_than_indices)
+{
+    gert::StorageShape inputShape = {{2, 4}, {2, 4}};
+    gert::StorageShape indicesShape = {{2, 3}, {2, 3}};
+    gert::StorageShape updatesShape = {{2, 2}, {2, 2}};
+    auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
 TEST_F(ScatterElementsV2Tiling, allow_indices_longer_than_var_on_axis)
 {
     // Shape validation is per non-axis dimension; valid axis indices may exceed var's axis length.

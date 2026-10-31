@@ -41,7 +41,7 @@
   - For each dimension d, if d != dim, index.size(d) <= self.size(d) is required.
   - The value of dim must be in the range [-number of dimensions of self, number of dimensions of self - 1].
   - The number of dimensions of self must be less than or equal to 8.
-  - The values of index in the dimension dim must be in the range [0, self.size(dim)-1].
+  - The values of index in the dimension dim must be in the range [0, self.size(dim)-1]. This range is a caller contract; the kernel does not perform a runtime bounds check.
 
 ## Function Prototype
 

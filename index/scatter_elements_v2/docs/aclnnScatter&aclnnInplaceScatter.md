@@ -36,11 +36,11 @@
 
 - 在计算时需要满足以下要求：
   - self、index和src的维度数量必须相同。
-  - 对于每一个维度d，有index.size(d) <= src.size(d)的限制。
+  - 对于每一个维度d，index.size(d)必须与src.size(d)相等。
   - 对于每一个维度d，如果d != dim，有index.size(d) <= self.size(d)的限制。
   - dim的值的大小必须在 [-self的维度数量, self的维度数量-1] 之间。
   - self的维度数应该小于等于8。
-  - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间。
+  - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间；该范围由调用方保证，kernel不做运行时越界检查。
 
 ## 函数原型
 
@@ -242,7 +242,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>self的维度数超过8。</td>
       </tr>
       <tr>
-        <td>self、index、src的shape不符合限制：对于每一个维度d，有index.size(d) <= src.size(d)；且d != dim时，index.size(d) <= self.size(d)。</td>
+        <td>self、index、src的shape不符合限制：对于每一个维度d，index.size(d)必须与src.size(d)相等；且d != dim时，index.size(d) <= self.size(d)。</td>
       </tr>
     </tbody></table>
 
@@ -427,7 +427,7 @@ aclnnStatus aclnnInplaceScatter(
         <td>selfRef的维度数超过8。</td>
       </tr>
       <tr>
-        <td>shape不符合限制：对于每一个维度d，有index.size(d) <= src.size(d)；且d != dim时，index.size(d) <= selfRef.size(d)。</td>
+        <td>shape不符合限制：对于每一个维度d，index.size(d)必须与src.size(d)相等；且d != dim时，index.size(d) <= selfRef.size(d)。</td>
       </tr>
     </tbody></table>
 
