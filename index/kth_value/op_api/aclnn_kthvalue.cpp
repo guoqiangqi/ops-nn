@@ -16,6 +16,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/gather_v2.h"
 #include "level0/squeeze.h"
+#include "level0/zero_op.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -310,7 +311,14 @@ aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor* self, int64_t k, int6
 
     const aclTensor* values = nullptr;
     const aclTensor* indices = nullptr;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (!Ops::NN::AclnnUtil::IsRegbase() && selfReshape->GetDataType() == DataType::DT_BF16 &&
+        selfReshape->GetViewShape().GetDim(positiveDim) == 1) {
+        // k is already validated: a singleton axis preserves every input value.
+        values = selfReshape;
+        auto indexTemplate = uniqueExecutor->AllocTensor(selfReshape->GetViewShape(), DataType::DT_INT64);
+        CHECK_RET(indexTemplate != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        indices = l0op::ZerosLike(indexTemplate, uniqueExecutor.get());
+    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         // RegBase has native KthValue, so avoid full Sort+Gather when possible.
         auto kthvalueResult = DirectKthvalueCalculate(selfReshape, k, dimNum, positiveDim, lastDim,
                                                       uniqueExecutor.get());
