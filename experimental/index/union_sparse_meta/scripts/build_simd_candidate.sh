@@ -48,6 +48,7 @@ extra_build_args=()
 if [ "${USM_SANITIZER:-0}" = 1 ]; then extra_build_args+=(--mssanitizer); fi
 timeout 600 bash build.sh --opkernel --experimental --ops=union_sparse_meta \
     --soc=ascend910b --vendor_name=custom_nn -j40 "${extra_build_args[@]}" > "$RESULT_ROOT/$TAG/build.log" 2>&1
+cp build/CMakeCache.txt "$RESULT_ROOT/$TAG/CMakeCache.txt"
 cp -a "$INSTALL_BASE" "$TARGET_ROOT"
 VENDOR="$TARGET_ROOT/vendors/custom_nn_nn"
 # The package-generated script embeds its original absolute installation path.

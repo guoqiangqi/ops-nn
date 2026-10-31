@@ -10,15 +10,15 @@
 namespace UnionSparseMetaArch22 {
 using namespace AscendC;
 // Candidate builds may override this for controlled same-interface A/B. The
-// production default is the generic integer tree until dispatch is calibrated.
+// production dispatch uses a bounded integer table and an exact tree fallback.
 #ifndef UNION_SPARSE_META_SIMD_ALGORITHM
-#define UNION_SPARSE_META_SIMD_ALGORITHM 0
+#define UNION_SPARSE_META_SIMD_ALGORITHM 14
 #endif
 #ifndef UNION_SPARSE_META_SIMD_BRCB128
-#define UNION_SPARSE_META_SIMD_BRCB128 0
+#define UNION_SPARSE_META_SIMD_BRCB128 1
 #endif
 #ifndef UNION_SPARSE_META_SIMD_CAUSAL_RANGE
-#define UNION_SPARSE_META_SIMD_CAUSAL_RANGE 0
+#define UNION_SPARSE_META_SIMD_CAUSAL_RANGE 1
 #endif
 constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
@@ -354,6 +354,9 @@ private:
         for (int32_t start = 0; start < logicalBlocks_; start += chunk) {
             const int32_t n = logicalBlocks_ - start < chunk ? logicalBlocks_ - start : chunk;
             Fence<HardEvent::S_V>();
+            // CompareScalar's packed int32 bitmap tail is generated in full
+            // 64-lane units. The padded table lanes are initialized to zero;
+            // GatherMask below still consumes exactly n real source elements.
             CompareScalar(selected, table[start].ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, uint32_t((n + 63) / 64 * 64));
             PipeBarrier<PIPE_V>();
             auto shorts = selected.ReinterpretCast<uint16_t>();

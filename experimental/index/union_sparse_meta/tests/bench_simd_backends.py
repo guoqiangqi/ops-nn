@@ -252,21 +252,25 @@ def main():
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--kind', choices=('main','edge','all'), default='all')
-    parser.add_argument('--case-set', choices=('all','gbsa','priority-small','guards','heldout'), default='all')
+    parser.add_argument('--case-set', choices=('all','gbsa','priority-small','guards','heldout','complete'), default='all')
     options = parser.parse_args()
     torch.set_num_threads(4)
     cases = list(precision_cases() if options.suite == 'precision' else perf_cases())
     if options.suite == 'perf':
+        guards = [dict(y=y,w=w,k=k,pattern='random',h=1,q=[w*64],kv=[16384],seed=31591)
+                  for y,w,k in itertools.product((8,16,128),(8,16,32),(16,17,128,129,1025))]
+        heldout = [dict(y=8,w=w,k=k,pattern=pattern,h=1,q=[w*64],kv=[16384],seed=seed)
+                   for w,k,pattern,seed in itertools.product((8,16,32),(512,513),('random','phase'),(42,71071))]
         if options.case_set == 'gbsa':
             cases = [c for c in cases if c['y'] == 8 and c['w'] == 8 and len(c['q']) == 1]
         elif options.case_set == 'priority-small':
             cases = cases[:8]
         elif options.case_set == 'guards':
-            cases = [dict(y=y,w=w,k=k,pattern='random',h=1,q=[w*64],kv=[16384],seed=31591)
-                     for y,w,k in itertools.product((8,16,128),(8,16,32),(16,17,128,129,1025))]
+            cases = guards
         elif options.case_set == 'heldout':
-            cases = [dict(y=8,w=w,k=k,pattern=pattern,h=1,q=[w*64],kv=[16384],seed=seed)
-                     for w,k,pattern,seed in itertools.product((8,16,32),(512,513),('random','phase'),(42,71071))]
+            cases = heldout
+        elif options.case_set == 'complete':
+            cases += guards + heldout
     if options.suite == 'precision' and options.kind != 'all':
         cases = cases[:315] if options.kind == 'main' else cases[315:]
     cases = [c for i,c in enumerate(cases) if i % options.shards == options.shard]

@@ -1,7 +1,8 @@
 # UnionSparseMeta
 
-`UnionSparseMeta` fuses sparse-attention metadata preprocessing into one A5 SIMT
-operator. It groups adjacent query rows, builds each group's sorted logical KV
+`UnionSparseMeta` fuses sparse-attention metadata preprocessing into one operator,
+with an A2/A3 SIMD backend and an A5 SIMT backend.
+It groups adjacent query rows, builds each group's sorted logical KV
 block union, and writes a token-wise query membership bitmask.
 
 Build, install, ACLNN, torch extension, Python and ATK instructions are in
@@ -10,6 +11,9 @@ Width semantics, validation and performance are in
 [block_y_extension.md](docs/block_y_extension.md).
 Batch, prefix/effective lengths and wider seeded validation are described in
 [generalization_validation.md](docs/generalization_validation.md).
+A2/A3 data flow, UB planning, exact integer dispatch and evidence requirements
+are described in [arch22_backend.md](docs/arch22_backend.md). A3 compilation
+does not establish A3 hardware precision or performance.
 
 ## Interface
 
