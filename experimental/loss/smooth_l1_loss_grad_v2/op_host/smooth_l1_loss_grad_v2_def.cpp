@@ -39,6 +39,7 @@ public:
         this->Attr("sigma").AttrType(OPTIONAL).Float();
         this->Attr("reduction").AttrType(OPTIONAL).String();
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 

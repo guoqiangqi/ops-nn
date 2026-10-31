@@ -9,6 +9,6 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b
+    COMPUTE_UNITS ascend910b ascend910_93
     SIMPLIFIED_KEY 1
 )
