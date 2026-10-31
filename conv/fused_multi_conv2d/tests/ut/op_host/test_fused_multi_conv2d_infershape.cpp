@@ -12,6 +12,7 @@
 #include <vector>
 #include "infer_shape_context_faker.h"
 // CI retrigger: verify env-flaky UT results
+// CI trigger marker for baseline pipeline
 #include "infer_datatype_context_faker.h"
 #include "op_impl_registry.h"
 
