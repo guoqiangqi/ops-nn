@@ -188,6 +188,73 @@ static inline bool CheckShapeDim(const aclTensor* self, const aclTensorList* ind
     return true;
 }
 
+static bool CheckIntegerIndexOutputShape(const aclTensor* self, const aclTensorList* indices, const aclTensor* out)
+{
+    const size_t selfRank = self->GetViewShape().GetDimNum();
+    // Scalar self and data-dependent BOOL indices keep their existing paths.
+    if (selfRank == 0) {
+        return true;
+    }
+    for (size_t i = 0; i < indices->Size(); ++i) {
+        if (!(*indices)[i]->IsEmpty() && (*indices)[i]->GetDataType() == DataType::DT_BOOL) {
+            return true;
+        }
+    }
+    size_t first = indices->Size();
+    size_t last = 0;
+    size_t count = 0;
+    op::Shape broadcastShape;
+    for (size_t i = 0; i < indices->Size(); ++i) {
+        const auto* index = (*indices)[i];
+        // Empty tensors represent unindexed axes in this API.
+        if (index->IsEmpty()) {
+            continue;
+        }
+        if (index->GetDataType() != DataType::DT_INT32 && index->GetDataType() != DataType::DT_INT64) {
+            return true;
+        }
+        op::Shape nextShape;
+        if (!BroadcastInferShape(broadcastShape, index->GetViewShape(), nextShape)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Integer indices cannot broadcast to a common shape.");
+            return false;
+        }
+        broadcastShape = nextShape;
+        first = std::min(first, i);
+        last = i;
+        ++count;
+    }
+    // The all-empty index contract is handled independently.
+    if (count == 0) {
+        return true;
+    }
+    if (indices->Size() > selfRank || broadcastShape.GetDimNum() + selfRank - count > MAX_DIM_LEN) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Integer indexing exceeds the supported rank.");
+        return false;
+    }
+    const bool adjacent = last - first + 1 == count;
+    op::Shape expected;
+    if (!adjacent) {
+        for (size_t i = 0; i < broadcastShape.GetDimNum(); ++i) {
+            expected.AppendDim(broadcastShape.GetDim(i));
+        }
+    }
+    for (size_t axis = 0; axis < selfRank; ++axis) {
+        if (adjacent && axis == first) {
+            for (size_t i = 0; i < broadcastShape.GetDimNum(); ++i) {
+                expected.AppendDim(broadcastShape.GetDim(i));
+            }
+        }
+        if (axis >= indices->Size() || (*indices)[axis]->IsEmpty()) {
+            expected.AppendDim(self->GetViewShape().GetDim(axis));
+        }
+    }
+    if (expected != out->GetViewShape()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out shape must match the integer indexing result shape.");
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indices, const aclTensor* out)
 {
     // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
@@ -200,6 +267,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indic
     // 4. 检查shape是否支持
     CheckShape(self, indices);
     CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckIntegerIndexOutputShape(self, indices, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
