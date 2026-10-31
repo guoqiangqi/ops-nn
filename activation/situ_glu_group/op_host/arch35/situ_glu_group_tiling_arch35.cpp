@@ -397,6 +397,12 @@ int64_t SituGluGroupArch35Tiling::CalcTotalSize(int64_t rowFactor, int64_t dFact
     int64_t alignNum = BLOCK_SIZE / xElemBytes_;
     int64_t bufBytes = rowFactor * RoundUp(dFactor, alignNum) * xElemBytes_ * DOUBLE_BUFFER;
     int64_t totalSize = bufBytes + bufBytes + bufBytes; // gate + up + y
+    // Classic adv_api activation computes in fp32. Per-row fp32 scratch (no double buffer):
+    // fp32 input computes in place on the gate/up/y tiles (needs 2 tmp), half/bf16 needs
+    // gate/up/y fp32 scratch plus 2 tmp (5 total).
+    int64_t scratchBufs = (xDtype_ == ge::DT_FLOAT) ? 2 : 5;
+    int64_t scratch = scratchBufs * RoundUp(dFactor, B32_ALIGN_NUM) * B32_BYTES;
+    totalSize += scratch;
     return AddWeightSize(totalSize, rowFactor);
 }
 
@@ -577,11 +583,10 @@ ge::graphStatus TilingPrepareForSituGluGroup(gert::TilingParseContext* context)
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
-    OP_CHECK_IF(
-        (compileInfo->ubSize <= 0),
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Get ub size failed, ub size: %u",
-                               static_cast<uint32_t>(compileInfo->ubSize)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Get ub size failed, ub size: %u",
+                                       static_cast<uint32_t>(compileInfo->ubSize)),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepareForSituGluGroup exit.");
     return ge::GRAPH_SUCCESS;

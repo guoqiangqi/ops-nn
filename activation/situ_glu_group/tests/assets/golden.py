@@ -105,14 +105,18 @@ def _fill_group_index(x, group_index, dim, testcase_name=""):
     d = int(dim) % x_np.ndim
     rows = _row_count(x_np.shape, d)
     target = rows * 2 if "giclamp" in str(testcase_name).lower() else rows
-    gi = group_index.detach().cpu().numpy().reshape(-1) if hasattr(group_index, "detach") \
+    gi = (
+        group_index.detach().cpu().numpy().reshape(-1)
+        if hasattr(group_index, "detach")
         else np.asarray(group_index).reshape(-1)
+    )
     n = gi.size
     base = target // n
     gi[:] = base
     gi[-1] = target - base * (n - 1)
     if hasattr(group_index, "copy_"):
         import torch
+
         group_index.copy_(torch.from_numpy(gi.reshape(group_index.shape)))
     else:
         np.copyto(group_index, gi.reshape(group_index.shape))
@@ -134,20 +138,50 @@ class SituGluGroupKernelSpec:
         return _ref(x, weight, dim, beta, linear_beta, activate_left, target)
 
     def customize_inputs(x, weight=None, group_index=None, **kwargs):
-        _fill_group_index(x, group_index, int(kwargs.get("dim", -1)), kwargs.get("testcase_name", ""))
+        _fill_group_index(
+            x, group_index, int(kwargs.get("dim", -1)), kwargs.get("testcase_name", "")
+        )
         return (x, weight, group_index)
 
 
 class SituGluGroupAclnnSpec:
     """aclnnSituGluGroup（autogen 接口）: (x, weightOptional, groupIndexOptional, dim, beta, linearBeta, activateLeft, out)。"""
 
-    def golden(x, weightOptional=None, groupIndexOptional=None, dim=-1, beta=1.0, linearBeta=0.0,
-               activateLeft=True, out=None, **kwargs):
+    def golden(
+        x,
+        weightOptional=None,
+        groupIndexOptional=None,
+        dim=-1,
+        beta=1.0,
+        linearBeta=0.0,
+        activateLeft=True,
+        out=None,
+        **kwargs,
+    ):
         del groupIndexOptional, out  # 截断由 customize_inputs 填 sum=行数规避
         x_np = _to_np(x)
-        return _ref(x_np, weightOptional, int(dim), float(beta), float(linearBeta), bool(activateLeft), x_np.dtype)
+        return _ref(
+            x_np,
+            weightOptional,
+            int(dim),
+            float(beta),
+            float(linearBeta),
+            bool(activateLeft),
+            x_np.dtype,
+        )
 
-    def customize_inputs(x, weightOptional=None, groupIndexOptional=None, dim=-1, beta=1.0, linearBeta=0.0,
-                         activateLeft=True, out=None, **kwargs):
-        _fill_group_index(x, groupIndexOptional, int(dim), kwargs.get("testcase_name", ""))
+    def customize_inputs(
+        x,
+        weightOptional=None,
+        groupIndexOptional=None,
+        dim=-1,
+        beta=1.0,
+        linearBeta=0.0,
+        activateLeft=True,
+        out=None,
+        **kwargs,
+    ):
+        _fill_group_index(
+            x, groupIndexOptional, int(dim), kwargs.get("testcase_name", "")
+        )
         return (x, weightOptional, groupIndexOptional)

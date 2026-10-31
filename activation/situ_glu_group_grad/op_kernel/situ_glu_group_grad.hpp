@@ -439,25 +439,29 @@ __aicore__ inline void SituGluGroupGradBase<T>::GradCore(LocalTensor<float> gate
     PipeBarrier<PIPE_V>();
     // tmp3 = situ_a
 
-    // 4. up_prime
+    // 4. t_u = tanh(up / linear_beta) (kept in tmp4). up_prime = linear_beta * t_u is folded into
+    //    step 5, so this single tanh is reused for grad_up in step 8 instead of being recomputed.
     if (linearBeta_ > 0.0f) {
         Muls(tmp4, up, 1.0f / linearBeta_, n);
         PipeBarrier<PIPE_V>();
         Tanh(tmp4, tmp4, n);
         PipeBarrier<PIPE_V>();
-        Muls(tmp4, tmp4, linearBeta_, n);
-        PipeBarrier<PIPE_V>();
-        // tmp4 = up_prime
+        // tmp4 = t_u
     }
     // else: up_prime = up (use up directly)
 
-    // 5. grad_situ_a = grad_y * up_prime
+    // 5. grad_situ_a = grad_y * up_prime. up_prime = linear_beta * t_u is materialised before the
+    //    multiply (rather than folding linear_beta into grad_y) to keep the rounding order identical to
+    //    the pre-optimisation kernel; gradUpOut is free here (up already consumed in step 4).
     if (linearBeta_ > 0.0f) {
-        Mul(tmp5, gradY, tmp4, n);
+        Muls(gradUpOut, tmp4, linearBeta_, n);
+        PipeBarrier<PIPE_V>();
+        Mul(tmp5, gradY, gradUpOut, n);
+        PipeBarrier<PIPE_V>();
     } else {
         Mul(tmp5, gradY, up, n);
+        PipeBarrier<PIPE_V>();
     }
-    PipeBarrier<PIPE_V>();
     // tmp5 = grad_situ_a
 
     // 5.5 partial = grad_y * up' * situ_a (unweighted grad_weight integrand; tmp3 still holds situ_a)
@@ -466,13 +470,18 @@ __aicore__ inline void SituGluGroupGradBase<T>::GradCore(LocalTensor<float> gate
         PipeBarrier<PIPE_V>();
     }
 
-    // 6. grad_up_prime = grad_y * situ_a
-    Mul(tmp4, gradY, tmp3, n);
-    PipeBarrier<PIPE_V>();
-    // tmp4 = grad_up_prime, tmp3 free, grad_y no longer needed
+    // 6. grad_up_prime = grad_y * situ_a. With linear_beta > 0 write it to gradY so tmp4 (t_u)
+    //    survives; otherwise write to tmp4 (gradY stays free as the step-7 scratch).
+    if (linearBeta_ > 0.0f) {
+        Mul(gradY, gradY, tmp3, n);
+        PipeBarrier<PIPE_V>();
+    } else {
+        Mul(tmp4, gradY, tmp3, n);
+        PipeBarrier<PIPE_V>();
+    }
 
     // 7. grad_gate = grad_situ_a * s * [(1-t^2) + beta*t*(1-s)]
-    // (1 - t^2) in tmp3
+    // (1 - t^2) in tmp3; 1-s / term2 in gradUpOut (scratch; overwritten by grad_up in step 8)
     Mul(tmp3, tmp1, tmp1, n);
     PipeBarrier<PIPE_V>();
     Muls(tmp3, tmp3, -1.0f, n);
@@ -481,51 +490,38 @@ __aicore__ inline void SituGluGroupGradBase<T>::GradCore(LocalTensor<float> gate
     PipeBarrier<PIPE_V>();
     // tmp3 = 1 - t^2
 
-    // (1 - s) in gradY (reused after grad_y is consumed)
-    Muls(gradY, tmp2, -1.0f, n);
+    Muls(gradUpOut, tmp2, -1.0f, n);
     PipeBarrier<PIPE_V>();
-    Adds(gradY, gradY, 1.0f, n);
+    Adds(gradUpOut, gradUpOut, 1.0f, n);
     PipeBarrier<PIPE_V>();
-    // gradY = 1 - s
+    // gradUpOut = 1 - s
 
-    // term2 = beta * t * (1-s) in gradY
-    Mul(gradY, gradY, tmp1, n);
+    Mul(gradUpOut, gradUpOut, tmp1, n);
     PipeBarrier<PIPE_V>();
-    Muls(gradY, gradY, beta_, n);
+    Muls(gradUpOut, gradUpOut, beta_, n);
     PipeBarrier<PIPE_V>();
-    // gradY = beta * t * (1-s) = term2
+    // gradUpOut = beta * t * (1-s) = term2
 
-    // bracket = (1-t^2) + term2 in tmp3
-    Add(tmp3, tmp3, gradY, n);
+    Add(tmp3, tmp3, gradUpOut, n);
     PipeBarrier<PIPE_V>();
     // tmp3 = bracket
 
-    // grad_gate = grad_situ_a * s * bracket
     Mul(gradGateOut, tmp5, tmp2, n);
     PipeBarrier<PIPE_V>();
     Mul(gradGateOut, gradGateOut, tmp3, n);
     PipeBarrier<PIPE_V>();
     // gradGateOut = grad_gate
 
-    // 8. grad_up
+    // 8. grad_up = grad_up_prime * (1 - t_u^2), t_u reused from tmp4 (no recompute).
     if (linearBeta_ > 0.0f) {
-        // t_u = tanh(up / linear_beta) in gradY (reused)
-        Muls(gradY, up, 1.0f / linearBeta_, n);
-        PipeBarrier<PIPE_V>();
-        Tanh(gradY, gradY, n);
-        PipeBarrier<PIPE_V>();
-        // gradY = t_u
-
-        // (1 - t_u^2) in tmp3 (reused)
-        Mul(tmp3, gradY, gradY, n);
+        Mul(tmp3, tmp4, tmp4, n);
         PipeBarrier<PIPE_V>();
         Muls(tmp3, tmp3, -1.0f, n);
         PipeBarrier<PIPE_V>();
         Adds(tmp3, tmp3, 1.0f, n);
         PipeBarrier<PIPE_V>();
         // tmp3 = 1 - t_u^2
-
-        Mul(gradUpOut, tmp4, tmp3, n);
+        Mul(gradUpOut, gradY, tmp3, n);
         PipeBarrier<PIPE_V>();
     } else {
         Muls(gradUpOut, tmp4, 1.0f, n);
