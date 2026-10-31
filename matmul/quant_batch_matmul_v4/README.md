@@ -11,7 +11,7 @@
 |Atlas推理系列产品|x|
 |Atlas训练系列产品|x|
 |KirinX90处理器系列产品|√|
-|Kirin9030处理器系列产品|√|
+|Kirin9030处理器系列产品|x|
 
 ## 功能说明
 
@@ -111,7 +111,7 @@
       out = (x1@(x2 * x2Scale)) * yScale
       $$
 
-  - <term>KirinX90处理器系列产品</term>、<term>Kirin9030处理器系列产品</term>：
+  - <term>KirinX90处理器系列产品</term>：
 
     - x1为INT8，x2为INT4(FRACTAL_Z格式)，x1Scale为FLOAT32，x2Scale为UINT64，可选参数bias的dtype为FLOAT16，out为FLOAT16:
 
@@ -254,7 +254,7 @@
     | FLOAT8_E4M3FN             | FLOAT4_E2M1               | FLOAT8_E8M0 | FLOAT8_E8M0       | nullptr     | nullptr     | nullptr/BFLOAT16/FLOAT16| BFLOAT16/FLOAT16                               |
     | FLOAT8_E4M3FN             | FLOAT4_E2M1               | nullptr        | BFLOAT16/FLOAT16 | nullptr     | INT64/UINT64    | nullptr  | BFLOAT16/FLOAT16               |
 
-  - <term>KirinX90处理器系列产品</term>、<term>Kirin9030处理器系列产品</term>：
+  - <term>KirinX90处理器系列产品</term>：
 
     | x1                        | x2                        | x1_scale     | x2_scale         | x2_offset    | y_scale   | bias         | y_offset    | y                                    |
     | ------------------------- | ------------------------- | ----------- | -----------     | ----------- | -------  | ------------ | -----------| -------------------------------------- |
