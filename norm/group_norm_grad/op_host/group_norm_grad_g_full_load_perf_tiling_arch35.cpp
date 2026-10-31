@@ -438,11 +438,11 @@ void GroupNormGradGFullLoadPerfTiling::SetTilingData()
     tilingData.gFullLoadPerfBase.set_fusedGFactor(fusedGFactor_);
     tilingData.gFullLoadPerfBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
     tilingData.gFullLoadPerfBase.set_fusedCpgChunk(fusedCpgChunk_);
-    tilingData.gFullLoadPerfBase.set_fusedGFactorAlignBlock(fusedGFactorAlignBlock_);
-    tilingData.gFullLoadPerfBase.set_fusedGLoopCnt(fusedGLoopCnt_);
-    tilingData.gFullLoadPerfBase.set_fusedGTailBlockLen(fusedGTailBlockLen_);
-    tilingData.gFullLoadPerfBase.set_fusedCpgAlignBlock(fusedCpgAlignBlock_);
-    tilingData.gFullLoadPerfBase.set_fusedHwAlign(fusedHwAlign_);
+    tilingData.gFullLoadPerfBase.set_fusedGFactorAlignBlock(static_cast<uint32_t>(fusedGFactorAlignBlock_));
+    tilingData.gFullLoadPerfBase.set_fusedGLoopCnt(static_cast<uint32_t>(fusedGLoopCnt_));
+    tilingData.gFullLoadPerfBase.set_fusedGTailBlockLen(static_cast<uint32_t>(fusedGTailBlockLen_));
+    tilingData.gFullLoadPerfBase.set_fusedCpgAlignBlock(static_cast<uint32_t>(fusedCpgAlignBlock_));
+    tilingData.gFullLoadPerfBase.set_fusedHwAlign(static_cast<uint32_t>(fusedHwAlign_));
     tilingData.gFullLoadPerfBase.set_sInv(sInv_);
 
     // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧

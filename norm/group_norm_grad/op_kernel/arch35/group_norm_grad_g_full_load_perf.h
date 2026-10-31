@@ -57,6 +57,10 @@
  * shape/分块步进与行距系数/本核块范围，组间空行分隔），经参数下发ComputeBlock及其callee
  * 持续复用；行距统一Block对齐（矢量VL跨步尾段由mask正确处理）；本核NGLoop范围
  * （ngLoopCurCore/gCurCoreFirstIdx）就地派生；kernel侧零除法/取模/对齐派生计算。
+ * 类型宽度策略：GM寻址量（tileBase/ncEleBase/ncStart/cStart/ngOffset/cpgEle/chunkEle）与
+ * 输入总shape（N/C/G/HW）为int64，分块/行距/循环界等热路径标量（gFactor/gLoopCnt/cpgChunk/
+ * cpgAlignBlock/hwAlign/CPerG/curG/gi/cOff/gRowOff等）一律uint32——tiling派生标量int64化会使
+ * ccec热循环代码生成劣化（2026-10-31二分实锤：单提交int64化劣化4.5×，同改动uint32回退1.00×）。
  * init为单函数设计（不参考bigNG的base+多stage拆分：FuseStage123已融合为单模块）：
  * gFullLoadPerfBase只在Init绑定一次、标量经成员下发，内部按功能分段隔开（tiling标量
  * 成员下发→GM tensor绑定→buffer分配），各行行尾注释说明用途。
@@ -90,9 +94,10 @@ private:
     // 单个NGLoop数据块处理：stage1部分（per-g ds/db）→批级搬入→stage2部分（dgamma/dbeta中间量
     // +sum1/sum2+c2/c3）→stage3部分（per-g dx），一遍完成；cpgChunk/C/CPerG/HxW/cpgAlignBlock/
     // hwAlign/sInv为热路径标量（FuseStageProcess入口自成员承接后经参数下发持续复用）
-    __aicore__ inline void FuseStageComputeBlock(int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG,
-                                                 int64_t cpgChunk, int64_t C, int64_t CPerG, int64_t HxW,
-                                                 int64_t cpgAlignBlock, int64_t hwAlign, float sInv,
+    __aicore__ inline void FuseStageComputeBlock(uint32_t nIdx, uint32_t gOffset, int64_t ngOffset,
+                                                 uint32_t curG, uint32_t cpgChunk, int64_t C, uint32_t CPerG,
+                                                 int64_t HxW, uint32_t cpgAlignBlock, uint32_t hwAlign,
+                                                 float sInv,
                                                  const LocalTensor<float>& meanF32,
                                                  const LocalTensor<float>& rstdF32,
                                                  const LocalTensor<float>& sum1Row, const LocalTensor<float>& sum2Row,
@@ -101,8 +106,8 @@ private:
     // per-g (Cpg,HW) dy/x tile分块搬入：组内连续tile（GM行距HxW无行间隙），行pitch=HwAlign行首
     // 32B对齐，双buffer使相邻块搬入与计算流动；tileBase为本tile的GM元素基址（调用方按块/g
     // 提前算好下发，函数内零寻址运算）；stage1/stage3部分共用
-    __aicore__ inline void FuseStageLoadDyXTile(int64_t tileBase, int64_t curChunk, int64_t HxW,
-                                                int64_t hwAlign, LocalTensor<T>& dyTile,
+    __aicore__ inline void FuseStageLoadDyXTile(int64_t tileBase, uint32_t curChunk, int64_t HxW,
+                                                uint32_t hwAlign, LocalTensor<T>& dyTile,
                                                 LocalTensor<T>& xTile);
     // 融合VF（tile级ds/db行AR reduce）：装载dy/x即完成b16 cast，Mul得ds段（dy寄存器即db段），
     // 直接跨lane Reduce<SUM>得行和写dsDst/dbDst各curChunk个连续元素——原"物化mul+db落tile+
@@ -113,35 +118,35 @@ private:
     __aicore__ inline void FuseStageComputeMainTileReduce(const LocalTensor<T>& dyTile,
                                                           const LocalTensor<T>& xTile,
                                                           const LocalTensor<float>& dsDst,
-                                                          const LocalTensor<float>& dbDst, int64_t curChunk,
-                                                          int64_t HxW, int64_t hwAlign, int64_t CPerG,
-                                                          int64_t cpgAlignBlock);
+                                                          const LocalTensor<float>& dbDst, uint32_t curChunk,
+                                                          int64_t HxW, uint32_t hwAlign, uint32_t CPerG,
+                                                          uint32_t cpgAlignBlock);
     // mean/rstd整行搬入（ngOffset起curG个）并落到fp32行（U=fp32时CopyUB2UB过渡，U=b16时cast；
     // bigNG Stage2LoadNgRow样式）
     __aicore__ inline void FuseStageLoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
-                                             int64_t curG, const LocalTensor<float>& f32Row);
+                                             uint32_t curG, const LocalTensor<float>& f32Row);
     // gamma块[curG,Cpg]逐行cast到fp32块（行距CpgAlignBlock统一口径；fp32时CopyUB2UB过渡，
     // b16时CastToFp32From，按行调用防越界；stage2乘gamma与stage3单数brc共用同一fp32块）
     __aicore__ inline void FuseStageCastGammaToF32(const LocalTensor<float>& gammaF32,
-                                                   const LocalTensor<U>& gammaBlock, int64_t curG, int64_t CPerG,
-                                                   int64_t cpgAlignBlock);
+                                                   const LocalTensor<U>& gammaBlock, uint32_t curG,
+                                                   uint32_t CPerG, uint32_t cpgAlignBlock);
     // dgamma中间量：dgamma[g][c]=(ds[g][c]-db[g][c]*mean[g])*rstd[g]（mean/rstd按行取单元素
     // BRC广播；Neg+MulAddDst构成FMA结构，括号次序与bigNG家族逐序一致；先于乘gamma用原始
     // ds/db计算），计算写入outQue tensor后搬出GM（GM行距CPerG）
     __aicore__ inline void FuseStageComputeDgammaBlock(int64_t ncStart, const LocalTensor<float>& dsBlock,
                                                        const LocalTensor<float>& dbBlock,
                                                        const LocalTensor<float>& meanF32,
-                                                       const LocalTensor<float>& rstdF32, int64_t curG, int64_t CPerG,
-                                                       int64_t cpgAlignBlock);
+                                                       const LocalTensor<float>& rstdF32, uint32_t curG,
+                                                       uint32_t CPerG, uint32_t cpgAlignBlock);
     // db块经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步；
     // bigNG BigNGStage1CopyOutResult样式）
     __aicore__ inline void FuseStageCopyOutDbBlock(int64_t ncStart, const LocalTensor<float>& dbBlock,
-                                                   int64_t curG, int64_t CPerG, int64_t cpgAlignBlock);
+                                                   uint32_t curG, uint32_t CPerG, uint32_t cpgAlignBlock);
     // 数据块原位乘gamma（逐行物化乘积，reduce阶段纯求和）：block[g][:] *= gammaF32[g][:]
     // （dgamma/dbeta搬出之后执行，bigNG BigNGStage2MulBlockByGamma样式）
     __aicore__ inline void FuseStageMulBlockByGamma(const LocalTensor<float>& block,
-                                                    const LocalTensor<float>& gammaF32, int64_t curG, int64_t CPerG,
-                                                    int64_t cpgAlignBlock);
+                                                    const LocalTensor<float>& gammaF32, uint32_t curG,
+                                                    uint32_t CPerG, uint32_t cpgAlignBlock);
     // c2/c3行计算（与bigNG BigNGComputeC2C3Rows逐序一致，本模板独立持有；显式使用vector的
     // Neg+MulAddDst构成FMA结构，括号与标量版逐序一致，不得改写结合方式）：
     //   c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
@@ -151,7 +156,7 @@ private:
                                                     const LocalTensor<float>& meanF32,
                                                     const LocalTensor<float>& rstdF32,
                                                     const LocalTensor<float>& c2Res,
-                                                    const LocalTensor<float>& c3Res, const int64_t ngCount,
+                                                    const LocalTensor<float>& c3Res, const uint32_t ngCount,
                                                     const float s);
     // per-g dx tile：rstd/c2/c3搬入一个数brc到VL（UB行内单元素BRC广播），for cpg分块内单次
     // 一个cpg（gamma搬入一个数brc到VL，乘出该c的rstd*gamma），for HW单次一个VL：
@@ -160,8 +165,8 @@ private:
     __aicore__ inline void FuseStageComputeDxTile(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<T>& dxTensor,
                                                   const LocalTensor<float>& gammaF32, const LocalTensor<float>& rstdF32,
                                                   const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row,
-                                                  int64_t gi, int64_t cOff, int64_t curChunk, int64_t HxW,
-                                                  int64_t hwAlign, int64_t gRowOff, int64_t CPerG);
+                                                  uint32_t gi, uint32_t cOff, uint32_t curChunk, int64_t HxW,
+                                                  uint32_t hwAlign, uint32_t gRowOff, uint32_t CPerG);
 
 private:
     TPipe* pipe_ = nullptr;
@@ -175,20 +180,23 @@ private:
     bool dbetaIsRequire = true;
     // Init一次性下发的tiling标量成员（GET_TILING_DATA_MEMBER只在Init绑定一次，
     // Process/FuseStageProcess只做运算不再接触tilingdata；FuseStageProcess入口一次
-    // 读出为局部量经参数下发ComputeBlock及其callee持续复用）
+    // 读出为局部量经参数下发ComputeBlock及其callee持续复用）。类型宽度策略：输入总shape
+    // （N/C/G/HW）与GM寻址量为int64，分块/行距/循环界等热路径标量一律uint32（tiling派生
+    // 标量int64化会造成ccec热循环代码生成劣化——2026-10-31二分实锤：单提交int64化劣化
+    // 4.5×，同改动uint32回退后1.00×）
     int64_t shapeN = 0;              // 样本数
     int64_t shapeC = 0;              // 通道数
     int64_t shapeG = 0;              // 组数
     int64_t shapeHw = 0;             // H*W
-    int64_t fusedUsedCoreNum = 0;    // FuseStage参与核数（Process守卫与尾核判定）
-    int64_t fusedGFactor = 0;       // G方向标准块长度（组数/块）
-    int64_t fusedGLoopCnt = 0;      // G方向可切块数（块序号取余/取商定位gIdx/nIdx）
-    int64_t fusedGTailBlockLen = 0; // G尾块实际组数（0=整除无尾块）
-    int64_t fusedNGLoopPerCore = 0; // 主核NGLoop块数
-    int64_t fusedCpgChunk = 0;      // tile分块行数（Cpg>1为C轴chunk；Cpg=1且HW>1为G轴g批）
-    int64_t fusedCpgAlignBlock = 0; // Cpg方向块行pitch（Block对齐）
-    int64_t fusedHwAlign = 0;       // dy/x/dx tile行pitch（行首32B对齐）
-    float sInv = 0.0f;              // 1/(CPerG*HxW)（c2/c3系数）
+    uint32_t fusedUsedCoreNum = 0;   // FuseStage参与核数（Process守卫与尾核判定）
+    uint32_t fusedGFactor = 0;       // G方向标准块长度（组数/块）
+    uint32_t fusedGLoopCnt = 0;      // G方向可切块数（块序号取余/取商定位gIdx/nIdx）
+    uint32_t fusedGTailBlockLen = 0; // G尾块实际组数（0=整除无尾块）
+    uint32_t fusedNGLoopPerCore = 0; // 主核NGLoop块数
+    uint32_t fusedCpgChunk = 0;      // tile分块行数（Cpg>1为C轴chunk；Cpg=1且HW>1为G轴g批）
+    uint32_t fusedCpgAlignBlock = 0; // Cpg方向块行pitch（Block对齐）
+    uint32_t fusedHwAlign = 0;       // dy/x/dx tile行pitch（行首32B对齐）
+    float sInv = 0.0f;               // 1/(CPerG*HxW)（c2/c3系数）
     // stage4
     GroupNormGradNlaseReduceCommon<U> nlaseReduce_;
     // GM：全局输入输出
@@ -385,34 +393,35 @@ template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
 {
     // 热路径标量承接（Init已下发成员，本处一次读出为局部量，经参数下发ComputeBlock及其
-    // callee持续复用；不再接触tilingdata）
+    // callee持续复用；不再接触tilingdata。类型宽度：GM寻址量与输入总shape为int64，
+    // 分块/行距/循环界等热路径标量一律uint32）
     // G方向块切分：块loop定位与G尾块判定
-    int64_t gFactor = fusedGFactor;             // G方向标准块长度（组数/块）
-    int64_t gLoopCnt = fusedGLoopCnt;           // G方向可切块数（块序号取余/取商定位gIdx/nIdx）
-    int64_t gTailBlockLen = fusedGTailBlockLen; // G尾块实际组数（0=整除无尾块）
+    uint32_t gFactor = fusedGFactor;             // G方向标准块长度（组数/块）
+    uint32_t gLoopCnt = fusedGLoopCnt;           // G方向可切块数（块序号取余/取商定位gIdx/nIdx）
+    uint32_t gTailBlockLen = fusedGTailBlockLen; // G尾块实际组数（0=整除无尾块）
 
     // shape：块内寻址与循环界
     int64_t N = shapeN;    // 样本数（NGLoop总块数）
     int64_t C = shapeC;    // 通道数（tileBase/ncStart寻址）
     int64_t G = shapeG;    // 组数（ngOffset定位）
-    int64_t CPerG = C / G; // 每组通道数（ParamsCheck保证C%G==0）
+    uint32_t CPerG = static_cast<uint32_t>(C / G); // 每组通道数（ParamsCheck保证C%G==0；门限<=128）
     int64_t HxW = shapeHw; // H*W（tile列数与循环界）
 
     // 分块步进/行距与系数：tile切分、块行pitch与c2/c3公式（sInv经成员直接下发ComputeBlock）
-    int64_t cpgChunk = fusedCpgChunk; // tile分块行数（Cpg>1为C轴chunk；Cpg=1且HW>1为G轴g批）
+    uint32_t cpgChunk = fusedCpgChunk; // tile分块行数（Cpg>1为C轴chunk；Cpg=1且HW>1为G轴g批）
     // Cpg方向块行pitch（Block对齐）；Cpg=1时[gF,Cpg]块退化为[gF]连续向量，kernel侧pitch覆写
     // 为1（tiling仍按16记账，保守分配不回退）
-    int64_t cpgAlignBlock = (CPerG == 1) ? 1 : fusedCpgAlignBlock;
-    int64_t hwAlign = fusedHwAlign; // dy/x/dx tile行pitch（行首32B对齐）
+    uint32_t cpgAlignBlock = (CPerG == 1) ? 1u : fusedCpgAlignBlock;
+    uint32_t hwAlign = fusedHwAlign; // dy/x/dx tile行pitch（行首32B对齐）
 
     // 本核NGLoop块范围：主核ngLoopPerCore块，尾核承担均分余量（仅本函数使用，就地派生不设成员）
-    int64_t usedCoreNum = fusedUsedCoreNum;     // FuseStage参与核数
-    int64_t ngLoopPerCore = fusedNGLoopPerCore; // 主核NGLoop块数
+    uint32_t usedCoreNum = fusedUsedCoreNum;     // FuseStage参与核数
+    uint32_t ngLoopPerCore = fusedNGLoopPerCore; // 主核NGLoop块数
     bool isTailCore = (curBlockIdx_ == usedCoreNum - 1); // 尾核标记
-    int64_t ngLoopBlocks = N * gLoopCnt;               // NGLoop总块数（N*G方向的[gFactor]块数）
-    int64_t ngLoopCurCore = isTailCore ? ngLoopBlocks - ngLoopPerCore * (usedCoreNum - 1) :
-                                         ngLoopPerCore; // 本核NGLoop块数（尾核=总块数-PerCore*(used-1)）
-    int64_t gCurCoreFirstIdx = curBlockIdx_ * ngLoopPerCore; // 本核首个NGLoop块的全局块序号
+    uint32_t ngLoopBlocks = static_cast<uint32_t>(N) * gLoopCnt; // NGLoop总块数（NG<=2M门限内uint32安全）
+    uint32_t ngLoopCurCore = isTailCore ? ngLoopBlocks - ngLoopPerCore * (usedCoreNum - 1) :
+                                          ngLoopPerCore; // 本核NGLoop块数（尾核=总块数-PerCore*(used-1)）
+    uint32_t gCurCoreFirstIdx = static_cast<uint32_t>(curBlockIdx_) * ngLoopPerCore; // 本核首个NGLoop块序号
 
     // 行tensor：从buf各取一次，块loop全程复用（requires开关决定哪些有效）
     LocalTensor<float> meanF32;
@@ -432,14 +441,14 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
         c3Row = c3RowBuf.Get<float>();
     }
     LocalTensor<float> reduceSumTmp = reduceSumTmpBuf.Get<float>();
-    for (int64_t ngLoopIdx = 0; ngLoopIdx < ngLoopCurCore; ngLoopIdx++) {
-        int64_t ngBlockIdx = gCurCoreFirstIdx + ngLoopIdx;
-        int64_t gIdx = ngBlockIdx % gLoopCnt;
-        int64_t nIdx = ngBlockIdx / gLoopCnt;
+    for (uint32_t ngLoopIdx = 0; ngLoopIdx < ngLoopCurCore; ngLoopIdx++) {
+        uint32_t ngBlockIdx = gCurCoreFirstIdx + ngLoopIdx;
+        uint32_t gIdx = ngBlockIdx % gLoopCnt;
+        uint32_t nIdx = ngBlockIdx / gLoopCnt;
         // G尾块：g方向最后一个分块不足GFactor时按GTailBlockLen计
-        int64_t curG = (gIdx == gLoopCnt - 1 && gTailBlockLen != 0) ? gTailBlockLen : gFactor;
-        int64_t gOffset = gIdx * gFactor;
-        int64_t ngOffset = nIdx * G + gOffset;
+        uint32_t curG = (gIdx == gLoopCnt - 1 && gTailBlockLen != 0) ? gTailBlockLen : gFactor;
+        uint32_t gOffset = gIdx * gFactor;
+        int64_t ngOffset = nIdx * G + gOffset; // mean/rstd的GM行基址（GM寻址量int64）
         FuseStageComputeBlock(nIdx, gOffset, ngOffset, curG, cpgChunk, C, CPerG, HxW, cpgAlignBlock, hwAlign,
                               sInv, meanF32, rstdF32, sum1Row, sum2Row, c2Row, c3Row, reduceSumTmp);
     }
@@ -450,8 +459,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
 // 结合mean/rstd算c2/c3）→stage3部分（per-g再搬入dy/x算dx搬出GM）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
-    int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG, int64_t cpgChunk,
-    int64_t C, int64_t CPerG, int64_t HxW, int64_t cpgAlignBlock, int64_t hwAlign, float sInv,
+    uint32_t nIdx, uint32_t gOffset, int64_t ngOffset, uint32_t curG, uint32_t cpgChunk,
+    int64_t C, uint32_t CPerG, int64_t HxW, uint32_t cpgAlignBlock, uint32_t hwAlign, float sInv,
     const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
     const LocalTensor<float>& sum1Row, const LocalTensor<float>& sum2Row,
     const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row, const LocalTensor<float>& reduceSumTmp)
@@ -461,7 +470,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
     // 寻址量提前算（块内常量，消除每tile的5次乘加与操作数重复加载）：cStart/ncStart为本块
     // 组内C起点与NC行基址（gamma搬入/dgamma/db落GM共用），ncEleBase为本块首tile的GM元素基址，
     // cpgEle为每g的元素跨距，chunkEle为Cpg分块每步的元素步进
-    int64_t cStart = gOffset * CPerG;
+    int64_t cStart = static_cast<int64_t>(gOffset) * CPerG; // GM寻址量int64（64位乘防越界）
     int64_t ncStart = nIdx * C + cStart;
     int64_t ncEleBase = ncStart * HxW;
     int64_t cpgEle = CPerG * HxW;
@@ -471,8 +480,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         // CPerG=1特化（HW>1）：沿(gF,HW)尺度——tile为[g批,HwAlign]（GM跨g连续，cpgChunk此时
         // 为G轴批行数），单层g批loop，逐行（逐g）行AR reduce直写ds/db块（[gF]连续向量布局）
         int64_t tileBase = ncEleBase;
-        for (int64_t gOff = 0; gOff < curG; gOff += cpgChunk) {
-            int64_t curRows = (curG - gOff < cpgChunk) ? curG - gOff : cpgChunk;
+        for (uint32_t gOff = 0; gOff < curG; gOff += cpgChunk) {
+            uint32_t curRows = (curG - gOff < cpgChunk) ? curG - gOff : cpgChunk;
             LocalTensor<T> dyTile;
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
@@ -488,11 +497,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         // 为flat批容量对应的行记账），单层g批loop：1D直搬→融合VF逐g行elementwise直写ds/db块
         // （块行pitch保持，下游Dgamma/乘gamma/sum归约的行LoadAlign对齐不变）——相比通用路径
         // per-g嵌套loop，MTE burst自CPerG元素提升到整tile，g寻址/队列开销摊薄到gPerTile个g
-        int64_t gPerTile = (cpgChunk * hwAlign) / CPerG; // 每tile整g数（tile容量内取整，门限保证>=1）
+        uint32_t gPerTile = (cpgChunk * hwAlign) / CPerG; // 每tile整g数（tile容量内取整，门限保证>=1）
         int64_t tileBase = ncEleBase;
-        for (int64_t gOff = 0; gOff < curG; gOff += gPerTile) {
-            int64_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
-            int64_t curFlat = curGTile * CPerG; // 本tile flat元素数（整g行拼接）
+        for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
+            uint32_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
+            uint32_t curFlat = curGTile * CPerG; // 本tile flat元素数（整g行拼接）
             LocalTensor<T> dyTile;
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curFlat, HxW, hwAlign, dyTile, xTile); // HW=1→1D直搬
@@ -505,11 +514,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         }
     } else {
         // 通用路径：for gFactor单次取1个g——搬入(Cpg,HW)dy/x（Cpg方向分块），逐tile行AR reduce
-        for (int64_t gi = 0; gi < curG; gi++) {
+        for (uint32_t gi = 0; gi < curG; gi++) {
             int64_t tileBase = ncEleBase + gi * cpgEle; // 本g首个tile的GM元素基址（每g一次乘加）
-            int64_t gRowOff = gi * cpgAlignBlock;       // 本g在ds/db/gammaF32块内的行偏移（每g一次乘）
-            for (int64_t cOff = 0; cOff < CPerG; cOff += cpgChunk) {
-                int64_t curChunk = (CPerG - cOff < cpgChunk) ? CPerG - cOff : cpgChunk;
+            uint32_t gRowOff = gi * cpgAlignBlock;       // 本g在ds/db/gammaF32块内的行偏移（每g一次乘）
+            for (uint32_t cOff = 0; cOff < CPerG; cOff += cpgChunk) {
+                uint32_t curChunk = (CPerG - cOff < cpgChunk) ? CPerG - cOff : cpgChunk;
                 LocalTensor<T> dyTile;
                 LocalTensor<T> xTile;
                 FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
@@ -568,8 +577,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             // CPerG=1特化（HW>1）：沿(gF,HW)尺度——g批tile，DxTile按行（逐g）BRC rstd/c2/c3/
             // gamma后HW向量化，dx按2D搬出（cpgChunk为G轴批行数）
             int64_t tileBase = ncEleBase;
-            for (int64_t gOff = 0; gOff < curG; gOff += cpgChunk) {
-                int64_t curRows = (curG - gOff < cpgChunk) ? curG - gOff : cpgChunk;
+            for (uint32_t gOff = 0; gOff < curG; gOff += cpgChunk) {
+                uint32_t curRows = (curG - gOff < cpgChunk) ? curG - gOff : cpgChunk;
                 LocalTensor<T> dyTile;
                 LocalTensor<T> xTile;
                 FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
@@ -587,11 +596,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         } else {
             // 通用路径：for gFactor单次取1个g——再搬入dy/x（Cpg方向分块），rstd/c2/c3/gamma单数
             // brc，for HW单次一个VL逐元素算dx（HW=1时走DxTile的HW=1特化分支），dx tile搬出GM
-            for (int64_t gi = 0; gi < curG; gi++) {
+            for (uint32_t gi = 0; gi < curG; gi++) {
                 int64_t tileBase = ncEleBase + gi * cpgEle; // 本g首个tile的GM元素基址（每g一次乘加）
-                int64_t gRowOff = gi * cpgAlignBlock;       // 本g在gammaF32块内的行偏移（每g一次乘）
-                for (int64_t cOff = 0; cOff < CPerG; cOff += cpgChunk) {
-                    int64_t curChunk = (CPerG - cOff < cpgChunk) ? CPerG - cOff : cpgChunk;
+                uint32_t gRowOff = gi * cpgAlignBlock;       // 本g在gammaF32块内的行偏移（每g一次乘）
+                for (uint32_t cOff = 0; cOff < CPerG; cOff += cpgChunk) {
+                    uint32_t curChunk = (CPerG - cOff < cpgChunk) ? CPerG - cOff : cpgChunk;
                     LocalTensor<T> dyTile;
                     LocalTensor<T> xTile;
                     FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
@@ -618,8 +627,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
 // per-g (Cpg,HW) dy/x tile分块搬入：组内连续tile（GM行距HxW无行间隙），行pitch=HwAlign行首
 // 32B对齐；双buffer使相邻块搬入与本块计算流动；tileBase为本tile的GM元素基址（调用方提前算好）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(int64_t tileBase, int64_t curChunk, int64_t HxW,
-                                                                               int64_t hwAlign,
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(int64_t tileBase, uint32_t curChunk, int64_t HxW,
+                                                                               uint32_t hwAlign,
                                                                                LocalTensor<T>& dyTile,
                                                                                LocalTensor<T>& xTile)
 {
@@ -648,8 +657,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(in
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTileReduce(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsDst,
-    const LocalTensor<float>& dbDst, int64_t curChunk, int64_t HxW, int64_t hwAlign, int64_t CPerG,
-    int64_t cpgAlignBlock)
+    const LocalTensor<float>& dbDst, uint32_t curChunk, int64_t HxW, uint32_t hwAlign, uint32_t CPerG,
+    uint32_t cpgAlignBlock)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
@@ -672,8 +681,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
             uint16_t gCnt = static_cast<uint16_t>(curChunk / CPerG); // 本tile整g数
             uint16_t segCnt = static_cast<uint16_t>((CPerG + VecLen_ - 1) / VecLen_); // 行内VL段数
             for (uint16_t g = 0; g < gCnt; g++) {
-                int64_t srcRow = g * CPerG;         // tile内本g行基址（同一乘法只算一次，dy/x共用）
-                int64_t dstRow = g * cpgAlignBlock; // 块内本g行基址（同一乘法只算一次，ds/db共用）
+                uint32_t srcRow = g * CPerG;         // tile内本g行基址（同一乘法只算一次，dy/x共用）
+                uint32_t dstRow = g * cpgAlignBlock; // 块内本g行基址（同一乘法只算一次，ds/db共用）
                 for (uint16_t i = 0; i < segCnt; i++) {
                     uint32_t sreg = static_cast<uint32_t>(CPerG - i * VecLen_);
                     MaskReg preg = UpdateMask<float>(sreg);
@@ -692,7 +701,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
             UnalignRegForStore URegDs;
             UnalignRegForStore URegDb;
             for (uint16_t r = 0; r < loopTimes; r++) {
-                int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，dy/x两行共用）
+                uint32_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，dy/x两行共用）
                 LoadOneTensorForDtypeT<T>(ubDy + rowOff, vregDy, pMask, 0);
                 LoadOneTensorForDtypeT<T>(ubX + rowOff, vregX, pMask, 0);
                 Mul(vregX, vregX, vregDy, pMask); // ds段 = x*dy
@@ -712,7 +721,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
             UnalignRegForStore URegDs;
             UnalignRegForStore URegDb;
             for (uint16_t r = 0; r < loopTimes; r++) {
-                int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，dy/x两行共用）
+                uint32_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，dy/x两行共用）
                 LoadOneTensorForDtypeT<T>(ubDy + rowOff, vregDy, pFull, 0);
                 LoadOneTensorForDtypeT<T>(ubX + rowOff, vregX, pFull, 0);
                 LoadOneTensorForDtypeT<T>(ubDy + rowOff, vregDy2, pTail, VecLen_);
@@ -740,7 +749,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
 // 写入独立行前需经Que tensor过渡），U=b16时cast
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadNgRow(
-    TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM, int64_t curG,
+    TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM, uint32_t curG,
     const LocalTensor<float>& f32Row)
 {
     LocalTensor<U> ngRow = inQueue.AllocTensor<U>();
@@ -758,7 +767,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadNgRow(
 // gamma块[curG,Cpg]逐行cast到fp32块（fp32时CopyUB2UB过渡）；按行调用限定掩码与读取范围
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCastGammaToF32(
-    const LocalTensor<float>& gammaF32, const LocalTensor<U>& gammaBlock, int64_t curG, int64_t CPerG, int64_t cpgAlignBlock)
+    const LocalTensor<float>& gammaF32, const LocalTensor<U>& gammaBlock, uint32_t curG, uint32_t CPerG,
+                                                    uint32_t cpgAlignBlock)
 {
     if (CPerG == 1) {
         // CPerG=1特化：[gF]连续向量（pitch=1），整段一次cast
@@ -769,8 +779,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCastGammaToF32
         }
         return;
     }
-    for (int64_t gi = 0; gi < curG; gi++) {
-        int64_t gRowOff = gi * cpgAlignBlock; // 本g行偏移（每g一次乘，dst/src两块共用）
+    for (uint32_t gi = 0; gi < curG; gi++) {
+        uint32_t gRowOff = gi * cpgAlignBlock; // 本g行偏移（每g一次乘，dst/src两块共用）
         if constexpr (IsSameType<U, float>::value) {
             CopyUB2UB(gammaF32[gRowOff], gammaBlock[gRowOff], CPerG);
         } else {
@@ -785,7 +795,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCastGammaToF32
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDgammaBlock(
     int64_t ncStart, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
-    const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, int64_t curG, int64_t CPerG, int64_t cpgAlignBlock)
+    const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, uint32_t curG, uint32_t CPerG,
+                                                       uint32_t cpgAlignBlock)
 {
     LocalTensor<float> dgammaBlock = outQueueDgamma.AllocTensor<float>();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsBlock.GetPhyAddr();
@@ -833,7 +844,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDgammaB
         RegTensor<float> meanReg;
         RegTensor<float> rstdReg;
         for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
-            int64_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，ds/db/dgamma三块共用）
+            uint32_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，ds/db/dgamma三块共用）
             // mean/rstd按行取单元素BRC广播（vector方式）
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, ubMean + g);
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + g);
@@ -862,8 +873,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDgammaB
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCopyOutDbBlock(int64_t ncStart,
                                                                                    const LocalTensor<float>& dbBlock,
-                                                                                   int64_t curG, int64_t CPerG,
-                                                                                   int64_t cpgAlignBlock)
+                                                                                   uint32_t curG, uint32_t CPerG,
+                                                                                   uint32_t cpgAlignBlock)
 {
     LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
     CopyUB2UB(dbOut, dbBlock, curG * cpgAlignBlock);
@@ -881,8 +892,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCopyOutDbBlock
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageMulBlockByGamma(const LocalTensor<float>& block,
                                                                                     const LocalTensor<float>& gammaF32,
-                                                                                    int64_t curG, int64_t CPerG,
-                                                                                    int64_t cpgAlignBlock)
+                                                                                    uint32_t curG, uint32_t CPerG,
+                                                                                    uint32_t cpgAlignBlock)
 {
     __ubuf__ float* ubBlock = (__ubuf__ float*)block.GetPhyAddr();
     __ubuf__ float* ubGamma = (__ubuf__ float*)gammaF32.GetPhyAddr();
@@ -911,7 +922,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageMulBlockByGamm
         RegTensor<float> vReg;
         RegTensor<float> gammaReg;
         for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
-            int64_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，block/gamma两块共用）
+            uint32_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，block/gamma两块共用）
             uint32_t sreg = static_cast<uint32_t>(CPerG);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
@@ -933,7 +944,7 @@ template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeC2C3Rows(
     const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res, const LocalTensor<float>& meanF32,
     const LocalTensor<float>& rstdF32, const LocalTensor<float>& c2Res, const LocalTensor<float>& c3Res,
-    const int64_t ngCount, const float s)
+    const uint32_t ngCount, const float s)
 {
     __ubuf__ float* ubSum1 = (__ubuf__ float*)sum1Res.GetPhyAddr();
     __ubuf__ float* ubSum2 = (__ubuf__ float*)sum2Res.GetPhyAddr();
@@ -986,8 +997,8 @@ template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<T>& dxTensor,
     const LocalTensor<float>& gammaF32, const LocalTensor<float>& rstdF32, const LocalTensor<float>& c2Row,
-    const LocalTensor<float>& c3Row, int64_t gi, int64_t cOff, int64_t curChunk, int64_t HxW,
-    int64_t hwAlign, int64_t gRowOff, int64_t CPerG)
+    const LocalTensor<float>& c3Row, uint32_t gi, uint32_t cOff, uint32_t curChunk, int64_t HxW,
+    uint32_t hwAlign, uint32_t gRowOff, uint32_t CPerG)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
@@ -1052,7 +1063,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
             RegTensor<float> rstdGammaReg;
             MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
             for (uint16_t r = 0; r < static_cast<uint16_t>(curChunk); r++) {
-                int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次）
+                uint32_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次）
                 // 本g（g=gi+r）的rstd/c2/c3/gamma单数BRC（CPerG=1即每g一个gamma）
                 LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + gi + r);
                 LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c2Reg, ubC2 + gi + r);
@@ -1094,7 +1105,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
             // gamma搬入一个数，brc到VL；乘出该c的rstd*gamma（行内各VL共用，全lane有效）
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + gRowOff + cOff + c);
             Mul(rstdGammaReg, gammaReg, rstdReg, pregAll);
-            int64_t rowOff = c * hwAlign; // 行偏移（同一乘法只算一次，3行指针共用）
+            uint32_t rowOff = c * hwAlign; // 行偏移（同一乘法只算一次，3行指针共用）
             __ubuf__ T* rowDy = ubDy + rowOff;
             __ubuf__ T* rowX = ubX + rowOff;
             __ubuf__ T* rowDx = ubDx + rowOff;
