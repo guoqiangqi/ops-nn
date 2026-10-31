@@ -1,0 +1,217 @@
+metadata:
+  schema_version: '3.0'
+  assessment_standard: cannbot_st_design_l1
+  actual_source: published_kernel_csv
+  published_csv: /home/developer/SIMT-LongTails__/ForeachSigmoid//outputs/test_case/03_foreach_sigmoid_blackbox_l2_tse.csv
+summary:
+  candidate_case_count: 608
+  final_case_count: 160
+single_factor:
+  status: assessed
+  target_basis: declared_input_domains
+  source_profile: cannbot_st_design_l1_single_factor
+  summary:
+    strategy: single_factor_coverage
+    total_factors: 5
+    total_factor_values: 17
+    covered_factor_values: 17
+    uncovered_factor_values: 0
+    coverage_rate: 100.00%
+  details:
+    x.dimensions:
+      target_count: 8
+      covered_count: 8
+      uncovered_count: 0
+      target_values:
+      - '1'
+      - '2'
+      - '3'
+      - '4'
+      - '5'
+      - '6'
+      - '7'
+      - '8'
+      covered_values:
+      - '1'
+      - '2'
+      - '3'
+      - '4'
+      - '5'
+      - '6'
+      - '7'
+      - '8'
+      uncovered_values: []
+      coverage_rate: 100.00%
+    x.dtype:
+      target_count: 3
+      covered_count: 3
+      uncovered_count: 0
+      target_values:
+      - bfloat16
+      - float16
+      - float32
+      covered_values:
+      - bfloat16
+      - float16
+      - float32
+      uncovered_values: []
+      coverage_rate: 100.00%
+    x.exist:
+      target_count: 1
+      covered_count: 1
+      uncovered_count: 0
+      target_values:
+      - 'True'
+      covered_values:
+      - 'True'
+      uncovered_values: []
+      coverage_rate: 100.00%
+    x.format:
+      target_count: 1
+      covered_count: 1
+      uncovered_count: 0
+      target_values:
+      - ND
+      covered_values:
+      - ND
+      uncovered_values: []
+      coverage_rate: 100.00%
+    x.length:
+      target_count: 4
+      covered_count: 4
+      uncovered_count: 0
+      target_values:
+      - '1'
+      - '2'
+      - '3'
+      - '5'
+      covered_values:
+      - '1'
+      - '2'
+      - '3'
+      - '5'
+      uncovered_values: []
+      coverage_rate: 100.00%
+pairwise:
+  status: assessed
+  target_basis: legal_candidate_pool
+  source_profile: cannbot_l1_pairwise
+  summary:
+    active_factors:
+    - x.dimensions
+    - x.dtype
+    total_pairwise_combinations: 24
+    covered_pairwise_combinations: 24
+    uncovered_pairwise_combinations: 0
+    coverage_rate: 100.00%
+    strategy: pairwise_coverage
+  uncovered_pairs: []
+range_coverage:
+  target_basis: cannbot_st_design_l1_range_semantics
+  static_category_coverage:
+    status: assessed
+    target_basis: cannbot_st_design_l1_default_value_ranges
+    target_identity: parameter_dtype_semantic_category
+    summary:
+      total_targets: 24
+      covered_targets: 24
+      uncovered_targets: 0
+      coverage_rate: 100.00%
+    details:
+      x:
+        bfloat16:
+          target_count: 8
+          covered_count: 8
+          uncovered_count: 0
+          target_categories:
+          - boundary
+          - inf
+          - nan
+          - normal_large
+          - normal_medium
+          - normal_small
+          - precision
+          - zero
+          covered_categories:
+          - boundary
+          - inf
+          - nan
+          - normal_large
+          - normal_medium
+          - normal_small
+          - precision
+          - zero
+          uncovered_categories: []
+          coverage_rate: 100.00%
+        float16:
+          target_count: 8
+          covered_count: 8
+          uncovered_count: 0
+          target_categories:
+          - boundary
+          - inf
+          - nan
+          - normal_large
+          - normal_medium
+          - normal_small
+          - precision
+          - zero
+          covered_categories:
+          - boundary
+          - inf
+          - nan
+          - normal_large
+          - normal_medium
+          - normal_small
+          - precision
+          - zero
+          uncovered_categories: []
+          coverage_rate: 100.00%
+        float32:
+          target_count: 8
+          covered_count: 8
+          uncovered_count: 0
+          target_categories:
+          - boundary
+          - inf
+          - nan
+          - normal_large
+          - normal_medium
+          - normal_small
+          - precision
+          - zero
+          covered_categories:
+          - boundary
+          - inf
+          - nan
+          - normal_large
+          - normal_medium
+          - normal_small
+          - precision
+          - zero
+          uncovered_categories: []
+          coverage_rate: 100.00%
+    evidence_errors: []
+  dynamic_range_integrity:
+    status: not_applicable
+    target_basis: published_hook_exclusive_runtime_inputs
+    summary:
+      checked_instances: 0
+      valid_instances: 0
+      missing_or_invalid_instances: 0
+    details: {}
+    issues: []
+    evidence_errors: []
+empty_tensor:
+  status: assessed
+  target_basis: legal_candidate_pool
+  source_profile: cannbot_empty_tensor_guidance
+  summary:
+    total_scenarios: 4
+    covered_scenarios: 1
+    uncovered_scenarios: 3
+    coverage_rate: 25.00%
+  uncovered_scenarios:
+  - x.zero_axes=((0,), ())
+  - x.zero_axes=((0,), (), ())
+  - x.zero_axes=((0,), (), (), (), ())
