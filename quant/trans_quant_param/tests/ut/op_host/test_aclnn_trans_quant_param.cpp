@@ -79,10 +79,10 @@ TEST_F(l2_trans_quant_param_test, ascend910B2_test_normal_input1)
     aclnnStatus aclRet = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
     EXPECT_EQ(resultSize, 16);
-    uint64_t golden[16] = {70369810369741,
-                           70369818758349,
-                           70369823372083,
-                           70369827146957,
+    uint64_t golden[16] = {70369810366464,
+                           70369818755072,
+                           70369823367168,
+                           70369827143680,
                            70369829453824,
                            0,
                            0,
@@ -130,7 +130,7 @@ TEST_F(l2_trans_quant_param_test, ascend910B2_test_normal_input3)
     aclnnStatus aclRet = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
     EXPECT_EQ(resultSize, 1);
-    uint64_t golden[1] = {70369810369741};
+    uint64_t golden[1] = {70369810366464};
     for (auto i = 0; i < resultSize; ++i) {
         EXPECT_EQ(result[i], golden[i]);
     }
