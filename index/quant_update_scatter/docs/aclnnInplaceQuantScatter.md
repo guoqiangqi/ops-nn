@@ -131,7 +131,7 @@ aclnnStatus aclnnInplaceQuantScatter(
       <td>axis</td>
       <td>输入</td>
       <td>updates上用来更新的轴。</td>
-      <td>取值范围为[1, len(updates.shape) - 2]或[1 - len(updates.shape), -2]。</td>
+      <td>只支持-2。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -187,9 +187,9 @@ aclnnStatus aclnnInplaceQuantScatter(
   - <term>Atlas推理系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - selfRef、updates最后一维的大小必须32 Byte对齐。
 
-  <!-- end id8 -->
+    - `axis`、`quantAxis`或`reduction`超出文档支持范围时记录warning，不改变原有返回码和执行行为。无论`reduction`取值如何，均执行update操作。
 
-  - `axis`、`quantAxis`或`reduction`超出支持范围时记录warning，不改变原有返回码和执行行为。无论`reduction`取值如何，均执行update操作。
+  <!-- end id8 -->
 
 - **返回值：**
 

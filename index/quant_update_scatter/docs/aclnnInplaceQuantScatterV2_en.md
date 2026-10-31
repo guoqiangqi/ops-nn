@@ -191,8 +191,6 @@ aclnnStatus aclnnInplaceQuantScatterV2(
     </tr>
   </tbody></table>
 
-  - Values outside the supported ranges of `axis`, `quantAxis`, or `reduction` produce warning logs without changing existing return codes or execution behavior. The operation always uses update semantics regardless of `reduction`.
-
 - **Return value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).

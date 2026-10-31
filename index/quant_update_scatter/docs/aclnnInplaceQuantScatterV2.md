@@ -189,8 +189,6 @@ aclnnStatus aclnnInplaceQuantScatterV2(
     </tr>
   </tbody></table>
 
-  - `axis`、`quantAxis`或`reduction`超出支持范围时记录warning，不改变原有返回码和执行行为。无论`reduction`取值如何，均执行update操作。
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。

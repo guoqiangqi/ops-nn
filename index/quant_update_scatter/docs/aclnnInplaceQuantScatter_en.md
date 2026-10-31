@@ -133,7 +133,7 @@ aclnnStatus aclnnInplaceQuantScatter(
       <td>axis</td>
       <td>Input</td>
       <td>Axis on updates used for updating values.</td>
-      <td>The value range is [1, len(updates.shape) - 2] or [1 - len(updates.shape), -2].</td>
+      <td>Only -2 is supported.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -189,9 +189,9 @@ aclnnStatus aclnnInplaceQuantScatter(
   - <term>Atlas inference products</term>, <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - The last dimension size of selfRef and updates must be 32 Byte aligned.
 
-  <!-- end id8 -->
+    - Values outside the documented ranges of `axis`, `quantAxis`, or `reduction` produce warning logs without changing existing return codes or execution behavior. The operation always uses update semantics regardless of `reduction`.
 
-  - Values outside the supported ranges of `axis`, `quantAxis`, or `reduction` produce warning logs without changing existing return codes or execution behavior. The operation always uses update semantics regardless of `reduction`.
+  <!-- end id8 -->
 
 - **Return value**
 
