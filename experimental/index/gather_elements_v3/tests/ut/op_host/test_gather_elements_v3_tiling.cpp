@@ -172,3 +172,11 @@ TEST(GatherElementsV3Tiling, allows_empty_output_with_large_post_product)
     gert::StorageShape yShape = {{0, 2, 1, 1}, {0, 2, 1, 1}};
     EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_SUCCESS);
 }
+
+TEST(GatherElementsV3Tiling, allows_empty_post_with_large_x_post_product)
+{
+    gert::StorageShape xShape = {{1, 2, 65536, 65536}, {1, 2, 65536, 65536}};
+    gert::StorageShape indexShape = {{1, 2, 1, 0}, {1, 2, 1, 0}};
+    gert::StorageShape yShape = {{1, 2, 1, 0}, {1, 2, 1, 0}};
+    EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_SUCCESS);
+}

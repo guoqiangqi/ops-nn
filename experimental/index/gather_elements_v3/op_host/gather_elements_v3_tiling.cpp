@@ -134,7 +134,7 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     // ---------- 6. usedCores ----------
     uint64_t totalRows = (uint64_t)idxPre * (uint64_t)idxGather;
     const bool noRows = totalRows == 0;
-    const bool xPostUnused = noRows || (idxPre == 1 && xGather == 1);
+    const bool xPostUnused = noRows || idxPost == 0 || (idxPre == 1 && xGather == 1);
     if (!GetU32Product(xShape, dim + 1, xShape.GetDimNum(), xPost)) {
         OP_CHECK_IF(!xPostUnused, OP_LOGE(context, "x post product exceeds uint32_t offset range"),
                     return ge::GRAPH_FAILED);
