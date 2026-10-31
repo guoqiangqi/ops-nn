@@ -43,6 +43,7 @@ public:
         this->Output("y").ParamType(REQUIRED).DataType(kDtypes).Format(kFormats).UnknownShapeFormat(kFormats);
         this->Attr("num_layers").AttrType(REQUIRED).Int();
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 

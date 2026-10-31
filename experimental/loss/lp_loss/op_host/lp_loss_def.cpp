@@ -30,6 +30,7 @@ public:
         this->Attr("p").AttrType(REQUIRED).Int(1);
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 OP_ADD(LpLoss);

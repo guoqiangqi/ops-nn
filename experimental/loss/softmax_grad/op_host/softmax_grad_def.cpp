@@ -35,8 +35,7 @@ namespace ops {
  *        dy [N, C]  上游梯度
  * 输出:  dx [N, C]  对softmax输入logits的梯度
  */
-class SoftmaxGrad : public OpDef
-{
+class SoftmaxGrad : public OpDef {
 public:
     explicit SoftmaxGrad(const char* name) : OpDef(name)
     {
@@ -64,6 +63,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "softmax_grad");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig);
     }
 };
 
