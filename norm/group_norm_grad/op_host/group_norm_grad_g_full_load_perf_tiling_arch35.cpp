@@ -237,9 +237,11 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     // per-g tile的分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续，同预算同记账；
-    // Cpg=1且HW=1按HW=1路径走per-g tile，维持C轴chunk）
-    int64_t cpgChunk = (commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ?
+    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续）；Cpg>1且HW=1时chunk
+    // 切到(gF,Cpg)flat元素批（tile为[cpgChunk*HwAlign]连续元素整g行拼接，GM跨g/c整块连续）
+    // ——两者同预算同记账；Cpg=1且HW=1交叉域维持C轴per-g chunk
+    int64_t cpgChunk = ((commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ||
+                        (commonParams.HxW == CONST_ONE && commonParams.CPerG > CONST_ONE)) ?
                            chunkCap : std::min(commonParams.CPerG, chunkCap);
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;
@@ -285,11 +287,14 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
 
-    // ---------- fusedCpgChunk：per-g tile的分块行数（fp32字节基准；Cpg=1且HW>1为G轴g批） ----------
+    // ---------- fusedCpgChunk：per-g tile的分块行数（fp32字节基准；Cpg=1且HW>1为G轴g批，
+    // Cpg>1且HW=1为(gF,Cpg)flat元素批） ----------
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续，同预算同记账；
-    // Cpg=1且HW=1按HW=1路径走per-g tile，维持C轴chunk）
-    int64_t cpgChunk = (commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ?
+    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续）；Cpg>1且HW=1时chunk
+    // 切到(gF,Cpg)flat元素批（tile为[cpgChunk*HwAlign]连续元素整g行拼接，GM跨g/c整块连续）
+    // ——两者同预算同记账；Cpg=1且HW=1交叉域维持C轴per-g chunk
+    int64_t cpgChunk = ((commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ||
+                        (commonParams.HxW == CONST_ONE && commonParams.CPerG > CONST_ONE)) ?
                            chunkCap : std::min(commonParams.CPerG, chunkCap);
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;

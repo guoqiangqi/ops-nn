@@ -18,8 +18,9 @@
  *   stage1部分：for gFactor单次取1个g——搬入(Cpg,HW)尺寸dy/x（组内连续tile，行pitch=
  *           HwAlign行首32B对齐，双buffer流水）→融合VF：装载dy/x即完成b16 cast、Mul得ds段
  *           （dy寄存器即db段）、跨lane Reduce<SUM>得行和直接写ds/db块[gi]行（UB驻留不落GM；
- *           原物化mul+db落tile+两归约读tile共4个VF融为1个，ds/db tile的UB往返整体消除；
- *           HW=1特化分支：行和=元素本身pass掉reduce，沿Cpg尺度纯elementwise cast+mul直写块）
+ *           原物化mul+db落tile+两归约读tile共4个VF融为1个，ds/db tile的UB往返整体消除）；
+ *           HW=1特化（Cpg>1）：[gF,Cpg]块跨g/c两轴整块连续，tile为整g行拼接的flat元素批
+ *           （单层g批loop，1D直搬），融合VF逐g行elementwise直写块（行和=元素本身pass掉reduce）
  *   批级搬入：gamma[curG,Cpg]（GM行距CPerG、UB行距CpgAlignBlock）逐行cast到fp32块；
  *           mean/rstd整行搬入（ngOffset起curG个）落fp32行
  *   stage2部分：dgamma中间量=(ds−db*mean)*rstd与db块搬出到GM（wsDg/wsDb，供stage4；用原始
@@ -46,8 +47,9 @@
  * 承接门限（2026-10-30晚扩域拍板：全sweep域测量）：CPerG<=128且HxW<=128（两轴各自判定）
  * 且NG<=2M且max(CPerG,HxW)<=2VL（LastReduceSum行AR reduce走SmallR路径），其余shape回落
  * bigNG(120)/mix(200)，不影响既有路由。per-g (Cpg,HW) tile按Cpg方向分块（fusedCpgChunk行/块，
- * tiling按UB预算下发），大shape下tile不超UB。requires开关全组合支持（dbeta-only跳过mean/rstd/
- * gamma与sum1/sum2/c2/c3/dx部分；全false整核空转）。
+ * tiling按UB预算下发），大shape下tile不超UB；Cpg=1且HW>1与HW=1且Cpg>1两域的fusedCpgChunk
+ * 分别切G轴g批与(gF,Cpg)flat元素批（GM跨g/c整块连续，同预算同记账）。requires开关全组合支持
+ * （dbeta-only跳过mean/rstd/gamma与sum1/sum2/c2/c3/dx部分；全false整核空转）。
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  * 变量命名与循环结构设计（与tiling侧逐字对齐）：tiling标量（shape、行距、系数sInv与块级
  * 切分量）由Init经GET_TILING_DATA_MEMBER唯一一次绑定并下发成员，Process链路只做运算不再
@@ -105,12 +107,15 @@ private:
     // 融合VF（tile级ds/db行AR reduce）：装载dy/x即完成b16 cast，Mul得ds段（dy寄存器即db段），
     // 直接跨lane Reduce<SUM>得行和写dsDst/dbDst各curChunk个连续元素——原"物化mul+db落tile+
     // 两次归约读tile"4个VF融为1个，ds/db tile的UB往返（每行段2存+2读）整体消除；单段/两段
-    // （HxW<=2*VL，门限保证）两路，两段式Add+Move+Reduce与LastReduceSumSmallR逐序一致
+    // （HxW<=2*VL，门限保证）两路，两段式Add+Move+Reduce与LastReduceSumSmallR逐序一致；
+    // HW=1且Cpg>1走flat批特化（tile为整g行拼接的连续元素，curChunk为flat元素数=整g数×Cpg，
+    // 逐g行elementwise直写ds/db块，行距cpgAlignBlock）
     __aicore__ inline void FuseStageComputeMainTileReduce(const LocalTensor<T>& dyTile,
                                                           const LocalTensor<T>& xTile,
                                                           const LocalTensor<float>& dsDst,
                                                           const LocalTensor<float>& dbDst, int64_t curChunk,
-                                                          int64_t HxW, int64_t hwAlign, int64_t CPerG);
+                                                          int64_t HxW, int64_t hwAlign, int64_t CPerG,
+                                                          int64_t cpgAlignBlock);
     // mean/rstd整行搬入（ngOffset起curG个）并落到fp32行（U=fp32时CopyUB2UB过渡，U=b16时cast；
     // bigNG Stage2LoadNgRow样式）
     __aicore__ inline void FuseStageLoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
@@ -472,10 +477,31 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
             FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gOff], dbBlock[gOff], curRows, HxW,
-                                           hwAlign, CPerG);
+                                           hwAlign, CPerG, cpgAlignBlock);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
             tileBase += chunkEle; // 下一g批基址（g批行数×HW）
+        }
+    } else if (HxW == 1 && CPerG > 1) {
+        // HW=1特化（CPerG>1）：GM的[gF,Cpg]块跨g/c两轴整块连续（HW=1行距1=元素连续），tile为
+        // [gPerTile*Cpg]连续元素批（gPerTile个整g行拼接，复用tile buffer全额容量；cpgChunk此时
+        // 为flat批容量对应的行记账），单层g批loop：1D直搬→融合VF逐g行elementwise直写ds/db块
+        // （块行pitch保持，下游Dgamma/乘gamma/sum归约的行LoadAlign对齐不变）——相比通用路径
+        // per-g嵌套loop，MTE burst自CPerG元素提升到整tile，g寻址/队列开销摊薄到gPerTile个g
+        int64_t gPerTile = (cpgChunk * hwAlign) / CPerG; // 每tile整g数（tile容量内取整，门限保证>=1）
+        int64_t tileBase = ncEleBase;
+        for (int64_t gOff = 0; gOff < curG; gOff += gPerTile) {
+            int64_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
+            int64_t curFlat = curGTile * CPerG; // 本tile flat元素数（整g行拼接）
+            LocalTensor<T> dyTile;
+            LocalTensor<T> xTile;
+            FuseStageLoadDyXTile(tileBase, curFlat, HxW, hwAlign, dyTile, xTile); // HW=1→1D直搬
+            FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gOff * cpgAlignBlock],
+                                           dbBlock[gOff * cpgAlignBlock], curFlat, HxW, hwAlign, CPerG,
+                                           cpgAlignBlock);
+            inQueueDy.FreeTensor(dyTile);
+            inQueueX.FreeTensor(xTile);
+            tileBase += curFlat; // 下一tile基址（flat元素步进）
         }
     } else {
         // 通用路径：for gFactor单次取1个g——搬入(Cpg,HW)dy/x（Cpg方向分块），逐tile行AR reduce
@@ -489,7 +515,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                 FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
                 // 融合VF：装载即cast+Mul+行AR reduce一个VF完成，ds/db行和直接落块（无tile物化往返）
                 FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gRowOff + cOff],
-                                               dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign, CPerG);
+                                               dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign, CPerG,
+                                               cpgAlignBlock);
                 inQueueDy.FreeTensor(dyTile);
                 inQueueX.FreeTensor(xTile);
                 tileBase += chunkEle; // 下一tile基址（每tile一次加法）
@@ -615,11 +642,14 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(in
 // 融合VF（tile级ds/db行AR reduce）：装载即cast+Mul+跨lane归约一个VF完成，无tile物化UB
 // 往返（原ComputeMainTile物化ds/db到fp32 tile、再由LastReduceSum读回归约）；数值语义与原
 // 路径逐序一致——单段=Masked Reduce<SUM>，两段=Add<ZEROING>+Move<MERGING>+Reduce<SUM>
-// （LastReduceSumSmallR同构，fp32 tile存读往返无损故结果位级等价）
+// （LastReduceSumSmallR同构，fp32 tile存读往返无损故结果位级等价）；HW=1且Cpg>1走flat批
+// 特化（tile为整g行拼接的连续元素，curChunk为flat元素数=整g数×Cpg，逐g行elementwise直写
+// ds/db块，行和=元素本身pass掉reduce）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTileReduce(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsDst,
-    const LocalTensor<float>& dbDst, int64_t curChunk, int64_t HxW, int64_t hwAlign, int64_t CPerG)
+    const LocalTensor<float>& dbDst, int64_t curChunk, int64_t HxW, int64_t hwAlign, int64_t CPerG,
+    int64_t cpgAlignBlock)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
@@ -634,20 +664,26 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
         RegTensor<float> vregX2;  // x第二段
         RegTensor<float> sumReg;  // 行和
         if (HxW == 1 && CPerG != 1) {
-            // HW=1特化（CPerG>1，块pitch=16保证dsDst直写32B对齐）：行和=元素本身，pass掉行AR
-            // reduce——沿Cpg尺度纯elementwise cast+mul，ds=x*dy/db=dy按段直写dsDst/dbDst；
-            // CPerG=1交叉域不走此分支（pitch=1下逐元素落位不保证StoreAlign对齐，回落单段
-            // StoreUnAlign非对齐安全路径）
-            uint16_t segCnt = static_cast<uint16_t>((curChunk + VecLen_ - 1) / VecLen_);
-            for (uint16_t i = 0; i < segCnt; i++) {
-                uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
-                MaskReg preg = UpdateMask<float>(sreg);
-                int64_t off = i * VecLen_; // 段内元素偏移
-                LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, off);
-                LoadOneTensorForDtypeT<T>(ubX, vregX, preg, off);
-                Mul(vregX, vregX, vregDy, preg); // ds段 = x*dy（b16 cast在装载内）
-                StoreAlign(ubDs + off, vregX, preg);
-                StoreAlign(ubDb + off, vregDy, preg);
+            // HW=1特化（CPerG>1，flat批）：tile为整g行拼接的连续元素（curChunk为flat元素数=
+            // 整g数×Cpg，调用方保证整g对齐），逐g行elementwise直写ds/db块——行和=元素本身
+            // pass掉reduce；src按g行（行距CPerG）取段，dst按块行（行距cpgAlignBlock，块pitch
+            // 保证StoreAlign行首32B对齐）；行内CPerG<=2VL（门限）mask截尾。CPerG=1交叉域不走
+            // 此分支（pitch=1下逐元素落位不保证对齐，回落单段StoreUnAlign非对齐安全路径）
+            uint16_t gCnt = static_cast<uint16_t>(curChunk / CPerG); // 本tile整g数
+            uint16_t segCnt = static_cast<uint16_t>((CPerG + VecLen_ - 1) / VecLen_); // 行内VL段数
+            for (uint16_t g = 0; g < gCnt; g++) {
+                int64_t srcRow = g * CPerG;         // tile内本g行基址（同一乘法只算一次，dy/x共用）
+                int64_t dstRow = g * cpgAlignBlock; // 块内本g行基址（同一乘法只算一次，ds/db共用）
+                for (uint16_t i = 0; i < segCnt; i++) {
+                    uint32_t sreg = static_cast<uint32_t>(CPerG - i * VecLen_);
+                    MaskReg preg = UpdateMask<float>(sreg);
+                    int64_t off = i * VecLen_; // 行内第i个VL的元素偏移
+                    LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, srcRow + off);
+                    LoadOneTensorForDtypeT<T>(ubX, vregX, preg, srcRow + off);
+                    Mul(vregX, vregX, vregDy, preg); // ds段 = x*dy（b16 cast在装载内）
+                    StoreAlign(ubDs + dstRow + off, vregX, preg);
+                    StoreAlign(ubDb + dstRow + off, vregDy, preg);
+                }
             }
         } else if (HxW <= VecLen_) {
             // 单段：一行一个VL（mask截尾），装载→乘→ds/db双Reduce→行和连续落块
