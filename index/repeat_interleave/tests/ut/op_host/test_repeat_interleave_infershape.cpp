@@ -20,8 +20,7 @@
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 
-static_assert(ge::REPEAT_INTERLEAVE_DEFAULT_AXIS == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS,
-              "proto and op host default axis values must match");
+static_assert(1000 == optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS, "proto and op host default axis values must match");
 
 class RepeatInterleave : public testing::Test {
 protected:

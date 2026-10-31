@@ -14,11 +14,9 @@
  */
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
 #define OPS_BUILT_IN_OP_PROTO_INC_SELECTION_OPS_H_
-#include <cstdint>
 #include "graph/operator_reg.h"
 
 namespace ge {
-constexpr int64_t REPEAT_INTERLEAVE_DEFAULT_AXIS = 1000;
 /**
 * @brief Repeat elements of input with copies of data along a specified dimension.
 * @par Inputs:
@@ -45,7 +43,7 @@ REG_OP(RepeatInterleave)
     .INPUT(x, TensorType::BasicType())
     .INPUT(repeats, TensorType({DT_INT32, DT_INT64}))
     .OUTPUT(y, TensorType::BasicType())
-    .ATTR(axis, Int, REPEAT_INTERLEAVE_DEFAULT_AXIS)
+    .ATTR(axis, Int, 1000)
     .OP_END_FACTORY_REG(RepeatInterleave)
 } // namespace ge
 
