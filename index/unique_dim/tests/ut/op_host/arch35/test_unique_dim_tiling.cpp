@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <cstring>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -25,6 +26,14 @@
 using namespace ut_util;
 using namespace std;
 using namespace ge;
+
+static int64_t ReadRawTilingWord(const void* data, size_t index)
+{
+    int64_t value = 0;
+    const auto* bytes = static_cast<const uint8_t*>(data);
+    std::memcpy(&value, bytes + index * sizeof(value), sizeof(value));
+    return value;
+}
 
 class UniqueDimTilingTest : public testing::Test {
 protected:
@@ -311,6 +320,15 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
 
     auto* tiling_data = tiling_context->GetTilingData<optiling::UniqueDimTilingData>();
     ASSERT_NE(tiling_data, nullptr);
+    auto* raw_tiling_data = tiling_context->GetRawTilingData();
+    ASSERT_NE(raw_tiling_data, nullptr);
+    ASSERT_GE(raw_tiling_data->GetDataSize(), 26 * sizeof(int64_t));
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 23), 2)
+        << "raw data size=" << raw_tiling_data->GetDataSize() << ", raw=" << raw_tiling_data->GetData()
+        << ", typed=" << tiling_data;
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 24), 0);
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 25), 5);
+    EXPECT_EQ(static_cast<const void*>(tiling_data), static_cast<const void*>(raw_tiling_data->GetData()));
     EXPECT_EQ(tiling_data->get_inputDimNum(), 2);
     EXPECT_EQ(tiling_data->get_inputDim0(), 0);
     EXPECT_EQ(tiling_data->get_inputDim1(), 5);
@@ -406,6 +424,16 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input_3d)
 
     auto* tiling_data = tiling_context->GetTilingData<optiling::UniqueDimTilingData>();
     ASSERT_NE(tiling_data, nullptr);
+    auto* raw_tiling_data = tiling_context->GetRawTilingData();
+    ASSERT_NE(raw_tiling_data, nullptr);
+    ASSERT_GE(raw_tiling_data->GetDataSize(), 27 * sizeof(int64_t));
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 23), 3)
+        << "raw data size=" << raw_tiling_data->GetDataSize() << ", raw=" << raw_tiling_data->GetData()
+        << ", typed=" << tiling_data;
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 24), 0);
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 25), 5);
+    EXPECT_EQ(ReadRawTilingWord(raw_tiling_data->GetData(), 26), 6);
+    EXPECT_EQ(static_cast<const void*>(tiling_data), static_cast<const void*>(raw_tiling_data->GetData()));
     EXPECT_EQ(tiling_data->get_inputDimNum(), 3);
     EXPECT_EQ(tiling_data->get_inputDim0(), 0);
     EXPECT_EQ(tiling_data->get_inputDim1(), 5);
