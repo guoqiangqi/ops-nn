@@ -98,7 +98,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示取最大值运算的输入标量列表，对应公式中的`scalars`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等，且支持的最大长度为256个；仅约束元素个数，不限制 rank。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（DOUBLE 仅作为 aclnn 接口入参类型，内部会转换为 FLOAT32 后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型支持INT32、INT64（INT32 会转换为 INT64 后参与计算）。</li></ul></li></ul></td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等，且支持的最大长度为256个；仅约束元素个数，不限制 rank。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`支持FLOAT32；aclnn接口额外支持DOUBLE（内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`支持INT64；aclnn接口额外支持INT32（内部转换为INT64后参与计算）。</li></ul></li></ul></td>
       <td>FLOAT32、DOUBLE、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
