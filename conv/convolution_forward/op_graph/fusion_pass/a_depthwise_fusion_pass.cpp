@@ -259,7 +259,14 @@ bool ADepthwiseFusionPass::UpdateConsumerInputShape(GNode& consumer, int32_t con
 bool ADepthwiseFusionPass::InsertReshapeBetween(const ReshapeEdgeInfo& edge, const ReshapeDescInfo& descInfo)
 {
     auto rollbackOriginalEdge = [&edge]() {
-        (void)edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx);
+        if (edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS) {
+            AscendString srcName;
+            AscendString dstName;
+            (void)edge.src.GetName(srcName);
+            (void)edge.dst.GetName(dstName);
+            OP_LOGE(FUSION_NAME, "rollback add edge %s->%s failed, graph may be corrupted.", srcName.GetString(),
+                    dstName.GetString());
+        }
     };
 
     FUSION_PASS_CHECK(edge.graph.RemoveEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS,
