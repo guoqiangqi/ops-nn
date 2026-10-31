@@ -211,6 +211,11 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
     if (commonParams.CPerG > SMALL_GROUP_SIMT_CPG_MAX || commonParams.HxW > SMALL_GROUP_SIMT_HW_MAX) {
         return false;
     }
+    // 融合VF（tile级ds/db行归约）的两段式上限：HxW<=2*VL（单段/两段装载乘归约；支持架构
+    // VL>=64即2VL>=128覆盖全门限域，其余架构回落bigNG/mix不影响正确性）
+    if (commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        return false;
+    }
     if (NxG_ > SMALL_GROUP_SIMT_NG_MAX) {
         return false;
     }
@@ -220,7 +225,7 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
 // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配逐项
 // 一致；行距统一block对齐——矢量VL跨步的尾段由mask正确处理，无需VL对齐分配）：per-g dy/x
 // tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行(dgamma||dx) + gamma双
-// buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + per-g物化tile两份 + sum1/sum2与
+// buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + sum1/sum2与
 // c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
 int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor) const
 {
@@ -258,9 +263,8 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     if (commonParams.dbetaIsRequire) {
         bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     }
-    // ds/db块 + per-g物化tile两份（[fusedCpgChunk,HwAlign]fp32）
+    // ds/db块（tile级ds/db行和由融合VF直接写块，无物化tile）
     bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
-    bytes += UB_COPIES_2 * cpgChunk * hwAlign * FLOAT_DTYPE_BYTES;
     // LastReduceSum折叠临时占位
     bytes += static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
     return bytes;
@@ -303,9 +307,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     }
     perGfBytes += UB_COPIES_2 * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
     int64_t fixedBytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
-                             tTypeBytes +
-                         UB_COPIES_2 * cpgChunk * hwAlign * FLOAT_DTYPE_BYTES +
-                         static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+                              tTypeBytes + static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
     int64_t gFactor = (ubSize - UB_RESERVE_SIZE - fixedBytes) / perGfBytes;
     if (gFactor >= FUSED_GF_ALIGN) {
         gFactor = gFactor / FUSED_GF_ALIGN * FUSED_GF_ALIGN;
