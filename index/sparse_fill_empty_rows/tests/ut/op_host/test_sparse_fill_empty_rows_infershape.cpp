@@ -320,3 +320,15 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeSupportsZeroInnerDenseD
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMin()->GetDim(0), 2);
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMax()->GetDim(0), 2);
 }
+
+TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeRejectsNonEmptyIndicesForZeroDenseDimension)
+{
+    auto inferShapeRangeFunc = GetInferShapeRange();
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+    SparseFillEmptyRowsRangeCase rangeCase;
+    rangeCase.SetIndicesShape({1, 2}, {1, 2});
+    rangeCase.denseShapeData[0] = 0;
+    auto contextHolder = rangeCase.BuildContext();
+
+    EXPECT_EQ(inferShapeRangeFunc(contextHolder.GetContext()), ge::GRAPH_FAILED);
+}
