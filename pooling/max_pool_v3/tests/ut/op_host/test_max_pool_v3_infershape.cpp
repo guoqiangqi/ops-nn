@@ -156,8 +156,12 @@ TEST_F(MaxPoolV3UT, InferShapeCalculatedCeilModeAsymmetricPadding)
                                   {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .Build();
 
-    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(output_shapes[0].GetStorageShape(), (gert::Shape({1, 3, 4, 4})));
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+    auto* output_shape = context->GetOutputShape(0);
+    ASSERT_NE(output_shape, nullptr);
+    EXPECT_EQ(*output_shape, (gert::Shape({1, 3, 4, 4})));
 }
 
 // ======================== Global Pooling ========================
