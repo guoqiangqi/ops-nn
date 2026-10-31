@@ -92,6 +92,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::ProcessSplitAfter()
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
         this->CopyIndiceInSplitAfter(rowIdx, rowDataLen);
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
         if (this->maxScore_ > SORT_HIST_THRESHOLD) {
             LocalTensor<OFFSET_T> outOfstLocal = this->outOfstBuf_.template Get<OFFSET_T>();
             this->SortAndComputeUniqueIdx(outOfstLocal, rowDataLen);
@@ -104,7 +105,10 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::ProcessSplitAfter()
             LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
             this->uniqueIdCountQue_.FreeTensor(uniqueIdCountLocal);
             this->updatesOriginIdexQue_.FreeTensor(updatesOriginIdexLocal);
-        } else {
+        } else
+#endif
+        {
+            // 5162A：排序链（IndexStatistic/RadixSort）的向量 Reg 序列不可用，恒走非排序路径
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
                 this->CopyUpdatesInSplitAfter(rowIdx, colIdx, rowDataLen, colDataLen);
@@ -131,11 +135,15 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::CopyIndiceInSplitInd
     if (tilingData_.isSimdWithSort == 0) {
         return;
     }
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
     if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
         IndexStatisticInt32(outOfstLocal, dstLocal, this->maxScore_, rowLen, tilingData_.afterAxis);
     } else {
         IndexStatisticInt64(outOfstLocal, dstLocal, this->maxScore_, rowLen, tilingData_.afterAxis);
     }
+#else
+    (void)dstLocal;
+#endif
 }
 
 template <typename T, typename U, typename OFFSET_T>
@@ -224,6 +232,7 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::ProcessSplitIndices(
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
         CopyIndiceInSplitIndices(rowIdx, rowDataLen);
+#ifndef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
         if (this->maxScore_ > SORT_HIST_THRESHOLD) {
             LocalTensor<OFFSET_T> outOfstLocal = this->outOfstBuf_.template Get<OFFSET_T>();
             this->SortAndComputeUniqueIdx(outOfstLocal, rowDataLen);
@@ -232,7 +241,10 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::ProcessSplitIndices(
                 CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);
                 CopyOutSplitIndicesWithSort(this->uniqueIdNum_, colDataLen, colIdx);
             }
-        } else {
+        } else
+#endif
+        {
+            // 5162A：排序链（IndexStatistic/RadixSort）的向量 Reg 序列不可用，恒走非排序路径
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
                 CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);
