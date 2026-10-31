@@ -39,8 +39,15 @@ def row_stats(r):
 
 
 def main(root):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", nargs="?", default="/data/l00607934/gqmv2_results/bound_20261029")
+    parser.add_argument("--warmup", type=int, default=0,
+                        help="number of warmup calls to discard (from L2-controlled benchmark); "
+                             "default 0 for legacy data; use 10 for L2-controlled runs")
+    args = parser.parse_args()
+
     out = {}
-    for d in sorted(glob.glob(root + "/PROF_*")):
+    for d in sorted(glob.glob(args.root + "/PROF_*")):
         case = d.split("PROF_")[-1]
         rows = []
         for name in ("op_summary.csv", "kernel_rows.csv"):
@@ -55,19 +62,23 @@ def main(root):
             out[case] = {"error": "no kernel rows"}
             continue
         stats = [s for s in (row_stats(r) for r in rows) if s]
-        first, hot = stats[0], stats[1:] if len(stats) > 1 else stats
+        # Discard warmup calls (frequency ramp + L2-flush cycle stabilization),
+        # then the first measured call as cold-start insurance.
+        skip = args.warmup + 1 if args.warmup > 0 else 1
+        first = stats[0]
+        hot = stats[skip:] if len(stats) > skip else stats[1:]
         med = {k: round(st.median(s[k] for s in hot), 3) for k in
                ("dur", "vec_r", "mte2_r", "scal_r", "U", "S")}
         best_u = max(hot, key=lambda s: s["U"])
         min_dur = min(hot, key=lambda s: s["dur"])
         out[case] = {
-            "calls": len(stats), "hot_calls": len(hot),
+            "calls": len(stats), "hot_calls": len(hot), "warmup_discarded": args.warmup,
             "first": first, "hot_median": med,
             "hot_best_U": best_u, "hot_min_dur": min_dur,
             "four_tuple_median": {"U_vec": med["vec_r"], "U_mte2": med["mte2_r"],
                                   "dur": med["dur"], "S": med["S"]},
         }
-    dst = root.rstrip("/") + "/bound_stats.json"
+    dst = args.root.rstrip("/") + "/bound_stats.json"
     json.dump(out, open(dst, "w"), ensure_ascii=False, indent=1)
     print(f"{'case':30s} {'dur_med':>8s} {'U_med':>7s} {'U_best':>7s} {'S_med':>7s} {'vec':>6s} {'mte2':>6s} {'scal':>6s} {'first_dur':>9s}")
     for c, v in out.items():
