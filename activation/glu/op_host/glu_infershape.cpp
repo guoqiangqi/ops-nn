@@ -15,8 +15,8 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
-
 #include <string>
+#include "base/err_msg.h"
 
 using namespace ge;
 
@@ -44,30 +44,33 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     *out_shape_y = *x_shape;
     size_t x_dim_num = x_shape->GetDimNum();
 
-    OP_CHECK_IF(x_dim_num == 0, OP_LOGE("GLU", "input x dim num is %zu, not support input x is scalar", x_dim_num),
+    OP_CHECK_IF(x_dim_num == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(x_dim_num),
+                                                         "scalar input is not supported"),
                 return GRAPH_FAILED);
 
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*x_shape), OP_LOGD("GLU", "input x is unknown rank, no need check."),
                 return GRAPH_SUCCESS);
 
+    const auto original_split_dim = split_dim;
     if (split_dim < 0) {
         split_dim += x_dim_num;
     }
 
     OP_CHECK_IF((split_dim < 0 || split_dim >= static_cast<int64_t>(x_dim_num)),
-                OP_LOGE("GLU", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_dim_num,
-                        x_dim_num - 1, split_dim),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(original_split_dim),
+                                                      "The value of attr [dim] is out of range for the input rank."),
                 return GRAPH_FAILED);
 
     // 动态shape场景split_dim_value传入-1不做处理
     auto split_dim_value = x_shape->GetDim(split_dim);
-    OP_CHECK_IF(
-        (split_dim_value != -1 && (split_dim_value < 0 || split_dim_value % SPLIT_NUM != 0)),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*x_shape).c_str(),
-                                              (std::string("split_dim=") + std::to_string(split_dim) +
-                                               ", size=" + std::to_string(split_dim_value) + " must be even")
-                                                  .c_str()),
-        return GRAPH_FAILED);
+    OP_CHECK_IF((split_dim_value < -1 || (split_dim_value > 0 && split_dim_value % SPLIT_NUM != 0)),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", Ops::Base::ToString(*x_shape).c_str(),
+                    (std::string("split_dim=") + std::to_string(original_split_dim) + ", size=" +
+                     std::to_string(split_dim_value) + " must be non-negative or unknown, and even when known")
+                        .c_str()),
+                return GRAPH_FAILED);
 
     if (split_dim_value > 0) {
         out_shape_y->SetDim(split_dim, split_dim_value / SPLIT_NUM);
