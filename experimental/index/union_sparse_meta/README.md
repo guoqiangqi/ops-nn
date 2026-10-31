@@ -13,7 +13,9 @@ Batch, prefix/effective lengths and wider seeded validation are described in
 [generalization_validation.md](docs/generalization_validation.md).
 A2/A3 data flow, UB planning, exact integer dispatch and evidence requirements
 are described in [arch22_backend.md](docs/arch22_backend.md). A3 compilation
-does not establish A3 hardware precision or performance.
+does not establish A3 hardware precision or performance. Formal A2 validation,
+performance windows, reproducible commands and remaining gaps are recorded in
+[IMPLEMENTATION_VALIDATION_A2A3.md](docs/IMPLEMENTATION_VALIDATION_A2A3.md).
 
 ## Interface
 

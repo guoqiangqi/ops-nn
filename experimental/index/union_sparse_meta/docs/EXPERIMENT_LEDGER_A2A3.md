@@ -4,6 +4,10 @@ Base: d92d077bcdc25e212357fbd1358f7d781a6b7469.
 Branch: feature/union-sparse-meta-a2a3-simd. Existing A5 PR is unchanged.
 A2 host: chenlinxin@179.166.1.3, Ascend910B3 physical7 correctness / physical5 performance.
 
+Entries below are chronological checkpoints, including rejected and superseded
+results. Final status is in the last section and
+[IMPLEMENTATION_VALIDATION_A2A3.md](IMPLEMENTATION_VALIDATION_A2A3.md).
+
 | Candidate | Diff / validation | Decision |
 |---|---|---|
 | 1d1c32c89 | Arch22 registration, packed metadata scan and integer tournament; init signature mismatch in A2 build | Rejected compile, log union_sparse_meta_a2a3_build_ascend910b.log |
@@ -134,6 +138,16 @@ windows, four sanitizer tools, final A3 target build and convergence remain open
 
 ## Formal release aa6b85cde and final-candidate checkpoint
 
+Historical base clarification: early remote candidate builds retained Git HEAD
+`57404411645370ced18dae5d20efa76058c68b3e` while receiving the evolving operator
+sources as a patch. References to b846/aa6 development in the chronological
+tables identify implementation checkpoints, not clean build HEADs. Each retained
+`base_commit.txt` is the ACTUAL build HEAD and `source.diff` includes all changes
+from it. Final resident/stream/preprocess candidates used actual aa6 HEAD.
+The clean aa6 release binary matches dispatch_v1 exactly; the clean c9 release
+matches dispatch_vector exactly. The machine-readable EVIDENCE_CATALOG records
+actual bases and source/binary hashes without inferring them from candidate names.
+
 The entries above are chronological checkpoints, not current acceptance status.
 The authoritative A2 result root is
 `/home/chenlinxin/fzy/union_sparse_meta_a2a3_results`; each candidate directory
@@ -220,3 +234,175 @@ running against this combined checkpoint; prior release_v1 tuning rounds are
 not substituted for the new version's convergence check. Instrumented checks
 now additionally target resident random/overlap, bit31 with large legal IDs,
 and repeated padding-slot reuse across groups.
+
+## Clean c9e9e304e release and evidence corrections
+
+- Clean release_v2 kernel SHA256 matches dispatch_vector exactly:
+  f0f77820aee323838e5a19e9ef573e25def17f5e529b053e20856a6f121a8fa8.
+  ENABLE_MSSANITIZER=FALSE in the formal release CMake cache.
+- Fresh-wheel original287 tests were rerun with explicit package alias/vendor
+  binding (verify_pytest_vendor.py): A2 192.34s, A5 32.72s, both passed with
+  before/after package paths and binary hashes. Original tests' preference for
+  a shared cann_ops_nn package made the earlier unbound invocation insufficient
+  to establish the precise tested wheel. Independent357 and benchmark scripts
+  already bind their private vendor and import custom directly.
+- New release independent357, native ACLNN, actual2164269640-byte full compare,
+  and66x50x2 repeatability all pass. The large-output check31.74s includes an
+  explicitly logged first C++ JIT build, not steady-state operator latency.
+- dispatch_vector_san instrumented candidate:36 checks (four tools x nine cases)
+  pass,108 active clean kernel checks plus full independent output comparison.
+  audit_simd_sanitizers.py checks BOTH run and tool logs, rejects ignored tools,
+  and records provenance. Error-level logging does not establish absence of
+  redundant-sync warnings; older raw warning logs remain retained.
+- New full237 paired configuration rounds: input64 0 gains/8 regressions;
+  input256 0/7; output16KiB 0/0. Keep input128/output32KiB. These three rounds
+  compare the combined final backend, not the old table/tree checkpoint.
+- A3 c9 full target package compiles; hardware unavailable. A5 c9 complete
+  package/wheel,287 bound tests and six true-dump cases in both windows pass.
+  A5 object, kernel metadata and tiling library SHA match aa6 exactly.
+- Mechanism correction: all six padding_reuse gains have padding_ratio=0.
+  The9–10% full-candidate gains are measured, but attributing them to fewer
+  padding fills is NOT supported. Compiler/layout effects are not isolated.
+  The real padding-reuse behavior still writes every public output element.
+- Final quiet237 windows and true-dump windows run sequentially on physical5,
+  using the same fresh private wheel for all three vendors. Extra72 count guards
+  (K capacity512/513 with actual17/129/257, mixed or two active rows) will check
+  resident dispatch beyond full-count inputs after the quiet window completes.
+
+Final c9 quiet237 pair completed on physical5, same fresh release_v2 wheel for
+every vendor:208 stable gains/0 stable regressions vs provisional tree;
+44/0 vs release_v1. Six complete input/vendor/order runs all pass full outputs.
+Reports: final_v2_vs_tree.json and final_v2_vs_release_v1.json. The earlier
+release_v1 empty-input regression is not reproduced by this final comparison;
+its cause remains unestablished and its raw windows are preserved. Real-dump
+six-case windows,72 count guards and true-prefill per-core profiling are the
+remaining performance decisions at this checkpoint.
+
+## True-prefill profile and count guard checkpoint
+
+- Clean c9 real dump six cases:6 stable gains/0 regressions vs provisional
+  tree, both fresh quiet windows complete, full outputs pass.
+- Additional72 count-capacity guards vs release_v1:26 stable gains/0
+  regressions. Actual17/129/257 and two-active-row cases pass full outputs;
+  no speculative utilization restriction or second input preprocessing added.
+- Actual true dump Y8/W8/K513 BasicInfo:8722.080us,40 AIVs. Per-core hardware
+  times1377.091..8726.421us, skew6.33685, mean7720.465us; weighted scalar93.967%.
+  CPU accounting of the actual input gives contiguous core E11024..209304;
+  hypothetical strided core E181848..185848. These E counts are measured input
+  accounting, NOT measured strided latency. The core-time mean is an idealized
+  load-balance bound, NOT a speedup promise.
+- This NEW A2 real-profile evidence justifies evaluating single-request
+  interleaved group assignment. It does not repeat an unconditional A5 swizzle
+  without evidence. Multi-request input retains contiguous intervals and
+  sequential metadata windows. No atomic, prefix workspace, extra kernel or
+  public-contract change is added.
+- strided_b1 candidate: actual base c9e9e304e + retained source.diff; macro
+  STRIDED_B1=1. Added27 precision cases cover two heads, head wrap, partial
+  effective groups, hidden storage poison and large-L paths; all precision now
+  totals384. Planned acceptance is309 identical inputs (237 +72 count guards)
+  plus six real cases, both order windows. Candidate remains unaccepted until
+  those checks complete; prior three no-gain rounds do not terminate work after
+  a new measured bottleneck is found.
+
+## Single-request load balancing and short-tile hardening
+
+- Actual base c9e9e304e, strided_b1 source.diff retained. Independent precision384
+  and72x50x2=7200 stress calls pass. Acceptance309 paired windows:12 stable
+  gains/0 regressions; true dump six paired configurations:6 gains/0 regressions.
+  Keep interleaved ownership only for B1 and G>=usedCore; packed multi-request
+  metadata continues using contiguous intervals. No output-contract change.
+- Source inspection found that output16KiB/Y128 uses32-block chunks but the
+  final CompareScalar reads64 lanes, beyond the initialized aligned table tail.
+  strided_tail stages only such a final comparison in the dead input buffer,
+  zeroes unused lanes, and leaves GatherMask's true length unchanged. This is
+  a correctness hardening, not a claimed speed optimization. Precision384 passes.
+- a5f0eb651 freezes strided ownership, tail hardening and expanded validation
+  tools. Formal release_v3, A3 target build and A5 regression are in progress.
+  Candidate convergence and final gates will be recorded after completion.
+
+- Three post-interleave tuning rounds, each384 precision and309 full paired
+  performance cases: strided_w64 0 gains/16 regressions; strided_w256 0/15;
+  strided_o16 0/5. Retain window128/output32KiB. Exact source snapshots precede
+  short-tile hardening; the hardening is separately compared on all309 inputs.
+
+- strided_san44 instrumented checks completed: all pass, including headwrap and
+  unaligned count/idx ownership. This is the pre-tail-hardening checkpoint.
+- Reproduction strided_o16_san/tail_repro/initcheck_compact_tail confirms
+  ERROR: uninitialized read of size120, despite complete precision passing
+  and process exit0. Keep raw logs; tool exit0 alone is not a pass.
+- strided_tail (a5f0eb651 code) precision384 and7200-repeat formal package pass;
+  full309 A/B shows0 gains/5 stable regressions vs strided_b1. Cause is not
+  isolated (these windows overlapped other task activity); not accepted as
+  final. Its partial48-case audit and planned quiet finalization were stopped
+  when superseded; partial tool logs are NOT a completed gate.
+- strided_pad64 candidate replaces scratch staging with64 extra initialized
+  table lanes. These256 bytes plus bitmap are charged to the real UB dispatch
+  budget; fallback still covers shapes that no longer fit. Table initialization
+  is vectorized; last rounded comparison cannot reach bitmap/uninitialized UB.
+  New precision, short-tile tools and quiet windows are required before keep.
+
+## Final6457722a1 formal-package performance gate
+
+- strided_pad64 normal.o20f56473640a0c7f53147f4c9bff546c85e70ed95bc1bc5a0af463bb451fe8b1;
+  freshrelease_v4 exact6457722a1 has SAMEkernel+JSON and same wheel3/4operator
+  CPP/PY sources, but WHOLE tiling SO differs: kernel-only build d8d1eb1ca243...
+  vs full package550e311a4dab.... binary_equivalence.json recordsFALSE. Do not
+  treat the complete vendor as byte-equivalent or reuse whole-call performance.
+- Candidate quiet309 vsTree:265gains/2regressions; vsstrided_b1:1/0. Two small
+  count17 guards (K513/W8/Y8or16) formally regressed7-14%. Their purekernel
+  singlecaptures on physical7 did not show the same direction:53.34vs58.78us,
+  57.22vs61.12us. Cause unestablished; not blamed on scheduler/codegeneration.
+- Freshcanonical formal package/privatewheel4 was therefore fully remeasured
+  against frozenTree on physical5, with NOotherownbuilds/profilers/perfs. Every
+  run checks full outputs, warmup5/repeat50/3groups, two oppositeorderwindows.
+  canonical_v4_quiet309:265stablegains/0regressions; canonical_v4_real6:6/0.
+  The earlier candidateguard regressions are not reproduced; preserve history
+  without asserting a causal explanation for the change.
+- TrueY8 W8 K512/513 formal7.54-7.57/7.72-7.73ms; W16K512/5137.51/7.67ms;
+  W32K512/5137.70/7.81ms. Same-window tree24.58-30.31ms; speedups3.26-3.91x.
+  These are formalcall measurements, NOTGBSAattention/TPS or A5speedup.
+- Fresh645 release_v4 bound287PASS191.45s, independent384PASS,7200repeatedcalls
+  PASS,nativeACLNNPASS,A3fulltargetcompilePASS. A5same645 freshpackage/wheel,
+  bound287PASS56.55s, real6bothwindowsPASS; A5kernel/json/tilingstillidentical.
+- Three final configuration rounds use a kernel-only pad64_base baseline and
+  kernel-only candidate vendors consistently (NOTmixing fullpkgvsopkernel
+  tilingprovider as a configuration variable). Final48+4instrumented checks,
+  stronger actualH5largeaddress execution and profiles are still pending here.
+
+## Final acceptance and convergence (6457722a1 / release_v4)
+
+- All final gates complete: bound287, independent384,72x100=7200 repeated
+  complete-output calls, nativeACLNN and actualH5large-output comparison pass.
+  The large run writes10,821,348,200bytes and compares2,705,337,050int32s,
+  including nonzero mask data at byte8,589,969,916 and2,684,365,440 mask elements.
+  Its5.440s elapsed includes allocation/CPU comparison, not steady kernel time.
+- Exact645 instrumented final_pad64_san:4tools x12cases=48 checks/144 active
+  clean launches. final_pad64_o16_san shorttail:4checks/12clean launches.
+  Both audits pass with full precision and no ignored sanitizer/no ERROR.
+  Error-level logging is not a claim that redundant-sync warnings are absent.
+- Controlled final-source configuration rounds use kernel-only pad64_base on
+  both sides of each build comparison, same fresh formal wheel,384 precision
+  and309 identical full-output paired cases: pad64_w64 0gains/9regressions,
+  pad64_w256 0/15, pad64_o16 0/2. Reject all; retain input128/output32KiB.
+  Configuration exploration ran on separate batch cards alongside card7 tools;
+  canonical final-package acceptance was separately run quiet and has265/0.
+- Final normal binary profiles all have dumped.o SHA20f56473640a... matching
+  the package. Real Y8/W8/K513:BasicInfo7813.340us,40AIV; hardware per-core
+  7605.185..7813.610us,skew1.027,scalar93.99%,vector0.57%. Earlier c9 contiguous
+  core skew6.337 is removed; scalar membership/input work remains dominant.
+  This separate capture is not substituted for canonical paired timings.
+- Synthetic G64:324.320us; B4097 with4096 empty-prefix requests/G64:598.380us;
+  single G1:32.880us with1AIV. These expose metadata/low-parallelism costs;
+  single profiles do not prove an additional prefix-kernel strategy wins.
+  GM/UB raw fields and per-core ratios are preserved without summing bandwidth.
+- Final normal package real6 forward/reverse recheck after all candidate/tool
+  work passes again. Canonical309 and real6 independent A/B remain the speedup
+  evidence:265/0 and6/0, respectively. FINAL_GATES.json verifies all datasets,
+  binary provenance, tool launch counts, profiles and actual large allocation.
+- A3 exact645 full ascend910_93 package compile passes; no hardware results.
+  A5 exact645 full package/private wheel:287 tests and real6bothorders pass;
+  object/json/tiling hashes stay identical to previous A5 rebuilds. ArchiveSHA
+  90abee43cfb9f8f1daff22998015ebe30e89957bca1bca421ab0c110197b0a94.
+- Work is converged for the evaluated A2 candidates, not globally optimal.
+  A3 independent hardware acceptance, official ATK snapshot/DC50 and GBSA
+  attention/TPS remain unavailable; no interface or existing A5 PR changes.

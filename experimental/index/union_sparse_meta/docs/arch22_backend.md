@@ -73,7 +73,11 @@ bitmap inversion and GatherMask compact ascending int32 IDs and uint32
 membership with the identical bitmap. The ID sequence is created exactly as
 int32; bit31 never enters floating arithmetic. Bitmap comparisons are rounded
 to64 lanes against initialized table padding; GatherMask still consumes only
-the actual n source entries. The short-tail precision failure before this
+the actual n source entries. One additional64-element table block is included
+in the actual UB budget and initialized by vector Duplicate. Thus even a
+resource-reduced tile shorter than64 cannot read into the bitmap or an
+uninitialized tail. The extra space may select the exact fallback; it never
+restricts public shapes. The short-tail initcheck failure before this
 correction is retained in the experiment ledger.
 
 The table must fit actual remaining UB, including its bitmap. Automatic
@@ -124,7 +128,10 @@ that slot's prior DMA completes, subsequent padding can reuse the pattern while
 still writing every required GM element. Valid output invalidates the slot;
 a partially initialized padding slot cannot establish readiness for a full tile.
 The acceptance comparison confirmed six Y128 cases improve about9–10% without
-stable regressions across156 cases. Required
+stable regressions across156 cases. Those six inputs have ZERO padding; this
+measurement does not prove padding reuse caused their speedup. Compiler/code
+generation effects are not isolated, and the benefit is scoped to the recorded
+binary and environment. Required
 public write volume is `4*H*G*(U*(1+Y)+1)` bytes, independent of actual union
 count. Performance reports include this volume and padding ratio.
 
@@ -151,16 +158,17 @@ ASCEND_CUSTOM_OPP_PATH and op_api libraries explicitly. Never infer the loaded
 binary from a directory name alone.
 
 `tests/bench_simd_backends.py` performs full independent per-query reference
-comparison through both wrapper and formal extension. It covers357 main/edge
-cases. The performance complete set has156 synthetic cases (87 primary,
+comparison through both wrapper and formal extension. It covers384 main/edge/ownership cases. The performance complete set has156 synthetic cases (87 primary,
 45 small/neighbor-K guards,24 seed/distribution heldouts), with full comparison
 before warmup5/repeat50/3 groups in forward/reverse windows. The final-candidates
-set adds81 large-L fallback cases, for237 total. Real dump coverage
+set adds81 large-L fallback cases, for237 total. The acceptance set adds72 actual-count/active-row guards, for309 total. Real dump coverage
 is six Y8 cases at W8/16/32 and K512/513. Event times include formal launcher
 and output allocation; public wrapper wall/event costs and msprof kernel
 durations are separate measurements.
 
-Actual output above2GiB is checked by `check_simd_large_output.py`. Original
+Actual output above2GiB is checked by `check_simd_large_output.py`; the final
+`--heads 5` execution compares all10,821,348,200 bytes, including nonzero
+mask data beyond8GiB and more than2^31 mask elements. Original
 pytest and native ACLNN examples are separate required integration gates.
 Sanitizer acceptance requires a `--mssanitizer` instrumented binary for
 synccheck/racecheck/initcheck; a tool saying "temporarily ignored" is not a
@@ -168,3 +176,38 @@ pass. Warnings about redundant synchronization are retained and distinguished
 from memory/race/uninitialized-access errors. A3 target compilation does not
 establish A3 hardware precision or performance. GBSA metadata-only dump timings
 do not establish attention/TPS end-to-end speedups.
+
+## Single-request core ownership
+
+For B=1 with G>=usedCoreNum, core c owns flattened groups c+i*usedCoreNum.
+Each group, including its count and any unaligned idx row, still has one writer.
+The total per-core iteration count uses the same quotient/remainder division
+as contiguous assignment. For H>1, Locate resets correctly when the local group
+index wraps at a head boundary. B>1 retains contiguous intervals and sequential
+metadata traversal. There is no atomic or additional workspace/kernel.
+
+True-prefill profiling on A2 exposed a6.34 max/min core-time ratio and large
+count gradients. The strided candidate passed384 precision cases,7200 repeated
+full-output calls, and309 paired performance cases with12 stable gains and no
+stable regressions. All six true-dump configurations improved in both windows.
+This result is scoped to the recorded A2 hardware; A3 ownership/tile performance
+requires separate on-device calibration.
+
+## Final acceptance scope
+
+Implementation6457722a1 is frozen as the release_v4 A2 package. Bound original
+287 tests,384 independent cases,7200 repeated full-output calls and the native
+ACLNN example pass. The final52 instrumented sanitizer checks cover156 active
+clean launches, including the16KiB short-table-tail configuration. The formal
+309-case paired comparison has265 stable gains and no stable regressions
+against the frozen integer-tree baseline; all six Y8 real-dump configurations
+also improve in both windows. These are operator measurements, not GBSA
+attention or end-to-end TPS results.
+
+The final source was rebuilt for three configuration rounds using the same
+kernel-only host-library build type on both sides: window64 has0 gains/9
+regressions, window256 has0/15, output16KiB has0/2. Keep window128 and two32KiB
+outputs. See the final validation report for exact binaries, profile metrics,
+raw evidence and failed/superseded experiment boundaries. A3 remains target
+compile only; the A5 SIMT object, kernel metadata and tiling-library hashes
+remain identical across the final A5 rebuilds.

@@ -6,7 +6,7 @@ from bench_simd_backends import prepare, provenance
 
 p = argparse.ArgumentParser()
 p.add_argument('--case', choices=('gbsa', 'stream', 'boundary', 'padding', 'single', 'empty8', 'empty16',
-    'resident', 'resident_overlap', 'resident_bit31', 'reuse', 'headwrap', 'unaligned', 'compact_tail'), default='gbsa')
+    'resident', 'resident_overlap', 'resident_bit31', 'reuse', 'headwrap', 'unaligned', 'compact_tail', 'metadata', 'lowcount8', 'lowcount16'), default='gbsa')
 p.add_argument('--launches', type=int, default=1)
 p.add_argument('--small', action='store_true', help='One-group sanitizer workload, same K and data path')
 a = p.parse_args()
@@ -23,6 +23,9 @@ specs = {
     'resident_overlap': dict(y=8,w=8,k=513,pattern='overlap',h=1,q=[512],kv=[1048576]),
     'resident_bit31': dict(y=8,w=32,k=128,pattern='large_id',h=1,q=[33],kv=[2147483647]),
     'reuse': dict(y=128,w=8,k=17,pattern='mixed',h=1,q=[640],kv=[131*128-1],u=256),
+    'lowcount8': dict(y=8,w=8,k=513,pattern='random',h=1,q=[512],kv=[1048576],count_limit=17,seed=6103172),
+    'lowcount16': dict(y=16,w=8,k=513,pattern='random',h=1,q=[480],kv=[2097152],count_limit=17,seed=6103172),
+    'metadata': dict(y=8,w=8,k=513,pattern='random',h=1,q=[0]*4096+[512],kv=[0]*4096+[16384]),
     'compact_tail': dict(y=128,w=8,k=513,pattern='random',h=1,q=[8],kv=[16384]),
     'headwrap': dict(y=8,w=32,k=17,pattern='random',h=2,q=[1281],kv=[1048576]),
     'unaligned': dict(y=16,w=32,k=129,pattern='mixed',h=2,q=[1539],kv=[16384],sq=[1281],sk=[1263]),

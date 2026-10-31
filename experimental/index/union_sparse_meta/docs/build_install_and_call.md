@@ -1,6 +1,12 @@
 # UnionSparseMeta 编译、安装与调用
 
-本文适用于 Ascend 950/A5（`--soc=ascend950`）。算子当前位于：
+本文原有构建命令面向 Ascend 950/A5（`--soc=ascend950`）。A2/A3 的 SIMD
+构建使用 `--soc=ascend910b` / `--soc=ascend910_93`，安装及公共调用接口相同；
+完整命令、私有 vendor 绑定和实测范围见
+[IMPLEMENTATION_VALIDATION_A2A3.md](IMPLEMENTATION_VALIDATION_A2A3.md)，
+架构和资源预算见 [arch22_backend.md](arch22_backend.md)。A3 目标编译通过不代表 A3 实机验收。
+
+算子当前位于：
 
 ```text
 experimental/index/union_sparse_meta
