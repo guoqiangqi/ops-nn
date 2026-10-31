@@ -65,12 +65,18 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     dataTypeX_ = inputDesc->GetDataType();
     dtSizeX_ = GetSizeByDataType(dataTypeX_);
 
-    auto inputShape = context_->GetInputShape(0)->GetStorageShape();
+    auto inputShapeInfo = context_->GetInputShape(0);
+    auto inputShape = inputShapeInfo->GetStorageShape();
+    const auto& inputOriginShape = inputShapeInfo->GetOriginShape();
     totalElements_ = inputShape.GetShapeSize();
     int64_t dimNum = inputShape.GetDimNum();
+    int64_t originDimNum = inputOriginShape.GetDimNum();
 
     OP_CHECK_IF(dimNum > 8,
                 OP_LOGE(context_->GetNodeName(), "UniqueDim only supports up to 8 dimensions, got %ld.", dimNum),
+                return false);
+    OP_CHECK_IF(originDimNum > 8,
+                OP_LOGE(context_->GetNodeName(), "UniqueDim only supports up to 8 dimensions, got %ld.", originDimNum),
                 return false);
 
     // Read dim from attrs (attr index 0)
@@ -93,9 +99,12 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     }
     innerSize_ = (numInp_ > 0) ? rowLen_ / outerSize_ : 0;
 
-    inputDimNum_ = dimNum;
-    for (int64_t i = 0; i < dimNum; i++) {
-        inputDims_[i] = inputShape.GetDim(i);
+    // Empty tensors may have a normalized storage shape. Preserve the
+    // original rank and non-selected dimensions only for that path.
+    const auto& metadataShape = (totalElements_ == 0) ? inputOriginShape : inputShape;
+    inputDimNum_ = (totalElements_ == 0) ? originDimNum : dimNum;
+    for (int64_t i = 0; i < inputDimNum_; i++) {
+        inputDims_[i] = metadataShape.GetDim(i);
     }
 
     OP_LOGI("GetShapeInfo", "dataType=%d, dtSize=%ld, dim=%ld, numInp=%ld, rowLen=%ld, outerSize=%ld, innerSize=%ld",
