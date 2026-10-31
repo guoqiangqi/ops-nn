@@ -69,7 +69,8 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::ResetTilingData()
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsWithoutBatchTilingData() const
 {
     // The software S4S4 fallback needs AIV preprocessing and the full tiling data layout.
-    return (compileInfo_.npuArch == NpuArch::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201) &&
+    return (compileInfo_.npuArch == NpuArch::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201 ||
+            compileInfo_.npuArch == NpuArch::DAV_9202) &&
            IsTensorApiEnabled() && inputParams_.batchC == 1UL && !isSupportS4S4_;
 }
 
@@ -134,16 +135,9 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) c
 {
     switch (npuArch) {
         case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201: {
-            const bool tensorApiEnabled = IsTensorApiEnabled();
-            if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !tensorApiEnabled) {
-                return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-            }
-            return tensorApiEnabled ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                      static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-        }
+        case NpuArch::DAV_9201:
         case NpuArch::DAV_9202:
-            return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
         case NpuArch::DAV_RESV:
             if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
                 inputParams_.bFormat == ge::FORMAT_ND) {
