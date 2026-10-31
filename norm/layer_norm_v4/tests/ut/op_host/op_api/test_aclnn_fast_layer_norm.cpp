@@ -16,6 +16,7 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
+#include "opdev/platform.h"
 
 #include "../../../../op_host/op_api/aclnn_layer_norm.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -23,6 +24,36 @@
 #include "op_api_ut_common/tensor_desc.h"
 
 using namespace std;
+
+// Verify ACLNN default affine inputs on Regbase with both, either, or neither input present.
+TEST(l2_fast_layer_norm_regbase_test, optional_affine_inputs)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    for (auto dtype : {ACL_FLOAT, ACL_FLOAT16, ACL_BF16}) {
+        SCOPED_TRACE(static_cast<int>(dtype));
+        auto input = TensorDesc({2, 64}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+        auto affine = TensorDesc({64}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+        auto output = TensorDesc({2, 64}, dtype, ACL_FORMAT_ND);
+        auto mean = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto rstd = TensorDesc({2, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto normalizedShape = IntArrayDesc(vector<int64_t>{64});
+        uint64_t workspaceSize = 0;
+        auto both = OP_API_UT(aclnnFastLayerNorm, INPUT(input, normalizedShape, affine, affine, 1e-5),
+                              OUTPUT(output, mean, rstd));
+        EXPECT_EQ(both.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+        auto weightOnly = OP_API_UT(aclnnFastLayerNorm,
+                                    INPUT(input, normalizedShape, affine, (aclTensor*)nullptr, 1e-5),
+                                    OUTPUT(output, mean, rstd));
+        EXPECT_EQ(weightOnly.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+        auto biasOnly = OP_API_UT(aclnnFastLayerNorm, INPUT(input, normalizedShape, (aclTensor*)nullptr, affine, 1e-5),
+                                  OUTPUT(output, mean, rstd));
+        EXPECT_EQ(biasOnly.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+        auto neither = OP_API_UT(aclnnFastLayerNorm,
+                                 INPUT(input, normalizedShape, (aclTensor*)nullptr, (aclTensor*)nullptr, 1e-5),
+                                 OUTPUT(output, (aclTensor*)nullptr, (aclTensor*)nullptr));
+        EXPECT_EQ(neither.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}
 
 class l2_fast_layer_norm_test : public testing::Test {
 protected:

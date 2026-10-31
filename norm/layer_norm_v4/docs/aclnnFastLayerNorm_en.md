@@ -5,7 +5,7 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Not supported
+- <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Performs normalization calculation on the specified layer with a mean of 0 and a standard deviation of 1. Compared with the aclnnLayerNorm API, the aclnnFastLayerNorm API improves overall performance by 50%, with memory usage consistent with that of the GPU. Differences in precision exist due to the optimized accumulation order.
+- Description: Performs normalization calculation on the specified layer with a mean of 0 and a standard deviation of 1. On Atlas A2/A3 products, compared with the aclnnLayerNorm API, the aclnnFastLayerNorm API improves overall performance by 50%, with memory usage consistent with that of the GPU. Differences in precision exist due to the optimized accumulation order.
 
 - Formula:
 
@@ -197,6 +197,8 @@ aclnnStatus aclnnFastLayerNorm(
     </tr>
   </tbody>
   </table>
+
+- Performance gains on Ascend 950PR&950DT products must be measured for the actual inputs.
 
 - **Return Value**
 

@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对指定层进行均值为0、标准差为1的归一化计算。aclnnFastLayerNorm接口相比aclnnLayerNorm接口，整体性能提升了50%，内存与GPU保持一致，累加序优化导致精度存在差异。
+- 接口功能：对指定层进行均值为0、标准差为1的归一化计算。在Atlas A2/A3系列产品上，aclnnFastLayerNorm接口相比aclnnLayerNorm接口，整体性能提升了50%，内存与GPU保持一致，累加序优化导致精度存在差异。
 
 - 计算公式：
 
@@ -195,6 +195,8 @@ aclnnStatus aclnnFastLayerNorm(
     </tr>
   </tbody>
   </table>
+
+- Ascend 950PR&950DT系列产品上的性能提升幅度需根据实际输入测试。
 
 - **返回值**
 

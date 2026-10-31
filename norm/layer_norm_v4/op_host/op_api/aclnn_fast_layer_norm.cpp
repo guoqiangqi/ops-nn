@@ -297,7 +297,7 @@ static aclnnStatus doFastLayerNormInput(LayerNormTensor layerNormTensor, const a
         weightContiguous = l0op::Contiguous(layerNormTensor.weightOptional, executor);
         CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        // 非目标设备按照原逻辑执行
+        // 缺省参数在ACLNN层补全
         auto weightTensor = executor->ConvertToTensor(normalizedShape, DataType::DT_INT64);
         aclScalar* scalarOne = executor->AllocScalar(1);
         auto weightOptionalDtype = layerNormTensor.biasOptional ? layerNormTensor.biasOptional->GetDataType() :
@@ -311,7 +311,7 @@ static aclnnStatus doFastLayerNormInput(LayerNormTensor layerNormTensor, const a
         biasContiguous = l0op::Contiguous(layerNormTensor.biasOptional, executor);
         CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        // 非目标设备按照原逻辑执行
+        // 缺省参数在ACLNN层补全
         auto biasTensor = executor->ConvertToTensor(normalizedShape, DataType::DT_INT64);
         aclScalar* scalarZero = executor->AllocScalar(0);
         auto biasOptionalDtype = layerNormTensor.weightOptional ? layerNormTensor.weightOptional->GetDataType() :
