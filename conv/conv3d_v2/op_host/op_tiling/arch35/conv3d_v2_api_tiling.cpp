@@ -126,7 +126,7 @@ bool Conv3dTiling::CheckInputFormat()
     if (attrInfo.groups != 1 && descInfo.fMapType.format == ConvFormat::NCDHW &&
         descInfo.weightType.format == ConvFormat::DHWCN) {
         OP_LOGE(nodeType,
-                "unSupported: fmap NCDHW + weight DHWCN with groups(%u) != 1, group conv of this combo is "
+                "unSupported: fmap NCDHW + weight DHWCN with groups(%d) != 1, group conv of this combo is "
                 "not supported yet.",
                 attrInfo.groups);
         return false;
