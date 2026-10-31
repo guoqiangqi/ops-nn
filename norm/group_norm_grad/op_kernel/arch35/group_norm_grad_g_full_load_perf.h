@@ -155,19 +155,19 @@ private:
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
     bool dbetaIsRequire = true;
-    // FuseStage使用核数（Process派发守卫与Init内buffer分配守卫用，从base tilingdata解析）
-    uint32_t fusedUsedCoreNum = 0;
-    // FuseStage tiling（tiling下发）+派生
-    uint32_t fusedGFactor = 0;        // G方向标准块长度（组数/块）
-    uint32_t fusedNGLoopPerCore = 0;  // 主核NGLoop块数
-    uint32_t fusedCpgChunk = 0;       // per-g tile的Cpg方向分块行数（tiling按UB预算下发）
-    uint32_t fusedGFactorAlignBlock = 0; // G方向U行行距（mean/rstd DMA搬入行，CeilAlign(gF,16)块对齐）
-    uint32_t fusedGFactorAlignVL = 0;    // G方向fp32矢量行行距（CeilAlign(gF,VecLen_)；矢量按VL跨步
-                                         // 整寄存器访问不越buffer界）
-    uint32_t fusedCpgAlignBlock = 0;  // Cpg方向U块行pitch（gamma DMA搬入块，CeilAlign(CPerG,16)块对齐）
-    uint32_t fusedCpgAlignVL = 0;     // Cpg方向fp32块行pitch（CeilAlign(CPerG,VecLen_)；矢量按VL跨步
-                                      // 整寄存器访问不越行界，VL×4B同时满足32B块对齐）
-    uint32_t fusedHwAlign = 0;        // dy/x/dx tile行pitch（行首32B对齐，CeilAlign(HW,32B/T)）
+    // FuseStage切分与派生成员统一int64_t（与N/C/G/CPerG/HxW同宽直算无类型转换；tiling下发的
+    // uint32字段赋值时自然拓宽）
+    int64_t fusedUsedCoreNum = 0;     // FuseStage参与核数（Process派发守卫与Init内buffer分配守卫用）
+    int64_t fusedGFactor = 0;         // G方向标准块长度（组数/块，tiling按UB预算下发）
+    int64_t fusedNGLoopPerCore = 0;   // 主核NGLoop块数（尾核块数由此派生）
+    int64_t fusedCpgChunk = 0;        // per-g tile的Cpg方向分块行数（tiling按UB预算下发）
+    int64_t fusedGFactorAlignBlock = 0; // G方向U行行距（mean/rstd DMA搬入行，gF按16元素上取整块对齐）
+    int64_t fusedGFactorAlignVL = 0;    // G方向fp32矢量行行距（gF按VecLen_上取整；矢量按VL跨步整寄存器
+                                        // 访问不越buffer界）
+    int64_t fusedCpgAlignBlock = 0;  // Cpg方向U块行pitch（gamma DMA搬入块，CPerG按16元素上取整块对齐）
+    int64_t fusedCpgAlignVL = 0;     // Cpg方向fp32块行pitch（CPerG按VecLen_上取整；矢量按VL跨步整寄存器
+                                      // 访问不越行界，VL×4B同时满足32B块对齐）
+    int64_t fusedHwAlign = 0;        // dy/x/dx tile行pitch（HxW按32B/T元素数上取整，行首32B对齐）
     int64_t fusedGLoopCnt = 0;        // G可切分的块数量（定位G尾块）
     int64_t fusedGTailBlockLen = 0;   // G尾块大小
     int64_t fusedNGLoopCurCore = 0;   // 本核NGLoop块数
@@ -257,29 +257,34 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     NG = N * G;              // mean/rstd的总行数（[N*G]一维）
     allEleNum = N * C * HxW; // dy/x/dx的总元素数
 
-    // ===== FuseStage切分量下发 + G方向派生（Init内计算不下发） =====
+    // ===== FuseStage切分量下发 + G方向派生（Init内计算不下发；对齐上取整用平铺整除算式，
+    // 不经函数封装；切分成员统一int64与shape量直算，无类型转换） =====
     fusedUsedCoreNum = baseTd.fusedUsedCoreNum; // FuseStage参与核数（buffer分配与Process派发守卫）
     fusedGFactor = baseTd.fusedGFactor;         // G方向标准块长度（组数/块，tiling按UB预算下发）
     fusedNGLoopPerCore = baseTd.fusedNGLoopPerCore; // 主核NGLoop块数（尾核块数由此派生）
     fusedCpgChunk = baseTd.fusedCpgChunk;       // per-g tile的Cpg方向分块行数（tiling按UB预算下发）
-    fusedGLoopCnt = CeilDiv(G, static_cast<int64_t>(fusedGFactor)); // G方向可切块数（块序号对它取余得gIdx）
-    fusedGTailBlockLen = G % static_cast<int64_t>(fusedGFactor); // G尾块实际组数（0=整除无尾块）
-    fusedGFactorAlignBlock = CeilAlign(fusedGFactor, GF_CPG_ALIGN_ELEMS); // U行行距：mean/rstd DMA行块对齐
-    fusedGFactorAlignVL = CeilAlign(fusedGFactor, VecLen_); // fp32矢量行行距：C2C3Rows按VL跨步整寄存器读不越界
-    fusedCpgAlignBlock = CeilAlign(static_cast<uint32_t>(CPerG), GF_CPG_ALIGN_ELEMS); // U块行距：gamma DMA块
-    fusedCpgAlignVL = CeilAlign(static_cast<uint32_t>(CPerG), VecLen_); // fp32块行距：矢量VL跨步整寄存器读不越行界
-    fusedHwAlign = CeilAlign(static_cast<uint32_t>(HxW),
-                             static_cast<uint32_t>(BLOCK_BYTES / sizeof(T))); // HW方向行距：dy/x/dx tile的UB行pitch
+    // 对齐粒度（int64局部量，供平铺上取整算式直接使用）
+    int64_t blockAlignElems = GF_CPG_ALIGN_ELEMS;   // G/Cpg方向block对齐粒度（元素）
+    int64_t vecLenElems = VecLen_;                  // 矢量寄存器长度（fp32元素数）
+    int64_t hwAlignElems = BLOCK_BYTES / sizeof(T); // T类型行首32B对齐的元素数
+    fusedGLoopCnt = (G + fusedGFactor - 1) / fusedGFactor; // G方向可切块数（块序号对它取余得gIdx）
+    fusedGTailBlockLen = G % fusedGFactor; // G尾块实际组数（0=整除无尾块）
+    fusedGFactorAlignBlock = (fusedGFactor + blockAlignElems - 1) / blockAlignElems *
+                             blockAlignElems; // U行行距：mean/rstd DMA行块对齐
+    fusedGFactorAlignVL = (fusedGFactor + vecLenElems - 1) / vecLenElems *
+                          vecLenElems; // fp32矢量行行距：C2C3Rows按VL跨步整寄存器读不越界
+    fusedCpgAlignBlock = (CPerG + blockAlignElems - 1) / blockAlignElems *
+                         blockAlignElems; // U块行距：gamma DMA块
+    fusedCpgAlignVL = (CPerG + vecLenElems - 1) / vecLenElems * vecLenElems; // fp32块行距：矢量VL跨步读不越行界
+    fusedHwAlign = (HxW + hwAlignElems - 1) / hwAlignElems * hwAlignElems; // HW方向行距：dy/x/dx tile的UB行pitch
     sInv = 1.0f / static_cast<float>(CPerG * HxW); // 1/(CPerG*HxW)：c2/c3公式的组内元素数倒数系数
 
     // ===== 本核NGLoop块范围（尾核承担均分余量） =====
-    bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(fusedUsedCoreNum - 1)); // 尾核标记
+    bool isTailCore = (curBlockIdx_ == fusedUsedCoreNum - 1); // 尾核标记
     int64_t ngLoopBlocks = N * fusedGLoopCnt; // NGLoop总块数（N*G方向的[gFactor]块数）
-    fusedNGLoopCurCore = isTailCore ? ngLoopBlocks - static_cast<int64_t>(fusedNGLoopPerCore) *
-                                                        (static_cast<int64_t>(fusedUsedCoreNum) - 1) :
-                                     static_cast<int64_t>(fusedNGLoopPerCore); // 本核NGLoop块数
-    gCurCoreFirstIdx = static_cast<int64_t>(curBlockIdx_) *
-                       static_cast<int64_t>(fusedNGLoopPerCore); // 本核首个NGLoop块的全局块序号
+    fusedNGLoopCurCore = isTailCore ? ngLoopBlocks - fusedNGLoopPerCore * (fusedUsedCoreNum - 1) :
+                                     fusedNGLoopPerCore; // 本核NGLoop块数（尾核=总块数-PerCore*(used-1)）
+    gCurCoreFirstIdx = curBlockIdx_ * fusedNGLoopPerCore; // 本核首个NGLoop块的全局块序号
 
     // ===== GM tensor绑定 =====
     dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy, allEleNum);
@@ -298,7 +303,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
 
     // ===== buffer分配（base pool持有整个UB区域，供FuseStage与stage4的pool共享） =====
     pipe_->InitBufPool(baseBufPool, ubSize);
-    if (curBlockIdx_ < static_cast<int32_t>(fusedUsedCoreNum)) {
+    if (curBlockIdx_ < fusedUsedCoreNum) {
         stageBufPool.Reset();
         pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
         // per-g dy/x tile（[fusedCpgChunk,HwAlign]T，Cpg方向分块；双buffer流水；stage1/stage3
@@ -321,9 +326,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
             // gamma块（U块双buffer[gF,CpgAlignBlock]）+ fp32块（[gF,CpgAlignVL]，stage2乘gamma与
             // stage3单数brc共用）
             stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER,
-                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlignBlock * sizeof(U));
+                                    fusedGFactor * fusedCpgAlignBlock * sizeof(U));
             stageBufPool.InitBuffer(gammaF32Buf,
-                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlignVL * sizeof(float));
+                                    fusedGFactor * fusedCpgAlignVL * sizeof(float));
             // sum1/sum2行 + c2/c3行（[gFAlignVL]fp32，全程UB驻留不落GM）
             stageBufPool.InitBuffer(sum1RowBuf, fusedGFactorAlignVL * sizeof(float));
             stageBufPool.InitBuffer(sum2RowBuf, fusedGFactorAlignVL * sizeof(float));
@@ -333,22 +338,22 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
         // dgamma中间量/db块搬出（双buffer[gF,CpgAlignVL]fp32，GM行距CPerG）
         if (dgammaIsRequire) {
             stageBufPool.InitBuffer(outQueueDgamma, DOUBLE_BUFFER,
-                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlignVL * sizeof(float));
+                                    fusedGFactor * fusedCpgAlignVL * sizeof(float));
         }
         if (dbetaIsRequire) {
             stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER,
-                                    static_cast<uint32_t>(fusedGFactor) * fusedCpgAlignVL * sizeof(float));
+                                    fusedGFactor * fusedCpgAlignVL * sizeof(float));
         }
         // ds/db块（[gF,CpgAlignVL]fp32：行AR reduce结果驻留，sum1/sum2前原位乘gamma）
         stageBufPool.InitBuffer(dsBlockBuf,
-                                static_cast<uint32_t>(fusedGFactor) * fusedCpgAlignVL * sizeof(float));
+                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
         stageBufPool.InitBuffer(dbBlockBuf,
-                                static_cast<uint32_t>(fusedGFactor) * fusedCpgAlignVL * sizeof(float));
+                                fusedGFactor * fusedCpgAlignVL * sizeof(float));
         // per-g物化tile（[fusedCpgChunk,HwAlign]fp32）
         stageBufPool.InitBuffer(dsTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
         stageBufPool.InitBuffer(dbTileBuf, fusedCpgChunk * fusedHwAlign * sizeof(float));
         // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
-        stageBufPool.InitBuffer(reduceSumTmpBuf, static_cast<uint32_t>(VecLen_) * sizeof(float));
+        stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
     }
 }
 
@@ -361,7 +366,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
 
     // FuseStage：融合stage1~3（本核NGLoop块loop；块内一遍完成，块间无跨核依赖无SyncAll；
     // blockDim按FuseStage与stage4最大核数下发，非参与核跳过）
-    if (curBlockIdx_ < static_cast<int32_t>(fusedUsedCoreNum)) {
+    if (curBlockIdx_ < fusedUsedCoreNum) {
         FuseStageProcess();
     }
 
@@ -411,8 +416,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
         // G尾块：g方向最后一个分块不足GFactor时按GTailBlockLen计
         int64_t curG = (gIdx == fusedGLoopCnt - 1 && fusedGTailBlockLen != 0) ?
                            fusedGTailBlockLen :
-                           static_cast<int64_t>(fusedGFactor);
-        int64_t gOffset = gIdx * static_cast<int64_t>(fusedGFactor);
+                           fusedGFactor;
+        int64_t gOffset = gIdx * fusedGFactor;
         int64_t ngOffset = nIdx * G + gOffset;
         FuseStageComputeBlock(nIdx, gOffset, ngOffset, curG, meanF32, rstdF32, sum1Row, sum2Row, c2Row, c3Row,
                               reduceSumTmp);
@@ -436,9 +441,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
     // 行AR reduce得Cpg大小 →写入ds/db块[gi]行（UB驻留） =====
     for (int64_t gi = 0; gi < curG; gi++) {
         for (int64_t cOff = 0; cOff < CPerG; cOff += fusedCpgChunk) {
-            int64_t curChunk = (CPerG - cOff < static_cast<int64_t>(fusedCpgChunk)) ?
-                                   CPerG - cOff :
-                                   static_cast<int64_t>(fusedCpgChunk);
+            int64_t curChunk = (CPerG - cOff < fusedCpgChunk) ? CPerG - cOff : fusedCpgChunk;
             LocalTensor<T> dyTile;
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(nIdx, gOffset + gi, cOff, curChunk, dyTile, xTile);
@@ -485,9 +488,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         // 单数brc，for HW单次一个VL逐元素算dx，dx tile分块搬出到GM =====
         for (int64_t gi = 0; gi < curG; gi++) {
             for (int64_t cOff = 0; cOff < CPerG; cOff += fusedCpgChunk) {
-                int64_t curChunk = (CPerG - cOff < static_cast<int64_t>(fusedCpgChunk)) ?
-                                       CPerG - cOff :
-                                       static_cast<int64_t>(fusedCpgChunk);
+                int64_t curChunk = (CPerG - cOff < fusedCpgChunk) ? CPerG - cOff : fusedCpgChunk;
                 LocalTensor<T> dyTile;
                 LocalTensor<T> xTile;
                 FuseStageLoadDyXTile(nIdx, gOffset + gi, cOff, curChunk, dyTile, xTile);
