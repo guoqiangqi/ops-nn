@@ -39,8 +39,8 @@ static ge::graphStatus ReportInvalidRank(const char* opName, size_t rank)
     const auto reason = "Input x rank must be in [1, 8], but got " + rankStr + ".";
     const std::vector<const char*> keys = {"param_name", "op_name", "incorrect_dim", "reason"};
     const std::vector<const char*> values = {"x", opName, rankStr.c_str(), reason.c_str()};
-    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
     REPORT_PREDEFINED_ERR_MSG("EZ0012", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
     return ge::GRAPH_FAILED;
 }
 
