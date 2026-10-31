@@ -4,6 +4,7 @@ Event times include the formal ACLNN launcher and allocation; they are not pure
 kernel times. Use msprof separately for kernel/pipe/core metrics.
 """
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -14,7 +15,22 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch_npu  # noqa: F401
+# torch_npu plugins can prepend their own vendors during import. Bind this
+# experiment before device initialization and before building the ACLNN bridge.
+if os.getenv('USM_EXPECTED_VENDOR'):
+    os.environ['ASCEND_CUSTOM_OPP_PATH'] = os.environ['USM_EXPECTED_VENDOR']
 import cann_ops_nn_custom as ops
+
+
+def provenance():
+    vendor = Path(os.environ['USM_EXPECTED_VENDOR']).resolve()
+    actual = os.environ.get('ASCEND_CUSTOM_OPP_PATH', '').split(':')
+    assert actual and Path(actual[0]).resolve() == vendor, (str(vendor), actual)
+    files = list(vendor.glob('op_impl/ai_core/tbe/kernel/ascend910b/union_sparse_meta/*'))
+    files += [vendor/'op_impl/ai_core/tbe/op_tiling/liboptiling.so']
+    assert files and all(p.is_file() for p in files)
+    return dict(vendor=str(vendor), custom_opp=actual,
+                sha256={str(p.relative_to(vendor)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
 
 
 def prefix(values):
@@ -54,9 +70,12 @@ def make_case(spec):
                     values = np.arange(n, dtype=np.int64) + (row % w) * max(1, n // w)
                 elif mode == 'disjoint':
                     values = np.arange(n, dtype=np.int64) + (row % w) * k
-                elif mode == 'switch':
+                elif mode in ('switch', 'phase'):
                     values = (rng.integers(-3, length + 3, n) if row % w < w // 2 else
                               np.arange(n, dtype=np.int64) % max(1, min(7, length)))
+                    if mode == 'phase':
+                        values = (rng.integers(-3, length+3, n) if row < qused//2 else
+                                  np.arange(n, dtype=np.int64) % max(1, min(7,length)))
                 elif mode == 'large_id':
                     values = rng.integers(max(0, length - 257), length + 3, n)
                 else:
@@ -192,14 +211,25 @@ def main():
     parser.add_argument('--shard', type=int, default=0)
     parser.add_argument('--shards', type=int, default=1)
     parser.add_argument('--kind', choices=('main','edge','all'), default='all')
+    parser.add_argument('--case-set', choices=('all','gbsa','guards','heldout'), default='all')
     options = parser.parse_args()
     torch.set_num_threads(4)
     cases = list(precision_cases() if options.suite == 'precision' else perf_cases())
+    if options.suite == 'perf':
+        if options.case_set == 'gbsa':
+            cases = [c for c in cases if c['y'] == 8 and c['w'] == 8 and len(c['q']) == 1]
+        elif options.case_set == 'guards':
+            cases = [dict(y=y,w=w,k=k,pattern='random',h=1,q=[w*64],kv=[16384],seed=31591)
+                     for y,w,k in itertools.product((8,16,128),(8,16,32),(16,17,128,129,1025))]
+        elif options.case_set == 'heldout':
+            cases = [dict(y=8,w=w,k=k,pattern=pattern,h=1,q=[w*64],kv=[16384],seed=seed)
+                     for w,k,pattern,seed in itertools.product((8,16,32),(512,513),('random','phase'),(42,71071))]
     if options.suite == 'precision' and options.kind != 'all':
         cases = cases[:315] if options.kind == 'main' else cases[315:]
     cases = [c for i,c in enumerate(cases) if i % options.shards == options.shard]
     if options.reverse: cases.reverse()
     data = dict(candidate=options.candidate,suite=options.suite,reverse=options.reverse,
+        provenance=provenance(),
         device=torch.npu.get_device_name(0),physical=os.getenv('ASCEND_RT_VISIBLE_DEVICES'),
         timing='formal launcher/allocation event; public wrapper wall separately', records=[])
     options.out.parent.mkdir(parents=True, exist_ok=True)

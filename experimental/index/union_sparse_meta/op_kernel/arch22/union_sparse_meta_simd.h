@@ -139,6 +139,13 @@ private:
     __aicore__ inline void Next(int32_t row)
     {
         live_[row] = false;
+        if (residentInput_) {
+            if (pos_[row] < limit_[row]) {
+                value_[row] = resident_.GetValue(row * residentStride_ + pos_[row]++);
+                live_[row] = true;
+            }
+            return;
+        }
         while (pos_[row] < limit_[row]) {
             const int32_t s = pos_[row] % window_;
             if (s == 0) {
@@ -242,7 +249,7 @@ private:
     }
     __aicore__ inline void Table()
     {
-        auto table = algorithmBuf_.Get<uint32_t>();
+        auto table = algorithmBuf_.Get<uint32_t>()[residentWords_];
         Duplicate(table, uint32_t(0), uint32_t(logicalBlocks_)); Fence<HardEvent::V_S>();
         for (int32_t r = 0; r < rows_; ++r) {
             while (live_[r]) {
@@ -251,20 +258,77 @@ private:
                 do { Next(r); } while (live_[r] && value_[r] == id);
             }
         }
-        // Integer membership is never interpreted numerically as FP32.
-        for (int32_t id = 0; id < logicalBlocks_; ++id) {
-            const uint32_t bits = table.GetValue(id);
-            if (bits != 0) Emit(id, bits);
+        // A2 int32 CompareScalar supports EQ. Inspect an integer zero bitmap,
+        // then enumerate only nonzero lanes; bit31 never becomes a float/NaN.
+        if (UNION_SPARSE_META_SIMD_ALGORITHM >= 4) {
+            const int32_t aligned = (logicalBlocks_ + 63) / 64 * 64;
+            for (int32_t i = logicalBlocks_; i < aligned; ++i) table.SetValue(i, 0U);
+            auto zero = table[aligned].ReinterpretCast<uint8_t>();
+            Fence<HardEvent::S_V>();
+            CompareScalar(zero, table.ReinterpretCast<int32_t>(), int32_t(0), CMPMODE::EQ, aligned);
+            Fence<HardEvent::V_S>();
+            auto flags = zero.ReinterpretCast<uint32_t>();
+            for (int32_t word = 0; word < aligned / 32; ++word) {
+                uint32_t remaining = ~flags.GetValue(word);
+                while (remaining != 0) {
+                    const int32_t lane = __builtin_ctz(remaining);
+                    const int32_t id = word * 32 + lane;
+                    Emit(id, table.GetValue(id));
+                    remaining &= remaining - 1;
+                }
+            }
+        } else {
+            for (int32_t id = 0; id < logicalBlocks_; ++id) {
+                const uint32_t bits = table.GetValue(id);
+                if (bits != 0) Emit(id, bits);
+            }
         }
+    }
+    __aicore__ inline void PreloadRows()
+    {
+        residentStride_ = (topK_ + 7) / 8 * 8;
+        residentWords_ = width_ * residentStride_;
+        resident_ = algorithmBuf_.Get<int32_t>();
+        uniqueEntries_ = 0; maxUnique_ = 0;
+        for (int32_t r = 0; r < width_; ++r) {
+            const int32_t n = limit_[r], base = r * residentStride_;
+            if (n != 0) Read(resident_[base], input_[(head_ * totalQ_ + qStart_ + r) * topK_], n);
+            int32_t unique = 0, last = -1;
+            for (int32_t i = 0; i < n; ++i) {
+                const int32_t id = resident_.GetValue(base + i);
+                if (id < 0 || int64_t(id) >= logicalBlocks_ || id == last) continue;
+                resident_.SetValue(base + unique++, id); last = id;
+            }
+            limit_[r] = unique; uniqueEntries_ += unique;
+            if (unique > maxUnique_) maxUnique_ = unique;
+        }
+        residentInput_ = true;
     }
     __aicore__ inline void VectorMerge()
     {
-        const int32_t runLength = (topK_ + 31) / 32 * 32;
+        const int32_t runLength = ((residentInput_ ? maxUnique_ : topK_) + 31) / 32 * 32;
         const int32_t total = width_ * runLength;
         auto src = algorithmBuf_.Get<float>();
         auto dst = src[total * 2];
         auto words = src.ReinterpretCast<uint32_t>();
-        for (int32_t r = 0; r < width_; ++r) {
+        if (residentInput_) {
+            // First repack rows without clobbering unread IDs, then expand
+            // backwards to key/payload proposals in the SAME UB allocation.
+            const bool shrink = runLength <= residentStride_;
+            for (int32_t step = 0; step < width_; ++step) {
+                const int32_t r = shrink ? step : width_ - 1 - step;
+                for (int32_t j = 0; j < limit_[r]; ++j) {
+                    const int32_t at = shrink ? j : limit_[r] - 1 - j;
+                    resident_.SetValue(r * runLength + at, resident_.GetValue(r * residentStride_ + at));
+                }
+                for (int32_t j = limit_[r]; j < runLength; ++j) resident_.SetValue(r * runLength+j, -1);
+            }
+            for (int32_t i = total - 1; i >= 0; --i) {
+                const int32_t id = resident_.GetValue(i);
+                words.SetValue(i*2, id >= 0 ? 0x7effffffU - uint32_t(id) : 0U);
+                words.SetValue(i*2+1, id >= 0 ? 1U << uint32_t(i / runLength) : 0U);
+            }
+        } else for (int32_t r = 0; r < width_; ++r) {
             int32_t j = 0;
             while (live_[r]) {
                 const int32_t id = value_[r];
@@ -304,16 +368,141 @@ private:
             Emit(int32_t(0x7effffffU - key), bits);
         }
     }
+    // Fixed-window proposal cascade. Each level exposes a sorted prefix and
+    // resumes exactly at the four hardware-reported consumption counts. Leaves
+    // hold a UB-budgeted power-of-two proposal window, up to256. Every level
+    // occupies W*leaf proposals, so the complete cascade fits the runtime UB.
+    // No global scratch, full-U intermediate, recursion or floating conversion.
+    __aicore__ inline int32_t StreamStart(int32_t node)
+    {
+        if (node < 32) return node * streamLeaf_ * 2;
+        if (node < 40) return width_ * streamLeaf_ * 2 + (node - 32) * streamLeaf_ * 8;
+        if (node < 42) return width_ * streamLeaf_ * 4 + (node - 40) * streamLeaf_ * 32;
+        return width_ * streamLeaf_ * 6;
+    }
+    __aicore__ inline void FillLeaf(int32_t row)
+    {
+        const int32_t base = StreamStart(row);
+        int32_t n = 0;
+        while (n < streamLeaf_ && live_[row]) {
+            const int32_t id = value_[row];
+            stream_.SetValue(base + n * 2, 0x7effffffU - uint32_t(id));
+            stream_.SetValue(base + n * 2 + 1, 1U << uint32_t(row));
+            ++n; do { Next(row); } while (live_[row] && value_[row] == id);
+        }
+        streamLength_[row] = n; streamOffset_[row] = 0;
+    }
+    __aicore__ inline void MergeStreams(int32_t node, int32_t first, int32_t children)
+    {
+        int32_t sources[4] = {}; uint16_t lens[4] = {}; int32_t active = 0;
+        auto floats = stream_.ReinterpretCast<float>();
+        for (int32_t child = first; child < first + children; ++child) {
+            const int32_t n = streamLength_[child];
+            if (n == 0) continue;
+            const int32_t base = StreamStart(child), offset = streamOffset_[child];
+            // MrgSort sources must start at aligned UB addresses. Move only the
+            // unconsumed suffix; ascending scalar copy permits overlap safely.
+            if (offset != 0) {
+                for (int32_t i = 0; i < n * 2; ++i)
+                    stream_.SetValue(base + i, stream_.GetValue(base + offset * 2 + i));
+            }
+            streamOffset_[child] = 0;
+            sources[active] = child; lens[active] = n; ++active;
+        }
+        streamLength_[node] = 0; streamOffset_[node] = 0;
+        if (active == 0) return;
+        const int32_t destination = StreamStart(node);
+        if (active == 1) {
+            const int32_t child = sources[0], base = StreamStart(child), n = lens[0];
+            for (int32_t i = 0; i < n * 2; ++i)
+                stream_.SetValue(destination + i, stream_.GetValue(base + i));
+            streamLength_[node] = n; streamLength_[child] = 0;
+            return;
+        }
+        auto a = floats[StreamStart(sources[0])];
+        auto b = floats[StreamStart(sources[1])];
+        auto c = floats[StreamStart(sources[active > 2 ? 2 : 0])];
+        auto d = floats[StreamStart(sources[active > 3 ? 3 : 0])];
+        Fence<HardEvent::S_V>();
+        MrgSort(floats[destination], MrgSortSrcList<float>(a,b,c,d),
+            MrgSort4Info(lens, true, uint16_t((1U << active) - 1), 1));
+        PipeBarrier<PIPE_V>();
+        uint16_t consumed[4] = {};
+        GetMrgSortResult(consumed[0], consumed[1], consumed[2], consumed[3]);
+        Fence<HardEvent::V_S>();
+        int32_t n = 0;
+        for (int32_t i = 0; i < active; ++i) {
+            streamLength_[sources[i]] -= consumed[i];
+            streamOffset_[sources[i]] = consumed[i]; n += consumed[i];
+        }
+        streamLength_[node] = n;
+    }
+    __aicore__ inline void FillLevel1(int32_t group)
+    {
+        for (int32_t r = group * 4; r < group * 4 + 4; ++r)
+            if (streamLength_[r] == 0) FillLeaf(r);
+        MergeStreams(32 + group, group * 4, 4);
+    }
+    __aicore__ inline void FillLevel2(int32_t group)
+    {
+        const int32_t available = width_ / 4 - group * 4;
+        const int32_t n = available < 4 ? available : 4;
+        for (int32_t i = group * 4; i < group * 4 + n; ++i)
+            if (streamLength_[32 + i] == 0) FillLevel1(i);
+        MergeStreams(40 + group, 32 + group * 4, n);
+    }
+    __aicore__ inline void StreamingMerge()
+    {
+        stream_ = algorithmBuf_.Get<uint32_t>()[residentWords_];
+        const int32_t levels = width_ <= 16 ? 3 : 4;
+        streamLeaf_ = 32;
+        while (streamLeaf_ < 256 && width_ * (streamLeaf_ * 2) * 8 * levels <=
+            algorithmBytes_ - residentWords_ * 4) streamLeaf_ *= 2;
+        for (int32_t i = 0; i < 43; ++i) { streamLength_[i] = 0; streamOffset_[i] = 0; }
+        int32_t lastId = -1; uint32_t bits = 0;
+        const int32_t root = width_ <= 16 ? 40 : 42;
+        while (true) {
+            if (width_ <= 16) FillLevel2(0);
+            else {
+                for (int32_t i = 0; i < 2; ++i)
+                    if (streamLength_[40+i] == 0) FillLevel2(i);
+                MergeStreams(42, 40, 2);
+            }
+            const int32_t n = streamLength_[root];
+            if (n == 0) break;
+            const int32_t base = StreamStart(root);
+            for (int32_t i = 0; i < n; ++i) {
+                const int32_t id = int32_t(0x7effffffU - stream_.GetValue(base+i*2));
+                if (id != lastId) {
+                    if (lastId >= 0) Emit(lastId, bits);
+                    lastId = id; bits = 0;
+                }
+                bits |= stream_.GetValue(base+i*2+1);
+            }
+            streamLength_[root] = 0;
+        }
+        if (lastId >= 0) Emit(lastId,bits);
+    }
     __aicore__ inline void Merge()
     {
         rank_ = 0; buffered_ = 0; slot_ = 0; BeginTile();
         Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
         int32_t active = 0, single = -1; int64_t entries = 0;
+        residentInput_ = false; residentWords_ = 0; uniqueEntries_ = 0; maxUnique_ = 0;
         for (int32_t r = 0; r < width_; ++r) {
             pos_[r] = 0; limit_[r] = r < rows_ ? cnt_.GetValue(r) : 0;
             if (limit_[r] < 0) limit_[r] = 0;
             if (limit_[r] > topK_) limit_[r] = topK_;
-            entries += limit_[r]; Next(r);
+            entries += limit_[r];
+        }
+        const int64_t preloadBytes = width_ * ((topK_ + 7) / 8 * 8) * 4;
+        if (UNION_SPARSE_META_SIMD_ALGORITHM >= 4 && UNION_SPARSE_META_SIMD_ALGORITHM <= 8 &&
+            preloadBytes <= algorithmBytes_ &&
+            (UNION_SPARSE_META_SIMD_ALGORITHM != 7 ||
+                preloadBytes + width_ * 32 * 8 * (width_ <= 16 ? 3 : 4) <= algorithmBytes_))
+            PreloadRows();
+        for (int32_t r = 0; r < width_; ++r) {
+            Next(r);
             if (live_[r]) { ++active; single = r; }
         }
         if (active == 1) {
@@ -322,11 +511,19 @@ private:
                 do { Next(single); } while (live_[single] && value_[single] == id);
             }
         } else if (active > 1) {
-            const int64_t proposals = width_ * ((topK_ + 31) / 32 * 32);
-            if (UNION_SPARSE_META_SIMD_ALGORITHM == 1 && logicalBlocks_ * 4 <= algorithmBytes_)
+            const int64_t proposals = width_ * (((residentInput_ ? maxUnique_ : topK_) + 31) / 32 * 32);
+            const int64_t tableLength = (logicalBlocks_ + 63) / 64 * 64;
+            const int64_t tableBytes = tableLength * 4 + ((tableLength / 8 + 31) / 32 * 32);
+            if ((UNION_SPARSE_META_SIMD_ALGORITHM == 1 && logicalBlocks_ * 4 <= algorithmBytes_) ||
+                ((UNION_SPARSE_META_SIMD_ALGORITHM == 5 || UNION_SPARSE_META_SIMD_ALGORITHM == 9) &&
+                    residentWords_ * 4 + tableBytes <= algorithmBytes_))
                 Table();
-            else if (UNION_SPARSE_META_SIMD_ALGORITHM == 2 && proposals * 16 <= algorithmBytes_ &&
+            else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 2 || UNION_SPARSE_META_SIMD_ALGORITHM == 6) &&
+                proposals * 16 <= algorithmBytes_ &&
                 proposals < 65536) VectorMerge();
+            else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 3 || UNION_SPARSE_META_SIMD_ALGORITHM == 7) &&
+                algorithmBytes_ - residentWords_ * 4 >= width_ * 32 * 8 * (width_ <= 16 ? 3 : 4))
+                StreamingMerge();
             else Tree();
         }
         if (buffered_) Flush(buffered_);
@@ -353,6 +550,12 @@ private:
     bool hasQ_, hasKv_, pending_[2];
     int32_t pos_[kMaxRows], limit_[kMaxRows], value_[kMaxRows], tree_[2*kMaxRows];
     bool live_[kMaxRows];
+    LocalTensor<uint32_t> stream_;
+    LocalTensor<int32_t> resident_;
+    bool residentInput_;
+    int32_t residentStride_, residentWords_, maxUnique_;
+    int64_t uniqueEntries_;
+    int32_t streamLength_[43], streamOffset_[43], streamLeaf_;
 };
 } // namespace UnionSparseMetaArch22
 #endif
