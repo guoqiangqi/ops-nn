@@ -28,7 +28,6 @@
 #define TPL_GM_TO_L1 0
 #define TPL_VEC_TO_L1_C04 1
 #define TPL_GM_TO_L1_NO_HK 2
-#define TPL_GM_TO_L1_NO_HK_WK 3
 #define TPL_SMALL_KERNEL 4
 #define TPL_POLYPHASE 5
 
@@ -45,7 +44,7 @@ ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
                       ASCENDC_TPL_UINT_DECL(kernelSplitMode, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL,
                                             TPL_SPLIT_KERNEL_HW, TPL_SPLIT_KERNEL_H),
                       ASCENDC_TPL_UINT_DECL(loadB1Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1,
-                                            TPL_VEC_TO_L1_C04, TPL_GM_TO_L1_NO_HK, TPL_GM_TO_L1_NO_HK_WK,
+                                            TPL_VEC_TO_L1_C04, TPL_GM_TO_L1_NO_HK,
                                             TPL_SMALL_KERNEL, TPL_POLYPHASE));
 
 // 模板参数组合
@@ -79,14 +78,6 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_REVERSE_ONLY),
                          ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
                          ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1_NO_HK)),
-    ASCENDC_TPL_ARGS_SEL(CONV3D_TRANSPOSE_KERNEL_TYPE_SEL,
-                         ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_TRANSPOSE_AND_REVERSE),
-                         ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
-                         ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1_NO_HK_WK)),
-    ASCENDC_TPL_ARGS_SEL(CONV3D_TRANSPOSE_KERNEL_TYPE_SEL,
-                         ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_REVERSE_ONLY),
-                         ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
-                         ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1_NO_HK_WK)),
     ASCENDC_TPL_ARGS_SEL(CONV3D_TRANSPOSE_KERNEL_TYPE_SEL,
                          ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_REVERSE_ONLY),
                          ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),

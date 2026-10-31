@@ -1046,10 +1046,9 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 {
     const bool isNormalRowCMode = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK &&
                                    loadB1Condition_ == TPL_GM_TO_L1) ||
-                                  (tilingRunInfo_.tilingHkWkMode == TILING_HK &&
-                                   loadB1Condition_ == ENABLE_TILING_HK) ||
-                                  (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK &&
-                                   loadB1Condition_ == ENABLE_TILING_HK_WK);
+                                  ((tilingRunInfo_.tilingHkWkMode == TILING_HK ||
+                                    tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) &&
+                                   loadB1Condition_ == ENABLE_TILING_HK);
     if (!IsOneDimSplitInputAdmitted() || runInfo_.dedx_w <= 0 || !IsStrictOneDimShape(runInfo_) ||
         !IsNcdhwOnly(runInfo_) || !isNormalRowCMode || IsExclusiveProviderActive(tilingRunInfo_, kernelSplitMode_) ||
         runInfo_.offsetX != 0) {
@@ -1203,10 +1202,9 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
         return ENABLE_LOCAL_W;
     } else if (tilingRunInfo_.enableC04Flag) {
         return ENABLE_C04;
-    } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
-        return ENABLE_TILING_HK; // 表示load2b1时只加载wk
-    } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
-        return ENABLE_TILING_HK_WK; // 表示load2b1时hk wk均不加载，每次只加载hkwk=1的数据
+    } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK || tilingRunInfo_.tilingHkWkMode == TILING_HK_WK) {
+        // TILING_HK 与 TILING_HK_WK 复用同一 NO_HK 模板，wk 是否外提由 tilingData 的 enableWkOuter 区分
+        return ENABLE_TILING_HK;
     } else if (tilingRunInfo_.enableSmallKernel) {
         return ENABLE_SMALL_KERNEL;
     }
@@ -1297,6 +1295,8 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
+    dxt.set_enableWkOuter(static_cast<uint8_t>(!enableLocalWSplit_ && !tilingRunInfo_.enableC04Flag &&
+                                               tilingRunInfo_.tilingHkWkMode == TILING_HK_WK));
     uint8_t reserved[4] = {0};
     dxt.set_reserved(reserved);
     dxt.set_polyphaseMode(0);
@@ -1358,6 +1358,8 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingRunInfo(tunerTiling);
     tilingData_.set_loadB1FractalZ(0);
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
+    tilingData_.set_enableWkOuter(static_cast<uint8_t>(loadB1Condition_ == ENABLE_TILING_HK &&
+                                                       tilingRunInfo_.tilingHkWkMode == TILING_HK_WK));
     uint8_t reserved[4] = {0};
     tilingData_.set_reserved(reserved);
     tilingData_.set_polyphaseMode(0);

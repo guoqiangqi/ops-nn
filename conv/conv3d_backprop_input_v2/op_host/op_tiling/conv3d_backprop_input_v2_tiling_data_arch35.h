@@ -107,6 +107,8 @@ TILING_DATA_FIELD_DEF(uint32_t, dDim);
 TILING_DATA_FIELD_DEF(uint32_t, groupDim);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
+// TILING_HK_WK 并入 TILING_HK 后，用运行时标志区分 wk 是否外提（1=NO_HK_WK 语义，0=NO_HK 语义）
+TILING_DATA_FIELD_DEF(uint8_t, enableWkOuter);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);

@@ -48,17 +48,19 @@ static __aicore__ inline void InitLoadToA2Params(Intf* self)
     }
 
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
-        self->ctx.load3d_.filterH = 1;
-        self->ctx.load3d_.filterSizeH = (1 >> 8) & 255;
-        self->ctx.load3d_.dilationFilterW = self->ctx.tiling_->dilationW;
-        self->ctx.load3d_.dilationFilterH = 1;
-    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-        self->ctx.load3d_.filterW = 1;
-        self->ctx.load3d_.filterH = 1;
-        self->ctx.load3d_.filterSizeW = (1 >> 8) & 255;
-        self->ctx.load3d_.filterSizeH = (1 >> 8) & 255;
-        self->ctx.load3d_.dilationFilterW = 1;
-        self->ctx.load3d_.dilationFilterH = 1;
+        if (self->ctx.tiling_->enableWkOuter) {
+            self->ctx.load3d_.filterW = 1;
+            self->ctx.load3d_.filterH = 1;
+            self->ctx.load3d_.filterSizeW = (1 >> 8) & 255;
+            self->ctx.load3d_.filterSizeH = (1 >> 8) & 255;
+            self->ctx.load3d_.dilationFilterW = 1;
+            self->ctx.load3d_.dilationFilterH = 1;
+        } else {
+            self->ctx.load3d_.filterH = 1;
+            self->ctx.load3d_.filterSizeH = (1 >> 8) & 255;
+            self->ctx.load3d_.dilationFilterW = self->ctx.tiling_->dilationW;
+            self->ctx.load3d_.dilationFilterH = 1;
+        }
     } else {
         self->ctx.load3d_.dilationFilterW = self->ctx.tiling_->dilationW;
         self->ctx.load3d_.dilationFilterH = self->ctx.tiling_->dilationH;

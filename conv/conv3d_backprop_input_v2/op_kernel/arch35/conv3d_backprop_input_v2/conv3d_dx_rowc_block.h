@@ -177,9 +177,7 @@ protected:
 
         uint64_t k = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
         if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
-            k = static_cast<uint64_t>(tiling->cout) * tiling->wk;
-        } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-            k = static_cast<uint64_t>(tiling->cout);
+            k = static_cast<uint64_t>(tiling->cout) * (tiling->enableWkOuter ? 1U : tiling->wk);
         }
         // enlarge场景，cout可能无法被group整除，因此需要计算最后一组实际参与计算的k
         this->coutGroupTail_ = k - (tiling->group - 1) * this->singleShapeK_;
@@ -283,17 +281,13 @@ protected:
             if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
-                this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-                this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG);
+                this->singleShapeK_ = static_cast<uint64_t>(tiling->coutG) * (tiling->enableWkOuter ? 1U : tiling->wk);
             }
         } else {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
-                this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-                this->singleShapeK_ = static_cast<uint64_t>(tiling->cout);
+                this->singleShapeK_ = static_cast<uint64_t>(tiling->cout) * (tiling->enableWkOuter ? 1U : tiling->wk);
             }
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
@@ -301,9 +295,7 @@ protected:
             if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
-                this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->wk;
-            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-                this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment);
+                this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * (tiling->enableWkOuter ? 1U : tiling->wk);
             }
         }
         this->singleShapeN_ = tiling->singleCoreCin;
