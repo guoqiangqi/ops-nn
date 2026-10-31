@@ -209,14 +209,19 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
 }
 
 // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配逐项
-// 一致）：per-g dy/x tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行
+// 一致；[gF]行距双口径：U行block对齐、fp32矢量行VL对齐）：per-g dy/x tile双buffer + dx tile
+// 双buffer(dx) + mean/rstd双buffer[U]与fp32行
 // (dgamma||dx) + gamma双buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + per-g物化
 // tile两份 + sum1/sum2与c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
 int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor) const
 {
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-    int64_t gFAlign = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
+    // G方向行距双口径（与kernel侧逐字对齐）：U行（mean/rstd DMA行）按block对齐；fp32矢量行
+    // （mean/rstd fp32行与sum/c2/c3行）按VL对齐（kernel矢量按VL跨步整寄存器访问）
+    int64_t fusedGFactorAlignBlock = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
+    int64_t fusedGFactorAlignVL =
+        Ops::Base::CeilAlign(gFactor, static_cast<int64_t>(commonParams.vectorLen));
     int64_t cpgAlign = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     // per-g tile的Cpg方向分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
@@ -228,17 +233,18 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     // 共(4+dx?2)份buffer——此处曾按3份少算导致cpg=128实际分配超UB）
     int64_t bytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
                     tTypeBytes;
-    // mean/rstd：双buffer[U]×2队列 + fp32行×2（dgamma或dx才消费）
+    // mean/rstd：U行双buffer×2队列（gFAlignBlock口径）+ fp32行×2（gFAlignVL口径）
+    // （dgamma或dx才消费）
     if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
-        bytes += UB_COPIES_4 * gFAlign * uTypeBytes;
-        bytes += UB_COPIES_2 * gFAlign * FLOAT_DTYPE_BYTES;
+        bytes += UB_COPIES_4 * fusedGFactorAlignBlock * uTypeBytes;
+        bytes += UB_COPIES_2 * fusedGFactorAlignVL * FLOAT_DTYPE_BYTES;
     }
     // gamma：双buffer[gF,CpgAlign][U] + fp32块（dx才消费）
     if (commonParams.dxIsRequire) {
         bytes += UB_COPIES_2 * gFactor * cpgAlign * uTypeBytes;
         bytes += gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
-        // sum1/sum2 + c2/c3行
-        bytes += UB_COPIES_4 * gFAlign * FLOAT_DTYPE_BYTES;
+        // sum1/sum2 + c2/c3行（gFAlignVL口径）
+        bytes += UB_COPIES_4 * fusedGFactorAlignVL * FLOAT_DTYPE_BYTES;
     }
     // dgamma/db块双buffer（各自require）
     if (commonParams.dgammaIsRequire) {
@@ -305,7 +311,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     if (gBlocksPerN > CONST_ONE) {
         gFactor = std::min(gFactor, std::max(CONST_ONE, commonParams.G / gBlocksPerN));
     }
-    // 精确口径校验（递减；gFAlign非严格线性项在此兜底）
+    // 精确口径校验（递减；gFAlignBlock/gFAlignVL非严格线性项在此兜底）
     while (gFactor >= CONST_ONE && FusedGFactorUbBytes(gFactor) + UB_RESERVE_SIZE > ubSize) {
         gFactor--;
     }
