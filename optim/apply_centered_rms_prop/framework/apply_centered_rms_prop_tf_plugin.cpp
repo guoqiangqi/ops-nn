@@ -15,10 +15,12 @@
 #include "register/register.h"
 
 namespace domi {
-// ApplyCenteredRMSProp maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
+// Both TensorFlow forms (the Ref "ApplyCenteredRMSProp" and the resource
+// "ResourceApplyCenteredRMSProp") map onto this operator; the framework converts
+// resource handles and auto operator mapping suffices for both.
 REGISTER_CUSTOM_OP("ApplyCenteredRMSProp")
     .FrameworkType(TENSORFLOW)
-    .OriginOpType("ApplyCenteredRMSProp")
+    .OriginOpType(std::vector<ge::AscendString>{"ApplyCenteredRMSProp", "ResourceApplyCenteredRMSProp"})
     .ParseParamsByOperatorFn(AutoMappingByOpFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
