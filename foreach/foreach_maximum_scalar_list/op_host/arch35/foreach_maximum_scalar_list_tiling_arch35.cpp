@@ -138,10 +138,9 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                     OP_LOGE(context, "invalid or overflow element count[%ld] at tensor[%lu]", numel, i),
                     return ge::GRAPH_FAILED);
         auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         auto outputShape = context->GetOutputShape(i);
-        // 校验 y 的 desc 与 shape 非空
-        OP_CHECK_IF(outputDesc == nullptr || outputShape == nullptr,
-                    OP_LOGE(context, "The output %lu desc or shape is null.", i), return ge::GRAPH_FAILED);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
         // 校验 y 的 dtype 与 x 一致
         OP_CHECK_IF(
             outputDesc->GetDataType() != dataType,
