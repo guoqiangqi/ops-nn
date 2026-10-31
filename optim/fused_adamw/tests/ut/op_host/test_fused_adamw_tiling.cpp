@@ -131,7 +131,6 @@ TEST_F(FusedAdamWTiling, test_tiling_float32)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 0);
 }
@@ -143,7 +142,7 @@ TEST_F(FusedAdamWTiling, test_tiling_float16)
     gert::StorageShape expAvgsShape = {{300, 4, 2}, {300, 4, 2}};
     gert::StorageShape expAvgSqsShape = {{300, 4, 2}, {300, 4, 2}};
     gert::StorageShape maxExpAvgSqsShape = {{300, 4, 2}, {300, 4, 2}};
-    gert::StorageShape stateStepsShape = {{1}, {1}};
+    gert::StorageShape stateStepsShape = {{2}, {2}};
     gert::StorageShape gradScaleShape = {{1}, {1}};
     gert::StorageShape foundInfShape = {{1}, {1}};
 
@@ -232,8 +231,5 @@ TEST_F(FusedAdamWTiling, test_tiling_float16)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
