@@ -36,6 +36,7 @@
 set -u
 
 DEV_ID=1
+CASE_ID=0    # 用例编号(透传给可执行文件的 -c 参数), 默认 case 0, 可被 -c 命令行选项覆盖
 CORE_MAX=35
 CASE_TIMEOUT=${CASE_TIMEOUT:-1800}
 MSNPUREPORT=${MSNPUREPORT:-$(command -v msnpureport 2>/dev/null || echo /usr/local/Ascend/driver/tools/msnpureport)}
@@ -48,10 +49,13 @@ while [ $# -ge 1 ]; do
         -d|--device)
             [ $# -ge 2 ] || { echo "[loop_run][ERROR] option $1 requires a value"; exit 1; }
             DEV_ID="$2"; shift 2 ;;
+        -c|--case)
+            [ $# -ge 2 ] || { echo "[loop_run][ERROR] option $1 requires a value"; exit 1; }
+            CASE_ID="$2"; shift 2 ;;
         -h|--help)
             sed -n '12,33p' "$0"; exit 0 ;;
         *)
-            echo "[loop_run][ERROR] unknown argument: $1 (usage: bash loop_run.sh [-d <device_id>])"; exit 1 ;;
+            echo "[loop_run][ERROR] unknown argument: $1 (usage: bash loop_run.sh [-d <device_id>] [-c <case_id>])"; exit 1 ;;
     esac
 done
 
@@ -119,7 +123,7 @@ run_case()
     local label="$1"
     echo ""
     echo "================ [${label}] run: softmax_and_all -d ${DEV_ID} ================"
-    if timeout "${CASE_TIMEOUT}" "${APP}" -d "${DEV_ID}"; then
+    if timeout "${CASE_TIMEOUT}" "${APP}" -d "${DEV_ID}" -c "${CASE_ID}"; then
         echo "[${label}] FINAL: PASS"
         record_result "${label}" "PASS"
         return 0

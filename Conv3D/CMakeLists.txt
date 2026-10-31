@@ -35,6 +35,7 @@ add_executable(conv3d_test src/main.cpp)
 target_include_directories(conv3d_test PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/inc"
     "${CANN_INCLUDE_DIR}"
+    "${CANN_INCLUDE_DIR}/aclnn"       # bfloat16.h/hifloat8.h 内部以 "opdev/xxx.h" 引用同级头文件
     "${CANN_INCLUDE_DIR}/aclnnop") # aclnn_convolution.h 依赖的 aclnn_util.h 位于 CANN 的 aclnnop 目录下
 target_link_directories(conv3d_test PRIVATE "${CANN_LIB_DIR}")
 target_link_libraries(conv3d_test PRIVATE ascendcl opapi nnopbase)
