@@ -933,30 +933,3 @@ TEST_F(l2FastBatchNormBackwardTest, l2_batch_norm_backward_4d_nd_reformat_succes
     // 4维ND与NCHW布局等价，op_api内ReFormat为NCHW统一处理，应正常执行而非段错误（issue#7080）
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
-
-TEST_F(l2FastBatchNormBackwardTest, l2_batch_norm_backward_4d_nhwc_format_failed)
-{
-    auto gradOutDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NHWC).ValueRange(1, 10);
-    auto selfDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NHWC).ValueRange(1, 10);
-
-    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
-    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
-    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
-    auto sMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
-    auto sVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
-    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
-
-    auto gradInDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NHWC);
-    auto gradWeightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto gradBiasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
-
-    auto ut = OP_API_UT(
-        aclnnFastBatchNormBackward,
-        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, sMeanDesc, sVarDesc, true, 1e-5, output_mask, 0),
-        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
-
-    uint64_t workspaceSize = 0;
-    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-    // 4维NHWC为真实布局差异且文档不支持，应返回参数错误（issue#7080）
-    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
-}

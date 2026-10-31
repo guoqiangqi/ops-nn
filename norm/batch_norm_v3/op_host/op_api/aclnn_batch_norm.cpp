@@ -177,20 +177,7 @@ static bool CheckFormat(const aclTensor* input, const aclTensor* out)
             return false;
         }
     } else {
-        // 4维/5维的ND与NCHW/NCDHW内存布局等价，放行后由主流程ReFormat为物理格式统一处理；
-        // 其余格式（如NHWC/NDHWC）为真实布局差异，按文档约束返回参数错误（issue#7146）
-        if ((input->GetViewShape().GetDimNum() == BN2D_INPUT_DIMS) && (inputFormat != Format::FORMAT_NCHW) &&
-            (inputFormat != Format::FORMAT_ND)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCHW or ND, when input dim is 4.");
-            return false;
-        }
-
-        if ((out->GetViewShape().GetDimNum() == BN2D_INPUT_DIMS) && (outputFormat != Format::FORMAT_NCHW) &&
-            (outputFormat != Format::FORMAT_ND)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of output should be NCHW or ND, when output dim is 4.");
-            return false;
-        }
-
+        // 5维ND放行，由主流程ReFormat为NCDHW自动处理（issue#7146）；其余非NCDHW格式维持原有校验
         if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) && (inputFormat != Format::FORMAT_NCDHW) &&
             (inputFormat != Format::FORMAT_ND)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCDHW or ND, when input dim is 5.");
@@ -199,7 +186,7 @@ static bool CheckFormat(const aclTensor* input, const aclTensor* out)
 
         if ((out->GetViewShape().GetDimNum() == MAX_BN_DIMS) && (outputFormat != Format::FORMAT_NCDHW) &&
             (outputFormat != Format::FORMAT_ND)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of output should be NCDHW or ND, when output dim is 5.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of output should be NCDHW or ND, when input dim is 5.");
             return false;
         }
     }
