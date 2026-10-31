@@ -54,7 +54,9 @@ celu/
 │   ├── celu.h                  # Kernel 头文件
 │   ├── celu_tiling_data.h      # TilingData 结构体定义
 │   └── celu_tiling_key.h       # TilingKey 分支定义
-├── tests/                      # 测试用例目录（当前待补充）
+├── tests/                      # 测试用例目录
+│   └── ut/op_kernel/arch35/
+│       └── test_celu_experimental.cpp # AscendC kernel UT
 ├── examples/                   # 调用示例
 │   └── arch35/
 │       └── test_aclnn_celu.cpp # aclnn 两段式调用示例
@@ -72,7 +74,7 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=celu -j8
 ./build_out/cann-ops-nn-custom_linux-${arch}.run
 ```
 
-> 说明：当前算子暂未提供 UT/ST 用例。
+> 说明：当前算子提供 AscendC kernel UT，暂未提供 ST 用例。
 
 ## 参数说明
 
