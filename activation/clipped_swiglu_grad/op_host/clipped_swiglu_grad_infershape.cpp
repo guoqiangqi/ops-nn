@@ -115,9 +115,9 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
         return ge::GRAPH_SUCCESS;
     }
     if (xShape->GetDimNum() != gradYShape->GetDimNum()) {
-        OP_LOGE(context->GetNodeName(),
-                "The rank of grad_y must be equal to the rank of x, got grad_y rank %zu and x rank %zu.",
-                gradYShape->GetDimNum(), xShape->GetDimNum());
+        OP_LOGE(context->GetNodeName(), "grad_y rank %zu (shape %s) must match x rank %zu (shape %s).",
+                gradYShape->GetDimNum(), Ops::Base::ToString(*gradYShape).c_str(), xShape->GetDimNum(),
+                Ops::Base::ToString(*xShape).c_str());
         return GRAPH_FAILED;
     }
     for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
@@ -128,9 +128,12 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
             continue;
         }
         const bool isSplitDim = static_cast<int64_t>(i) == splitDim;
-        if ((isSplitDim && xDim / static_cast<int64_t>(SPLIT_NUM) != gradYDim) || (!isSplitDim && xDim != gradYDim)) {
-            OP_LOGE(context->GetNodeName(), "The shape of grad_y does not satisfy x at dim %zu: x=%ld, grad_y=%ld.", i,
-                    xDim, gradYDim);
+        const int64_t expectedGradYDim = isSplitDim ? xDim / static_cast<int64_t>(SPLIT_NUM) : xDim;
+        if (expectedGradYDim != gradYDim) {
+            OP_LOGE(context->GetNodeName(),
+                    "grad_y shape %s does not match x shape %s at dim %zu: expected %ld, got %ld.",
+                    Ops::Base::ToString(*gradYShape).c_str(), Ops::Base::ToString(*xShape).c_str(), i, expectedGradYDim,
+                    gradYDim);
             return GRAPH_FAILED;
         }
     }
