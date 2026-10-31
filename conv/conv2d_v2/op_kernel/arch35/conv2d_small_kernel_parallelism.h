@@ -25,9 +25,11 @@ constexpr event_t EVT_FMAP_BUF0 = static_cast<event_t>(1);
 constexpr event_t EVT_FMAP_BUF1 = static_cast<event_t>(2);
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
-          bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false>
-class Conv2dSmallKernelParallelism : public Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type,
-                                                              isNHWCin, isNHWCout, ConvFormat::FRACTAL_Z, IsHwMode> {
+          bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false,
+          int8_t InnerBatchMode = SK_INNER_BATCH_SINGLE>
+class Conv2dSmallKernelParallelism
+    : public Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                               ConvFormat::FRACTAL_Z, IsHwMode, InnerBatchMode> {
 public:
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
@@ -35,7 +37,7 @@ public:
 
 protected:
     using Base = Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                   ConvFormat::FRACTAL_Z, IsHwMode>;
+                                   ConvFormat::FRACTAL_Z, IsHwMode, InnerBatchMode>;
     using Output0T = typename Base::Output0T;
     using Output1T = typename Base::Output1T;
     using L0cT = typename Base::L0cT;
@@ -113,9 +115,10 @@ protected:
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::Init(const Conv2DTilingData& tiling)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::Init(const Conv2DTilingData& tiling)
 {
     this->InitCommon(tiling);
     if (!this->coreActive_) {
@@ -192,18 +195,19 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::SetupL1SplitLayout()
+                                                    isNHWCout, IsHwMode, InnerBatchMode>::SetupL1SplitLayout()
 {
     this->bl1ElemCount_ = this->k1Total_ * this->n1PerCore_ * GN0 * this->GK0;
     ApplyL1SplitLayout(2);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                        isNHWCout, IsHwMode>::ApplyL1SplitLayout(uint32_t al1BufCount)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline uint32_t
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::ApplyL1SplitLayout(uint32_t al1BufCount)
 {
     this->bl1OffBytes_ = al1BufCount * al1BufBytes_; // 2 pingpong includes two blocks.
 
@@ -231,13 +235,11 @@ __aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, bi
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::CalcChunkFmap(uint32_t mOff, uint32_t curM,
-                                                                                        uint32_t& curHi,
-                                                                                        uint32_t& padTop,
-                                                                                        uint32_t& padBottom,
-                                                                                        uint32_t& hiLoadOff)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::CalcChunkFmap(uint32_t mOff, uint32_t curM, uint32_t& curHi,
+                                                            uint32_t& padTop, uint32_t& padBottom, uint32_t& hiLoadOff)
 {
     uint32_t hoStart;
     uint32_t hoEnd;
@@ -269,14 +271,11 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::CalcChunkWindow(uint32_t hoOff,
-                                                                                          uint32_t woOff,
-                                                                                          uint32_t& curHi,
-                                                                                          uint32_t& hiLoadOff,
-                                                                                          uint32_t& curWi,
-                                                                                          uint32_t& wiLoadOff)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::CalcChunkWindow(uint32_t hoOff, uint32_t woOff, uint32_t& curHi,
+                                                              uint32_t& hiLoadOff, uint32_t& curWi, uint32_t& wiLoadOff)
 {
     if constexpr (IsHwMode) {
         uint32_t curHo = this->hoL0_ < this->actualHo_ - hoOff ? this->hoL0_ : this->actualHo_ - hoOff;
@@ -298,13 +297,11 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::CalcChunkFmapW(uint32_t woOff, uint32_t curWo,
-                                                                                         uint32_t& curWi,
-                                                                                         int32_t& padLeft,
-                                                                                         int32_t& padRight,
-                                                                                         uint32_t& wiLoadOff)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::CalcChunkFmapW(uint32_t woOff, uint32_t curWo, uint32_t& curWi,
+                                                             int32_t& padLeft, int32_t& padRight, uint32_t& wiLoadOff)
 {
     if constexpr (!IsHwMode) {
         // M-mode: 全宽，直接用核全局 W 范围
@@ -342,9 +339,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                        isNHWCout, IsHwMode>::CalcKL0()
+                                                        isNHWCout, IsHwMode, InnerBatchMode>::CalcKL0()
 {
     // kL0 is the largest factor of kL1OverK0 other than itself.
     uint32_t kL1OverK0 = cinL1_ * this->tiling_->kernelHxkernelW / this->GK0;
@@ -361,12 +358,12 @@ __aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, bi
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::PrepareCinBlock(uint32_t kl1, uint32_t kernelHxW, uint32_t& cinOff,
-                                                        uint32_t& curCin, uint32_t& curCinOri, uint32_t& kOff,
-                                                        uint32_t& curKL1, uint32_t& kl1Buf, event_t& kl1Ev)
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::PrepareCinBlock(uint32_t kl1, uint32_t kernelHxW, uint32_t& cinOff,
+                                                              uint32_t& curCin, uint32_t& curCinOri, uint32_t& kOff,
+                                                              uint32_t& curKL1, uint32_t& kl1Buf, event_t& kl1Ev)
 {
     cinOff = kl1 * cinL1_;
     curCinOri = cinL1_;
@@ -383,16 +380,14 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::RunKL0Loop(LocalTensor<FmapType>& al1,
-                                                                                     LocalTensor<weightType>& bl1Full,
-                                                                                     LocalTensor<L0cT>& cl0,
-                                                                                     MmadParams& mp, uint32_t kOff,
-                                                                                     uint32_t curKL1, uint32_t kl1,
-                                                                                     uint32_t kL0, uint32_t kL0Iters,
-                                                                                     event_t kl1Ev, bool& needLoadBias,
-                                                                                     uint32_t nOff, uint32_t curN)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::RunKL0Loop(LocalTensor<FmapType>& al1, LocalTensor<weightType>& bl1Full,
+                                                         LocalTensor<L0cT>& cl0, MmadParams& mp, uint32_t kOff,
+                                                         uint32_t curKL1, uint32_t kl1, uint32_t kL0, uint32_t kL0Iters,
+                                                         event_t kl1Ev, bool& needLoadBias, uint32_t nOff,
+                                                         uint32_t curN)
 {
     uint32_t kl0Start = kOff / kL0;
     uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
@@ -456,15 +451,12 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::LoadFmapL1ChunkHw(LocalTensor<FmapType>& al1,
-                                                                                            uint32_t curHi,
-                                                                                            uint32_t hiLoadOff,
-                                                                                            uint32_t curWi,
-                                                                                            uint32_t wiLoadOff,
-                                                                                            uint32_t cinOff,
-                                                                                            uint32_t curCin)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::LoadFmapL1ChunkHw(LocalTensor<FmapType>& al1, uint32_t curHi,
+                                                                uint32_t hiLoadOff, uint32_t curWi, uint32_t wiLoadOff,
+                                                                uint32_t cinOff, uint32_t curCin)
 {
     const Conv2DTilingData& t = *this->tiling_;
     if constexpr (isNHWCin) {
@@ -519,14 +511,12 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::LoadFmapL1ChunkM(LocalTensor<FmapType>& al1,
-                                                                                           uint32_t curHi,
-                                                                                           uint32_t hiLoadOff,
-                                                                                           uint32_t curWi,
-                                                                                           uint32_t cinOff,
-                                                                                           uint32_t curCin)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::LoadFmapL1ChunkM(LocalTensor<FmapType>& al1, uint32_t curHi,
+                                                               uint32_t hiLoadOff, uint32_t curWi, uint32_t cinOff,
+                                                               uint32_t curCin)
 {
     const Conv2DTilingData& t = *this->tiling_;
     if constexpr (isNHWCin) {
@@ -562,12 +552,12 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::LoadFmapL1Chunk(uint32_t bufIdx, uint32_t curHi, uint32_t hiLoadOff,
-                                                        uint32_t padTop, uint32_t padBottom, uint32_t curWi,
-                                                        uint32_t wiLoadOff, uint32_t cinOff, uint32_t curCin)
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::LoadFmapL1Chunk(uint32_t bufIdx, uint32_t curHi, uint32_t hiLoadOff,
+                                                              uint32_t padTop, uint32_t padBottom, uint32_t curWi,
+                                                              uint32_t wiLoadOff, uint32_t cinOff, uint32_t curCin)
 {
     (void)padTop;
     (void)padBottom;
@@ -583,10 +573,10 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::LoadWeightL1Block(uint32_t kOff,
-                                                                                            uint32_t curK)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::LoadWeightL1Block(uint32_t kOff, uint32_t curK)
 {
     uint32_t k1Block = CeilDiv(curK, this->GK0);
     uint32_t k1Start = kOff / this->GK0;
@@ -609,10 +599,10 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     }
 }
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::SetFmapGmBatch(GM_ADDR x, uint32_t batchIdx,
-                                                                                         uint64_t groupChanOff)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::SetFmapGmBatch(GM_ADDR x, uint32_t batchIdx, uint64_t groupChanOff)
 {
     if constexpr (isNHWCin) {
         uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx) * this->tiling_->hin * this->tiling_->win *
@@ -627,13 +617,13 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::SetupLoad3DForChunk(uint32_t curHi, uint32_t mOff, uint32_t curM,
-                                                            uint32_t padTop, uint32_t padBottom, uint32_t woOff,
-                                                            int32_t padLeft, int32_t padRight, uint32_t curWi,
-                                                            uint32_t curCin)
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::SetupLoad3DForChunk(uint32_t curHi, uint32_t mOff, uint32_t curM,
+                                                                  uint32_t padTop, uint32_t padBottom, uint32_t woOff,
+                                                                  int32_t padLeft, int32_t padRight, uint32_t curWi,
+                                                                  uint32_t curCin)
 {
     uint8_t padList[PAD_LIST_NUM] = {
         static_cast<uint8_t>(IsHwMode ? padLeft : static_cast<int32_t>(this->tiling_->padLeft)),
@@ -670,20 +660,17 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::ProcessCinBlocks(LocalTensor<L0cT>& cl0, MmadParams& mp,
-                                                         LocalTensor<weightType>& bl1Full, uint32_t kL0,
-                                                         uint32_t kL0Iters, uint32_t kernelHxW, uint32_t curHi,
-                                                         uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff,
-                                                         uint32_t curWi, uint32_t wiLoadOff, uint32_t curM,
-                                                         uint32_t setupMOff, uint32_t setupWoOff, int32_t padLeft,
-                                                         int32_t padRight, bool loadWeight, bool firstCinPrefetched,
-                                                         const ExtendParams* extendParams, GM_ADDR bias,
-                                                         uint32_t groupIter, bool& needLoadBias, bool isLoadGroupMode,
-                                                         uint32_t curHo, uint32_t curWo, GM_ADDR x, uint32_t nOff,
-                                                         uint32_t curN)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void Conv2dSmallKernelParallelism<
+    FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+    InnerBatchMode>::ProcessCinBlocks(LocalTensor<L0cT>& cl0, MmadParams& mp, LocalTensor<weightType>& bl1Full,
+                                      uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t curHi,
+                                      uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff, uint32_t curWi,
+                                      uint32_t wiLoadOff, uint32_t curM, uint32_t setupMOff, uint32_t setupWoOff,
+                                      int32_t padLeft, int32_t padRight, bool loadWeight, bool firstCinPrefetched,
+                                      const ExtendParams* extendParams, GM_ADDR bias, uint32_t groupIter,
+                                      bool& needLoadBias, bool isLoadGroupMode, uint32_t curHo, uint32_t curWo,
+                                      GM_ADDR x, uint32_t nOff, uint32_t curN)
 {
     // Load the first cin block only when it was not prefetched at the previous
     // N/chunk/batch boundary. Both paths join the same ping-pong loop below.
@@ -769,16 +756,12 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::PrefetchCinBlock(uint32_t cinBlockIdx,
-                                                                                           uint32_t kernelHxW,
-                                                                                           uint32_t curHi,
-                                                                                           uint32_t hiLoadOff,
-                                                                                           uint32_t curWi,
-                                                                                           uint32_t wiLoadOff,
-                                                                                           uint32_t l1Buf,
-                                                                                           bool loadWeight)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::PrefetchCinBlock(uint32_t cinBlockIdx, uint32_t kernelHxW, uint32_t curHi,
+                                                               uint32_t hiLoadOff, uint32_t curWi, uint32_t wiLoadOff,
+                                                               uint32_t l1Buf, bool loadWeight)
 {
     uint32_t cinOff;
     uint32_t curCin;
@@ -798,12 +781,12 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::PrefetchNextUnit(uint32_t setupMOff, uint32_t curM, uint32_t curHo,
-                                                         uint32_t curWo, uint32_t setupWoOff, uint32_t kernelHxW,
-                                                         bool loadWeight, uint32_t groupIter, GM_ADDR x)
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::PrefetchNextUnit(uint32_t setupMOff, uint32_t curM, uint32_t curHo,
+                                                               uint32_t curWo, uint32_t setupWoOff, uint32_t kernelHxW,
+                                                               bool loadWeight, uint32_t groupIter, GM_ADDR x)
 {
     // Preload target of the last cin block, issued before its L0 loop so the MTE2 copy
     // overlaps the loop + Fixpipe + iteration switch:
@@ -857,13 +840,13 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y,
-                                                      const ExtendParams* extendParams, uint32_t outOff,
-                                                      uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
-                                                      uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN)
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y,
+                                                            const ExtendParams* extendParams, uint32_t outOff,
+                                                            uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
+                                                            uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN)
 {
     if constexpr (isNHWCout) {
         this->template DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
@@ -883,15 +866,15 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
 __aicore__ inline void
-Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
-                                                      uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
-                                                      const ExtendParams* extendParams,
-                                                      LocalTensor<weightType>& bl1Full, bool loadWeightFirstBatch,
-                                                      bool firstCinPrefetched, GM_ADDR bias, bool& needLoadBias,
-                                                      GM_ADDR x)
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
+                                                            uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
+                                                            const ExtendParams* extendParams,
+                                                            LocalTensor<weightType>& bl1Full, bool loadWeightFirstBatch,
+                                                            bool firstCinPrefetched, GM_ADDR bias, bool& needLoadBias,
+                                                            GM_ADDR x)
 {
     // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
     bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
@@ -948,16 +931,14 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::ProcessMMode(uint32_t kL0, uint32_t kL0Iters,
-                                                                                       uint32_t kernelHxW,
-                                                                                       uint32_t mmadN, uint64_t hwOut,
-                                                                                       GM_ADDR y,
-                                                                                       const ExtendParams* extendParams,
-                                                                                       LocalTensor<weightType>& bl1Full,
-                                                                                       GM_ADDR x, GM_ADDR filter,
-                                                                                       GM_ADDR bias)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::ProcessMMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
+                                                           uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
+                                                           const ExtendParams* extendParams,
+                                                           LocalTensor<weightType>& bl1Full, GM_ADDR x, GM_ADDR filter,
+                                                           GM_ADDR bias)
 {
     // M-mode group-axis loop: each iteration reloads fmap/weight/bias for one
     // group (ORI) or one packed fweight (OPT) and runs M->cin-split->Fixpipe.
@@ -1082,11 +1063,11 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, bool IsHwMode>
-__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                    isNHWCout, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter,
-                                                                                  GM_ADDR bias, GM_ADDR y,
-                                                                                  const ExtendParams* extendParams)
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, int8_t InnerBatchMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                             InnerBatchMode>::Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
+                                                      const ExtendParams* extendParams)
 {
     if (!this->coreActive_ || this->actualCo_ == 0 || this->singleCoreBatch_ == 0) {
         return;
