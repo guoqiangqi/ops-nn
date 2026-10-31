@@ -16,9 +16,9 @@
  * FuseStage（NGLoop分核：N×G/GFactor个[GFactor]组数据块均分各核，块序号取余/取商定位g/n，
  * 单块一遍完成全部计算，块间无跨核依赖，全程无SyncAll）：
  *   stage1部分：for gFactor单次取1个g——搬入(Cpg,HW)尺寸dy/x（组内连续tile，行pitch=
- *           HwAlign行首32B对齐，双buffer流水）→物化ds=x*dy、db=dy到fp32 tile →单个VF
- *           完成行AR reduce（LastReduceSum的Reduce<SUM>）得到Cpg大小 →写入ds/db块[gi]行
- *           （UB驻留不落GM）
+ *           HwAlign行首32B对齐，双buffer流水）→融合VF：装载dy/x即完成b16 cast、Mul得ds段
+ *           （dy寄存器即db段）、跨lane Reduce<SUM>得行和直接写ds/db块[gi]行（UB驻留不落GM；
+ *           原物化mul+db落tile+两归约读tile共4个VF融为1个，ds/db tile的UB往返整体消除）
  *   批级搬入：gamma[curG,Cpg]（GM行距CPerG、UB行距CpgAlignBlock）逐行cast到fp32块；
  *           mean/rstd整行搬入（ngOffset起curG个）落fp32行
  *   stage2部分：dgamma中间量=(ds−db*mean)*rstd与db块搬出到GM（wsDg/wsDb，供stage4；用原始
@@ -29,15 +29,17 @@
  *           dx=x*c2+dy*(rstd*gamma)+c3逐元素计算，dx tile搬出到GM
  * stage4：NC reduce成C（dgamma/dbeta，复用NlaseReduce公共件，mode1/mode2对主kernel不可见）。
  * 相比bigNG削减的循环层级与同步：无stage间SyncAll（仅FuseStage→stage4一道，全核参与）、
- * 无NC/Cpg/HW二分折叠树（门限内Cpg/HW<=8整块直取）、无wsDs与c2/c3的GM往返（ds/sum1/sum2/
- * c2/c3全程UB驻留）、gamma/mean/rstd仅读一遍（bigNG为stage2/stage3两遍）。dy/x读两遍
+ * 无NC/Cpg/HW二分折叠树（门限内Cpg/HW<=128整块直取）、无wsDs与c2/c3的GM往返（ds/sum1/
+ * sum2/c2/c3全程UB驻留）、无ds/db tile物化（装载即cast乘、寄存器直归约，bigNG/lngv3为物化
+ * 到fp32 tile再读回归约）、gamma/mean/rstd仅读一遍（bigNG为stage2/stage3两遍）。dy/x读两遍
  * （stage1/stage3部分各一遍，与bigNG重计算样式一致）。
  * 数值公式与g_full_load/bigNG家族逐序对齐：
  *   sum1=Σ_c γ[c]·Σ_hw x·dy、sum2=Σ_c γ[c]·Σ_hw dy（raw x形式，均值项在c2/c3内校正）
  *   c2=(m·sum2−sum1)·r³·sInv、c3=−m·c2−r·sInv·sum2
  *   dx=r·γ·dy+c2·x+c3、dgamma=(ds−db·m)·r、db=Σ_hw dy
- * 累加语义（精度硬要求）：组内一切累加走LastReduceSum的Reduce<SUM>跨lane二分树（bigNG
- * stage1/stage2同款AR reduce，家族lngv3同构），禁用顺序长链累加。
+ * 累加语义（精度硬要求）：组内一切累加走Reduce<SUM>跨lane二分树（tile级行和在融合VF内
+ * 对寄存器直接归约、sum行归约走LastReduceSum；两段式Add+Move+Reduce与SmallR逐序一致，
+ * 家族lngv3同构），禁用顺序长链累加。
  * 承接门限（2026-10-30晚扩域拍板：全sweep域测量）：CPerG<=128且HxW<=128（两轴各自判定）
  * 且NG<=2M且max(CPerG,HxW)<=2VL（LastReduceSum行AR reduce走SmallR路径），其余shape回落
  * bigNG(120)/mix(200)，不影响既有路由。per-g (Cpg,HW) tile按Cpg方向分块（fusedCpgChunk行/块，
@@ -98,12 +100,15 @@ private:
     __aicore__ inline void FuseStageLoadDyXTile(int64_t tileBase, int64_t curChunk, int64_t HxW,
                                                 int64_t hwAlign, LocalTensor<T>& dyTile,
                                                 LocalTensor<T>& xTile);
-    // 主tile乘法物化：ds=x*dy、db=dy物化到fp32 tile（curChunk行；b16在寄存器内cast；不reduce，
-    // reduce统一由LastReduceSum按行AR reduce完成，bigNG Stage1ComputeMainBlock样式）
-    __aicore__ inline void FuseStageComputeMainTile(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
-                                                   const LocalTensor<float>& dsTile,
-                                                   const LocalTensor<float>& dbTile, int64_t curChunk,
-                                                   int64_t HxW, int64_t hwAlign);
+    // 融合VF（tile级ds/db行AR reduce）：装载dy/x即完成b16 cast，Mul得ds段（dy寄存器即db段），
+    // 直接跨lane Reduce<SUM>得行和写dsDst/dbDst各curChunk个连续元素——原"物化mul+db落tile+
+    // 两次归约读tile"4个VF融为1个，ds/db tile的UB往返（每行段2存+2读）整体消除；单段/两段
+    // （HxW<=2*VL，门限保证）两路，两段式Add+Move+Reduce与LastReduceSumSmallR逐序一致
+    __aicore__ inline void FuseStageComputeMainTileReduce(const LocalTensor<T>& dyTile,
+                                                          const LocalTensor<T>& xTile,
+                                                          const LocalTensor<float>& dsDst,
+                                                          const LocalTensor<float>& dbDst, int64_t curChunk,
+                                                          int64_t HxW, int64_t hwAlign);
     // mean/rstd整行搬入（ngOffset起curG个）并落到fp32行（U=fp32时CopyUB2UB过渡，U=b16时cast；
     // bigNG Stage2LoadNgRow样式）
     __aicore__ inline void FuseStageLoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
@@ -199,9 +204,6 @@ private:
     // ds/db块（[gF,CpgAlignBlock]fp32，行AR reduce结果驻留；sum1/sum2前置原位乘gamma）
     TBuf<TPosition::VECCALC> dsBlockBuf;
     TBuf<TPosition::VECCALC> dbBlockBuf;
-    // per-g物化tile（[Cpg,HwAlign]fp32，stage1部分主tile物化，行AR reduce后失效）
-    TBuf<TPosition::VECCALC> dsTileBuf;
-    TBuf<TPosition::VECCALC> dbTileBuf;
     // sum1/sum2行 + c2/c3行（[gFAlignBlock]fp32，全程UB驻留不落GM）
     TBuf<TPosition::VECCALC> sum1RowBuf;
     TBuf<TPosition::VECCALC> sum2RowBuf;
@@ -273,8 +275,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     stageBufPool.Reset();
     pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
     // 单buffer字节数（相同尺寸只算一次，经变量传给InitBuffer）
-    uint32_t tileBufSize = baseTd.fusedCpgChunk * baseTd.fusedHwAlign * sizeof(T);     // per-g dy/x/dx tile（T）
-    uint32_t tileF32BufSize = baseTd.fusedCpgChunk * baseTd.fusedHwAlign * sizeof(float); // per-g物化tile（fp32）
+    uint32_t tileBufSize = baseTd.fusedCpgChunk * baseTd.fusedHwAlign * sizeof(T); // per-g dy/x/dx tile（T）
     uint32_t gRowUBufSize = baseTd.fusedGFactorAlignBlock * sizeof(U);     // G方向U行（mean/rstd DMA行）
     uint32_t gRowF32BufSize = baseTd.fusedGFactorAlignBlock * sizeof(float); // G方向fp32行（mean/rstd/sum/c2/c3）
     uint32_t uBlockBufSize = baseTd.fusedGFactor * baseTd.fusedCpgAlignBlock * sizeof(U);    // [gF,Cpg]U块（gamma搬入）
@@ -314,9 +315,6 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     // ds/db块（[gF,CpgAlignBlock]fp32：行AR reduce结果驻留，sum1/sum2前原位乘gamma）
     stageBufPool.InitBuffer(dsBlockBuf, f32BlockBufSize);
     stageBufPool.InitBuffer(dbBlockBuf, f32BlockBufSize);
-    // per-g物化tile（[fusedCpgChunk,HwAlign]fp32）
-    stageBufPool.InitBuffer(dsTileBuf, tileF32BufSize);
-    stageBufPool.InitBuffer(dbTileBuf, tileF32BufSize);
     // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
     stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
 }
@@ -434,8 +432,6 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
 {
     LocalTensor<float> dsBlock = dsBlockBuf.Get<float>();
     LocalTensor<float> dbBlock = dbBlockBuf.Get<float>();
-    LocalTensor<float> dsTile = dsTileBuf.Get<float>();
-    LocalTensor<float> dbTile = dbTileBuf.Get<float>();
     // 寻址量提前算（块内常量，消除每tile的5次乘加与操作数重复加载）：cStart/ncStart为本块
     // 组内C起点与NC行基址（gamma搬入/dgamma/db落GM共用），ncEleBase为本块首tile的GM元素基址，
     // cpgEle为每g的元素跨距，chunkEle为Cpg分块每步的元素步进
@@ -454,11 +450,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             LocalTensor<T> dyTile;
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
-            FuseStageComputeMainTile(dyTile, xTile, dsTile, dbTile, curChunk, HxW, hwAlign);
+            // 融合VF：装载即cast+Mul+行AR reduce一个VF完成，ds/db行和直接落块（无tile物化往返）
+            FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gRowOff + cOff], dbBlock[gRowOff + cOff],
+                                           curChunk, HxW, hwAlign);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
-            LastReduceSum(dsBlock[gRowOff + cOff], dsTile, reduceSumTmp, curChunk, HxW, hwAlign);
-            LastReduceSum(dbBlock[gRowOff + cOff], dbTile, reduceSumTmp, curChunk, HxW, hwAlign);
             tileBase += chunkEle; // 下一tile基址（每tile一次加法）
         }
     }
@@ -536,38 +532,74 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(in
     xTile = inQueueX.DeQue<T>();
 }
 
-// 主tile乘法物化：ds=x*dy、db=dy物化到fp32 tile（b16在寄存器内cast；不reduce，reduce统一
-// 由LastReduceSum按行AR reduce完成）
+// 融合VF（tile级ds/db行AR reduce）：装载即cast+Mul+跨lane归约一个VF完成，无tile物化UB
+// 往返（原ComputeMainTile物化ds/db到fp32 tile、再由LastReduceSum读回归约）；数值语义与原
+// 路径逐序一致——单段=Masked Reduce<SUM>，两段=Add<ZEROING>+Move<MERGING>+Reduce<SUM>
+// （LastReduceSumSmallR同构，fp32 tile存读往返无损故结果位级等价）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTile(
-    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsTile,
-    const LocalTensor<float>& dbTile, int64_t curChunk, int64_t HxW, int64_t hwAlign)
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTileReduce(
+    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsDst,
+    const LocalTensor<float>& dbDst, int64_t curChunk, int64_t HxW, int64_t hwAlign)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
-    __ubuf__ float* ubDs = (__ubuf__ float*)dsTile.GetPhyAddr();
-    __ubuf__ float* ubDb = (__ubuf__ float*)dbTile.GetPhyAddr();
-    uint16_t loopCnt = static_cast<uint16_t>((HxW + VecLen_ - 1) / VecLen_);
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsDst.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbDst.GetPhyAddr();
+    uint16_t loopTimes = static_cast<uint16_t>(curChunk);
     __VEC_SCOPE__
     {
-        RegTensor<float> vregX;
-        RegTensor<float> vregDy;
-        for (uint16_t r = 0; r < static_cast<uint16_t>(curChunk); r++) {
-            int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，4行指针共用）
-            __ubuf__ T* rowDy = ubDy + rowOff;
-            __ubuf__ T* rowX = ubX + rowOff;
-            __ubuf__ float* rowDs = ubDs + rowOff;
-            __ubuf__ float* rowDb = ubDb + rowOff;
+        RegTensor<float> vregDy;  // dy段（装载即cast到fp32寄存器，即db段）
+        RegTensor<float> vregDy2; // dy第二段
+        RegTensor<float> vregX;   // x段
+        RegTensor<float> vregX2;  // x第二段
+        RegTensor<float> sumReg;  // 行和
+        if (HxW <= VecLen_) {
+            // 单段：一行一个VL（mask截尾），装载→乘→ds/db双Reduce→行和连续落块
             uint32_t sreg = static_cast<uint32_t>(HxW);
-            for (uint16_t i = 0; i < loopCnt; i++) {
-                MaskReg preg = UpdateMask<float>(sreg);
-                int64_t off = i * VecLen_; // 行内第i个VL的元素偏移（同一乘法只算一次，4处共用）
-                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, off);
-                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, off);
-                Mul(vregX, vregX, vregDy, preg);
-                StoreAlign(rowDs + off, vregX, preg);
-                StoreAlign(rowDb + off, vregDy, preg);
+            MaskReg pMask = UpdateMask<float>(sreg);
+            UnalignRegForStore URegDs;
+            UnalignRegForStore URegDb;
+            for (uint16_t r = 0; r < loopTimes; r++) {
+                int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，dy/x两行共用）
+                LoadOneTensorForDtypeT<T>(ubDy + rowOff, vregDy, pMask, 0);
+                LoadOneTensorForDtypeT<T>(ubX + rowOff, vregX, pMask, 0);
+                Mul(vregX, vregX, vregDy, pMask); // ds段 = x*dy
+                Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, vregX, pMask);  // ds行和
+                StoreUnAlign((__ubuf__ float*&)ubDs, sumReg, URegDs, 1);
+                Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, vregDy, pMask); // db行和
+                StoreUnAlign((__ubuf__ float*&)ubDb, sumReg, URegDb, 1);
             }
+            StoreUnAlignPost((__ubuf__ float*&)ubDs, URegDs, 0);
+            StoreUnAlignPost((__ubuf__ float*&)ubDb, URegDb, 0);
+        } else {
+            // 两段：VL < HxW <= 2*VL（门限保证），第二段mask截尾；两段合并Add+Move+Reduce
+            // 与LastReduceSumSmallR两段式逐序一致
+            uint32_t tailCnt = static_cast<uint32_t>(HxW - VecLen_);
+            MaskReg pFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pTail = UpdateMask<float>(tailCnt);
+            UnalignRegForStore URegDs;
+            UnalignRegForStore URegDb;
+            for (uint16_t r = 0; r < loopTimes; r++) {
+                int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，dy/x两行共用）
+                LoadOneTensorForDtypeT<T>(ubDy + rowOff, vregDy, pFull, 0);
+                LoadOneTensorForDtypeT<T>(ubX + rowOff, vregX, pFull, 0);
+                LoadOneTensorForDtypeT<T>(ubDy + rowOff, vregDy2, pTail, VecLen_);
+                LoadOneTensorForDtypeT<T>(ubX + rowOff, vregX2, pTail, VecLen_);
+                Mul(vregX, vregX, vregDy, pFull);    // ds段0 = x0*dy0
+                Mul(vregX2, vregX2, vregDy2, pTail); // ds段1 = x1*dy1
+                // ds行和：两段合并（SmallR两段式逐序）
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumReg, vregX, vregX2, pTail);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregX, sumReg, pTail);
+                Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, vregX, pFull);
+                StoreUnAlign((__ubuf__ float*&)ubDs, sumReg, URegDs, 1);
+                // db行和：dy两段同构
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumReg, vregDy, vregDy2, pTail);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDy, sumReg, pTail);
+                Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, vregDy, pFull);
+                StoreUnAlign((__ubuf__ float*&)ubDb, sumReg, URegDb, 1);
+            }
+            StoreUnAlignPost((__ubuf__ float*&)ubDs, URegDs, 0);
+            StoreUnAlignPost((__ubuf__ float*&)ubDb, URegDb, 0);
         }
     }
 }
