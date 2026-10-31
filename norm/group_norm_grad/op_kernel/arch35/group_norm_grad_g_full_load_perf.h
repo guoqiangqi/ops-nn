@@ -46,8 +46,9 @@
  * workspace布局（float元素）：wsDb[NC] | wsDg[NC]（stage4的[N][C]输入约定）。
  * 变量命名与循环结构设计（与tiling侧逐字对齐）：热路径标量均不设成员——shape（C/G/CPerG/
  * HxW）、行距（cpgAlignBlock/hwAlign）、系数sInv与块级切分量（gFactor/gLoopCnt/gTailBlockLen/
- * cpgChunk）由FuseStageProcess入口自tilingdata一次承接为局部量，经参数下发ComputeBlock及其
- * callee持续复用（成员高频访问会反复加载且占用寄存器）；行距统一Block对齐（矢量VL跨步尾段
+ * cpgChunk）由FuseStageProcess入口自tilingdata一次承接为局部量并按功能分组（G方向块切分/
+ * shape/分块步进与行距系数/本核块范围，组间空行分隔），经参数下发ComputeBlock及其callee
+ * 持续复用（成员高频访问会反复加载且占用寄存器）；行距统一Block对齐（矢量VL跨步尾段
  * 由mask正确处理）；本核NGLoop范围（ngLoopCurCore/gCurCoreFirstIdx）就地派生；kernel侧零
  * 除法/取模/对齐派生计算。
  * init为单函数设计（不参考bigNG的base+多stage拆分：FuseStage123已融合为单模块）：
@@ -229,19 +230,23 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     tilingDataAddr_ = tilingData;
     workspaceAddr_ = workspace;
 
-    // ===== 基础量：tilingdata读取 + shape/requires派生（shape为Init局部量，仅GM绑定使用；
-    // 热路径shape由FuseStageProcess承接下发） =====
+    // ===== 基础量：tilingdata读取（shape为Init局部量，仅GM绑定使用；热路径shape由
+    // FuseStageProcess承接下发） =====
     GET_TILING_DATA_MEMBER(GroupNormGradGFullLoadPerfTilingData, gFullLoadPerfBase, baseTd, tilingDataAddr_);
+
+    // shape与派生总量：GM tensor绑定用
     int64_t N = baseTd.N;
     int64_t C = baseTd.C;
     int64_t G = baseTd.G;
     int64_t HxW = baseTd.HW;
+    int64_t NG = N * G;              // mean/rstd的总行数（[N*G]一维）
+    int64_t allEleNum = N * C * HxW; // dy/x/dx的总元素数
+
+    // 低频成员：UB预算与requires开关（Init分配与Process/ComputeBlock守卫用）
     ubSize = static_cast<uint32_t>(baseTd.ubSize);
     dxIsRequire = (baseTd.dxIsRequire != 0);
     dgammaIsRequire = (baseTd.dgammaIsRequire != 0);
     dbetaIsRequire = (baseTd.dbetaIsRequire != 0);
-    int64_t NG = N * G;              // mean/rstd的总行数（[N*G]一维）
-    int64_t allEleNum = N * C * HxW; // dy/x/dx的总元素数
 
     // ===== GM tensor绑定 =====
     dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy, allEleNum);
@@ -354,22 +359,29 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
 {
-    // 热路径标量即用即读（不设成员，寄存器局部量持续复用）：块loop定位用gFactor/gLoopCnt/
-    // G尾块与shape的G；C/CPerG/HxW/cpgAlignBlock/hwAlign/sInv/cpgChunk经参数下发ComputeBlock
-    // 及其callee持续复用
+    // 热路径标量即用即读（不设成员，寄存器局部量持续复用；按功能分组，经参数下发ComputeBlock
+    // 及其callee持续复用）
     GET_TILING_DATA_MEMBER(GroupNormGradGFullLoadPerfTilingData, gFullLoadPerfBase, baseTd, tilingDataAddr_);
+
+    // G方向块切分：块loop定位与G尾块判定
     int64_t gFactor = baseTd.fusedGFactor;             // G方向标准块长度（组数/块）
     int64_t gLoopCnt = baseTd.fusedGLoopCnt;           // G方向可切块数（块序号取余/取商定位gIdx/nIdx）
     int64_t gTailBlockLen = baseTd.fusedGTailBlockLen; // G尾块实际组数（0=整除无尾块）
-    int64_t cpgChunk = baseTd.fusedCpgChunk;           // per-g tile的Cpg方向分块行数（下发ComputeBlock）
-    int64_t G = baseTd.G;                              // 组数（ngOffset定位）
-    int64_t C = baseTd.C;                              // 通道数（tileBase/ncStart寻址）
-    int64_t CPerG = C / G;                             // 每组通道数（ParamsCheck保证C%G==0）
-    int64_t HxW = baseTd.HW;                           // H*W（tile列数与循环界）
+
+    // shape：块内寻址与循环界
+    int64_t N = baseTd.N;    // 样本数（NGLoop总块数）
+    int64_t C = baseTd.C;    // 通道数（tileBase/ncStart寻址）
+    int64_t G = baseTd.G;    // 组数（ngOffset定位）
+    int64_t CPerG = C / G;   // 每组通道数（ParamsCheck保证C%G==0）
+    int64_t HxW = baseTd.HW; // H*W（tile列数与循环界）
+
+    // 分块步进/行距与系数：tile切分、块行pitch与c2/c3公式
+    int64_t cpgChunk = baseTd.fusedCpgChunk;           // per-g tile的Cpg方向分块行数
     int64_t cpgAlignBlock = baseTd.fusedCpgAlignBlock; // Cpg方向块行pitch（Block对齐）
     int64_t hwAlign = baseTd.fusedHwAlign;             // dy/x/dx tile行pitch（行首32B对齐）
     float sInv = baseTd.sInv;                          // 1/(CPerG*HxW)（c2/c3系数）
-    // 本核NGLoop块范围（尾核承担均分余量；仅本函数使用的每核量，就地派生不设成员）
+
+    // 本核NGLoop块范围：主核ngLoopPerCore块，尾核承担均分余量（仅本函数使用，就地派生不设成员）
     int64_t usedCoreNum = baseTd.fusedUsedCoreNum;     // FuseStage参与核数
     int64_t ngLoopPerCore = baseTd.fusedNGLoopPerCore; // 主核NGLoop块数
     bool isTailCore = (curBlockIdx_ == usedCoreNum - 1); // 尾核标记
@@ -377,6 +389,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
     int64_t ngLoopCurCore = isTailCore ? ngLoopBlocks - ngLoopPerCore * (usedCoreNum - 1) :
                                          ngLoopPerCore; // 本核NGLoop块数（尾核=总块数-PerCore*(used-1)）
     int64_t gCurCoreFirstIdx = curBlockIdx_ * ngLoopPerCore; // 本核首个NGLoop块的全局块序号
+
+    // 行tensor：从buf各取一次，块loop全程复用（requires开关决定哪些有效）
     LocalTensor<float> meanF32;
     LocalTensor<float> rstdF32;
     if (dgammaIsRequire || dxIsRequire) {
