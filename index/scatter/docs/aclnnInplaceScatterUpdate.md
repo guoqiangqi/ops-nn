@@ -107,7 +107,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>输入/输出</td>
         <td>待更新的tensor。</td>
         <td>维度数需要与updates一致，不支持空Tensor。</td>
-        <td>INT8、UINT8、FLOAT16、FLOAT32、INT32、BFLOAT16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+        <td>INT8、UINT8、FLOAT16、FLOAT32、INT32、BFLOAT16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8；具体产品支持范围见约束说明。</td>
         <td>ND</td>
         <td>2-8</td>
         <td>√</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
         <td>输入</td>
         <td>存储更新数据的tensor。</td>
         <td>数据类型需要与data相同，shape的维度数需要与data shape的维度数相同。不支持空Tensor。</td>
-        <td>INT8、UINT8、FLOAT16、FLOAT32、INT32、BFLOAT16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+        <td>INT8、UINT8、FLOAT16、FLOAT32、INT32、BFLOAT16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8；具体产品支持范围见约束说明。</td>
         <td>ND</td>
         <td>2-8</td>
         <td>√</td>
@@ -260,6 +260,19 @@ aclnnStatus aclnnInplaceScatterUpdate(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- `data`和`updates`的数据类型必须相同；参数表列出的是所有支持产品的数据类型并集，各产品的支持范围如下。
+
+  <!-- npu="A3,910b" id20 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：支持INT8、FLOAT16、FLOAT32、INT32、BFLOAT16，不支持UINT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
+  <!-- end id20 -->
+  <!-- npu="910" id21 -->
+  - <term>Atlas训练系列产品</term>：支持INT8、FLOAT16、FLOAT32、INT32，不支持BFLOAT16、UINT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
+  <!-- end id21 -->
+  <!-- npu="950" id22 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：支持INT8、UINT8、FLOAT16、FLOAT32、INT32、BFLOAT16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
+  <!-- end id22 -->
+
 
 - `updates` shape的0轴与`indices` shape的0轴一致。
 - `indices`为0维时，`updates` shape的0轴为1。
