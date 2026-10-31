@@ -119,3 +119,33 @@ runner 支持 `--probe-warmup-op ArgMax` 探测和 `RMS_NORM_PROFILE=1` 采集�
 配置中固定 runner SHA、输入 SHA、用例参数和诊断采集确认的逐 kernel 名称；
 `conditioning=graph_control` 对应上述图内同步模式。GE 每进程导出独立 PROF 目录，
 采集器应按精确 topology 将每个会话限制为一个用例，不能手工拼接不匹配的采集记录。
+
+### 动态图与重放诊断
+
+`validate.py --device-inputs` 将输入一次性搬到 Device 并在所有执行中复用，避免每次
+`RunGraph` 重复搬入 Host 输入。`--dynamic-prefix` 将第一个非归一化维设为 `-1`，
+实际执行仍使用用例指定的具体 Shape；用 `--case` 选择 `fp32_r1`、`fp16_large`、
+`bf16_large`、`fp32_large` 可验证 A1 动态前缀。报告记录输入放置与动态模式，
+普通精度入口会清理继承的 profiling 开关，防止测试配置串用。
+
+对应的 C++ runner 开关是 `RMS_NORM_DEVICE_INPUTS=1` 和 `RMS_NORM_DYNAMIC_PREFIX=1`。
+application adapter 配置中的 `input_placement=host|device`、`dynamic_prefix=false|true`
+会显式设置这些开关，并写入执行清单。不同执行方式的数据应分别归档比较。
+
+若 `msprof op` 在 GE 静态模型加载期间重放 kernel，可能出现地址异常或 `Task Duration=NA`；
+这类记录不能用于性能结论。对动态 GE 的隔离验证，可使用 `RMS_NORM_OP_PROFILE=1`，
+runner 执行 10 次完整目标图，由工具对每个 kernel 预热：
+
+```bash
+RMS_NORM_DYNAMIC_PREFIX=1 RMS_NORM_DEVICE_INPUTS=1 RMS_NORM_OP_PROFILE=1 \
+  msprof op --aic-metrics=BasicInfo --warm-up=100 --launch-count=1000 --kernel-name='*' \
+  --output=/path/to/new-profile /path/to/rms_norm_fusion_runner \
+  /path/to/case auto 0 float32 2,3,64 64 0 0 0 0 1e-5 /path/to/case/switch-auto.json
+```
+
+`switch-auto.json` 需启用 `RmsNormFusionPass` 并关闭 `RmsNormLowPrecisionFusionPass`。
+短 kernel 预热 10 次仍可能降频，上例统一预热 100 次，采集后仍需逐条检查当前频率与额定频率。
+该重放开关与 application profiling 互斥；`--launch-count` 是采集上限，实际重复由 runner
+控制。必须核对全部 10 次的完整 kernel 序列、有效耗时、频率、采样后的输出及原生算子
+二进制；使用全部样本统计每次图的 kernel 耗时之和。`msprof op` 的 kernel 重放会影响缓存
+状态，结果只与同一协议的基线比较，不与 application 数据混合，也不替代静态 GE 的验收。

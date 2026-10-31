@@ -63,6 +63,19 @@ def main():
         CANN_KNOWLEDGE_BANK_PROCESS_NUM="1",
     )
     embedded = config.get("conditioning") == "graph_control"
+    env.pop("RMS_NORM_OP_PROFILE", None)
+    placement = config.get("input_placement", "host")
+    if placement not in ("host", "device"):
+        raise ValueError("input_placement must be host or device")
+    dynamic = config.get("dynamic_prefix", False)
+    if not isinstance(dynamic, bool):
+        raise ValueError("dynamic_prefix must be a boolean")
+    env.pop("RMS_NORM_DEVICE_INPUTS", None)
+    env.pop("RMS_NORM_DYNAMIC_PREFIX", None)
+    if placement == "device":
+        env["RMS_NORM_DEVICE_INPUTS"] = "1"
+    if dynamic:
+        env["RMS_NORM_DYNAMIC_PREFIX"] = "1"
     env.pop("RMS_NORM_EMBEDDED_WARMUP", None)
     if embedded:
         if args.mode == "auto":
@@ -84,6 +97,8 @@ def main():
             ),
         ),
         conditioning="graph_control" if embedded else "host_synchronize",
+        input_placement=placement,
+        dynamic_prefix=dynamic,
         case_runs=[],
     )
     for case_id in args.case_ids.split(","):

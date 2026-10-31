@@ -44,7 +44,7 @@ Dims ParseShape(const char* text)
             "invalid shape");
     return dims;
 }
-ge::Tensor Input(const std::string& path, const Dims& shape, ge::DataType dtype)
+ge::Tensor Input(const std::string& path, const Dims& shape, ge::DataType dtype, bool device)
 {
     std::ifstream file(path, std::ios::binary);
     Require(file.good(), "input file missing");
@@ -52,9 +52,24 @@ ge::Tensor Input(const std::string& path, const Dims& shape, ge::DataType dtype)
     const int64_t count = std::accumulate(shape.begin(), shape.end(), int64_t{1}, std::multiplies<int64_t>());
     Require(bytes.size() == static_cast<size_t>(count * (dtype == ge::DT_FLOAT ? 4 : 2)), "input byte count mismatch");
     ge::TensorDesc desc(ge::Shape(shape), ge::FORMAT_ND, dtype);
-    desc.SetPlacement(ge::kPlacementHost);
+    desc.SetPlacement(device ? ge::kPlacementDevice : ge::kPlacementHost);
     ge::Tensor tensor(desc);
-    Require(tensor.SetData(bytes.data(), bytes.size()) == ge::GRAPH_SUCCESS, "SetData failed");
+    if (device) {
+        Require(aclrtSetDevice(0) == ACL_SUCCESS, "input SetDevice failed");
+        void* memory = nullptr;
+        Require(aclrtMalloc(&memory, bytes.size(), ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
+                "input allocation failed");
+        const auto status = tensor.SetData(static_cast<uint8_t*>(memory), bytes.size(),
+                                           [](uint8_t* p) { (void)aclrtFree(p); });
+        if (status != ge::GRAPH_SUCCESS) {
+            (void)aclrtFree(memory);
+            throw std::runtime_error("device input SetData failed");
+        }
+        Require(aclrtMemcpy(memory, bytes.size(), bytes.data(), bytes.size(), ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+                "input copy failed");
+    } else {
+        Require(tensor.SetData(bytes.data(), bytes.size()) == ge::GRAPH_SUCCESS, "SetData failed");
+    }
     return tensor;
 }
 std::string Type(const ge::GNode& node)
@@ -197,14 +212,26 @@ int main(int argc, char** argv)
         using namespace ge::es;
         const bool profile = std::getenv("RMS_NORM_PROFILE") != nullptr;
         const bool embedded = profile && std::getenv("RMS_NORM_EMBEDDED_WARMUP") != nullptr;
+        const bool deviceInputs = std::getenv("RMS_NORM_DEVICE_INPUTS") != nullptr;
+        const bool dynamic = std::getenv("RMS_NORM_DYNAMIC_PREFIX") != nullptr;
+        const bool opProfile = std::getenv("RMS_NORM_OP_PROFILE") != nullptr;
+        Require(!opProfile || (dynamic && !profile),
+                "operator replay requires a dynamic graph and no application profiling");
         Require(!embedded || mode != "auto", "use fused mode for profiling with graph control edges");
-        EsGraphBuilder builder("RmsNormQualification");
-        auto x = builder.CreateInput(0, "x", inputType, ge::FORMAT_ND, shape);
-        auto gamma = builder.CreateInput(1, "gamma", gammaType, ge::FORMAT_ND, gammaShape);
         Require(gammaShape.size() <= shape.size(), "gamma rank");
         const size_t begin = shape.size() - gammaShape.size();
+        Require(!dynamic || begin > 0, "dynamic prefix requires a non-normalized axis");
+        auto graphShape = shape;
+        if (dynamic) {
+            graphShape[0] = -1;
+        }
+        std::cout << "INPUT_PLACEMENT=" << (deviceInputs ? "device" : "host") << " DYNAMIC_PREFIX=" << dynamic
+                  << std::endl;
+        EsGraphBuilder builder("RmsNormQualification");
+        auto x = builder.CreateInput(0, "x", inputType, ge::FORMAT_ND, graphShape);
+        auto gamma = builder.CreateInput(1, "gamma", gammaType, ge::FORMAT_ND, gammaShape);
         Dims axes;
-        Dims restored = shape;
+        Dims restored = graphShape;
         int64_t count = 1;
         for (size_t i = begin; i < shape.size(); ++i) {
             axes.push_back(static_cast<int64_t>(i));
@@ -249,7 +276,7 @@ int main(int argc, char** argv)
             }
         }
         std::vector<EsTensorHolder> graphOutputs{y};
-        std::vector<ge::Shape> graphShapes{ge::Shape(shape), ge::Shape(gammaShape)};
+        std::vector<ge::Shape> graphShapes{ge::Shape(graphShape), ge::Shape(gammaShape)};
         ge::GNode warmupNode;
         if (embedded) {
             const auto warmup = AddWarmup(builder, 2);
@@ -278,8 +305,8 @@ int main(int argc, char** argv)
             OrderAfterWarmup(*graph, warmupNode);
         }
         graph->SaveToFile((directory + "/" + mode + "_graph").c_str());
-        std::vector<ge::Tensor> inputs{Input(directory + "/x.bin", shape, inputType),
-                                       Input(directory + "/gamma.bin", gammaShape, gammaType)};
+        std::vector<ge::Tensor> inputs{Input(directory + "/x.bin", shape, inputType, deviceInputs),
+                                       Input(directory + "/gamma.bin", gammaShape, gammaType, deviceInputs)};
         if (embedded) {
             inputs.push_back(WarmupInput());
         }
@@ -292,9 +319,14 @@ int main(int argc, char** argv)
         Require(outputs.size() == (embedded ? 2U : 1U) && outputs[0].GetTensorDesc().GetDataType() == inputType &&
                     outputs[0].GetTensorDesc().GetShape().GetDims() == shape,
                 "external output contract changed");
-        std::ofstream output(directory + "/" + mode + ".bin", std::ios::binary);
-        output.write(reinterpret_cast<const char*>(outputs[0].GetData()), outputs[0].GetSize());
-        Require(output.good(), "output write failed");
+        if (opProfile) {
+            // msprof op performs its own warm-up before every captured kernel. Execute ten
+            // complete graphs so every operator in the original sequence is represented ten times.
+            for (int group = 1; group < 10; ++group) {
+                Require(session.RunGraph(0, inputs, outputs) == ge::SUCCESS, "operator replay target failed");
+                Require(aclrtSynchronizeDevice() == ACL_SUCCESS, "operator replay synchronization failed");
+            }
+        }
         if (profile) {
             ge::Tensor warmup;
             if (!embedded) {
@@ -311,6 +343,13 @@ int main(int argc, char** argv)
                 Require(aclrtSynchronizeDevice() == ACL_SUCCESS, "target synchronization failed");
             }
         }
+        Require(outputs.size() == (embedded ? 2U : 1U) && outputs[0].GetTensorDesc().GetDataType() == inputType &&
+                    outputs[0].GetTensorDesc().GetShape().GetDims() == shape,
+                "final output contract changed");
+        // Validate the result after profiling too; a successful preparation run is insufficient.
+        std::ofstream output(directory + "/" + mode + ".bin", std::ios::binary);
+        output.write(reinterpret_cast<const char*>(outputs[0].GetData()), outputs[0].GetSize());
+        Require(output.good(), "output write failed");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         result = 1;

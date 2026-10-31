@@ -144,6 +144,14 @@ def main():
         "--case", action="append", help="select named cases; default: all"
     )
     parser.add_argument("--level", choices=["L0", "L1", "L2"], default="L2")
+    parser.add_argument(
+        "--device-inputs", action="store_true", help="reuse inputs resident on Device"
+    )
+    parser.add_argument(
+        "--dynamic-prefix",
+        action="store_true",
+        help="make the first non-normalized axis dynamic (select A1 cases)",
+    )
     args = parser.parse_args()
     args.runner = args.runner.resolve(strict=True)
     args.ttk_root = args.ttk_root.resolve(strict=True)
@@ -172,6 +180,18 @@ def main():
         MAX_COMPILE_CORE_NUMBER="8",
         CANN_KNOWLEDGE_BANK_PROCESS_NUM="1",
     )
+    for name in (
+        "RMS_NORM_PROFILE",
+        "RMS_NORM_EMBEDDED_WARMUP",
+        "RMS_NORM_DEVICE_INPUTS",
+        "RMS_NORM_DYNAMIC_PREFIX",
+        "RMS_NORM_OP_PROFILE",
+    ):
+        env.pop(name, None)
+    if args.device_inputs:
+        env["RMS_NORM_DEVICE_INPUTS"] = "1"
+    if args.dynamic_prefix:
+        env["RMS_NORM_DYNAMIC_PREFIX"] = "1"
     report = dict(
         runner_sha256=sha256(args.runner),
         ttk_sha=version(args.ttk_root),
@@ -181,6 +201,8 @@ def main():
         opp=env.get("ASCEND_OPP_PATH"),
         custom_opp=env.get("ASCEND_CUSTOM_OPP_PATH", ""),
         level=args.level,
+        input_placement="device" if args.device_inputs else "host",
+        dynamic_prefix=args.dynamic_prefix,
         cases=[],
     )
     for i, case in enumerate(selected):
