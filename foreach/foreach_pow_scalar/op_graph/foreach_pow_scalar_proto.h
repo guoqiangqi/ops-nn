@@ -28,7 +28,7 @@ namespace ge {
  */
 REG_OP(ForeachPowScalar)
     .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .INPUT(scalar, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .INPUT(scalar, TensorType({DT_FLOAT, DT_INT64}))
     .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
     .OP_END_FACTORY_REG(ForeachPowScalar)
 } // namespace ge
