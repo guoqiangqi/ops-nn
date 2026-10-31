@@ -111,7 +111,7 @@ private:
                                                           const LocalTensor<T>& xTile,
                                                           const LocalTensor<float>& dsDst,
                                                           const LocalTensor<float>& dbDst, int64_t curChunk,
-                                                          int64_t HxW, int64_t hwAlign);
+                                                          int64_t HxW, int64_t hwAlign, int64_t CPerG);
     // mean/rstd整行搬入（ngOffset起curG个）并落到fp32行（U=fp32时CopyUB2UB过渡，U=b16时cast；
     // bigNG Stage2LoadNgRow样式）
     __aicore__ inline void FuseStageLoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
@@ -453,7 +453,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
             FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gOff], dbBlock[gOff], curRows, HxW,
-                                           hwAlign);
+                                           hwAlign, CPerG);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
             tileBase += chunkEle; // 下一g批基址（g批行数×HW）
@@ -470,7 +470,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                 FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
                 // 融合VF：装载即cast+Mul+行AR reduce一个VF完成，ds/db行和直接落块（无tile物化往返）
                 FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gRowOff + cOff],
-                                               dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign);
+                                               dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign, CPerG);
                 inQueueDy.FreeTensor(dyTile);
                 inQueueX.FreeTensor(xTile);
                 tileBase += chunkEle; // 下一tile基址（每tile一次加法）
@@ -600,7 +600,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(in
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTileReduce(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsDst,
-    const LocalTensor<float>& dbDst, int64_t curChunk, int64_t HxW, int64_t hwAlign)
+    const LocalTensor<float>& dbDst, int64_t curChunk, int64_t HxW, int64_t hwAlign, int64_t CPerG)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
@@ -614,9 +614,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
         RegTensor<float> vregX;   // x段
         RegTensor<float> vregX2;  // x第二段
         RegTensor<float> sumReg;  // 行和
-        if (HxW == 1) {
-            // HW=1特化：行和=元素本身，pass掉行AR reduce——沿Cpg尺度纯elementwise cast+mul，
-            // ds=x*dy/db=dy按段直写dsDst/dbDst（curChunk连续，无HW方向loop）
+        if (HxW == 1 && CPerG != 1) {
+            // HW=1特化（CPerG>1，块pitch=16保证dsDst直写32B对齐）：行和=元素本身，pass掉行AR
+            // reduce——沿Cpg尺度纯elementwise cast+mul，ds=x*dy/db=dy按段直写dsDst/dbDst；
+            // CPerG=1交叉域不走此分支（pitch=1下逐元素落位不保证StoreAlign对齐，回落单段
+            // StoreUnAlign非对齐安全路径）
             uint16_t segCnt = static_cast<uint16_t>((curChunk + VecLen_ - 1) / VecLen_);
             for (uint16_t i = 0; i < segCnt; i++) {
                 uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
@@ -963,7 +965,13 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
                 int64_t off = i * VecLen_; // 段内元素偏移
                 LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, off);
                 LoadOneTensorForDtypeT<T>(ubX, vregX, preg, off);
-                LoadAlign(gammaReg, ubGamma + gRowOff + cOff + off);
+                if (CPerG == 1) {
+                    // CPerG=1交叉域：gamma与g 1:1单数BRC（pitch=1下向量LoadAlign地址不保证
+                    // 32B对齐会VEC_ERROR；CPerG>1时pitch=16恒对齐走向量装载）
+                    LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + gRowOff);
+                } else {
+                    LoadAlign(gammaReg, ubGamma + gRowOff + cOff + off);
+                }
                 // dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，与逐元素路径逐序一致）
                 Mul(rstdGammaReg, gammaReg, rstdReg, preg);
                 Mul(vregX, vregX, c2Reg, preg);
