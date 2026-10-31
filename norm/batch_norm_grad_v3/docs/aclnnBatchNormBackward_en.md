@@ -118,7 +118,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>gradOut (aclTensor*)</td>
       <td>Input</td>
       <td>Represents the gradient tensor, corresponding to `gradOut` in the formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>Supported shapes and formats: 2D (format: NC), 3D (format: NCL), 4D (formats: NCHW, NHWC), 5D (formats: NCDHW, NDHWC), and 6D to 8D (format: ND, where the second dimension is fixed to the channel axis).</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>Supported shapes and formats: 2D (format: NC), 3D (format: NCL), 4D (formats: NCHW, ND), 5D (formats: NCDHW, ND), and 6D to 8D (format: ND, where the second dimension is fixed to the channel axis). 4D/5D ND inputs are automatically handled as the layout-equivalent NCHW/NCDHW.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>NC, NCL, NCHW, NHWC, NCDHW, NDHWC, ND</td>
       <td>2-8</td>
