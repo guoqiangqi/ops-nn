@@ -281,7 +281,8 @@ static __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typena
     self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     if (self->ctx.tiling_->group != self->ctx.tiling_->cin || self->ctx.tiling_->group != self->ctx.tiling_->cout) {
         Rearrange2GmNormalGroup(self, output, isCoutNumAligned);
-    } else {
+    } else if (self->ctx.tiling_->group == self->ctx.tiling_->cin &&
+               self->ctx.tiling_->group == self->ctx.tiling_->cout) {
         Rearrange2GmDepthwise(self, output);
     }
 
