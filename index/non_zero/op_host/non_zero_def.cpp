@@ -59,6 +59,7 @@ public:
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
+        this->AICore().AddConfig("ascend5162a", aicoreConfig);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("x")

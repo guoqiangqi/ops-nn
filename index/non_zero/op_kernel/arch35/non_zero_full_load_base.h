@@ -17,8 +17,12 @@
 
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
+#include "../inc/platform.h"
 
 namespace NonZero {
+// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
+// 统一改走已修好的 platform::GetVRegSize（!12173 口径）
+using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
@@ -485,11 +489,14 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
                      static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
+    // dav_5162 等架构矢量算术(Add)不支持64位，累加器改为u32视图的交错布局:
+    // u64[i]的[低32,高32]对应u32视图[2i,2i+1]，计数小于2^31时高32位恒为0(VfCleanUb已清零)
+    auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
-    uint32_t addMask = VF_LEN_INT64;
+    // u32视图整拍宽度为u64整拍的2倍(VF_LEN_INT32)，作为u32域累加的全拍掩码
+    uint32_t addMask = VF_LEN_INT64 * 2;
     __VEC_SCOPE__
     {
         MaskReg preg, addComReg, cmpReg;
@@ -497,12 +504,12 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
         RegTensor<uint64_t> src1Reg;
         RegTensor<uint64_t> src0Reg;
         RegTensor<uint64_t> selectReg;
-        RegTensor<uint64_t> addReg;
+        RegTensor<uint32_t> addReg;
 
         AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint64_t)1);
         Duplicate(src0Reg, (uint64_t)0);
-        addComReg = UpdateMask<uint64_t>(addMask);
+        addComReg = UpdateMask<uint32_t>(addMask);
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<uint64_t>(sreg);
             AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, repeatElm);
@@ -511,7 +518,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
             Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
             AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
-            Add(addReg, selectReg, addReg, addComReg);
+            // selectReg的u32视图与addReg同为交错布局，u32域逐lane相加等价于u64域累加
+            Add(addReg, (RegTensor<uint32_t>&)selectReg, addReg, addComReg);
         }
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
