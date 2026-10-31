@@ -539,18 +539,20 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         for (uint16_t r = 0; r < static_cast<uint16_t>(curChunk); r++) {
-            __ubuf__ T* rowDy = ubDy + r * hwAlign;
-            __ubuf__ T* rowX = ubX + r * hwAlign;
-            __ubuf__ float* rowDs = ubDs + r * hwAlign;
-            __ubuf__ float* rowDb = ubDb + r * hwAlign;
+            int64_t rowOff = r * hwAlign; // 行偏移（同一乘法只算一次，4行指针共用）
+            __ubuf__ T* rowDy = ubDy + rowOff;
+            __ubuf__ T* rowX = ubX + rowOff;
+            __ubuf__ float* rowDs = ubDs + rowOff;
+            __ubuf__ float* rowDb = ubDb + rowOff;
             uint32_t sreg = static_cast<uint32_t>(HxW);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
-                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
-                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
+                int64_t off = i * VecLen_; // 行内第i个VL的元素偏移（同一乘法只算一次，4处共用）
+                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, off);
+                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, off);
                 Mul(vregX, vregX, vregDy, preg);
-                StoreAlign(rowDs + i * VecLen_, vregX, preg);
-                StoreAlign(rowDb + i * VecLen_, vregDy, preg);
+                StoreAlign(rowDs + off, vregX, preg);
+                StoreAlign(rowDb + off, vregDy, preg);
             }
         }
     }
@@ -612,19 +614,21 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDgammaB
         RegTensor<float> meanReg;
         RegTensor<float> rstdReg;
         for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
+            int64_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，ds/db/dgamma三块共用）
             // mean/rstd按行取单元素BRC广播（vector方式）
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, ubMean + g);
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + g);
             uint32_t sreg = static_cast<uint32_t>(CPerG);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
-                LoadAlign(dsReg, ubDs + g * cpgAlignBlock + i * VecLen_);
-                LoadAlign(dbReg, ubDb + g * cpgAlignBlock + i * VecLen_);
+                int64_t off = gRowOff + i * VecLen_; // 行内第i个VL的元素偏移（同一乘加只算一次）
+                LoadAlign(dsReg, ubDs + off);
+                LoadAlign(dbReg, ubDb + off);
                 // dgamma=(ds-db*mean)*rstd：Neg+MulAddDst构成FMA（括号次序与bigNG家族逐序一致）
                 Neg(dbReg, dbReg, preg);                // dbReg = 0 - db
                 MulAddDst(dsReg, dbReg, meanReg, preg); // dsReg = (-db)*mean + ds = ds - db*mean
                 Mul(dsReg, dsReg, rstdReg, preg);       // dsReg = (ds - db*mean) * rstd
-                StoreAlign(ubDgamma + g * cpgAlignBlock + i * VecLen_, dsReg, preg);
+                StoreAlign(ubDgamma + off, dsReg, preg);
             }
         }
     }
@@ -665,13 +669,15 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageMulBlockByGamm
         RegTensor<float> vReg;
         RegTensor<float> gammaReg;
         for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
+            int64_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，block/gamma两块共用）
             uint32_t sreg = static_cast<uint32_t>(CPerG);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
-                LoadAlign(vReg, ubBlock + g * cpgAlignBlock + i * VecLen_);
-                LoadAlign(gammaReg, ubGamma + g * cpgAlignBlock + i * VecLen_);
+                int64_t off = gRowOff + i * VecLen_; // 行内第i个VL的元素偏移（同一乘加只算一次）
+                LoadAlign(vReg, ubBlock + off);
+                LoadAlign(gammaReg, ubGamma + off);
                 Mul(vReg, vReg, gammaReg, preg);
-                StoreAlign(ubBlock + g * cpgAlignBlock + i * VecLen_, vReg, preg);
+                StoreAlign(ubBlock + off, vReg, preg);
             }
         }
     }
@@ -706,10 +712,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeC2C3Row
         uint32_t sreg = static_cast<uint32_t>(ngCount);
         for (uint16_t i = 0; i < loopCnt; i++) {
             MaskReg preg = UpdateMask<float>(sreg);
-            LoadAlign(vSum1, ubSum1 + i * VecLen_);
-            LoadAlign(vSum2, ubSum2 + i * VecLen_);
-            LoadAlign(vMean, ubMean + i * VecLen_);
-            LoadAlign(vRstd, ubRstd + i * VecLen_);
+            int64_t off = i * VecLen_; // 行内第i个VL的元素偏移（同一乘法只算一次，6处共用）
+            LoadAlign(vSum1, ubSum1 + off);
+            LoadAlign(vSum2, ubSum2 + off);
+            LoadAlign(vMean, ubMean + off);
+            LoadAlign(vRstd, ubRstd + off);
             // c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
             Neg(vC2, vSum1, preg);              // vC2 = 0 - sum1（vector neg）
             MulAddDst(vC2, vSum2, vMean, preg); // vC2 = sum2*mean + vC2（FMA）
@@ -717,14 +724,14 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeC2C3Row
             Mul(vC2, vC2, vRstd, preg);
             Mul(vC2, vC2, vRstd, preg);
             Muls(vC2, vC2, s, preg);
-            StoreAlign(ubC2 + i * VecLen_, vC2, preg);
+            StoreAlign(ubC2 + off, vC2, preg);
             // c3 = (0 - c2)*mean + (0 - sum2*rstd*s)
             Neg(vT, vC2, preg);             // vT = 0 - c2
             Mul(vU, vSum2, vRstd, preg);    // vU = sum2*rstd
             Muls(vU, vU, s, preg);          // vU = sum2*rstd*s
             Neg(vU, vU, preg);              // vU = 0 - (sum2*rstd*s)
             MulAddDst(vU, vT, vMean, preg); // vU = vT*mean + vU（FMA）
-            StoreAlign(ubC3 + i * VecLen_, vU, preg);
+            StoreAlign(ubC3 + off, vU, preg);
         }
     }
 }
@@ -766,18 +773,20 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
             // gamma搬入一个数，brc到VL；乘出该c的rstd*gamma（行内各VL共用，全lane有效）
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + gRowOff + cOff + c);
             Mul(rstdGammaReg, gammaReg, rstdReg, pregAll);
-            __ubuf__ T* rowDy = ubDy + c * hwAlign;
-            __ubuf__ T* rowX = ubX + c * hwAlign;
-            __ubuf__ T* rowDx = ubDx + c * hwAlign;
+            int64_t rowOff = c * hwAlign; // 行偏移（同一乘法只算一次，3行指针共用）
+            __ubuf__ T* rowDy = ubDy + rowOff;
+            __ubuf__ T* rowX = ubX + rowOff;
+            __ubuf__ T* rowDx = ubDx + rowOff;
             uint32_t sreg = static_cast<uint32_t>(HxW);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
-                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
-                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
+                int64_t off = i * VecLen_; // 行内第i个VL的元素偏移（同一乘法只算一次，3处共用）
+                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, off);
+                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, off);
                 Mul(vregX, vregX, c2Reg, preg);
                 MulAddDst(vregX, vregDy, rstdGammaReg, preg); // vregX = vregDy*(rstd*gamma) + vregX
                 Add(vregX, vregX, c3Reg, preg);
-                StoreOneTensorForDtypeT<T>(rowDx, vregX, preg, i * VecLen_);
+                StoreOneTensorForDtypeT<T>(rowDx, vregX, preg, off);
             }
         }
     }
