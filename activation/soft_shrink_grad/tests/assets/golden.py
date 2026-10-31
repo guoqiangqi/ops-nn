@@ -16,7 +16,10 @@ The operator computes the softshrink backward gradient:
 ``y = gradOutput`` when ``|self| > lambd`` else ``0``, with NaN positions
 passing ``gradOutput`` through (aligned with PyTorch ATen semantics).
 
-Reference oracle: ``torch.ops.aten.softshrink_backward``.
+Reference oracle: the user-layer ``torch.nn.functional.softshrink`` autograd
+backward. Customers call the torch functional API, not the internal aten op;
+its registered derivative is exactly this gradient, so the reference is
+computed through the same user-layer path the delivery exposes.
 """
 
 import torch
@@ -24,7 +27,7 @@ import torch
 __spec__ = {
     "soft_shrink_grad": "SoftShrinkGradKernelSpec",
     "aclnnSoftshrinkBackward": "AclnnSoftshrinkBackwardSpec",
-    "torch.ops.aten.softshrink_backward": "TorchSoftshrinkBackwardSpec",
+    "torch.nn.functional.softshrink": "TorchSoftshrinkSpec",
 }
 
 
@@ -35,10 +38,31 @@ _L2 = {
 }
 
 
-def _aten_softshrink_backward(grad_output, x, lambd=0.5):
-    """Call the ATen competitor after adapting TTK's scalar tensor."""
+def _softshrink_input_grad(grad_output, x, lambd=0.5):
+    """Compute the input gradient through the user-layer torch API.
 
-    return torch.ops.aten.softshrink_backward(grad_output, x, float(lambd))
+    ``torch.nn.functional.softshrink`` is the customer-facing entry whose
+    autograd backward reaches this operator; TTK's scalar tensor is adapted
+    before the call. Inputs are promoted to the common dtype so mixed-dtype
+    rows keep the reference behavior of the underlying ATen kernel.
+    """
+
+    common = torch.promote_types(grad_output.dtype, x.dtype)
+    # Third-party collectors and graph runners may invoke this reference under
+    # an ambient no_grad context; the autograd path needs explicit recording.
+    with torch.enable_grad():
+        leaf = x.detach().to(common).requires_grad_(True)
+        output = torch.nn.functional.softshrink(leaf, lambd=float(lambd))
+        return torch.autograd.grad(
+            output, leaf, grad_outputs=grad_output.detach().to(common)
+        )[0]
+
+
+def soft_shrink_grad_golden(input_grad, input_x, lambd=0.5, **kwargs):
+    """Kernel/GEIR golden：参数名/顺序跟随 soft_shrink_grad def.cpp 的输入。"""
+
+    del kwargs
+    return [_softshrink_input_grad(input_grad, input_x, lambd)]
 
 
 def aclnn_softshrink_backward_golden(
@@ -47,17 +71,17 @@ def aclnn_softshrink_backward_golden(
     """Parameters follow ``aclnnSoftshrinkBackwardGetWorkspaceSize``."""
 
     del kwargs
-    result = _aten_softshrink_backward(gradOutput, self, lambd)
+    result = _softshrink_input_grad(gradOutput, self, lambd)
     if gradInput is not None:
         result = result.reshape(gradInput.shape).to(gradInput.dtype)
     return [result]
 
 
 class SoftShrinkGradGraph(torch.nn.Module):
-    """Graph module for the ATen softshrink backward path."""
+    """Graph module composing the user-layer softshrink backward path."""
 
     def forward(self, grad_out, x, lambd=0.5):
-        return _aten_softshrink_backward(grad_out, x, lambd)
+        return _softshrink_input_grad(grad_out, x, lambd)
 
 
 class SoftShrinkGradKernelThirdParty:
@@ -66,7 +90,7 @@ class SoftShrinkGradKernelThirdParty:
 
     def __call__(self, input_grad, input_x, lambd=0.5, **kwargs):
         del kwargs
-        return [_aten_softshrink_backward(input_grad, input_x, lambd)]
+        return [_softshrink_input_grad(input_grad, input_x, lambd)]
 
 
 class SoftShrinkGradAclnnThirdParty:
@@ -77,7 +101,7 @@ class SoftShrinkGradAclnnThirdParty:
 
     def __call__(instance, gradOutput, self=None, lambd=0.5, **kwargs):
         del kwargs
-        return [_aten_softshrink_backward(gradOutput, self, lambd)]
+        return [_softshrink_input_grad(gradOutput, self, lambd)]
 
 
 class SoftShrinkGradTorchThirdParty:
@@ -87,13 +111,13 @@ class SoftShrinkGradTorchThirdParty:
 
     def __call__(instance, grad_output, self=None, lambd=0.5, **kwargs):
         del kwargs
-        return [_aten_softshrink_backward(grad_output, self, lambd)]
+        return [_softshrink_input_grad(grad_output, self, lambd)]
 
 
 class SoftShrinkGradKernelSpec:
     """Shared GEIR/Kernel spec registered by CSV ``op_name``."""
 
-    golden = "torch.ops.aten.softshrink_backward"
+    golden = staticmethod(soft_shrink_grad_golden)
     third_party = {"torch": SoftShrinkGradKernelThirdParty}
     tolerance = _L2
 
@@ -106,12 +130,18 @@ class AclnnSoftshrinkBackwardSpec:
     tolerance = _L2
 
 
-class TorchSoftshrinkBackwardSpec:
-    """Shared Torch Single/Graph spec registered by CSV ``api_name``."""
+class TorchSoftshrinkSpec:
+    """Shared Torch Single/Graph spec registered by CSV ``api_name``.
+
+    The registration key is the user-layer ``torch.nn.functional.softshrink``:
+    customers reach this operator through its autograd backward, so the E2E
+    identity and the reference are expressed at the torch functional API
+    layer, not the internal ``aten::softshrink_backward`` op.
+    """
 
     def golden(grad_out, x, lambd=0.5, **kwargs):
         del kwargs
-        return [_aten_softshrink_backward(grad_out, x, lambd)]
+        return [_softshrink_input_grad(grad_out, x, lambd)]
 
     third_party = {"torch": SoftShrinkGradTorchThirdParty}
     torch_graph = SoftShrinkGradGraph
