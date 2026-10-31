@@ -191,11 +191,11 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_unknown_rank_input)
     ASSERT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape, &varOut, &mgOut, &msOut,
                             &momOut),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(varOut.GetStorageShape().GetDimNum(), 1);
-    EXPECT_EQ(varOut.GetStorageShape().GetDim(0), ge::UNKNOWN_DIM_NUM);
-    EXPECT_EQ(mgOut.GetStorageShape(), knownShape.GetStorageShape());
-    EXPECT_EQ(msOut.GetStorageShape(), knownShape.GetStorageShape());
-    EXPECT_EQ(momOut.GetStorageShape(), knownShape.GetStorageShape());
+    EXPECT_EQ(varOut.GetOriginShape().GetDimNum(), 1);
+    EXPECT_EQ(varOut.GetOriginShape().GetDim(0), ge::UNKNOWN_DIM_NUM);
+    EXPECT_EQ(mgOut.GetOriginShape(), knownShape.GetOriginShape());
+    EXPECT_EQ(msOut.GetOriginShape(), knownShape.GetOriginShape());
+    EXPECT_EQ(momOut.GetOriginShape(), knownShape.GetOriginShape());
 }
 
 TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_rank_above_max)
