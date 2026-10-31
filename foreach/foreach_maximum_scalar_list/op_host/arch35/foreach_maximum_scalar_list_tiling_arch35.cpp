@@ -64,10 +64,6 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
     ForeachMaximumScalarListTilingData* tiling = context->GetTilingData<ForeachMaximumScalarListTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachMaximumScalarListTilingData), 0,
@@ -84,6 +80,25 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                     (std::to_string(tensorNum) + " and " + std::to_string(context->GetComputeNodeOutputNum())).c_str(),
                     "The tensor nums in {x, y} must be the same"),
                 return ge::GRAPH_FAILED);
+
+    if (tensorNum == 0) {
+        // 空 TensorList 为 no-op，与 aclnn 的 x->Size()==0 早返回语义一致；无数据时使用 FLOAT tiling key
+        tiling->tensorCount = 0;
+        tiling->totalElements = 0;
+        tiling->needCoreNum = 1;
+        context->SetBlockDim(1);
+        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+        currentWorkspace[0] = WS_SYS_SIZE;
+        context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
+        context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_MAXIMUM_SCALAR_LIST_TPL_SCH_MODE_FLOAT));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dataType = inputDesc->GetDataType();
+
     // 校验 scalars 元素个数与 x 张量个数一致，Kernel 按 tensorId 索引 scalars，数量不足会越界读取
     auto scalarsShapePtr = context->GetRequiredInputShape(INPUT_IDX_SCALARS);
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarsShapePtr);
@@ -148,6 +163,15 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                 context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
                 "The dtype of y must be the same as x"),
             return ge::GRAPH_FAILED);
+        // 校验 y 的 storage format 与 x 一致
+        OP_CHECK_IF(outputDesc->GetStorageFormat() != tensorDesc->GetStorageFormat(),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        context->GetNodeName(), "y",
+                        ge::TypeUtils::FormatToSerialString(outputDesc->GetStorageFormat()).c_str(),
+                        ("The storage format of y must be the same as x, which is " +
+                         ge::TypeUtils::FormatToSerialString(tensorDesc->GetStorageFormat()))
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
         const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
         // 校验 y 的维度不超过 8 维
         OP_CHECK_IF(outputStorageShape.GetDimNum() > MAX_DIM_NUM,
@@ -157,16 +181,8 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                          "th tensor in tensor list y must be less than or equal to " + std::to_string(MAX_DIM_NUM))
                             .c_str()),
                     return ge::GRAPH_FAILED);
-        int64_t outShapeSize = outputStorageShape.GetShapeSize();
-        // 校验 y 的元素数不小于对应位置的 x，Kernel 按 x 的 numel 写 y，y 过小会越界写
-        OP_CHECK_IF(outShapeSize < numel,
-                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                        context->GetNodeName(), "x and y",
-                        (std::to_string(numel) + " and " + std::to_string(outShapeSize)).c_str(),
-                        ("The shape size of the " + std::to_string(i) +
-                         "th tensor in tensor list y should be greater than or equal to that of the tensor "
-                         "in the same position of the another tensor list x")
-                            .c_str()),
+        // 校验 y 与 x 的 storage shape 完全一致，Kernel 按 x 的 shape/numel 写 y
+        OP_CHECK_IF(outputStorageShape != storageShape, OP_LOGE(context, "y[%lu] storage shape != x storage shape", i),
                     return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = numel;
         totalElements += numel;

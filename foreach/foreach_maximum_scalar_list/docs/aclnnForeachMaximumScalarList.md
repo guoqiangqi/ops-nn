@@ -98,8 +98,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示取最大值运算的输入标量列表，对应公式中的`scalars`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等，且支持的最大长度为256个。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（DOUBLE 仅作为 aclnn 接口入参类型，内部会转换为 FLOAT32 后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
-      <td>FLOAT32、DOUBLE、INT64</td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等，且支持的最大长度为256个；仅约束元素个数，不限制 rank。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（DOUBLE 仅作为 aclnn 接口入参类型，内部会转换为 FLOAT32 后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型支持INT32、INT64（INT32 会转换为 INT64 后参与计算）。</li></ul></li></ul></td>
+      <td>FLOAT32、DOUBLE、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -162,17 +162,18 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>传入的x、scalars、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>x、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="5">561002</td>
-      <td>x与out的shape不满足约束。</td>
+      <td>x与out的TensorList长度不一致。</td>
+    </tr>
+    <tr>
+      <td>scalars的ScalarList长度与x的TensorList长度不相等。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
@@ -181,10 +182,12 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x或out的TensorList长度超过256。</td>
+      <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
-      <td>scalars的ScalarList长度与x的TensorList长度不相等。</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>x或out的TensorList长度超过256。</td>
     </tr>
   </tbody></table>
 

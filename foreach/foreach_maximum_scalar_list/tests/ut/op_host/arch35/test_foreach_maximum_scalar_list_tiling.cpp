@@ -126,6 +126,38 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_smaller_than
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
+// 反向：x shape size 为 16，y shape size 为 20，y 比 x 大，storage shape 不一致，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_larger_than_input_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{5, 4}, {5, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+}
+
+// 反向：x (4,4) 与 y (16,) 元素数同为 16 但 shape 不同，需按完整 storage shape 比较，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_same_numel_diff_shape_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+}
+
 // 反向：x 为 9 维，超过 8 维上限，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_input_dim_exceeds_max_001)
 {
@@ -254,6 +286,50 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_invalid_numel_001)
                                               },
                                               {
                                                   {{{-1, 4}, {-1, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+}
+
+// 反向：x 为 FLOAT，y 为 INT32，dtype 不一致，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_dtype_mismatch_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_INT32, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+}
+
+// 正向：空 TensorList（x、y 实例数均为 0），应与 aclnn 早返回一致，no-op 成功且 tiling key = FLOAT
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_empty_tensor_list_success_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    std::vector<gert::TilingContextPara::TensorDescription> inputDesc;
+    std::vector<gert::TilingContextPara::TensorDescription> outputDesc;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList", inputDesc, outputDesc,
+                                              std::vector<uint32_t>{0, 0}, std::vector<uint32_t>{0}, &compileInfo, 64,
+                                              262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, TILING_KEY_FLOAT, EMPTY_EXPECT_TILING_DATA, {0});
+}
+
+// 反向：x 为 FORMAT_ND，y 为 FORMAT_NCHW，storage format 不一致，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_format_mismatch_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_NCHW},
                                               },
                                               &compileInfo, 64, 262144, 4096);
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);

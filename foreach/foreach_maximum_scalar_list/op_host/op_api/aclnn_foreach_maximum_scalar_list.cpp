@@ -66,6 +66,12 @@ static inline bool CheckFormat(const aclTensorList* x, const aclTensorList* out)
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
             return false;
         }
+        if ((*x)[i]->GetStorageFormat() != (*out)[i]->GetStorageFormat()) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of x[%lu] and out[%lu] must be the same, x[%s], out[%s].", i, i,
+                    op::ToString((*x)[i]->GetStorageFormat()).GetString(),
+                    op::ToString((*out)[i]->GetStorageFormat()).GetString());
+            return false;
+        }
     }
     return true;
 }

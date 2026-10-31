@@ -95,3 +95,17 @@ TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_mix
                                                    DescToAclContainer(outList), &workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+// x 与 out 的 format 不一致时，应返回参数错误
+TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_format_mismatch)
+{
+    auto x = TensorDesc({1, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(-1, 1);
+    auto out = TensorDesc({1, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xList = TensorListDesc({x});
+    auto outList = TensorListDesc({out});
+
+    uint64_t workspaceSize = 0;
+    auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
+                                                   &workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
