@@ -99,6 +99,14 @@ TILING_DATA_FIELD_DEF(uint8_t, polyphaseStrategy);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDense);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDualAiv);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseBulkFilter);
+// Polyphase(DirectDense/Phased) 维度与分核字段，kernel 按 tiling_->mDim 等读取。
+// 简化去重时被删除；置于结构尾部以免扰动 inner-product UT golden 的序列化前缀。
+TILING_DATA_FIELD_DEF(uint32_t, mDim);
+TILING_DATA_FIELD_DEF(uint32_t, nDim);
+TILING_DATA_FIELD_DEF(uint32_t, dDim);
+TILING_DATA_FIELD_DEF(uint32_t, groupDim);
+TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
+TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);
