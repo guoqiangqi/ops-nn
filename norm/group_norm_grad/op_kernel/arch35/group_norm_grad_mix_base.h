@@ -881,19 +881,9 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::ComputeSum1Sum2(const LocalTe
                                                                    const LocalTensor<float>& gammaTensor, float& sum1,
                                                                    float& sum2)
 {
-    if (this->C_G_ == 1) {
-        TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
-        SetFlag<HardEvent::S_V>(eventIDSToV0);
-        WaitFlag<HardEvent::S_V>(eventIDSToV0);
-        float dbeta = dbetaTensor.GetValue(0);
-        float ds = dsTensor.GetValue(0);
-        float gamma = gammaTensor.GetValue(0);
-        sum1 = ds * gamma;
-        sum2 = dbeta * gamma;
-        TEventID eventIDVtoS1 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
-        SetFlag<HardEvent::V_S>(eventIDVtoS1);
-        WaitFlag<HardEvent::V_S>(eventIDVtoS1);
-    } else if (this->C_G_ <= VecLen_) {
+    // C_G_ == 1 也统一走向量路径：标量分支每次 group 需要一次 S_V 同步 + 3 次标量 GetValue，
+    // 会打断 scalar 流水；向量路径只需末尾一次 V_S 同步，且复用已充分验证的 C_G_ <= VecLen_ 逻辑。
+    if (this->C_G_ <= VecLen_) {
         VFComputeSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
     } else {
         VFComputeBinaryFoldSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
