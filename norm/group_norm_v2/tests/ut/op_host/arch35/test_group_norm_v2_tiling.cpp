@@ -336,7 +336,7 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_3)
     ASSERT_EQ(tiling_key, 1111);
 }
 
-TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_ranks)
+TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_contracts)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -355,7 +355,8 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_ranks)
     compile_info.blockSize = 32;
     compile_info.vectorLength = 256;
 
-    auto expectInvalid = [&](gert::StorageShape& x, gert::StorageShape& gamma, gert::StorageShape& beta) {
+    auto expectResult = [&](gert::StorageShape& x, gert::StorageShape& gamma, gert::StorageShape& beta,
+                            ge::DataType betaDtype, ge::graphStatus expectedStatus) {
         auto param = gert::TilingData::CreateCap(4096);
         ASSERT_NE(param, nullptr);
         auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
@@ -371,7 +372,7 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_ranks)
                           .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
                           .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, betaDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                           .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
                                       {"eps", Ops::NN::AnyValue::CreateFrom<float>(0)}})
@@ -389,7 +390,7 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_ranks)
         platform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
         platform->SetPlatformRes("version", socVersion);
 
-        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
     };
 
     gert::StorageShape xRankOne = {{4}, {4}};
@@ -398,8 +399,9 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_rejects_invalid_input_ranks)
     gert::StorageShape validAffine = {{4}, {4}};
     gert::StorageShape scalar = {{}, {}};
 
-    expectInvalid(xRankOne, validAffine, validAffine);
-    expectInvalid(xRankNine, validAffine, validAffine);
-    expectInvalid(validX, scalar, validAffine);
-    expectInvalid(validX, validAffine, scalar);
+    expectResult(xRankOne, validAffine, validAffine, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(xRankNine, validAffine, validAffine, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(validX, scalar, validAffine, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(validX, validAffine, scalar, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    expectResult(validX, validAffine, validAffine, ge::DT_BF16, ge::GRAPH_FAILED);
 }

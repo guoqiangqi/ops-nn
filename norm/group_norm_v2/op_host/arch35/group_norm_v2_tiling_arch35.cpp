@@ -193,16 +193,13 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     auto gammaDtypePtr = context->GetInputDesc(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaDtypePtr);
     auto gammaDtype = gammaDtypePtr->GetDataType();
-    int64_t gammaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(gammaDtype));
     auto betaDtypePtr = context->GetInputDesc(INPUT_IDX_BETA);
     OP_CHECK_NULL_WITH_CONTEXT(context, betaDtypePtr);
     auto betaDtype = betaDtypePtr->GetDataType();
-    int64_t betaDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(betaDtype));
-    OP_CHECK_IF((gammaDtypeSize < 0 || gammaDtypeSize != betaDtypeSize),
+    OP_CHECK_IF((gammaDtype != betaDtype),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "gamma",
                                                       (ge::TypeUtils::DataTypeToSerialString(gammaDtype)).c_str(),
-                                                      "The datatype size of gamma must be greater than or equal to 0, "
-                                                      "and the dtype of gamma must be same as beta."),
+                                                      "The dtype of gamma must be the same as beta."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (CheckMixType(xDtype, gammaDtype) == ge::GRAPH_FAILED),
