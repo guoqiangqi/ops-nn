@@ -730,8 +730,9 @@ constexpr char kFusedOpTypeQuant[] = "quant";
 constexpr char kFusedOpTypeReluQuant[] = "relu_quant";
 
 // The post op chain appended after the matmul node. RELU_QUANT keeps the original Relu->Quant
-// order; RELU_QUANT_SWAPPED builds the already-swapped Quant->Relu order, i.e. the graph the
-// canndev FixPipeReluQuantPass produces before this pass runs in production.
+// order, the production form (the canndev FixPipeReluQuantPass swap never applies to a matmul
+// head, its white list is Conv2D/Conv2DTranspose only); RELU_QUANT_SWAPPED builds the
+// Quant->Relu order for a producer that already emits it.
 enum class PostOp { NONE, RELU, QUANT, RELU_QUANT, RELU_QUANT_SWAPPED, LEAKY_RELU };
 
 struct MatmulPostCubeParam {
@@ -1027,11 +1028,12 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantToFmmFusionSuccess)
     EXPECT_NE(x3Node, nullptr);
 }
 
-// matmul + relu + ascendquant in the ORIGINAL order (the swap pass absent) fuses the Relu only:
-// the postcube units require quant before activation, so without the canndev swap pass the
-// chain degrades to the partial fusion, the same behavior of the canndev FusedMatMulFusionPass
-// in the same environment.
-TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantOriginalOrderFusesReluOnly)
+// matmul + relu + ascendquant in the ORIGINAL graph order (the production form, the swap never
+// applies to a matmul head) fuses to a single FusedMatMul(relu_quant): the postcube units require
+// the quant before the activation, so the fold covers the Relu only and the trailing AscendQuant
+// is absorbed into the replace (the output takes over the quant output and the x3 scalar is built
+// from the quant scale/offset attrs), the same canndev TransferOpToFusedMatMul semantics.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantOriginalOrderFullFusion)
 {
     MatmulPostCubeParam param;
     param.postOp = PostOp::RELU_QUANT;
@@ -1042,7 +1044,54 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantOriginalOrderFusesReluOnly)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 0);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeAscendQuant), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFixPipe), 0);
+
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeReluQuant);
+
+    // The x3 scalar provider (SetQuantOffsetScale) is wired onto FusedMatMul.x3.
+    auto x3Node = fusedMatMul->GetInDataNodesAndPortIndexs(3).first;
+    ASSERT_NE(x3Node, nullptr);
+    AscendString x3Type;
+    ASSERT_EQ(x3Node->GetType(x3Type), GRAPH_SUCCESS);
+    EXPECT_EQ(x3Type, kOpTypeSetQuantOffsetScale);
+
+    // The fused output inherits the quant output desc (int8), not the FixPipe fp16 one.
+    TensorDesc outputDesc;
+    EXPECT_EQ(fusedMatMul->GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outputDesc.GetDataType(), DT_INT8);
+}
+
+// The quant absorption is gated by the canndev pattern requirement that the intermediate Relu is
+// exclusively consumed by the quant: with an extra consumer of the Relu (the FixPipe output has
+// two consumers after the fold) the chain keeps the partial relu-only fusion and both the quant
+// and the extra consumer stay in the graph.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantWithExtraReluConsumerFusesReluOnly)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::RELU_QUANT;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    // Attach a second consumer (another Relu) to the original Relu output.
+    GNodePtr reluNode = FindNodeByType(graph, kOpTypeRelu);
+    ASSERT_NE(reluNode, nullptr);
+    auto extraRelu = es::CompliantNodeBuilder(graph.get())
+                         .OpType(kOpTypeRelu)
+                         .Name("ExtraRelu")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
+    ASSERT_EQ(AddEdgeAndUpdatePeerDesc(*graph, *reluNode, 0, extraRelu, 0), GRAPH_SUCCESS);
+    SetNodeInputDesc(extraRelu, 0, param.yDims, param.dtype);
+    SetNodeOutputDesc(extraRelu, param.yDims, param.dtype);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeAscendQuant), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 1); // the extra consumer stays
     GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
     ASSERT_NE(fusedMatMul, nullptr);
     EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
