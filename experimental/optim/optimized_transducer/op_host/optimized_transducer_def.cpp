@@ -52,6 +52,7 @@ public:
         this->Attr("fused_log_softmax").AttrType(OPTIONAL).Bool(true);
         this->Attr("requires_grad").AttrType(OPTIONAL).Bool(true);
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 OP_ADD(OptimizedTransducer);
