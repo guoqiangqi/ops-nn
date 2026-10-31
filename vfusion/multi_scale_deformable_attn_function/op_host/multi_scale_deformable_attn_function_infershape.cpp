@@ -84,6 +84,7 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     const int64_t valueHeadsTranspose = valueShape->GetDim(INPUT_VALUE_DIM_1);
     const int64_t attentionHeadsNonTranspose = attentionWeightsShape->GetDim(INPUT_ATTN_WEIGHT_HEADS_DIM);
     const int64_t attentionHeadsTranspose = attentionWeightsShape->GetDim(INPUT_ATTN_WEIGHT_HEADS_DIM_TRANSPOSE);
+    const int64_t attentionDim1 = attentionWeightsShape->GetDim(INPUT_ATTN_WEIGHT_QUERY_DIM);
     const bool nonTransposeHeadsMatch = samplingHeadsCandidate >= 0 && valueHeadsNonTranspose >= 0 &&
                                         attentionHeadsNonTranspose >= 0 &&
                                         samplingHeadsCandidate == valueHeadsNonTranspose &&
@@ -91,7 +92,13 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     const bool transposeHeadsMatch = samplingDim1 >= 0 && valueHeadsTranspose >= 0 && attentionHeadsTranspose >= 0 &&
                                      samplingDim1 == valueHeadsTranspose && samplingDim1 == attentionHeadsTranspose;
     bool isTranspose = false;
-    if (samplingDim1 >= 32) {
+    // Tiling uses attention_weights dim 1 to select the layout. Keep InferShape
+    // on the same source when that dimension is known.
+    if (attentionDim1 >= 32) {
+        isTranspose = false;
+    } else if (attentionDim1 >= 0) {
+        isTranspose = true;
+    } else if (samplingDim1 >= 32) {
         isTranspose = false;
     } else if (samplingQueryDim >= 32) {
         isTranspose = true;
