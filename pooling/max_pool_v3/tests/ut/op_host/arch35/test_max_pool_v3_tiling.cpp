@@ -564,3 +564,102 @@ TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_NHWC_Test4)
     ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode, dtype,
                     except_tilingkey, expect);
 }
+
+// dav-516r2 (Ascend5162A) UB 复现: (1,64,112,112) k3x3 pads[1,1,1,1]
+// 5162A: UB=120KB / VL=32B / 单核语义, 复现带 pad 用例的 UB 预算压线问题
+static void ExecuteTestCase5162(gert::StorageShape xShape, gert::StorageShape yShape, std::vector<int64_t> ksize,
+                                std::vector<int64_t> strides, std::string padding_mode, std::vector<int64_t> pads,
+                                std::string data_format, bool global_pooling, bool ceil_mode, ge::DataType dtype,
+                                uint64_t except_tilingkey, std::string expect)
+{
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "UB_SIZE": 122880, "L2_SIZE": 0, "L1_SIZE": 786432,
+                          "L0A_SIZE": 0, "L0B_SIZE": 16384, "L0C_SIZE": 0,
+                          "CORE_NUM": 8}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    aicore_spec["vector_reg_width"] = "32";
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend5162A"}};
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::MaxPoolV3CompileInfo compile_info;
+
+    std::string op_type("MaxPoolV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>(padding_mode)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(global_pooling)},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceil_mode)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_EQ(tiling_func(tilingContext), ge::GRAPH_SUCCESS);
+    auto tilingData = tilingContext->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
+    auto tiling_data_result = to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize());
+    std::cout << "DAV5162_TILING_DATA: " << tiling_data_result << "KEY: " << tilingContext->GetTilingKey() << std::endl;
+    ASSERT_EQ(tilingContext->GetTilingKey(), except_tilingkey);
+    ASSERT_EQ(tiling_data_result, expect);
+}
+
+TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_dav5162_pad_ub_repro)
+{
+    gert::StorageShape xShape = {{1, 64, 112, 112}, {1, 64, 112, 112}};
+    gert::StorageShape yShape = {{1, 64, 112, 112}, {1, 64, 112, 112}};
+    std::vector<int64_t> ksize = {1, 1, 3, 3};
+    std::vector<int64_t> strides = {1, 1, 1, 1};
+    std::vector<int64_t> pads = {1, 1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT16;
+
+    bool ceil_mode = false;
+    std::string data_format = "NCHW";
+    std::string padding_mode = "CALCULATED";
+    bool global_pooling = false;
+    // 5162A UB 预算守护用例：4KB 安全余量(DAV5162_UB_MARGIN)生效后 inUbSize=12416/outUbSize=10640，
+    // kernel 总分配约 114.6KB，距 120KB UB 留 5.4KB 余量（覆盖 TPipe buffer 对齐开销）；
+    // 若断言失败先检查 availableUb_ 的 5162 余量分支是否被移除
+    uint64_t except_tilingkey = 300002;
+    std::string expect = "112 112 64 112 112 3 3 1 1 1 1 16 0 1 95 112 64 2 1 12416 10640 32 3 2 1 2 ";
+    ExecuteTestCase5162(xShape, yShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+                        dtype, except_tilingkey, expect);
+}

@@ -20,6 +20,12 @@ public:
     const std::vector<ge::DataType> maxPoolV3XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                           ge::DT_INT32,   ge::DT_INT64, ge::DT_UINT8,
                                                           ge::DT_INT16,   ge::DT_INT8,  ge::DT_UINT16};
+    // Ascend5162A向量寄存器宽度为32字节，Reg类二元运算不支持INT64，该芯片不支持INT64数据类型
+    const std::vector<ge::DataType> maxPoolV3XDataType5162A = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                                                               ge::DT_INT32,   ge::DT_UINT8, ge::DT_INT16,
+                                                               ge::DT_INT8,    ge::DT_UINT16};
+    const std::vector<ge::Format> maxPoolV3XFormat5162A = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                           ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
     const std::vector<ge::Format> maxPoolV3XFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
@@ -55,6 +61,28 @@ public:
         this->AICore().AddConfig("ascend950", aiCoreConfig);
         this->AICore().AddConfig("ascend350", aiCoreConfig);
         this->AICore().AddConfig("ascend960dt", aiCoreConfig);
+
+        OpAICoreConfig aiCoreConfig5162A;
+        aiCoreConfig5162A.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "max_pool_v3_apt");
+        aiCoreConfig5162A.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(maxPoolV3XDataType5162A)
+            .Format(maxPoolV3XFormat5162A)
+            .UnknownShapeFormat(maxPoolV3XFormat5162A)
+            .AutoContiguous();
+        aiCoreConfig5162A.Output("y")
+            .ParamType(REQUIRED)
+            .DataType(maxPoolV3XDataType5162A)
+            .Format(maxPoolV3XFormat5162A)
+            .UnknownShapeFormat(maxPoolV3XFormat5162A)
+            .AutoContiguous();
+        this->AICore().AddConfig("ascend5162a", aiCoreConfig5162A);
     }
 };
 
