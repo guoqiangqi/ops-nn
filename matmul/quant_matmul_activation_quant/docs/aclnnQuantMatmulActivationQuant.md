@@ -23,9 +23,11 @@
 
 ## 功能说明
 
-融合MX量化矩阵乘、激活和动态MX量化，输出量化结果及对应scale。支持GELU（tanh/erf）、SiLU和SwiGLU；x1、x2均为ND格式。数据类型及转置组合见[约束说明](#约束说明)。
+- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，输出量化结果及对应scale。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元）；x1、x2均为ND格式。数据类型及转置组合见[约束说明](#约束说明)。
 
 <!-- npu="950" id7 -->
+
+- 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。
 
 以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。
 
@@ -163,7 +165,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
   aclTensor       *yOut,
   aclTensor       *yScaleOut,
   uint64_t        *workspaceSize,
-  aclOpExecutor   **executor);
+  aclOpExecutor   **executor)
 ```
 
 ```cpp
@@ -171,7 +173,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
   void          *workspace,
   uint64_t       workspaceSize,
   aclOpExecutor *executor,
-  aclrtStream    stream);
+  aclrtStream    stream)
 ```
 
 ## aclnnQuantMatmulActivationQuantGetWorkspaceSize
@@ -192,14 +194,14 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 <col style="width: 140px">
 </colgroup>
 <thead>
-  <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>使用说明</th><th>数据类型</th><th>数据格式</th><th>维度（shape）</th><th>非连续Tensor</th></tr>
+  <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>使用说明</th><th>数据类型</th><th>数据格式</th><th>维度(shape)</th><th>非连续Tensor</th></tr>
 </thead>
 <tbody>
   <tr>
     <td>x1（const aclTensor*）</td>
     <td>输入</td>
-    <td>矩阵乘的左矩阵。</td>
-    <td>shape及转置限制见约束说明。</td>
+    <td>矩阵乘的左矩阵，对应公式中的X<sub>1</sub>。</td>
+    <td><ul><li>不可为nullptr，不支持空Tensor。</li><li>shape及转置限制见约束说明。</li></ul></td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND</td>
     <td>2～6</td>
@@ -208,8 +210,8 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
   <tr>
     <td>x2（const aclTensor*）</td>
     <td>输入</td>
-    <td>矩阵乘的右矩阵。</td>
-    <td>逻辑shape及存储布局见约束说明。</td>
+    <td>矩阵乘的右矩阵，对应公式中的X<sub>2</sub>。</td>
+    <td><ul><li>不可为nullptr，不支持空Tensor。</li><li>逻辑shape及存储布局见约束说明。</li></ul></td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
     <td>ND</td>
     <td>2～6</td>
@@ -218,8 +220,8 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
   <tr>
     <td>x1ScaleOptional（const aclTensor*）</td>
     <td>输入</td>
-    <td>x1沿K轴的分组scale。</td>
-    <td>当前MX模式必须提供；batch维与x1一致。</td>
+    <td>x1沿K轴的分组scale，对应公式中的S<sub>1</sub>。</td>
+    <td><ul><li>名称保留Optional，但当前MX模式必须提供，不可为nullptr。</li><li>不支持空Tensor，batch维与x1一致。</li></ul></td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
     <td>3～7</td>
@@ -228,8 +230,8 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
   <tr>
     <td>x2Scale（const aclTensor*）</td>
     <td>输入</td>
-    <td>x2沿K轴的分组scale。</td>
-    <td>batch维与x2一致。</td>
+    <td>x2沿K轴的分组scale，对应公式中的S<sub>2</sub>。</td>
+    <td><ul><li>不可为nullptr，不支持空Tensor。</li><li>batch维与x2一致。</li></ul></td>
     <td>FLOAT8_E8M0</td>
     <td>ND</td>
     <td>3～7</td>
@@ -238,8 +240,8 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
   <tr>
     <td>biasOptional（const aclTensor*）</td>
     <td>可选输入</td>
-    <td>在激活前相加的偏置。</td>
-    <td>shape为(N,)；三维输出还支持(B,1,N)。不使用时传nullptr。</td>
+    <td>在激活前相加的偏置，对应公式中的b。</td>
+    <td><ul><li>shape为(N,)；三维输出还支持(B,1,N)。</li><li>不使用时传nullptr；传入时不支持空Tensor。</li></ul></td>
     <td>FLOAT32</td>
     <td>ND</td>
     <td>1或3</td>
@@ -249,7 +251,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>transposeX1（bool）</td>
     <td>输入</td>
     <td>是否转置x1的最后两维。</td>
-    <td>支持的组合见约束说明。</td>
+    <td><ul><li>false表示不转置，true表示转置。</li><li>支持的类型与激活组合见约束说明。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -259,7 +261,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>transposeX2（bool）</td>
     <td>输入</td>
     <td>是否转置x2的最后两维。</td>
-    <td>支持false、true。</td>
+    <td><ul><li>false表示不转置，true表示转置。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -269,7 +271,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>groupSize（int64_t）</td>
     <td>输入</td>
     <td>输入量化的分组大小。</td>
-    <td>支持0或4295032864，均表示[1,1,32]。</td>
+    <td><ul><li>支持0或4295032864，均表示[1,1,32]。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -279,7 +281,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>activationType（char*）</td>
     <td>输入</td>
     <td>激活类型。</td>
-    <td>支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"；不可为nullptr。</td>
+    <td><ul><li>支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。</li><li>不可为nullptr。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -289,7 +291,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>quantMode（char*）</td>
     <td>输入</td>
     <td>量化模式。</td>
-    <td>仅支持"mx"；不可为nullptr。</td>
+    <td><ul><li>仅支持"mx"，不可为nullptr。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -299,7 +301,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>roundMode（char*）</td>
     <td>输入</td>
     <td>输出量化的舍入模式。</td>
-    <td>FP8仅支持"rint"；FP4支持"rint"、"floor"、"round"；不可为nullptr。</td>
+    <td><ul><li>FP8仅支持"rint"，表示就近取偶数。</li><li>FP4还支持"floor"（向负无穷取整）、"round"（就近取整，中间值远离0）。</li><li>不可为nullptr。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -309,7 +311,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>scaleAlg（int64_t）</td>
     <td>输入</td>
     <td>输出scale的计算方法。</td>
-    <td>FP8支持0、1，FP4支持0、2。算法定义见功能说明。</td>
+    <td><ul><li>FP8支持0、1，FP4支持0、2。</li><li>0为OCP共享指数算法，1按FP8最大有限值计算，2按dstTypeMax指定的范围计算。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -319,7 +321,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>dstTypeMax（double）</td>
     <td>输入</td>
     <td>算法2使用的目标范围上限。</td>
-    <td>仅scaleAlg=2时生效：支持0.0（等价于6.0）或[6.0,12.0]内的有限值；其他算法忽略该参数。</td>
+    <td><ul><li>仅scaleAlg=2时生效：支持0.0（等价于6.0）或[6.0,12.0]内的有限值。</li><li>其他算法忽略该参数。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -329,9 +331,9 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>yOut（aclTensor*）</td>
     <td>输出</td>
     <td>动态量化结果。</td>
-    <td>类型须与x1一致，shape为(batch,M,H)。</td>
+    <td><ul><li>不可为nullptr，不支持空Tensor。</li><li>类型须与x1一致，shape为(batch,M,H)。</li></ul></td>
     <td>FLOAT8_E4M3FN、FLOAT8_E5M2、FLOAT4_E2M1</td>
-    <td>ND</td>
+    <td>ND（兼容格式见约束说明）</td>
     <td>2～6</td>
     <td>√</td>
   </tr>
@@ -339,9 +341,9 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>yScaleOut（aclTensor*）</td>
     <td>输出</td>
     <td>输出的分组scale。</td>
-    <td>shape为(batch,M,ceil(H/64),2)。</td>
+    <td><ul><li>不可为nullptr，不支持空Tensor。</li><li>shape为(batch,M,ceil(H/64),2)。</li></ul></td>
     <td>FLOAT8_E8M0</td>
-    <td>ND</td>
+    <td>ND（兼容格式见约束说明）</td>
     <td>3～7</td>
     <td>√</td>
   </tr>
@@ -349,7 +351,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>workspaceSize（uint64_t*）</td>
     <td>输出</td>
     <td>返回所需workspace的字节数。</td>
-    <td>不可为nullptr。</td>
+    <td><ul><li>不可为nullptr。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -359,7 +361,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
     <td>executor（aclOpExecutor**）</td>
     <td>输出</td>
     <td>返回包含计算流程的执行器。</td>
-    <td>不可为nullptr。</td>
+    <td><ul><li>不可为nullptr。</li></ul></td>
     <td>-</td>
     <td>-</td>
     <td>-</td>
@@ -374,10 +376,28 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 
 返回aclnnStatus，完整定义见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。常见参数错误如下：
 
-| 返回值 | 错误码 | 描述 |
-| --- | --- | --- |
-| ACLNN_ERR_PARAM_NULLPTR | 161001 | 必选Tensor、workspaceSize或executor为空指针。 |
-| ACLNN_ERR_PARAM_INVALID | 161002 | Tensor的数据类型、格式、形状或访问范围不满足约束；或字符串参数为空、属性取值及组合不合法。 |
+<table style="table-layout: fixed; width: 1000px">
+<colgroup>
+<col style="width: 300px">
+<col style="width: 100px">
+<col style="width: 600px">
+</colgroup>
+<thead>
+  <tr><th>返回码</th><th>码值</th><th>描述</th></tr>
+</thead>
+<tbody>
+  <tr>
+    <td>ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>161001</td>
+    <td>x1、x2、x1ScaleOptional、x2Scale、yOut、yScaleOut、workspaceSize或executor为空指针。</td>
+  </tr>
+  <tr>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
+    <td>Tensor的数据类型、格式、形状、广播关系、stride或访问范围不满足约束；或字符串参数为空、属性取值及组合不合法。</td>
+  </tr>
+</tbody>
+</table>
 
 ## aclnnQuantMatmulActivationQuant
 
@@ -422,7 +442,10 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 
 ## 约束说明
 
-- 确定性计算：在Ascend 950PR&950DT系列产品上默认采用确定性实现。
+<!-- npu="950" id8 -->
+- 确定性计算：<term>Ascend 950PR&950DT系列产品</term>默认支持确定性计算。
+- Batch一致性说明：默认[Batch一致性](../../../docs/zh/context/batch_consistency.md)实现，无需额外开启开关。在相同运行环境下，保持N、K、数据类型、布局及激活/量化属性不变，且同一Token的x1、x1ScaleOptional及其对应的x2、x2Scale、biasOptional数据不变时，仅改变batch大小、M大小、Token的位置或组合，该Token对应的yOut和yScaleOut保持逐比特一致。
+<!-- end id8 -->
 - x1、x2的逻辑维数为2～6，各维度必须为已知正整数。
 - x1、x2的各逻辑维度及广播后的batch维乘积不超过$2^{32}-1$，激活前输出元素数不超过$2^{63}-1$。
 
@@ -465,6 +488,7 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 
 ### 布局与存储
 
+- yOut和yScaleOut支持ND及与ND兼容的NCHW、NHWC、HWCN、NCDHW、NDHWC、NCL基础格式，不支持私有格式；输出shape仍须满足上述约定。
 - ND输入和输出的stride、offset须非负，shape、stride和offset确定的全部访问位置须位于storage内。支持满足上述条件的非零offset切片；FP4的offset以逻辑元素计数，须为偶数。
 - x1、x2、两个输入scale和bias支持[非连续Tensor](../../../docs/zh/context/non_contiguous_tensor.md)。输出支持非连续Tensor。
 - 以末两轴的转置视图传入矩阵时，配套scale须交换倒数第3、倒数第2轴，末维2保持不变。接口会将矩阵转置视图与transposeX1/transposeX2合并处理；上表的转置限制按合并后的状态判断。
@@ -476,11 +500,10 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
 其他示例见[GELU样例](../examples/arch35/test_aclnn_quant_matmul_gelu_mx_quant.cpp)和[SwiGLU样例](../examples/arch35/test_aclnn_quant_matmul_swiglu_mx_quant.cpp)。
 
 ```cpp
+// ND weights: QuantMatmul + GELU(tanh) + MXFP8 quantization.
 #include <cstdint>
 #include <cstdio>
-#include <iostream>
 #include <memory>
-#include <cmath>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_quant_matmul_activation_quant.h"
@@ -489,13 +512,6 @@ aclnnStatus aclnnQuantMatmulActivationQuant(
         if (!(cond)) {               \
             return_expr;             \
         }                            \
-    } while (0)
-#define CHECK_FREE_RET(cond, return_expr) \
-    do {                                  \
-        if (!(cond)) {                    \
-            Finalize(deviceId, stream);   \
-            return_expr;                  \
-        }                                 \
     } while (0)
 #define LOG_PRINT(message, ...)         \
     do {                                \
@@ -511,13 +527,14 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 }
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，资源初始化
+    // 初始化运行时资源。
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+              aclFinalize(); return ret);
     return 0;
 }
 template <typename T>
@@ -533,13 +550,13 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
     // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
     // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
-    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return -1);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return 1);
     return 0;
 }
 void Finalize(int32_t deviceId, aclrtStream stream)
@@ -549,11 +566,10 @@ void Finalize(int32_t deviceId, aclrtStream stream)
     aclFinalize();
 }
 
-int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
+int AclnnQuantMatmulGeluMxQuantTest(aclrtStream stream)
 {
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-    // 2. 构造输入与输出
+    int ret = ACL_SUCCESS;
+    // 2. 构造FLOAT8_E4M3FN输入、E8M0 scale和输出。
     int64_t m = 5;
     int64_t k = 64;
     int64_t n = 128;
@@ -579,11 +595,13 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* bias = nullptr;
     aclTensor* out = nullptr;
     aclTensor* outScale = nullptr;
-    std::vector<uint8_t> x1HostData(m * k, 0b00111000);                  // float8_e4m3的1.0
-    std::vector<uint8_t> x2HostData(k * n, 0b00111000);                  // float8_e4m3的1.0
-    std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 0b01111111); // float8_e8m0的1.0
-    std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape), 0b01111111); // float8_e8m0的1.0
-    std::vector<uint8_t> outHostData(m * n, 0);
+    std::vector<uint8_t> x1HostData(m * k, 0b00111000); // float8_e4m3的1.0
+    std::vector<uint8_t> x2HostData(k * n, 0b00111000); // float8_e4m3的1.0
+    std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape),
+                                         0b01111111); // float8_e8m0的1.0
+    std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape),
+                                         0b01111111); // float8_e8m0的1.0
+    std::vector<uint8_t> outHostData(GetShapeSize(outShape), 0);
     std::vector<uint8_t> outScaleHostData(GetShapeSize(outScaleShape), 0);
     // 创建x1 aclTensor
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &x1);
@@ -616,7 +634,7 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outScaleTensorPtr(outScale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> outScaleDeviceAddrPtr(outScaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 3. 调用算子接口
+    // 3. 调用算子的两段式接口。
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     int64_t groupSizeValue = 4295032864;
@@ -624,8 +642,8 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
     char quantMode[] = "mx";
     char roundMode[] = "rint";
     ret = aclnnQuantMatmulActivationQuantGetWorkspaceSize(x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2,
-                                                          groupSizeValue, activationType, quantMode, roundMode, 0, 0.0, out,
-                                                          outScale, &workspaceSize, &executor);
+                                                          groupSizeValue, activationType, quantMode, roundMode, 0, 0.0,
+                                                          out, outScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -639,17 +657,17 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
     // 调用aclnnQuantMatmulActivationQuant第二段接口
     ret = aclnnQuantMatmulActivationQuant(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuant failed. ERROR: %d\n", ret); return ret);
-    // 4. （固定写法）同步等待任务执行结束
+    // 4. 同步等待任务执行结束。
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-    // 5. 将输出结果拷贝至Host
+    // 5. 将量化结果及scale的原始字节拷贝回Host。
     auto size = GetShapeSize(outShape);
     std::vector<uint8_t> resultData(size, 0);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
+        LOG_PRINT("result[%lld] (FP8 raw byte): %u\n", static_cast<long long>(i), static_cast<unsigned>(resultData[i]));
     }
     size = GetShapeSize(outScaleShape);
     std::vector<uint8_t> scaleData(size, 0);
@@ -658,21 +676,24 @@ int AclnnQuantMatmulActivationQuantTest(int32_t deviceId, aclrtStream& stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result from device to host failed. ERROR: %d\n", ret);
               return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("scale[%ld] is: %d\n", i, scaleData[i]);
+        LOG_PRINT("scale[%lld] (E8M0 raw byte): %u\n", static_cast<long long>(i), static_cast<unsigned>(scaleData[i]));
     }
     return ACL_SUCCESS;
 }
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1. 初始化Device和Stream。
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = AclnnQuantMatmulActivationQuantTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulActivationQuantTest failed. ERROR: %d\n", ret);
-                  return ret);
+    aclrtStream stream = nullptr;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = AclnnQuantMatmulGeluMxQuantTest(stream);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("AclnnQuantMatmulGeluMxQuantTest failed. ERROR: %d\n", ret);
+    }
     Finalize(deviceId, stream);
-    return 0;
+    return ret;
 }
 ```

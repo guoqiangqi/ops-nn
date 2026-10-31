@@ -23,7 +23,9 @@
 
 ## 功能说明
 
-融合MX量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组scale `y_scale`。支持GELU（tanh/erf）、SiLU和SwiGLU，x2可使用ND或FRACTAL_NZ格式。
+- 接口功能：融合MX（Microscaling，微缩放）量化矩阵乘、激活和动态MX量化，返回量化结果`y`及分组scale `y_scale`。支持GELU（Gaussian Error Linear Unit，高斯误差线性单元）的tanh/erf形式、SiLU（Sigmoid Linear Unit，Sigmoid线性单元）及SwiGLU（Swish Gated Linear Unit，Swish门控线性单元），x2可使用ND或FRACTAL_NZ格式。
+
+- 计算流程：先完成MX量化矩阵乘及偏置相加，再计算激活，最后执行动态MX量化。
 
 以下公式省略batch下标，$X_1$、$X_2$表示按转置状态解释后的矩阵，形状分别为$(M,K)$、$(K,N)$。
 
@@ -95,38 +97,49 @@ $$
 通过`cann_ops_nn.quant_matmul_activation_quant`调用：
 
 ```python
-def quant_matmul_activation_quant(
-    x1, x2, x2_scale, *, x1_scale=None, bias=None,
-    output_dtype=None, x1_dtype=None, x2_dtype=None,
-    x1scale_dtype=None, x2scale_dtype=None, group_sizes=None,
-    activation_type="gelu_tanh", quant_mode="mx", round_mode="rint",
-    scale_alg=0, dst_type_max=0.0,
-):
-    ...
+cann_ops_nn.quant_matmul_activation_quant(
+    x1,
+    x2,
+    x2_scale,
+    *,
+    x1_scale=None,
+    bias=None,
+    output_dtype=None,
+    x1_dtype=None,
+    x2_dtype=None,
+    x1scale_dtype=None,
+    x2scale_dtype=None,
+    group_sizes=None,
+    activation_type="gelu_tanh",
+    quant_mode="mx",
+    round_mode="rint",
+    scale_alg=0,
+    dst_type_max=0.0
+)
 ```
 
 ## 参数说明
 
-所有Tensor须位于同一NPU设备。下表中的shape均为逻辑形状，FP4的打包形状见[布局与存储](#布局与存储)。
+所有Tensor须位于同一NPU设备，且不支持空Tensor。下表中的shape均为逻辑形状，FP4的打包形状见[布局与存储](#布局与存储)。`batch1`、`batch2`表示各输入前0～4个batch维，`batch`表示右对齐广播后的batch维；没有batch维时省略该部分。
 
-| 参数 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| x1 | Tensor | 必选 | 左矩阵，ND格式，shape为`(batch1,M,K)`。 |
-| x2 | Tensor | 必选 | 右矩阵，ND或FRACTAL_NZ格式，shape为`(batch2,K,N)`。 |
-| x2_scale | Tensor | 必选 | x2的分组scale，shape为`(batch2,ceil(K/64),N,2)`。 |
-| x1_scale | Tensor | None | x1的分组scale，shape为`(batch1,M,ceil(K/64),2)`。当前MX模式必须传入。 |
-| bias | Tensor | None | FLOAT32偏置，shape为`(N,)`；三维输出还支持`(B,1,N)`，B等于广播后的batch大小。 |
-| output_dtype | int | None | y的类型枚举，须与x1的逻辑类型一致；默认使用x1的逻辑类型。 |
-| x1_dtype | int | None | x1的逻辑类型枚举；默认由Tensor的dtype推导。 |
-| x2_dtype | int | None | x2的逻辑类型枚举；默认由Tensor的dtype推导。 |
-| x1scale_dtype | int | None | x1_scale的逻辑类型枚举；默认由Tensor的dtype推导。 |
-| x2scale_dtype | int | None | x2_scale的逻辑类型枚举；默认由Tensor的dtype推导。 |
-| group_sizes | List[int] | None | 输入量化的分组大小。支持None、空列表、`[0,0,0]`或`[1,1,32]`，均使用`[1,1,32]`。 |
-| activation_type | str | "gelu_tanh" | 支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"。 |
-| quant_mode | str | "mx" | 仅支持"mx"。 |
-| round_mode | str | "rint" | FP8仅支持"rint"；FP4还支持"floor"、"round"。 |
-| scale_alg | int | 0 | 输出scale的计算方法：FP8支持0、1，FP4支持0、2；None等价于0。 |
-| dst_type_max | float | 0.0 | 仅scale_alg=2时生效，支持0.0（等价于6.0）或[6.0,12.0]内的有限值；其他算法忽略该参数。 |
+| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
+| --- | --- | --- | --- | --- | --- |
+| x1 | Tensor | 必选 | 左矩阵，对应公式中的$X_1$，使用ND格式。 | torch.float8_e4m3fn、torch.float8_e5m2；FP4使用torch.uint8打包 | 2～6维，`(batch1,M,K)` |
+| x2 | Tensor | 必选 | 右矩阵，对应公式中的$X_2$，使用ND或FRACTAL_NZ格式。NZ不支持torch.float8_e5m2。 | torch.float8_e4m3fn、torch.float8_e5m2；FP4使用torch.uint8打包 | 2～6维，`(batch2,K,N)` |
+| x2_scale | Tensor | 必选 | x2的分组scale，对应公式中的$S_2$，使用ND格式。 | torch.float8_e8m0fnu | 3～7维，`(batch2,ceil(K/64),N,2)` |
+| x1_scale | Tensor | 可选 | x1的分组scale，对应公式中的$S_1$，使用ND格式。默认None，但当前MX模式必须传入。 | torch.float8_e8m0fnu | 3～7维，`(batch1,M,ceil(K/64),2)` |
+| bias | Tensor | 可选 | 激活前相加的偏置，对应公式中的$b$，使用ND格式。默认None，表示不加偏置；三维形式仅用于三维输出，B等于广播后的batch大小。 | torch.float32 | `(N,)`或`(B,1,N)` |
+| output_dtype | int | 可选 | y的逻辑类型枚举，支持291、292、296，须与x1的逻辑类型一致。默认None，使用x1的逻辑类型。 | - | - |
+| x1_dtype | int | 可选 | x1的逻辑类型枚举，支持291、292、296。默认None，由Tensor的dtype推导；FP4必须指定296。 | - | - |
+| x2_dtype | int | 可选 | x2的逻辑类型枚举，ND支持291、292、296，NZ支持292、296。默认None，由Tensor的dtype推导；FP4必须指定296。 | - | - |
+| x1scale_dtype | int | 可选 | x1_scale的逻辑类型枚举，仅支持293。默认None，由Tensor的dtype推导。 | - | - |
+| x2scale_dtype | int | 可选 | x2_scale的逻辑类型枚举，仅支持293。默认None，由Tensor的dtype推导。 | - | - |
+| group_sizes | List[int] | 可选 | 输入量化的分组大小。默认None；支持None、空列表、`[0,0,0]`或`[1,1,32]`，均使用`[1,1,32]`。 | - | - |
+| activation_type | str | 可选 | 激活类型。支持"gelu_tanh"、"gelu_erf"、"silu"、"swiglu"，默认"gelu_tanh"。 | - | - |
+| quant_mode | str | 可选 | 量化模式。仅支持"mx"，默认"mx"。 | - | - |
+| round_mode | str | 可选 | 输出量化的舍入模式。默认"rint"，表示就近取偶数；FP4还支持"floor"（向负无穷取整）、"round"（就近取整，中间值远离0）。 | - | - |
+| scale_alg | int | 可选 | 输出scale的计算方法：0为OCP共享指数算法，1按FP8最大有限值计算，2按dst_type_max指定的范围计算。FP8支持0、1，FP4支持0、2。默认0，None等价于0。 | - | - |
+| dst_type_max | float | 可选 | 算法2使用的目标范围上限。默认0.0（等价于6.0），还支持[6.0,12.0]内的有限值；其他算法忽略该参数。 | - | - |
 
 类型枚举对应关系如下。FP8、E8M0使用原生dtype时可省略对应的类型参数；显式指定输入类型只会重新解释已有数据，不执行数值转换。
 
@@ -141,12 +154,14 @@ def quant_matmul_activation_quant(
 
 返回`(y, y_scale)`，两者均位于x1所在的NPU设备。H为激活后的逻辑输出宽度：GELU、SiLU取N，SwiGLU取N/2。
 
-| 返回值 | 数据类型 | 实际Tensor形状 |
-| --- | --- | --- |
-| y | FP8与x1的逻辑类型一致；FP4用torch.uint8打包 | FP8为`(batch,M,H)`；FP4为`(batch,M,H/2)` |
-| y_scale | torch.float8_e8m0fnu | `(batch,M,ceil(H/64),2)` |
+| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
+| --- | --- | --- | --- | --- | --- |
+| y | Tensor | 必选 | 动态量化结果，逻辑类型与x1一致。 | torch.float8_e4m3fn、torch.float8_e5m2；FP4使用torch.uint8打包 | FP8为`(batch,M,H)`；FP4为`(batch,M,H/2)` |
+| y_scale | Tensor | 必选 | 每32个输出元素对应的scale，两个相邻scale存放在末维2中。 | torch.float8_e8m0fnu | `(batch,M,ceil(H/64),2)` |
 
 ## 约束说明
+
+- 该接口用于量化前向计算，支持单算子模式调用；当前扩展未提供反向梯度接口或TorchAir图转换适配。
 
 ### 数据类型与形状
 
@@ -194,9 +209,13 @@ scale按逻辑M、N、K构造，两个相邻的scale存放在末维2中；scale�
 
 ND输入支持非连续Tensor，但所有访问位置须处于底层存储范围内。NZ权重仅支持完整存储及其末两轴转置视图，`storage_offset()`须为0；物理NZ布局由`torch_npu`管理。
 
-## 确定性计算
+## 确定性/Batch一致性
 
-在Ascend 950PR&950DT系列产品上默认采用确定性实现。
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - 确定性说明：默认支持确定性计算。
+  - Batch一致性说明：默认支持[Batch一致性](../../../docs/zh/context/batch_consistency.md)，无需额外开启开关。在相同运行环境下，保持N、K、数据类型、布局及激活/量化属性不变，且同一Token的x1、x1_scale及其对应的x2、x2_scale、bias数据不变时，仅改变batch大小、M大小、Token的位置或组合，该Token对应的y和y_scale保持逐比特一致。
+<!-- end id7 -->
 
 ## 调用示例
 
