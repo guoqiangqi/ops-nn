@@ -30,7 +30,10 @@ static constexpr uint64_t DATA_SIZE_FP32 = 4UL;
 static constexpr uint64_t DB_SIZE = 2UL;
 static constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 static constexpr uint64_t HARDCODED_BASE_M = 256UL;
-static constexpr uint64_t HARDCODED_BASE_N = 112;
+// 950: UB 248KB(半区124KB)下 fp32 256×N 的 16 对齐最大值
+static constexpr uint64_t HARDCODED_BASE_N_950 = 112UL;
+// 960: UB 384KB(半区192KB)不再受限, 取 L0C DB 半区(128KB)恰好容纳的 256×128
+static constexpr uint64_t HARDCODED_BASE_N_960 = 128UL;
 static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t NUM_FOUR = 4UL;
 static constexpr uint64_t AIV_PER_AIC_950 = 2UL; // 950: AIC:AIV = 1:2
@@ -68,6 +71,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
                               static_cast<uint32_t>(npuArch)),
         return ge::GRAPH_FAILED);
     aivPerAic_ = (npuArch == NpuArch::DAV_3510) ? AIV_PER_AIC_950 : AIV_PER_AIC_960;
+    baseNCap_ = (npuArch == NpuArch::DAV_3510) ? HARDCODED_BASE_N_950 : HARDCODED_BASE_N_960;
     aicNum_ = ascendcPlatform.GetCoreNumAic();
     aivNum_ = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size_);
@@ -250,7 +254,7 @@ void MatmulEmuSplitWeightTiling::CalcBaseMN()
     uint64_t nAlign = ops::CeilAlign(n_, BASIC_BLOCK_SIZE_16);
 
     baseM_ = std::min(mAlign, HARDCODED_BASE_M);
-    baseN_ = std::min(nAlign, HARDCODED_BASE_N);
+    baseN_ = std::min(nAlign, baseNCap_);
 
     uint64_t mTileNum = ops::CeilDiv(m_, baseM_);
     uint64_t nTileNum = ops::CeilDiv(n_, baseN_);
