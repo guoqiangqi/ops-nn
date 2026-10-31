@@ -228,10 +228,12 @@ private:
             SetFlag<HardEvent::MTE1_MTE2>(EVT_L1);
             WaitFlag<HardEvent::MTE1_M>(EVT_L0AB);
             WaitFlag<HardEvent::FIX_M>(EVT_L0C);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003)
             mad_s8s4(reinterpret_cast<__cc__ int32_t*>(cL0.GetPhyAddr()),
                      reinterpret_cast<__ca__ int8_t*>(aL0.GetPhyAddr()),
                      reinterpret_cast<__cb__ void*>(bL0.GetPhyAddr()), 0, static_cast<uint16_t>(mFracAligned),
                      static_cast<uint16_t>(kAct), static_cast<uint16_t>(nFracAligned), 0, false, false, true);
+#endif
             PipeBarrier<PIPE_M>();
             SetFlag<HardEvent::M_S>(EVT_S_SYNC);
             SetFlag<HardEvent::M_FIX>(EVT_L0C);
@@ -865,16 +867,37 @@ private:
                                          uint32_t tAct, uint32_t jTotal)
     {
         const uint32_t bytesPerRow = tAct * B_FRAC_BYTES;
-        const uint64_t gmByteBase = reinterpret_cast<uint64_t>(x2Gm_.GetPhyAddr());
-        const uint64_t l0bByteBase = static_cast<uint64_t>(bL0.GetPhyAddr()) + bSlot;
+        __gm__ int8_t * gmByteBase = reinterpret_cast<__gm__ int8_t*>(const_cast<__gm__ int32_t*>(x2Gm_.GetPhyAddr()));
 
         for (uint32_t j = 0; j < jTotal; ++j) {
             const uint32_t j0 = j0Start + j;
             const uint64_t srcByteOffset = (static_cast<uint64_t>(j0) * n1Total_ + t0) * B_FRAC_BYTES;
-            const uint64_t dstByteOffset = static_cast<uint64_t>(j) * bytesPerRow;
-            load_gm_to_cb(reinterpret_cast<__cb__ int8_t*>(l0bByteBase + dstByteOffset),
-                          reinterpret_cast<__gm__ int8_t*>(gmByteBase + srcByteOffset), 0, static_cast<uint8_t>(tAct),
-                          1, 0, 0, inc);
+            const uint32_t dstByteOffset = bSlot + static_cast<uint32_t>(j) * bytesPerRow;
+
+            GlobalTensor<int8_t> srcView;
+            srcView.SetGlobalBuffer(gmByteBase + srcByteOffset);
+#if defined (__NPU_ARCH__) && (__NPU_ARCH__ == 3113)
+            LoadData2DParamsV2 params;
+            params.mStartPosition = 0;
+            params.kStartPosition = 0;
+            params.mStep = 1;
+            params.kStep = static_cast<uint16_t>(tAct);
+            params.srcStride = 1;
+            params.dstStride = static_cast<uint16_t>(tAct);
+            params.ifTranspose = false;
+            params.sid = 0;
+            LoadData(bL0[dstByteOffset], srcView, params);
+#elif defined (__NPU_ARCH__) && (__NPU_ARCH__ == 3003)
+            LoadData2DParams params;
+            params.startIndex = 0;
+            params.repeatTimes = static_cast<uint8_t>(tAct);
+            params.srcStride = 1;
+            params.dstGap = 0;
+            params.sid = 0;
+            params.ifTranspose = false;
+            params.addrMode = 0;
+            LoadData(bL0[dstByteOffset], srcView, params);
+#endif
         }
     }
 
@@ -930,11 +953,13 @@ private:
                     WaitFlag<HardEvent::MTE2_M>(EVT_NV_L1AB);
                 }
                 WaitFlag<HardEvent::FIX_M>(EVT_NV_L0C);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003)
                 mad_s8s4(reinterpret_cast<__cc__ int32_t*>(cL0.GetPhyAddr()),
                          reinterpret_cast<__ca__ int8_t*>(aL0.GetPhyAddr() + l0aOffset),
                          reinterpret_cast<__cb__ void*>(bL0.GetPhyAddr() + bSlot + l0bOffset), 0,
                          static_cast<uint16_t>(A_FRAC_M), static_cast<uint16_t>(gs_),
                          static_cast<uint16_t>(nFracAligned), 0, false, false, true);
+#endif
                 PipeBarrier<PIPE_M>();
                 SetFlag<HardEvent::M_FIX>(EVT_NV_L0C);
                 WaitFlag<HardEvent::M_FIX>(EVT_NV_L0C);
