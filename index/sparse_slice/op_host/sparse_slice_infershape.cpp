@@ -161,6 +161,11 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
                     (start_rank >= 0 && size_rank >= 0 && start_rank != size_rank),
                 OP_LOGE(context->GetNodeName(), "SparseSlice shape, start and size lengths must match indices rank"),
                 return ge::GRAPH_FAILED);
+    const int64_t indices_count = indices_unknown_rank ? UNKNOWN_DIM_VALUE_ : indices_shape->GetDim(kInputIndex0);
+    const int64_t values_count = values_unknown_rank ? UNKNOWN_DIM_VALUE_ : values_shape->GetDim(kInputIndex0);
+    OP_CHECK_IF(indices_count >= 0 && values_count >= 0 && indices_count != values_count,
+                OP_LOGE(context->GetNodeName(), "SparseSlice values length must match indices first dimension"),
+                return ge::GRAPH_FAILED);
     if (indices_unknown_rank || shape_unknown_rank) {
         gert::Shape* y_indices_shape = context->GetOutputShape(kOutputIndex0);
         gert::Shape* y_values_shape = context->GetOutputShape(kOutputIndex1);
@@ -168,25 +173,20 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
         OP_CHECK_NULL_WITH_CONTEXT(context, y_indices_shape);
         OP_CHECK_NULL_WITH_CONTEXT(context, y_values_shape);
         OP_CHECK_NULL_WITH_CONTEXT(context, y_shape_shape);
+        const int64_t output_rank = indices_rank >= 0 ? indices_rank : rank;
         y_indices_shape->SetDimNum(kNum2);
         y_indices_shape->SetDim(kOutputIndex0, UNKNOWN_DIM_VALUE_);
-        y_indices_shape->SetDim(kOutputIndex1,
-                                shape_unknown_rank ? UNKNOWN_DIM_VALUE_ : shape_shape->GetDim(kInputIndex0));
+        y_indices_shape->SetDim(kOutputIndex1, output_rank);
         if (SetAllUnknownDim(kRank1, y_values_shape) != GRAPH_SUCCESS ||
             SetAllUnknownDim(kRank1, y_shape_shape) != GRAPH_SUCCESS) {
             OP_LOGE(context->GetNodeName(), "set unknown SparseSlice output dimensions failed");
             return ge::GRAPH_FAILED;
         }
-        if (!shape_unknown_rank) {
-            y_shape_shape->SetDim(kOutputIndex0, shape_shape->GetDim(kInputIndex0));
+        if (output_rank >= 0) {
+            y_shape_shape->SetDim(kOutputIndex0, output_rank);
         }
         return ge::GRAPH_SUCCESS;
     }
-    const int64_t indices_count = indices_shape->GetDim(kInputIndex0);
-    const int64_t values_count = values_unknown_rank ? UNKNOWN_DIM_VALUE_ : values_shape->GetDim(kInputIndex0);
-    OP_CHECK_IF(!values_unknown_rank && indices_count >= 0 && values_count >= 0 && indices_count != values_count,
-                OP_LOGE(context->GetNodeName(), "SparseSlice values length must match indices first dimension"),
-                return ge::GRAPH_FAILED);
     gert::Shape* y_indices_shape = context->GetOutputShape(kOutputIndex0);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_indices_shape);
     y_indices_shape->SetDimNum(kNum2);

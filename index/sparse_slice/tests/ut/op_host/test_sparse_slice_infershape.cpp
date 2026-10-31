@@ -207,6 +207,14 @@ TEST_F(SparseSliceRt2UTest, InferShape_validates_rank_bounds_and_values_count)
                           size_rank_two),
               ge::GRAPH_FAILED);
 
+    gert::StorageShape shape_unknown_rank_with_mismatched_values = {{-2}, {-2}};
+    gert::StorageShape mismatched_values = {{5}, {5}};
+    gert::StorageShape start_rank_two = {{2}, {2}};
+    gert::StorageShape size_rank_two_matching = {{2}, {2}};
+    EXPECT_EQ(infer_shape(indices_rank_two, mismatched_values, shape_unknown_rank_with_mismatched_values,
+                          start_rank_two, size_rank_two_matching),
+              ge::GRAPH_FAILED);
+
     gert::StorageShape indices_shape_mismatch = {{4, 2}, {4, 2}};
     gert::StorageShape values_mismatch = {{5}, {5}};
     gert::StorageShape shape_two = {{2}, {2}};
@@ -266,11 +274,11 @@ TEST_F(SparseSliceRt2UTest, InferShape_unknown_shape_rank_preserves_output_ranks
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 2);
     EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
-    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), -1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 2);
     EXPECT_EQ(context->GetOutputShape(1)->GetDimNum(), 1);
     EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
     EXPECT_EQ(context->GetOutputShape(2)->GetDimNum(), 1);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 2);
 }
 
 TEST_F(SparseSliceRt2UTest, InferShape_unknown_indices_rank_preserves_output_ranks)
