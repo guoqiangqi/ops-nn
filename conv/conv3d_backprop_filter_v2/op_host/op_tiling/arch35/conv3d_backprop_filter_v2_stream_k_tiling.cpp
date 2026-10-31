@@ -425,20 +425,17 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         blockTiling_.coreBindDirection = MN_STREAM_K;
     }
 
-    /*
-        实际使用的核数：
-        1. NO_STREAMK_CALC时基本块不做K方向切分，一核一块直接分发（主轮整除分配，尾轮一核一块），
-           totalCnt不足全核时仅totalCnt个核有负载，此时usedCoreNum = min(totalCnt, coreNum)；
-        2. STREAMK_BATCHDOUT/STREAMK_HWOUT时尾轮基本块按coreStreamK切分到所有核，全核参与，
-           usedCoreNum = coreNum。
-    */
-    if (blockTiling_.streamkType == NO_STREAMK_CALC) {
-        blockTiling_.usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(platformInfo_.core_num));
-    } else {
-        blockTiling_.usedCoreNum = platformInfo_.core_num;
-    }
+    blockTiling_.usedCoreNum = CalcUsedCoreNum(totalCnt);
     OP_LOGD(opName_, "Finish doing basic block stream k tiling, totalCnt[%lu], coreStreamK[%u], usedCoreNum[%u].",
             totalCnt, blockTiling_.coreStreamK, blockTiling_.usedCoreNum);
+}
+
+uint32_t Conv3DBackpropFilterV2StreamKTiling::CalcUsedCoreNum(uint64_t totalCnt) const
+{
+    const uint64_t coreNum = platformInfo_.core_num;
+    const uint64_t activeCnt = blockTiling_.streamkType == NO_STREAMK_CALC ? totalCnt :
+                                                                             blockTiling_.coreStreamK * totalCnt;
+    return static_cast<uint32_t>(std::min(coreNum, activeCnt));
 }
 
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
