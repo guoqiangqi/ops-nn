@@ -86,11 +86,11 @@ aclnnStatus aclnnForeachZeroInplace(
       <td>x (aclTensorList*)</td>
       <td>Input/Output</td>
       <td>Input and output tensor list for the zeroing operation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
+      <td><ul><li>Empty tensors and an empty TensorList are supported. An empty TensorList is a successful no-op.</li><li>All tensors in this parameter must have the same data type.</li><li>The current ACLNN implementation supports at most 256 members per call.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>Supported on Atlas A2/A3 and Ascend 950PR/950DT</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -137,20 +137,23 @@ aclnnStatus aclnnForeachZeroInplace(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>The input x is a null pointer.</td>
+      <td>x, workspaceSize, or executor is a null pointer.</td>
     </tr>
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>The data type of x is not supported.</td>
+      <td>The data type of x is not supported, a TensorList member is null, or a tensor uses a private storage format.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="2">561002</td>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>The data types of tensors in x are inconsistent.</td>
     </tr>
     <tr>
       <td>The number of dimensions of a tensor in x exceeds 8.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in x exceeds 256.</td>
     </tr>
   </tbody></table>
 
@@ -199,6 +202,9 @@ aclnnStatus aclnnForeachZeroInplace(
 
 ## Constraints
 
+- On Atlas A2/A3 and Ascend 950PR/950DT, non-contiguous tensors are supported. Only elements in each logical view are zeroed; shape, stride, offset, and storage outside the view remain unchanged.
+- The public format contract is ND. Parameter validation rejects private storage formats. Acceptance of a non-private non-ND storage format is compatibility behavior and does not extend the public format contract.
+- An empty TensorList and a TensorList whose members are all empty complete successfully without launching a data-processing kernel.
 - Deterministic computation:
   - aclnnForeachZeroInplace defaults to a deterministic implementation.
 
