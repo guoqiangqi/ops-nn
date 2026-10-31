@@ -32,6 +32,44 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
 
+constexpr float INT32_MAX_PLUS_ONE = 2147483648.0f;
+constexpr float PARITY_DIVISOR = 2.0f;
+constexpr float FLOAT32_INT_PRECISION_BOUND = 16777216.0f;
+constexpr float INTEGER_CHECK_EPSILON = 1e-6f;
+
+__simt_callee__ inline bool IsIntegerExp(float exp)
+{
+    if (!isfinite(exp)) {
+        return false;
+    }
+    float absExp = fabsf(exp);
+    if (absExp >= FLOAT32_INT_PRECISION_BOUND) {
+        return true;
+    }
+    return fabsf(exp - rintf(exp)) < INTEGER_CHECK_EPSILON;
+}
+
+/**
+ * \brief pow(base, exp) for a negative base and an integral exponent.
+ *
+ * PyTorch preserves the sign of a negative base when the exponent is an odd
+ * integer, even when the magnitude overflows to infinity. powf() on the NPU
+ * computes exp(exp*log(|base|)) and loses that sign, so handle it explicitly.
+ * Values at +2^31 are treated as INT32_MAX (odd) because an int32 scalar is
+ * converted to float before reaching this kernel.
+ */
+__simt_callee__ inline float NegBaseIntExp(float base, float exp)
+{
+    // Compute the magnitude on |base| so powf never sees a negative base, then
+    // restore the sign from the exponent parity. This keeps the magnitude path
+    // identical to the original powf(x, exp) for both positive and negative
+    // exponents (a reciprocal of a power underflows where powf does not).
+    float result = powf(fabsf(base), exp);
+    float rem = (exp == INT32_MAX_PLUS_ONE) ? 1.0f : fmodf(fabsf(exp), PARITY_DIVISOR);
+    bool odd = (fabsf(exp) >= INT32_MAX_PLUS_ONE) ? (rem == 1.0f) : ((static_cast<int32_t>(rintf(exp)) & 1) != 0);
+    return odd ? -result : result;
+}
+
 /**
  * \brief Get the GM address of the idx-th tensor in a TensorList
  */
@@ -101,7 +139,7 @@ __simt_callee__ inline int32_t PowiImpl(int32_t base, int32_t exp)
 template <typename T, typename S>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachPowScalarSimt(int32_t tensorId, int64_t count,
                                                                                    GM_ADDR xList, GM_ADDR yList,
-                                                                                   S scalarVal)
+                                                                                   S scalarVal, bool isBf16)
 {
     using C = typename ComputeType<T>::type;
     __gm__ T* xData = SimtGetTensorAddr<T>(xList, tensorId);
@@ -116,7 +154,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachPowScalarSi
         } else {
             C xCompute = static_cast<C>(xVal);
             C sCompute = static_cast<C>(scalarVal);
-            C result = powf(xCompute, sCompute);
+            C result;
+            // PyTorch's bf16 _foreach_pow returns +inf for this case while fp16/fp32
+            // preserve the negative sign; keep bf16 on the original powf path.
+            if (!isBf16 && xCompute < static_cast<C>(0) && IsIntegerExp(static_cast<float>(sCompute))) {
+                result = static_cast<C>(NegBaseIntExp(static_cast<float>(xCompute), static_cast<float>(sCompute)));
+            } else {
+                result = powf(xCompute, sCompute);
+            }
             yData[idx] = static_cast<T>(result);
         }
     }
@@ -136,7 +181,7 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR scalar, GM_ADDR y, const Forea
             continue;
         }
         AscendC::Simt::VF_CALL<OpForeachPowScalarSimt<T, S>>(AscendC::Simt::Dim3(THREAD_NUM), tensorId, count, x, y,
-                                                             scalarVal);
+                                                             scalarVal, tilingGm->isBf16 != 0);
     }
 }
 

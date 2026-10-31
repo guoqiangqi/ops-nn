@@ -47,14 +47,13 @@ def _compute(grads, scale, batch_variance, epsilon, format_x):
     data_add = torch.add(batch_variance, epsilon)
     data_abs = torch.abs(data_add)
     data_sqrt = torch.sqrt(data_abs)
-    shape_var = batch_variance.shape
-    data_cast = torch.broadcast_to(
-        torch.tensor(1, dtype=data_sqrt.dtype, device=data_sqrt.device), shape_var
-    )
-    data_div = torch.divide(data_cast, data_sqrt)
-    scale_mul = torch.multiply(scale, data_div)
-    scale_mul_broadcast = torch.broadcast_to(scale_mul, shape_x)
-    result = torch.multiply(scale_mul_broadcast, grads)
+    # Keep the same left-to-right order as the documented formula
+    # grads * scale / sqrt(|variance + epsilon|). Computing (scale * 1/sqrt)
+    # first overflows to infinity for |scale| near FLT_MAX and then turns
+    # grads == 0 into 0 * inf = NaN; the operator's overflow fallback returns
+    # the mathematically correct 0 there.
+    scale_broadcast = torch.broadcast_to(scale, shape_x)
+    result = torch.divide(torch.multiply(grads, scale_broadcast), data_sqrt)
     result = result.to(output_dtype)
     return result if is_torch else torch_to_numpy_tensor(result.detach().cpu())
 

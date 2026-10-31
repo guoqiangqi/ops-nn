@@ -94,6 +94,7 @@ static ge::graphStatus ForeachPowScalarTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
                 return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
+    tiling->isBf16 = (dataType == ge::DT_BF16) ? 1 : 0;
     int64_t totalElements = 0;
 
     for (uint64_t i = 0; i < tensorNum; i++) {
