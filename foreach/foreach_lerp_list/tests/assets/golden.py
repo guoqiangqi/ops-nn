@@ -20,6 +20,11 @@ __spec__ = {
 import numpy as np
 import torch
 
+try:
+    import ml_dtypes as _ml_dtypes
+except ImportError:
+    _ml_dtypes = None
+
 _TOLERANCE = {
     "float16": {"standard": "cross_check", "level": "L1"},
     "float32": {"standard": "cross_check", "level": "L1"},
@@ -40,28 +45,34 @@ _THIRD_PARTY = {"torch": _remote_third_party}
 _E2E_THIRD_PARTY = {"torch": _TorchForeachLerpListE2EImpl}
 
 
+def _is_ml_bf16(a):
+    return _ml_dtypes is not None and a.dtype == _ml_dtypes.bfloat16
+
+
+def _np_to_torch(a):
+    a = np.ascontiguousarray(a)
+    if _is_ml_bf16(a):
+        return torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(a)
+
+
+def _torch_to_np(t):
+    if t.dtype == torch.bfloat16:
+        if _ml_dtypes is not None:
+            return t.float().numpy().astype(_ml_dtypes.bfloat16)
+        return t.float().numpy().astype(np.float16)
+    return t.cpu().numpy()
+
+
 class ForeachLerpListKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。公式: y[i]=x1[i]+weight[i]*(x2[i]-x1[i])"""
 
     def golden(x1, x2, weight, **kwargs):
-        def _to_torch(t):
-            a = np.ascontiguousarray(t)
-            if a.dtype.name == "bfloat16":
-                return torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16).float()
-            return torch.from_numpy(a)
-
-        x1_list = [_to_torch(t) for t in x1]
-        x2_list = [_to_torch(t) for t in x2]
-        w_list = [_to_torch(t) for t in weight]
+        x1_list = [_np_to_torch(t) for t in x1]
+        x2_list = [_np_to_torch(t) for t in x2]
+        w_list = [_np_to_torch(t) for t in weight]
         result = torch._foreach_lerp(x1_list, x2_list, w_list)
-        out = []
-        for r, src in zip(result, x1):
-            src_arr = np.ascontiguousarray(src)
-            arr = r.numpy()
-            if src_arr.dtype.name == "bfloat16":
-                arr = arr.astype(src_arr.dtype)
-            out.append(arr)
-        return out
+        return [_torch_to_np(t) for t in result]
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
