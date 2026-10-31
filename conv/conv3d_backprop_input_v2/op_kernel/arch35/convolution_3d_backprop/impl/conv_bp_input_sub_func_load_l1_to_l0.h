@@ -170,12 +170,15 @@ static __aicore__ inline void LoadToB2NoTransposeNoReverse(Intf* self,
                                                            uint32_t srcB1Offset, uint32_t kPos,
                                                            LocalTensor<typename Intf::SrcBT>& l0b)
 {
-    self->ctx.load2dv2_.mStartPosition = 0;
-    self->ctx.load2dv2_.kStartPosition = 0;
-    self->ctx.load2dv2_.kStep = 1;
-    self->ctx.load2dv2_.mStep = self->ctx.blockBaseN_ * DivCeilC0<Intf>(self, self->ctx.baseUseK_);
+    // 参数结构体局部化: 循环/调用内反复读写ctx内存(每字段一条LD/ST)改为局部变量,
+    // 便于编译器寄存器化; 持久字段(dstStride/srcStride等)由局部拷贝带入
+    LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
+    ld2d.mStartPosition = 0;
+    ld2d.kStartPosition = 0;
+    ld2d.kStep = 1;
+    ld2d.mStep = self->ctx.blockBaseN_ * DivCeilC0<Intf>(self, self->ctx.baseUseK_);
     srcB1Offset = kPos * AlignUp16(self->ctx.baseUseN_) * self->ctx.tiling_->baseK;
-    LoadData(l0b, l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
+    LoadData(l0b, l1B1Matrix[srcB1Offset], ld2d);
 }
 
 template <class Intf>
@@ -196,15 +199,17 @@ static __aicore__ inline void LoadToB2ReverseOnlyCommon(Intf* self, const LocalT
     uint32_t hwKStartIdx = DivHkWk<Intf>(self, kStartPos);
     uint32_t hwKEndIdx = DivCeilHkWk<Intf>(self, kEndPos);
     uint32_t curKRepeat = hwKEndIdx - hwKStartIdx;
+    // 参数结构体局部化: 子循环内3字段写ctx+LoadData回读改为局部变量寄存器化
+    LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
     for (uint32_t i = 0; i < curKRepeat; i++) {
         uint32_t curHWkStart = (hwKStartIdx + i) * curHkWkSize;
         uint32_t curHWkEnd = curHWkStart + curHkWkSize;
         uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
         uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
-        self->ctx.load2dv2_.kStep = kStepEnd - kStepStart;
-        self->ctx.load2dv2_.kStartPosition = curHWkStart;
-        self->ctx.load2dv2_.mStartPosition = (curHWkEnd - 1 - kStepStart) * self->ctx.blockBaseN_;
-        LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
+        ld2d.kStep = kStepEnd - kStepStart;
+        ld2d.kStartPosition = curHWkStart;
+        ld2d.mStartPosition = (curHWkEnd - 1 - kStepStart) * self->ctx.blockBaseN_;
+        LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], ld2d);
         dstB2Offset += (kStepEnd - kStepStart) * self->ctx.blockBaseN_ * blockSize;
     }
 }
@@ -218,9 +223,10 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
 {
     if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
         uint32_t kRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
+        LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
         for (uint32_t i = 0; i < kRepeat; i++) {
-            self->ctx.load2dv2_.kStartPosition = self->ctx.startAddrOffset_ + i * self->ctx.tiling_->hkWk;
-            LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
+            ld2d.kStartPosition = self->ctx.startAddrOffset_ + i * self->ctx.tiling_->hkWk;
+            LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], ld2d);
             dstB2Offset += self->ctx.dstB2Stride_;
         }
     } else {
@@ -231,15 +237,16 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
         uint32_t dstStride = self->ctx.splitWkList_[self->ctx.splitIndex_] * self->ctx.blockBaseN_ * blockSize;
         uint32_t curKRepeat = self->ctx.baseUseK_ / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
         curKRepeat = curKRepeat > 0 ? curKRepeat : 1;
+        LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
         for (uint32_t i = 0; i < curKRepeat; i++) {
-            self->ctx.load2dv2_.mStartPosition = firstMStartPosition;
-            self->ctx.load2dv2_.kStartPosition = 0;
+            ld2d.mStartPosition = firstMStartPosition;
+            ld2d.kStartPosition = 0;
             srcB1Offset = (self->ctx.startAddrOffset_ + i * self->ctx.tiling_->hkWk) * self->ctx.blockBaseN_ *
                           blockSize;
             for (uint32_t j = 0; j < self->ctx.splitHkList_[self->ctx.splitIndex_]; j++) {
-                self->ctx.load2dv2_.mStartPosition -= j * curMPos;
+                ld2d.mStartPosition -= j * curMPos;
                 dstB2Offset = j * dstStride + i * self->ctx.dstB2Stride_;
-                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
+                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], ld2d);
             }
         }
     }
@@ -276,11 +283,12 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
     if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB; // 转置逆序
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
+        LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
         for (uint32_t i = 0; i < curKRepeat; i++) {
             uint32_t idxC1out = kBlockC0Num + i;
             dstB2Offset = i * self->ctx.blockBaseN_ * blockSize;
             srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize;
-            LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
+            LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], ld2d);
         }
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
         LoadToB2ReverseOnly<Intf, ksCoutFullLoad>(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
@@ -290,13 +298,44 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB;
         uint32_t curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tiling_->c0BitsB;
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
-        for (uint32_t i = 0; i < curKRepeat; i++) {
-            uint32_t iRev = kBlockC0Num + i;
-            uint32_t idxC1out = DivHkWk<Intf>(self, iRev);
-            srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
-                          (self->ctx.singleShapeHWk_ - 1 + idxC1out * self->ctx.singleShapeHWk_ - iRev) * curL1Cout;
-            LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
-            dstB2Offset += self->ctx.dstB2Stride_;
+        // K循环scalar外提：仅内层搬运次数大于1时（如baseK=512/c0=16的32次）走增量路径,
+        // idxC1out = iRev / hkwk 与 srcB1Offset 按单位步长推进，消除内层循环的除法与重复乘法
+        // （offset(q,r) = base + q*B + (S-1 + q*S - r)*L，iRev+1 不进位时 delta = -L，进位时 delta = B + (S-1)*L）；
+        // curKRepeat==1（如baseK==c0）时单次直算路径不写load2dv2_字段(只读),
+        // 结构体局部拷贝反而新增指令, 维持ctx直读
+        if (curKRepeat > 1) {
+            LoadData2DParamsV2 ld2d = self->ctx.load2dv2_;
+            uint32_t hkwk = GetHkWkDivisor<Intf>(self);
+            uint32_t idxC1out = kBlockC0Num;
+            uint32_t rem = 0;
+            if (hkwk > 1) {
+                idxC1out = kBlockC0Num / hkwk;
+                rem = kBlockC0Num - idxC1out * hkwk;
+            }
+            uint32_t srcOffset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
+                                 (hkwk - 1 + idxC1out * hkwk - kBlockC0Num) * curL1Cout;
+            for (uint32_t i = 0; i < curKRepeat; i++) {
+                srcB1Offset = srcOffset;
+                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], ld2d);
+                dstB2Offset += self->ctx.dstB2Stride_;
+                ++rem;
+                if (rem >= hkwk) {
+                    rem = 0;
+                    ++idxC1out;
+                    srcOffset += blockSize + (hkwk - 1) * curL1Cout;
+                } else {
+                    srcOffset -= curL1Cout;
+                }
+            }
+        } else {
+            for (uint32_t i = 0; i < curKRepeat; i++) {
+                uint32_t iRev = kBlockC0Num + i;
+                uint32_t idxC1out = DivHkWk<Intf>(self, iRev);
+                srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
+                              (self->ctx.singleShapeHWk_ - 1 + idxC1out * self->ctx.singleShapeHWk_ - iRev) * curL1Cout;
+                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
+                dstB2Offset += self->ctx.dstB2Stride_;
+            }
         }
     }
 }
