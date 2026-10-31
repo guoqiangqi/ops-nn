@@ -1,0 +1,188 @@
+#!/bin/bash
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details.
+# You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED.
+# See the License for the specific language governing permissions and limitations under the License.
+# ----------------------------------------------------------------------------
+
+# SoftmaxAndAll 电压随机扫描(DVFS)测试调度脚本(dvfs_run.sh)
+#
+# 流程:
+#   1. 按最低电压/步长/档位数计算待测档位(等差数列, 含最低电压):
+#      例: MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 780 810 840 870 900 共 5 档;
+#   2. 执行 TEST_COUNT 轮随机测试: 每轮从档位集合中独立随机抽取一个电压,
+#      调压后执行用例; 同一档位可能被多次选中, 个别档位可能落空(由汇总表反映);
+#   3. 结束后恢复 RESTORE_VOLT, 并输出统计表: 各档位的选中轮数/总迭代次数/失败迭代次数
+#      (从每轮 RESULT 中解析 "N iterations executed" 与 "failed iters" 列表, 按档位累加;
+#       单次测试迭代数由 src/main.cpp 的 kLoopCount 控制).
+#
+# 说明:
+#   - 随机选档将待测电压尽量分散到不同时间段, 避免同一档位集中在某段时间测试;
+#   - 每次运行创建独立日志目录 ${CASE_DIR}/dvfs_log_<时间戳>/, 其中存放:
+#     dvfs.log(每轮 RESULT 记录与统计表) 与 err.round.N.log(FAIL 轮的不一致条目备份);
+#   - 某轮测试 FAIL 不中止流程(正是待捕获现象); 调压失败则恢复 RESTORE_VOLT 并跳过该轮继续;
+#   - 脚本中断(EXIT trap)时会尝试恢复 RESTORE_VOLT.
+#
+# 用法(先按下方常量区修改实际路径):
+#   bash dvfs_run.sh
+
+set -u
+
+# ==================== 可配置常量(按实际环境修改) ====================
+MIN_VOLT=750                     # 最低待测电压(档位起点, 属于档位之一)
+VOLT_STEP=30                      # 档位间隔
+LEVEL_COUNT=6                     # 档位数(待测电压共 LEVEL_COUNT 档: MIN_VOLT + i*VOLT_STEP)
+TEST_COUNT=30                     # 随机选档执行的总轮数
+RANDOM_SEED=0                     # 随机种子(0=不固定, 每次运行序列不同; >0 固定种子可复现轮次序列)
+RESTORE_VOLT=840                  # 结束/调压失败/中断时恢复到的正常工作电压
+DEVICE_ID=1                       # run.sh 使用的 device id
+CASE_DIR="/path/to/SoftmaxAndAllcase"    # SoftmaxAndAll 用例目录(日志目录 dvfs_log_<时间戳>/ 创建在此)
+TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
+LPTEST_FIXED_ARGS="dvfsbus 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
+# ====================================================================
+
+LOG_FILE=""  # dvfs.log 路径(主流程创建日志目录后赋值)
+RESTORE_DONE=0
+SET_FAIL_CNT=0
+declare -A ROUNDS_CNT ITER_CNT FAIL_ITER_CNT  # 档位统计: key=电压值, 值=选中轮数/总迭代数/失败迭代数
+LAST_ITERS=0  # 最近一轮 run_test 解析出的迭代次数与失败迭代次数(全局传出)
+LAST_FAILS=0
+if [ "${RANDOM_SEED}" -gt 0 ]; then
+    RANDOM=${RANDOM_SEED}
+fi
+
+# ------------------------- 中断保护: 退出前恢复正常电压 -------------------------
+restore_init()
+{
+    echo "[dvfs] restore voltage to ${RESTORE_VOLT} ..."
+    if ! set_voltage "${RESTORE_VOLT}"; then
+        echo "[dvfs][ERROR] restore to ${RESTORE_VOLT} failed, MANUAL CHECK REQUIRED"
+    fi
+    RESTORE_DONE=1
+}
+on_exit()
+{
+    if [ "${RESTORE_DONE}" -eq 0 ]; then
+        echo "[dvfs] EXIT trap triggered, restoring voltage ..."
+        restore_init
+    fi
+}
+trap on_exit EXIT
+
+# ------------------------- 功能函数 -------------------------
+set_voltage()
+{
+    local volt="$1"
+    echo "[dvfs] set voltage to ${volt}: lptest1d0 ${LPTEST_FIXED_ARGS} ${volt} && lptest1d1 ${LPTEST_FIXED_ARGS} ${volt}"
+    (cd "${TOOL_DIR}" && ./lptest1d0 ${LPTEST_FIXED_ARGS} "${volt}") || { echo "[dvfs][ERROR] lptest1d0 failed"; return 1; }
+    (cd "${TOOL_DIR}" && ./lptest1d1 ${LPTEST_FIXED_ARGS} "${volt}") || { echo "[dvfs][ERROR] lptest1d1 failed"; return 1; }
+    return 0
+}
+
+run_test()
+{
+    # $1 = 标签(round.N), $2 = 当前电压值; 返回测试退出码
+    local label="$1" volt="$2"
+    echo ""
+    echo "================ [${label}] voltage=${volt}: run SoftmaxAndAll test ================"
+    local out
+    out=$(cd "${CASE_DIR}" && bash run.sh -d "${DEVICE_ID}" 2>&1)
+    local rc=$?
+    if [ "${rc}" -ne 0 ]; then
+        echo "[dvfs][WARN] test [${label}] exited with code ${rc}"
+    fi
+    # 解析 RESULT 段: 打屏并追加到 dvfs.log(带标签与电压, 用于统计)
+    local result_section
+    result_section=$(awk '/RESULT/{flag=1} flag' <<< "${out}")
+    if [ -z "${result_section}" ]; then
+        result_section="(no RESULT section found in run.sh output, exit code ${rc})"
+    fi
+    # 从 RESULT 中解析本轮迭代次数与失败迭代次数(单次迭代数由 main.cpp 的 kLoopCount 控制):
+    #   PASS 轮: "FINAL: PASS, N iterations executed, N-1 compared with baseline, all consistent"
+    #   FAIL 轮: "FINAL: FAIL, N iterations executed, failed iters: a b c" (失败迭代数 = 列表长度)
+    LAST_ITERS=0
+    LAST_FAILS=0
+    local m
+    m=$(grep -oE '[0-9]+ iterations executed' <<< "${result_section}" | head -1 | grep -oE '^[0-9]+')
+    [ -n "${m}" ] && LAST_ITERS=${m}
+    if grep -q 'FINAL: FAIL' <<< "${result_section}"; then
+        LAST_FAILS=$(grep -oE 'failed iters: [0-9 ]+' <<< "${result_section}" | grep -oE '[0-9]+' | wc -l)
+    fi
+    echo "${result_section}"
+    {
+        echo ""
+        echo "-------- [${label}] voltage=${volt} --------"
+        echo "${result_section}"
+    } >> "${LOG_FILE}"
+    # err.log 备份(用例 FAIL 时生成): err.log -> ${RUN_LOG_DIR}/err.{label}.log
+    if [ -f "${CASE_DIR}/err.log" ]; then
+        mv "${CASE_DIR}/err.log" "${RUN_LOG_DIR}/err.${label}.log"
+        echo "[dvfs] inconsistent elements of [${label}] backed up to ${RUN_LOG_DIR}/err.${label}.log"
+    fi
+    return "${rc}"
+}
+
+# ------------------------- 主流程 -------------------------
+# 计算待测档位集合: MIN_VOLT + i*VOLT_STEP, i = 0..LEVEL_COUNT-1
+VOLTS=()
+for i in $(seq 0 $((LEVEL_COUNT - 1))); do
+    VOLTS+=($((MIN_VOLT + i * VOLT_STEP)))
+done
+# 本次运行日志目录(每次独立, 存放 dvfs.log 与 err.round.N.log 备份)
+RUN_LOG_DIR="${CASE_DIR}/dvfs_log_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "${RUN_LOG_DIR}"
+LOG_FILE="${RUN_LOG_DIR}/dvfs.log"
+echo "[dvfs] start at $(date '+%F %T')"
+echo "[dvfs] min_voltage=${MIN_VOLT}, step=${VOLT_STEP}, level_count=${LEVEL_COUNT}, random_rounds=${TEST_COUNT}, seed=${RANDOM_SEED}"
+echo "[dvfs] candidate voltages: ${VOLTS[*]}"
+echo "[dvfs] restore voltage: ${RESTORE_VOLT}"
+echo "[dvfs] case_dir=${CASE_DIR}"
+echo "[dvfs] tool_dir=${TOOL_DIR}"
+echo "[dvfs] log dir: ${RUN_LOG_DIR}"
+
+# 随机选档执行 TEST_COUNT 轮
+for n in $(seq 1 "${TEST_COUNT}"); do
+    volt=${VOLTS[RANDOM % ${#VOLTS[@]}]}
+    if ! set_voltage "${volt}"; then
+        echo "[dvfs][ERROR] set voltage ${volt} failed, restore and skip round ${n}"
+        SET_FAIL_CNT=$((SET_FAIL_CNT + 1))
+        {
+            echo ""
+            echo "-------- [round.${n}] set voltage ${volt} FAILED, round skipped --------"
+        } >> "${LOG_FILE}"
+        restore_init
+        continue
+    fi
+    run_test "round.${n}" "${volt}"
+    rc=$?
+    # 按档位累加: 选中轮数 / 总迭代次数 / 失败迭代次数
+    ROUNDS_CNT[$volt]=$(( ${ROUNDS_CNT[$volt]:-0} + 1 ))
+    ITER_CNT[$volt]=$(( ${ITER_CNT[$volt]:-0} + LAST_ITERS ))
+    FAIL_ITER_CNT[$volt]=$(( ${FAIL_ITER_CNT[$volt]:-0} + LAST_FAILS ))
+done
+
+# 结束: 恢复正常电压并汇总(统计表同时打屏并追加到 dvfs.log)
+restore_init
+{
+    echo ""
+    echo "==================== DVFS RANDOM TEST SUMMARY ===================="
+    printf "%-8s | %-7s | %-11s | %-14s\n" "voltage" "rounds" "iterations" "failed_iters"
+    printf "%-8s-+-%-7s-+-%-11s-+-%-14s\n" "--------" "-------" "-----------" "--------------"
+    total_rounds=0
+    total_iters=0
+    total_fails=0
+    for v in $(printf '%s\n' "${!ITER_CNT[@]}" | sort -n); do
+        printf "%-8s | %-7s | %-11s | %-14s\n" "${v}" "${ROUNDS_CNT[$v]}" "${ITER_CNT[$v]}" "${FAIL_ITER_CNT[$v]:-0}"
+        total_rounds=$((total_rounds + ROUNDS_CNT[$v]))
+        total_iters=$((total_iters + ITER_CNT[$v]))
+        total_fails=$((total_fails + ${FAIL_ITER_CNT[$v]:-0}))
+    done
+    echo "------------------------------------------------"
+    echo "random rounds: ${TEST_COUNT}, executed rounds: ${total_rounds}, total iterations: ${total_iters}, failed iterations: ${total_fails}, set-voltage skipped: ${SET_FAIL_CNT}"
+    echo "[dvfs] err backups in ${RUN_LOG_DIR}"
+    echo "[dvfs] finished at $(date '+%F %T'), all RESULT records in ${LOG_FILE}"
+} | tee -a "${LOG_FILE}"

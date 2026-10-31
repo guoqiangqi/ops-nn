@@ -82,6 +82,14 @@ iter 042: FAIL, inconsistent element count = 3
 
 进程退出码: `0` = PASS, `1` = FAIL.
 
+## 逐核屏蔽验证(loop_run.sh)
+
+与 Conv3D 工程同款脚本: 按 `全核执行 -> 屏蔽 core 0 -> 执行 -> 开上一核+关下一核连续切换 -> ... -> 开 core 35 结束` 流程逐个屏蔽 ai core 执行用例(msnpureport 命令, 核列表默认 0..35), 用于定位问题核. 所有日志记录在 `loop_run_<时间戳>.log`, 结束汇总每个配置的 FINAL 结果(PASS/FAIL/SKIP 清单), FAIL 轮的 err.log 备份为 `err_core-<N>.log`. 用法与行为细节参见脚本头部注释, 与 Conv3D/loop_run.sh 一致.
+
+## 电压随机扫描(dvfs_run.sh)
+
+与 Conv3D 工程同款脚本: 按最低电压/步长/档位数计算待测档位, 每轮独立随机抽取一档调压(lptest1d0/1d1)后执行用例, 将各档位分散到不同时间段. 每次运行创建独立日志目录 `dvfs_log_<时间戳>/`(存放 dvfs.log 与 err.round.N.log 备份), 结束输出各档位选中轮数/总迭代数/失败迭代数统计表. 用法与行为细节参见脚本头部注释, 与 Conv3D/dvfs_run.sh 一致.
+
 ## 迁移与可移植性
 
 迁移到新机器/新 CANN 版本后, 直接 `source /path/to/cann/set_env.sh && bash run.sh` 即可一键执行, 工程内无任何 CANN 路径硬编码. 已内置的迁移处理:
