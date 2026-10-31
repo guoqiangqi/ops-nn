@@ -8,6 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# Register the operator at root level. There is no op_host infershape module.
+# Register the operator at root level, including its host-side shape inference.
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
-                    OPTYPE sparse_fill_empty_rows ACLNNTYPE aclnn_exclude HOSTCPU TRUE)
+                    OPTYPE sparse_fill_empty_rows ACLNNTYPE aclnn_exclude)

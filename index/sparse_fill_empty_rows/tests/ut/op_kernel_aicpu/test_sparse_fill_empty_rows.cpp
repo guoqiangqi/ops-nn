@@ -237,9 +237,9 @@ TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, zero_inner_dimension_keeps_sparse_outputs
     EXPECT_EQ(CompareResult<int64_t>(yIndices, expectYIndices, 4), true);
     EXPECT_EQ(CompareResult<int32_t>(yValues, expectYValues, 2), true);
     EXPECT_EQ(CompareResult<bool>(emptyRowIndicator, expectEmptyRows, 2), true);
-    EXPECT_EQ(ctx.Output(0)->GetTensorShape()->GetDimSize(0), 0);
-    EXPECT_EQ(ctx.Output(0)->GetTensorShape()->GetDimSize(1), 2);
-    EXPECT_EQ(ctx.Output(1)->GetTensorShape()->GetDimSize(0), 0);
+    EXPECT_EQ(nodeDef->MutableOutputs(0)->GetTensorShape()->GetDimSize(0), 0);
+    EXPECT_EQ(nodeDef->MutableOutputs(0)->GetTensorShape()->GetDimSize(1), 2);
+    EXPECT_EQ(nodeDef->MutableOutputs(1)->GetTensorShape()->GetDimSize(0), 0);
 }
 
 TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, zero_inner_dimension_with_nonempty_indices_fail)
