@@ -66,9 +66,8 @@ static ge::graphStatus DynamicQuantInferShape(gert::InferShapeContext* context)
     }
     const size_t inputRank = xShape->GetDimNum();
     OP_CHECK_IF(inputRank < 2,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "x", std::to_string(inputRank),
-                    "The shape dim of x must be greater than or equal to 2"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(inputRank),
+                                                         "The shape dim of x must be greater than or equal to 2"),
                 return GRAPH_FAILED);
 
     *yShape = *xShape;
