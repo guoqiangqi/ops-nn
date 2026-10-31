@@ -18,6 +18,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
+#include "aclnnop/aclnn_masked_scatter_v2.h"
 
 // aclnn 两段式接口（由构建系统基于算子定义自动生成；此处手动声明以便 example 独立编译，
 // 避免依赖 autogen 头文件的 include 路径）
