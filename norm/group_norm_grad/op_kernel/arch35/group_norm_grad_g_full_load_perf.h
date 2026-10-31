@@ -141,7 +141,7 @@ private:
 
 private:
     TPipe* pipe_ = nullptr;
-    int32_t curBlockIdx_ = 0;
+    int64_t curBlockIdx_ = 0; // 本核block序号（int64与切分成员同宽，守卫比较/本核范围派生无类型拓宽）
     GM_ADDR tilingDataAddr_ = nullptr;
     GM_ADDR workspaceAddr_ = nullptr;
     // base
