@@ -147,7 +147,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
 
     if (dataFormatStr == "NCHW" || dataFormatStr == "NHWC") {
         size_t channelDimIdx = dataFormatStr == "NHWC" ? IDX_THREE : IDX_ONE;
-        ge::graphStatus ret = CheckNonSpatialDimIsOne(context, ksize_data, "ksize", IDX_ZERO, channelDimIdx);
+        ret = CheckNonSpatialDimIsOne(context, ksize_data, "ksize", IDX_ZERO, channelDimIdx);
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
@@ -168,7 +168,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
 
     if (dataFormatStr == "NCHW" || dataFormatStr == "NHWC") {
         size_t channelDimIdx = dataFormatStr == "NHWC" ? IDX_THREE : IDX_ONE;
-        ge::graphStatus ret = CheckNonSpatialDimIsOne(context, strides_data, "strides", IDX_ZERO, channelDimIdx);
+        ret = CheckNonSpatialDimIsOne(context, strides_data, "strides", IDX_ZERO, channelDimIdx);
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
