@@ -96,7 +96,7 @@
     <tr>
       <td>data_format</td>
       <td>属性</td>
-      <td>输入x的数据格式。</td>
+      <td>输入x的数据格式，仅支持NHWC，默认值为NHWC。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
