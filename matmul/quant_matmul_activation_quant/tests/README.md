@@ -1,87 +1,91 @@
-# QuantMatmulActivationQuant测试
+# QuantMatmulActivationQuant 测试
 
-本目录同时覆盖SwiGLU的MXFP8通路，以及`gelu_tanh` / `gelu_erf`的MXFP8、MXFP4通路。设备用例和CPU golden均位于仓内，不依赖桌面脚本或个人目录。
+覆盖 GELU（tanh/erf）的 MXFP8、MXFP4 通路，以及 SwiGLU、SiLU 的 MXFP8 通路。
 
-| 目录 | 用途 |
+| 目录 | 内容 |
 | --- | --- |
-| `ut/op_api` | ND与WeightNz接口分别使用独立的C++/CSV，包含127条ND和75条WeightNz用例 |
-| `ut/op_host` | InferShape和Host tiling回归 |
-| `ut/op_kernel` | CSV保存用例、tiling参数和期望输出，公共工具头负责加载、校验及执行；`arch35/test_quant_matmul_activation_quant.cpp`统一四组dtype/layout测试 |
-| `assets/spec.py` | 自包含的NumPy golden、FP8/FP4/E8M0编解码、比较器及TTK kernel/ACLNN/PyTorch E2E适配 |
-| `st/arch35` | 54条kernel、58条ACLNN（49条ND、9条WeightNZ）、30条E2E回归配置；GELU覆盖FP8/FP4 ND与WeightNZ，SwiGLU覆盖FP8 ND与WeightNZ |
+| `ut/op_api` | ND、WeightNZ 接口测试 |
+| `ut/op_host` | InferShape、Host tiling 测试 |
+| `ut/op_kernel` | CSV 驱动的 Kernel UT |
+| `st/arch35` | TTK Kernel、ACLNN、E2E 用例 |
+| `assets` | Golden 与比较器 |
 
-## Kernel UT接入
+## 环境
 
-本仓从算子根`CMakeLists.txt`调用`AddOpTestCase`，沿用`cmake/ut.cmake`的源码拷贝、tiling stub和`MULTI_KERNEL_TARGET`路径，并显式声明`quant_batch_matmul_v3`依赖。同一个测试源文件编译为四组dtype/layout对象，使用独立的kernel符号和GoogleTest suite，共17条用例。
+- Linux、Ascend950、配套 CANN 和 ops-tensor/Blaze；Kernel UT 需要 tikicpulib。
+- 安装当前版本的 Host/API 和 Kernel 算子包，参见[编译安装说明](../../../docs/zh/install/build.md)。
+- TTK 需要 `ml-dtypes`、`en-dtypes>=0.0.4`；ACLNN、E2E 和 NPU Golden 需要配套的 `torch`、`torch_npu`，E2E 还需要 TorchAir 和 `cann_ops_nn`。
+- TTK 需支持 WeightNZ 完整存储传递，以及非原生 dtype（FP4）的自定义 NPU Golden。
 
-`arch35/quant_matmul_activation_quant_cpu_debug_stub.h`仅在CPU调试测试中加载：复用ops-tensor的Blaze兼容定义，将GM-to-L1拷贝转发到模拟器实现，并分别映射UB、L1、L0A/B/C、bias和MX scale buffer的地址。测试执行复用ops-tensor的`kernel_ut_runner.h`检查模拟器子进程错误，PV符号只链接一份。
+## Kernel UT
 
-这里不需要`tiling_registry_stub.cpp`：NN的`AddOpTestCase`检测到现有`quant_matmul_activation_quant_tiling_def.h`后会直接强制包含该文件，跳过注册表生成tiling头的流程；`GET_TILING_DATA_WITH_STRUCT`按指定类型拷贝生产POD，与入口的`REGISTER_NONE_TILING`配合使用，无须另外维护同一结构的注册字段。
-
-算子使用独立的tiling POD：batch结构为104字节，非batch结构为56字节。Host在x1、x2的batch总数均为1时选择`TPL_WITHOUT_BATCH`，包括二维矩阵以及前导batch维全为1的输入。Kernel UT按CSV的batch维度选择对应入口及结构大小，现有用例中16条走非batch、1条走batch；Host UT另外检查序列化大小、batch分发及前导维全为1时的bias/广播形状。
-
-用例由`ut/op_kernel/test_quant_matmul_activation_quant.csv`驱动，组织方式参考`block_attn_res_update`：公共`test_*_utils.h`返回用例列表和加载错误，统一测试入口按`socVersion` / `kernelUtTarget`选择用例并注册参数化测试。缺文件、错误表头、错列、重复名称、非法参数或没有匹配用例都会使CSV加载测试失败。
-
-| CSV字段 | 含义 |
-| --- | --- |
-| `kernelUtTarget` | `QMMAQ_E4M3` / `QMMAQ_E5M2` / `QMMAQ_E5M2_GELU` / `QMMAQ_E4M3_WEIGHT_NZ`，分别对应9 / 2 / 4 / 2条用例及其编译dtype |
-| `m,n,k,batchA,batchB` | 矩阵尺寸和四维batch；batch维度用空格分隔 |
-| `activationType,scaleAlg,x1Dtype,x2Dtype,yDtype,transposeX2,fullLoad,biasMode,numBlocks` | 激活、量化、dtype和执行参数；dtype使用GE编码35/36，biasMode为0无bias、1 `[N]`、2 `[B,1,N]` |
-| `baseM,baseN,baseK,kL1,scaleKL1,nBufferNum,dbL0C,mTailTile,nTailTile` | 构造tiling的显式字段；A/B共用kL1，尾轮tile直接由CSV控制，避免在C++测试中克隆并篡改case，也避免将整个结构体的ABI字节串固化到表格 |
-| `dataPattern` | `batch_constant`保留原确定性数据；`coordinate`随batch、M/N/K坐标及K组变化；`subnormal_bias`用正常FP32 bias构造非零BF16 subnormal激活值；`gate_subnormal`检查FP32 subnormal gate在SiLU的FTZ Div中清零 |
-| `expectedY,expectedYScale` | 原始字节用空格分隔；`coordinate`按batch/M顺序保存全部行，其他模式每个batch保存一行，检查时覆盖全部M行 |
-
-输入由工具头中的固定规则生成，期望字节按`assets/spec.py`的`reference`计算。修改尺寸、输入规则或计算属性时须同步更新期望值。无CPU模拟器宏时仍可编译CSV加载部分，kernel执行测试明确标记为跳过。
-
-在具备CANN、Ascend950 tikicpulib、匹配ops-tensor/Blaze的Linux构建环境运行：
+在 ops-nn 根目录执行：
 
 ```bash
 bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
 ```
 
-17条Kernel UT保留GELU基础回归，以及SwiGLU的N=128、WeightNZ FF/FT和subnormal gate覆盖。原始N不满足64对齐的SwiGLU直调用例已移除；接口、图推导和tiling CSV将这些尺寸作为拒绝用例。设备ST的SwiGLU用例使用64对齐的原始N，继续覆盖输出32列尾块、五/六维广播、K尾块、WeightNZ、bias、两种FP8输出和全载/非全载路径。
+用例由 [CSV](ut/op_kernel/test_quant_matmul_activation_quant.csv) 驱动。修改输入或计算参数时，同步更新 `expectedY`、`expectedYScale`。
 
 ## TTK ST
 
-`assets/spec.py`顶部通过`__spec__`注册四个入口，注册名分别与CSV的`op_name` / `api_name`完全一致：
+| 通路 | 子命令 | 用例文件 | 融合算子设备耗时列 |
+| --- | --- | --- | --- |
+| Kernel | `kernel` | [Kernel CSV](st/arch35/ttk_kernel_quant_matmul_activation_quant_st.csv) | `dyn_perf_us`（默认动态编译） |
+| ACLNN ND | `aclnn` | [ND CSV](st/arch35/ttk_aclnn_quant_matmul_activation_quant_st.csv) | `op_perf_us` |
+| ACLNN WeightNZ | `aclnn` | [WeightNZ CSV](st/arch35/ttk_aclnn_quant_matmul_activation_quant_weight_nz_st.csv) | `op_perf_us` |
+| E2E | `e2e` | [E2E CSV](st/arch35/ttk_e2e_quant_matmul_activation_quant_st.csv) | `eager_device_perf_us` |
 
-| 通路 | 注册名 | TestSpec |
-| --- | --- | --- |
-| kernel | `quant_matmul_activation_quant` | `QuantMatmulActivationQuantTestSpec` |
-| ACLNN | `aclnnQuantMatmulActivationQuant` | `QuantMatmulActivationQuantAclnnTestSpec` |
-| ACLNN WeightNZ | `aclnnQuantMatmulActivationQuantWeightNz` | `QuantMatmulActivationQuantAclnnTestSpec` |
-| E2E | `cann_ops_nn.ops.quant_matmul_activation_quant` | `QuantMatmulActivationQuantE2ETestSpec` |
-
-E2E使用`cann_ops_nn.ops`导出的函数。不要写成`cann_ops_nn.ops.matmul.quant_matmul_activation_quant.quant_matmul_activation_quant`：`matmul`包已将同名属性导出为函数，TTK执行器逐级访问属性时会报`'function' object has no attribute 'quant_matmul_activation_quant'`。
-
-完整测试需要Linux、CANN、Ascend950，以及包含本次修改的算子包和对应ops-tensor；E2E还需匹配的`torch`、`torch_npu`、`cann_ops_nn`扩展。TTK的FP8/FP4/E8M0输入和设备输出转换需要`ml-dtypes`、`en-dtypes>=0.0.4`。先加载目标CANN环境，再从ops-test-kit源码目录执行；将以下两个路径替换为Linux环境中的实际路径：
+在 ops-test-kit 目录运行，例如 ACLNN ND：
 
 ```bash
 cd /path/to/ops-test-kit
 OP_TESTS=/path/to/ops-nn/matmul/quant_matmul_activation_quant/tests
-python3 -m ttk info
-python3 -m ttk kernel -i "$OP_TESTS/st/arch35/ttk_kernel_quant_matmul_activation_quant_st.csv" --plugin "$OP_TESTS/assets/spec.py" --seed 20260907
-python3 -m ttk aclnn -i "$OP_TESTS/st/arch35/ttk_aclnn_quant_matmul_activation_quant_st.csv" --plugin "$OP_TESTS/assets/spec.py" --seed 20260907
-python3 -m ttk aclnn -i "$OP_TESTS/st/arch35/ttk_aclnn_quant_matmul_activation_quant_weight_nz_st.csv" --plugin "$OP_TESTS/assets/spec.py" --seed 20260907
-python3 -m ttk e2e -i "$OP_TESTS/st/arch35/ttk_e2e_quant_matmul_activation_quant_st.csv" --plugin "$OP_TESTS/assets/spec.py" --seed 20260907
+python3 -m ttk aclnn \
+  -i "$OP_TESTS/st/arch35/ttk_aclnn_quant_matmul_activation_quant_st.csv" \
+  --plugin "$OP_TESTS/assets/spec.py" --seed 42
 ```
 
-本地检查的ops-test-kit支持keyword-only tensor：E2E CSV的tensor顺序为`x1,x2,x2_scale,x1_scale,bias`，后两者按Python API签名装配为关键字参数。E2E显式传入x1_scale，绝不使用隐式单位scale；FT和WeightNZ的物理存储场景由kernel/ACLNN用例覆盖。三条通路的y dtype来源不同：kernel用attrs的`y_dtype`（GE 35/36/40），ACLNN用attrs的`yDtype`（GE 35/36/40，必须显式携带——TTK会把yOut提升为float32占位张量，golden无法从张量本身取回MX类型），E2E的FP8用attrs的`output_dtype`（PyTorch 23/24），FP4则以`uint8`双nibble打包并显式传入`output_dtype/x1_dtype/x2_dtype=296`；三者不能混用。
+其余通路按表替换子命令和 CSV。默认使用 CPU Golden，检查结果 CSV 的 `precision_status` 是否为 `PASS`。
 
-原生Windows不能直接执行当前版本TTK的完整CLI：入口依赖Linux的`resource`模块。`--validate`也会经过该入口；它只校验用例配置，不代表设备执行通过。`--cpu`不适用于本算子的NPU扩展实现。
+用例配置约定：
 
-## Golden与精度口径
+- Kernel NZ：`input_shapes` 填物理形状，`input_ori_shapes` 填逻辑形状，`input_ori_formats` 填 `ND`。
+- ACLNN NZ：`tensor_view_shapes` 填逻辑形状，`tensor_storage_shapes` 显式填写完整物理形状。FP8 权重的逻辑形状为 `(*batch, R, C)` 时，物理形状为 `(*batch, ceil(C/32), ceil(R/16), 16, 32)`。
+- E2E：API 为 `cann_ops_nn.ops.quant_matmul_activation_quant`，张量顺序为 `x1,x2,x2_scale,x1_scale,bias`；矩阵视图保持 `(...,M,K)`、`(...,K,N)`。
+- 输出 dtype 属性：Kernel 使用 `y_dtype`，ACLNN 使用 `yDtype`，E2E 使用 `output_dtype`。E2E FP4 使用 `uint8` 打包，并设置 `output_dtype/x1_dtype/x2_dtype=296`。具体枚举及布局参考各通路 CSV。
 
-golden按K的32元素组反量化，使用FP64保存参考操作数和MatMul中间值，在MatMul输出处转回FP32后加bias，再执行激活和输出MX量化。这样可避免合法FP8/FP4 × E8M0在反量化时提前溢出；它是数值参考，不模拟Cube的逐块累加舍入。kernel在Cube首次K块的MMAD中用bias初始化累加结果，后续K块继续累加。SwiGLU和两种GELU均保留原epilogue的BF16中间结果；SwiGLU的舍入位置在激活完成后、MX scale选择之前。FP8使用RNE，OCP和BLAS独立生成scale。FP4支持`rint`、`floor`、`round`，并分别建模OCP与`scaleAlg=2`的动态dtype range/cuBLAS分支。全零组及全padding半组的E8M0字节为0（数值`2^-127`）。swiglu激活链按950 VF默认`--cce-ftz=true`建模：Exp/Div深刷subnormal，最终Mul与BF16舍入保留subnormal。
+## 拼接性能对比
 
-`reference`返回MX数据码和E8M0 scale原始字节。kernel/ACLNN的FP4结果使用原生`float4_e2m1`数组，PyTorch E2E的FP4结果按低nibble在前打包为`uint8`；FP8结果保持相应FP8 dtype。NumPy输入返回NumPy数组，Torch输入返回CPU Torch张量，避免golden依赖TTK内部模块或CPU E8M0张量支持。
+Kernel、ACLNN（含 WeightNZ）和 E2E 均可通过 `--golden-mode NPU` 测量以下拼接标杆：
 
-ST使用CANN浮点计算类精度标准，与TTK `core_modules/comparison/resolve.py`的FP8参数一致：
+| 激活 | 量化类型 | 拼接标杆 |
+| --- | --- | --- |
+| SiLU | MXFP8 | QBMM(FP32) → SiLU(FP32) → Cast(BF16) → DynamicMxQuant |
+| SwiGLU | MXFP8 | QBMM(BF16) → SwigluMxQuant（尾轴切分、左半激活、mode=0） |
+| GELU（tanh/erf） | MXFP8、MXFP4 | QBMM(FP32) → GELU(FP32) → Cast(BF16) → DynamicMxQuant |
 
-| 输出 | rtol | atol | 最低匹配比例 | 最大绝对误差硬上限 |
-| --- | ---: | ---: | ---: | ---: |
-| E4M3FN | 0.25 | 0.0625 | 0.99 | 4 |
-| E5M2 | 0.5 | 0.125 | 0.99 | 8 |
-| E2M1 | - | - | 1.0 | 原始码逐位相等 |
+Cast 计入标杆耗时。SwiGLU 需环境提供 `torch_npu.npu_swiglu_mx_quant`。MXFP8 支持 `scale_alg=0/1`、`round_mode="rint"`；MXFP4 支持 `scale_alg=0/2`、`round_mode="rint"/"floor"/"round"`，并传递 `dst_type_max`。
 
-阈值应用于量化后的FP8数值；FP4原始码、E8M0 shape和每个scale均独立严格核对，NaN payload不作要求。不能通过改变scale、反向改变量化值，使解量化乘积相近来绕过scale校验。MatMul归约或激活逼近若使amax跨scale边界，应保留失败dump并分析，不能自动放宽scale检查。Kernel UT对确定性输入使用严格比较。
+在上述环境中运行，例如：
+
+```bash
+python3 -m ttk aclnn \
+  -i "$OP_TESTS/st/arch35/ttk_aclnn_quant_matmul_activation_quant_st.csv" \
+  --plugin "$OP_TESTS/assets/spec.py" -t silu_nd_e4m3_n65 \
+  --golden-mode NPU --devices 0 --process-count 1 \
+  --warmup true --run 1 --seed 42 -o silu_perf.csv
+```
+
+测试 SwiGLU 或 GELU 时，可将 `-t` 改为 `swiglu_s0_y36`、`gelu_tanh_s0_y36` 或 `gelu_tanh_fp4_nd_rint`。其他通路按上表替换子命令、CSV，并选择对应激活的用例。
+保持预热开启，使 NZ 权重格式准备在预热阶段完成。
+
+拼接耗时为 `golden_device_perf_us`，加速比为 **拼接耗时 / 融合算子设备耗时**。
+仅使用 `golden_source=npu` 且耗时为正的结果；`golden_kernel_details` 提供标杆各算子的耗时及调用次数。
+这些列统计设备执行时间。当前 NPU Golden 每例采样一次，`--run` 不增加其采样次数；可多次串行运行，分别保存结果后取中位数。
+
+## Golden 与精度
+
+精度验收使用 `--golden-mode Enable`（默认）的 CPU Golden，参考实现和比较器见 [assets/spec.py](assets/spec.py)。`NPU` 模式的精度结果基于拼接输出；SwiGLU 标杆在激活前舍入为 BF16，与融合实现的舍入位置不同。
+
+ST 对 `y` 和 `y_scale` 分别要求至少 99.9% 的元素误差不超过 1 ULP；形状和 dtype 必须一致，NaN 位置及 Inf 符号必须匹配，正负零视为相等。FP4 按解包后的元素比较。Kernel UT 对固定输入严格比较。
