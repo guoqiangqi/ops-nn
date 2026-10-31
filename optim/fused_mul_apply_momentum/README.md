@@ -63,7 +63,7 @@
 - lr、momentum、x2 为单元素Tensor（可为0维或其他元素数为1的shape），数据类型必须与 Tensor 的数据类型一致。
 - 仅 lr、momentum、x2 三个标量支持广播参与计算；var、accum、x1 之间不支持广播，shape 必须完全一致。
 - 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入/输出在Host侧报错）。
-- use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
+- use_locking 属性为接口兼容保留，默认false；当前Ascend C实现不提供跨调用或跨stream的额外互斥保护。
 - 算子默认确定性实现，相同输入产生相同输出。
 - 支持空 Tensor（0 元素）输入：Host 侧 Tiling 短路直接返回，输出为同 shape 空 Tensor（自动处理）。
 - 算子不额外限制输入rank；具体维数受调用框架的张量表示能力约束。高维输入在Tiling内部折叠执行，输入/输出shape保持原接口语义。
