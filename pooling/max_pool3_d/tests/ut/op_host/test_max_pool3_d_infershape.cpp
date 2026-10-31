@@ -29,9 +29,8 @@ protected:
 static ge::graphStatus InferShapeValidWithDilation(const std::vector<int64_t>& input_dims,
                                                    const std::vector<int64_t>& ksize,
                                                    const std::vector<int64_t>& strides,
-                                                   const std::vector<int64_t>& dilation,
-                                                   const std::string& data_format, ge::Format input_format,
-                                                   std::vector<int64_t>& output_dims)
+                                                   const std::vector<int64_t>& dilation, const std::string& data_format,
+                                                   ge::Format input_format, std::vector<int64_t>& output_dims)
 {
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPool3D")->infer_shape;
     gert::Shape input_shape;
@@ -133,8 +132,8 @@ TEST_F(MaxPool3DUT, InferShapeValid)
 TEST_F(MaxPool3DUT, InferShapeValidUsesDilation)
 {
     std::vector<int64_t> output_dims;
-    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1},
-                                          {1, 1, 2, 2, 2}, "NCDHW", ge::FORMAT_NCDHW, output_dims),
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, {1, 1, 2, 2, 2}, "NCDHW",
+                                          ge::FORMAT_NCDHW, output_dims),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 1, 4, 4, 4}));
 }
@@ -142,8 +141,8 @@ TEST_F(MaxPool3DUT, InferShapeValidUsesDilation)
 TEST_F(MaxPool3DUT, InferShapeValidUnitDilationControl)
 {
     std::vector<int64_t> output_dims;
-    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1},
-                                          {1, 1, 1, 1, 1}, "NCDHW", ge::FORMAT_NCDHW, output_dims),
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 8, 8}, {1, 1, 3, 3, 3}, {1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}, "NCDHW",
+                                          ge::FORMAT_NCDHW, output_dims),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 1, 6, 6, 6}));
 }
@@ -151,8 +150,8 @@ TEST_F(MaxPool3DUT, InferShapeValidUnitDilationControl)
 TEST_F(MaxPool3DUT, InferShapeValidNdhwcUsesDilation)
 {
     std::vector<int64_t> output_dims;
-    EXPECT_EQ(InferShapeValidWithDilation({1, 8, 10, 12, 1}, {1, 3, 3, 3, 1}, {1, 1, 1, 1, 1},
-                                          {1, 2, 1, 2, 1}, "NDHWC", ge::FORMAT_NDHWC, output_dims),
+    EXPECT_EQ(InferShapeValidWithDilation({1, 8, 10, 12, 1}, {1, 3, 3, 3, 1}, {1, 1, 1, 1, 1}, {1, 2, 1, 2, 1}, "NDHWC",
+                                          ge::FORMAT_NDHWC, output_dims),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 4, 8, 8, 1}));
 }
@@ -160,8 +159,8 @@ TEST_F(MaxPool3DUT, InferShapeValidNdhwcUsesDilation)
 TEST_F(MaxPool3DUT, InferShapeValidDilatedStrideUsesFloorAtBoundary)
 {
     std::vector<int64_t> output_dims;
-    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 5, 11, 10}, {1, 1, 3, 3, 3}, {1, 1, 3, 4, 3},
-                                          {1, 1, 2, 2, 2}, "NCDHW", ge::FORMAT_NCDHW, output_dims),
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 5, 11, 10}, {1, 1, 3, 3, 3}, {1, 1, 3, 4, 3}, {1, 1, 2, 2, 2}, "NCDHW",
+                                          ge::FORMAT_NCDHW, output_dims),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(output_dims, (std::vector<int64_t>{1, 1, 1, 2, 2}));
 }
@@ -169,8 +168,8 @@ TEST_F(MaxPool3DUT, InferShapeValidDilatedStrideUsesFloorAtBoundary)
 TEST_F(MaxPool3DUT, InferShapeValidRejectsDilatedKernelLargerThanInput)
 {
     std::vector<int64_t> output_dims;
-    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 4, 8}, {1, 1, 3, 3, 3}, {1, 1, 2, 2, 2},
-                                          {1, 1, 2, 2, 2}, "NCDHW", ge::FORMAT_NCDHW, output_dims),
+    EXPECT_EQ(InferShapeValidWithDilation({1, 1, 8, 4, 8}, {1, 1, 3, 3, 3}, {1, 1, 2, 2, 2}, {1, 1, 2, 2, 2}, "NCDHW",
+                                          ge::FORMAT_NCDHW, output_dims),
               ge::GRAPH_FAILED);
 }
 
