@@ -129,6 +129,31 @@ TEST_F(LogSoftmaxGradTiling, log_softmax_grad_float32_ar_base)
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
+
+    std::vector<int64_t> multi_axis = {0, 2};
+    auto invalid_holder = gert::TilingContextFaker()
+                              .SetOpType(op_type)
+                              .NodeIoNum(2, 1)
+                              .IrInstanceNum({1, 1})
+                              .InputShapes({&x_shape, &x_shape})
+                              .OutputShapes({&y_shape})
+                              .CompileInfo(&compile_info)
+                              .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(multi_axis)}})
+                              .TilingData(param.get())
+                              .Workspace(ws_size)
+                              .Build();
+
+    auto invalid_context = invalid_holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(invalid_context->GetPlatformInfo(), nullptr);
+    invalid_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    invalid_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    invalid_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    invalid_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    EXPECT_EQ(tiling_func(invalid_context), ge::GRAPH_FAILED);
 }
 
 TEST_F(LogSoftmaxGradTiling, log_softmax_grad_bfloat16_ar_base)
