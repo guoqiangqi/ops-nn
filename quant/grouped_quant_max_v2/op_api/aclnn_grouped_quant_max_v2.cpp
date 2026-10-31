@@ -212,8 +212,8 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
 
     // y shape check: must match x
     if (!IsShapeEquals(y, x)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y shape [%s] must be equal to x shape [%s].",
-                op::ToString(y->GetViewShape()).GetString(), op::ToString(x->GetViewShape()).GetString());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(K_OP_NAME, "y", op::ToString(y->GetViewShape()).GetString(),
+                                               "The shape of y must be equal to the shape of x");
         return ACLNN_ERR_PARAM_INVALID;
     }
 

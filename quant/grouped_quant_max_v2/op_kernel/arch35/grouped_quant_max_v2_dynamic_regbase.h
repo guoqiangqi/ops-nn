@@ -453,6 +453,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::CopyInX
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
+    // Fast path kept for performance (measured): requires xLen and xInOffset
+    // to be 32-byte aligned, guaranteed by the guard below.
     if (!hasGroupList_ && xLen % alignElements == 0 && xInOffset % alignElements == 0) {
         DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
     } else if (xLen == ubFactor_) {
