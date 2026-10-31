@@ -319,9 +319,9 @@ TEST_P(EmptyTensorNoWriteTest, KernelWritesNothing)
 }
 
 INSTANTIATE_TEST_SUITE_P(LarsV2Update, EmptyTensorNoWriteTest,
-                         testing::Values(EmptyCase{"e1d", {0}}, EmptyCase{"e_0_3", {0, 3}},
-                                         EmptyCase{"e_3_0", {3, 0}}, EmptyCase{"e_0_0", {0, 0}},
-                                         EmptyCase{"e_mid", {2, 0, 3}}, EmptyCase{"e_squeeze", {1, 0, 1, 0, 1}},
+                         testing::Values(EmptyCase{"e1d", {0}}, EmptyCase{"e_0_3", {0, 3}}, EmptyCase{"e_3_0", {3, 0}},
+                                         EmptyCase{"e_0_0", {0, 0}}, EmptyCase{"e_mid", {2, 0, 3}},
+                                         EmptyCase{"e_squeeze", {1, 0, 1, 0, 1}},
                                          EmptyCase{"e_8d", {0, 2, 2, 2, 2, 2, 2, 2}},
                                          EmptyCase{"e_zero_off_axis", {10, 0, 10, 10, 10, 10, 10, 10}},
                                          EmptyCase{"e_large_inner", {0, 1024}},
