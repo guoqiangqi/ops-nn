@@ -15,8 +15,12 @@
  * \brief arch35 (Ascend950) tiling UT for foreach_maximum_scalar_list
  */
 
-#include <iostream>
+#include <algorithm>
 #include <fstream>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -25,6 +29,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tensor.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "op_host/tiling_base.h"
@@ -38,6 +43,159 @@ constexpr int32_t TILING_KEY_FLOAT = 0;
 constexpr int32_t TILING_KEY_FLOAT16 = 1;
 constexpr int32_t TILING_KEY_INT32 = 2;
 constexpr int32_t TILING_KEY_BF16 = 3;
+
+namespace {
+
+struct ForeachMaximumScalarListCompileInfo {
+};
+
+struct TensorSpec {
+    gert::StorageShape shape;
+    ge::DataType dtype;
+};
+
+struct TilingRunResult {
+    std::unique_ptr<fe::PlatFormInfos> platformInfo;
+    std::unique_ptr<ForeachMaximumScalarListCompileInfo> compileInfo;
+    std::vector<std::unique_ptr<gert::TensorV2>> inputTensors;
+    std::unique_ptr<uint8_t[]> tilingDataCap;
+    std::unique_ptr<uint8_t[]> workspaceCap;
+    gert::KernelRunContextHolder holder;
+    gert::TilingContext* context = nullptr;
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    bool ready = false;
+};
+
+static gert::StorageShape MakeShape(std::initializer_list<int64_t> dims)
+{
+    return gert::StorageShape(dims, dims);
+}
+
+static void AppendInputTensor(const TensorSpec& spec, TilingRunResult& result,
+                              std::vector<gert::TensorV2*>& tensorPtrs)
+{
+    auto tensor = std::make_unique<gert::TensorV2>(
+        spec.shape, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()), spec.dtype);
+    tensorPtrs.emplace_back(tensor.get());
+    result.inputTensors.emplace_back(std::move(tensor));
+}
+
+// 使用 TensorV2 逐实例构造输入，可表达 x 列表内各 Tensor dtype 不一致的场景；
+// IrInstanceNum 的第一个 vector 对应 2 个 IR 输入（x 列表实例数、scalars 恒为 1），
+// 第二个 vector 对应 1 个 IR 输出（y 列表实例数）。
+static TilingRunResult RunForeachMaximumScalarListTiling(const std::vector<TensorSpec>& xSpecs,
+                                                         const TensorSpec& scalarsSpec,
+                                                         const std::vector<TensorSpec>& ySpecs,
+                                                         uint32_t xInstanceNum, uint32_t yInstanceNum)
+{
+    TilingRunResult result;
+    result.platformInfo = std::make_unique<fe::PlatFormInfos>();
+    result.platformInfo->Init();
+    result.compileInfo = std::make_unique<ForeachMaximumScalarListCompileInfo>();
+
+    const std::string compileInfoString = R"({
+                                    "hardware_info": {
+                                        "BT_SIZE": 0,
+                                        "load3d_constraints": "1",
+                                        "Intrinsic_fix_pipe_l0c2out": false,
+                                        "Intrinsic_data_move_l12ub": true,
+                                        "Intrinsic_data_move_l0c2ub": true,
+                                        "Intrinsic_data_move_out2l1_nd2nz": false,
+                                        "UB_SIZE": 262144,
+                                        "L2_SIZE": 33554432,
+                                        "L1_SIZE": 524288,
+                                        "L0A_SIZE": 65536,
+                                        "L0B_SIZE": 65536,
+                                        "L0C_SIZE": 131072,
+                                        "CORE_NUM": 64
+                                    }
+                                })";
+    std::map<std::string, std::string> socInfos;
+    std::map<std::string, std::string> aicoreSpec;
+    std::map<std::string, std::string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+    std::map<std::string, std::string> socVersionInfos = {{"Short_SoC_version", "Ascend950"},
+                                                          {"NpuArch", "3510"}};
+
+    std::string opType("ForeachMaximumScalarList");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    if (opImpl == nullptr || opImpl->tiling == nullptr || opImpl->tiling_parse == nullptr) {
+        return result;
+    }
+    auto tilingFunc = opImpl->tiling;
+    auto tilingParseFunc = opImpl->tiling_parse;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(compileInfoString.c_str()),
+                                     reinterpret_cast<void*>(result.platformInfo.get())})
+                            .Outputs({result.compileInfo.get()})
+                            .Build();
+    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    if (parseContext == nullptr || parseContext->GetPlatformInfo() == nullptr) {
+        return result;
+    }
+    auto parsePlatformInfo = parseContext->GetPlatformInfo();
+    if (!parsePlatformInfo->Init()) {
+        return result;
+    }
+    parsePlatformInfo->SetPlatformRes("SoCInfo", socInfos);
+    parsePlatformInfo->SetPlatformRes("AICoreSpec", aicoreSpec);
+    parsePlatformInfo->SetCoreNumByCoreType("AICore");
+    parsePlatformInfo->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    parsePlatformInfo->SetPlatformRes("version", socVersionInfos);
+    if (tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return result;
+    }
+
+    std::vector<gert::TensorV2*> inputTensorPtrs;
+    for (const auto& spec : xSpecs) {
+        AppendInputTensor(spec, result, inputTensorPtrs);
+    }
+    AppendInputTensor(scalarsSpec, result, inputTensorPtrs);
+
+    std::vector<gert::StorageShape> yShapes;
+    std::vector<gert::StorageShape*> yShapePtrs;
+    yShapes.reserve(ySpecs.size());
+    for (const auto& spec : ySpecs) {
+        yShapes.push_back(spec.shape);
+    }
+    for (auto& shape : yShapes) {
+        yShapePtrs.push_back(&shape);
+    }
+
+    result.tilingDataCap = gert::TilingData::CreateCap(4096);
+    result.workspaceCap = gert::ContinuousVector::Create<size_t>(4096);
+    if (result.tilingDataCap == nullptr || result.workspaceCap == nullptr) {
+        return result;
+    }
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(result.workspaceCap.get());
+
+    gert::TilingContextFaker faker;
+    faker.SetOpType(opType)
+        .IrInstanceNum({xInstanceNum, 1U}, {yInstanceNum})
+        .InputTensors(inputTensorPtrs)
+        .OutputShapes(yShapePtrs)
+        .CompileInfo(result.compileInfo.get())
+        .PlatformInfo(result.platformInfo.get())
+        .TilingData(result.tilingDataCap.get())
+        .Workspace(workspace);
+    const size_t outputDescNum = std::min(ySpecs.size(), static_cast<size_t>(yInstanceNum));
+    for (size_t i = 0; i < outputDescNum; ++i) {
+        faker.NodeOutputTd(static_cast<int32_t>(i), ySpecs[i].dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+
+    result.holder = faker.Build();
+    result.context = result.holder.GetContext<gert::TilingContext>();
+    if (result.context == nullptr) {
+        return result;
+    }
+    result.ready = true;
+    result.status = tilingFunc(result.context);
+    return result;
+}
+
+} // namespace
 
 class ForeachMaximumScalarListTilingTest : public testing::Test {
 protected:
@@ -528,4 +686,116 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_input_dim_exceeds_max_001
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 多实例正向用例：x/y 各 2 个实例，关键覆盖 i=1 时 GetOutputDesc(1)/GetOutputShape(1) 的扁平实例索引分支。
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_multi_instance_success_001)
+{
+    const std::vector<TensorSpec> xSpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT},
+    };
+    const TensorSpec scalarsSpec = {MakeShape({2}), ge::DT_FLOAT};
+    const std::vector<TensorSpec> ySpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT},
+    };
+
+    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 2U);
+    ASSERT_TRUE(run.ready);
+    ASSERT_NE(run.context, nullptr);
+    EXPECT_EQ(run.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(run.context->GetTilingKey(), TILING_KEY_FLOAT);
+
+    auto tilingData = run.context->GetTilingData<ForeachMaximumScalarListTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tensorCount, 2);
+    EXPECT_EQ(tilingData->totalElements, 20);
+    EXPECT_EQ(tilingData->tensorElements[0], 16);
+    EXPECT_EQ(tilingData->tensorElements[1], 4);
+}
+
+// 覆盖校验 1：x 2 个实例、y 1 个实例，x/y 实例数不一致，Tiling 应失败。
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_xy_instance_num_mismatch_001)
+{
+    const std::vector<TensorSpec> xSpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT},
+    };
+    const TensorSpec scalarsSpec = {MakeShape({2}), ge::DT_FLOAT};
+    const std::vector<TensorSpec> ySpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+    };
+
+    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 1U);
+    ASSERT_TRUE(run.ready);
+    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+}
+
+// 覆盖校验 2：x 2 个实例，但 scalars 只有 1 个元素，Tiling 应失败。
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_scalars_count_mismatch_001)
+{
+    const std::vector<TensorSpec> xSpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT},
+    };
+    const TensorSpec scalarsSpec = {MakeShape({1}), ge::DT_FLOAT};
+    const std::vector<TensorSpec> ySpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT},
+    };
+
+    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 2U);
+    ASSERT_TRUE(run.ready);
+    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+}
+
+// 覆盖校验 3：x 为 FLOAT 时 scalars 应为 FLOAT，此处传入 INT64，Tiling 应失败。
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_scalars_dtype_mismatch_001)
+{
+    const std::vector<TensorSpec> xSpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+    };
+    const TensorSpec scalarsSpec = {MakeShape({1}), ge::DT_INT64};
+    const std::vector<TensorSpec> ySpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+    };
+
+    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 1U, 1U);
+    ASSERT_TRUE(run.ready);
+    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+}
+
+// 覆盖校验 4：x 列表内 dtype 不一致（FLOAT / FLOAT16），Tiling 应失败。
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_input_list_dtype_mismatch_001)
+{
+    const std::vector<TensorSpec> xSpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT16},
+    };
+    const TensorSpec scalarsSpec = {MakeShape({2}), ge::DT_FLOAT};
+    const std::vector<TensorSpec> ySpecs = {
+        {MakeShape({4, 4}), ge::DT_FLOAT},
+        {MakeShape({4}), ge::DT_FLOAT},
+    };
+
+    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 2U, 2U);
+    ASSERT_TRUE(run.ready);
+    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
+}
+
+// 覆盖校验 6：x 元素数为负，Tiling 应失败。
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_invalid_numel_001)
+{
+    const std::vector<TensorSpec> xSpecs = {
+        {MakeShape({-1, 4}), ge::DT_FLOAT},
+    };
+    const TensorSpec scalarsSpec = {MakeShape({1}), ge::DT_FLOAT};
+    const std::vector<TensorSpec> ySpecs = {
+        {MakeShape({-1, 4}), ge::DT_FLOAT},
+    };
+
+    auto run = RunForeachMaximumScalarListTiling(xSpecs, scalarsSpec, ySpecs, 1U, 1U);
+    ASSERT_TRUE(run.ready);
+    EXPECT_EQ(run.status, ge::GRAPH_FAILED);
 }
