@@ -84,23 +84,27 @@ private:
     __aicore__ inline void CopyIn(LocalTensor<int32_t> dst, const GlobalTensor<int32_t>& src,
         int64_t offset, uint32_t bytes)
     {
-        DataCopyPadExtParams<int32_t> pad{false, 0, 0, 0};
-        DataCopyPad(dst, src[offset], DataCopyExtParams{1, bytes, 0, 0, 0}, pad);
-        PipeBarrier<PIPE_ALL>();
+        const uint32_t count = bytes / sizeof(int32_t);
+        for (uint32_t i = 0; i < count; ++i) {
+            dst.SetValue(i, src.GetValue(offset + i));
+        }
     }
 
     __aicore__ inline void CopyOut(const GlobalTensor<int32_t>& dst, int64_t offset,
         LocalTensor<int32_t> src, uint32_t bytes)
     {
-        DataCopyPad(dst[offset], src, DataCopyExtParams{1, bytes, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        const uint32_t count = bytes / sizeof(int32_t);
+        for (uint32_t i = 0; i < count; ++i) {
+            dst.SetValue(offset + i, src.GetValue(i));
+        }
     }
 
     __aicore__ inline void CopyOutMask(int64_t offset, uint32_t bytes)
     {
-        DataCopyPad(exactMask_[offset], maskLocal_.ReinterpretCast<int32_t>(),
-            DataCopyExtParams{1, bytes, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        const uint32_t count = bytes / sizeof(uint32_t);
+        for (uint32_t i = 0; i < count; ++i) {
+            exactMask_.SetValue(offset + i, static_cast<int32_t>(maskLocal_.GetValue(i)));
+        }
     }
 
     __aicore__ inline void LoadMeta(int32_t request)
