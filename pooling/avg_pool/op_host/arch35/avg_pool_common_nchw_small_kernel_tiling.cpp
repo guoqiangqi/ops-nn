@@ -13,6 +13,7 @@
  * \brief
  */
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "log/log.h"
 #include "util/math_util.h"
 
@@ -192,6 +193,12 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
         strideSize <= SIMT_STRIDE_SIZE_THREHOLD2 && inputData.batches >= SIMT_BATCHES_THREHOLD &&
         (inputData.kernelSize[H_DIM] / inputData.stride[H_DIM] >= OVERLEAP_THREHOULD ||
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
+        // dav-516r2 (Ascend5162A)：无SIMT单元，tiling不走SIMT让位条件（仍用本模板处理）
+        auto davPlatformPtr = context_->GetPlatformInfo();
+        if (davPlatformPtr != nullptr) {
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
+                   static_cast<NpuArch>(5162);
+        }
         return false;
     }
 
@@ -439,6 +446,13 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcDivisorMode()
     int64_t oneBatchOutElementNum = inputData.outShape[H_DIM] * inputData.outShape[W_DIM];
     bool outNeedInt64 = oneBatchOutElementNum > maxInt32;
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
+    // dav-516r2 (Ascend5162A)：Reg类算术指令不支持int64（B64除数分支已在kernel侧裁剪），
+    // tiling侧强制needInt64=0，确保不下发mode 4-7
+    auto davPlatformPtr = context_->GetPlatformInfo();
+    if (davPlatformPtr != nullptr &&
+        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == static_cast<NpuArch>(5162)) {
+        needInt64 = 0;
+    }
     int64_t includePad = inputData.countIncludePad;
     int64_t oneRegDivElements = platform::GetVRegSize(context_) / B32;
     int64_t needMultiBatch = static_cast<int64_t>((oneRegDivElements >= oneBatchOutElementNum) && (ubFactorN_ > 1));
