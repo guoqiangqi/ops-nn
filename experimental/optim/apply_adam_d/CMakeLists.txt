@@ -11,7 +11,7 @@
 # technically reviewed for functional accuracy and security
 
 # 设置算子定义时支持的芯片类型（本任务：ascend910b 端侧原生 AscendC 路径）
-set(SUPPORT_COMPUTE_UNIT "ascend910b")
+set(SUPPORT_COMPUTE_UNIT "ascend910b;ascend910_93")
 # tiling 文件目录：flat op_host（对标相邻 apply_adamax/apply_adadelta）
 set(SUPPORT_TILING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/op_host")
 # 手写 aclnn L2/L0 接口：ACLNNTYPE aclnn_exclude 表示公共头由 op_api/aclnn_*.h 提供；
