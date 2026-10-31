@@ -64,10 +64,10 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
 
     // 动态shape场景split_dim_value传入-1不做处理
     auto split_dim_value = x_shape->GetDim(split_dim);
-    OP_CHECK_IF((split_dim_value < -1 || (split_dim_value > 0 && split_dim_value % SPLIT_NUM != 0)),
+    OP_CHECK_IF((split_dim_value != -1 && (split_dim_value < 0 || split_dim_value % SPLIT_NUM != 0)),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     context->GetNodeName(), "x", Ops::Base::ToString(*x_shape).c_str(),
-                    (std::string("split_dim=") + std::to_string(original_split_dim) + ", size=" +
+                    (std::string("split_dim=") + std::to_string(split_dim) + ", size=" +
                      std::to_string(split_dim_value) + " must be non-negative or unknown, and even when known")
                         .c_str()),
                 return GRAPH_FAILED);
