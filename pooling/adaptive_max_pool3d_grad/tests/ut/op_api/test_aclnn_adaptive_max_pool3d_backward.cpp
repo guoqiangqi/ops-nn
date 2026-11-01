@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <vector>
 #include <array>
@@ -272,4 +271,32 @@ TEST_F(l2_adaptive_max_pool3d_backward_test, ascend910B2_5d_shape_over_range)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// Regression coverage: adaptive-max-pool3d-rank
+TEST_F(l2_adaptive_max_pool3d_backward_test, ascend910B2_reject_rank_before_spatial_access)
+{
+    SocVersionManager soc(SocVersion::ASCEND910B);
+    for (size_t rank : {size_t{0}, size_t{1}, size_t{2}, size_t{3}, size_t{6}, size_t{8}}) {
+        vector<int64_t> shape(rank, 1);
+        auto grad = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto self = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto indices = TensorDesc(shape, ACL_INT32, ACL_FORMAT_ND);
+        auto out = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnAdaptiveMaxPool3dBackward, INPUT(grad, self, indices), OUTPUT(out));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_adaptive_max_pool3d_backward_test, ascend910B2_four_dimensional_control)
+{
+    SocVersionManager soc(SocVersion::ASCEND910B);
+    auto grad = TensorDesc({1, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self = TensorDesc({1, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({1, 1, 1, 1}, ACL_INT32, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAdaptiveMaxPool3dBackward, INPUT(grad, self, indices), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
 }
