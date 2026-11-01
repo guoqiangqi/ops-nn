@@ -1,0 +1,64 @@
+# aclnnTanhshrink
+
+> **Copyright (c) 2026 Huawei Technologies Co., Ltd.**
+>
+> This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+> the CANN Open Software License Agreement Version 2.0 (the "License").
+> Please refer to the License for details. You may not use this file except in compliance with the License.
+> THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+> INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+> See LICENSE in the root of the software repository for the full text of the License.
+
+## 产品支持情况
+
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas A3系列产品</term>  |     √    |
+
+## 功能说明
+
+- 接口功能：
+
+  tanhshrink 实验域算子的两段式 aclnn 接口。out = x - tanh(x)。
+
+- 计算公式：
+
+  $$
+  out = x - tanh(x)
+  $$
+
+## 函数原型
+
+每个算子分为[两段式接口](../../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnTanhshrinkGetWorkspaceSize"接口获取入参并根据计算流程计算所需workspace大小，再调用"aclnnTanhshrink"接口执行计算。
+
+```Cpp
+aclnnStatus aclnnTanhshrinkGetWorkspaceSize(
+  const aclTensor *x,
+  aclTensor       *out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
+
+```cpp
+aclnnStatus aclnnTanhshrink(
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
+  aclrtStream      stream)
+```
+
+## aclnnTanhshrinkGetWorkspaceSize
+
+- **返回值：**
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
+
+## 约束说明
+
+- x 与 out 的 dtype 支持 float16 / float / bfloat16，格式支持 ND。
+- out 的 shape 与 x 相同。
+
+## 调用示例
+
+参见 examples/test_aclnn_tanhshrink.cpp。
