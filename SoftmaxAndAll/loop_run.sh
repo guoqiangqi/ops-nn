@@ -22,7 +22,7 @@
 #   msnpureport config --set -d ${DEV_ID} --aic_switch 1 --coreid=<N>   # 打开核 N
 #
 # 用法:
-#   bash loop_run.sh [-d <device_id>]     # device id 默认 1, 同时用于 msnpureport 与用例
+#   bash loop_run.sh [-d <device_id>]     # device id 默认 0, 同时用于 msnpureport 与用例
 #   CORE_LIST="0 1 2" bash loop_run.sh    # 环境变量覆盖核列表(默认 0..35, 用于小规模验证)
 #
 # 说明:
@@ -35,7 +35,7 @@
 
 set -u
 
-DEV_ID=1
+DEV_ID=0
 CASE_ID=0    # 用例编号(透传给可执行文件的 -c 参数), 默认 case 0, 可被 -c 命令行选项覆盖
 CORE_MAX=35
 CASE_TIMEOUT=${CASE_TIMEOUT:-1800}

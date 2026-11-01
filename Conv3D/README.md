@@ -96,7 +96,7 @@ msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/Conv3D
-bash loop_run.sh            # device id 默认 1, 核列表默认 0..35, case 默认 0
+bash loop_run.sh            # device id 默认 0, 核列表默认 0..35, case 默认 0
 bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
 bash loop_run.sh -c 1      # 指定用例编号(透传给可执行文件)
 ```
@@ -126,14 +126,14 @@ MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
 ```bash
 source /path/to/cann/set_env.sh
 cd /path/to/Conv3Dcase
-bash dvfs_run.sh                     # 前台执行(case 默认 0, device 默认 1)
+bash dvfs_run.sh                     # 前台执行(case 默认 0, device 默认 0)
 bash dvfs_run.sh -d 0 -c 1          # 指定 device id 与用例编号
 nohup bash dvfs_run.sh -d 0 -c 1 > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
 ```
 
 case 选择: 命令行选项 `-c <case_id>`(默认 0, 亦可用常量区 `CASE_ID` 修改默认值), 透传给 run.sh; 打屏与 dvfs.log 均带 case 标识; 非法格式在脚本入口拦截, 超范围编号由用例首轮报错体现(WARN + 无 RESULT).
 
-device 选择: 命令行选项 `-d <device_id>`(默认 1, 亦可用常量区 `DEVICE_ID` 修改默认值), 透传给 run.sh; 调压工具按 device_id 动态命名(`lptest<device_id>d0` / `lptest<device_id>d1`), 执行前检查二者是否存在于 `TOOL_DIR` 且可执行, 缺失则报错并列出现存工具后退出.
+device 选择: 命令行选项 `-d <device_id>`(默认 0, 亦可用常量区 `DEVICE_ID` 修改默认值), 透传给 run.sh; 调压工具按 device_id 动态命名(`lptest<device_id>d0` / `lptest<device_id>d1`), 执行前检查二者是否存在于 `TOOL_DIR` 且可执行, 缺失则报错并列出现存工具后退出.
 
 行为说明:
 

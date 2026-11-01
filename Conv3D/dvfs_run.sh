@@ -29,7 +29,7 @@
 #
 # 用法(先按下方常量区修改实际路径):
 #   bash dvfs_run.sh [-d <device_id>] [-c <case_id>]
-#     device_id 默认 1(常量区 DEVICE_ID), 可被 -d 命令行选项覆盖;
+#     device_id 默认 0(常量区 DEVICE_ID), 可被 -d 命令行选项覆盖;
 #     调压工具按 device_id 命名: lptest<device_id>d0 / lptest<device_id>d1,
 #     执行前会检查二者是否存在于 TOOL_DIR, 缺失则报错退出.
 
@@ -42,7 +42,7 @@ LEVEL_COUNT=6                     # 档位数(待测电压共 LEVEL_COUNT 档: M
 TEST_COUNT=30                     # 随机选档执行的总轮数
 RANDOM_SEED=0                     # 随机种子(0=不固定, 每次运行序列不同; >0 固定种子可复现轮次序列)
 RESTORE_VOLT=840                  # 结束/调压失败/中断时恢复到的正常工作电压
-DEVICE_ID=1                       # run.sh 使用的 device id
+DEVICE_ID=0                       # run.sh 使用的 device id(默认值, 可被 -d 命令行选项覆盖)
 CASE_ID=0                         # 用例编号(透传给 run.sh 的 -c 参数), 默认 case 0, 可被 -c 命令行选项覆盖
 CASE_DIR="/path/to/Conv3Dcase"    # Conv3D 用例目录(日志目录 dvfs_log_<时间戳>/ 创建在此)
 TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
