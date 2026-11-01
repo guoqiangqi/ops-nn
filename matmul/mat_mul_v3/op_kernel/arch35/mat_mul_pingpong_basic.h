@@ -25,7 +25,7 @@ namespace MatmulV3Advanced {
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0, uint64_t NON_CONTIGIOUS_TYPE = 0>
 __aicore__ inline void MatMulBasicKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
-                                         const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
+                                         const MatMulV3BasicTilingData& tilingData)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
@@ -39,7 +39,20 @@ __aicore__ inline void MatMulBasicKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasG
     using LayoutBias = LayoutC;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+    constexpr bool isSlice = NON_CONTIGIOUS_TYPE ==
+                             static_cast<uint64_t>(Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_SLICE);
+    auto m = [&]() __aicore__ {
+        if constexpr (isSlice) {
+            return Blaze::make_shape(static_cast<int64_t>(tilingData.sliceM),
+                                     static_cast<int64_t>(tilingData.m / tilingData.sliceM));
+        } else {
+            return static_cast<int64_t>(tilingData.m);
+        }
+    }();
+    auto problemShape = Blaze::make_shape(m, static_cast<int64_t>(tilingData.n), static_cast<int64_t>(tilingData.k),
+                                          Blaze::_1{}, static_cast<int64_t>(tilingData.m),
+                                          static_cast<int64_t>(tilingData.n));
+    using ProblemShape = decltype(problemShape);
 
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
@@ -58,9 +71,22 @@ __aicore__ inline void MatMulBasicKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasG
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    using Params = typename MatmulKernel::Params;
+    auto strideA = [&]() __aicore__ {
+        if constexpr (isSlice) {
+            // 与原 3D slice 路径一致：段内行步长固定为 K。
+            return Blaze::make_stride(
+                Blaze::make_stride(static_cast<int64_t>(tilingData.k), static_cast<int64_t>(tilingData.srcNdStride)),
+                Blaze::_1{}, static_cast<int64_t>(tilingData.m) * tilingData.k);
+        } else if constexpr (AscendC::Std::is_same_v<LayoutA, asc::te::nd_ext_layout_ptn>) {
+            int64_t rowStride = tilingData.rowStride == 0 ? tilingData.k : tilingData.rowStride;
+            return Blaze::make_stride(rowStride, Blaze::_1{}, static_cast<int64_t>(tilingData.m) * rowStride);
+        } else {
+            return AscendC::Std::ignore_t{};
+        }
+    }();
+    using Params = typename MatmulKernel::template Params<decltype(strideA)>;
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
+        problemShape, // shape
         {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM,
          tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB, nullptr, tilingData.rowStride},
         {}, // epilogue args
@@ -68,7 +94,8 @@ __aicore__ inline void MatMulBasicKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasG
          tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt, tilingData.nBaseTailSplitCnt,
          tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
          static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-         tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+         tilingData.innerBatch, tilingData.aswWindowLen}, // scheduler params
+        strideA};
     MatmulKernel mm;
     mm(params);
 }
