@@ -393,3 +393,15 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_updates_rank_mismatch)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// indices must have at least two dimensions: batch dims plus the index depth.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_one_dim_indices)
+{
+    auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

@@ -150,8 +150,10 @@ static bool CheckShape(const aclTensor* varRef, const aclTensor* indices, const 
         return true;
     }
 
-    // indices must have a last dimension so that the index depth can be derived.
-    OP_CHECK_MIN_DIM(indices, 1, return false);
+    // The documented contract requires at least two dimensions: the leading
+    // dimensions are batch dimensions and the last one is the index depth.
+    constexpr int64_t MIN_INDICES_RANK = 2;
+    OP_CHECK_MIN_DIM(indices, MIN_INDICES_RANK, return false);
 
     auto varShape = varRef->GetViewShape();
     auto indicesShape = indices->GetViewShape();
