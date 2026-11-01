@@ -610,3 +610,17 @@ TEST_F(l2_max_pool3d_with_argmax_test, ascend910B1_case_aicore_incorrect_indices
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+TEST_F(l2_max_pool3d_with_argmax_test, rejects_empty_out_for_nonempty_input)
+{
+    auto self = TensorDesc({1, 1, 4, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({1, 1, 0, 0, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorDesc({1, 1, 0, 0, 0}, ACL_INT32, ACL_FORMAT_ND);
+    auto kernel = IntArrayDesc({1, 1, 1});
+    auto stride = IntArrayDesc({1, 1, 1});
+    auto padding = IntArrayDesc({0, 0, 0});
+    auto dilation = IntArrayDesc({1, 1, 1});
+    auto ut = OP_API_UT(aclnnMaxPool3dWithArgmax, INPUT(self, kernel, stride, padding, dilation, false),
+                        OUTPUT(out, indices));
+    uint64_t workspace = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_ERR_PARAM_INVALID);
+}
