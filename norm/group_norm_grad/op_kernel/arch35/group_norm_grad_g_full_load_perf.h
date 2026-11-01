@@ -61,9 +61,10 @@
  * （ngLoopCurCore/gCurCoreFirstIdx）就地派生；kernel侧零除法/取模/对齐派生计算。
  * tile批量化（2026-11-01）：GM的[gF,Cpg,HW]块跨g整块连续（行距HW无行间隙）——HW>1域tile
  * 一律为跨整g行拼接的批tile（Cpg>1为[gPerTile*Cpg,HwAlign]多g整批、Cpg=1为[g批,HwAlign]），
- * 一次CopyIn与一次队列开销抵gPerTile个g（逐g在tile切片上调融合VF/DxTile，切片行首恒
- * HwAlign即32B对齐）；HW=1对齐域为flat元素批；仅HW=1未对齐域与Cpg=1且HW=1交叉域维持
- * per-g tile。小shape起始耗时的主项是逐tile的队列/发射scalar密度，批tile使其倍减。
+ * 一次CopyIn与一次队列开销抵gPerTile个g（逐g在tile切片上调融合VF/DxTile，切片行首恒32B
+ * 对齐——HW>1按HwAlign行距、HW=1按flat无行距步进）；HW=1对齐域为flat元素批；仅HW=1未
+ * 对齐域（切片对齐门限锁定单g）与Cpg=1且HW=1交叉域维持per-g tile。小shape起始耗时的主项
+ * 是逐tile的队列/发射scalar密度，批tile使其倍减。
  * 类型宽度策略：GM寻址量（tileBase/ncEleBase/ncStart/cStart/ngOffset/cpgEle/chunkEle）与
  * 输入总shape（N/C/G/HW）为int64，分块/行距/循环界等热路径标量（gFactor/gLoopCnt/cpgChunk/
  * cpgAlignBlock/hwAlign/CPerG/curG/gi/cOff/gRowOff等）一律uint32——tiling派生标量int64化会使
@@ -525,7 +526,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
     } else {
         // 通用路径：GM的[gF,Cpg,HW]块跨g整块连续（行距HW无行间隙），tile行容量cpgChunk按整g
         // 取整——gPerTile>=1走多g整批tile，<1回落单g的Cpg方向分块
-        uint32_t gPerTile = cpgChunk / CPerG; // 每tile整g数（tile行容量内整g取整）
+        uint32_t tilePitch = (HxW == 1) ? 1u : hwAlign; // tile行距：HW=1为flat无行pitch
+        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行首须锁定单g——切片逐g行LoadOne
+        // 的32B对齐门限，与flat特化同款）
+        uint32_t gPerTile = (HxW == 1 && (CPerG * sizeof(T)) % BLOCK_BYTES != 0) ?
+                            1u : (cpgChunk * hwAlign) / (CPerG * tilePitch);
         if (gPerTile >= 1) {
             // 多g整批tile：tile为[gPerTile*Cpg,HwAlign]（gPerTile个整g行拼接），单层g批loop
             // 一次CopyIn对抵gPerTile个g的搬入/队列开销（MTE burst自CPerG*HW提升到整tile，
@@ -539,7 +544,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                 LocalTensor<T> xTile;
                 FuseStageLoadDyXTile(tileBase, rows, HxW, hwAlign, dyTile, xTile);
                 for (uint32_t l = 0; l < curGTile; l++) {
-                    uint32_t sliceOff = l * CPerG * hwAlign; // 本g行片在tile内的元素偏移
+                    uint32_t sliceOff = l * CPerG * tilePitch; // 本g行片在tile内的元素偏移
                     FuseStageComputeMainTileReduce(dyTile[sliceOff], xTile[sliceOff],
                                                    dsBlock[(gOff + l) * cpgAlignBlock],
                                                    dbBlock[(gOff + l) * cpgAlignBlock], CPerG, HxW,
@@ -637,7 +642,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             // gPerTile>=1走多g整批tile（一次搬入+逐g切片DxTile+整tile一次dx搬出），<1回落
             // 单g的Cpg方向分块（rstd/c2/c3/gamma单数brc，for HW单次一个VL逐元素算dx；HW=1时
             // 走DxTile的HW=1特化分支，dx按1D直搬）
-            uint32_t gPerTile = cpgChunk / CPerG; // 每tile整g数（tile行容量内整g取整）
+            uint32_t tilePitch = (HxW == 1) ? 1u : hwAlign; // tile行距：HW=1为flat无行pitch
+        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行首须锁定单g——切片逐g行LoadOne
+        // 的32B对齐门限，与flat特化同款）
+        uint32_t gPerTile = (HxW == 1 && (CPerG * sizeof(T)) % BLOCK_BYTES != 0) ?
+                            1u : (cpgChunk * hwAlign) / (CPerG * tilePitch);
             if (gPerTile >= 1) {
                 int64_t tileBase = ncEleBase;
                 for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
@@ -648,7 +657,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                     FuseStageLoadDyXTile(tileBase, rows, HxW, hwAlign, dyTile, xTile);
                     LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
                     for (uint32_t l = 0; l < curGTile; l++) {
-                        uint32_t sliceOff = l * CPerG * hwAlign; // 本g行片在tile内的元素偏移
+                        uint32_t sliceOff = l * CPerG * tilePitch; // 本g行片在tile内的元素偏移
                         FuseStageComputeDxTile(dyTile[sliceOff], xTile[sliceOff], dxTensor[sliceOff],
                                               gammaF32, rstdF32, c2Row, c3Row, gOff + l, 0, CPerG, HxW,
                                               hwAlign, (gOff + l) * cpgAlignBlock, CPerG);
