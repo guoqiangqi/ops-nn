@@ -59,10 +59,6 @@
  * shape/分块步进与行距系数/本核块范围，组间空行分隔），经参数下发ComputeBlock及其callee
  * 持续复用；行距统一Block对齐（矢量VL跨步尾段由mask正确处理）；本核NGLoop范围
  * （ngLoopCurCore/gCurCoreFirstIdx）就地派生；kernel侧零除法/取模/对齐派生计算。
- * tile链软件流水（2026-11-01）：dy/x tile搬入的发射（Alloc+CopyIn+EnQue）与等待（DeQue）
- * 分离，五个tile循环（stage1三路+stage3两路）统一"prologue发射首tile→循环内发射k+1→等待/
- * 计算k"——MTE搬入与VF计算全程重叠，消除逐tile"等待搬入→计算→再发射搬入"的串行空泡（scalar
- * 发射MTE后立即计算本tile，不再阻塞在下一次搬入等待上；跨g连续发射，g边界无空泡）。
  * 类型宽度策略：GM寻址量（tileBase/ncEleBase/ncStart/cStart/ngOffset/cpgEle/chunkEle）与
  * 输入总shape（N/C/G/HW）为int64，分块/行距/循环界等热路径标量（gFactor/gLoopCnt/cpgChunk/
  * cpgAlignBlock/hwAlign/CPerG/curG/gi/cOff/gRowOff等）一律uint32——tiling派生标量int64化会使
@@ -109,16 +105,12 @@ private:
                                                  const LocalTensor<float>& sum1Row, const LocalTensor<float>& sum2Row,
                                                  const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row,
                                                  const LocalTensor<float>& reduceSumTmp);
-    // per-g (Cpg,HW) dy/x tile分块搬入发射：Alloc+CopyIn+EnQue即返回不等待（MTE异步飞行），
-    // 组内连续tile（GM行距HxW无行间隙），行pitch=HwAlign行首32B对齐；tileBase为本tile的GM
-    // 元素基址（调用方提前算好）。与FuseStageLoadDyXTileWait分离构成软件流水：调用方
-    // "发射k+1→等待/计算k"，MTE搬入与VF计算全程重叠（TQue双buffer供k+1搬入与k计算各占
-    // 一槽，FreeTensor(k)后再发射k+2）；stage1/stage3部分共用
-    __aicore__ inline void FuseStageLoadDyXTileIssue(int64_t tileBase, uint32_t curChunk, int64_t HxW,
-                                                     uint32_t hwAlign, LocalTensor<T>& dyTile,
-                                                     LocalTensor<T>& xTile);
-    // dy/x tile搬入等待：DeQue两张（等待Issue发射的MTE落地）
-    __aicore__ inline void FuseStageLoadDyXTileWait(LocalTensor<T>& dyTile, LocalTensor<T>& xTile);
+    // per-g (Cpg,HW) dy/x tile分块搬入：组内连续tile（GM行距HxW无行间隙），行pitch=HwAlign行首
+    // 32B对齐，双buffer使相邻块搬入与计算流动；tileBase为本tile的GM元素基址（调用方按块/g
+    // 提前算好下发，函数内零寻址运算）；stage1/stage3部分共用
+    __aicore__ inline void FuseStageLoadDyXTile(int64_t tileBase, uint32_t curChunk, int64_t HxW,
+                                                uint32_t hwAlign, LocalTensor<T>& dyTile,
+                                                LocalTensor<T>& xTile);
     // 融合VF（tile级ds/db行AR reduce）：装载dy/x即完成b16 cast，Mul得ds段（dy寄存器即db段），
     // 直接跨lane Reduce<SUM>得行和写dsDst/dbDst各curChunk个连续元素——原"物化mul+db落tile+
     // 两次归约读tile"4个VF融为1个，ds/db tile的UB往返（每行段2存+2读）整体消除；单段/两段
@@ -490,32 +482,16 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         // CPerG=1特化（HW>1）：沿(gF,HW)尺度——tile为[g批,HwAlign]（GM跨g连续，cpgChunk此时
         // 为G轴批行数），单层g批loop，逐行（逐g）行AR reduce直写ds/db块（[gF]连续向量布局）
         int64_t tileBase = ncEleBase;
-        // 软件流水：prologue发射首g批，loop内"发射下一g批→等待/计算当前g批"（MTE与VF重叠）
-        uint32_t curRows = (curG < cpgChunk) ? curG : cpgChunk;
-        LocalTensor<T> dyTile;
-        LocalTensor<T> xTile;
-        LocalTensor<T> dyTileNext;
-        LocalTensor<T> xTileNext;
-        FuseStageLoadDyXTileIssue(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
         for (uint32_t gOff = 0; gOff < curG; gOff += cpgChunk) {
-            uint32_t nextOff = gOff + cpgChunk;
-            uint32_t nextRows = 0;
-            if (nextOff < curG) {
-                nextRows = (curG - nextOff < cpgChunk) ? curG - nextOff : cpgChunk;
-                FuseStageLoadDyXTileIssue(tileBase + chunkEle, nextRows, HxW, hwAlign, dyTileNext,
-                                          xTileNext);
-            }
-            FuseStageLoadDyXTileWait(dyTile, xTile);
+            uint32_t curRows = (curG - gOff < cpgChunk) ? curG - gOff : cpgChunk;
+            LocalTensor<T> dyTile;
+            LocalTensor<T> xTile;
+            FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
             FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gOff], dbBlock[gOff], curRows, HxW,
                                            hwAlign, CPerG, cpgAlignBlock);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
-            if (nextOff < curG) {
-                dyTile = dyTileNext;
-                xTile = xTileNext;
-                tileBase += chunkEle; // 下一g批基址（g批行数×HW）
-                curRows = nextRows;
-            }
+            tileBase += chunkEle; // 下一g批基址（g批行数×HW）
         }
     } else if (HxW == 1 && CPerG > 1 && (CPerG * sizeof(T)) % BLOCK_BYTES == 0) {
         // HW=1特化（CPerG>1且g行跨距32B整倍数）：GM的[gF,Cpg]块跨g/c两轴整块连续（HW=1行距1=
@@ -528,85 +504,36 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         // 回落通用per-g路径（其单g调用srcRow=0恒对齐，同样走flat分支安全）
         uint32_t gPerTile = (cpgChunk * hwAlign) / CPerG; // 每tile整g数（tile容量内取整，门限保证>=1）
         int64_t tileBase = ncEleBase;
-        // 软件流水：prologue发射首tile，loop内"发射下一tile→等待/计算当前tile"（MTE与VF重叠）
-        uint32_t curGTile = (curG < gPerTile) ? curG : gPerTile;
-        uint32_t curFlat = curGTile * CPerG; // 本tile flat元素数（整g行拼接）
-        LocalTensor<T> dyTile;
-        LocalTensor<T> xTile;
-        LocalTensor<T> dyTileNext;
-        LocalTensor<T> xTileNext;
-        FuseStageLoadDyXTileIssue(tileBase, curFlat, HxW, hwAlign, dyTile, xTile); // HW=1→1D直搬
         for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
-            uint32_t nextOff = gOff + gPerTile;
-            uint32_t nextFlat = 0;
-            if (nextOff < curG) {
-                uint32_t nextGTile = (curG - nextOff < gPerTile) ? curG - nextOff : gPerTile;
-                nextFlat = nextGTile * CPerG;
-                FuseStageLoadDyXTileIssue(tileBase + curFlat, nextFlat, HxW, hwAlign, dyTileNext,
-                                          xTileNext);
-            }
-            FuseStageLoadDyXTileWait(dyTile, xTile);
+            uint32_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
+            uint32_t curFlat = curGTile * CPerG; // 本tile flat元素数（整g行拼接）
+            LocalTensor<T> dyTile;
+            LocalTensor<T> xTile;
+            FuseStageLoadDyXTile(tileBase, curFlat, HxW, hwAlign, dyTile, xTile); // HW=1→1D直搬
             FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gOff * cpgAlignBlock],
                                            dbBlock[gOff * cpgAlignBlock], curFlat, HxW, hwAlign, CPerG,
                                            cpgAlignBlock);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
-            if (nextOff < curG) {
-                dyTile = dyTileNext;
-                xTile = xTileNext;
-                tileBase += curFlat; // 下一tile基址（flat元素步进）
-                curFlat = nextFlat;
-            }
+            tileBase += curFlat; // 下一tile基址（flat元素步进）
         }
     } else {
-        // 通用路径（软件流水）：tile链展平为(g0,c0),(g0,c1)...(g1,c0)...，prologue发射首tile，
-        // loop内"派生并发射下一tile（同g下一chunk或下一g首chunk）→等待/计算当前tile"——MTE搬入
-        // 与VF计算全程重叠，消除逐tile"搬入等待→计算→再搬入"的串行空泡
-        int64_t nTilePerG = (CPerG + cpgChunk - 1) / cpgChunk; // 每g的tile数（Cpg方向分块数）
-        int64_t curBase = ncEleBase; // 当前tile的GM元素基址
-        uint32_t curOff = 0;         // 当前g内C偏移
-        uint32_t curRow = 0;         // 当前g在ds/db块内的行偏移
-        uint32_t curChunk = (CPerG < cpgChunk) ? CPerG : cpgChunk;
-        LocalTensor<T> dyTile;
-        LocalTensor<T> xTile;
-        LocalTensor<T> dyTileNext;
-        LocalTensor<T> xTileNext;
-        FuseStageLoadDyXTileIssue(curBase, curChunk, HxW, hwAlign, dyTile, xTile);
+        // 通用路径：for gFactor单次取1个g——搬入(Cpg,HW)dy/x（Cpg方向分块），逐tile行AR reduce
         for (uint32_t gi = 0; gi < curG; gi++) {
-            for (int64_t ti = 0; ti < nTilePerG; ti++) {
-                // 派生下一tile参数并先行发射（同g下一chunk；g内末chunk则下一g首chunk）
-                int64_t nextBase = curBase;
-                uint32_t nextOff = curOff;
-                uint32_t nextRow = curRow;
-                uint32_t nextChunk = 0;
-                bool hasNext = (ti + 1 < nTilePerG) || (gi + 1 < curG);
-                if (hasNext) {
-                    if (ti + 1 < nTilePerG) {
-                        nextBase = curBase + chunkEle;
-                        nextOff = curOff + cpgChunk;
-                    } else {
-                        nextBase = ncEleBase + (gi + 1) * cpgEle;
-                        nextOff = 0;
-                        nextRow = curRow + cpgAlignBlock;
-                    }
-                    nextChunk = (CPerG - nextOff < cpgChunk) ? CPerG - nextOff : cpgChunk;
-                    FuseStageLoadDyXTileIssue(nextBase, nextChunk, HxW, hwAlign, dyTileNext, xTileNext);
-                }
-                // 等待/计算当前tile（下一tile的MTE在飞）；融合VF装载即cast+Mul+行AR reduce
-                FuseStageLoadDyXTileWait(dyTile, xTile);
-                FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[curRow + curOff],
-                                               dbBlock[curRow + curOff], curChunk, HxW, hwAlign, CPerG,
+            int64_t tileBase = ncEleBase + gi * cpgEle; // 本g首个tile的GM元素基址（每g一次乘加）
+            uint32_t gRowOff = gi * cpgAlignBlock;       // 本g在ds/db/gammaF32块内的行偏移（每g一次乘）
+            for (uint32_t cOff = 0; cOff < CPerG; cOff += cpgChunk) {
+                uint32_t curChunk = (CPerG - cOff < cpgChunk) ? CPerG - cOff : cpgChunk;
+                LocalTensor<T> dyTile;
+                LocalTensor<T> xTile;
+                FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
+                // 融合VF：装载即cast+Mul+行AR reduce一个VF完成，ds/db行和直接落块（无tile物化往返）
+                FuseStageComputeMainTileReduce(dyTile, xTile, dsBlock[gRowOff + cOff],
+                                               dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign, CPerG,
                                                cpgAlignBlock);
                 inQueueDy.FreeTensor(dyTile);
                 inQueueX.FreeTensor(xTile);
-                if (hasNext) {
-                    dyTile = dyTileNext;
-                    xTile = xTileNext;
-                    curBase = nextBase;
-                    curOff = nextOff;
-                    curRow = nextRow;
-                    curChunk = nextChunk;
-                }
+                tileBase += chunkEle; // 下一tile基址（每tile一次加法）
             }
         }
     }
@@ -655,22 +582,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             // CPerG=1特化（HW>1）：沿(gF,HW)尺度——g批tile，DxTile按行（逐g）BRC rstd/c2/c3/
             // gamma后HW向量化，dx按2D搬出（cpgChunk为G轴批行数）
             int64_t tileBase = ncEleBase;
-            // 软件流水：prologue发射首g批，loop内"发射下一g批→等待/计算/搬出当前g批"
-            uint32_t curRows = (curG < cpgChunk) ? curG : cpgChunk;
-            LocalTensor<T> dyTile;
-            LocalTensor<T> xTile;
-            LocalTensor<T> dyTileNext;
-            LocalTensor<T> xTileNext;
-            FuseStageLoadDyXTileIssue(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
             for (uint32_t gOff = 0; gOff < curG; gOff += cpgChunk) {
-                uint32_t nextOff = gOff + cpgChunk;
-                uint32_t nextRows = 0;
-                if (nextOff < curG) {
-                    nextRows = (curG - nextOff < cpgChunk) ? curG - nextOff : cpgChunk;
-                    FuseStageLoadDyXTileIssue(tileBase + chunkEle, nextRows, HxW, hwAlign, dyTileNext,
-                                              xTileNext);
-                }
-                FuseStageLoadDyXTileWait(dyTile, xTile);
+                uint32_t curRows = (curG - gOff < cpgChunk) ? curG - gOff : cpgChunk;
+                LocalTensor<T> dyTile;
+                LocalTensor<T> xTile;
+                FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
                 LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
                 FuseStageComputeDxTile(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gOff, 0,
                                       curRows, HxW, hwAlign, gOff, CPerG);
@@ -680,88 +596,46 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                 dxTensor = outQueueDx.DeQue<T>();
                 CopyOut(dxOutTensorGM[tileBase], dxTensor, curRows, HxW, HxW, hwAlign);
                 outQueueDx.FreeTensor(dxTensor);
-                if (nextOff < curG) {
-                    dyTile = dyTileNext;
-                    xTile = xTileNext;
-                    tileBase += chunkEle; // 下一g批基址
-                    curRows = nextRows;
-                }
+                tileBase += chunkEle; // 下一g批基址
             }
         } else {
-            // 通用路径（软件流水）：tile链展平，"发射下一tile→等待/计算/搬出当前tile"——MTE搬入
-            // 与VF计算全程重叠（rstd/c2/c3/gamma单数brc，for HW单次一个VL逐元素算dx；HW=1时走
-            // DxTile的HW=1特化分支，dx按1D直搬）
-            int64_t nTilePerG = (CPerG + cpgChunk - 1) / cpgChunk; // 每g的tile数（Cpg方向分块数）
-            int64_t curBase = ncEleBase; // 当前tile的GM元素基址（dx搬出共用）
-            uint32_t curGi = 0;          // 当前g序号（DxTile的BRC取数用）
-            uint32_t curOff = 0;         // 当前g内C偏移
-            uint32_t curRow = 0;         // 当前g在gammaF32块内的行偏移
-            uint32_t curChunk = (CPerG < cpgChunk) ? CPerG : cpgChunk;
-            LocalTensor<T> dyTile;
-            LocalTensor<T> xTile;
-            LocalTensor<T> dyTileNext;
-            LocalTensor<T> xTileNext;
-            FuseStageLoadDyXTileIssue(curBase, curChunk, HxW, hwAlign, dyTile, xTile);
+            // 通用路径：for gFactor单次取1个g——再搬入dy/x（Cpg方向分块），rstd/c2/c3/gamma单数
+            // brc，for HW单次一个VL逐元素算dx（HW=1时走DxTile的HW=1特化分支），dx tile搬出GM
             for (uint32_t gi = 0; gi < curG; gi++) {
-                for (int64_t ti = 0; ti < nTilePerG; ti++) {
-                    // 派生下一tile参数并先行发射（同g下一chunk；g内末chunk则下一g首chunk）
-                    int64_t nextBase = curBase;
-                    uint32_t nextGi = curGi;
-                    uint32_t nextOff = curOff;
-                    uint32_t nextRow = curRow;
-                    uint32_t nextChunk = 0;
-                    bool hasNext = (ti + 1 < nTilePerG) || (gi + 1 < curG);
-                    if (hasNext) {
-                        if (ti + 1 < nTilePerG) {
-                            nextBase = curBase + chunkEle;
-                            nextOff = curOff + cpgChunk;
-                        } else {
-                            nextBase = ncEleBase + (gi + 1) * cpgEle;
-                            nextGi = gi + 1;
-                            nextOff = 0;
-                            nextRow = curRow + cpgAlignBlock;
-                        }
-                        nextChunk = (CPerG - nextOff < cpgChunk) ? CPerG - nextOff : cpgChunk;
-                        FuseStageLoadDyXTileIssue(nextBase, nextChunk, HxW, hwAlign, dyTileNext, xTileNext);
-                    }
-                    // 等待/计算/搬出当前tile（下一tile的MTE在飞）
-                    FuseStageLoadDyXTileWait(dyTile, xTile);
+                int64_t tileBase = ncEleBase + gi * cpgEle; // 本g首个tile的GM元素基址（每g一次乘加）
+                uint32_t gRowOff = gi * cpgAlignBlock;       // 本g在gammaF32块内的行偏移（每g一次乘）
+                for (uint32_t cOff = 0; cOff < CPerG; cOff += cpgChunk) {
+                    uint32_t curChunk = (CPerG - cOff < cpgChunk) ? CPerG - cOff : cpgChunk;
+                    LocalTensor<T> dyTile;
+                    LocalTensor<T> xTile;
+                    FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
                     LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
-                    FuseStageComputeDxTile(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, curGi,
-                                          curOff, curChunk, HxW, hwAlign, curRow, CPerG);
+                    FuseStageComputeDxTile(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi,
+                                          cOff, curChunk, HxW, hwAlign, gRowOff, CPerG);
                     inQueueDy.FreeTensor(dyTile);
                     inQueueX.FreeTensor(xTile);
                     outQueueDx.EnQue(dxTensor);
                     dxTensor = outQueueDx.DeQue<T>();
                     if (HxW == 1) {
-                        CopyOut(dxOutTensorGM[curBase], dxTensor, curChunk); // HW=1：1D连续直搬
+                        CopyOut(dxOutTensorGM[tileBase], dxTensor, curChunk); // HW=1：1D连续直搬
                     } else {
-                        CopyOut(dxOutTensorGM[curBase], dxTensor, curChunk, HxW, HxW, hwAlign);
+                        CopyOut(dxOutTensorGM[tileBase], dxTensor, curChunk, HxW, HxW, hwAlign);
                     }
                     outQueueDx.FreeTensor(dxTensor);
-                    if (hasNext) {
-                        dyTile = dyTileNext;
-                        xTile = xTileNext;
-                        curBase = nextBase;
-                        curGi = nextGi;
-                        curOff = nextOff;
-                        curRow = nextRow;
-                        curChunk = nextChunk;
-                    }
+                    tileBase += chunkEle; // 下一tile基址（每tile一次加法）
                 }
             }
         }
     }
 }
 
-// per-g (Cpg,HW) dy/x tile分块搬入发射：Alloc+CopyIn+EnQue即返回不等待（MTE异步飞行），
-// 与Wait分离构成软件流水（发射k+1→等待/计算k，MTE与VF全程重叠）
+// per-g (Cpg,HW) dy/x tile分块搬入：组内连续tile（GM行距HxW无行间隙），行pitch=HwAlign行首
+// 32B对齐；双buffer使相邻块搬入与本块计算流动；tileBase为本tile的GM元素基址（调用方提前算好）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTileIssue(int64_t tileBase,
-                                                                                   uint32_t curChunk, int64_t HxW,
-                                                                                   uint32_t hwAlign,
-                                                                                   LocalTensor<T>& dyTile,
-                                                                                   LocalTensor<T>& xTile)
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(int64_t tileBase, uint32_t curChunk, int64_t HxW,
+                                                                               uint32_t hwAlign,
+                                                                               LocalTensor<T>& dyTile,
+                                                                               LocalTensor<T>& xTile)
 {
     dyTile = inQueueDy.AllocTensor<T>();
     xTile = inQueueX.AllocTensor<T>();
@@ -775,13 +649,6 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTileIss
     }
     inQueueDy.EnQue(dyTile);
     inQueueX.EnQue(xTile);
-}
-
-// dy/x tile搬入等待：DeQue两张（等待Issue发射的MTE落地）
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTileWait(LocalTensor<T>& dyTile,
-                                                                                  LocalTensor<T>& xTile)
-{
     dyTile = inQueueDy.DeQue<T>();
     xTile = inQueueX.DeQue<T>();
 }
