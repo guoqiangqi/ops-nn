@@ -237,11 +237,12 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     // per-g tile的分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续）；Cpg>1且HW=1且g行跨距
-    // 32B整倍数（Cpg*tTypeBytes%blockSize==0，融合VF flat批LoadAlign逐g行对齐前提）时chunk切
-    // 到(gF,Cpg)flat元素批（tile为[cpgChunk*HwAlign]连续元素整g行拼接，GM跨g/c整块连续）——
-    // 两者同预算同记账；HW=1未对齐域与Cpg=1且HW=1交叉域维持C轴per-g chunk
-    int64_t cpgChunk = ((commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ||
+    // HW>1时chunk一律切到批容量（tile跨整g行拼接：Cpg=1为[g批,HwAlign]G轴g批、Cpg>1为
+    // [gPerTile*Cpg,HwAlign]多g整批——GM的[gF,Cpg,HW]块跨g整块连续，一次CopyIn抵多g；
+    // chunkCap<CPerG时自动等价单g分块）；HW=1且g行跨距32B整倍数（Cpg*tTypeBytes%blockSize==0，
+    // 融合VF flat批LoadAlign逐g行对齐前提）切(gF,Cpg)flat元素批——均同预算同记账；HW=1未对齐
+    // 域与Cpg=1且HW=1交叉域维持C轴per-g chunk
+    int64_t cpgChunk = (commonParams.HxW > CONST_ONE ||
                         (commonParams.HxW == CONST_ONE && commonParams.CPerG > CONST_ONE &&
                          (commonParams.CPerG * tTypeBytes) % commonParams.blockSize == 0)) ?
                            chunkCap : std::min(commonParams.CPerG, chunkCap);
@@ -292,11 +293,12 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     // ---------- fusedCpgChunk：per-g tile的分块行数（fp32字节基准；Cpg=1且HW>1为G轴g批，
     // Cpg>1且HW=1为(gF,Cpg)flat元素批） ----------
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // Cpg=1且HW>1时chunk切到G轴g批（tile为[g批,HwAlign]，GM跨g连续）；Cpg>1且HW=1且g行跨距
-    // 32B整倍数（Cpg*tTypeBytes%blockSize==0，融合VF flat批LoadAlign逐g行对齐前提）时chunk切
-    // 到(gF,Cpg)flat元素批（tile为[cpgChunk*HwAlign]连续元素整g行拼接，GM跨g/c整块连续）——
-    // 两者同预算同记账；HW=1未对齐域与Cpg=1且HW=1交叉域维持C轴per-g chunk
-    int64_t cpgChunk = ((commonParams.CPerG == CONST_ONE && commonParams.HxW > CONST_ONE) ||
+    // HW>1时chunk一律切到批容量（tile跨整g行拼接：Cpg=1为[g批,HwAlign]G轴g批、Cpg>1为
+    // [gPerTile*Cpg,HwAlign]多g整批——GM的[gF,Cpg,HW]块跨g整块连续，一次CopyIn抵多g；
+    // chunkCap<CPerG时自动等价单g分块）；HW=1且g行跨距32B整倍数（Cpg*tTypeBytes%blockSize==0，
+    // 融合VF flat批LoadAlign逐g行对齐前提）切(gF,Cpg)flat元素批——均同预算同记账；HW=1未对齐
+    // 域与Cpg=1且HW=1交叉域维持C轴per-g chunk
+    int64_t cpgChunk = (commonParams.HxW > CONST_ONE ||
                         (commonParams.HxW == CONST_ONE && commonParams.CPerG > CONST_ONE &&
                          (commonParams.CPerG * tTypeBytes) % commonParams.blockSize == 0)) ?
                            chunkCap : std::min(commonParams.CPerG, chunkCap);
