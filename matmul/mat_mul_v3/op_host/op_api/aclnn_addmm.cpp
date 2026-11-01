@@ -242,7 +242,7 @@ static const aclTensor* AddProcess(const aclTensor* mulOut, const aclTensor* mat
 
     // 进行Add计算
     const aclTensor* addOut = nullptr;
-    if (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
+    if (alpha->ToDouble() == 1.0) {
         addOut = reinterpret_cast<void*>(l0op::AddInplace) != nullptr && !isInplace ?
                      l0op::AddInplace(mulOutCasted, matmulOutCasted, executor) :
                      l0op::Add(mulOutCasted, matmulOutCasted, executor);
@@ -260,7 +260,7 @@ static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scala
     const aclTensor* mulsOut = nullptr;
     auto matContiguous = l0op::Contiguous(mat, executor);
     CHECK_RET(matContiguous != nullptr, nullptr);
-    if (fabs(scalar->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
+    if (scalar->ToDouble() == 1.0) {
         mulsOut = matContiguous;
     } else {
         mulsOut = (reinterpret_cast<void*>(l0op::MulsInplace) != nullptr && isMulsInplace) ?
@@ -292,7 +292,7 @@ static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t c
     CHECK_RET(matmulOut != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
-    if (fabs(addmmTensor.alpha->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
+    if (addmmTensor.alpha->ToDouble() == 1.0) {
         mulOut = matmulOut;
     } else {
         mulOut = reinterpret_cast<void*>(l0op::MulsInplace) != nullptr ?
@@ -318,7 +318,7 @@ static const aclTensor* AddMatmulProcess(AclnnAddmmTensor& addmmTensor, int8_t c
     CHECK_RET(selfContiguous != nullptr, nullptr);
 
     const aclTensor* mulOut = nullptr;
-    if (fabs(addmmTensor.beta->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
+    if (addmmTensor.beta->ToDouble() == 1.0) {
         mulOut = selfContiguous;
     } else {
         mulOut = l0op::Muls(selfContiguous, addmmTensor.beta->ToFloat(), uniqueExecutor);
@@ -652,7 +652,7 @@ public:
                                isSupportNpuArch);
 
         const aclTensor* castOut = nullptr;
-        if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
+        if (beta->ToDouble() == 0.0) {
             castOut = MatmulMulProcess(addmmTensor, cubeMathType, executor);
         } else if (useGemmFp32Add || useGemm16In32Out) {
             OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3WithAlphaBetaOp branch");
@@ -798,8 +798,7 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
         return false;
     }
     // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
-    if (fabs(alpha->ToFloat() - 1.0f) > numeric_limits<float>::epsilon() ||
-        fabs(beta->ToFloat() - 1.0f) > numeric_limits<float>::epsilon()) {
+    if (alpha->ToDouble() != 1.0 || beta->ToDouble() != 1.0) {
         return false;
     }
     // fmm x3 硬约束：self 必须已是完整 (M,N)，不支持 (n,)/(1,n) 广播（回退默认通路的广播链路）
@@ -907,8 +906,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
     }
 
     // alpha == 0 && beta == 0: neither input term participates in the result.
-    if (fabs(alpha->ToFloat()) <= numeric_limits<float>::epsilon() &&
-        fabs(beta->ToFloat()) <= numeric_limits<float>::epsilon()) {
+    if (alpha->ToDouble() == 0.0 && beta->ToDouble() == 0.0) {
         return std::make_shared<AddmmAlpha0Beta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
     }
 
@@ -923,13 +921,13 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
     }
 
     // alpha == 0, 返回Beta self
-    if (fabs(alpha->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
+    if (alpha->ToDouble() == 0.0) {
         matmulGraph = std::make_shared<AddmmAlpha0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
 
     // alpha != 0 && beta == 0
-    if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
+    if (beta->ToDouble() == 0.0) {
         matmulGraph = std::make_shared<AddmmBeta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
@@ -944,8 +942,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
 
     if (!isAclnnWeightNz) {
         MmOpInfo mmOpInfo;
-        if (fabs(alpha->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() &&
-            fabs(beta->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() && out->GetData() == self->GetData() &&
+        if (alpha->ToDouble() == 1.0 && beta->ToDouble() == 1.0 && out->GetData() == self->GetData() &&
             out->GetDataType() == op::DataType::DT_FLOAT && CheckGemmV3Support(mat1, mat2, mmOpInfo, cubeMathType)) {
             // 切换GemmV3算子条件：判断alpha和beta等于1 && self和out共地址 && shape属于支持范围 && 输出类型dtype=fp32
             matmulGraph = std::make_shared<AddmmGemmV3Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType,
