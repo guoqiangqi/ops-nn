@@ -25,19 +25,13 @@ protected:
 
 static ge::graphStatus RunInferShape(gert::StorageShape& varShape, gert::StorageShape& mgShape,
                                      gert::StorageShape& msShape, gert::StorageShape& momShape,
-                                     gert::StorageShape& gradShape, gert::StorageShape* varOut = nullptr,
-                                     gert::StorageShape* mgOut = nullptr, gert::StorageShape* msOut = nullptr,
-                                     gert::StorageShape* momOut = nullptr)
+                                     gert::StorageShape& gradShape)
 {
     auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyCenteredRMSProp");
     if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
         return ge::GRAPH_FAILED;
     }
     gert::StorageShape scalarShape = {{1}, {1}};
-    gert::StorageShape varOutShape = {{}, {}};
-    gert::StorageShape mgOutShape = {{}, {}};
-    gert::StorageShape msOutShape = {{}, {}};
-    gert::StorageShape momOutShape = {{}, {}};
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(9, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
@@ -52,18 +46,9 @@ static ge::graphStatus RunInferShape(gert::StorageShape& varShape, gert::Storage
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .InputShapes({&varShape, &mgShape, &msShape, &momShape, &scalarShape, &scalarShape, &scalarShape,
                                     &scalarShape, &gradShape})
-                      .OutputShapes({&varOutShape, &mgOutShape, &msOutShape, &momOutShape})
                       .Build();
-    const auto status = opImpl->infer_shape(holder.GetContext<gert::InferShapeContext>());
-    if (varOut != nullptr)
-        *varOut = varOutShape;
-    if (mgOut != nullptr)
-        *mgOut = mgOutShape;
-    if (msOut != nullptr)
-        *msOut = msOutShape;
-    if (momOut != nullptr)
-        *momOut = momOutShape;
-    return status;
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    return opImpl->infer_shape(context);
 }
 
 TEST_F(InplaceApplyCenteredRMSProp, infershape_3d_fp32)
@@ -183,19 +168,42 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_unknown_rank_input)
     gert::StorageShape unknownRankShape = {{ge::UNKNOWN_DIM_NUM}, {ge::UNKNOWN_DIM_NUM}};
     gert::StorageShape knownShape = {{2, 3}, {2, 3}};
     gert::StorageShape gradShape = {{2, 3}, {2, 3}};
-    gert::StorageShape varOut;
-    gert::StorageShape mgOut;
-    gert::StorageShape msOut;
-    gert::StorageShape momOut;
 
-    ASSERT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape, &varOut, &mgOut, &msOut,
-                            &momOut),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(varOut.GetOriginShape().GetDimNum(), 1);
-    EXPECT_EQ(varOut.GetOriginShape().GetDim(0), ge::UNKNOWN_DIM_NUM);
-    EXPECT_EQ(mgOut.GetOriginShape(), knownShape.GetOriginShape());
-    EXPECT_EQ(msOut.GetOriginShape(), knownShape.GetOriginShape());
-    EXPECT_EQ(momOut.GetOriginShape(), knownShape.GetOriginShape());
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyCenteredRMSProp");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    gert::StorageShape scalarShape = {{1}, {1}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(9, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(8, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .InputShapes({&unknownRankShape, &knownShape, &knownShape, &knownShape, &scalarShape,
+                                    &scalarShape, &scalarShape, &scalarShape, &gradShape})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+
+    const auto* varOut = context->GetOutputShape(0);
+    const auto* mgOut = context->GetOutputShape(1);
+    const auto* msOut = context->GetOutputShape(2);
+    const auto* momOut = context->GetOutputShape(3);
+    ASSERT_NE(varOut, nullptr);
+    ASSERT_NE(mgOut, nullptr);
+    ASSERT_NE(msOut, nullptr);
+    ASSERT_NE(momOut, nullptr);
+    EXPECT_EQ(varOut->GetDimNum(), 1);
+    EXPECT_EQ(varOut->GetDim(0), ge::UNKNOWN_DIM_NUM);
+    EXPECT_EQ(*mgOut, knownShape.GetOriginShape());
+    EXPECT_EQ(*msOut, knownShape.GetOriginShape());
+    EXPECT_EQ(*momOut, knownShape.GetOriginShape());
 }
 
 TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_rank_above_max)
