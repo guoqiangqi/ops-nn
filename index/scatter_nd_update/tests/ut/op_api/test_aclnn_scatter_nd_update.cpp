@@ -276,3 +276,120 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_view_stride0_indexdim2_int64)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+// updates.shape must equal indices.shape[:-1] + varRef.shape[a:].
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_updates_too_large)
+{
+    auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({19}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_updates_too_small)
+{
+    auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// The index depth must not exceed varRef.rank.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_index_depth_exceeds_rank)
+{
+    auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// An index depth equal to varRef.rank is the inclusive upper boundary.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_index_depth_equals_rank)
+{
+    auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// Rank can match while the trailing dimensions still disagree.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_trailing_dim_mismatch)
+{
+    auto varRef_desc = TensorDesc({4, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// Rank can match while the batch dimensions still disagree.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_batch_dim_mismatch)
+{
+    auto varRef_desc = TensorDesc({4, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({2, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_valid_batch_and_trailing_dims)
+{
+    auto varRef_desc = TensorDesc({4, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({3, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// indices last dim is limited to 7 even when varRef has enough dimensions.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_index_depth_exceeds_max)
+{
+    auto varRef_desc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({1, 8}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_index_depth_max_boundary)
+{
+    auto varRef_desc = TensorDesc({2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 7}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// updates rank must be indices.rank - 1 + varRef.rank - a.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_updates_rank_mismatch)
+{
+    auto varRef_desc = TensorDesc({4, 5, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({3, 6, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
