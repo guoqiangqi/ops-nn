@@ -1,7 +1,5 @@
 # aclnnTopKTopPSampleV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/top_k_top_p_sample_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -58,7 +56,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
     | 参数类型 | ≤0 | 有效域 | 无效域 |
     | :-------:| :------:|:-------:|:-------:|
-    |`topK[b]`|跳过topK采样|1≤topK≤min(ksMax, 1024, vocSize),执行topK采样|topK>min(ksMax, 1024, vocSize),跳过topK采样,选择全部有效元素|
+    |`topK[b]`|跳过topK采样|1≤topK≤min(ksMax, 1024, vocSize),执行topK采样|topK>min(ksMax, 1024, vocSize),跳过topK采样，选择全部有效元素|
 
   * 对当前batch分割为若干子段，滚动计算topKValue[b]：
 
@@ -163,7 +161,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
     | 参数类型 | ≤0 | 有效域 | 无效域 |
     | :-------:| :------:|:-------:|:-------:|
-    |`minPs[b]`|跳过minP采样,保留前序结果不变|0<minPs<1,执行minP采样|minPs≥1,仅保留1个最大token|
+    |`minPs[b]`|跳过minP采样，保留前序结果不变|0<minPs<1,执行minP采样|minPs≥1,仅保留1个最大token|
 
   * 如果min_ps[b]∈(0, 1)，则执行min_p采样：
     $$
@@ -348,7 +346,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
       <tr>
         <td>logits</td>
         <td>输入</td>
-        <td>表示待采样的输入词频，词频索引固定为最后一维,对应公式`logits`。</td>
+        <td>表示待采样的输入词频，词频索引固定为最后一维，对应公式`logits`。</td>
         <td><ul><li>不支持空tensor。</li></ul></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
@@ -389,7 +387,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
         <td>minPs</td>
         <td>可选输入</td>
         <td>表示每个batch采样的minP值。对应公式中的`minPs[b]`。</td>
-        <td><ul><li>传入时shape需要与`logits`前n-1维保持一致，数据类型需要与`logits`保持一致；传入空指针时跳过minP模块。</li></ul></td>
+        <td><ul><li>传入时shape需要与`logits`前n-1维保持一致（当前为[batch]），数据类型需要与`logits`保持一致；传入空指针时跳过minP模块。</li></ul></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1</td>
@@ -458,7 +456,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
       <tr>
         <td>logitsSelectIdx</td>
         <td>输出</td>
-        <td>表示经过topK-topP-minP-sample计算流程后，每个batch中词频最大元素max(probsOpt[batch, :])在输入logits中的位置索引。</td>
+        <td>当isNeedSampleResult为false时，表示每个batch中词频最大元素在输入logits中的位置索引。isNeedSampleResult为true时仍须传入该非空输出Tensor，但算子不生成有效索引值，调用方不得读取其内容。</td>
         <td><ul><li>不支持空Tensor。</li><li>shape需要与`logits`前n-1维一致。</li></ul></td>
         <td>INT64</td>
         <td>ND</td>
@@ -616,7 +614,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
     - topK只接受非负值作为合法输入；传入0和负数会跳过相应batch的采样。
   - 输入shape限制：
     - logits、q、logitsTopKPselect、logitsIdx、logitsSortMasked的尺寸和维度必须完全一致。
-    - logits、topK、topP、minPs、logitsSelectIdx、logitsIdx、logitsSortMasked除最后一维以外的所有维度必须顺序和大小完全一致。目前logits只能是2维，topK、topP、logitsSelectIdx必须是1维非空Tensor。logits、topK、topP不允许空Tensor作为输入，如需跳过相应模块，需按相应规则设置输入。
+    - logits、topK、topP、minPs、logitsSelectIdx、logitsIdx、logitsSortMasked除最后一维以外的所有维度必须顺序和大小完全一致。目前logits只能是2维，因此topK、topP、logitsSelectIdx必须是[batch]形状的非空Tensor；minPs如传入，也必须为[batch]形状。logits、topK、topP不允许空Tensor作为输入，如需跳过相应模块，需按相应规则设置输入。
 
   - Q-Sample约束：
       - 输入张量q的索引，总是按元素逐一对齐到相应batch进行后继处理时输入的$\text{probs}[b]$。
@@ -628,7 +626,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
     - 如果需要单独跳过topP模块，请传入[batch, 1]大小的Tensor，并使每个元素均≥1。
     - 如果需要单独跳过minP模块，请传入`minPs=nullptr`或者传入[batch]大小的Tensor，并使每个元素均≤0。
     - 如果需要单独跳过sample模块，传入`q=nullptr`即可；如需使用sample模块，则必须传入尺寸为[batch, vocSize]的Tensor。
-    - 如果需要输出中间结果，isNeedSampleResult设为true，并且传入`q=nullptr`，此时logitsSelectIdx不输出。
+    - 如果需要输出中间结果，isNeedSampleResult设为true，并且传入`q=nullptr`。此时仍须传入非空的`logitsSelectIdx`输出Tensor，但算子不生成有效索引值，调用方不得读取其内容。
 
 ## 调用示例
 

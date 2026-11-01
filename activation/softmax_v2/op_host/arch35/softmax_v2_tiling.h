@@ -222,7 +222,7 @@ protected:
         auto platformInfo = context_->GetPlatformInfo();
         OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+        workspaceSize_ = 0;
         return ge::GRAPH_SUCCESS;
     }
     // 7、保存Tiling数据
@@ -240,6 +240,7 @@ protected:
     int64_t blockSize_;
     int64_t vlFp32_;
     int64_t vlFp16_;
+    bool isDav920x_{false};
 
     ge::DataType xDtype_{ge::DataType::DT_FLOAT};
     ge::DataType yDtype_{ge::DataType::DT_FLOAT};

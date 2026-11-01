@@ -184,8 +184,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrComm
     hwIn = convTilingData->hin * convTilingData->win;
     hwOut = convTilingData->hout * convTilingData->wout;
 
+    uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
     convOps->fmapOneBatchSize = convTilingData->cin * din * hwIn;
-    convOps->outputOneBatchSize = convTilingData->cout * dout * hwOut;
+    convOps->outputOneBatchSize = effectiveCout * dout * hwOut;
 
     if (convTilingData->hasBias) {
         biasStartAddr = convOps->nIdxStart;
@@ -207,8 +208,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcOutputStartAd
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->nIdxStart * dout * hwOut +
                               convOps->mIdxStart;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC || CONV::C_FORMAT == ConvFormat::NHWC) {
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                              convOps->mIdxStart * convTilingData->cout + convOps->nIdxStart;
+                              convOps->mIdxStart * effectiveCout + convOps->nIdxStart;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW) {
             outputStartAddr += doIdxStart * hwOut;
@@ -220,13 +222,15 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcOutputStartAd
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->nIdxStart * dout * hwOut +
                               convOps->hoIdxStart * convTilingData->wout;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC || CONV::C_FORMAT == ConvFormat::NHWC) {
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                              convOps->hoIdxStart * convTilingData->wout * convTilingData->cout + convOps->nIdxStart;
+                              convOps->hoIdxStart * convTilingData->wout * effectiveCout + convOps->nIdxStart;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCHW) {
             outputStartAddr += convOps->woIdxStart;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NHWC) {
-            outputStartAddr += convOps->woIdxStart * convTilingData->cout;
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::C_FORMAT>(convTilingData);
+            outputStartAddr += convOps->woIdxStart * effectiveCout;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW) {
             outputStartAddr += doIdxStart * hwOut;
@@ -242,7 +246,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrMMod
 {
     CalcStartAddrCommon(din, dout);
 
-    if constexpr (CONV::DIS_CONTINUOUS) {
+    if constexpr (CONV::isConv3D) {
+        // conv3d has no HWNC (disContinuous) input
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
+    } else if (convTilingData->disContinuous != 0) {
         fmStartAddr = convOps->batchIdxStart * convTilingData->cin;
     } else {
         fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize;
@@ -279,7 +286,11 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
     int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convTilingData->strideH) -
                             static_cast<int64_t>(convTilingData->padTop);
     convOps->singleCoreHiStartPos = hiStartPosTmp < 0 ? 0 : hiStartPosTmp;
-    if constexpr (CONV::DIS_CONTINUOUS) {
+    if constexpr (CONV::isConv3D) {
+        // conv3d has no HWNC (disContinuous) input
+        fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize +
+                      convOps->singleCoreHiStartPos * convTilingData->win;
+    } else if (convTilingData->disContinuous != 0) {
         fmStartAddr = convOps->singleCoreHiStartPos * convTilingData->win * convTilingData->batch *
                           convTilingData->cin +
                       convOps->batchIdxStart * convTilingData->cin;
@@ -292,7 +303,10 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrHWod
         int64_t wiStartPosTmp = static_cast<int64_t>(convOps->woIdxStart * convTilingData->strideW) -
                                 static_cast<int64_t>(convTilingData->padLeft);
         convOps->singleCoreWiStartPos = wiStartPosTmp < 0 ? 0 : wiStartPosTmp;
-        if constexpr (CONV::DIS_CONTINUOUS) {
+        if constexpr (CONV::isConv3D) {
+            // conv3d has no HWNC (disContinuous) input
+            fmStartAddr += convOps->singleCoreWiStartPos;
+        } else if (convTilingData->disContinuous != 0) {
             fmStartAddr += convOps->singleCoreWiStartPos * convTilingData->batch * convTilingData->cin;
         } else {
             fmStartAddr += convOps->singleCoreWiStartPos;

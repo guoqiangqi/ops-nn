@@ -408,7 +408,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     * ksMax的值域为[1, 1024]。
   * 输入shape限制：
     * logits、q、logitsTopKPselect、logitsIdx、logitsSortMasked的尺寸和维度必须完全一致，目前仅支持两维。
-    * llogits、topK、topP、minPs、logitsSelectIdx、logitsIdx、logitsSortMasked除最后一维以外的所有维度必须顺序和大小完全一致。目前logits只能是2维，topK、topP、logitsSelectIdx必须是1维非空Tensor。logits、topK、topP不允许空Tensor作为输入，如需跳过相应模块，需按相应规则设置输入。
+    * logits、topK、topP、minPs、logitsSelectIdx、logitsIdx、logitsSortMasked除最后一维以外的所有维度必须顺序和大小完全一致。目前logits只能是2维，因此topK、topP、logitsSelectIdx必须是[batch]形状的非空Tensor；minPs如传入，也必须为[batch]形状。logits、topK、topP不允许空Tensor作为输入，如需跳过相应模块，需按相应规则设置输入。
   * Q-Sample约束：
     * 输入张量q的索引，总是按元素逐一对齐到相应batch进行后继处理时输入的$\text{probs}[b]$。
     * $\text{probs}[b]$输入必定紧凑排布，即有效元素集中在当前batch前段。
@@ -419,7 +419,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     * 如果需要单独跳过topP模块，请传入[batch, 1]大小的Tensor，并使每个元素均≥1。
     * 如果需要单独跳过minP模块，请传入`minPs=nullptr`或者传入[batch]大小的Tensor，并使每个元素均≤0
     * 如果需要单独跳过sample模块，传入`q=nullptr`即可；如需使用sample模块，则必须传入尺寸为[batch, vocSize]的Tensor。
-    * 如果需要输出中间结果，isNeedSampleResult设为true，并且传入`q=nullptr`，此时logitsSelectIdx不输出。
+    * 如果需要输出中间结果，isNeedSampleResult设为true，并且传入`q=nullptr`。此时仍须传入非空的`logitsSelectIdx`输出Tensor（INT64，shape需与`logits`前n-1维一致）；算子不会写入有效索引值，调用方不得读取该Tensor内容。
 
 ## 调用说明
 
