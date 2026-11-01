@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "opdev/platform.h"
 #include <vector>
 #include <array>
 #include <float.h>
@@ -46,4 +47,44 @@ TEST_F(l2_foreach_addcmul_scalar_test, ascend910B2_foreach_addcmul_scalar_test_n
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// Regression coverage: foreach-addcmul-scalar-validation
+TEST_F(l2_foreach_addcmul_scalar_test, ascend910B2_scalar_cardinality_and_rank)
+{
+    op::SocVersionManager soc(op::SocVersion::ASCEND910B);
+    struct Case {
+        vector<int64_t> shape;
+        aclnnStatus expected;
+    };
+    const vector<Case> cases = {
+        {{}, ACLNN_SUCCESS},
+        {{1}, ACLNN_SUCCESS},
+        {{1, 1}, ACLNN_SUCCESS},
+        {{0}, ACLNN_ERR_PARAM_INVALID},
+        {{2}, ACLNN_ERR_PARAM_INVALID},
+        {{1, 0}, ACLNN_ERR_PARAM_INVALID},
+        {{1, 1, 1, 1, 1, 1, 1, 1}, ACLNN_SUCCESS},
+        {{1, 1, 1, 1, 1, 1, 1, 1, 1}, ACLNN_ERR_PARAM_INVALID},
+    };
+    for (const auto& c : cases) {
+        auto tensor = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto list = TensorListDesc({tensor});
+        auto outList = TensorListDesc({tensor});
+        auto scalar = TensorDesc(c.shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnForeachAddcmulScalar, INPUT(list, list, list, scalar), OUTPUT(outList));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), c.expected);
+    }
+}
+
+TEST_F(l2_foreach_addcmul_scalar_test, ascend910B2_empty_lists_keep_valid_scalar_contract)
+{
+    op::SocVersionManager soc(op::SocVersion::ASCEND910B);
+    auto list = TensorListDesc(vector<TensorDesc>{});
+    auto scalar = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnForeachAddcmulScalar, INPUT(list, list, list, scalar), OUTPUT(list));
+    uint64_t workspaceSize = 99;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
 }
