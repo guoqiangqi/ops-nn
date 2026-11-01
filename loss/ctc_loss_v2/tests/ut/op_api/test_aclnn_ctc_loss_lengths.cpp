@@ -1,0 +1,82 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include <limits>
+#include <vector>
+#include "gtest/gtest.h"
+#include "../../../op_api/aclnn_ctc_loss.h"
+#include "op_api_ut_common/tensor_desc.h"
+#include "op_api_ut_common/op_api_ut.h"
+
+using namespace op;
+
+class l2_ctc_loss_lengths_test : public testing::Test {};
+
+// 仅测试参数阶段：无需执行 numerical kernel；原生 SDK/项目 CI 仍需编译和运行。
+static void ExpectInvalidLengths(const std::vector<int64_t>& inputs, const std::vector<int64_t>& lengths,
+                                 bool padded = true)
+{
+    auto logProbs = TensorDesc({3, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, -1);
+    auto targets = TensorDesc(padded ? std::vector<int64_t>{4, 1} : std::vector<int64_t>{4}, ACL_INT64, ACL_FORMAT_ND)
+                       .ValueRange(1, 2);
+    auto inputLengths = IntArrayDesc(inputs);
+    auto targetLengths = IntArrayDesc(lengths);
+    auto loss = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto alpha = TensorDesc({4, 3, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, 0, false),
+                        OUTPUT(loss, alpha));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_ctc_loss_lengths_test, negative_input_length) { ExpectInvalidLengths({-1, 3, 3, 3}, {1, 1, 1, 1}); }
+
+TEST_F(l2_ctc_loss_lengths_test, negative_padded_target_length) { ExpectInvalidLengths({3, 3, 3, 3}, {-1, 1, 1, 1}); }
+
+TEST_F(l2_ctc_loss_lengths_test, negative_concatenated_target_length)
+{
+    ExpectInvalidLengths({3, 3, 3, 3}, {-1, 1, 1, 1}, false);
+}
+
+TEST_F(l2_ctc_loss_lengths_test, excessive_input_length_has_no_sum_overflow)
+{
+    const auto max = std::numeric_limits<int64_t>::max();
+    ExpectInvalidLengths({max, 1, 1, 1}, {1, 1, 1, 1});
+}
+
+TEST_F(l2_ctc_loss_lengths_test, target_length_overflows_output_shape)
+{
+    ExpectInvalidLengths({3, 3, 3, 3}, {std::numeric_limits<int64_t>::max(), 1, 1, 1});
+}
+
+TEST_F(l2_ctc_loss_lengths_test, concatenated_target_sum_overflows)
+{
+    const auto length = std::numeric_limits<int64_t>::max() / 3;
+    ExpectInvalidLengths({3, 3, 3, 3}, {length, length, length, length}, false);
+}
+
+static void ExpectValidLengths(bool batched)
+{
+    const auto shape = batched ? std::vector<int64_t>{3, 4, 5} : std::vector<int64_t>{3, 5};
+    const int64_t batch = batched ? 4 : 1;
+    auto logProbs = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, -1);
+    auto targets = TensorDesc({batch, 1}, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto inputLengths = IntArrayDesc(std::vector<int64_t>(batch, 3));
+    auto targetLengths = IntArrayDesc(std::vector<int64_t>(batch, 1));
+    auto loss = TensorDesc(batched ? std::vector<int64_t>{batch} : std::vector<int64_t>{}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto alpha = TensorDesc({batch, 3, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, 0, false),
+                        OUTPUT(loss, alpha));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_ctc_loss_lengths_test, valid_batched_lengths) { ExpectValidLengths(true); }
+
+TEST_F(l2_ctc_loss_lengths_test, valid_unbatched_lengths) { ExpectValidLengths(false); }
