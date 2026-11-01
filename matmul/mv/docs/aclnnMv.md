@@ -127,7 +127,8 @@ aclnnStatus aclnnMv(
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -194,8 +195,8 @@ aclnnStatus aclnnMv(
       <td>传入的self、vec或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self,vec和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -262,6 +263,10 @@ aclnnStatus aclnnMv(
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnMv默认确定性实现。
 
   <!-- end id10 -->
+
+- 空Tensor处理：
+  - out为空Tensor时，第一段接口直接返回成功且workspace大小为0，不执行计算。
+  - self为空Tensor（out非空）时，不执行计算，out填充为0。
 
 ## 调用示例
 

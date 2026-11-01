@@ -84,13 +84,13 @@ aclnnStatus aclnnAddmv(
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>需要和后续乘法结果相加的1维向量。</td>
+      <td>需要和后续乘法结果相加的0维标量或1维向量。</td>
       <td><ul><li>数据类型需要与mat@vec构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>。</li>
       <li>shape在alpha不为0时需要与mat@vec满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
       <li>alpha为0时需要与mat@vec相同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>ND</td>
-      <td>1</td>
+      <td>0-1</td>
       <td>√</td>
     </tr>
     <tr>
@@ -120,7 +120,7 @@ aclnnStatus aclnnAddmv(
       <td>输入</td>
       <td>公式中的α，mat和vec乘积的系数。</td>
       <td>-</td>
-      <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
+      <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnAddmv(
       <td>输入</td>
       <td>公式中的β，self的系数。</td>
       <td>-</td>
-      <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8</td>
+      <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnAddmv(
       <td>指定的1维输出向量。</td>
       <td><ul><li>数据类型需要是self, mat, vec, alpha, beta<a href="../../../docs/zh/context/deduction_relationship.md">推导后的数据类型</a>。</li>
       <li>shape与mat和vec的乘积相同。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE</td>
+      <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -154,7 +154,8 @@ aclnnStatus aclnnAddmv(
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -190,10 +191,14 @@ aclnnStatus aclnnAddmv(
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
 
   <!-- end id7 -->
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持cubeMathType=4，传入4时会自动路由为cubeMathType=0（KEEP_DTYPE）处理。
+
+  <!-- end id11 -->
   <!-- npu="910,310p" id8 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 不支持BFLOAT16数据类型；
-    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0、4；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - 不支持cubeMathType=3。
 
@@ -223,18 +228,27 @@ aclnnStatus aclnnAddmv(
       <td>传入的self、mat、vec、alpha、beta或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
-      <td>self和mat、vec的数据类型和数据格式不在支持的范围之内。</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
+      <td>self、mat、vec、alpha、beta或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self和mat、vec无法做数据类型推导。</td>
+      <td>self、mat、vec或out的数据格式为FRACTAL_NZ。</td>
     </tr>
     <tr>
-      <td>推导出的数据类型/数据格式无法转换为指定输出out的类型/格式。</td>
+      <td>mat和vec、alpha与mat@vec、beta与self、以及β·self与α·(mat@vec)之间无法做数据类型推导。</td>
+    </tr>
+    <tr>
+      <td>推导出的数据类型无法转换为指定输出out的数据类型。</td>
     </tr>
     <tr>
       <td>mat、vec的shape不满足乘法运算条件或者self和乘法运算结果不满足加法运算条件。</td>
+    </tr>
+    <tr>
+      <td>self、mat、vec或out的维度不满足要求，self需为0维或1维，mat需为2维，vec和out需为1维。</td>
+    </tr>
+    <tr>
+      <td>cubeMathType取值不支持，或cubeMathType与输入数据类型的组合在当前产品上不支持。</td>
     </tr>
   </tbody>
   </table>
@@ -293,6 +307,13 @@ aclnnStatus aclnnAddmv(
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAddmv默认确定性实现。
 
   <!-- end id10 -->
+
+- 空Tensor处理：
+  - self为空Tensor时，第一段接口直接返回成功且workspace大小为0，不执行计算。
+  - mat或vec为空Tensor时，不执行mat@vec计算，仅计算β·self。
+
+- 特殊取值说明：
+  - alpha和beta均为0时，out填充为0，self、mat、vec中的NaN/Inf不会传播到out。
 
 ## 调用示例
 

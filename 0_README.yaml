@@ -1,0 +1,147 @@
+# 由 docs/zh/ops-lib/0_README.md 转换生成
+# 来源: https://gitcode.com/cann/docs/blob/master/docs/zh/ops-lib/0_README.md
+title: 算子库参考
+source:
+  repo: https://gitcode.com/cann/docs
+  branch: master
+  path: docs/zh/ops-lib/0_README.md
+  url: https://gitcode.com/cann/docs/blob/master/docs/zh/ops-lib/0_README.md
+items:
+  - title: 简介
+    url: introduction.md
+  - title: 头文件和库文件说明
+    url: header_and_library.md
+  - title: 基本概念
+    anchor: sub_menu
+    url: https://gitcode.com/cann/ops-math/blob/master/docs/zh/context/basic_concept.md
+    condition:
+      id: id1
+      npu: ["950", "A3", "910b", "910", "310p", "310b"]
+  - title: 公共接口
+    anchor: sub_menu
+    url: https://gitcode.com/cann/opbase/blob/master/docs/zh/api/nnopbase/aclnn/0_aclnn_meta_api.md
+    condition:
+      id: id1
+      npu: ["950", "A3", "910b", "910", "310p", "310b"]
+  - title: 公共接口（当前版本不支持）
+    anchor: sub_menu
+    url: https://gitcode.com/cann/opbase/blob/master/docs/zh/api/nnopbase/aclnn/0_aclnn_meta_api.md
+    condition:
+      id: id2
+      npu: ["IPV350"]
+  - title: 算子接口（aclnn）
+    anchor: sub_menu
+    npu_parse_enabled: true
+    url: op_interface_aclnn.md
+    condition:
+      id: id3
+      npu: ["950", "A3", "910b", "910", "310p", "310b"]
+    children:
+      - title: Math类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-math/blob/master/docs/zh/menu_aclnn_api.md
+      - title: NN类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-nn/blob/master/docs/zh/menu_aclnn_api.md
+      - title: CV类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-cv/blob/master/docs/zh/menu_aclnn_api.md
+      - title: Transformer类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-transformer/blob/master/docs/zh/menu_aclnn_api.md
+      - title: RAS类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-ras/blob/master/docs/zh/menu_aclnn_api.md
+  - title: 算子接口（aclnn）（当前版本不支持）
+    url: op_interface_aclnn.md
+    condition:
+      id: id4
+      npu: ["IPV350"]
+    children:
+      - title: Math类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-math/blob/master/docs/zh/menu_aclnn_api.md
+      - title: NN类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-nn/blob/master/docs/zh/menu_aclnn_api.md
+      - title: CV类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-cv/blob/master/docs/zh/menu_aclnn_api.md
+      - title: Transformer类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-transformer/blob/master/docs/zh/menu_aclnn_api.md
+      - title: RAS类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-ras/blob/master/docs/zh/menu_aclnn_api.md
+  - title: 算子接口（torch_extension）
+    npu_parse_enabled: true
+    url: op_interface_torch.md
+    condition:
+      id: id5
+      npu: ["950", "A3", "910b"]
+    children:
+      - title: NN类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-nn/blob/master/docs/zh/menu_torch_api.md
+      - title: Transformer类接口
+        anchor: sub_menu
+        url: https://gitcode.com/cann/ops-transformer/blob/master/docs/zh/menu_torch_api.md
+  - title: Ascend IR算子规格说明
+    url: ascendIR_op_specification.md
+    children:
+      - title: 规格简介
+        url: ascendIR_spec_intro.md
+      - title: 规格清单
+        url: ascendIR_spec_list.md
+  - title: 附录
+    url: appendix/appendix.md
+    children:
+      - title: nnopbase接口
+        anchor: sub_menu
+        npu_parse_enabled: true
+        url: https://gitcode.com/cann/opbase/blob/master/docs/zh/api/nnopbase/opdev/0_opdev_api_list.md
+        condition:
+          id: id6
+          npu: ["950", "A3", "910b", "910", "310p", "310b"]
+      - title: nnopbase接口（当前版本不支持）
+        anchor: sub_menu
+        url: https://gitcode.com/cann/opbase/blob/master/docs/zh/api/nnopbase/opdev/0_opdev_api_list.md
+        condition:
+          id: id7
+          npu: ["IPV350"]
+      - title: op_common接口
+        anchor: sub_menu
+        npu_parse_enabled: true
+        url: https://gitcode.com/cann/opbase/blob/master/docs/zh/api/op_common/0_op_common_list.md
+        condition:
+          id: id9
+          npu: ["950", "A3", "910b", "910", "310p", "310b"]
+      - title: op_common接口（当前版本不支持）
+        anchor: sub_menu
+        url: https://gitcode.com/cann/opbase/blob/master/docs/zh/api/op_common/0_op_common_list.md
+        condition:
+          id: id10
+          npu: ["IPV350"]
+      - title: 算子性能提升专题
+        anchor: sub_menu
+        url: appendix/performance_improve_series.md
+        condition:
+          id: id8
+          npu: ["950", "910b", "910", "310p"]
+        children:
+          - title: 使用静态Kernel提升算子执行性能
+            url: appendix/performance_improve_by_staticKernel.md
+            children:
+              - title: 基本介绍
+                url: appendix/staticKernel_introduction.md
+              - title: 环境准备
+                url: appendix/staticKernel_env_setup.md
+              - title: 算子调优
+                url: appendix/staticKernel_tuning.md
+      - title: FAQ
+        url: appendix/FAQ.md
+        children:
+          - title: 如何获取aclnn接口调用过程中的日志
+            url: appendix/faq_get_aclnn_call_logs.md
+          - title: 常见算子故障案例
+            url: appendix/faq_failure_cases.md

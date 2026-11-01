@@ -93,7 +93,7 @@ aclnnStatus aclnnGemm(
       <td>A</td>
       <td>输入</td>
       <td>公式中的输入A，Device侧的aclTensor。</td>
-      <td><ul><li>数据类型需要与C、B构成互相推导关系。</li>
+      <td><ul><li>数据类型无需与其他输入构成互推导关系。</li>
       <li>shape（或者转置后shape）需要满足与B相乘条件。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnGemm(
       <td>B</td>
       <td>输入</td>
       <td>公式中的输入B，Device侧的aclTensor。</td>
-      <td><ul><li>数据类型需要与C，A构成互相推导关系。</li>
+      <td><ul><li>数据类型无需与其他输入构成互推导关系。</li>
       <li>shape（或者转置后shape）需要满足与A相乘条件。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnGemm(
       <td>C</td>
       <td>输入</td>
       <td>公式中的输入C，Device侧的aclTensor。</td>
-      <td><ul><li>数据类型需要与AB计算后的结果构成互相推导关系。</li>
+      <td><ul><li>数据类型无需与其他输入构成互推导关系。</li>
       <li>shape支持一维或二维，需要与A@B计算后的结果一致或满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -165,7 +165,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的out，Device侧的aclTensor，数据类型需要与C构成互相推导关系，shape需要与A@B计算后的结果一致。</td>
+      <td>公式中的out，Device侧的aclTensor，数据类型无需与其他输入构成互推导关系，shape需要与A@B计算后的结果一致。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -218,7 +218,8 @@ aclnnStatus aclnnGemm(
     - out数据类型支持BFLOAT16、FLOAT16、FLOAT32。
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项；
+    - cubeMathType=4不支持，传入时会自动路由为cubeMathType=0（KEEP_DTYPE）处理。
   <!-- end id6 -->
   <!-- npu="950" id11 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
@@ -235,7 +236,7 @@ aclnnStatus aclnnGemm(
     - C数据类型支持FLOAT16、FLOAT32。
     - out数据类型支持FLOAT16、FLOAT32。
     - 不支持BFLOAT16数据类型；
-    - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
+    - 当输入数据类型为FLOAT32时不支持cubeMathType=0、4；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - 不支持cubeMathType=3。
 
@@ -264,9 +265,12 @@ aclnnStatus aclnnGemm(
       <td>传入的A、B、C或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
-      <td>数据类型和数据格式不在支持的范围之内。</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>A、B、C或out的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>A、B、C或out的数据格式不为ND。</td>
     </tr>
     <tr>
       <td>A或B不是2维，或者进行计算时，shape不满足[m, k]和[k, n]的k维度相等关系。</td>
@@ -275,10 +279,10 @@ aclnnStatus aclnnGemm(
       <td>C和A@B计算后的结果不满足broadcast关系。</td>
     </tr>
     <tr>
-      <td>out和AB计算后的shape不一致。</td>
+      <td>out和A@B计算后的shape不一致；当m轴或n轴为0时，out须为空Tensor。</td>
     </tr>
     <tr>
-      <td>cubeMathType为非法值。</td>
+      <td>cubeMathType为非法值，或其与输入数据类型的组合在当前产品上不支持。</td>
     </tr>
   </tbody>
   </table>
@@ -328,20 +332,10 @@ aclnnStatus aclnnGemm(
 
 - 确定性说明：
 
-  <!-- npu="950" id12 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：aclnnGemm默认确定性实现。
+  <!-- npu="950,A3,910b,910,310p" id15 -->
+  - <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnGemm默认确定性实现。
 
-  <!-- end id12 -->
-
-  <!-- npu="A3,910b" id14 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnGemm默认确定性实现。
-
-  <!-- end id14 -->
-
-  <!-- npu="910,310p" id8 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnGemm默认确定性实现。
-
-  <!-- end id8 -->
+  <!-- end id15 -->
 
 <!-- npu="950" id13 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
@@ -357,6 +351,10 @@ aclnnStatus aclnnGemm(
 - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
 
 <!-- end id9 -->
+
+- 空Tensor处理：
+  - C为空Tensor或A@B结果为空（m轴或n轴为0）时，第一段接口直接返回成功且workspace大小为0，不执行计算；A@B结果为空时out须为空Tensor，否则报错。
+  - A或B为空Tensor且m轴、n轴均非0时，不执行A@B计算，返回β·C并broadcast到out的shape，此时α不参与计算。
 
 ## 调用示例
 
