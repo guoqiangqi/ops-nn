@@ -62,6 +62,8 @@ device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh
 
 case id 选项: `-c <id>`, 不传默认 case 0; 非法值报错并列出支持的 case 范围. 打屏 INFO 与 FINAL/err.log 均带 `case_id=N(名称)` 标识.
 
+fail-fast 开关: 用例还支持 `--fail-fast`(比对发现首个 FAIL 即停止剩余轮次, FINAL 显示实际执行轮数 N/M), 可经 run.sh 透传使用(如 `bash run.sh --fail-fast -c 1`), 默认关闭; loop_run.sh 找坏核场景默认启用.
+
 `run.sh` 上板运行时完整打屏输出(含 iter 时间戳行)同时落盘到 `run_<时间戳>.log`, 退出码透传用例退出码. iter 行带毫秒级时间戳前缀(格式 `[YYYY-MM-DD HH:MM:SS.mmm]`, 与 SoftmaxAndAll 一致):
 
 ```
@@ -71,8 +73,10 @@ case id 选项: `-c <id>`, 不传默认 case 0; 非法值报错并列出支持�
 [2026-10-30 14:44:48.617] iter 001: PASS
 ...
  ============================= RESULT =============================
- FINAL: PASS, 100 iterations executed, 99 compared with baseline, all consistent
+ FINAL: PASS, case_id=0(case0_fp16), 100 iterations executed, 99 compared with baseline, all consistent
 ```
+
+失败时(示意): `FINAL: FAIL, case_id=..., 37/100 iterations executed (fail-fast), failed iters: 42`(完整跑满则为 `100/100`, 不带 fail-fast 标注), 全部不一致条目在 err.log.
 
 进程退出码: `0` = PASS, `1` = FAIL.
 
@@ -96,9 +100,10 @@ msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/Conv3D
-bash loop_run.sh            # device id 默认 0, 核列表默认 0..35, case 默认 0
-bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
-bash loop_run.sh -c 1      # 指定用例编号(透传给可执行文件)
+bash loop_run.sh                            # device id 默认 0, 核列表默认 0..35, case 默认 0
+bash loop_run.sh -d 0                      # 指定 device id(msnpureport 与用例共用)
+bash loop_run.sh -c 1                      # 指定用例编号(透传给可执行文件)
+bash loop_run.sh --core-list "0 2 5"       # 指定第一轮候选核列表(默认全核 0..CORE_MAX)
 ```
 
 行为说明:
@@ -109,7 +114,12 @@ bash loop_run.sh -c 1      # 指定用例编号(透传给可执行文件)
 - 脚本中断(EXIT trap)自动恢复当前被屏蔽的核; 每轮用例有超时保护(`CASE_TIMEOUT`, 默认 1800s);
 - 完整流程 = 1 次全核 + 36 次屏蔽测试, 建议在 tmux/nohup 下执行;
 - 容器内执行时需 `MSN_EXTRA_ARGS="--docker" bash loop_run.sh`(msnpureport 要求, 物理机不需要);
-- 本地小规模验证可用 `CORE_LIST="0 1" bash loop_run.sh` 覆盖核列表.
+- 本地小规模验证可用 `CORE_LIST="0 1" bash loop_run.sh` 或 `--core-list` 覆盖核列表;
+- **多轮自动收敛**(定位 weak 核场景): 每轮结束收集"屏蔽后不复现(PASS)"的核作为下一轮候选, 自动迭代,
+  候选收敛到 1 个核时输出 `BAD CORE LOCKED`, 最多迭代 `MAX_LOOP_NUM`(常量, 默认 4)轮防止死循环,
+  未收敛时报告剩余候选; SKIP 核(屏蔽失败)不进入候选;
+- **fail-fast**(常量 `FAIL_FAST`, 默认开): 每核测试发现首个 FAIL 即停止该核剩余轮次(向用例传 `--fail-fast`),
+  复现核快速排除, 不复现核跑满全程确认.
 
 ## 电压随机扫描(dvfs_run.sh)
 

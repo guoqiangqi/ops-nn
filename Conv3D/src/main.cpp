@@ -380,8 +380,9 @@ static bool CompareWithBaseline(int64_t iter, const CaseConfig& cfg, const std::
 /* ------------------------- 主流程 ------------------------- */
 int main(int argc, char* argv[])
 {
-    /* 参数解析: -d <device_id> / -c <case_id>, 均可选, 默认 kDeviceId / case 0 */
+    /* 参数解析: -d <device_id> / -c <case_id> / --fail-fast, 均可选, 默认 kDeviceId / case 0 / 关闭 */
     int32_t deviceId = kDeviceId;
+    bool failFast = false; // --fail-fast: 比对发现首个 FAIL 即停止剩余轮次(用于快速排除复现核)
     for (int i = 1; i < argc; i++) {
         if ((std::strcmp(argv[i], "-d") == 0 || std::strcmp(argv[i], "--device") == 0) && i + 1 < argc) {
             char* end = nullptr;
@@ -390,15 +391,18 @@ int main(int argc, char* argv[])
                       "invalid device id: %s (expected a non-negative integer)", argv[i + 1]);
             deviceId = static_cast<int32_t>(val);
             i++;
-        } else if ((std::strcmp(argv[i], "-c") == 0 || std::strcmp(argv[i], "--case") == 0) && i + 1 <argc) {
+        } else if ((std::strcmp(argv[i], "-c") == 0 || std::strcmp(argv[i], "--case") == 0) && i + 1 < argc) {
             char* end = nullptr;
             long val = std::strtol(argv[i + 1], &end, 10);
             CHECK_RET(end != nullptr && *end == '\0' && val >= 0 && val < kCaseCount, return -1,
                       "invalid case id: %s (supported cases: 0..%d)", argv[i + 1], kCaseCount - 1);
             caseIdGlobal = static_cast<int32_t>(val);
             i++;
+        } else if (std::strcmp(argv[i], "--fail-fast") == 0) {
+            failFast = true; // 开关型参数, 不带值
         } else {
-            CHECK_RET(false, return -1, "unknown or incomplete argument: %s\nusage: %s [-d <device_id>] [-c <case_id>]",
+            CHECK_RET(false, return -1,
+                      "unknown or incomplete argument: %s\nusage: %s [-d <device_id>] [-c <case_id>] [--fail-fast]",
                       argv[i], argv[0]);
             return -1;
         }
@@ -497,9 +501,11 @@ int main(int argc, char* argv[])
     size_t wsConvAlloc = 0;
     bool allPass = true;
     bool loopCompleted = false; // 循环是否完整执行(中途出错 goto CLEANUP 时保持 false, 最终按 FAIL 退出)
+    int64_t executedIters = 0;  // 实际执行的迭代轮数(fail-fast 提前结束时 < kLoopCount)
     std::vector<int64_t> failedIters;
 
     for (int64_t iter = 0; iter < kLoopCount; iter++) {
+        executedIters++;
         /* 6.1 aclnnConvolution 两段式调用(每轮重建 executor) */
         uint64_t wsConvSize = 0;
         aclOpExecutor* convExecutor = nullptr;
@@ -539,6 +545,11 @@ int main(int argc, char* argv[])
         } else {
             allPass = false;
             failedIters.push_back(iter);
+            if (failFast) {
+                printf("[FAIL-FAST] iter %03ld: FAIL detected, stop remaining %ld iterations\n",
+                       static_cast<long>(iter), static_cast<long>(kLoopCount - iter - 1));
+                break; // 提前结束, 仍输出 FINAL: FAIL 并按退出码 1 退出
+            }
         }
     }
 
@@ -550,8 +561,8 @@ int main(int argc, char* argv[])
         printf(" FINAL: PASS, case_id=%d(%s), %ld iterations executed, %ld compared with baseline, all consistent\n",
                caseIdGlobal, cfg.name, static_cast<long>(kLoopCount), static_cast<long>(kLoopCount - 1));
     } else {
-        printf(" FINAL: FAIL, case_id=%d(%s), %ld iterations executed, failed iters:", caseIdGlobal, cfg.name,
-               static_cast<long>(kLoopCount));
+        printf(" FINAL: FAIL, case_id=%d(%s), %ld/%ld iterations executed%s, failed iters:", caseIdGlobal, cfg.name,
+               static_cast<long>(executedIters), static_cast<long>(kLoopCount), failFast ? " (fail-fast)" : "");
         for (size_t i = 0; i < failedIters.size(); i++) {
             printf(" %ld", static_cast<long>(failedIters[i]));
         }
