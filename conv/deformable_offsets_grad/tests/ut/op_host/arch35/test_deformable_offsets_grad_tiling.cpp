@@ -90,5 +90,6 @@ TEST_F(DeformableOffsetsGradTiling, Bf16UsesFp32GradXWorkspace)
             gert::TilingContextPara::OpAttr("modulated", Ops::NN::AnyValue::CreateFrom<bool>(true)),
         },
         &compileInfo);
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, 1000, {1 * 6 * 6 * 2 * sizeof(float)});
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, 1000,
+                    std::vector<size_t>{1 * 6 * 6 * 2 * sizeof(float)});
 }
