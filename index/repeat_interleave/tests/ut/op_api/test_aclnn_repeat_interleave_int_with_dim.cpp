@@ -173,8 +173,8 @@ TEST_F(l2_repeat_interleave_dim_int_test, l2_repeat_interleave_dim_int_test_13)
 
 TEST_F(l2_repeat_interleave_dim_int_test, l2_repeat_interleave_dim_int_test_14)
 {
-    // self empty
-    test_run({2, 3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, 2, 1, 0, {2, 6, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // Empty because another axis is zero; outputSize still describes axis 1.
+    test_run({2, 3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, 2, 1, 6, {2, 6, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
 }
 
 ///////////////////////////////////////
@@ -294,7 +294,8 @@ TEST_F(l2_repeat_interleave_dim_int_test, fast_paths_validate_axis_size_and_full
         {{2, 3}, 1, 0, 2, {3, 2}, ACLNN_ERR_PARAM_INVALID}, {{2, 3}, 2, 0, 5, {5, 3}, ACLNN_ERR_PARAM_INVALID},
         {{2, 3}, 2, 0, 4, {4, 2}, ACLNN_ERR_PARAM_INVALID}, {{2, 3}, 0, 0, 0, {0, 3}, ACLNN_SUCCESS},
         {{0, 3}, 2, 0, 0, {1, 3}, ACLNN_ERR_PARAM_INVALID}, {{0, 3}, 2, 0, 0, {0, 3}, ACLNN_SUCCESS},
-        {{0, 2}, 3, 1, 6, {0, 6}, ACLNN_SUCCESS},
+        {{0, 2}, 3, 1, 6, {0, 6}, ACLNN_SUCCESS},           {{2, 3, 0}, 2, 1, 6, {2, 6, 0}, ACLNN_SUCCESS},
+        {{2, 3, 0}, 2, -2, 6, {2, 6, 0}, ACLNN_SUCCESS},    {{2, 3, 0}, 2, 1, 0, {2, 6, 0}, ACLNN_ERR_PARAM_INVALID},
     };
     for (const auto& c : cases) {
         auto self = TensorDesc(c.input, ACL_FLOAT, ACL_FORMAT_ND);
