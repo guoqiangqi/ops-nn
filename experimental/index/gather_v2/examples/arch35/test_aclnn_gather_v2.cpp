@@ -19,16 +19,11 @@
 #include "aclnn_gather_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
-    \ do                             \
-    {                                \
-        \ if (!(cond))               \
-        {                            \
-            \ return_expr;           \
-            \                        \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
         }                            \
-        \                            \
-    }                                \
-    while (0)
+    } while (0)
 
 #define LOG_PRINT(message, ...)           \
     \ do                                  \
