@@ -37,6 +37,8 @@ set -u
 
 DEV_ID=0
 CASE_ID=0    # 用例编号(透传给可执行文件的 -c 参数), 默认 case 0, 可被 -c 命令行选项覆盖
+MAX_LOOP_NUM=4    # 多轮收敛最大轮数(每轮以上一轮"屏蔽后不复现"候选列表为输入, 收敛到 1 个核或达上限停止; 防死循环, 不作为命令行参数)
+FAIL_FAST=1       # 每核测试发现 FAIL 即停止该核剩余轮次(向用例传 --fail-fast, 快速排除复现核), 0=关闭
 CORE_MAX=35
 CASE_TIMEOUT=${CASE_TIMEOUT:-1800}
 MSNPUREPORT=${MSNPUREPORT:-$(command -v msnpureport 2>/dev/null || echo /usr/local/Ascend/driver/tools/msnpureport)}
@@ -52,10 +54,13 @@ while [ $# -ge 1 ]; do
         -c|--case)
             [ $# -ge 2 ] || { echo "[loop_run][ERROR] option $1 requires a value"; exit 1; }
             CASE_ID="$2"; shift 2 ;;
+        --core-list)
+            [ $# -ge 2 ] || { echo "[loop_run][ERROR] option $1 requires a value"; exit 1; }
+            CORE_LIST_ARG="$2"; shift 2 ;;
         -h|--help)
             sed -n '12,33p' "$0"; exit 0 ;;
         *)
-            echo "[loop_run][ERROR] unknown argument: $1 (usage: bash loop_run.sh [-d <device_id>] [-c <case_id>])"; exit 1 ;;
+            echo "[loop_run][ERROR] unknown argument: $1 (usage: bash loop_run.sh [-d <device_id>] [-c <case_id>] [--core-list "<id1 id2 ...>"])"; exit 1 ;;
     esac
 done
 
@@ -123,7 +128,7 @@ run_case()
     local label="$1"
     echo ""
     echo "================ [${label}] run: conv3d_test -d ${DEV_ID} ================"
-    if timeout "${CASE_TIMEOUT}" "${APP}" -d "${DEV_ID}" -c "${CASE_ID}"; then
+    if timeout "${CASE_TIMEOUT}" "${APP}" -d "${DEV_ID}" -c "${CASE_ID}" ${FAIL_FAST_ARGS}; then
         echo "[${label}] FINAL: PASS"
         record_result "${label}" "PASS"
         return 0
@@ -180,59 +185,93 @@ echo "[loop_run] start at $(date '+%F %T'), device=${DEV_ID}, log=${LOG_FILE}"
 echo "[loop_run] msnpureport: ${MSNPUREPORT}"
 echo "[loop_run] case: ${APP} (timeout ${CASE_TIMEOUT}s per run)"
 
-# 阶段 1: 全核正常执行
+# fail-fast 参数拼装
+FAIL_FAST_ARGS=""
+[ "${FAIL_FAST}" -eq 1 ] && FAIL_FAST_ARGS="--fail-fast"
+
+# 阶段 1: 全核正常执行(环境 sanity, 仅一次, 不参与多轮迭代)
 run_case "all-cores"
 collect_errlog "all-cores"
 
-# 阶段 2: 逐核屏蔽测试
-# 流程: 屏蔽 core0 -> 执行 -> 开 core0+关 core1 -> 执行 -> ... -> 开 core34+关 core35 -> 执行 -> 开 core35 -> 结束
-# 某核屏蔽失败(如 pg down 核不支持屏蔽)时记为 SKIP 并继续后续核; 恢复失败则中止(设备状态异常)
-prev=""
-for coreid in ${CORE_LIST:-$(seq 0 "${CORE_MAX}")}; do
+# 阶段 2: 多轮迭代收敛找坏核
+# 每一轮对候选核列表逐核屏蔽测试(屏蔽 -> 执行 -> 连续切换至下一个);
+# 某核屏蔽失败(如 pg down 核不支持屏蔽)记为 SKIP 并继续后续核; 恢复失败则中止(设备状态异常);
+# 轮结束收集"屏蔽后不复现(本轮 PASS)"的核作为下一轮候选列表:
+#   候选数 1 -> 问题核锁定; 候选数 0 -> 本轮无复现线索; 达到 MAX_LOOP_NUM -> 报告未收敛候选.
+# 判定依据: 问题核被屏蔽后其缺陷不在计算路径, 必然"不复现", 故候选列表必含问题核, 收敛到 1 即锁定.
+ROUND=0
+CUR_CORES="${CORE_LIST_ARG:-${CORE_LIST:-$(seq 0 "${CORE_MAX}")}}"
+while true; do
+    ROUND=$((ROUND + 1))
+    echo ""
+    echo "######################## ROUND ${ROUND}/${MAX_LOOP_NUM}: candidate cores = ${CUR_CORES} ########################"
+    # 轮内记录清空(all-cores 结果不参与候选收集)
+    CFG_LABELS=()
+    CFG_RESULTS=()
+    prev=""
+    for coreid in ${CUR_CORES}; do
+        if [ -n "${prev}" ]; then
+            # 连续切换: 先恢复上一个核, 再屏蔽当前核
+            unmask_core "${prev}" || exit 1
+        fi
+        if mask_core "${coreid}"; then
+            run_case "core-${coreid}"
+            collect_errlog "core-${coreid}"
+            prev="${coreid}"
+        else
+            record_result "core-${coreid}" "SKIP"
+            prev=""
+        fi
+    done
+    # 轮结束: 打开最后一个被屏蔽的核
     if [ -n "${prev}" ]; then
-        # 连续切换: 先恢复上一个核, 再屏蔽当前核
-        unmask_core "${prev}" || exit 1
+        unmask_core "${prev}" || true
     fi
-    if mask_core "${coreid}"; then
-        run_case "core-${coreid}"
-        collect_errlog "core-${coreid}"
-        prev="${coreid}"
-    else
-        record_result "core-${coreid}" "SKIP"
-        prev=""
+
+    # 本轮汇总
+    echo ""
+    echo "==================== SUMMARY (ROUND ${ROUND}) ===================="
+    printf "%-12s | %-6s\n" "config" "final"
+    printf "%-12s-+-%-6s\n" "------------" "------"
+    for i in "${!CFG_LABELS[@]}"; do
+        printf "%-12s | %-6s\n" "${CFG_LABELS[$i]}" "${CFG_RESULTS[$i]}"
+    done
+    pass_list=""
+    fail_list=""
+    skip_list=""
+    for i in "${!CFG_LABELS[@]}"; do
+        case "${CFG_LABELS[$i]}" in
+            core-*)
+                case "${CFG_RESULTS[$i]}" in
+                    PASS) pass_list="${pass_list} ${CFG_LABELS[$i]#core-}" ;;
+                    FAIL) fail_list="${fail_list} ${CFG_LABELS[$i]#core-}" ;;
+                    SKIP) skip_list="${skip_list} ${CFG_LABELS[$i]#core-}" ;;
+                esac
+                ;;
+        esac
+    done
+    echo "------------------------------------------------"
+    echo "ROUND ${ROUND} masked cores with FINAL PASS:${pass_list:- (none)}"
+    echo "ROUND ${ROUND} masked cores with FINAL FAIL:${fail_list:- (none)}"
+    echo "ROUND ${ROUND} masked cores SKIPPED (mask failed, e.g. pg down):${skip_list:- (none)}"
+
+    # 候选收敛判断
+    NEXT_CORES="${pass_list}"
+    CAND_COUNT=$(echo "${NEXT_CORES}" | wc -w)
+    if [ "${CAND_COUNT}" -eq 0 ]; then
+        echo "[loop_run] ROUND ${ROUND}: no masked-core passed (issue not reproduced or bad core skipped), no candidate, stop."
+        break
     fi
+    if [ "${CAND_COUNT}" -eq 1 ]; then
+        echo "[loop_run] ROUND ${ROUND}: BAD CORE LOCKED -> core ${NEXT_CORES} (masking it -> issue not reproduced)"
+        break
+    fi
+    if [ "${ROUND}" -ge "${MAX_LOOP_NUM}" ]; then
+        echo "[loop_run] ROUND ${ROUND}: MAX_LOOP_NUM(${MAX_LOOP_NUM}) reached, candidates not converged:${NEXT_CORES}"
+        break
+    fi
+    echo "[loop_run] ROUND ${ROUND}: ${CAND_COUNT} candidates remain, auto start next round with:${NEXT_CORES}"
+    CUR_CORES="${NEXT_CORES}"
 done
 
-# 结束: 打开最后一个被屏蔽的核
-if [ -n "${prev}" ]; then
-    unmask_core "${prev}" || true
-fi
-
-# 阶段 3: 汇总
-echo ""
-echo "==================== SUMMARY ===================="
-printf "%-12s | %-6s\n" "config" "final"
-printf "%-12s-+-%-6s\n" "------------" "------"
-for i in "${!CFG_LABELS[@]}"; do
-    printf "%-12s | %-6s\n" "${CFG_LABELS[$i]}" "${CFG_RESULTS[$i]}"
-done
-
-pass_list=""
-fail_list=""
-skip_list=""
-for i in "${!CFG_LABELS[@]}"; do
-    case "${CFG_LABELS[$i]}" in
-        core-*)
-            case "${CFG_RESULTS[$i]}" in
-                PASS) pass_list="${pass_list} ${CFG_LABELS[$i]#core-}" ;;
-                FAIL) fail_list="${fail_list} ${CFG_LABELS[$i]#core-}" ;;
-                SKIP) skip_list="${skip_list} ${CFG_LABELS[$i]#core-}" ;;
-            esac
-            ;;
-    esac
-done
-echo "------------------------------------------------"
-echo "masked cores with FINAL PASS:${pass_list:- (none)}"
-echo "masked cores with FINAL FAIL:${fail_list:- (none)}"
-echo "masked cores SKIPPED (mask failed, e.g. pg down):${skip_list:- (none)}"
 echo "[loop_run] finished at $(date '+%F %T'), all logs in ${LOG_FILE}"
