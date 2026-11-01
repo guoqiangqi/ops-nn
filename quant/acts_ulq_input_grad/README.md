@@ -46,6 +46,8 @@
 
 - clamp_min_mask与clamp_max_mask的语义值应为0或1；掩码取值为(0,1)区间的连续浮点时，按一般逐元素乘法语义计算（`x_grad = y_grad * mask_min * mask_max`）。
 - 三个输入与输出的shape必须完全一致（无广播），支持空Tensor。
+- 支持动态shape（动态编译-静态执行）：图含动态维（-1）/未知rank时，编译期tiling以安全占位通过，执行期以具体shape重新tiling完成校验与切分。
+- y_grad为有限值时，被截断位置输出为0、未截断位置输出与y_grad一致；y_grad含inf/nan时按IEEE乘法语义（掩码全1时原样透传，掩码为0时inf*0=nan）。
 
 ## 调用说明
 
