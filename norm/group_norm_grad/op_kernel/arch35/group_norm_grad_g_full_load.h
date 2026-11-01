@@ -81,23 +81,53 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Stage1Process()
     uint32_t ubLoopCnt = (this->curCoreTaskNum_ + this->mode0UbCapGNum_ - 1) / this->mode0UbCapGNum_;
     LocalTensor<T> dyTensor;
     LocalTensor<T> xTensor;
-    for (uint32_t loopIdx = 0; loopIdx < ubLoopCnt; loopIdx++) {
-        int64_t offset = baseOffset + loopIdx * (this->eleNumPerG_ * this->mode0UbCapGNum_);
-        auto currGNum = this->mode0UbCapGNum_;
-        if ((loopIdx == ubLoopCnt - 1) && (this->curCoreTaskNum_ % this->mode0UbCapGNum_ != 0)) {
-            currGNum = this->curCoreTaskNum_ % this->mode0UbCapGNum_;
-        }
 
+    // Prime the input queues so the next tile can be copied while the current
+    // tile is being computed.  The queues are double-buffered in InitBuffer.
+    {
+        int64_t offset = baseOffset;
+        uint32_t currGNum = (ubLoopCnt == 1) ? this->curCoreTaskNum_ : this->mode0UbCapGNum_;
         xTensor = this->inQueX_.template AllocTensor<T>();
         dyTensor = this->inQueDy_.template AllocTensor<T>();
         this->CopyInDyAndX(dyTensor, xTensor, offset, this->eleNumPerG_ * currGNum);
         this->inQueX_.EnQue(xTensor);
         this->inQueDy_.EnQue(dyTensor);
+    }
+
+    int64_t pendingGmOffset = 0;
+    uint32_t pendingCount = 0;
+    for (uint32_t loopIdx = 0; loopIdx < ubLoopCnt; loopIdx++) {
+        auto currGNum = this->mode0UbCapGNum_;
+        if ((loopIdx == ubLoopCnt - 1) && (this->curCoreTaskNum_ % this->mode0UbCapGNum_ != 0)) {
+            currGNum = this->curCoreTaskNum_ % this->mode0UbCapGNum_;
+        }
+
+        // Issue the next GM-to-UB copy before consuming the current tile.
+        if (loopIdx + 1 < ubLoopCnt) {
+            int64_t nextOffset = baseOffset + (loopIdx + 1) * (this->eleNumPerG_ * this->mode0UbCapGNum_);
+            uint32_t nextGNum = ((loopIdx + 1 == ubLoopCnt - 1) &&
+                                 (this->curCoreTaskNum_ % this->mode0UbCapGNum_ != 0)) ?
+                                    this->curCoreTaskNum_ % this->mode0UbCapGNum_ :
+                                    this->mode0UbCapGNum_;
+            LocalTensor<T> nextXTensor = this->inQueX_.template AllocTensor<T>();
+            LocalTensor<T> nextDyTensor = this->inQueDy_.template AllocTensor<T>();
+            this->CopyInDyAndX(nextDyTensor, nextXTensor, nextOffset, this->eleNumPerG_ * nextGNum);
+            this->inQueX_.EnQue(nextXTensor);
+            this->inQueDy_.EnQue(nextDyTensor);
+        }
 
         dyTensor = this->inQueDy_.template DeQue<T>();
         xTensor = this->inQueX_.template DeQue<T>();
         LocalTensor<T> dxTensor = this->outQueDx_.template AllocTensor<T>();
         int64_t baseTaskId = this->startTaskId_ + loopIdx * this->mode0UbCapGNum_;
+
+        // Keep the previous dx buffer queued until this tile has acquired the
+        // other output buffer.  Its MTE3 copy can then overlap this tile's VEC
+        // work without reusing the buffer before the copy completes.
+        if (loopIdx > 0) {
+            this->StoreDxToGm(this->outQueDx_, pendingGmOffset, pendingCount);
+        }
+
         this->LoadDataToUb(this->inQueMean_, this->tempMeanBuf_, this->meanGm_, baseTaskId, currGNum);
         this->LoadDataToUb(this->inQueRstd_, this->tempRstdBuf_, this->rstdGm_, baseTaskId, currGNum);
         LocalTensor<float> meanTensor = this->inQueMean_.template DeQue<float>();
@@ -108,9 +138,14 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Stage1Process()
             LocalTensor<T> dxSubTensor = dxTensor[gIdx * this->eleNumPerG_];
             float mean = meanTensor.GetValue(gIdx);
             float rstd = rstdTensor.GetValue(gIdx);
-            TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
-            SetFlag<HardEvent::S_V>(eventIDSToV0);
-            WaitFlag<HardEvent::S_V>(eventIDSToV0);
+            // C/G == 1 uses the scalar reduction path in ComputeSum1Sum2,
+            // which emits the required scalar-to-vector fence before DX.
+            // Avoid issuing a duplicate fence before the reduction.
+            if (this->C_G_ != 1) {
+                TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+                SetFlag<HardEvent::S_V>(eventIDSToV0);
+                WaitFlag<HardEvent::S_V>(eventIDSToV0);
+            }
             Compute(baseTaskId + gIdx, xSubTensor, dySubTensor, dxSubTensor, mean, rstd);
             TEventID eventIDVToS0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(eventIDVToS0);
@@ -121,7 +156,11 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Stage1Process()
         this->inQueX_.FreeTensor(xTensor);
         this->inQueDy_.FreeTensor(dyTensor);
         this->outQueDx_.EnQue(dxTensor);
-        this->StoreDxToGm(this->outQueDx_, baseTaskId * this->eleNumPerG_, currGNum * this->eleNumPerG_);
+        pendingGmOffset = baseTaskId * this->eleNumPerG_;
+        pendingCount = currGNum * this->eleNumPerG_;
+    }
+    if (ubLoopCnt > 0) {
+        this->StoreDxToGm(this->outQueDx_, pendingGmOffset, pendingCount);
     }
 }
 
@@ -343,6 +382,7 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::VFComputeMode0Dx(const Loca
     uint32_t sregvl = (uint32_t)VecLen_;
     uint16_t loopCnt = eleNumPerC / sregvl;
     uint32_t tailNum = eleNumPerC % sregvl;
+
     __ubuf__ T* curUbDst;
     __ubuf__ T* curUbX;
     __ubuf__ T* curUbDy;
