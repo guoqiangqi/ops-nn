@@ -108,9 +108,14 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::Stage1Process()
             LocalTensor<T> dxSubTensor = dxTensor[gIdx * this->eleNumPerG_];
             float mean = meanTensor.GetValue(gIdx);
             float rstd = rstdTensor.GetValue(gIdx);
-            TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
-            SetFlag<HardEvent::S_V>(eventIDSToV0);
-            WaitFlag<HardEvent::S_V>(eventIDSToV0);
+            // C/G == 1 uses the scalar reduction path in ComputeSum1Sum2,
+            // which emits the required scalar-to-vector fence before dx.
+            // Avoid issuing a duplicate fence before the reduction.
+            if (this->C_G_ != 1) {
+                TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+                SetFlag<HardEvent::S_V>(eventIDSToV0);
+                WaitFlag<HardEvent::S_V>(eventIDSToV0);
+            }
             Compute(baseTaskId + gIdx, xSubTensor, dySubTensor, dxSubTensor, mean, rstd);
             TEventID eventIDVToS0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
             SetFlag<HardEvent::V_S>(eventIDVToS0);
