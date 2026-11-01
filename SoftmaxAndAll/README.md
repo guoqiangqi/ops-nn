@@ -115,7 +115,7 @@ msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
-bash loop_run.sh            # device id 默认 1, 核列表默认 0..35, case 默认 0
+bash loop_run.sh            # device id 默认 0, 核列表默认 0..35, case 默认 0
 bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
 bash loop_run.sh -c 1      # 指定用例编号(透传给可执行文件)
 ```
@@ -145,7 +145,7 @@ MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 档位 780 810 840 870 900
 ```bash
 source /path/to/cann/set_env.sh
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
-bash dvfs_run.sh                     # 前台执行(case 默认 0, device 默认 1)
+bash dvfs_run.sh                     # 前台执行(case 默认 0, device 默认 0)
 bash dvfs_run.sh -d 0 -c 1          # 指定 device id 与用例编号
 nohup bash dvfs_run.sh -d 0 -c 1 > dvfs_console.log 2>&1 &   # 后台执行(总轮数多时建议)
 ```

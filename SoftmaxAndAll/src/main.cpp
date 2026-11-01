@@ -356,7 +356,7 @@ int main(int argc, char* argv[])
                       "invalid device id: %s (expected a non-negative integer)", argv[i + 1]);
             deviceId = static_cast<int32_t>(val);
             i++;
-        } else if (std::strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
+        } else if ((std::strcmp(argv[i], "-c") == 0 || std::strcmp(argv[i], "--case") == 0) && i + 1 <argc) {
             char* end = nullptr;
             long val = std::strtol(argv[i + 1], &end, 10);
             CHECK_RET(end != nullptr && *end == '\0' && val >= 0 && val < kCaseCount, return -1,
