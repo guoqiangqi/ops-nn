@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_repeat_interleave.h"
+#include <limits>
 #include "level0/arange.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
@@ -383,8 +384,31 @@ static aclnnStatus CheckParamsInt(const aclTensor* self, int64_t repeats, const 
     return ACLNN_SUCCESS;
 }
 
+// repeats and dim have already been validated. outputSize is an axis length,
+// including when another input axis is empty; it is not the total element count.
+static bool CheckIntWithDimOutputShape(const aclTensor* self, int64_t repeats, int64_t dim, int64_t outputSize,
+                                       const aclTensor* out)
+{
+    auto expectedShape = self->GetViewShape();
+    const int64_t axis = WrapDim(dim, expectedShape.GetDimNum());
+    const int64_t axisSize = expectedShape.GetDim(axis);
+    if (axisSize < 0 || (repeats != 0 && axisSize > std::numeric_limits<int64_t>::max() / repeats)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Repeated axis size is invalid or overflows int64.");
+        return false;
+    }
+    const int64_t expectedAxisSize = axisSize * repeats;
+    if (outputSize != expectedAxisSize) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputSize must equal repeats times the input axis size.");
+        return false;
+    }
+    expectedShape.SetDim(axis, expectedAxisSize);
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(out, expectedShape, return false);
+    return true;
+}
+
 // 有dim, int repeats
-static aclnnStatus CheckParamsDimInt(const aclTensor* self, int64_t repeats, int64_t dim, const aclTensor* out)
+static aclnnStatus CheckParamsDimInt(const aclTensor* self, int64_t repeats, int64_t dim, int64_t outputSize,
+                                     const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
@@ -403,6 +427,8 @@ static aclnnStatus CheckParamsDimInt(const aclTensor* self, int64_t repeats, int
 
     // 5. 检查self不能超过8维
     CHECK_RET(CheckTensorDimSize(self), ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(CheckIntWithDimOutputShape(self, repeats, dim, outputSize, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -646,7 +672,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParamsDimInt(self, repeats, dim, out);
+    auto ret = CheckParamsDimInt(self, repeats, dim, outputSize, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 空tensor场景 + 【self非空但是repeats为0】场景，直接返回
