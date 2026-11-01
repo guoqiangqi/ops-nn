@@ -32,6 +32,22 @@ static ge::graphStatus InferShape4ApplyCenteredRMSProp(gert::InferShapeContext* 
     const gert::Shape* varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
+    // var, mg, ms, mom and grad are updated elementwise and must have the
+    // same shape.  Enforce this during graph inference so malformed graphs
+    // fail before reaching tiling/kernel validation.
+    const char* inputNames[] = {"var", "mg", "ms", "mom", "grad"};
+    for (size_t i = 1; i < 5; ++i) {
+        const size_t inputIndex = i == 4 ? 8 : i;
+        const gert::Shape* inputShape = context->GetInputShape(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+        OP_CHECK_IF(*inputShape != *varShape,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), inputNames[i],
+                        Ops::Base::ToString(*inputShape).c_str(),
+                        "The shape must be identical to var"),
+                    return ge::GRAPH_FAILED);
+    }
+
     // Single output var has the same shape as input var
     gert::Shape* outShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
