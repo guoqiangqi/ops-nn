@@ -344,10 +344,12 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitH(const uint32_t best
     return true;
 }
 
-bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBaseMN)
+bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBaseMN, const bool relaxSmallShapeGate)
 {
     // 32 : 经验阈值 cin cout wi较小时，转置及输出重排性能较差, kenrel拆分性能差
-    if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE || runInfo_.dedx_w < 32) {
+    // 性能模型判 H 优时放宽 wi 门禁(小 wi 的性能风险已由模型条件覆盖)
+    if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE ||
+        (runInfo_.dedx_w < 32 && !relaxSmallShapeGate)) {
         return false;
     }
 
@@ -492,7 +494,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
     return CheckKernelSplitHWEnable(isEnableKernelSplitFlag2, kernelSplitStrideVal, bestBaseMN);
 }
 
-bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
+bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN, bool relaxSmallShapeGate)
 {
     constexpr int32_t kernelSplitStrideVal = 2;
     if (runInfo_.stride_h < kernelSplitStrideVal || runInfo_.kernel_h < kernelSplitStrideVal) {
@@ -500,7 +502,7 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
     }
 
     SetParamForKernelSplit();
-    return CheckKernelSplitHEnable(bestBaseMN);
+    return CheckKernelSplitHEnable(bestBaseMN, relaxSmallShapeGate);
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
@@ -516,9 +518,9 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 
     constexpr uint32_t bestBaseMN = 256;
 
-    // 性能模型判 H 更优时优先尝试 H 拆分, H 不可行时回退 HW, 保持原 HW 优先语义
+    // 性能模型判 H 更优时优先尝试 H 拆分(放宽 wi 门禁), H 不可行时回退 HW, 保持原 HW 优先语义
     if (!hasDualOutput_) {
-        if (IsPreferKernelSplitHOverHW() && TryKernelSplitH(bestBaseMN)) {
+        if (IsPreferKernelSplitHOverHW() && TryKernelSplitH(bestBaseMN, true)) {
             return true;
         }
         if (TryKernelSplitHW(bestBaseMN)) {
