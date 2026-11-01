@@ -217,7 +217,9 @@ KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Compute(const CpuKernelContext& 
     auto output = static_cast<T*>(ctx.Output(0)->GetData());
     std::int64_t total = ctx.Input(0)->NumElements();
     if (ctx.Input(0)->GetTensorShape()->GetDims() == 0 && total == 1) {
-        output[0] = static_cast<T>(0);
+        // Preserve IEEE semantics for non-finite scalar inputs: finite x-x is 0,
+        // while NaN and infinities remain NaN as in log(exp(x) / exp(x)).
+        output[0] = input[0] - input[0];
         KERNEL_LOG_DEBUG("LogSoftmaxV2 handling scalar scenarios.");
         return KERNEL_STATUS_OK;
     }
