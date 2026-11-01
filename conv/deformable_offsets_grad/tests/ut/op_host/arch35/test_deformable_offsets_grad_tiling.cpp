@@ -70,7 +70,7 @@ TEST_F(DeformableOffsetsGradTiling, Bf16UsesFp32GradXWorkspace)
     gert::TilingContextPara tilingContextPara(
         "DeformableOffsetsGrad",
         {
-            {{{1, 4, 4, 2}, {1, 4, 4, 2}}, ge::DT_BF16, ge::FORMAT_NHWC},
+            {{{1, 6, 6, 2}, {1, 6, 6, 2}}, ge::DT_BF16, ge::FORMAT_NHWC},
             {{{1, 6, 6, 2}, {1, 6, 6, 2}}, ge::DT_BF16, ge::FORMAT_NHWC},
             {{{1, 3, 3, 12}, {1, 3, 3, 12}}, ge::DT_BF16, ge::FORMAT_NHWC},
         },
