@@ -69,8 +69,8 @@
  * 逐tile的队列/发射scalar密度，批tile使其倍减。
  * VF纯原语流（2026-11-03）：一切__VEC_SCOPE__内零运行时if（VF为直接硬件原语流，运行时分支
  * 严重增加开销）——融合VF族与dx VF族按域拆为单段/两段/cross/对齐逐g/未对齐逐g等纯原语流
- * 子VF，域判别（HxW段数、CPerG、行距对齐性）全部上提调用点scalar层判定下发（块内常量在
- * FuseStageComputeBlock入口一次判定，g/c循环内零重复判别）。
+ * 分支VF，域判别（HxW段数、CPerG、行距对齐性）集中在*Impl函数scalar层条件判断下发
+ * （调用点单调用，调用侧零判别逻辑）。
  * 类型宽度策略：GM寻址量（tileBase/ncEleBase/ncStart/cStart/ngOffset/cpgEle/chunkEle）与
  * 输入总shape（N/C/G/HW）为int64，分块/行距/循环界等热路径标量（gFactor/gLoopCnt/cpgChunk/
  * cpgAlignBlock/hwAlign/CPerG/curG/gi/cOff/gRowOff等）一律uint32——tiling派生标量int64化会使
@@ -123,14 +123,22 @@ private:
     __aicore__ inline void FuseStageLoadDyXTile(int64_t tileBase, uint32_t curChunk, int64_t HxW,
                                                 uint32_t hwAlign, LocalTensor<T>& dyTile,
                                                 LocalTensor<T>& xTile);
-    // 融合VF族（tile级ds/db行AR reduce）：装载dy/x即完成b16 cast，Mul得ds段（dy寄存器即db段），
-    // 直接跨lane Reduce<SUM>得行和写dsDst/dbDst各curChunk个连续元素——原"物化mul+db落tile+
-    // 两次归约读tile"4个VF融为1个，ds/db tile的UB往返（每行段2存+2读）整体消除。VF内零运行时
-    // if（VF为直接硬件原语流，运行时分支严重增加开销），域判别全部上提调用点scalar层：行AR
-    // reduce（HW>1）按HxW分单段/两段（HxW<=2*VL门限保证，两段式Add+Move+Reduce与
-    // LastReduceSumSmallR逐序一致）；HW=1 flat批（tile为整g行拼接的连续元素，curFlat为flat
-    // 元素数=整g数×Cpg，sum=元素本身pass掉reduce直写ds/db块）按CPerG分cross（[gF]扁平分段
-    // elementwise）/对齐逐g/未对齐逐g（LoadUnAlign装载）三个VF
+    // 融合VF族impl（tile级ds/db行AR reduce，域判别调度层）：装载dy/x即完成b16 cast，Mul得ds段
+    // （dy寄存器即db段），直接跨lane Reduce<SUM>得行和写dsDst/dbDst各curChunk个连续元素——原
+    // "物化mul+db落tile+两次归约读tile"4个VF融为1个，ds/db tile的UB往返（每行段2存+2读）整体
+    // 消除。分支VF为纯原语流（__VEC_SCOPE__内零运行时if——VF为直接硬件原语流，运行时分支严重
+    // 增加开销），域判别集中本impl函数scalar层条件判断下发：行AR reduce（HW>1）按HxW分单段/
+    // 两段（HxW<=2*VL门限保证，两段式Add+Move+Reduce与LastReduceSumSmallR逐序一致）；HW=1
+    // flat批（tile为整g行拼接的连续元素，curChunk为flat元素数=整g数×Cpg，sum=元素本身pass掉
+    // reduce直写ds/db块）按CPerG分cross（[gF]扁平分段elementwise）/对齐逐g/未对齐逐g
+    // （LoadUnAlign装载）三个VF
+    __aicore__ inline void FuseStageComputeMainTileReduceImpl(const LocalTensor<T>& dyTile,
+                                                              const LocalTensor<T>& xTile,
+                                                              const LocalTensor<float>& dsDst,
+                                                              const LocalTensor<float>& dbDst,
+                                                              uint32_t curChunk, int64_t HxW,
+                                                              uint32_t hwAlign, uint32_t CPerG,
+                                                              uint32_t cpgAlignBlock);
     __aicore__ inline void FuseStageReduceSeg1(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
                                                const LocalTensor<float>& dsDst,
                                                const LocalTensor<float>& dbDst, uint32_t curChunk,
@@ -187,13 +195,20 @@ private:
                                                     const LocalTensor<float>& c2Res,
                                                     const LocalTensor<float>& c3Res, const uint32_t ngCount,
                                                     const float s);
-    // dx tile VF族：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，FMA结构与bigNG
-    //   Stage3ComputeDxBlock/家族ComputeDxRows逐序一致）。VF内零运行时if（VF为直接硬件
-    //   原语流，运行时分支严重增加开销），域判别全部上提调用点scalar层：HW=1 flat批按CPerG
-    //   分cross（CPerG=1，rstd/c2/c3/gamma均为[gF]扁平向量，向量装载替代逐g BRC，全段
-    //   elementwise）/对齐逐g/未对齐逐g（LoadUnAlign装载，rstd/c2/c3按g单数BRC）三个VF；
-    //   HW>1分CPerG=1行向量化（逐行单数BRC，HW方向向量化）与通用per-c（逐c单数BRC，
-    //   for HW单次一个VL）两个VF
+    // dx tile VF族impl（域判别调度层）：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，
+    //   FMA结构与bigNG Stage3ComputeDxBlock/家族ComputeDxRows逐序一致）。分支VF为纯原语流
+    //   （__VEC_SCOPE__内零运行时if——VF为直接硬件原语流，运行时分支严重增加开销），域判别
+    //   集中本impl函数scalar层条件判断下发：HW=1 flat批按CPerG分cross（CPerG=1，rstd/c2/c3/
+    //   gamma均为[gF]扁平向量，向量装载替代逐g BRC，全段elementwise）/对齐逐g/未对齐逐g
+    //   （LoadUnAlign装载，rstd/c2/c3按g单数BRC）三个VF；HW>1分CPerG=1行向量化（逐行单数
+    //   BRC，HW方向向量化）与通用per-c（逐c单数BRC，for HW单次一个VL）两个VF
+    __aicore__ inline void FuseStageComputeDxTileImpl(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
+                                                      const LocalTensor<T>& dxTensor,
+                                                      const LocalTensor<float>& gammaF32,
+                                                      const LocalTensor<float>& rstdF32,
+                                                      const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row,
+                                                      uint32_t gi, uint32_t cOff, uint32_t curChunk, int64_t HxW,
+                                                      uint32_t hwAlign, uint32_t gRowOff, uint32_t CPerG);
     __aicore__ inline void FuseStageDxFlatCross(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
                                                 const LocalTensor<T>& dxTensor,
                                                 const LocalTensor<float>& gammaF32,
@@ -536,9 +551,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
     int64_t ncEleBase = ncStart * HxW;
     int64_t cpgEle = CPerG * HxW;
     int64_t chunkEle = cpgChunk * HxW;
-    // ===== stage1部分：搬入dy/x→融合VF（装载即cast+Mul+行AR reduce）→ds/db块（UB驻留）。
-    // 行AR reduce域（HW>1）单段/两段为块内常量，调用点一次判定下发（VF内零运行时if） =====
-    const bool oneSeg = HxW <= VecLen_; // 行AR reduce单段（HxW<=VL）/两段（块内常量）
+    // ===== stage1部分：搬入dy/x→融合VF impl（装载即cast+Mul+行AR reduce）→ds/db块（UB驻留）。
+    // 域判别（单段/两段、cross/对齐逐g/未对齐逐g）集中impl函数scalar层条件判断下发 =====
     if (CPerG == 1 && HxW > 1) {
         // CPerG=1特化（HW>1）：沿(gF,HW)尺度——tile为[g批,HwAlign]（GM跨g连续，cpgChunk此时
         // 为G轴批行数），单层g批loop，逐行（逐g）行AR reduce直写ds/db块（[gF]连续向量布局）
@@ -548,11 +562,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             LocalTensor<T> dyTile;
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
-            if (oneSeg) {
-                FuseStageReduceSeg1(dyTile, xTile, dsBlock[gOff], dbBlock[gOff], curRows, HxW, hwAlign);
-            } else {
-                FuseStageReduceSeg2(dyTile, xTile, dsBlock[gOff], dbBlock[gOff], curRows, HxW, hwAlign);
-            }
+            FuseStageComputeMainTileReduceImpl(dyTile, xTile, dsBlock[gOff], dbBlock[gOff], curRows, HxW,
+                                               hwAlign, CPerG, cpgAlignBlock);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
             tileBase += chunkEle; // 下一g批基址（g批行数×HW）
@@ -560,11 +571,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
     } else if (HxW == 1) {
         // HW=1特化（全域：CPerG=1交叉域+对齐/未对齐CPerG>1）：GM的[gF,Cpg]块跨g/c两轴整块连续
         // （HW=1行距1=元素连续），tile为[gPerTile*Cpg]连续元素批（gPerTile个整g行拼接，复用tile
-        // buffer全额容量），单层g批loop：1D直搬→调用点按CPerG分流三VF（cross分段elementwise/
-        // 对齐逐g/未对齐LoadUnAlign逐g），ds/db块按g行pitch落位（cross为[gF]扁平块，分段直写）
-        // ——MTE burst自CPerG元素提升到整tile，g寻址/队列开销摊薄到gPerTile个g
+        // buffer全额容量），单层g批loop：1D直搬→融合VF impl（impl内按CPerG分流三VF：cross分段
+        // elementwise/对齐逐g/未对齐LoadUnAlign逐g），ds/db块按g行pitch落位（cross为[gF]扁平块，
+        // 分段直写）——MTE burst自CPerG元素提升到整tile，g寻址/队列开销摊薄到gPerTile个g
         uint32_t gPerTile = (cpgChunk * hwAlign) / CPerG; // 每tile整g数（tile容量内取整，门限保证>=1）
-        const bool flatAligned = (CPerG * sizeof(T)) % BLOCK_BYTES == 0; // g行距32B对齐性（块内常量）
         int64_t tileBase = ncEleBase;
         for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
             uint32_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
@@ -572,16 +582,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             LocalTensor<T> dyTile;
             LocalTensor<T> xTile;
             FuseStageLoadDyXTile(tileBase, curFlat, HxW, hwAlign, dyTile, xTile); // HW=1→1D直搬
-            if (CPerG == 1) {
-                FuseStageFlatCross(dyTile, xTile, dsBlock[gOff * cpgAlignBlock],
-                                   dbBlock[gOff * cpgAlignBlock], curFlat);
-            } else if (flatAligned) {
-                FuseStageFlatPerG(dyTile, xTile, dsBlock[gOff * cpgAlignBlock],
-                                  dbBlock[gOff * cpgAlignBlock], curFlat, CPerG, cpgAlignBlock);
-            } else {
-                FuseStageFlatPerGUnalign(dyTile, xTile, dsBlock[gOff * cpgAlignBlock],
-                                         dbBlock[gOff * cpgAlignBlock], curFlat, CPerG, cpgAlignBlock);
-            }
+            FuseStageComputeMainTileReduceImpl(dyTile, xTile, dsBlock[gOff * cpgAlignBlock],
+                                               dbBlock[gOff * cpgAlignBlock], curFlat, HxW, hwAlign, CPerG,
+                                               cpgAlignBlock);
             inQueueDy.FreeTensor(dyTile);
             inQueueX.FreeTensor(xTile);
             tileBase += curFlat; // 下一tile基址（flat元素步进）
@@ -593,9 +596,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         if (gPerTile >= 1) {
             // 多g整批tile：tile为[gPerTile*Cpg,HwAlign]（gPerTile个整g行拼接），单层g批loop
             // 一次CopyIn对抵gPerTile个g的搬入/队列开销（MTE burst自CPerG*HW提升到整tile，
-            // 降低scalar发射密度——小shape起始耗时的主项）；逐g在tile切片上调行AR reduce VF
-            // （单段/两段调用点分流，切片行首恒HwAlign即32B对齐，行链/mask/逐序一致），
-            // ds/db块按g行pitch落位
+            // 降低scalar发射密度——小shape起始耗时的主项）；逐g在tile切片上调融合VF impl
+            // （切片行首恒HwAlign即32B对齐，行链/mask/逐序一致），ds/db块按g行pitch落位
             int64_t tileBase = ncEleBase;
             for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
                 uint32_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
@@ -605,13 +607,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                 FuseStageLoadDyXTile(tileBase, rows, HxW, hwAlign, dyTile, xTile);
                 for (uint32_t l = 0; l < curGTile; l++) {
                     uint32_t sliceOff = l * CPerG * hwAlign; // 本g行片在tile内的元素偏移（行距HwAlign）
-                    if (oneSeg) {
-                        FuseStageReduceSeg1(dyTile[sliceOff], xTile[sliceOff], dsBlock[(gOff + l) * cpgAlignBlock],
-                                            dbBlock[(gOff + l) * cpgAlignBlock], CPerG, HxW, hwAlign);
-                    } else {
-                        FuseStageReduceSeg2(dyTile[sliceOff], xTile[sliceOff], dsBlock[(gOff + l) * cpgAlignBlock],
-                                            dbBlock[(gOff + l) * cpgAlignBlock], CPerG, HxW, hwAlign);
-                    }
+                    FuseStageComputeMainTileReduceImpl(dyTile[sliceOff], xTile[sliceOff],
+                                                       dsBlock[(gOff + l) * cpgAlignBlock],
+                                                       dbBlock[(gOff + l) * cpgAlignBlock], CPerG, HxW,
+                                                       hwAlign, CPerG, cpgAlignBlock);
                 }
                 inQueueDy.FreeTensor(dyTile);
                 inQueueX.FreeTensor(xTile);
@@ -628,14 +627,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                     LocalTensor<T> dyTile;
                     LocalTensor<T> xTile;
                     FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
-                    // 融合VF：装载即cast+Mul+行AR reduce一个VF完成，ds/db行和直接落块（无tile物化往返）
-                    if (oneSeg) {
-                        FuseStageReduceSeg1(dyTile, xTile, dsBlock[gRowOff + cOff],
-                                            dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign);
-                    } else {
-                        FuseStageReduceSeg2(dyTile, xTile, dsBlock[gRowOff + cOff],
-                                            dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign);
-                    }
+                    // 融合VF impl：装载即cast+Mul+行AR reduce一个VF完成，ds/db行和直接落块（无tile物化往返）
+                    FuseStageComputeMainTileReduceImpl(dyTile, xTile, dsBlock[gRowOff + cOff],
+                                                        dbBlock[gRowOff + cOff], curChunk, HxW, hwAlign, CPerG,
+                                                        cpgAlignBlock);
                     inQueueDy.FreeTensor(dyTile);
                     inQueueX.FreeTensor(xTile);
                     tileBase += chunkEle; // 下一tile基址（每tile一次加法）
@@ -685,9 +680,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         }
         // ===== stage3部分：再搬入dy/x算dx搬出GM =====
         if (CPerG == 1) {
-            // CPerG=1特化（含cross）：HW>1沿(gF,HW)尺度——g批tile，DxRowsC1按行（逐g）BRC
+            // CPerG=1特化（含cross）：HW>1沿(gF,HW)尺度——g批tile，impl分流DxRowsC1按行（逐g）BRC
             // rstd/c2/c3/gamma后HW向量化，dx按2D搬出；HW=1（cross）——tile为flat连续[g批]，
-            // 调用点分流DxFlatCross批向量化（rstd/c2/c3/gamma均为[gF]扁平向量，向量装载替代
+            // impl分流DxFlatCross批向量化（rstd/c2/c3/gamma均为[gF]扁平向量，向量装载替代
             // 逐g BRC），dx按1D直搬
             int64_t tileBase = ncEleBase;
             for (uint32_t gOff = 0; gOff < curG; gOff += cpgChunk) {
@@ -696,13 +691,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                 LocalTensor<T> xTile;
                 FuseStageLoadDyXTile(tileBase, curRows, HxW, hwAlign, dyTile, xTile);
                 LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
-                if (HxW == 1) {
-                    FuseStageDxFlatCross(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gOff,
-                                         curRows, gOff);
-                } else {
-                    FuseStageDxRowsC1(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gOff,
-                                     curRows, HxW, hwAlign, gOff);
-                }
+                FuseStageComputeDxTileImpl(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gOff, 0,
+                                           curRows, HxW, hwAlign, gOff, CPerG);
                 inQueueDy.FreeTensor(dyTile);
                 inQueueX.FreeTensor(xTile);
                 outQueueDx.EnQue(dxTensor);
@@ -742,22 +732,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                     for (uint32_t l = 0; l < curGTile; l++) {
                         uint32_t srcOff = l * CPerG * tilePitch; // dy/x切片偏移（flat/pitched）
                         uint32_t dxOff = l * dxPitch;              // dx切片偏移（未对齐域padded）
-                        if (HxW == 1) {
-                            // flat域按行距对齐性分流（块内常量dxPadded，VF内零运行时if）
-                            if (dxPadded) {
-                                FuseStageDxFlatPerGUnalign(dyTile[srcOff], xTile[srcOff], dxTensor[dxOff],
-                                                           gammaF32, rstdF32, c2Row, c3Row, gOff + l, 0,
-                                                           CPerG, (gOff + l) * cpgAlignBlock);
-                            } else {
-                                FuseStageDxFlatPerG(dyTile[srcOff], xTile[srcOff], dxTensor[dxOff],
-                                                    gammaF32, rstdF32, c2Row, c3Row, gOff + l, 0, CPerG,
-                                                    (gOff + l) * cpgAlignBlock);
-                            }
-                        } else {
-                            FuseStageDxPerC(dyTile[srcOff], xTile[srcOff], dxTensor[dxOff], gammaF32,
-                                            rstdF32, c2Row, c3Row, gOff + l, 0, CPerG, HxW, hwAlign,
-                                            (gOff + l) * cpgAlignBlock);
-                        }
+                        // impl内按HxW与行距对齐性分流（flat域对齐性即块内常量dxPadded）
+                        FuseStageComputeDxTileImpl(dyTile[srcOff], xTile[srcOff], dxTensor[dxOff],
+                                                   gammaF32, rstdF32, c2Row, c3Row, gOff + l, 0, CPerG, HxW,
+                                                   hwAlign, (gOff + l) * cpgAlignBlock, CPerG);
                     }
                     inQueueDy.FreeTensor(dyTile);
                     inQueueX.FreeTensor(xTile);
@@ -784,19 +762,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                         LocalTensor<T> xTile;
                         FuseStageLoadDyXTile(tileBase, curChunk, HxW, hwAlign, dyTile, xTile);
                         LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
-                        if (HxW == 1) {
-                            // flat域按行距对齐性分流（块内常量dxPadded，VF内零运行时if）
-                            if (dxPadded) {
-                                FuseStageDxFlatPerGUnalign(dyTile, xTile, dxTensor, gammaF32, rstdF32,
-                                                           c2Row, c3Row, gi, cOff, curChunk, gRowOff);
-                            } else {
-                                FuseStageDxFlatPerG(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row,
-                                                   gi, cOff, curChunk, gRowOff);
-                            }
-                        } else {
-                            FuseStageDxPerC(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi,
-                                            cOff, curChunk, HxW, hwAlign, gRowOff);
-                        }
+                        // impl内按HxW与行距对齐性分流（flat域对齐性即块内常量dxPadded）
+                        FuseStageComputeDxTileImpl(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi,
+                                                   cOff, curChunk, HxW, hwAlign, gRowOff, CPerG);
                         inQueueDy.FreeTensor(dyTile);
                         inQueueX.FreeTensor(xTile);
                         outQueueDx.EnQue(dxTensor);
@@ -839,12 +807,39 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageLoadDyXTile(in
     xTile = inQueueX.DeQue<T>();
 }
 
-// 融合VF族（tile级ds/db行AR reduce）：装载即cast+Mul+跨lane归约一个VF完成，无tile物化UB
-// 往返（原ComputeMainTile物化ds/db到fp32 tile、再由LastReduceSum读回归约）；数值语义与原
-// 路径逐序一致——单段=Masked Reduce<SUM>，两段=Add<ZEROING>+Move<MERGING>+Reduce<SUM>
-// （LastReduceSumSmallR同构，fp32 tile存读往返无损故结果位级等价）。VF内零运行时if（VF为
-// 直接硬件原语流，运行时分支严重增加开销），单段/两段/cross/对齐逐g/未对齐逐g五个子VF由
-// 调用点scalar层判定下发
+// 融合VF族impl（tile级ds/db行AR reduce，域判别调度层）：装载即cast+Mul+跨lane归约一个VF完成，
+// 无tile物化UB往返（原ComputeMainTile物化ds/db到fp32 tile、再由LastReduceSum读回归约）；数值
+// 语义与原路径逐序一致——单段=Masked Reduce<SUM>，两段=Add<ZEROING>+Move<MERGING>+Reduce<SUM>
+// （LastReduceSumSmallR同构，fp32 tile存读往返无损故结果位级等价）。域判别集中本impl函数
+// scalar层条件判断，下发纯原语流分支VF（__VEC_SCOPE__内零运行时if——VF为直接硬件原语流，
+// 运行时分支严重增加开销）：HW=1 flat批（curChunk为flat元素数=整g数×Cpg）按CPerG分cross
+// （[gF]扁平分段elementwise）/对齐逐g/未对齐逐g（LoadUnAlign装载）；行AR reduce（HW>1）按HxW
+// 分单段（HxW<=VL，mask截尾）/两段（VL<HxW<=2*VL门限保证，两段式与LastReduceSumSmallR逐序一致）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTileReduceImpl(
+    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsDst,
+    const LocalTensor<float>& dbDst, uint32_t curChunk, int64_t HxW, uint32_t hwAlign, uint32_t CPerG,
+    uint32_t cpgAlignBlock)
+{
+    if (HxW == 1) {
+        if (CPerG == 1) {
+            FuseStageFlatCross(dyTile, xTile, dsDst, dbDst, curChunk); // cross：[gF]扁平分段elementwise
+            return;
+        }
+        if ((CPerG * sizeof(T)) % BLOCK_BYTES == 0) {
+            FuseStageFlatPerG(dyTile, xTile, dsDst, dbDst, curChunk, CPerG, cpgAlignBlock); // 对齐行距
+            return;
+        }
+        FuseStageFlatPerGUnalign(dyTile, xTile, dsDst, dbDst, curChunk, CPerG, cpgAlignBlock); // 未对齐行距
+        return;
+    }
+    if (HxW <= VecLen_) {
+        FuseStageReduceSeg1(dyTile, xTile, dsDst, dbDst, curChunk, HxW, hwAlign); // 单段：一行一个VL
+        return;
+    }
+    FuseStageReduceSeg2(dyTile, xTile, dsDst, dbDst, curChunk, HxW, hwAlign); // 两段：VL<HxW<=2*VL
+}
+
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageReduceSeg1(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsDst,
@@ -1274,12 +1269,47 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeC2C3Row
     }
 }
 
-// dx tile VF族：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，FMA结构与bigNG
-//   Stage3ComputeDxBlock/家族ComputeDxRows逐序一致）。VF内零运行时if（VF为直接硬件原语流，
-//   运行时分支严重增加开销），cross/对齐逐g/未对齐逐g/行向量化/per-c五个子VF由调用点scalar层
-//   判定下发。HW=1 flat批（dy/x/dx为[curChunk]连续段，无HW方向loop与逐元素BRC）——
-// cross（CPerG=1）批向量化：rstd/c2/c3/gamma均为[gF]扁平向量（本批起点gi起curChunk个），
-// 向量装载替代逐g BRC，dx tile flat分段直写（分段行首恒32B对齐）
+// dx tile VF族impl（域判别调度层）：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，FMA
+// 结构与bigNG Stage3ComputeDxBlock/家族ComputeDxRows逐序一致）。域判别集中本impl函数scalar层
+// 条件判断，下发纯原语流分支VF（__VEC_SCOPE__内零运行时if——VF为直接硬件原语流，运行时分支
+// 严重增加开销）：HW=1 flat批（dy/x/dx为[curChunk]连续段，无HW方向loop与逐元素BRC）按CPerG分
+// cross（CPerG=1，rstd/c2/c3/gamma均为[gF]扁平向量，向量装载替代逐g BRC，全段elementwise）/
+// 对齐逐g/未对齐逐g（LoadUnAlign装载，rstd/c2/c3按g单数BRC）；HW>1分CPerG=1行向量化（逐行
+// 单数BRC，HW方向向量化）与通用per-c（逐c单数BRC，for HW单次一个VL）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTileImpl(
+    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<T>& dxTensor,
+    const LocalTensor<float>& gammaF32, const LocalTensor<float>& rstdF32, const LocalTensor<float>& c2Row,
+    const LocalTensor<float>& c3Row, uint32_t gi, uint32_t cOff, uint32_t curChunk, int64_t HxW,
+    uint32_t hwAlign, uint32_t gRowOff, uint32_t CPerG)
+{
+    if (HxW == 1) {
+        if (CPerG == 1) {
+            FuseStageDxFlatCross(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi, curChunk,
+                                 gRowOff); // cross：[gF]扁平向量整段批向量化
+            return;
+        }
+        if ((CPerG * sizeof(T)) % BLOCK_BYTES != 0) {
+            FuseStageDxFlatPerGUnalign(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi, cOff,
+                                       curChunk, gRowOff); // 未对齐行距：LoadUnAlign装载
+            return;
+        }
+        FuseStageDxFlatPerG(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi, cOff, curChunk,
+                            gRowOff); // 对齐行距：LoadOne/StoreOne原路
+        return;
+    }
+    if (CPerG == 1) {
+        FuseStageDxRowsC1(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi, curChunk, HxW,
+                          hwAlign, gRowOff); // 行向量化：逐行单数BRC后HW方向向量化
+        return;
+    }
+    FuseStageDxPerC(dyTile, xTile, dxTensor, gammaF32, rstdF32, c2Row, c3Row, gi, cOff, curChunk, HxW,
+                    hwAlign, gRowOff); // 通用per-c：逐c单数BRC，for HW单次一个VL
+}
+
+// HW=1 flat批（cross，CPerG=1）：整tile为连续[gF]向量，sum=元素本身（无归约），ds/db为[gF]
+// 扁平向量（本批起点gi起curChunk个），向量装载替代逐g BRC，全段elementwise，dx tile flat
+// 分段直写（分段行首恒32B对齐）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageDxFlatCross(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<T>& dxTensor,
