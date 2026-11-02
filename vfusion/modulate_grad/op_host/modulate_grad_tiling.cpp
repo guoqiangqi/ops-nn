@@ -95,16 +95,19 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 {
     uint64_t B = tiling->B;
     uint64_t D = tiling->D;
-    // 修复：原实现 numBlocks==0 或 B*D==0 时直接 return，splitB/usedCores/coresPerB 等字段
-    // 保持未初始化（栈上垃圾值），随后 SetBlockDim(usedCores) 把垃圾核数下发给调度器。
-    // 现对所有字段先零初始化，空张量退化为单核无工作量配置，行为确定。
+    // 修复：所有字段先确定性初始化；空张量（B==0 / D==0 / numBlocks==0）下发
+    // 「零工作量」配置：tailNum/tailLength 置 0 使 kernel 的 tileNumB_ 为 0，
+    // kernel 循环体不执行、不写任何 GM（此时 grad_input/grad_scale/grad_shift
+    // 均为零元素张量）。若置 tailLength=1，kernel 会按 1 个 batch 写 L*D 元素
+    // 造成 GM 越界写。L==0 走正常 tiling 路径，由 kernel 的 WriteZeroScaleShift
+    // 负责写零，不受此分支影响。
     tiling->splitB = 0;
     tiling->coresPerB = 1;
     tiling->usedCores = 1;
     tiling->formerNum = 0;
     tiling->formerLength = 0;
-    tiling->tailNum = 1;
-    tiling->tailLength = 1;
+    tiling->tailNum = 0;
+    tiling->tailLength = 0;
     if (numBlocks == 0 || B == 0 || D == 0) {
         return;
     }

@@ -384,8 +384,9 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_fp16_dtype)
     ASSERT_EQ(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
     auto tilingDataResult = holder.GetContext<gert::TilingContext>()->GetRawTilingData();
     const auto* td = reinterpret_cast<const uint32_t*>(tilingDataResult->GetData());
-    // ModulateGradTiling 字段序：B(u64) L(u64) D(u64) dataType dataTypeSize …
-    // dataType 位于第 6 个 u32 槽（3×u64 后），dataTypeSize 第 7 个
+    // ModulateGradTiling 字段序：B(u64) L(u64) D(u64) dataType block_dim dataTypeSize …
+    // 3×u64 占 6 个 u32 槽：td[6]=dataType、td[7]=block_dim、td[8]=dataTypeSize
     EXPECT_EQ(td[6], 0u); // fp16 → dataType 0
-    EXPECT_EQ(td[7], 2u); // fp16 → dataTypeSize 2
+    EXPECT_EQ(td[7], 48u); // block_dim = CORE_NUM
+    EXPECT_EQ(td[8], 2u); // fp16 → dataTypeSize 2
 }

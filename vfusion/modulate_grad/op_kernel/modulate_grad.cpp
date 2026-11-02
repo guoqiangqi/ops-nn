@@ -12,16 +12,32 @@
  * \file modulate_grad.cpp
  * \brief Gradient kernel for Modulate: y = x * (1 + scale) + shift.
  *
- * Mathematical contract (matches docs/aclnnModulateGrad.md and the forward kernel):
+ * Mathematical contract (matches docs/aclnnModulate.md, forward kernel, and PyTorch modulate backward):
  *   forward:   y = x * (1 + scale) + shift        (scale/shift broadcast over L, shape [B, D])
  *   backward:  grad_input  = grad_output * (1 + scale)
  *              grad_scale  = sum_L(grad_output * x)
  *              grad_shift  = sum_L(grad_output)
  *
- * The kernel is templated on T (fp16 / bf16 / fp32 as declared in the op def). All vector
- * arithmetic is carried out in fp32 (AccType) for numerical fidelity; results are cast back
- * to T before being written to global memory. Accumulators for grad_scale / grad_shift live
- * in fp32 for the whole (b, d-range) owned by the current core.
+ * The kernel is templated on T (fp16 / bf16 / fp32 as declared in the op def).
+ *
+ * dtype policy:
+ *   - grad_input is computed directly in the T domain (Mul + Add on T tensors) — no cross-precision
+ *     vector API mixing (dst T / src float is not a supported AscendC combination, and a half-typed
+ *     dst silently bypassing CAST_RINT rounding would violate the fp32 pipeline contract).
+ *   - grad_scale / grad_shift are reductions over L: rows are upcast to fp32 (AccType), accumulated
+ *     in fp32 for the whole (b, d-range) owned by the current core, and Cast back to T
+ *     (CAST_RINT) before the final DataCopyPad.
+ *
+ * UB budget (worst case per row of d_size elements, s = sizeof(T)):
+ *   T-typed buffers   : input/gradOutput/gradInput rows (len_ = currentL_ * alignedRowBytes,
+ *                       with maxRowsPerTile_ = 1 in the worst case → 3 * alignedRowBytes)
+ *                       + scaleQueue + gradScaleCast + gradShiftCast = 6 * alignedRowBytes ≈ 6*s*d
+ *   fp32 scratch      : f32GradRow + f32InputRow + gradScaleAcc + gradShiftAcc = 4 * 4*d = 16*d
+ *   fp16/bf16 (s = 2) : 28*d bytes → d ≤ 4096 gives ≤ 114,688 bytes
+ *   fp32     (s = 4)  : 40*d bytes → d ≤ 3072 gives ≤ 122,880 bytes
+ *   Both are well below MODULATE_GRAD_UB_CAPACITY (192 KiB), with MAX_TILE_LENGTH derived from
+ *   MODULATE_GRAD_MAX_TILE_ELEMS = 4096. Larger D is handled by the isDOverflow D-tiling branch,
+ *   whose d_size is also capped at MAX_TILE_LENGTH.
  */
 #include "kernel_operator.h"
 #include <acl/acl.h>
@@ -29,18 +45,17 @@
 namespace AscendC {
 
 constexpr uint32_t MODULATE_GRAD_UB_CAPACITY = 192 * 1024;      // UB size in bytes
-constexpr uint32_t MODULATE_GRAD_MAX_TILE_ELEMS = 12 * 1024;    // max elements per tile row (fp32 budget)
+constexpr uint32_t MODULATE_GRAD_MAX_TILE_ELEMS = 4 * 1024;     // max elements per D-row tile (see UB budget above)
 constexpr uint32_t MODULATE_GRAD_BLOCK_ALIGN = 32;              // DataCopyPad alignment in bytes
+constexpr uint32_t MODULATE_GRAD_MIN_BUFFER_BYTES = 32;         // minimal queue allocation
 
 template <typename T>
 class ModulateGradKernel {
 private:
-    using AccType = float; // accumulation precision
+    using AccType = float; // accumulation precision for the L-reductions
 
     static constexpr uint32_t UB_CAPACITY = MODULATE_GRAD_UB_CAPACITY;
-    // element budget per row tile: bounded by the smallest element size so that the
-    // fp32 scratch buffers for one row always fit into the same budget
-    static constexpr uint32_t MAX_TILE_LENGTH = MODULATE_GRAD_MAX_TILE_ELEMS / sizeof(T);
+    static constexpr uint32_t MAX_TILE_LENGTH = MODULATE_GRAD_MAX_TILE_ELEMS;
 
     // GlobalTensor
     // input
@@ -55,20 +70,19 @@ private:
     TQue<TPosition::VECIN, 1> gradOutputQueue_;
     TQue<TPosition::VECIN, 1> scaleQueue_;
 
-    // fp32 scratch queues (one row of d_size elements each)
+    // fp32 scratch (one row of d_size elements each; only used on the non-empty path)
     TQue<TPosition::VECIN, 1> f32GradRowQueue_;
     TQue<TPosition::VECIN, 1> f32InputRowQueue_;
-    TQue<TPosition::VECIN, 1> f32ScaleRowQueue_;
-    TQue<TPosition::VECIN, 1> tileGradShiftQueue_;
-    TQue<TPosition::VECIN, 1> tileGradScaleQueue_;
-    TQue<TPosition::VECIN, 1> currenttileGradScaleQueue_;
-
-    TQue<TPosition::VECOUT, 1> gradInputQueue_;
-    TQue<TPosition::VECOUT, 1> gradShiftCastQueue_;
-    TQue<TPosition::VECOUT, 1> gradScaleCastQueue_;
     // fp32 accumulators (persist across L tiles of one (b, d-range))
     TQue<TPosition::VECOUT, 1> gradShiftAccQueue_;
     TQue<TPosition::VECOUT, 1> gradScaleAccQueue_;
+
+    TQue<TPosition::VECOUT, 1> gradInputQueue_;
+    // T-typed staging buffers used to cast the fp32 accumulators before the final
+    // DataCopyPad into the (T typed) grad_scale / grad_shift outputs; also reused by the
+    // empty-input zero-fill path (buffers are always initialized — see InitTileParams).
+    TQue<TPosition::VECOUT, 1> gradShiftCastQueue_;
+    TQue<TPosition::VECOUT, 1> gradScaleCastQueue_;
 
     // 分块参数
     uint64_t B_, L_, D_;
@@ -105,9 +119,10 @@ public:
         InitGlobalTensors(inputGm, gradOutputGm, gradInputGm, scaleGm, gradScaleGm, gradShiftGm);
         InitCoreSpecificParams(tiling);
         InitTileParams();
-        if (!emptyInput_) {
-            InitPipeBuffers();
-        }
+        // 无条件初始化队列：空输入路径的 WriteZeroScaleShift 仍需从 gradScaleCastQueue_ /
+        // gradShiftCastQueue_ 分配缓冲写零；InitTileParams 已保证此时 alignedRowBytes /
+        // len_ 覆盖 totalD_ 行宽，分配量不会超过非空路径的预算。
+        InitPipeBuffers();
     }
 
     __aicore__ inline void CopyIn(uint32_t tileLIndex)
@@ -166,10 +181,9 @@ public:
             return;
         }
         if (emptyInput_) {
-            // Empty L (or empty D) for the shapes this core owns: grad_input is empty as well,
-            // but the OPTIONAL outputs grad_scale / grad_shift must still be written — their
-            // mathematical value over a zero-length reduction axis is exactly zero. Without this
-            // the output buffers kept whatever uninitialized bytes the allocator handed out.
+            // 空输入（L==0 或本核分到的 D==0）时 grad_input 为空，但可选输出
+            // grad_scale / grad_shift 数学上恒为 0，必须显式写零而不是把未初始化
+            // 的 GM 内容留给用户。tileNumB_ == 0 的核（B==0 或越界核）不写任何 GM。
             WriteZeroScaleShift();
             return;
         }
@@ -226,7 +240,7 @@ private:
         has_shift_ = tiling.has_shift;
         B_ = tiling.B;
         L_ = tiling.L;
-        D_ = tiling.D_;
+        D_ = tiling.D;
 
         splitByD_ = tiling.splitB;
         coresPerB_ = tiling.coresPerB;
@@ -245,8 +259,11 @@ private:
             tileNumB_ = 1;
 
             if (b_index_ >= tiling.usedCores) {
+                // 越界核：不拥有任何 (b, d-range)。tileNumB_ 必须置 0，
+                // 使 Process/WriteZeroScaleShift 的 B 循环不执行、不写任何 GM。
                 totalD_ = 0;
                 tileNumL_ = 0;
+                tileNumB_ = 0;
                 emptyInput_ = true;
                 return;
             }
@@ -274,21 +291,28 @@ private:
         emptyInput_ = (totalD_ == 0) || (L_ == 0);
     }
 
-    // InitTileParams: 分块初始化。原实现存在两个缺陷：
-    //   1) totalD_==0（如 B*D==0 的空张量，或 B < 核数时 coreId 越界组）时
-    //      MAX_TILE_LENGTH / totalD_ 直接整数除零；
-    //   2) L_==0 时 tileNumL_ = (0 + m - 1)/m = 0，Process 的累加循环不执行，
-    //      而 grad_scale/grad_shift 仍被 CopyOutScaleShift 在错误路径下触碰。
-    // 现统一以 emptyInput_ 标记空输入，Process 中走 WriteZeroScaleShift 兜底写零。
+    // InitTileParams：分块初始化。
+    //   * emptyInput_ 分支不除零（totalD_==0 时 MAX_TILE_LENGTH/totalD_ 会整数除零），
+    //     但仍给出覆盖 totalD_ 行宽的 alignedRowBytes / len_，保证 InitPipeBuffers
+    //     在空输入路径也能分配出可用于 WriteZeroScaleShift 的有效缓冲；
+    //   * L_==0 时 tileNumL_ = 0，Process 走 WriteZeroScaleShift 兜底写零。
     __aicore__ inline void InitTileParams()
     {
         if (emptyInput_) {
             maxRowsPerTile_ = 0;
             tileNumD_ = 0;
             tileNumL_ = 0;
-            len_ = 0;
-            alignedRowBytes = 0;
-            rowBytes = 0;
+            // 为写零缓冲提供有效行宽（roundup 到 32B）；totalD_==0 时给最小分配。
+            d_size = totalD_;
+            uint32_t zeroRowBytes = totalD_ * sizeof(T);
+            alignedRowBytes = (zeroRowBytes > 0)
+                                  ? zeroRowBytes + (MODULATE_GRAD_BLOCK_ALIGN -
+                                                    (zeroRowBytes % MODULATE_GRAD_BLOCK_ALIGN)) %
+                                                       MODULATE_GRAD_BLOCK_ALIGN
+                                  : MODULATE_GRAD_MIN_BUFFER_BYTES;
+            rowBytes = zeroRowBytes;
+            currentD_ = alignedRowBytes / sizeof(T);
+            len_ = alignedRowBytes;
             return;
         }
         maxRowsPerTile_ = MAX_TILE_LENGTH / totalD_;
@@ -335,34 +359,26 @@ private:
 
     __aicore__ inline void InitPipeBuffers()
     {
-        // T typed row buffers: one row (alignedRowBytes bytes) each
+        // T typed row buffers
         pipe.InitBuffer(inputQueue_, 1, len_);
         pipe.InitBuffer(gradOutputQueue_, 1, len_);
         pipe.InitBuffer(scaleQueue_, 1, alignedRowBytes);
         pipe.InitBuffer(gradInputQueue_, 1, len_);
+        pipe.InitBuffer(gradShiftCastQueue_, 1, alignedRowBytes);
+        pipe.InitBuffer(gradScaleCastQueue_, 1, alignedRowBytes);
 
-        // fp32 scratch: a row of d_size fp32 elements. For fp16/bf16 inputs this is twice
-        // the byte footprint of the T-typed row, hence the *2 factor relative to alignedRowBytes
-        // (for fp32 inputs the factor is a conservative upper bound that still fits UB because
-        // MAX_TILE_LENGTH already halves with sizeof(T)).
-        uint32_t f32RowBytes = d_size * sizeof(AccType);
+        // fp32 scratch: one row of d_size fp32 elements. The queue set was deliberately kept
+        // at 4 buffers (f32GradRow / f32InputRow / gradScaleAcc / gradShiftAcc) so that the
+        // total stays within the UB budget derived in the file header — do not add buffers
+        // here without re-deriving MODULATE_GRAD_MAX_TILE_ELEMS.
+        uint32_t f32RowBytes = (d_size > 0 ? d_size : 1) * sizeof(AccType);
         uint32_t f32RowPad = (MODULATE_GRAD_BLOCK_ALIGN - (f32RowBytes % MODULATE_GRAD_BLOCK_ALIGN)) %
                              MODULATE_GRAD_BLOCK_ALIGN;
         uint32_t f32RowAligned = f32RowBytes + f32RowPad;
         pipe.InitBuffer(f32GradRowQueue_, 1, f32RowAligned);
         pipe.InitBuffer(f32InputRowQueue_, 1, f32RowAligned);
-        pipe.InitBuffer(f32ScaleRowQueue_, 1, f32RowAligned);
-        pipe.InitBuffer(tileGradShiftQueue_, 1, f32RowAligned);
-        pipe.InitBuffer(tileGradScaleQueue_, 1, f32RowAligned);
-        pipe.InitBuffer(currenttileGradScaleQueue_, 1, f32RowAligned);
-
-        // fp32 accumulators persisting across L tiles for the (b, d-range) of this core
         pipe.InitBuffer(gradShiftAccQueue_, 1, f32RowAligned);
         pipe.InitBuffer(gradScaleAccQueue_, 1, f32RowAligned);
-        // T-typed staging buffers used to cast the fp32 accumulators before the final
-        // DataCopyPad into the (T typed) grad_scale / grad_shift outputs
-        pipe.InitBuffer(gradShiftCastQueue_, 1, alignedRowBytes);
-        pipe.InitBuffer(gradScaleCastQueue_, 1, alignedRowBytes);
     }
 
     __aicore__ inline void CalculateOffsets(uint32_t tileLIndex, uint64_t& allOffset, uint64_t& scaleOffset,
@@ -436,14 +452,14 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    // ComputeGradients — 修复说明：
-    //   原实现 grad_input = grad_output * scale，遗漏了链式法则中的 "+grad_output" 项。
-    //   forward 为 y = x*(1+scale)+shift，故 dL/dx = grad_output * (1 + scale)。
-    //   同时原实现全部按 float（4 字节）计算与搬运，而 op def 声明支持 fp16/bf16，
-    //   对半精度输入会以错误步长读写 GM。现改为：
-    //     * GM/UB 行缓冲按 T 类型组织（sizeof(T) 步长）；
-    //     * 数值计算统一提升到 fp32（AccType），累加器全程 fp32，最终 Cast 回 T；
-    //     * grad_input = grad_output + grad_output * scale，在 fp32 域内完成。
+    // ComputeGradients：
+    //   * grad_input 在 T 域直接计算：grad_output*(1+scale) = Mul + Add，避免
+    //     AscendC 不支持的「dst=T / src=float」跨精度向量组合，也与 fp32→T 的
+    //     CAST_RINT 契约保持一致；
+    //   * grad_scale / grad_shift 为 L 维 reduction：行 upcast 到 fp32，直接累加进
+    //     persistent fp32 累加器（省去 per-tile 中间缓冲），最终 CopyOutScaleShift
+    //     中 Cast(CAST_RINT) 回 T；
+    //   * 缓冲集共 4 个 fp32 行队列 + 6 个 T 行队列，UB 预算见文件头注释。
     __aicore__ inline void ComputeGradients(LocalTensor<T>& computeinputLocal, LocalTensor<T>& computegradOutputLocal,
                                             LocalTensor<T>& computescaleLocal, LocalTensor<T>& computegradInputLocal)
     {
@@ -455,31 +471,7 @@ private:
             return;
         }
 
-        // one-row fp32 scratch
-        LocalTensor<AccType> f32GradRow = f32GradRowQueue_.AllocTensor<AccType>();
-        f32GradRow.SetSize(d_size);
-        LocalTensor<AccType> f32InputRow = f32InputRowQueue_.AllocTensor<AccType>();
-        f32InputRow.SetSize(d_size);
-
-        // per-L-tile reduction accumulators (fp32)
-        LocalTensor<AccType> tileGradShift;
-        LocalTensor<AccType> tileGradScale;
-        LocalTensor<AccType> currenttileGradScale;
-        if (has_shift_) {
-            tileGradShift = tileGradShiftQueue_.AllocTensor<AccType>();
-            Duplicate<AccType>(tileGradShift, static_cast<AccType>(0), d_size);
-            tileGradShift.SetSize(d_size);
-        }
-        if (has_scale_) {
-            tileGradScale = tileGradScaleQueue_.AllocTensor<AccType>();
-            Duplicate<AccType>(tileGradScale, static_cast<AccType>(0), d_size);
-            tileGradScale.SetSize(d_size);
-            currenttileGradScale = currenttileGradScaleQueue_.AllocTensor<AccType>();
-            Duplicate<AccType>(currenttileGradScale, static_cast<AccType>(0), d_size);
-            currenttileGradScale.SetSize(d_size);
-        }
-
-        // persistent (per core, per (b, d-range)) accumulators, initialized once at tileLIndex == 0
+        // persistent (per core, per (b, d-range)) fp32 accumulators, initialized at tileLIndex == 0
         LocalTensor<AccType> computegradShiftLocal_;
         LocalTensor<AccType> computegradScaleLocal_;
         if (tileLIndex == 0) {
@@ -503,70 +495,57 @@ private:
             computegradScaleLocal_ = gradScaleAccQueue_.DeQue<AccType>();
         }
 
-        // scale row is a single [d_size] vector reused by every row of this L tile: upcast once
-        LocalTensor<AccType> f32ScaleRow;
-        if (has_scale_) {
-            f32ScaleRow = f32ScaleRowQueue_.AllocTensor<AccType>();
-            f32ScaleRow.SetSize(d_size);
-            Cast(f32ScaleRow, computescaleLocal[0], RoundMode::CAST_NONE, d_size);
-            PipeBarrier<PIPE_V>();
-        }
+        // one-row fp32 scratch
+        LocalTensor<AccType> f32GradRow = f32GradRowQueue_.AllocTensor<AccType>();
+        f32GradRow.SetSize(d_size);
+        LocalTensor<AccType> f32InputRow = f32InputRowQueue_.AllocTensor<AccType>();
+        f32InputRow.SetSize(d_size);
 
         PipeBarrier<PIPE_ALL>();
-        if (has_scale_ || has_shift_) {
-            for (uint32_t l = 0; l < currentL_; ++l) {
-                uint32_t address = currentD_ * l;
-                // upcast grad_output row once; reused by every branch below
+        for (uint32_t l = 0; l < currentL_; ++l) {
+            uint32_t address = currentD_ * l;
+            if (has_scale_) {
+                // grad_input row = grad_output * (1 + scale), computed in the T domain
+                // (Mul then Add; both operands and dst are T — no cross-precision mixing).
+                Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[0], d_size);
+                PipeBarrier<PIPE_V>();
+                Add(computegradInputLocal[address], computegradInputLocal[address], computegradOutputLocal[address],
+                    d_size);
+                PipeBarrier<PIPE_V>();
+            } else {
+                // only shift present: forward is y = x + shift (broadcast over L),
+                // so dL/dx = grad_output — pass the row through unchanged.
+                DataCopy(computegradInputLocal[address], computegradOutputLocal[address], d_size);
+            }
+            if (has_shift_) {
+                // grad_shift += grad_output (fp32 accumulation)
                 Cast(f32GradRow, computegradOutputLocal[address], RoundMode::CAST_NONE, d_size);
                 PipeBarrier<PIPE_V>();
-                if (has_shift_) {
-                    // grad_shift += sum_L grad_output
-                    Add(tileGradShift[0], tileGradShift[0], f32GradRow[0], d_size);
-                    PipeBarrier<PIPE_V>();
-                }
-                if (has_scale_) {
-                    // upcast input row once per row iteration
-                    Cast(f32InputRow, computeinputLocal[address], RoundMode::CAST_NONE, d_size);
-                    PipeBarrier<PIPE_V>();
-                    // grad_input row = grad_output + grad_output * scale  (fp32 domain)
-                    Mul(computegradInputLocal[address], f32GradRow[0], f32ScaleRow[0], d_size);
-                    PipeBarrier<PIPE_V>();
-                    Add(computegradInputLocal[address], computegradInputLocal[address], f32GradRow[0], d_size);
-                    PipeBarrier<PIPE_V>();
-                    // grad_scale += sum_L grad_output * x
-                    Mul(currenttileGradScale[0], f32GradRow[0], f32InputRow[0], d_size);
-                    PipeBarrier<PIPE_V>();
-                    Add(tileGradScale[0], tileGradScale[0], currenttileGradScale[0], d_size);
-                    PipeBarrier<PIPE_V>();
-                } else {
-                    // only shift present: forward is y = x + shift(broadcast over L),
-                    // so dL/dx = grad_output — pass the row through unchanged.
-                    DataCopy(computegradInputLocal[address], computegradOutputLocal[address], d_size);
-                }
+                Add(computegradShiftLocal_, computegradShiftLocal_, f32GradRow, d_size);
+                PipeBarrier<PIPE_V>();
+            }
+            if (has_scale_) {
+                // grad_scale += grad_output * x (fp32 accumulation);
+                // f32InputRow doubles as the upcast target and the product temp.
+                Cast(f32GradRow, computegradOutputLocal[address], RoundMode::CAST_NONE, d_size);
+                PipeBarrier<PIPE_V>();
+                Cast(f32InputRow, computeinputLocal[address], RoundMode::CAST_NONE, d_size);
+                PipeBarrier<PIPE_V>();
+                Mul(f32InputRow, f32GradRow, f32InputRow, d_size);
+                PipeBarrier<PIPE_V>();
+                Add(computegradScaleLocal_, computegradScaleLocal_, f32InputRow, d_size);
+                PipeBarrier<PIPE_V>();
             }
         }
-        PipeBarrier<PIPE_V>();
         if (has_scale_) {
-            Add(computegradScaleLocal_, computegradScaleLocal_, tileGradScale, d_size);
-            PipeBarrier<PIPE_V>();
             gradScaleAccQueue_.EnQue(computegradScaleLocal_);
         }
         if (has_shift_) {
-            Add(computegradShiftLocal_, computegradShiftLocal_, tileGradShift, d_size);
-            PipeBarrier<PIPE_V>();
             gradShiftAccQueue_.EnQue(computegradShiftLocal_);
         }
         gradInputQueue_.EnQue(computegradInputLocal);
         f32GradRowQueue_.FreeTensor(f32GradRow);
         f32InputRowQueue_.FreeTensor(f32InputRow);
-        if (has_scale_) {
-            f32ScaleRowQueue_.FreeTensor(f32ScaleRow);
-            tileGradScaleQueue_.FreeTensor(tileGradScale);
-            currenttileGradScaleQueue_.FreeTensor(currenttileGradScale);
-        }
-        if (has_shift_) {
-            tileGradShiftQueue_.FreeTensor(tileGradShift);
-        }
         PipeBarrier<PIPE_ALL>();
     }
 
@@ -581,11 +560,7 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 
-    // CopyOutScaleShift — 修复说明：
-    //   1) 累加器现位于 fp32 队列（gradScaleAccQueue_/gradShiftAccQueue_），拷出前需 Cast 回 T；
-    //   2) 原实现 has_scale_ 为假时仍从空的 gradScaleLocalQueue_ DeQue（队列从未 EnQue，
-    //      属未定义行为），现移除该死代码；
-    //   3) 空输入路径（L==0 或 D==0）改由 WriteZeroScaleShift 统一写零。
+    // CopyOutScaleShift：fp32 累加器 Cast(CAST_RINT) 回 T 后拷出。
     __aicore__ inline void CopyOutScaleShift(uint64_t ssOffset, uint32_t lenD)
     {
         if (has_scale_) {
@@ -612,20 +587,19 @@ private:
             gradShiftAccQueue_.FreeTensor(gradShiftAcc);
             PipeBarrier<PIPE_ALL>();
         }
-        // keep the accumulator queues balanced across B tiles of this core: after the final
-        // copy-out of one (b, d-range) the next B tile re-initializes them at tileLIndex == 0.
+        // the next B tile re-initializes the accumulators at its tileLIndex == 0.
     }
 
     // 空输入兜底：L==0（或本核分到的 D==0）时 grad_scale/grad_shift 数学上恒为 0，
-    // 必须显式写零而不是把未初始化的 GM 内容留给用户。
+    // 显式写零而不是把未初始化的 GM 内容留给用户。tileNumB_==0 的核（B==0 / 越界核）
+    // 循环体不执行，不写任何 GM（此时 grad_scale 形状为 [0,D]，本就为空）。
+    // 所用 gradScaleCastQueue_ / gradShiftCastQueue_ 在 Init 中无条件初始化，
+    // alignedRowBytes 由 InitTileParams 空分支按 totalD_ 行宽给出。
     __aicore__ inline void WriteZeroScaleShift()
     {
-        if (!has_scale_ && !has_shift_) {
+        if ((!has_scale_ && !has_shift_) || totalD_ == 0 || tileNumB_ == 0) {
             return;
         }
-        // grad_input is empty ([B,0,D] has zero elements) — nothing to write there.
-        // For scale/shift, every (b, d) owned by this core gets a zero row. Iterate B tiles
-        // to cover the full [B, D] extent this core is responsible for.
         for (tileBIndex = 0; tileBIndex < tileNumB_; ++tileBIndex) {
             tileDIndex = 0;
             tileLIndex = 0;
@@ -662,8 +636,8 @@ extern "C" __global__ __aicore__ void modulate_grad(GM_ADDR grad_Output, GM_ADDR
     GET_TILING_DATA(tiling_data, tiling);
     using namespace AscendC;
     PipeBarrier<PIPE_ALL>();
-    // 原实现无条件实例化 ModulateGradKernel<float>，而 op def 允许 fp16/bf16 输入；
-    // 编译期按 DTYPE_GRAD_OUTPUT 选择正确的元素类型，消除半精度按 4 字节步长读写的数据错乱。
+    // 按 DTYPE_GRAD_OUTPUT 编译期选择元素类型（op def 支持 fp16/bf16/fp32），
+    // 消除旧实现半精度按 4 字节步长读写 GM 的数据错乱。
 #if (defined(DTYPE_GRAD_OUTPUT))
     AscendC::ModulateGradKernel<DTYPE_GRAD_OUTPUT> kernel;
     kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
