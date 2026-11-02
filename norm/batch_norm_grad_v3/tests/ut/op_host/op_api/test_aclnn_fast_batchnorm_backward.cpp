@@ -737,7 +737,8 @@ TEST_F(l2FastBatchNormBackwardTest, l2_batch_norm_backward_empty_mask)
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_NULLPTR);
+    // outputMask长度非法（含0）统一返回161002，不再误报161001（issue#7080第3项）
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 
     // ut.TestPrecision();
 }
