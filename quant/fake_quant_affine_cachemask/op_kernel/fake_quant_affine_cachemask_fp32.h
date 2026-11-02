@@ -15,7 +15,6 @@
 #ifndef _FAKE_QUANT_AFFINE_CACHEMASK_FP32_H_
 #define _FAKE_QUANT_AFFINE_CACHEMASK_FP32_H_
 #include "fake_quant_affine_cachemask_base.h"
-#include <limits>
 
 namespace FakeQuantAffineCachemaskN {
 using namespace AscendC;
@@ -135,9 +134,10 @@ private:
         Maxs(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMin), calCount);
         Mins(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMax), calCount);
         Cast(curTemp, curInt32Temp, RoundMode::CAST_ROUND, calCount);
-        // Propagate NaN instead of replacing it with the finite -zero_point * scale value.
-        Select(curTemp, maskTemp, curTemp, std::numeric_limits<float>::quiet_NaN(), SELMODE::VSEL_TENSOR_SCALAR_MODE,
-               this->mask, repeatTimes, repeatParams);
+        // Propagate the input NaN instead of replacing it with the finite -zero_point * scale value.
+        // Copying xLocal keeps the NaN payload consistent with the fp16 path.
+        Select(curTemp, maskTemp, curTemp, xLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
+               repeatParams);
         Adds(curTemp, curTemp, static_cast<yType>(-1 * static_cast<float>(zeroPointValue)), calCount);
         Muls(yLocal, curTemp, static_cast<yType>(scaleValue), calCount);
         PipeBarrier<PIPE_ALL>();
