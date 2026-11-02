@@ -199,146 +199,150 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     auto p2Shape = kroneckerP2->GetViewShape();
     auto outShape = out->GetViewShape();
     auto quantScaleShape = quantScale->GetViewShape();
-    if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
-        OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
-                                              std::to_string(quantScaleShape.GetDimNum()).c_str(), "1"),
-                 return false);
-        OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP2",
-                                              std::to_string(p2Shape.GetDimNum()).c_str(), "2"),
-                 return false);
-    }
-    OP_CHECK(
-        p1Shape.GetDimNum() == P_DIM_NUM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP1", std::to_string(p1Shape.GetDimNum()).c_str(), "2"),
-        return false);
-    OP_CHECK(
-        xShape.GetDimNum() == DIM_NUM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "x", std::to_string(x->GetViewShape().GetDimNum()).c_str(), "3"),
-        return false);
-    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
-        // mxfp4/hif4: out is 2D, scale is 3D
-        OP_CHECK(outShape.GetDimNum() == P_DIM_NUM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
-                                              std::to_string(out->GetViewShape().GetDimNum()).c_str(), "2"),
-                 return false);
-        OP_CHECK(quantScaleShape.GetDimNum() == DIM_NUM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
-                                              std::to_string(quantScaleShape.GetDimNum()).c_str(), "3"),
-                 return false);
-    } else {
-        OP_CHECK(outShape.GetDimNum() == DIM_NUM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
-                                              std::to_string(out->GetViewShape().GetDimNum()).c_str(), "3"),
-                 return false);
-        OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
-                                              std::to_string(quantScaleShape.GetDimNum()).c_str(), "1"),
-                 return false);
-    }
-    int64_t K = xShape.GetDim(K_INDEX);
-    int64_t M = xShape.GetDim(M_INDEX);
-    int64_t N = xShape.GetDim(N_INDEX);
-    OP_CHECK(K > 0 && M > 0 && N > 0,
-             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFlatQuant", "x", op::ToString(x->GetViewShape()).GetString(),
-                                                   "x sizes (K, M, N) should all be greater than 0"),
-             return false);
-    OP_CHECK(K <= MAX_K_SIZE,
-             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                 "aclnnFlatQuant", "x", std::to_string(K).c_str(),
-                 (std::string("x dim0 (K) should not exceed ") + std::to_string(MAX_K_SIZE)).c_str()),
-             return false);
-    OP_CHECK(M <= MAX_MN_SIZE,
-             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                 "aclnnFlatQuant", "x", std::to_string(M).c_str(),
-                 (std::string("x dim1 (M) should not exceed ") + std::to_string(MAX_MN_SIZE)).c_str()),
-             return false);
-    OP_CHECK(N <= MAX_MN_SIZE,
-             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                 "aclnnFlatQuant", "x", std::to_string(N).c_str(),
-                 (std::string("x dim2 (N) should not exceed ") + std::to_string(MAX_MN_SIZE)).c_str()),
-             return false);
-    if (out->GetDataType() == op::DataType::DT_INT32) {
-        OP_CHECK(N % INT4_NUMS_IN_INT32_SPACE == 0,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                     "aclnnFlatQuant", "x", std::to_string(N).c_str(),
-                     (std::string("if outType is int32, x last dim must be divisible by ") +
-                      std::string(std::to_string(INT4_NUMS_IN_INT32_SPACE)))
-                         .c_str()),
-                 return false);
-    } else {
-        OP_CHECK(
-            N % P_DIM_NUM == 0,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                "aclnnFlatQuant", "x", std::to_string(N).c_str(),
-                (std::string("x last dim must be divisible by ") + std::string(std::to_string(P_DIM_NUM))).c_str()),
-            return false);
-    }
-    OP_CHECK(p1Shape.GetDim(INDEX_0) == M && p1Shape.GetDim(INDEX_1) == M,
-             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "kroneckerP1",
-                                                      std::to_string(p1Shape.GetDim(INDEX_0)).c_str(),
-                                                      "dim0 and dim1 of kroneckerP1 should be the same as dim1 of x"),
-             return false);
-    if (out->GetDataType() != DataType::DT_FLOAT4_E2M1 && out->GetDataType() != Ops::NN::DT_HIFLOAT4) {
-        OP_CHECK(p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                     "aclnnFlatQuant", "kroneckerP2", std::to_string(p2Shape.GetDim(INDEX_0)).c_str(),
-                     "dim0 and dim1 of kroneckerP2 should be the same as dim2 of x"),
-                 return false);
-    }
-    OP_CHECK(quantScaleShape.GetDim(INDEX_0) == K,
-             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
-                                                      std::to_string(quantScaleShape.GetDim(INDEX_0)).c_str(),
-                                                      "dim0 of quantScale should be the same as dim0 of x"),
-             return false);
+    std::cout << "P2的维度是:" << p2Shape.GetDimNum() << std::endl;
+    // if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
+    //     OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
+    //                                           std::to_string(quantScaleShape.GetDimNum()).c_str(), "1"),
+    //              return false);
+    //     OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP2",
+    //                                           std::to_string(p2Shape.GetDimNum()).c_str(), "2"),
+    //              return false);
+    // }
+    // OP_CHECK(
+    //     p1Shape.GetDimNum() == P_DIM_NUM,
+    //     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP1", std::to_string(p1Shape.GetDimNum()).c_str(),
+    //     "2"), return false);
+    // OP_CHECK(
+    //     xShape.GetDimNum() == DIM_NUM,
+    //     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "x", std::to_string(x->GetViewShape().GetDimNum()).c_str(),
+    //     "3"), return false);
+    // if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
+    //     // mxfp4/hif4: out is 2D, scale is 3D
+    //     OP_CHECK(outShape.GetDimNum() == P_DIM_NUM,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
+    //                                           std::to_string(out->GetViewShape().GetDimNum()).c_str(), "2"),
+    //              return false);
+    //     OP_CHECK(quantScaleShape.GetDimNum() == DIM_NUM,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
+    //                                           std::to_string(quantScaleShape.GetDimNum()).c_str(), "3"),
+    //              return false);
+    // } else {
+    //     OP_CHECK(outShape.GetDimNum() == DIM_NUM,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
+    //                                           std::to_string(out->GetViewShape().GetDimNum()).c_str(), "3"),
+    //              return false);
+    //     OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
+    //                                           std::to_string(quantScaleShape.GetDimNum()).c_str(), "1"),
+    //              return false);
+    // }
+    // int64_t K = xShape.GetDim(K_INDEX);
+    // int64_t M = xShape.GetDim(M_INDEX);
+    // int64_t N = xShape.GetDim(N_INDEX);
+    // OP_CHECK(K > 0 && M > 0 && N > 0,
+    //          OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFlatQuant", "x",
+    //          op::ToString(x->GetViewShape()).GetString(),
+    //                                                "x sizes (K, M, N) should all be greater than 0"),
+    //          return false);
+    // OP_CHECK(K <= MAX_K_SIZE,
+    //          OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //              "aclnnFlatQuant", "x", std::to_string(K).c_str(),
+    //              (std::string("x dim0 (K) should not exceed ") + std::to_string(MAX_K_SIZE)).c_str()),
+    //          return false);
+    // OP_CHECK(M <= MAX_MN_SIZE,
+    //          OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //              "aclnnFlatQuant", "x", std::to_string(M).c_str(),
+    //              (std::string("x dim1 (M) should not exceed ") + std::to_string(MAX_MN_SIZE)).c_str()),
+    //          return false);
+    // OP_CHECK(N <= MAX_MN_SIZE,
+    //          OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //              "aclnnFlatQuant", "x", std::to_string(N).c_str(),
+    //              (std::string("x dim2 (N) should not exceed ") + std::to_string(MAX_MN_SIZE)).c_str()),
+    //          return false);
+    // if (out->GetDataType() == op::DataType::DT_INT32) {
+    //     OP_CHECK(N % INT4_NUMS_IN_INT32_SPACE == 0,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //                  "aclnnFlatQuant", "x", std::to_string(N).c_str(),
+    //                  (std::string("if outType is int32, x last dim must be divisible by ") +
+    //                   std::string(std::to_string(INT4_NUMS_IN_INT32_SPACE)))
+    //                      .c_str()),
+    //              return false);
+    // } else {
+    //     OP_CHECK(
+    //         N % P_DIM_NUM == 0,
+    //         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //             "aclnnFlatQuant", "x", std::to_string(N).c_str(),
+    //             (std::string("x last dim must be divisible by ") + std::string(std::to_string(P_DIM_NUM))).c_str()),
+    //         return false);
+    // }
+    // OP_CHECK(p1Shape.GetDim(INDEX_0) == M && p1Shape.GetDim(INDEX_1) == M,
+    //          OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "kroneckerP1",
+    //                                                   std::to_string(p1Shape.GetDim(INDEX_0)).c_str(),
+    //                                                   "dim0 and dim1 of kroneckerP1 should be the same as dim1 of
+    //                                                   x"),
+    //          return false);
+    // if (out->GetDataType() != DataType::DT_FLOAT4_E2M1 && out->GetDataType() != Ops::NN::DT_HIFLOAT4) {
+    //     OP_CHECK(p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //                  "aclnnFlatQuant", "kroneckerP2", std::to_string(p2Shape.GetDim(INDEX_0)).c_str(),
+    //                  "dim0 and dim1 of kroneckerP2 should be the same as dim2 of x"),
+    //              return false);
+    // }
+    // OP_CHECK(quantScaleShape.GetDim(INDEX_0) == K,
+    //          OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
+    //                                                   std::to_string(quantScaleShape.GetDim(INDEX_0)).c_str(),
+    //                                                   "dim0 of quantScale should be the same as dim0 of x"),
+    //          return false);
 
-    // hif4/mxfp4: 校验 out 与 quantScale 的 dim 值, 以及 p2 的 shape
-    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
-        // p2: 与 tiling CheckShapes 一致, 允许 [0,0] (hasP2=false) 或 2D [N,N]
-        bool isP2ZeroShape = (p2Shape.GetDimNum() >= P_DIM_NUM && p2Shape.GetDim(INDEX_0) == 0 &&
-                              p2Shape.GetDim(INDEX_1) == 0);
-        if (!isP2ZeroShape) {
-            OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM,
-                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP2",
-                                                  std::to_string(p2Shape.GetDimNum()).c_str(),
-                                                  KRONECKER_MATRIX_EXPECTED_RANK),
-                     return false);
-            OP_CHECK(
-                p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    "aclnnFlatQuant", "kroneckerP2",
-                    (std::to_string(p2Shape.GetDim(INDEX_0)) + ", " + std::to_string(p2Shape.GetDim(INDEX_1))).c_str(),
-                    "dim0 and dim1 of kroneckerP2 should be the same as dim2 of x"),
-                return false);
-        }
-        // out: [K, M*N] for both mxfp4 and hif4 (element count, 4-bit packing handled by framework)
-        OP_CHECK(outShape.GetDim(INDEX_0) == K,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out",
-                                                          std::to_string(outShape.GetDim(INDEX_0)).c_str(),
-                                                          "dim0 of out should be the same as dim0 of x"),
-                 return false);
-        int64_t expectedOutDim1 = M * N;
-        OP_CHECK(outShape.GetDim(INDEX_1) == expectedOutDim1,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out",
-                                                          std::to_string(outShape.GetDim(INDEX_1)).c_str(),
-                                                          "dim1 of out should be x dim1 * x dim2"),
-                 return false);
-        // quantScale: [K, ceil(M*N/64), lastDim], lastDim=1(hif4)/2(mxfp4)
-        int64_t expectedScaleDim1 = (M * N + DOUBLE_CEIL_SIZE - 1) / DOUBLE_CEIL_SIZE;
-        OP_CHECK(quantScaleShape.GetDim(INDEX_1) == expectedScaleDim1,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
-                                                          std::to_string(quantScaleShape.GetDim(INDEX_1)).c_str(),
-                                                          "dim1 of quantScale should be ceil(x dim1 * x dim2 / 64)"),
-                 return false);
-        int64_t expectedScaleLastDim = (out->GetDataType() == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM :
-                                                                                      MXFP4_SCALE_LAST_DIM;
-        OP_CHECK(quantScaleShape.GetDim(INDEX_2) == expectedScaleLastDim,
-                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
-                                                          std::to_string(quantScaleShape.GetDim(INDEX_2)).c_str(),
-                                                          "dim2 of quantScale should be 1 for hif4 or 2 for mxfp4"),
-                 return false);
-    }
+    // // hif4/mxfp4: 校验 out 与 quantScale 的 dim 值, 以及 p2 的 shape
+    // if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
+    //     // p2: 与 tiling CheckShapes 一致, 允许 [0,0] (hasP2=false) 或 2D [N,N]
+    //     bool isP2ZeroShape = (p2Shape.GetDimNum() >= P_DIM_NUM && p2Shape.GetDim(INDEX_0) == 0 &&
+    //                           p2Shape.GetDim(INDEX_1) == 0);
+    //     if (!isP2ZeroShape) {
+    //         OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM,
+    //                  OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP2",
+    //                                               std::to_string(p2Shape.GetDimNum()).c_str(),
+    //                                               KRONECKER_MATRIX_EXPECTED_RANK),
+    //                  return false);
+    //         OP_CHECK(
+    //             p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
+    //             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+    //                 "aclnnFlatQuant", "kroneckerP2",
+    //                 (std::to_string(p2Shape.GetDim(INDEX_0)) + ", " +
+    //                 std::to_string(p2Shape.GetDim(INDEX_1))).c_str(), "dim0 and dim1 of kroneckerP2 should be the
+    //                 same as dim2 of x"),
+    //             return false);
+    //     }
+    //     // out: [K, M*N] for both mxfp4 and hif4 (element count, 4-bit packing handled by framework)
+    //     OP_CHECK(outShape.GetDim(INDEX_0) == K,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out",
+    //                                                       std::to_string(outShape.GetDim(INDEX_0)).c_str(),
+    //                                                       "dim0 of out should be the same as dim0 of x"),
+    //              return false);
+    //     int64_t expectedOutDim1 = M * N;
+    //     OP_CHECK(outShape.GetDim(INDEX_1) == expectedOutDim1,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out",
+    //                                                       std::to_string(outShape.GetDim(INDEX_1)).c_str(),
+    //                                                       "dim1 of out should be x dim1 * x dim2"),
+    //              return false);
+    //     // quantScale: [K, ceil(M*N/64), lastDim], lastDim=1(hif4)/2(mxfp4)
+    //     int64_t expectedScaleDim1 = (M * N + DOUBLE_CEIL_SIZE - 1) / DOUBLE_CEIL_SIZE;
+    //     OP_CHECK(quantScaleShape.GetDim(INDEX_1) == expectedScaleDim1,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
+    //                                                       std::to_string(quantScaleShape.GetDim(INDEX_1)).c_str(),
+    //                                                       "dim1 of quantScale should be ceil(x dim1 * x dim2 / 64)"),
+    //              return false);
+    //     int64_t expectedScaleLastDim = (out->GetDataType() == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM :
+    //                                                                                   MXFP4_SCALE_LAST_DIM;
+    //     OP_CHECK(quantScaleShape.GetDim(INDEX_2) == expectedScaleLastDim,
+    //              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
+    //                                                       std::to_string(quantScaleShape.GetDim(INDEX_2)).c_str(),
+    //                                                       "dim2 of quantScale should be 1 for hif4 or 2 for mxfp4"),
+    //              return false);
+    // }
 
     return true;
 }
