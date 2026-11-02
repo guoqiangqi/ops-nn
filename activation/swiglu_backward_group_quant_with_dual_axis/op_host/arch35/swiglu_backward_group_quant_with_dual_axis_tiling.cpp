@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <graph/utils/type_utils.h>
 #include "error_util.h"
@@ -49,10 +50,9 @@ constexpr int64_t SCALE_PAIR = 2;
 constexpr int64_t TILE_M = 64;
 constexpr int64_t TILE_N = 128;
 constexpr int64_t DB = 2;
-constexpr int64_t GRAD_WEIGHT_MAX_TILE_H = 2048;
-constexpr int64_t GRAD_WEIGHT_MAX_TILE_TOKENS = TILE_M;
 constexpr int64_t VF_LEN_FP32 = 64;
 constexpr int64_t UB_BLOCK_SIZE = 32;
+constexpr int64_t GRAD_WEIGHT_PIPELINE_BATCHES = 10;
 
 bool IsXType(ge::DataType dtype) { return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16; }
 
@@ -427,16 +427,23 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
         param_.gradWeightTileH = std::min(param_.dimN, halfTile);
-        param_.gradWeightTileTokens = std::min(GRAD_WEIGHT_MAX_TILE_TOKENS, halfTile / param_.gradWeightTileH);
         const int64_t partialCount = Ops::Base::CeilDiv(
             param_.gradWeightTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
         const int64_t gradWeightScratchBytes = (param_.gradWeightTileH + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
         gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
-        if (param_.dimN > param_.gradWeightTileH) {
-            const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE;
-            param_.gradWeightTileTokens = (gradWeightScratchBytes + 3 * bytesPerToken <= param_.ubSize) ? 3 : 2;
-            gradWeightPhaseUbBytes = gradWeightScratchBytes + param_.gradWeightTileTokens * bytesPerToken;
-        }
+        const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE;
+        const int64_t availableTokens = (param_.ubSize - gradWeightScratchBytes) / bytesPerToken;
+        OP_CHECK_IF(availableTokens < 1,
+                    OP_LOGE(context_->GetNodeName(),
+                            "gradWeight tile exceeds UB: need at least %ld bytes, available=%ld bytes",
+                            gradWeightScratchBytes + bytesPerToken, param_.ubSize),
+                    return ge::GRAPH_FAILED);
+        const int64_t tokensPerCore = std::max<int64_t>(
+            1, Ops::Base::CeilDiv(param_.totalRows, param_.usedCoreNum));
+        const int64_t copyBlockLimit = std::numeric_limits<uint16_t>::max();
+        const int64_t pipelineTokens = Ops::Base::CeilDiv(tokensPerCore, GRAD_WEIGHT_PIPELINE_BATCHES);
+        param_.gradWeightTileTokens = std::min({availableTokens, tokensPerCore, copyBlockLimit, pipelineTokens});
+        gradWeightPhaseUbBytes = gradWeightScratchBytes + param_.gradWeightTileTokens * bytesPerToken;
     }
     const int64_t needUb = std::max(fixedUbBytes + gradXScratchBytes, gradWeightPhaseUbBytes);
     OP_CHECK_IF(needUb > param_.ubSize,

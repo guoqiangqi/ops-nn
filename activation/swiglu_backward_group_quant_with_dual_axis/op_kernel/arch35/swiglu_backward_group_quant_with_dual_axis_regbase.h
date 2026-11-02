@@ -250,8 +250,6 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
     int64_t gradXBufferSize = inHalfSize_ * DIGIT_TWO * static_cast<int64_t>(sizeof(xDtype));
     if constexpr (hasWeight) {
-        // ReduceSum writes ceil(tileH / 64) FP32 partials. Round to a whole register
-        // before placing the final scalar so scratch cannot overlap the following queue.
         const int64_t partialCount = ops::CeilDiv(
             gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) * VF_LEN_FP32;
         const int64_t gradWeightBufferSize = (gradWeightTileH_ + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
@@ -429,10 +427,10 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
         }
     }
     if constexpr (hasWeight) {
-        if (dimN_ > gradWeightTileH_) {
-            ProcessGradWeightRebatch();
-        } else {
+        if (dimN_ == gradWeightTileH_ && gradWeightTileTokens_ <= inHalfSize_ / gradWeightTileH_) {
             ProcessGradWeightQueuePipeline();
+        } else {
+            ProcessGradWeightRebatch();
         }
     }
 }
@@ -758,45 +756,6 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
-__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
-    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit >::ProcessGradWeightQueuePipeline()
-{
-    PipeBarrier<PIPE_ALL>();
-    LocalTensor<float> scratchLocal = gradXBuf_.template Get<float>();
-    const int64_t totalRows = tilingData_->totalRows;
-    const int64_t batchTokens = gradWeightTileTokens_;
-    const int64_t rowStep = tilingData_->usedCoreNum * batchTokens;
-    const int64_t firstRow = blockIdx_ * batchTokens;
-    if (firstRow >= totalRows) {
-        return;
-    }
-    const int64_t firstBatchRows = (totalRows - firstRow > batchTokens) ? batchTokens : totalRows - firstRow;
-    PrefetchGradWeightInput(inQueue_, gradYQueue_, firstRow, 0, firstBatchRows);
-    for (int64_t rowStart = firstRow; rowStart < totalRows; rowStart += rowStep) {
-        const int64_t batchRows = (totalRows - rowStart > batchTokens) ? batchTokens : totalRows - rowStart;
-        LocalTensor<weightDtype> outputLocal = outQueue1_.template AllocTensor<weightDtype>();
-        LocalTensor<xDtype> gradYLocal = inQueue_.template DeQue<xDtype>();
-        LocalTensor<xDtype> yOriginLocal = gradYQueue_.template DeQue<xDtype>();
-        if (rowStart + rowStep < totalRows) {
-            const int64_t nextRow = rowStart + rowStep;
-            const int64_t nextRows = (totalRows - nextRow > batchTokens) ? batchTokens : totalRows - nextRow;
-            PrefetchGradWeightInput(inQueue_, gradYQueue_, nextRow, 0, nextRows);
-        }
-        ComputeGradWeightChunk(gradYLocal, yOriginLocal, scratchLocal, outputLocal,
-                               dimN_, batchRows, 0, 1);
-        inQueue_.template FreeTensor(gradYLocal);
-        gradYQueue_.template FreeTensor(yOriginLocal);
-        outQueue1_.template EnQue(outputLocal);
-        outputLocal = outQueue1_.template DeQue<weightDtype>();
-        DataCopyExtParams copyOut = {
-            static_cast<uint16_t>(batchRows), static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
-        DataCopyPad(gradWeightGm_[rowStart], outputLocal, copyOut);
-        outQueue1_.template FreeTensor(outputLocal);
-    }
-}
-
-template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
-          bool hasClampLimit>
 __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex,
                                                                   hasWeight, hasClampLimit >::PrefetchGradWeightInput(
     TQue<QuePosition::VECIN, 1>& gyQueue, TQue<QuePosition::VECIN, 1>& yoQueue,
@@ -820,14 +779,58 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
+__aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
+    xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit >::ProcessGradWeightQueuePipeline()
+{
+    PipeBarrier<PIPE_ALL>();
+    LocalTensor<float> scratchLocal = gradXBuf_.template Get<float>();
+    const int64_t totalRows = tilingData_->totalRows;
+    const int64_t batchTokens = gradWeightTileTokens_;
+    const int64_t rowsPerCore = totalRows / tilingData_->usedCoreNum;
+    const int64_t extraRows = totalRows % tilingData_->usedCoreNum;
+    const int64_t firstRow = blockIdx_ * rowsPerCore + ((blockIdx_ < extraRows) ? blockIdx_ : extraRows);
+    const int64_t lastRow = firstRow + rowsPerCore + ((blockIdx_ < extraRows) ? 1 : 0);
+    if (firstRow >= lastRow) {
+        return;
+    }
+    const int64_t firstBatchRows = (lastRow - firstRow > batchTokens) ? batchTokens : lastRow - firstRow;
+    PrefetchGradWeightInput(inQueue_, gradYQueue_, firstRow, 0, firstBatchRows);
+    for (int64_t rowStart = firstRow; rowStart < lastRow; rowStart += batchTokens) {
+        const int64_t batchRows = (lastRow - rowStart > batchTokens) ? batchTokens : lastRow - rowStart;
+        LocalTensor<weightDtype> outputLocal = outQueue1_.template AllocTensor<weightDtype>();
+        LocalTensor<xDtype> gradYLocal = inQueue_.template DeQue<xDtype>();
+        LocalTensor<xDtype> yOriginLocal = gradYQueue_.template DeQue<xDtype>();
+        if (rowStart + batchTokens < lastRow) {
+            const int64_t nextRow = rowStart + batchTokens;
+            const int64_t nextRows = (lastRow - nextRow > batchTokens) ? batchTokens : lastRow - nextRow;
+            PrefetchGradWeightInput(inQueue_, gradYQueue_, nextRow, 0, nextRows);
+        }
+        ComputeGradWeightChunk(gradYLocal, yOriginLocal, scratchLocal, outputLocal,
+                               dimN_, batchRows, 0, 1);
+        inQueue_.template FreeTensor(gradYLocal);
+        gradYQueue_.template FreeTensor(yOriginLocal);
+        outQueue1_.template EnQue(outputLocal);
+        outputLocal = outQueue1_.template DeQue<weightDtype>();
+        DataCopyExtParams copyOut = {
+            static_cast<uint16_t>(batchRows), static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
+        DataCopyPad(gradWeightGm_[rowStart], outputLocal, copyOut);
+        outQueue1_.template FreeTensor(outputLocal);
+    }
+}
+
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
+          bool hasClampLimit>
 __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex,
                                                                   hasWeight, hasClampLimit >::ProcessGradWeightRebatch()
 {
     PipeBarrier<PIPE_ALL>();
     const int64_t batchTokens = gradWeightTileTokens_;
     const int64_t totalRows = tilingData_->totalRows;
-    const int64_t firstRow = blockIdx_ * batchTokens;
-    if (firstRow >= totalRows) {
+    const int64_t rowsPerCore = totalRows / tilingData_->usedCoreNum;
+    const int64_t extraRows = totalRows % tilingData_->usedCoreNum;
+    const int64_t firstRow = blockIdx_ * rowsPerCore + ((blockIdx_ < extraRows) ? blockIdx_ : extraRows);
+    const int64_t lastRow = firstRow + rowsPerCore + ((blockIdx_ < extraRows) ? 1 : 0);
+    if (firstRow >= lastRow) {
         return;
     }
     // Reuse quantization UB only after all pending accesses have completed.
@@ -843,21 +846,20 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
     pipe_->InitBuffer(outputQueue, DB_BUFFER, batchTokens * UB_BLOCK_SIZE);
     pipe_->InitBuffer(scratchBuffer, (gradWeightTileH_ + partialCount) * sizeof(float) + UB_BLOCK_SIZE);
     LocalTensor<float> scratch = scratchBuffer.template Get<float>();
-    const int64_t rowStep = tilingData_->usedCoreNum * batchTokens;
     const int64_t chunks = ops::CeilDiv(dimN_, gradWeightTileH_);
-    const int64_t firstRows = (totalRows - firstRow > batchTokens) ? batchTokens : totalRows - firstRow;
+    const int64_t firstRows = (lastRow - firstRow > batchTokens) ? batchTokens : lastRow - firstRow;
     PrefetchGradWeightInput(gyQueue, yoQueue, firstRow, 0, firstRows);
-    for (int64_t row = firstRow; row < totalRows; row += rowStep) {
-        const int64_t batchRows = (totalRows - row > batchTokens) ? batchTokens : totalRows - row;
+    for (int64_t row = firstRow; row < lastRow; row += batchTokens) {
+        const int64_t batchRows = (lastRow - row > batchTokens) ? batchTokens : lastRow - row;
         LocalTensor<weightDtype> output = outputQueue.template AllocTensor<weightDtype>();
         for (int64_t chunk = 0; chunk < chunks; ++chunk) {
             LocalTensor<xDtype> gy = gyQueue.template DeQue<xDtype>();
             LocalTensor<xDtype> yo = yoQueue.template DeQue<xDtype>();
             if (chunk + 1 < chunks) {
                 PrefetchGradWeightInput(gyQueue, yoQueue, row, chunk + 1, batchRows);
-            } else if (row + rowStep < totalRows) {
-                const int64_t nextRows = (totalRows - row - rowStep > batchTokens) ? batchTokens : totalRows - row - rowStep;
-                PrefetchGradWeightInput(gyQueue, yoQueue, row + rowStep, 0, nextRows);
+            } else if (row + batchTokens < lastRow) {
+                const int64_t nextRows = (lastRow - row - batchTokens > batchTokens) ? batchTokens : lastRow - row - batchTokens;
+                PrefetchGradWeightInput(gyQueue, yoQueue, row + batchTokens, 0, nextRows);
             }
             const int64_t count = (dimN_ - chunk * gradWeightTileH_ > gradWeightTileH_) ?
                 gradWeightTileH_ : dimN_ - chunk * gradWeightTileH_;
