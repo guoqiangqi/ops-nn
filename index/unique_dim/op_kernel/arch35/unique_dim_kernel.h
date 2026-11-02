@@ -13,6 +13,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "unique_dim_constant.h"
+#include "unique_dim_empty_shape.h"
 #include "unique_dim_simt.h"
 #include "unique_dim_simt_sort.h"
 
@@ -22,15 +23,9 @@
 __aicore__ inline void FillEmptyShapeValues(LocalTensor<uint64_t>& shapeTensor, int64_t inputDimNum,
                                             const int64_t* inputDims)
 {
-    // Empty input along dim=0 still preserves the input rank and trailing dims.
-    shapeTensor.SetValue(SHAPE0_SIZE_IDX, 0x80000000 | inputDimNum);
-    for (int64_t i = 0; i < inputDimNum; ++i) {
-        shapeTensor.SetValue(SHAPE0_DIM0_IDX + i, i == 0 ? 0 : inputDims[i]);
+    for (uint32_t i = 0; i < SHAPE_LEN; ++i) {
+        shapeTensor.SetValue(i, unique_dim::EmptyShapeMetadataValue(i, inputDimNum, inputDims));
     }
-    shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE1_DIM0_IDX, 0);
-    shapeTensor.SetValue(SHAPE2_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE2_DIM0_IDX, 0);
 }
 
 __aicore__ inline void SetShapeCopyParams(DataCopyExtParams& params)

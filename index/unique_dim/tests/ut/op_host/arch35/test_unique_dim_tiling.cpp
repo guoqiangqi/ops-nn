@@ -12,6 +12,7 @@
 #include <fstream>
 #include <cstring>
 #include <vector>
+#include <array>
 #include <gtest/gtest.h>
 
 #include "log/log.h"
@@ -22,6 +23,7 @@
 #include "test_cube_util.h"
 #include "ut_op_util.h"
 #include "../../../../op_host/op_tiling/unique_dim_tiling_arch35.h"
+#include "../../../../op_kernel/arch35/unique_dim_empty_shape.h"
 
 using namespace ut_util;
 using namespace std;
@@ -35,6 +37,41 @@ static int64_t ReadRawTilingWord(const void* data, size_t index)
     const auto* bytes = static_cast<const uint8_t*>(data);
     std::memcpy(&value, bytes + index * sizeof(value), sizeof(value));
     return value;
+}
+
+TEST(UniqueDimEmptyShapeMetadataTest, preserves_2d_shape_and_empty_auxiliary_shapes)
+{
+    const int64_t inputDims[] = {0, 5};
+    std::array<uint64_t, SHAPE_LEN> metadata{};
+    for (uint32_t i = 0; i < metadata.size(); ++i) {
+        metadata[i] = unique_dim::EmptyShapeMetadataValue(i, 2, inputDims);
+    }
+
+    EXPECT_EQ(metadata[SHAPE0_SIZE_IDX], 0x80000002);
+    EXPECT_EQ(metadata[SHAPE0_DIM0_IDX], 0);
+    EXPECT_EQ(metadata[SHAPE0_DIM1_IDX], 5);
+    EXPECT_EQ(metadata[SHAPE1_SIZE_IDX], UINT64_SHAPE_DIM_ONE);
+    EXPECT_EQ(metadata[SHAPE1_DIM0_IDX], 0);
+    EXPECT_EQ(metadata[SHAPE2_SIZE_IDX], UINT64_SHAPE_DIM_ONE);
+    EXPECT_EQ(metadata[SHAPE2_DIM0_IDX], 0);
+}
+
+TEST(UniqueDimEmptyShapeMetadataTest, preserves_3d_shape_and_empty_auxiliary_shapes)
+{
+    const int64_t inputDims[] = {0, 5, 6};
+    std::array<uint64_t, SHAPE_LEN> metadata{};
+    for (uint32_t i = 0; i < metadata.size(); ++i) {
+        metadata[i] = unique_dim::EmptyShapeMetadataValue(i, 3, inputDims);
+    }
+
+    EXPECT_EQ(metadata[SHAPE0_SIZE_IDX], 0x80000003);
+    EXPECT_EQ(metadata[SHAPE0_DIM0_IDX], 0);
+    EXPECT_EQ(metadata[SHAPE0_DIM0_IDX + 1], 5);
+    EXPECT_EQ(metadata[SHAPE0_DIM0_IDX + 2], 6);
+    EXPECT_EQ(metadata[SHAPE1_SIZE_IDX], UINT64_SHAPE_DIM_ONE);
+    EXPECT_EQ(metadata[SHAPE1_DIM0_IDX], 0);
+    EXPECT_EQ(metadata[SHAPE2_SIZE_IDX], UINT64_SHAPE_DIM_ONE);
+    EXPECT_EQ(metadata[SHAPE2_DIM0_IDX], 0);
 }
 
 class UniqueDimTilingTest : public testing::Test {
