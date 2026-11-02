@@ -9,9 +9,21 @@
  */
 
 /*!
- * \file modulate_grad_tiling.cc
- * \brief
+ * \file modulate_grad_tiling.cpp
+ * \brief Host tiling for ModulateGrad.
+ *
+ * Fixes in this revision (all previously uninitialized / wrong-value paths):
+ *   1. dataType / dataTypeSize were struct-default hardcodes (2 / 4) never derived from the
+ *      actual input dtype — fp16 inputs were tiled as if fp32.
+ *   2. GenerateTilingData returned early when B*D == 0, leaving every split field of the
+ *      stack-allocated ModulateGradTilingData uninitialized; the garbage usedCores then fed
+ *      SetBlockDim. All fields are now zero-initialized and B*D==0 yields a deterministic
+ *      single-core, no-work configuration.
+ *   3. Empty-shape validation: input must be 3-D; scale/shift, when present, must match
+ *      [B, D] (or a broadcastable [B, 1, D]); otherwise tiling fails with EZ1008 instead of
+ *      reading GetDim(1)/GetDim(2) out of range.
  */
+
 #include "modulate_grad_tiling.h"
 #include <cassert>
 #include <string>
@@ -78,11 +90,22 @@ void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tilin
     OP_LOGD(context, "has_scale:%u.", tiling.has_scale);
     OP_LOGD(context, "has_shift:%u.", tiling.has_shift);
 }
+
 void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 {
     uint64_t B = tiling->B;
     uint64_t D = tiling->D;
-    if (numBlocks == 0) {
+    // 修复：原实现 numBlocks==0 或 B*D==0 时直接 return，splitB/usedCores/coresPerB 等字段
+    // 保持未初始化（栈上垃圾值），随后 SetBlockDim(usedCores) 把垃圾核数下发给调度器。
+    // 现对所有字段先零初始化，空张量退化为单核无工作量配置，行为确定。
+    tiling->splitB = 0;
+    tiling->coresPerB = 1;
+    tiling->usedCores = 1;
+    tiling->formerNum = 0;
+    tiling->formerLength = 0;
+    tiling->tailNum = 1;
+    tiling->tailLength = 1;
+    if (numBlocks == 0 || B == 0 || D == 0) {
         return;
     }
     numBlocks = numBlocks < B * D ? numBlocks : B * D;
@@ -113,6 +136,51 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
         tiling->tailLength = bPerCore;
     }
 }
+
+// 修复：dataType/dataTypeSize 原先从不根据输入 dtype 设置（始终为结构体默认 2/4），
+// fp16/bf16 输入会按 fp32 的字节宽度做 tiling。现由 grad_output 的实际 dtype 推导，
+// 并顺带覆盖 scale/shift 的 dtype 一致性检查（def 声明三输入同 dtype）。
+static bool ResolveDataType(gert::TilingContext* context, uint32_t& dataType, uint32_t& dataTypeSize)
+{
+    const ge::DataType dtype = context->GetInputDesc(1)->GetDataType();
+    switch (dtype) {
+        case ge::DT_FLOAT16:
+            dataType = 0;
+            dataTypeSize = DATA_TYPE_SIZE[0];
+            return true;
+        case ge::DT_BF16:
+            dataType = 1;
+            dataTypeSize = DATA_TYPE_SIZE[1];
+            return true;
+        case ge::DT_FLOAT:
+            dataType = 2;
+            dataTypeSize = DATA_TYPE_SIZE[2];
+            return true;
+        default:
+            return false;
+    }
+}
+
+// scale/shift 可选但一旦实例化，必须能与 [B, D]（grad_output 的 B、D 维）按 kernel 预期
+// 的 [B, D] 连续布局对齐：允许 [B, D] 与 [B, 1, D]（二者内存布局等价），其余形状拒绝。
+static bool ScaleShiftShapeOk(const gert::StorageShape* ssShape, uint64_t B, uint64_t D)
+{
+    if (ssShape == nullptr) {
+        return true;
+    }
+    const gert::Shape& s = ssShape->GetStorageShape();
+    const size_t dimNum = s.GetDimNum();
+    if (dimNum == 2) {
+        return static_cast<uint64_t>(s.GetDim(0)) == B && static_cast<uint64_t>(s.GetDim(1)) == D;
+    }
+    if (dimNum == 3) {
+        // [B, 1, D] 与 [B, D] 布局等价（广播语义下最常见的两种合法形态）
+        return static_cast<uint64_t>(s.GetDim(0)) == B && s.GetDim(1) == 1 &&
+               static_cast<uint64_t>(s.GetDim(2)) == D;
+    }
+    return false;
+}
+
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
@@ -122,8 +190,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     uint32_t has_scale = 0;
     uint32_t has_shift = 0;
     ModulateGradTiling tilingData;
-    ModulateGradTilingData tiling;
+    ModulateGradTilingData tiling = {}; // 修复：零初始化，杜绝未初始化字段泄漏进 kernel
     const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
     auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
     auto shift_input = context->GetOptionalInputShape(SHIFT_INDEX);
     if (scale_input != nullptr && scale_input->GetStorageShape().GetDimNum() > 0) {
@@ -132,20 +201,36 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (shift_input != nullptr && shift_input->GetStorageShape().GetDimNum() > 0) {
         has_shift = 1;
     }
-    const uint64_t B = input_shape->GetStorageShape().GetDim(0);
-    const uint64_t L = input_shape->GetStorageShape().GetDim(1);
-    const uint64_t D = input_shape->GetStorageShape().GetDim(2);
+    // 修复：原实现无条件 GetDim(0)/GetDim(1)/GetDim(2)，非 3 维输入会越界读 shape。
+    const gert::Shape& inShape = input_shape->GetStorageShape();
+    if (inShape.GetDimNum() != 3) {
+        return ReportTilingFailure(context->GetNodeName(),
+                                   "input must be a 3-D [B, L, D] tensor, got dimNum=" +
+                                       std::to_string(inShape.GetDimNum()));
+    }
+    const uint64_t B = inShape.GetDim(0);
+    const uint64_t L = inShape.GetDim(1);
+    const uint64_t D = inShape.GetDim(2);
+    if (!ScaleShiftShapeOk(scale_input, B, D) || !ScaleShiftShapeOk(shift_input, B, D)) {
+        return ReportTilingFailure(context->GetNodeName(),
+                                   "scale/shift (when present) must be [B, D] or broadcastable [B, 1, D] "
+                                   "matching grad_output's batch and feature dims");
+    }
     tiling.B = B;
     tiling.L = L;
     tiling.D = D;
     tiling.has_scale = has_scale;
     tiling.has_shift = has_shift;
+    if (!ResolveDataType(context, tiling.dataType, tiling.dataTypeSize)) {
+        return ReportTilingFailure(context->GetNodeName(), "unsupported input dtype (expected fp16/bf16/fp32)");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     const uint32_t block_dim = ascendcPlatform.GetCoreNumAiv();
     OP_LOGD(context, "ascendcPlatform CoreNum: %u.", block_dim);
     tiling.block_dim = block_dim;
     GenerateTilingData(&tiling, block_dim);
-    context->SetBlockDim(tiling.usedCores);
+    // 修复：usedCores 现在在任何路径下都已初始化；同时保证至少为 1。
+    context->SetBlockDim(tiling.usedCores > 0 ? tiling.usedCores : 1);
 
     tilingData.set_B(tiling.B);
     tilingData.set_L(tiling.L);
