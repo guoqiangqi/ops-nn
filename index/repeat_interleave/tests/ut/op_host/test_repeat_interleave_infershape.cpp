@@ -78,7 +78,7 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_unknown_flatten_length_keep
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
 
-    gert::StorageShape xShape = {{2, 3}, {}};
+    gert::StorageShape xShape = {{2, -1}, {}};
     gert::StorageShape repeatsShape = {{2}, {}};
     gert::StorageShape yShape = {{}, {}};
 
