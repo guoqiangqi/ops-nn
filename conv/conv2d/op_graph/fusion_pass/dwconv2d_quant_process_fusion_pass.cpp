@@ -10,8 +10,6 @@
 
 #include "dwconv2d_quant_process_fusion_pass.h"
 
-#include <limits>
-
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
 
@@ -22,8 +20,6 @@ using namespace ConvFusionUtils;
 using namespace ge;
 
 namespace {
-constexpr size_t LAST_AXIS_INDEX = 3;
-
 const std::string FUSION_NAME = "DWConv2DQuantProcessFusionPass";
 const ge::AscendString PAD = "Pad";
 
