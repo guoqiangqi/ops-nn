@@ -39,8 +39,8 @@ __aicore__ inline int32_t GetReduceRegionSize(int32_t realCoreNum, int32_t slotN
 // dav-516r2 (Ascend5162A) 无 vmull，仓内 32x32->64 软实现避免依赖工具链头修改：
 // a*b = p3*2^32 + (p1+p2)*2^16 + p0（16 位乘积不超过 32 位，无精度损失），
 // 进位 = ((p0>>16) + midLo) >> 16（半字和不超过 17 位，>>16 自然得到进位）。
-// 其余架构走原生 Mull，行为不变。
-__aicore__ inline void NonZeroMull(AscendC::Reg::RegTensor<uint32_t>& dstReg0,
+// 其余架构走原生 Mull（全限定避免重载自递归），行为不变。
+__aicore__ inline void Mull(AscendC::Reg::RegTensor<uint32_t>& dstReg0,
                                    AscendC::Reg::RegTensor<uint32_t>& dstReg1,
                                    AscendC::Reg::RegTensor<uint32_t>& srcReg0,
                                    AscendC::Reg::RegTensor<uint32_t>& srcReg1, AscendC::Reg::MaskReg& mask)
@@ -77,7 +77,7 @@ __aicore__ inline void NonZeroMull(AscendC::Reg::RegTensor<uint32_t>& dstReg0,
     Add(mid, p3, mid, mask);
     Add(dstReg1, mid, t0, mask);
 #else
-    Mull(dstReg0, dstReg1, srcReg0, srcReg1, mask);
+    AscendC::Reg::Mull(dstReg0, dstReg1, srcReg0, srcReg1, mask);
 #endif
 }
 } // namespace NonZero
