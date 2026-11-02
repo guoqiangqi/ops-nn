@@ -44,7 +44,8 @@ private:
     __aicore__ inline void CopyOutTensor(GlobalTensor<T>& gm, LocalTensor<T>& local, uint64_t offset, uint32_t count);
     __aicore__ inline void CopyOutScalar(GlobalTensor<float>& gm, LocalTensor<float>& local, uint64_t offset);
     __aicore__ inline void InitScalar(LocalTensor<float>& scalar);
-    __aicore__ inline void AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src);
+    __aicore__ inline void AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src,
+                                             LocalTensor<float>& compensation);
     __aicore__ inline void ScaleScalar(LocalTensor<float>& scalar, float scale);
     __aicore__ inline uint32_t GetPowerSplit(uint32_t count) const;
     __aicore__ inline void ComputeH(LocalTensor<T>& x, LocalTensor<T>& gx, LocalTensor<float>& h, uint32_t count);
@@ -67,6 +68,7 @@ private:
     TBuf<TPosition::VECCALC> calcBuf_;
     TBuf<TPosition::VECCALC> tileSumBuf_;
     TBuf<TPosition::VECCALC> reduceTmpBuf_;
+    TBuf<TPosition::VECCALC> compensationBuf_;
 
     GlobalTensor<T> xGm_;
     GlobalTensor<T> gxGm_;
@@ -125,6 +127,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::Init(GM_ADDR x, GM_ADDR gx, GM_AD
     pipe_.InitBuffer(calcBuf_, fp32Bytes);
     pipe_.InitBuffer(tileSumBuf_, DEEP_NORM_BLOCK_SIZE);
     pipe_.InitBuffer(reduceTmpBuf_, DEEP_NORM_REDUCE_TMP_ELEMS * sizeof(float));
+    pipe_.InitBuffer(compensationBuf_, DEEP_NORM_BLOCK_SIZE);
 }
 
 template <typename T>
@@ -172,21 +175,33 @@ __aicore__ inline void DeepNormPartialLoad<T>::InitScalar(LocalTensor<float>& sc
 }
 
 template <typename T>
-__aicore__ inline void DeepNormPartialLoad<T>::AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src)
+__aicore__ inline void DeepNormPartialLoad<T>::AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src,
+                                                                 LocalTensor<float>& compensation)
 {
     __local_mem__ float* dstPtr = (__local_mem__ float*)dst.GetPhyAddr();
     __local_mem__ float* srcPtr = (__local_mem__ float*)src.GetPhyAddr();
+    __local_mem__ float* compensationPtr = (__local_mem__ float*)compensation.GetPhyAddr();
     __VEC_SCOPE__
     {
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         RegTensor<float> dstReg;
         RegTensor<float> srcReg;
+        RegTensor<float> compensationReg;
+        RegTensor<float> corrected;
+        RegTensor<float> delta;
         RegTensor<float> result;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
         DataCopy<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
         DataCopy<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
-        Add(result, dstReg, srcReg, mask);
+        DataCopy<float, LoadDist::DIST_BRC_B32>(compensationReg, compensationPtr);
+        // Kahan accumulation keeps rounding lost by one tile for the next tile.
+        // Keep the individual FP32 operations: reassociation loses the residual.
+        Sub(corrected, srcReg, compensationReg, mask);
+        Add(result, dstReg, corrected, mask);
+        Sub(delta, result, dstReg, mask);
+        Sub(compensationReg, delta, corrected, mask);
         DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, result, mask);
+        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(compensationPtr, compensationReg, mask);
     }
 }
 
@@ -337,16 +352,18 @@ __aicore__ inline void DeepNormPartialLoad<T>::ProcessRow(uint64_t row)
     uint64_t rowOffset = row * numCol_;
     LocalTensor<float> tileSum = tileSumBuf_.Get<float>();
     LocalTensor<float> calc = calcBuf_.Get<float>();
+    LocalTensor<float> compensation = compensationBuf_.Get<float>();
 
     LocalTensor<float> mean = meanQue_.template AllocTensor<float>();
     InitScalar(mean);
+    InitScalar(compensation);
     for (uint64_t col = 0; col < numCol_; col += tileLength_) {
         uint32_t count = static_cast<uint32_t>(DeepNormMin(static_cast<uint64_t>(tileLength_), numCol_ - col));
         LocalTensor<T> x = CopyInTensor(xQue_, xGm_, rowOffset + col, count);
         LocalTensor<T> gx = CopyInTensor(gxQue_, gxGm_, rowOffset + col, count);
         ComputeH(x, gx, calc, count);
         NormCommon::NormCommonRegbase::CalculateReduceSum(calc, tileSum, reduceTmpBuf_, count, GetPowerSplit(count));
-        AccumulateScalar(mean, tileSum);
+        AccumulateScalar(mean, tileSum, compensation);
         xQue_.FreeTensor(x);
         gxQue_.FreeTensor(gx);
     }
@@ -357,13 +374,14 @@ __aicore__ inline void DeepNormPartialLoad<T>::ProcessRow(uint64_t row)
 
     LocalTensor<float> rstd = rstdQue_.template AllocTensor<float>();
     InitScalar(rstd);
+    InitScalar(compensation);
     for (uint64_t col = 0; col < numCol_; col += tileLength_) {
         uint32_t count = static_cast<uint32_t>(DeepNormMin(static_cast<uint64_t>(tileLength_), numCol_ - col));
         LocalTensor<T> x = CopyInTensor(xQue_, xGm_, rowOffset + col, count);
         LocalTensor<T> gx = CopyInTensor(gxQue_, gxGm_, rowOffset + col, count);
         ComputeCenteredSquare(x, gx, mean, calc, count);
         NormCommon::NormCommonRegbase::CalculateReduceSum(calc, tileSum, reduceTmpBuf_, count, GetPowerSplit(count));
-        AccumulateScalar(rstd, tileSum);
+        AccumulateScalar(rstd, tileSum, compensation);
         xQue_.FreeTensor(x);
         gxQue_.FreeTensor(gx);
     }
