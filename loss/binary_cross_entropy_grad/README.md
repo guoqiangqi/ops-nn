@@ -36,13 +36,27 @@
   $$
 
   $$
-  out = grad\_output \cdot weight \cdot \frac {x-y}{x(1-x)} \\
-  out = mean(grad\_input) \ if \ reduction = mean
+  \begin{aligned}
+  grad\_input &= grad\_output \cdot weight \cdot \frac {x-y}{x(1-x)} \\
+  out &=
+  \begin{cases}
+  grad\_input & \text{if reduction = none} \\
+  \text{mean}(grad\_input) & \text{if reduction = mean} \\
+  \text{sum}(grad\_input) & \text{if reduction = sum}
+  \end{cases}
+  \end{aligned}
   $$
 
 ## 参数说明
 
-<table style="table-layout: auto; width: 100%">
+<table style="table-layout: fixed; width: 100%">
+  <colgroup>
+    <col style="width: 15%">
+    <col style="width: 12%">
+    <col style="width: 43%">
+    <col style="width: 15%">
+    <col style="width: 15%">
+  </colgroup>
   <thead>
     <tr>
       <th style="white-space: nowrap">参数名</th>
@@ -100,10 +114,11 @@
 
 ## 约束说明
 
-无。
+- 数值稳定性：为避免除零，计算公式中的分母 $x(1-x)$ 被钳位到最小值 $1e-12$。
+- 值域约束：虽然数学公式期望 $x \in [0,1]$ 和 $y \in \{0,1\}$，但实现不校验输入值域，用户应确保输入在合理范围内以避免未定义行为。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_binary_cross_entropy_backward.cpp](examples/arch35/test_aclnn_binary_cross_entropy_backward.cpp) | 通过[aclnnBinaryCrossEntropyBackward](docs/aclnnBinaryCrossEntropyBackward.md)接口方式调用BinaryCrossEntropyGrad算子。 |
+| aclnn API  | [test_aclnn_binary_cross_entropy_backward.cpp](examples/arch35/test_aclnn_binary_cross_entropy_backward.cpp) | 通过[aclnnBinaryCrossEntropyBackward](docs/aclnnBinaryCrossEntropyBackward.md)接口方式调用BinaryCrossEntropyGrad算子。 |
