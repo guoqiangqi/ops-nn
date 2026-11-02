@@ -239,12 +239,11 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
     // HW>1时chunk一律切到批容量（tile跨整g行拼接：Cpg=1为[g批,HwAlign]G轴g批、Cpg>1为
     // [gPerTile*Cpg,HwAlign]多g整批——GM的[gF,Cpg,HW]块跨g整块连续，一次CopyIn抵多g；
-    // chunkCap<CPerG时自动等价单g分块）；HW=1且g行跨距32B整倍数（Cpg*tTypeBytes%blockSize==0，
-    // 融合VF flat批LoadAlign逐g行对齐前提）切(gF,Cpg)flat元素批——均同预算同记账；HW=1未对齐
-    // 域与Cpg=1且HW=1交叉域维持C轴per-g chunk
-    int64_t cpgChunk = (commonParams.HxW > CONST_ONE ||
-                        (commonParams.HxW == CONST_ONE && commonParams.CPerG > CONST_ONE &&
-                         (commonParams.CPerG * tTypeBytes) % commonParams.blockSize == 0)) ?
+    // chunkCap<CPerG时自动等价单g分块）；HW=1且Cpg>1切(gF,Cpg)flat元素批（g行对齐性不再
+    // 限制——kernel侧融合VF/DxTile对未对齐行距走LoadUnAlign/StoreUnAlign非对齐原语）——均
+    // 同预算同记账；仅Cpg=1且HW=1交叉域维持C轴per-g chunk（单元素行距必不对齐且容量记账为1，
+    // 批tile会越界）
+    int64_t cpgChunk = (commonParams.HxW > CONST_ONE || commonParams.CPerG > CONST_ONE) ?
                            chunkCap : std::min(commonParams.CPerG, chunkCap);
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;
@@ -295,12 +294,11 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
     // HW>1时chunk一律切到批容量（tile跨整g行拼接：Cpg=1为[g批,HwAlign]G轴g批、Cpg>1为
     // [gPerTile*Cpg,HwAlign]多g整批——GM的[gF,Cpg,HW]块跨g整块连续，一次CopyIn抵多g；
-    // chunkCap<CPerG时自动等价单g分块）；HW=1且g行跨距32B整倍数（Cpg*tTypeBytes%blockSize==0，
-    // 融合VF flat批LoadAlign逐g行对齐前提）切(gF,Cpg)flat元素批——均同预算同记账；HW=1未对齐
-    // 域与Cpg=1且HW=1交叉域维持C轴per-g chunk
-    int64_t cpgChunk = (commonParams.HxW > CONST_ONE ||
-                        (commonParams.HxW == CONST_ONE && commonParams.CPerG > CONST_ONE &&
-                         (commonParams.CPerG * tTypeBytes) % commonParams.blockSize == 0)) ?
+    // chunkCap<CPerG时自动等价单g分块）；HW=1且Cpg>1切(gF,Cpg)flat元素批（g行对齐性不再
+    // 限制——kernel侧融合VF/DxTile对未对齐行距走LoadUnAlign/StoreUnAlign非对齐原语）——均
+    // 同预算同记账；仅Cpg=1且HW=1交叉域维持C轴per-g chunk（单元素行距必不对齐且容量记账为1，
+    // 批tile会越界）
+    int64_t cpgChunk = (commonParams.HxW > CONST_ONE || commonParams.CPerG > CONST_ONE) ?
                            chunkCap : std::min(commonParams.CPerG, chunkCap);
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;

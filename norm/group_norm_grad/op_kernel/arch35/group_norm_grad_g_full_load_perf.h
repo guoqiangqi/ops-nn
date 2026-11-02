@@ -62,9 +62,10 @@
  * tile批量化（2026-11-01）：GM的[gF,Cpg,HW]块跨g整块连续（行距HW无行间隙）——HW>1域tile
  * 一律为跨整g行拼接的批tile（Cpg>1为[gPerTile*Cpg,HwAlign]多g整批、Cpg=1为[g批,HwAlign]），
  * 一次CopyIn与一次队列开销抵gPerTile个g（逐g在tile切片上调融合VF/DxTile，切片行首恒32B
- * 对齐——HW>1按HwAlign行距、HW=1按flat无行距步进）；HW=1对齐域为flat元素批；仅HW=1未
- * 对齐域（切片对齐门限锁定单g）与Cpg=1且HW=1交叉域维持per-g tile。小shape起始耗时的主项
- * 是逐tile的队列/发射scalar密度，批tile使其倍减。
+ * 对齐——HW>1按HwAlign行距、HW=1按flat无行距步进）；HW=1对齐域为flat元素批；HW=1未对齐
+ * 域（Cpg*T非32B整倍）的切片装载/存储改走LoadUnAlign/StoreUnAlign非对齐原语（对齐域原路径
+ * 零改动），同样整g批tile；仅Cpg=1且HW=1交叉域维持per-g tile。小shape起始耗时的主项是
+ * 逐tile的队列/发射scalar密度，批tile使其倍减。
  * 类型宽度策略：GM寻址量（tileBase/ncEleBase/ncStart/cStart/ngOffset/cpgEle/chunkEle）与
  * 输入总shape（N/C/G/HW）为int64，分块/行距/循环界等热路径标量（gFactor/gLoopCnt/cpgChunk/
  * cpgAlignBlock/hwAlign/CPerG/curG/gi/cOff/gRowOff等）一律uint32——tiling派生标量int64化会使
@@ -527,15 +528,17 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         // 通用路径：GM的[gF,Cpg,HW]块跨g整块连续（行距HW无行间隙），tile行容量cpgChunk按整g
         // 取整——gPerTile>=1走多g整批tile，<1回落单g的Cpg方向分块
         uint32_t tilePitch = (HxW == 1) ? 1u : hwAlign; // tile行距：HW=1为flat无行pitch
-        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行首须锁定单g——切片逐g行LoadOne
-        // 的32B对齐门限，与flat特化同款）
-        uint32_t gPerTile = (HxW == 1 && (CPerG * sizeof(T)) % BLOCK_BYTES != 0) ?
+        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行的切片装载/存储由融合VF/DxTile
+        // 内的LoadUnAlign/StoreUnAlign非对齐原语承担，不再锁定单g；仅CPerG=1交叉域维持单g
+        // ——其tile容量记账为1元素，公式会越界且行距1*T必不对齐）
+        uint32_t gPerTile = (HxW == 1 && CPerG == 1) ?
                             1u : (cpgChunk * hwAlign) / (CPerG * tilePitch);
         if (gPerTile >= 1) {
             // 多g整批tile：tile为[gPerTile*Cpg,HwAlign]（gPerTile个整g行拼接），单层g批loop
             // 一次CopyIn对抵gPerTile个g的搬入/队列开销（MTE burst自CPerG*HW提升到整tile，
-            // 降低scalar发射密度——小shape起始耗时的主项）；逐g在tile切片上调融合VF（VF零
-            // 改动，切片行首恒HwAlign即32B对齐，行链/mask/两段式逐序一致），ds/db块按g行pitch落位
+            // 降低scalar发射密度——小shape起始耗时的主项）；逐g在tile切片上调融合VF（VF内
+            // 按行距对齐性分流：HW>1切片行首恒HwAlign即32B对齐走原路径、HW=1未对齐行距走
+            // LoadUnAlign非对齐装载，行链/mask/两段式逐序一致），ds/db块按g行pitch落位
             int64_t tileBase = ncEleBase;
             for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
                 uint32_t curGTile = (curG - gOff < gPerTile) ? curG - gOff : gPerTile;
@@ -643,9 +646,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             // 单g的Cpg方向分块（rstd/c2/c3/gamma单数brc，for HW单次一个VL逐元素算dx；HW=1时
             // 走DxTile的HW=1特化分支，dx按1D直搬）
             uint32_t tilePitch = (HxW == 1) ? 1u : hwAlign; // tile行距：HW=1为flat无行pitch
-        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行首须锁定单g——切片逐g行LoadOne
-        // 的32B对齐门限，与flat特化同款）
-        uint32_t gPerTile = (HxW == 1 && (CPerG * sizeof(T)) % BLOCK_BYTES != 0) ?
+        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行的切片装载/存储由融合VF/DxTile
+        // 内的LoadUnAlign/StoreUnAlign非对齐原语承担，不再锁定单g；仅CPerG=1交叉域维持单g
+        // ——其tile容量记账为1元素，公式会越界且行距1*T必不对齐）
+        uint32_t gPerTile = (HxW == 1 && CPerG == 1) ?
                             1u : (cpgChunk * hwAlign) / (CPerG * tilePitch);
             if (gPerTile >= 1) {
                 int64_t tileBase = ncEleBase;
@@ -755,24 +759,51 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
         if (HxW == 1 && CPerG != 1) {
             // HW=1特化（CPerG>1，flat批）：tile为整g行拼接的连续元素（curChunk为flat元素数=
             // 整g数×Cpg，调用方保证整g对齐），逐g行elementwise直写ds/db块——行和=元素本身
-            // pass掉reduce；src按g行（行距CPerG）取段（行首对齐前提：CPerG*sizeof(T)为32B整倍
-            // 数，或多g批退化为单g调用srcRow=0），dst按块行（行距cpgAlignBlock，块pitch保证
-            // StoreAlign行首32B对齐）；行内CPerG<=2VL（门限）mask截尾。CPerG=1交叉域不走此
-            // 分支（pitch=1下逐元素落位不保证对齐，回落单段StoreUnAlign非对齐安全路径）
+            // pass掉reduce；dst按块行（行距cpgAlignBlock，块pitch保证StoreAlign行首32B对齐，
+            // 两路共用）；行内CPerG<=2VL（门限）mask截尾。src按g行（行距CPerG）取段，行首对齐
+            // 性二路分流：行距CPerG*sizeof(T)为32B整倍数走LoadOne（LoadAlign，原路径零改动，
+            // 对齐域性能不变）；未对齐行距走LoadUnAlign非对齐安全装载（LoadUnAlignPre逐g行重臂
+            // +LoadUnAlignOneTensor分段推进，common.h现成原语、VFComputeDbetaDs同款样式）——
+            // 未对齐域gPerTile不再锁定单g微tile。CPerG=1交叉域不走此分支（回落单段StoreUnAlign
+            // 非对齐安全路径）
             uint16_t gCnt = static_cast<uint16_t>(curChunk / CPerG); // 本tile整g数
             uint16_t segCnt = static_cast<uint16_t>((CPerG + VecLen_ - 1) / VecLen_); // 行内VL段数
-            for (uint16_t g = 0; g < gCnt; g++) {
-                uint32_t srcRow = g * CPerG;         // tile内本g行基址（同一乘法只算一次，dy/x共用）
-                uint32_t dstRow = g * cpgAlignBlock; // 块内本g行基址（同一乘法只算一次，ds/db共用）
-                for (uint16_t i = 0; i < segCnt; i++) {
-                    uint32_t sreg = static_cast<uint32_t>(CPerG - i * VecLen_);
-                    MaskReg preg = UpdateMask<float>(sreg);
-                    int64_t off = i * VecLen_; // 行内第i个VL的元素偏移
-                    LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, srcRow + off);
-                    LoadOneTensorForDtypeT<T>(ubX, vregX, preg, srcRow + off);
-                    Mul(vregX, vregX, vregDy, preg); // ds段 = x*dy（b16 cast在装载内）
-                    StoreAlign(ubDs + dstRow + off, vregX, preg);
-                    StoreAlign(ubDb + dstRow + off, vregDy, preg);
+            if ((CPerG * sizeof(T)) % BLOCK_BYTES == 0) {
+                // 对齐行距：原路径（不变）
+                for (uint16_t g = 0; g < gCnt; g++) {
+                    uint32_t srcRow = g * CPerG;         // tile内本g行基址（同一乘法只算一次，dy/x共用）
+                    uint32_t dstRow = g * cpgAlignBlock; // 块内本g行基址（同一乘法只算一次，ds/db共用）
+                    for (uint16_t i = 0; i < segCnt; i++) {
+                        uint32_t sreg = static_cast<uint32_t>(CPerG - i * VecLen_);
+                        MaskReg preg = UpdateMask<float>(sreg);
+                        int64_t off = i * VecLen_; // 行内第i个VL的元素偏移
+                        LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, srcRow + off);
+                        LoadOneTensorForDtypeT<T>(ubX, vregX, preg, srcRow + off);
+                        Mul(vregX, vregX, vregDy, preg); // ds段 = x*dy（b16 cast在装载内）
+                        StoreAlign(ubDs + dstRow + off, vregX, preg);
+                        StoreAlign(ubDb + dstRow + off, vregDy, preg);
+                    }
+                }
+            } else {
+                // 未对齐行距：LoadUnAlign非对齐装载（对齐路径零改动，仅未对齐域走此路）
+                for (uint16_t g = 0; g < gCnt; g++) {
+                    uint32_t dstRow = g * cpgAlignBlock; // 块内本g行基址（同一乘法只算一次，ds/db共用）
+                    __ubuf__ T* rowDy = ubDy + g * CPerG; // tile内本g行基址（dy/x各自推进）
+                    __ubuf__ T* rowX = ubX + g * CPerG;
+                    UnalignRegForLoad uSrcDy;
+                    UnalignRegForLoad uSrcX;
+                    LoadUnAlignPre(uSrcDy, rowDy);
+                    LoadUnAlignPre(uSrcX, rowX);
+                    for (uint16_t i = 0; i < segCnt; i++) {
+                        uint32_t sreg = static_cast<uint32_t>(CPerG - i * VecLen_);
+                        MaskReg preg = UpdateMask<float>(sreg);
+                        int64_t off = i * VecLen_; // 行内第i个VL的元素偏移
+                        LoadUnAlignOneTensor<T>(rowDy, vregDy, uSrcDy, preg, static_cast<uint32_t>(VecLen_));
+                        LoadUnAlignOneTensor<T>(rowX, vregX, uSrcX, preg, static_cast<uint32_t>(VecLen_));
+                        Mul(vregX, vregX, vregDy, preg); // ds段 = x*dy（b16 cast+unpack在装载内）
+                        StoreAlign(ubDs + dstRow + off, vregX, preg);
+                        StoreAlign(ubDb + dstRow + off, vregDy, preg);
+                    }
                 }
             }
         } else if (HxW <= VecLen_) {
@@ -1090,8 +1121,12 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
     __ubuf__ float* ubC3 = (__ubuf__ float*)c3Row.GetPhyAddr();
     if (HxW == 1) {
         // HW=1特化：沿(g,c)尺度elementwise——c2/c3/rstd按g单数BRC（每chunk一次，摊到curChunk
-        // 个元素）、gamma按(g,c)向量装载、dy/x/dx为[curChunk]连续段，无HW方向loop与逐元素BRC
+        // 个元素）、gamma按(g,c)向量装载、dy/x/dx为[curChunk]连续段，无HW方向loop与逐元素BRC。
+        // 切片对齐性二路分流：CPerG>1且行距CPerG*sizeof(T)非32B整倍数（多g批切片基址不对齐）
+        // 走LoadUnAlign装载+StoreUnAlignOneTensor存储（非对齐安全原语，对齐域原路径零改动）；
+        // 其余（含CPerG=1交叉域单g切片基址恒对齐）走LoadOne/StoreOne原路径
         uint16_t segCnt = static_cast<uint16_t>((curChunk + VecLen_ - 1) / VecLen_);
+        bool sliceUnaligned = (CPerG > 1) && ((CPerG * sizeof(T)) % BLOCK_BYTES != 0);
         __VEC_SCOPE__
         {
             RegTensor<float> vregX;
@@ -1106,25 +1141,51 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + gi);
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c2Reg, ubC2 + gi);
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c3Reg, ubC3 + gi);
-            for (uint16_t i = 0; i < segCnt; i++) {
-                uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
-                MaskReg preg = UpdateMask<float>(sreg);
-                int64_t off = i * VecLen_; // 段内元素偏移
-                LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, off);
-                LoadOneTensorForDtypeT<T>(ubX, vregX, preg, off);
-                if (CPerG == 1) {
-                    // CPerG=1交叉域：gamma与g 1:1单数BRC（pitch=1下向量LoadAlign地址不保证
-                    // 32B对齐会VEC_ERROR；CPerG>1时pitch=16恒对齐走向量装载）
-                    LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + gRowOff);
-                } else {
-                    LoadAlign(gammaReg, ubGamma + gRowOff + cOff + off);
+            if (sliceUnaligned) {
+                // 未对齐切片：LoadUnAlign装载 + StoreUnAlignOneTensor存储（dy/x/dx行指针各自推进）
+                __ubuf__ T* rowDy = ubDy;
+                __ubuf__ T* rowX = ubX;
+                __ubuf__ T* rowDx = ubDx;
+                UnalignRegForLoad uSrcDy;
+                UnalignRegForLoad uSrcX;
+                UnalignRegForStore uDstDx;
+                LoadUnAlignPre(uSrcDy, rowDy);
+                LoadUnAlignPre(uSrcX, rowX);
+                for (uint16_t i = 0; i < segCnt; i++) {
+                    uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
+                    MaskReg preg = UpdateMask<float>(sreg);
+                    int64_t off = i * VecLen_; // 段内元素偏移
+                    LoadUnAlignOneTensor<T>(rowDy, vregDy, uSrcDy, preg, static_cast<uint32_t>(VecLen_));
+                    LoadUnAlignOneTensor<T>(rowX, vregX, uSrcX, preg, static_cast<uint32_t>(VecLen_));
+                    LoadAlign(gammaReg, ubGamma + gRowOff + cOff + off); // gamma块行pitch恒对齐
+                    // dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，与逐元素路径逐序一致）
+                    Mul(rstdGammaReg, gammaReg, rstdReg, preg);
+                    Mul(vregX, vregX, c2Reg, preg);
+                    MulAddDst(vregX, vregDy, rstdGammaReg, preg);
+                    Add(vregX, vregX, c3Reg, preg);
+                    StoreUnAlignOneTensor<T>(rowDx, vregX, uDstDx, preg, static_cast<uint32_t>(VecLen_));
                 }
-                // dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，与逐元素路径逐序一致）
-                Mul(rstdGammaReg, gammaReg, rstdReg, preg);
-                Mul(vregX, vregX, c2Reg, preg);
-                MulAddDst(vregX, vregDy, rstdGammaReg, preg);
-                Add(vregX, vregX, c3Reg, preg);
-                StoreOneTensorForDtypeT<T>(ubDx, vregX, preg, off);
+            } else {
+                for (uint16_t i = 0; i < segCnt; i++) {
+                    uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
+                    MaskReg preg = UpdateMask<float>(sreg);
+                    int64_t off = i * VecLen_; // 段内元素偏移
+                    LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, off);
+                    LoadOneTensorForDtypeT<T>(ubX, vregX, preg, off);
+                    if (CPerG == 1) {
+                        // CPerG=1交叉域：gamma与g 1:1单数BRC（pitch=1下向量LoadAlign地址不保证
+                        // 32B对齐会VEC_ERROR；CPerG>1时pitch=16恒对齐走向量装载）
+                        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + gRowOff);
+                    } else {
+                        LoadAlign(gammaReg, ubGamma + gRowOff + cOff + off);
+                    }
+                    // dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，与逐元素路径逐序一致）
+                    Mul(rstdGammaReg, gammaReg, rstdReg, preg);
+                    Mul(vregX, vregX, c2Reg, preg);
+                    MulAddDst(vregX, vregDy, rstdGammaReg, preg);
+                    Add(vregX, vregX, c3Reg, preg);
+                    StoreOneTensorForDtypeT<T>(ubDx, vregX, preg, off);
+                }
             }
         }
         return;
