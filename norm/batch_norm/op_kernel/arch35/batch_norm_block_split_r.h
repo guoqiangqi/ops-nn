@@ -584,10 +584,15 @@ private:
         float besselCorrection = this->unbiasedEstimationCoeff;
         float m = tilingData->momentum;
         float oneSubM = tilingData->momentumReverse;
-        bool vfUseRunningMeanVar = useRunningMeanVar;
-        asc_vf_call<RunningMeanVarMomentumVF<T2>>(runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
-                                                  runningVarOutUbAddr, batchMeanTensorAddr, batchRstdTensorTensorAddr,
-                                                  aLoop, besselCorrection, m, oneSubM, vfUseRunningMeanVar, currentA);
+        if (useRunningMeanVar) {
+            asc_vf_call<RunningMeanVarMomentumVF<T2, true>>(
+                runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr, runningVarOutUbAddr, batchMeanTensorAddr,
+                batchRstdTensorTensorAddr, aLoop, besselCorrection, m, oneSubM, currentA);
+        } else {
+            asc_vf_call<RunningMeanVarMomentumVF<T2, false>>(
+                runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr, runningVarOutUbAddr, batchMeanTensorAddr,
+                batchRstdTensorTensorAddr, aLoop, besselCorrection, m, oneSubM, currentA);
+        }
     }
 
     __aicore__ inline void CopyOutRunningMeanVar(LocalTensor<T2>& runningMeanOutUb, LocalTensor<T2>& runningVarOutUb,

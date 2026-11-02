@@ -543,13 +543,12 @@ __simd_vf__ inline void LastFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ fl
  *        BatchNormRARBlockSplitR::CalculateRunningMeanVar（两处原实现完全相同）。
  *        running mean/var 动量更新（不含 rstd 计算）。
  */
-template <typename T2>
+template <typename T2, bool USE_RUNNING_MEAN_VAR>
 __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAddr, __ubuf__ T2* runningVarInUbAddr,
                                                  __ubuf__ T2* runningMeanOutUbAddr, __ubuf__ T2* runningVarOutUbAddr,
                                                  __ubuf__ float* batchMeanTensorAddr,
                                                  __ubuf__ float* batchRstdTensorTensorAddr, uint16_t aLoop,
-                                                 float besselCorrection, float m, float oneSubM,
-                                                 bool vfUseRunningMeanVar, uint32_t currentA)
+                                                 float besselCorrection, float m, float oneSubM, uint32_t currentA)
 {
     RegTensor<float> mean;
     RegTensor<float> var;
@@ -565,7 +564,7 @@ __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAdd
         LoadAlign(var, batchRstdTensorTensorAddr + static_cast<uint32_t>(k * VL_FP32));
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, m, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningVar, runningVar, oneSubM, pregLoop);
             Add(saveVar, saveVar, runningVar, pregLoop);
@@ -576,7 +575,7 @@ __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAdd
         // running mean
         LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(k * VL_FP32));
         Muls(saveMean, mean, m, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningMean, runningMean, oneSubM, pregLoop);
             Add(saveMean, saveMean, runningMean, pregLoop);
@@ -591,12 +590,12 @@ __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAdd
  *        BatchNormRAFullReduce::CalculateRuningMeanVarVF（两处原实现完全相同，
  *        仅一处空行差异）。running mean/var 动量更新 + rstd 就地牛顿迭代。
  */
-template <typename T2>
+template <typename T2, bool USE_RUNNING_MEAN_VAR>
 __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ubuf__ float* batchRstdInUb,
                                              __ubuf__ T2* runningMeanInUbAddr, __ubuf__ T2* runningVarInUbAddr,
                                              __ubuf__ T2* runningMeanOutUbAddr, __ubuf__ T2* runningVarOutUbAddr,
                                              uint16_t aLoop, float besselCorrection, float m, float oneSubM,
-                                             bool vfUseRunningMeanVar, float epsilon, uint16_t currentANum)
+                                             float epsilon, uint16_t currentANum)
 {
     RegTensor<float> mean;
     RegTensor<float> var;
@@ -639,7 +638,7 @@ __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ub
         LoadAlign(var, batchRstdInUb + static_cast<uint32_t>(k * VL_FP32));
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, m, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningVar, runningVar, oneSubM, pregLoop);
             Add(saveVar, saveVar, runningVar, pregLoop);
@@ -670,7 +669,7 @@ __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ub
         // running mean
         LoadAlign(mean, batchMeanInUb + static_cast<uint32_t>(k * VL_FP32));
         Muls(saveMean, mean, m, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningMean, runningMean, oneSubM, pregLoop);
             Add(saveMean, saveMean, runningMean, pregLoop);

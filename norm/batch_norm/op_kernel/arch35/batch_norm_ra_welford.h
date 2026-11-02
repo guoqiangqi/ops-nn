@@ -77,12 +77,12 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
-template <typename T2>
+template <typename T2, bool USE_RUNNING_MEAN_VAR>
 __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
     __ubuf__ float* batchMeanInUbAddr, __ubuf__ float* batchRstdInUbAddr, __ubuf__ T2* runningMeanInUbAddr,
     __ubuf__ T2* runningVarInUbAddr, __ubuf__ T2* runningMeanOutUbAddr, __ubuf__ T2* runningVarOutUbAddr,
-    uint16_t aLoop, float besselCorrectionFactorVf, float momentumVf, float oneSubMomentumVf, bool vfUseRunningMeanVar,
-    float epsilonTmp, int64_t currentANum)
+    uint16_t aLoop, float besselCorrectionFactorVf, float momentumVf, float oneSubMomentumVf, float epsilonTmp,
+    int64_t currentANum)
 {
     RegTensor<float> mean;
     RegTensor<float> var;
@@ -125,7 +125,7 @@ __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
         LoadAlign(var, batchRstdInUbAddr + static_cast<uint32_t>(k * VL_FP32));
         Muls(saveVar, var, besselCorrectionFactorVf, pregLoop);
         Muls(saveVar, saveVar, momentumVf, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningVar, runningVar, oneSubMomentumVf, pregLoop);
             Add(saveVar, saveVar, runningVar, pregLoop);
@@ -157,7 +157,7 @@ __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
         // running mean
         LoadAlign(mean, batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32));
         Muls(saveMean, mean, momentumVf, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningMean, runningMean, oneSubMomentumVf, pregLoop);
             Add(saveMean, saveMean, runningMean, pregLoop);
@@ -576,13 +576,19 @@ private:
         float momentumVf = this->momentum;
         float oneSubMomentumVf = this->oneSubMomentum;
 
-        bool vfUseRunningMeanVar = useRunningMeanVar;
         float epsilonTmp = this->epsilon;
-        asc_vf_call<RaWelfordCalculateRunningMeanVarVF<T2>>(
-            batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
-            runningVarOutUbAddr, aLoop, besselCorrectionFactorVf, momentumVf, oneSubMomentumVf, vfUseRunningMeanVar,
-            epsilonTmp, currentANum);
-        if (vfUseRunningMeanVar) {
+        if (useRunningMeanVar) {
+            asc_vf_call<RaWelfordCalculateRunningMeanVarVF<T2, true>>(
+                batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
+                runningVarOutUbAddr, aLoop, besselCorrectionFactorVf, momentumVf, oneSubMomentumVf, epsilonTmp,
+                currentANum);
+        } else {
+            asc_vf_call<RaWelfordCalculateRunningMeanVarVF<T2, false>>(
+                batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
+                runningVarOutUbAddr, aLoop, besselCorrectionFactorVf, momentumVf, oneSubMomentumVf, epsilonTmp,
+                currentANum);
+        }
+        if (useRunningMeanVar) {
             runningMeanInQueue.FreeTensor(runningMeanInUb);
             runningVarInQueue.FreeTensor(runningVarInUb);
         }

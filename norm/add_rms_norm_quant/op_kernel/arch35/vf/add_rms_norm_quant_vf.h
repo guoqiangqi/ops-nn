@@ -85,14 +85,14 @@ __simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTens
 
 // 960 HAS_ZEROPOINTS1：y1 量化级联（!divMode 用 MulDstAdd<ZEROING> 融合
 // mul2*scales1+zp1， divMode 用 QuantDiv+Add）
-template <typename T_ZEROPOINTS, typename T_Y>
+template <typename T_ZEROPOINTS, typename T_Y, bool DIV_MODE>
 __simd_callee__ inline void AddRmsNormQuantY1ZeroPoints960Callee(
     __ubuf__ T_ZEROPOINTS* zeroPoints1Addr, __ubuf__ T_Y* y1Addr, RegTensor<float>& zeroPoints1Reg,
     RegTensor<float>& scales1Reg, RegTensor<float>& mul2Reg, RegTensor<float>& scales1ResultReg, MaskReg& pregCurLoop,
-    uint32_t i, uint32_t j, uint32_t sregyAlign, uint32_t vectorLenB32, bool divMode)
+    uint32_t i, uint32_t j, uint32_t sregyAlign, uint32_t vectorLenB32)
 {
     LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, static_cast<uint32_t>(j * vectorLenB32));
-    if (!divMode) {
+    if constexpr (!DIV_MODE) {
         MulDstAdd<float, MaskMergeMode::ZEROING>(scales1Reg, mul2Reg, zeroPoints1Reg, pregCurLoop);
         StoreTensorForDtypeTOut(y1Addr, scales1Reg, pregCurLoop,
                                 static_cast<uint32_t>((i * sregyAlign + j * vectorLenB32)));
@@ -106,17 +106,16 @@ __simd_callee__ inline void AddRmsNormQuantY1ZeroPoints960Callee(
 
 // 960 HAS_ZEROPOINTS2：y2 量化级联（HAS_SCALE2 时 MulDstAdd/QuantDiv+Add，否则
 // Axpy(mul2,1.0) 直存 zp2）
-template <bool HAS_SCALE2, typename T_ZEROPOINTS, typename T_SCALES, typename T_Y>
+template <bool HAS_SCALE2, typename T_ZEROPOINTS, typename T_SCALES, typename T_Y, bool DIV_MODE>
 __simd_callee__ inline void AddRmsNormQuantY2ZeroPoints960Callee(
     __ubuf__ T_ZEROPOINTS* zeroPoints2Addr, __ubuf__ T_SCALES* scales2Addr, __ubuf__ T_Y* y2Addr,
     RegTensor<float>& zeroPoints2Reg, RegTensor<float>& scales2Reg, RegTensor<float>& scales2ResultReg,
-    RegTensor<float>& mul2Reg, MaskReg& pregCurLoop, uint32_t i, uint32_t j, uint32_t sregyAlign, uint32_t vectorLenB32,
-    bool divMode)
+    RegTensor<float>& mul2Reg, MaskReg& pregCurLoop, uint32_t i, uint32_t j, uint32_t sregyAlign, uint32_t vectorLenB32)
 {
     LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, static_cast<uint32_t>(j * vectorLenB32));
     if constexpr (HAS_SCALE2) {
         LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, static_cast<uint32_t>(j * vectorLenB32));
-        if (!divMode) {
+        if constexpr (!DIV_MODE) {
             MulDstAdd<float>(scales2Reg, mul2Reg, zeroPoints2Reg, pregCurLoop);
             StoreTensorForDtypeTOut(y2Addr, scales2Reg, pregCurLoop,
                                     static_cast<uint32_t>((i * sregyAlign + j * vectorLenB32)));
@@ -346,12 +345,12 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
 }
 
 // y = cast((x * rstd * gamma) */ scales + zeropints)
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY, bool DIV_MODE>
 __simd_vf__ inline void AddRmsNormQuantCalculateQuantVF(
     __ubuf__ float* xAddr, __ubuf__ float* rstdAddr, __ubuf__ T_X* gammaAddr, __ubuf__ T_SCALES* scales1Addr,
     __ubuf__ T_SCALES* scales2Addr, __ubuf__ T_ZEROPOINTS* zeroPoints1Addr, __ubuf__ T_ZEROPOINTS* zeroPoints2Addr,
     __ubuf__ T_X* betaAddr, __ubuf__ T_Y* y1Addr, __ubuf__ T_Y* y2Addr, __ubuf__ T_X* resOutAddr, uint16_t loopsA,
-    uint16_t loopsR, int64_t baseN, uint32_t sregxGammaAlign, uint32_t sregyAlign, uint32_t vectorLenB32, bool divMode)
+    uint16_t loopsR, int64_t baseN, uint32_t sregxGammaAlign, uint32_t sregyAlign, uint32_t vectorLenB32)
 {
     // 与 KernelAddRmsNormQuantRegbasePerf 类内 HAS_* 宏完全一致的编译期开关
     constexpr bool HAS_BETA = (((TILING_KEY % 1000) / 100) == 1);
@@ -370,7 +369,8 @@ __simd_vf__ inline void AddRmsNormQuantCalculateQuantVF(
     for (uint16_t i = 0; i < loopsA; i++) {
         // ld rstd
         uint32_t sregElewiseNum = baseN;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(i));
+        AscendC::Reg::AddrReg rstdOff = AscendC::Reg::CreateAddrReg<float>(i, 1);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr, rstdOff);
         for (uint16_t j = 0; j < loopsR; j++) {
             MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
             LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop,
@@ -389,13 +389,13 @@ __simd_vf__ inline void AddRmsNormQuantCalculateQuantVF(
             LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, static_cast<uint32_t>(j * vectorLenB32));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             if constexpr (HAS_ZEROPOINTS1) {
-                AddRmsNormQuantY1ZeroPoints960Callee(zeroPoints1Addr, y1Addr, zeroPoints1Reg, scales1Reg, mul2Reg,
-                                                     scales1ResultReg, pregCurLoop, i, j, sregyAlign, vectorLenB32,
-                                                     divMode);
+                AddRmsNormQuantY1ZeroPoints960Callee<T_ZEROPOINTS, T_Y, DIV_MODE>(
+                    zeroPoints1Addr, y1Addr, zeroPoints1Reg, scales1Reg, mul2Reg, scales1ResultReg, pregCurLoop, i, j,
+                    sregyAlign, vectorLenB32);
             } else
 #endif
             {
-                if (divMode) {
+                if constexpr (DIV_MODE) {
                     QuantDiv(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                 } else {
                     Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
@@ -414,16 +414,16 @@ __simd_vf__ inline void AddRmsNormQuantCalculateQuantVF(
             if constexpr (HAS_Y2) {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 if constexpr (HAS_ZEROPOINTS2) {
-                    AddRmsNormQuantY2ZeroPoints960Callee<HAS_SCALE2>(
+                    AddRmsNormQuantY2ZeroPoints960Callee<HAS_SCALE2, T_ZEROPOINTS, T_SCALES, T_Y, DIV_MODE>(
                         zeroPoints2Addr, scales2Addr, y2Addr, zeroPoints2Reg, scales2Reg, scales2ResultReg, mul2Reg,
-                        pregCurLoop, i, j, sregyAlign, vectorLenB32, divMode);
+                        pregCurLoop, i, j, sregyAlign, vectorLenB32);
                 } else
 #endif
                 {
                     if constexpr (HAS_SCALE2) {
                         LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop,
                                               static_cast<uint32_t>(j * vectorLenB32));
-                        if (divMode) {
+                        if constexpr (DIV_MODE) {
                             QuantDiv(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                         } else {
                             Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);

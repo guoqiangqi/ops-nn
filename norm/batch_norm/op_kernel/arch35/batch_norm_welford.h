@@ -32,13 +32,13 @@ using AscendC::Reg::Reduce;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
-template <typename T2>
+template <typename T2, bool USE_RUNNING_MEAN_VAR>
 __simd_vf__ inline void WelfordCalculateRunningMeanAndVarVF(__ubuf__ float* batchMeanLocal,
                                                             __ubuf__ float* batchVarLocal, __ubuf__ T2* meanLocal,
                                                             __ubuf__ T2* varLocal, __ubuf__ T2* outMeanLocal,
                                                             __ubuf__ T2* outVarLocal, uint16_t loopCount,
-                                                            uint32_t calLen, bool vfUseRunningMeanVar, float vfMomentum,
-                                                            float vfMomentumForVar, float vfOneSubMomentum)
+                                                            uint32_t calLen, float vfMomentum, float vfMomentumForVar,
+                                                            float vfOneSubMomentum)
 {
     RegTensor<float> batchMean;
     RegTensor<float> batchVar;
@@ -53,7 +53,7 @@ __simd_vf__ inline void WelfordCalculateRunningMeanAndVarVF(__ubuf__ float* batc
         LoadAlign(batchMean, batchMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         Muls(batchMean, batchMean, vfMomentum, pregLoop);
 
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(mean, meanLocal, pregLoop, static_cast<uint32_t>(i * VL_FP32));
             Muls(mean, mean, vfOneSubMomentum, pregLoop);
             Add(batchMean, mean, batchMean, pregLoop);
@@ -63,7 +63,7 @@ __simd_vf__ inline void WelfordCalculateRunningMeanAndVarVF(__ubuf__ float* batc
         // var
         LoadAlign(batchVar, batchVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Muls(batchVar, batchVar, vfMomentumForVar, pregLoop);
-        if (vfUseRunningMeanVar) {
+        if constexpr (USE_RUNNING_MEAN_VAR) {
             LoadTensorForDtypeT<T2>(var, varLocal, pregLoop, static_cast<uint32_t>(i * VL_FP32));
             Muls(var, var, vfOneSubMomentum, pregLoop);
             Add(batchVar, var, batchVar, pregLoop);
@@ -433,13 +433,18 @@ public:
 
         __ubuf__ float* batchMeanLocal2 = (__ubuf__ float*)batchMeanTensor.GetPhyAddr();
         __ubuf__ float* batchVarLocal2 = (__ubuf__ float*)batchVarTensor.GetPhyAddr();
-        bool vfUseRunningMeanVar = this->useRunningMeanVar;
         float vfMomentum = this->momentum;
         float vfMomentumForVar = this->momentumForVar;
         float vfOneSubMomentum = this->oneSubMomentum;
-        asc_vf_call<WelfordCalculateRunningMeanAndVarVF<T2>>(
-            batchMeanLocal2, batchVarLocal2, meanLocal, varLocal, outMeanLocal, outVarLocal, loopCount2,
-            aParallelLength, vfUseRunningMeanVar, vfMomentum, vfMomentumForVar, vfOneSubMomentum);
+        if (this->useRunningMeanVar) {
+            asc_vf_call<WelfordCalculateRunningMeanAndVarVF<T2, true>>(
+                batchMeanLocal2, batchVarLocal2, meanLocal, varLocal, outMeanLocal, outVarLocal, loopCount2,
+                aParallelLength, vfMomentum, vfMomentumForVar, vfOneSubMomentum);
+        } else {
+            asc_vf_call<WelfordCalculateRunningMeanAndVarVF<T2, false>>(
+                batchMeanLocal2, batchVarLocal2, meanLocal, varLocal, outMeanLocal, outVarLocal, loopCount2,
+                aParallelLength, vfMomentum, vfMomentumForVar, vfOneSubMomentum);
+        }
 
         if (this->useRunningMeanVar) {
             meanQueue.FreeTensor(meanTensor);

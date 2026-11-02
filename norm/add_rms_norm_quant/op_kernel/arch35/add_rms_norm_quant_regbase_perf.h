@@ -402,12 +402,12 @@ private:
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
         __ubuf__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
-        __ubuf__ T_SCALES* scales2Addr;
-        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr;
-        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr;
-        __ubuf__ T_X* betaAddr;
+        __ubuf__ T_SCALES* scales2Addr = nullptr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr = nullptr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr = nullptr;
+        __ubuf__ T_X* betaAddr = nullptr;
         __ubuf__ T_Y* y1Addr = (__ubuf__ T_Y*)y1Local.GetPhyAddr();
-        __ubuf__ T_Y* y2Addr;
+        __ubuf__ T_Y* y2Addr = nullptr;
 
         if constexpr (HAS_SCALE2) {
             scales2Addr = (__ubuf__ T_SCALES*)scales2Local.GetPhyAddr();
@@ -425,9 +425,15 @@ private:
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
         // y = cast((x * rstd * gamma) */ scales + zeropints)
-        asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>>(
-            xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr, y1Addr,
-            y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32, divMode);
+        if (divMode) {
+            asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, true>>(
+                xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr,
+                y1Addr, y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32);
+        } else {
+            asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, false>>(
+                xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr,
+                y1Addr, y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32);
+        }
     }
 
 private:

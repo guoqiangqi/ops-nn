@@ -479,11 +479,16 @@ private:
         float besselCorrection = this->besselCorrectionFactor;
         float m = this->momentum;
         float oneSubM = this->oneSubMomentum;
-        bool vfUseRunningMeanVar = useRunningMeanVar;
         float epsilonTmp = this->epsilon;
-        asc_vf_call<RunningMeanVarRstdVF<T2>>(
-            batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
-            runningVarOutUbAddr, aLoop, besselCorrection, m, oneSubM, vfUseRunningMeanVar, epsilonTmp, currentANumU16);
+        if (useRunningMeanVar) {
+            asc_vf_call<RunningMeanVarRstdVF<T2, true>>(
+                batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
+                runningVarOutUbAddr, aLoop, besselCorrection, m, oneSubM, epsilonTmp, currentANumU16);
+        } else {
+            asc_vf_call<RunningMeanVarRstdVF<T2, false>>(
+                batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr, runningVarInUbAddr, runningMeanOutUbAddr,
+                runningVarOutUbAddr, aLoop, besselCorrection, m, oneSubM, epsilonTmp, currentANumU16);
+        }
 
         if (useRunningMeanVar) {
             runningMeanInQueue.FreeTensor(runningMeanInUb);
