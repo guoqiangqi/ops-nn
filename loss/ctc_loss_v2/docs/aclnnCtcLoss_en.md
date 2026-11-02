@@ -80,6 +80,15 @@ aclnnStatus aclnnCtcLoss(
 
 ## aclnnCtcLossGetWorkspaceSize
 
+The workspace query rejects negative elements in `inputLengths` or `targetlengths`,
+input lengths above `T`, and integer overflow in the concatenated target-length
+sum or in the `logAlphaOut` width (`2*max(targetlengths)+1`, including alignment).
+The concatenated target-length sum must equal the size of 1D `targets`.
+These host validation guards do not broaden the device constraints listed below:
+zero-length sequences and `targetLength > inputLength` retain the existing host
+behavior and still require the operator owner's device-contract confirmation.
+
+
 - **Parameters:**
 
     <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
@@ -244,7 +253,7 @@ aclnnStatus aclnnCtcLoss(
       <td>The data types of logProbs, targets, inputLengths, or targetlengths are not in the supported range.</td>
       </tr>
       <tr>
-      <td>The tensors of logProbs, targets, inputLengths, targetlengths, negLogLikelihoodOut, or logAlphaOut do not meet the corresponding shape requirements, or the length of the ArrayLists of inputLengths or targetlengths does not meet the requirements.</td>
+      <td>The tensors of logProbs, targets, inputLengths, targetlengths, negLogLikelihoodOut, or logAlphaOut do not meet the corresponding shape requirements, or the length of the ArrayLists of inputLengths or targetlengths does not meet the requirements. Length values are negative, input lengths exceed T, or length-derived sums/output dimensions overflow int64.</td>
       </tr>
       <tr>
       <td>The value of blank is not in the valid range.</td>

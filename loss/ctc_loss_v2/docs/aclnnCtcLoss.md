@@ -78,6 +78,13 @@ aclnnStatus aclnnCtcLoss(
 
 ## aclnnCtcLossGetWorkspaceSize
 
+工作空间查询会拒绝 `inputLengths` 或 `targetlengths` 中的负数、超过 `T` 的输入长度，
+以及一维 targets 长度求和、`logAlphaOut` 宽度 `2*max(targetlengths)+1`（含对齐）中的 int64 溢出。
+一维 `targets` 的元素个数必须等于 `targetlengths` 之和。
+这些 host 校验不扩大下文的设备使用约束：零长度和 `targetLength > inputLength`
+保持现有 host 行为，其设备契约仍需算子维护者确认。
+
+
 - **参数说明：**
 
     <table style="undefined;table-layout: fixed; width: 1480px"><colgroup>
@@ -242,7 +249,7 @@ aclnnStatus aclnnCtcLoss(
       <td>logProbs、targets、inputLengths、targetlengths的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-      <td>logProbs、targets、inputLengths、targetlengths、negLogLikelihoodOut、logAlphaOut的Tensor不满足对应的shape要求，或者inputLengths、targetlengths的ArrayList的长度不满足要求。</td>
+      <td>logProbs、targets、inputLengths、targetlengths、negLogLikelihoodOut、logAlphaOut的Tensor不满足对应的shape要求，或者inputLengths、targetlengths的ArrayList的长度不满足要求。长度元素为负数、输入长度超过T，或长度求和及输出维度计算发生int64溢出。</td>
       </tr>
       <tr>
       <td>blank不满足取值范围。</td>

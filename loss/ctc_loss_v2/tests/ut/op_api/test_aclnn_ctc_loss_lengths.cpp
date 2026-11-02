@@ -80,3 +80,31 @@ static void ExpectValidLengths(bool batched)
 TEST_F(l2_ctc_loss_lengths_test, valid_batched_lengths) { ExpectValidLengths(true); }
 
 TEST_F(l2_ctc_loss_lengths_test, valid_unbatched_lengths) { ExpectValidLengths(false); }
+
+TEST_F(l2_ctc_loss_lengths_test, valid_concatenated_targets_batched_and_unbatched)
+{
+    for (bool batched : {false, true}) {
+        SCOPED_TRACE(batched);
+        const vector<int64_t> lengths = batched ? vector<int64_t>{0, 1, 2, 1} : vector<int64_t>{2};
+        const int64_t batch = batched ? 4 : 1;
+        auto logProbs = TensorDesc(batched ? vector<int64_t>{3, 4, 5} : vector<int64_t>{3, 5}, ACL_FLOAT, ACL_FORMAT_ND)
+                            .ValueRange(-2, -1);
+        auto targets = TensorDesc({batched ? 4 : 2}, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 2);
+        auto inputLengths = IntArrayDesc(vector<int64_t>(batch, 3));
+        auto targetLengths = IntArrayDesc(lengths);
+        auto loss = TensorDesc(batched ? vector<int64_t>{batch} : vector<int64_t>{}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto alpha = TensorDesc({batch, 3, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+        for (bool zeroInfinity : {false, true}) {
+            auto ut = OP_API_UT(aclnnCtcLoss, INPUT(logProbs, targets, inputLengths, targetLengths, 0, zeroInfinity),
+                                OUTPUT(loss, alpha));
+            uint64_t workspace = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_SUCCESS);
+        }
+    }
+}
+
+TEST_F(l2_ctc_loss_lengths_test, concatenated_target_sum_must_match_storage)
+{
+    // All lengths are valid individually; their sum is 5, not the storage size 4.
+    ExpectInvalidLengths({3, 3, 3, 3}, {1, 1, 2, 1}, false);
+}
