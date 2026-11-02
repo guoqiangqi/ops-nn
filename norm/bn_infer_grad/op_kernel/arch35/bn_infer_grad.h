@@ -111,9 +111,13 @@ class BNInferGradKernel {
     AscendC::GlobalTensor<T> gmOut_;          // GM 输出 x_backprop
     // ⛔ Broadcast 算子一律用 TBuf 管理 UB，禁止 TQue / 裸指针
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes]; // UB buffer (P 槽位)
-    AscendC::MultiCopyParams<T, ND> nddmaParamsGrads_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsScale_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsVariance_;
+    // MultiCopyParams 为纯聚合（loopInfo + constantValue），SetupNddmaParams 只写 loopInfo；
+    // 三参 DataCopy(dst, src, params) 无条件按值消费 params.constantValue（与 pad 配置无关）
+    // → 必须聚合初始化清零，否则 mssanitizer initcheck 报 constantValue 未初始化读。
+    // 参照 bn3d_training_reduce_grad_kernel.h:750-754 的同源修复。
+    AscendC::MultiCopyParams<T, ND> nddmaParamsGrads_ = {};
+    AscendC::MultiCopyParams<float, ND> nddmaParamsScale_ = {};
+    AscendC::MultiCopyParams<float, ND> nddmaParamsVariance_ = {};
     int64_t nddmaOuterItersGrads_;
     int64_t nddmaOuterItersScale_;
     int64_t nddmaOuterItersVariance_;
