@@ -139,6 +139,31 @@ static bool RunCase(const Case& tc, aclrtStream stream)
         goto cleanup;
     }
     {
+        constexpr aclnnStatus kNullPointerStatus = 161001; // ACLNN_ERR_PARAM_NULLPTR.
+        struct NullOutputCase {
+            const char* name;
+            bool nullWorkspaceSize;
+            bool nullExecutor;
+        };
+        const NullOutputCase nullCases[] = {
+            {"null_workspace_size", true, false},
+            {"null_executor", false, true},
+            {"both_outputs_null", true, true},
+        };
+        for (const auto& nullCase : nullCases) {
+            uint64_t untouchedWorkspaceSize = 123;
+            aclOpExecutor* untouchedExecutor = nullptr;
+            const aclnnStatus status = aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(
+                gradOutputTensor.tensor, inputTensor.tensor, indicesTensor.tensor, kernelArray, strideArray,
+                paddingArray, dilationArray, false, gradInputTensor.tensor,
+                nullCase.nullWorkspaceSize ? nullptr : &untouchedWorkspaceSize,
+                nullCase.nullExecutor ? nullptr : &untouchedExecutor);
+            if (status != kNullPointerStatus || untouchedWorkspaceSize != 123 || untouchedExecutor != nullptr) {
+                std::printf("[%s/%s] FAIL: status=%d\n", tc.name, nullCase.name, static_cast<int>(status));
+                goto cleanup;
+            }
+            std::printf("[%s/%s] PASS: null output rejected\n", tc.name, nullCase.name);
+        }
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
         aclnnStatus status = aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(
@@ -205,6 +230,7 @@ int main()
         return 1;
     }
     const std::vector<Case> cases = {
+        {"k1s1_identity", 1, 1, 1, 1, 0, {2}, {3}, {0}, {3}},
         {"k2s2_non_overlap",
          4,
          4,

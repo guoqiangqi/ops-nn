@@ -1002,6 +1002,8 @@ aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(const aclTensor* grad
                                                            aclTensor* gradInput, uint64_t* workspaceSize,
                                                            aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase(curArch)),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Please use aclnnMaxPool2dWithIndicesBackward."),
