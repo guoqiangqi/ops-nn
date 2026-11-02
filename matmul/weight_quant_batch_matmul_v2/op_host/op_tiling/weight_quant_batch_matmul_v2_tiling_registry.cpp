@@ -24,6 +24,8 @@
 #include "op_cache_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "arch35/weight_quant_batch_matmul_v2_checker_for_920r1.h"
+#include "arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
+#include "arch35/weight_quant_batch_matmul_v2_blaze_tiling.h"
 
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
@@ -96,8 +98,23 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
         supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
     }
     auto platformInfoPtr = context->GetPlatformInfo();
-    if (platformInfoPtr != nullptr &&
-        platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch() == NpuArch::DAV_9201) {
+    const int32_t npuArch = platformInfoPtr != nullptr ?
+        static_cast<int32_t>(platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch()) :
+        compileInfoPtr->npuArch;
+    OP_LOGE_IF(npuArch == 0 && platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(),
+               "Actual NpuArch is unavailable in platformInfo and compileInfo");
+    if (npuArch == static_cast<int32_t>(NpuArch::DAV_9201)) {
+        const auto blaze = weight_quant_batch_matmul_v2::ClassifyBlazeB8Tiling(context, true);
+        OP_TILING_CHECK(blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::INVALID,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "Blaze B8 inputs", "invalid",
+                                                             blaze.reason),
+                        return ge::GRAPH_FAILED);
+        if (blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::VALID) {
+            // A failed Blaze resource/tiling check must not retry unrelated ASW templates.
+            weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingAS tiling(context);
+            OP_LOGI(context->GetNodeName(), "DAV_9201 B8 ND uses Blaze adaptive split tiling");
+            return tiling.DoTiling();
+        }
         WeightQuantBatchMatmulV2CheckerFor920R1 wqbmmv2Checker(context);
         OP_TILING_CHECK(
             wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
@@ -147,6 +164,7 @@ static ge::graphStatus TilingParseForWeightQuantBatchMatmulV2(gert::TilingParseC
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0bSize);
     compileInfoPtr->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
+    compileInfoPtr->npuArch = static_cast<int32_t>(ascendcPlatform.GetCurNpuArch());
     std::string mmad;
     bool res = platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
     compileInfoPtr->supportMmadS8S4 = res && mmad.find("s8s4") != std::string::npos;
