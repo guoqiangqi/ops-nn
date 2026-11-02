@@ -42,7 +42,7 @@ constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
 
-template<int32_t GroupWidth = 0> class UnionSparseMeta {
+template<int32_t GroupWidth = 0, int32_t VectorWidth = 0, bool OptimizedBackend = true> class UnionSparseMeta {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv,
         GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,
@@ -78,6 +78,7 @@ public:
         pending_[0] = false; pending_[1] = false;
         paddingReady_[0] = false; paddingReady_[1] = false;
         vectorOffsetsReady_ = false;
+        vectorScratchOffset_ = -1;
     }
 
     __aicore__ inline void Process()
@@ -368,7 +369,7 @@ private:
         // Short output tiles may round their final bitmap read past ceil(L/64).
         Duplicate(table, uint32_t(0), uint32_t((logicalBlocks_ + 63) / 64 * 64 + 64));
         Fence<HardEvent::V_S>();
-        if (UNION_SPARSE_META_SIMD_TABLE_FAST) TableFast(table);
+        if (OptimizedBackend && UNION_SPARSE_META_SIMD_TABLE_FAST) TableFast(table);
         else if (UNION_SPARSE_META_SIMD_ALGORITHM >= 11) for (int32_t r = 0; r < rows_; ++r) {
             if (!live_[r]) continue;
             int32_t last = value_[r];
@@ -467,6 +468,7 @@ private:
     }
     __aicore__ inline void PreloadRows()
     {
+        vectorOffsetsReady_ = false;
         residentStride_ = (topK_ + 7) / 8 * 8;
         residentWords_ = Width() * residentStride_;
         resident_ = algorithmBuf_.Get<int32_t>();
@@ -642,6 +644,7 @@ private:
     __aicore__ inline void StreamingMerge()
     {
         vectorOffsetsReady_ = false;
+        vectorOffsetsReady_ = false;
         stream_ = algorithmBuf_.Get<uint32_t>()[residentWords_];
         const int32_t levels = Width() <= 16 ? 3 : 4;
         streamLeaf_ = 32;
@@ -691,20 +694,29 @@ private:
         Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
         int32_t active = 0, single = -1, countActive = 0; int64_t entries = 0, inputRuns = 0, packedProposals = 0;
         residentInput_ = false; residentWords_ = 0; uniqueEntries_ = 0; maxUnique_ = 0;
+        constexpr bool fusedScalar = !OptimizedBackend && UNION_SPARSE_META_SIMD_ALGORITHM == 15;
         for (int32_t r = 0; r < Width(); ++r) {
             pos_[r] = 0; limit_[r] = r < rows_ ? cnt_.GetValue(r) : 0;
             if (limit_[r] < 0) limit_[r] = 0;
             if (limit_[r] > topK_) limit_[r] = topK_;
             entries += limit_[r];
             countActive += limit_[r] != 0;
-            inputRuns += (int64_t(limit_[r])+kVectorLanes-1)/kVectorLanes;
-            packedProposals += (int64_t(limit_[r])+7)/8*8;
+            if (fusedScalar) {
+                Next(r);
+                if (live_[r]) { ++active; single = r; }
+            }
         }
         // Vector preprocessing validates and deduplicates its own input. Avoid
         // priming scalar cursors (and re-reading their first GM windows) first.
         bool vectorDone = entries == 0;
-        const bool residentVector = UNION_SPARSE_META_SIMD_VECTOR_PATH && CanVectorResident();
-        if (UNION_SPARSE_META_SIMD_VECTOR_PATH && entries >= 512 && countActive > 1 &&
+        const bool residentVector = OptimizedBackend && UNION_SPARSE_META_SIMD_VECTOR_PATH && CanVectorResident();
+        if (OptimizedBackend && UNION_SPARSE_META_SIMD_VECTOR_PATH && entries >= 512 && countActive > 1) {
+            for (int32_t r = 0; r < Width(); ++r) {
+                inputRuns += (int64_t(limit_[r])+kVectorLanes-1)/kVectorLanes;
+                packedProposals += (int64_t(limit_[r])+7)/8*8;
+            }
+        }
+        if (OptimizedBackend && UNION_SPARSE_META_SIMD_VECTOR_PATH && entries >= 512 && countActive > 1 &&
             PreferVectorWork(entries,countActive,inputRuns,packedProposals,!residentVector)) {
             if (residentVector) { VectorResident(); vectorDone = true; }
             else if ((UNION_SPARSE_META_SIMD_VECTOR_PATH == 2 ||
@@ -720,7 +732,7 @@ private:
             (UNION_SPARSE_META_SIMD_ALGORITHM != 7 ||
                 preloadBytes + Width() * 32 * 8 * (Width() <= 16 ? 3 : 4) <= algorithmBytes_))
             PreloadRows();
-        for (int32_t r = 0; r < Width(); ++r) {
+        if (!fusedScalar) for (int32_t r = 0; r < Width(); ++r) {
             Next(r);
             if (live_[r]) { ++active; single = r; }
         }
@@ -786,7 +798,6 @@ private:
     bool vectorOffsetsReady_;
     int64_t vectorScratchOffset_;
     bool vectorStreaming_;
-    LocalTensor<uint32_t> vectorScratch_;
 };
 } // namespace UnionSparseMetaArch22
 #endif

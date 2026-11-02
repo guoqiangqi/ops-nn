@@ -225,17 +225,32 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
 #ifndef UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT
 #define UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT 0
 #endif
+#ifndef UNION_SPARSE_META_SIMD_LEGACY_FALLBACK
+#define UNION_SPARSE_META_SIMD_LEGACY_FALLBACK 1
+#endif
+    const bool legacyScalar = UNION_SPARSE_META_SIMD_LEGACY_FALLBACK &&
+        (*unionSize > 8 || topK < 64 || (*blockY == 128 && topK < 256));
     uint64_t window = UNION_SPARSE_META_SIMD_INPUT_WINDOW;
     uint64_t outputBytes = UNION_SPARSE_META_SIMD_OUTPUT_KIB * 1024U;
     // A2 complete-output windows show that Y128 padding loses bandwidth with
     // 16KiB writes. Keep32KiB there; smaller-Y resident merging benefits from
     // the extra algorithm UB made available by16KiB output slots.
-    if (UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT && *blockY == 128)
-        outputBytes = std::max<uint64_t>(outputBytes,32U*1024U);
+    if (UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT) {
+        // Wider groups need the saved input UB for complete resident proposal
+        // buffers. This changes internal resource allocation, not legality.
+        if (*unionSize > 8) window = std::min<uint64_t>(window,128U);
+        else if (*blockY != 8) window = 256U;
+        if (*unionSize > 8 || *blockY == 128 || topK <= 128)
+            outputBytes = std::max<uint64_t>(outputBytes,32U*1024U);
+    }
+    // The frozen fallback uses the original32-row input allocation and32KiB
+    // writer, so its algorithm eligibility and generated ISA remain unchanged.
+    if (legacyScalar) { window = 128U; outputBytes = 32U*1024U; }
+    const uint64_t inputRows = legacyScalar ? 32U : static_cast<uint64_t>(*unionSize);
     constexpr uint64_t reserve = 16U * 1024U;
     constexpr uint64_t metadataBytes = 4U * 136U * 4U + 128U;
     auto fixedBytes = [&]() {
-        return reserve + metadataBytes + *unionSize * window * 4U + 2U * outputBytes +
+        return reserve + metadataBytes + inputRows * window * 4U + 2U * outputBytes +
             2U * (outputBytes / (*blockY * 4U)) * 8U;
     };
     const uint64_t minOutputBytes = std::max<uint64_t>(1024U, *blockY * 8U * 4U);
@@ -253,7 +268,8 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     // No GM bitset or high-level API scratch is used by the SIMD backend.
     workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
-    context->SetTilingKey(static_cast<uint64_t>(*unionSize));
+    context->SetTilingKey(static_cast<uint64_t>(legacyScalar ? 0 :
+        (*unionSize == 8 && *blockY == 8 ? 108 : *unionSize)));
     return ge::GRAPH_SUCCESS;
 }
 

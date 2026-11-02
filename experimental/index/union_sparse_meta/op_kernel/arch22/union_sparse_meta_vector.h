@@ -10,15 +10,18 @@
 #ifndef UNION_SPARSE_META_SIMD_VECTOR_PREFETCH
 #define UNION_SPARSE_META_SIMD_VECTOR_PREFETCH 0
 #endif
-static constexpr int32_t kVectorLanes = UNION_SPARSE_META_SIMD_VECTOR_LANES;
+static constexpr int32_t kDefaultVectorLanes = GroupWidth != 8 && UNION_SPARSE_META_SIMD_VECTOR_LANES > 256 ?
+    256 : UNION_SPARSE_META_SIMD_VECTOR_LANES;
+static constexpr int32_t kVectorLanes = VectorWidth != 0 ? VectorWidth : kDefaultVectorLanes;
 static constexpr int32_t kVectorStride = kVectorLanes+8;
+static constexpr int32_t kVectorBitmapBytes = (kVectorLanes+255)/256*32;
 static constexpr int32_t kVectorScratchBytes = kVectorLanes*64+1024;
 static constexpr uint32_t kVectorKey = 0x7effffffU;
 
 __aicore__ inline bool CanVectorResident()
 {
     const int64_t runs = Width() * ((topK_ + kVectorLanes - 1) / kVectorLanes);
-    return tile_ >= 8 && Width()*window_ >= kVectorLanes && runs <= 128 &&
+    return tile_ >= 8 && Width()*window_ >= (UNION_SPARSE_META_SIMD_VECTOR_PREFETCH ? 2 : 1)*kVectorLanes && runs <= 128 &&
         Width()*((topK_+7)/8*8)*16+kVectorScratchBytes <= algorithmBytes_;
 }
 __aicore__ inline float KeyFloat(uint32_t word)
@@ -69,10 +72,10 @@ __aicore__ inline int32_t PackVectorWindow(LocalTensor<uint32_t> packed,
     auto packing = scratch[6*kVectorStride];
     auto shifts = packing[2*kVectorLanes];
     auto selected = shifts[8*kVectorLanes].ReinterpretCast<uint8_t>();
-    auto valid = selected[32];
-    auto different = selected[64];
+    auto valid = selected[kVectorBitmapBytes];
+    auto different = selected[2*kVectorBitmapBytes];
     uint64_t kept = 0;
-    Duplicate(selected.ReinterpretCast<uint16_t>(),uint16_t(0),48);
+    Duplicate(selected.ReinterpretCast<uint16_t>(),uint16_t(0),3*kVectorBitmapBytes/2);
     Duplicate(keys, uint32_t(0), kVectorStride);
     Duplicate(members, bit, kVectorLanes);
     if (n != 0) {
@@ -163,11 +166,11 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
     auto packing = scratch[6*kVectorStride];
     auto shifts = packing[2*kVectorLanes];
     auto selected = shifts[8*kVectorLanes].ReinterpretCast<uint8_t>();
-    auto valid = selected[32];
-    auto different = selected[64];
+    auto valid = selected[kVectorBitmapBytes];
+    auto different = selected[2*kVectorBitmapBytes];
     const uint32_t compared = uint32_t((n+63)/64*64);
     uint64_t extracted = 0;
-    Duplicate(selected.ReinterpretCast<uint16_t>(),uint16_t(0),48);
+    Duplicate(selected.ReinterpretCast<uint16_t>(),uint16_t(0),3*kVectorBitmapBytes/2);
     Duplicate(keys, uint32_t(0), kVectorStride);
     Duplicate(members, uint32_t(0), kVectorStride);
     PipeBarrier<PIPE_V>();
@@ -228,6 +231,11 @@ __aicore__ inline bool ReduceVectorPart(LocalTensor<uint32_t> packed, int32_t n,
         keys.ReinterpretCast<int32_t>(), uint32_t(n));
     PipeBarrier<PIPE_V>();
     uint64_t kept = 0, keptBits = 0;
+    // Gather may fetch masked lanes in its last vector repeat. Initialize
+    // both compacted staging tails as well as the logical valid prefix.
+    Duplicate(shiftedKeys,uint32_t(0),kVectorStride);
+    Duplicate(shiftedBits,uint32_t(0),kVectorStride);
+    PipeBarrier<PIPE_V>();
     GatherMask(shiftedKeys[8].ReinterpretCast<int32_t>(), encoded.ReinterpretCast<int32_t>(), selected.ReinterpretCast<uint32_t>(),
         true, uint32_t(n), GatherMaskParams{1,1,8,8}, kept);
     GatherMask(shiftedBits[8], members, selected.ReinterpretCast<uint32_t>(),
@@ -327,6 +335,12 @@ __aicore__ inline int32_t VectorLeafSize()
     while (leaf >= 32 && Width()*leaf*8*levels+kVectorScratchBytes > algorithmBytes_) leaf /= 2;
     return leaf >= 32 ? leaf : 0;
 }
+// Recreate the view from the owning buffer rather than copying uninitialized
+// LocalTensor shape metadata through a long-lived private tensor member.
+__aicore__ inline LocalTensor<uint32_t> VectorScratch()
+{
+    return algorithmBuf_.Get<uint32_t>()[vectorScratchOffset_];
+}
 __aicore__ inline void FillVectorLeaf(int32_t row)
 {
     int32_t kept = 0;
@@ -334,7 +348,7 @@ __aicore__ inline void FillVectorLeaf(int32_t row)
     while (kept == 0 && pos_[row] < limit_[row]) {
         const int32_t n = limit_[row]-pos_[row] < streamLeaf_ ? limit_[row]-pos_[row] : streamLeaf_;
         const int64_t offset = (head_*totalQ_+qStart_+row)*topK_+pos_[row];
-        kept = PackVectorWindow(stream_[StreamStart(row)],vectorScratch_,offset,n,streamLeaf_,
+        kept = PackVectorWindow(stream_[StreamStart(row)],VectorScratch(),offset,n,streamLeaf_,
             1U<<uint32_t(row),previous);
         pos_[row] += n;
     }
@@ -345,8 +359,8 @@ __aicore__ inline void MergeVectorStreams(int32_t node, int32_t first, int32_t c
 {
     int32_t sources[4] = {}; uint16_t lens[4] = {}; int32_t active = 0;
     auto floats = stream_.ReinterpretCast<float>();
-    auto temporary = vectorScratch_[5*kVectorStride];
-    auto linear = vectorScratch_[6*kVectorStride+2*kVectorLanes+7*kVectorLanes];
+    auto temporary = VectorScratch()[5*kVectorStride];
+    auto linear = VectorScratch()[6*kVectorStride+2*kVectorLanes+7*kVectorLanes];
     for (int32_t child = first; child < first+children; ++child) {
         const int32_t n = streamLength_[child];
         if (n == 0) continue;
@@ -398,8 +412,7 @@ __aicore__ inline void VectorStream()
     streamLeaf_ = VectorLeafSize();
     const int32_t words = int32_t(Width())*streamLeaf_*2*(Width()<=16 ? 3 : 4);
     stream_ = algorithmBuf_.Get<uint32_t>();
-    vectorScratch_ = stream_[words];
-    InitVectorOffsets(vectorScratch_,words);
+    InitVectorOffsets(algorithmBuf_.Get<uint32_t>()[words],words);
     Fence<HardEvent::S_V>();
     Duplicate(stream_,uint32_t(0),uint32_t(words));
     PipeBarrier<PIPE_V>();
@@ -420,7 +433,7 @@ __aicore__ inline void VectorStream()
         const int32_t tile = tile_ < kVectorLanes ? tile_ : kVectorLanes;
         for (int32_t i = 0; i < n; i += tile) {
             const int32_t count = n-i < tile ? n-i : tile;
-            ReduceVectorPart(stream_[base+i*2],count,vectorScratch_,pendingKey,pendingBits);
+            ReduceVectorPart(stream_[base+i*2],count,VectorScratch(),pendingKey,pendingBits);
         }
         streamLength_[root] = 0;
     }
@@ -450,8 +463,11 @@ __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active,
     const int64_t length = (logicalBlocks_+63)/64*64+64;
     const int64_t tableBytes = length*4+(length/8+31)/32*32;
     const int64_t common = 256+capacity_*(by_+1)/16;
+    // Use the cheaper scan lower bound when full-output work dominates.
+    // Repeated rows can terminate the old merge cheaply in that region;
+    // applying that bound globally incorrectly rejects useful streaming.
     const int64_t scalar = common+(tableBytes <= algorithmBytes_ && PreferTable(entries,active) ?
-        entries+(logicalBlocks_+7)/8+64*active : 2*entries);
+        entries+(logicalBlocks_+7)/8+64*active : (common > 4*entries ? entries : 2*entries));
     int64_t vector = 32*active+64*inputRuns+6*((proposals+kVectorLanes-1)/kVectorLanes);
     if (streaming) vector *= 2;
     return 10*(common+vector) < 9*scalar;

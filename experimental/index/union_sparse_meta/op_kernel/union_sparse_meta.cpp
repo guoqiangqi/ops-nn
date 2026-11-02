@@ -5,6 +5,7 @@
  */
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 300
+#include "arch22/union_sparse_meta_scalar_baseline.h"
 #include "arch22/union_sparse_meta_simd.h"
 #else
 #include "arch35/union_sparse_meta_simt.h"
@@ -30,18 +31,31 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     GET_TILING_DATA_WITH_STRUCT(UnionSparseMetaTilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 300
-    if (TILING_KEY_IS(8)) {
+    if (TILING_KEY_IS(0)) {
+        UnionSparseMetaArch22Baseline::UnionSparseMeta op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(108)) {
+        // W8/Y8 gets the calibrated large-batch specialization. Other Y
+        // values keep the smaller scratch budget and resident eligibility.
         UnionSparseMetaArch22::UnionSparseMeta<8> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
+    } else if (TILING_KEY_IS(8)) {
+        UnionSparseMetaArch22::UnionSparseMeta<8,
+            (UNION_SPARSE_META_SIMD_VECTOR_LANES > 256 ? 256 : UNION_SPARSE_META_SIMD_VECTOR_LANES)> op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
     } else if (TILING_KEY_IS(16)) {
-        UnionSparseMetaArch22::UnionSparseMeta<16> op;
+        UnionSparseMetaArch22::UnionSparseMeta<16,0,(UNION_SPARSE_META_SIMD_VECTOR_PATH != 3)> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(32)) {
-        UnionSparseMetaArch22::UnionSparseMeta<32> op;
+        UnionSparseMetaArch22::UnionSparseMeta<32,0,(UNION_SPARSE_META_SIMD_VECTOR_PATH != 3)> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
