@@ -33,6 +33,7 @@ Operator function: Performs the backward computation of the result of the [aclnn
 ## Constraints
 
 - The shape of self must be the same as the shape of out.
+- The shape of self and the shape of target must satisfy the broadcast relationship; the shape of gradOutput must be able to broadcast to the broadcast result shape of self and target. Otherwise, ACLNN_ERR_PARAM_INVALID (161002) is returned when calling the aclnn API.
 
 ## Invocation Description
 
