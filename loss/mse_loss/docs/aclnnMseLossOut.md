@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算输入x和目标y中每个元素之间的均方误差。reduction指定要应用到输出的缩减，支持'none'、'mean'、'sum'。'mean'表示输出将被reduce 0轴求均值，'sum'表示输出将被reduce 0轴求和。
+- 接口功能：计算输入x和目标y中每个元素之间的均方误差。reduction指定要应用到输出的缩减，支持'none'、'mean'、'sum'。'mean'表示对逐元素平方差沿第0轴求均值，'sum'表示对逐元素平方差沿第0轴求和。
 
 - 计算公式：
 
@@ -34,15 +34,17 @@
   l_n = \left( x_n - y_n \right)^2,
   $$
 
-  其中$x$是self，$y$是target，$N$是batch的大小。如果`reduction`不是`none`,那么：
+  其中$x$是self，$y$是target，$N$是第0轴的长度。如果`reduction`不是`none`,那么：
 
   $$
-  \ell(x, y) =
+  \ell(x, y)_i =
   \begin{cases}
-      \operatorname{mean}(L), &  \text{if reduction} = \text{'mean';}\\
-      \operatorname{sum}(L),  &  \text{if reduction} = \text{'sum'.}
+      \dfrac{1}{N}\operatorname{sum}_n(L)_{n,i}, &  \text{if reduction} = \text{'mean';}\\
+      \operatorname{sum}_n(L)_{n,i},  &  \text{if reduction} = \text{'sum'.}
   \end{cases}
   $$
+
+  即先按`reduction`为`none`计算逐元素平方差，再沿第0轴求均值或求和；out的shape为self与target做broadcast后去掉第0轴的shape。
 
 ## 函数原型
 
@@ -96,7 +98,7 @@ aclnnStatus aclnnMseLossOut(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入x。</td>
-      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
+      <td class="tg-0pky">支持空Tensor，空输入时接口返回成功但不执行计算。<br>shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -106,7 +108,7 @@ aclnnStatus aclnnMseLossOut(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入y。</td>
-      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
+      <td class="tg-0pky">支持空Tensor，空输入时接口返回成功但不执行计算。<br>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -116,20 +118,20 @@ aclnnStatus aclnnMseLossOut(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数reduction。</td>
-      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)。<br>'none'表示不应用缩减<br>'mean'表示输出的总和将除以输出中的元素数<br>'sum'表示输出将被求和</td>
+      <td class="tg-0pky">支持0(none)|1(mean)|2(sum)。<br>'none'表示不应用缩减<br>'mean'表示对逐元素平方差沿第0轴求均值<br>'sum'表示对逐元素平方差沿第0轴求和</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">公式中的输出ℓ(x,y)。</td>
-      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape一致；当reduction的值不为0时，out与self、target做broadcast后，再reduce 0轴得到的tensor的shape一致。</td>
+      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>后的shape一致；当reduction的值为1或2时，out的shape与self、target做broadcast后，再reduce 0轴得到的tensor的shape一致（去掉第0轴后的shape，当输入为1维时out为0维标量）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">0-8</td>
+      <td class="tg-0pky">0-7</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -153,6 +155,8 @@ aclnnStatus aclnnMseLossOut(
       <td class="tg-0pky">-</td>
     </tr>
   </tbody></table>
+
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
 
 - **返回值：**
 
@@ -178,8 +182,8 @@ aclnnStatus aclnnMseLossOut(
         <td class="tg-0pky">传入的self、target或out是空指针时。</td>
       </tr>
       <tr>
-        <td class="tg-0pky" rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-        <td class="tg-0pky" rowspan="5">161002</td>
+        <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td class="tg-0pky" rowspan="6">161002</td>
         <td class="tg-0pky">self、target或out的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -247,6 +251,14 @@ aclnnStatus aclnnMseLossOut(
 
 - 确定性计算：
     - aclnnMseLossOut默认确定性实现。
+
+- 空Tensor：self或target为空Tensor时，接口返回成功但不执行计算，out保持入参原值不被写出。
+
+- 非连续Tensor：输入self与target支持非连续Tensor，接口内部自动转换为连续Tensor后参与计算；输出out支持非连续Tensor，计算结果通过拷贝回写到out。
+
+- 动态Shape与动态Rank：GE图模式下支持动态Shape（未知维以-1表示）与动态Rank（以-2表示，执行前需确定具体rank）；aclnn直调接口要求传入确定的shape。
+
+- 精度与特殊值：FLOAT16、BFLOAT16输入在接口内部提升为FLOAT32计算后回写输出数据类型；输入中的NaN、Inf按IEEE 754语义传播，不做饱和或截断处理，平方结果超出输出数据类型表示范围时遵循该类型的溢出语义。
 
 ## 调用示例
 
