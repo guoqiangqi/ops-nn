@@ -237,14 +237,11 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
     // per-g tile的分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // HW>1时chunk一律切到批容量（tile跨整g行拼接：Cpg=1为[g批,HwAlign]G轴g批、Cpg>1为
-    // [gPerTile*Cpg,HwAlign]多g整批——GM的[gF,Cpg,HW]块跨g整块连续，一次CopyIn抵多g；
-    // chunkCap<CPerG时自动等价单g分块）；HW=1且Cpg>1切(gF,Cpg)flat元素批（g行对齐性不再
-    // 限制——kernel侧融合VF/DxTile对未对齐行距走LoadUnAlign/StoreUnAlign非对齐原语）——均
-    // 同预算同记账；仅Cpg=1且HW=1交叉域维持C轴per-g chunk（单元素行距必不对齐且容量记账为1，
-    // 批tile会越界）
-    int64_t cpgChunk = (commonParams.HxW > CONST_ONE || commonParams.CPerG > CONST_ONE) ?
-                           chunkCap : std::min(commonParams.CPerG, chunkCap);
+    // chunk恒切批容量：HW>1为[g批,HwAlign]G轴g批（Cpg=1）或[gPerTile*Cpg,HwAlign]多g整批
+    // （Cpg>1），HW=1为(gF,Cpg)flat元素批（含cross：[g批]扁平元素，kernel侧融合VF/DxTile的
+    // cross子路径分段elementwise，无逐g循环无对齐问题）——GM跨g整块连续，一次CopyIn抵多g；
+    // chunkCap<CPerG时自动等价单g分块，同预算同记账
+    int64_t cpgChunk = chunkCap;
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;
     }
@@ -292,14 +289,11 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     // ---------- fusedCpgChunk：per-g tile的分块行数（fp32字节基准；Cpg=1且HW>1为G轴g批，
     // Cpg>1且HW=1为(gF,Cpg)flat元素批） ----------
     int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // HW>1时chunk一律切到批容量（tile跨整g行拼接：Cpg=1为[g批,HwAlign]G轴g批、Cpg>1为
-    // [gPerTile*Cpg,HwAlign]多g整批——GM的[gF,Cpg,HW]块跨g整块连续，一次CopyIn抵多g；
-    // chunkCap<CPerG时自动等价单g分块）；HW=1且Cpg>1切(gF,Cpg)flat元素批（g行对齐性不再
-    // 限制——kernel侧融合VF/DxTile对未对齐行距走LoadUnAlign/StoreUnAlign非对齐原语）——均
-    // 同预算同记账；仅Cpg=1且HW=1交叉域维持C轴per-g chunk（单元素行距必不对齐且容量记账为1，
-    // 批tile会越界）
-    int64_t cpgChunk = (commonParams.HxW > CONST_ONE || commonParams.CPerG > CONST_ONE) ?
-                           chunkCap : std::min(commonParams.CPerG, chunkCap);
+    // chunk恒切批容量：HW>1为[g批,HwAlign]G轴g批（Cpg=1）或[gPerTile*Cpg,HwAlign]多g整批
+    // （Cpg>1），HW=1为(gF,Cpg)flat元素批（含cross：[g批]扁平元素，kernel侧融合VF/DxTile的
+    // cross子路径分段elementwise，无逐g循环无对齐问题）——GM跨g整块连续，一次CopyIn抵多g；
+    // chunkCap<CPerG时自动等价单g分块，同预算同记账
+    int64_t cpgChunk = chunkCap;
     if (cpgChunk < CONST_ONE) {
         cpgChunk = CONST_ONE;
     }
