@@ -39,7 +39,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
         isGetTilingFromRepo = true;
     }
 
-    // 暂不支持fp16/bfp16以外类型
+    // 暂不支持fp16/bfp16以外类型hao
     if (tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
     }
