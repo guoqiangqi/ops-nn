@@ -248,13 +248,14 @@ class Matmul:
     def load_state(self, state_l1):
         mem_copy(self.l0b_state, reinterpret(state_l1.next_read(), layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format="nz"))
 
-    def compute_w_state(self, w_l1):
+    def compute_wq_state(self, w_l1, q_decayed_l1):
+        """Prepare the two existing L0A slots before the unchanged W/Q products."""
         mem_copy(self.l0a_chunk.next_write(), w_l1.next_read())
-        matmul(self.l0c_u, self.l0a_chunk.next_read(), self.l0b_state, init=True)
-
-    def compute_q_state(self, q_decayed_l1):
         mem_copy(self.l0a_chunk.next_write(), q_decayed_l1.next_read())
-        matmul(self.l0c_o, self.l0a_chunk.next_read(), self.l0b_state, init=True)
+        w_operand = self.l0a_chunk.next_read()
+        q_operand = self.l0a_chunk.next_read()
+        matmul(self.l0c_u, w_operand, self.l0b_state, init=True)
+        matmul(self.l0c_o, q_operand, self.l0b_state, init=True)
 
     def load_k_restored_operand(self, k_restored_l1):
         mem_copy(self.l0b_kr, k_restored_l1.next_read())
@@ -609,8 +610,7 @@ def _run_chunks(tensors, work, resources, position):
             next_valid_rows = work.seq_len - (k + 1) * CHUNK_SIZE
         o_chunk = _o_head_chunk_tile(tensors.sequence.output, position, k, resources.matmul.dv_base, valid_rows)
         resources.matmul.load_state(resources.state_l1)
-        resources.matmul.compute_w_state(resources.w_l1)
-        resources.matmul.compute_q_state(resources.q_l1)
+        resources.matmul.compute_wq_state(resources.w_l1, resources.q_l1)
         resources.matmul.load_k_restored_operand(resources.k_restored_l1)
         resources.matmul.load_mqk_operand(resources.mqk_l1)
         if chunk_id + 1 < work.group_count:
@@ -721,6 +721,8 @@ class _RoundSchedule:
     core_start: object
     core_end: object
     logical_core_num: object
+    tail_chunk_start_base: object
+    tail_chunk_num_base: object
 
 
 @jit
@@ -745,7 +747,9 @@ def _run_flash_kda_cp_round(tensors, schedule, dv_base, shared_resources):
         token_start = tensors.metadata[schedule.token_start_base + active_batch_idx]
         seq_len = dtypes.int64(tensors.metadata[schedule.valid_seq_len_base + active_batch_idx])
         group_start = tensors.metadata[schedule.chunk_start_base + active_batch_idx]
-        group_count = tensors.metadata[schedule.chunk_num_base + active_batch_idx]
+        group_end = (tensors.metadata[schedule.tail_chunk_start_base + active_batch_idx]
+                     + tensors.metadata[schedule.tail_chunk_num_base + active_batch_idx])
+        group_count = group_end - group_start
         chunks_total = (seq_len + (CHUNK_SIZE - 1)) // CHUNK_SIZE
         token_stop = token_start + seq_len
 
@@ -779,6 +783,81 @@ def _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num):
     else:
         _rewind_split_branch()
         _run_flash_kda_cp_round(tensors, schedule, 16, shared_resources)
+
+
+@jit
+def _decode_main_round(gm_metadata, round_idx, head_count, block_idx, block_num):
+    record = gm_metadata[HEADER_WORDS + round_idx]
+    batches = gm_metadata[record + 1]
+    batch_base = record + 2
+    storage_base = batch_base + batches
+    token_base = storage_base + batches
+    length_base = token_base + batches
+    chunk_start_base = length_base + batches + 1
+    chunk_num_base = chunk_start_base + batches
+    reserved_prefix_base = chunk_num_base + batches
+    reserved_ranges_base = reserved_prefix_base + batches + 1
+    splits_base = reserved_ranges_base + MAX_AIC_CORES * 2
+    task_prefix_base = splits_base + batches
+    ranges_base = task_prefix_base + batches + 1
+    return _RoundSchedule(
+        head_count=head_count, active_batch_num=batches,
+        batch_idx_base=batch_base, storage_batch_idx_base=storage_base,
+        token_start_base=token_base, valid_seq_len_base=length_base,
+        chunk_start_base=chunk_start_base, chunk_num_base=chunk_num_base,
+        task_prefix_base=task_prefix_base,
+        core_start=gm_metadata[ranges_base + block_idx * 2],
+        core_end=gm_metadata[ranges_base + block_idx * 2 + 1],
+        logical_core_num=block_num,
+        tail_chunk_start_base=chunk_start_base, tail_chunk_num_base=chunk_num_base,
+    ), gm_metadata[splits_base]
+
+
+@jit
+def _same_main_round_partition(gm_metadata, first, following, previous_start, previous_count):
+    """Require identical ownership on every core before dropping a grid boundary."""
+    compatible = 0
+    if first.active_batch_num == following.active_batch_num:
+        compatible = 1
+        count = first.active_batch_num
+        for batch in range(count):
+            if (gm_metadata[first.batch_idx_base + batch] != gm_metadata[following.batch_idx_base + batch]
+                or gm_metadata[first.storage_batch_idx_base + batch] != gm_metadata[following.storage_batch_idx_base + batch]
+                or gm_metadata[first.token_start_base + batch] != gm_metadata[following.token_start_base + batch]
+                or gm_metadata[first.valid_seq_len_base + batch] != gm_metadata[following.valid_seq_len_base + batch]
+                or gm_metadata[first.task_prefix_base - count + batch] != gm_metadata[following.task_prefix_base - count + batch]
+                or gm_metadata[following.chunk_start_base + batch] != gm_metadata[previous_start + batch] + gm_metadata[previous_count + batch]):
+                compatible = 0
+        for prefix in range(count + 1):
+            if gm_metadata[first.task_prefix_base + prefix] != gm_metadata[following.task_prefix_base + prefix]:
+                compatible = 0
+        first_ranges = first.task_prefix_base + count + 1
+        following_ranges = following.task_prefix_base + count + 1
+        # All blocks inspect the complete partition, so they make the same
+        # decision even when some blocks own no work in either round.
+        for entry in range(MAX_AIC_CORES * 2):
+            if gm_metadata[first_ranges + entry] != gm_metadata[following_ranges + entry]:
+                compatible = 0
+    return compatible
+
+
+@jit
+def _extend_main_round(gm_metadata, schedule, round_idx, round_num, block_idx):
+    next_round = round_idx + 1
+    tail_start_base = schedule.chunk_start_base
+    tail_num_base = schedule.chunk_num_base
+    for following_idx in range(round_idx + 1, round_num):
+        if following_idx == next_round:
+            following, _ = _decode_main_round(
+                gm_metadata, following_idx, schedule.head_count, block_idx, schedule.logical_core_num,
+            )
+            if _same_main_round_partition(
+                gm_metadata, schedule, following, tail_start_base, tail_num_base,
+            ):
+                tail_start_base = following.chunk_start_base
+                tail_num_base = following.chunk_num_base
+                next_round = following_idx + 1
+    return next_round, tail_start_base, tail_num_base
 
 
 @kernel(
@@ -828,43 +907,21 @@ class FlashKdaCpKernel:
             and metadata_batch * metadata_value_heads == bn_total
         ):
             round_num = gm_metadata[HEADER_ROUND_COUNT]
+            next_round = 0
             for round_idx in range(0, round_num):
-                record = gm_metadata[HEADER_WORDS + round_idx]
-                active_batch_num = gm_metadata[record + 1]
-                batch_idx_base = record + 2
-                storage_batch_idx_base = batch_idx_base + active_batch_num
-                token_start_base = storage_batch_idx_base + active_batch_num
-                valid_seq_len_base = token_start_base + active_batch_num
-                group_num_index = valid_seq_len_base + active_batch_num
-                chunk_start_base = group_num_index + 1
-                chunk_num_base = chunk_start_base + active_batch_num
-                # Skip preprocess scheduling fields reserved by the shared CP metadata ABI.
-                reserved_task_prefix_base = chunk_num_base + active_batch_num
-                reserved_core_ranges_base = reserved_task_prefix_base + active_batch_num + 1
-                dv_splits_base = reserved_core_ranges_base + MAX_AIC_CORES * 2
-                task_prefix_base = dv_splits_base + active_batch_num
-                core_ranges_base = task_prefix_base + active_batch_num + 1
-                core_range_word = core_ranges_base + block_idx * 2
-                core_start = gm_metadata[core_range_word]
-                core_end = gm_metadata[core_range_word + 1]
-                dv_splits_num = gm_metadata[dv_splits_base]
-                schedule = _RoundSchedule(
-                    head_count=metadata_value_heads,
-                    active_batch_num=active_batch_num,
-                    batch_idx_base=batch_idx_base,
-                    storage_batch_idx_base=storage_batch_idx_base,
-                    token_start_base=token_start_base,
-                    valid_seq_len_base=valid_seq_len_base,
-                    chunk_start_base=chunk_start_base,
-                    chunk_num_base=chunk_num_base,
-                    task_prefix_base=task_prefix_base,
-                    core_start=core_start,
-                    core_end=core_end,
-                    logical_core_num=block_num,
-                )
-                _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num)
-                if round_idx + 1 < round_num:
-                    _round_boundary_reset(ROUND_BOUNDARY_FLAG_ID)
+                if round_idx == next_round:
+                    schedule, dv_splits_num = _decode_main_round(
+                        gm_metadata, round_idx, metadata_value_heads, block_idx, block_num,
+                    )
+                    next_round, tail_start_base, tail_num_base = _extend_main_round(
+                        gm_metadata, schedule, round_idx, round_num, block_idx,
+                    )
+                    schedule = dataclasses.replace(
+                        schedule, tail_chunk_start_base=tail_start_base, tail_chunk_num_base=tail_num_base,
+                    )
+                    _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num)
+                    if next_round < round_num:
+                        _round_boundary_reset(ROUND_BOUNDARY_FLAG_ID)
 
 
 # Retain the historical exported kernel name for existing callers.

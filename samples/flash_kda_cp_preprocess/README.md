@@ -206,7 +206,7 @@ python -m pytest -q test/flash_kda_cp_preprocess/test_flash_kda_cp_preprocess.py
 ## 性能
 
 测量环境：Ascend 950 PR、CANN 9.2.0、PyPI 正式发布的 `cannbot-dsl==0.8.0` 独立 conda 环境，32 AIC / 64 AIV。
-preprocess 冷编译约 44.1 秒，main 沿用已验证的 AOT。
+preprocess 冷编译约 44.1 秒；main 的最新优化与独立性能见 [main README](../flash_kda_cp_main/README.md#性能)。
 下表为完整 preprocess AICore kernel 的设备执行时间中位数，包含八个公开输出的计算和写回，
 不含 metadata、编译、Host 分配及外部跨 rank prefix scan。
 
@@ -241,7 +241,7 @@ K/W 准备与当前乘法交叠，Phi/Psi 左操作数在现有 L0A 的两个区
 | BSND S1024 N96 | 1016.701→1008.198 | 0.84% |
 | BNSD S577 N5 | 64.069→63.550 | 0.81% |
 
-配对结果为各组中位数再取中位数，与上表独立测量分开统计。main 源码和二进制沿用上一版，不将其测量波动作为本轮收益。
+此处为 Q/K 交换优化轮次的 preprocess 测量，配对结果为各组中位数再取中位数，与上表独立测量分开统计。该轮 main 固定，不将其测量波动计入 preprocess 收益；最新 main 结果见其 README。
 
 四个代表 shape、`lower_bound=0` 且 beta logits 为 `-10` 的非零长程历史输入、28 AIC / 56 AIV 配额，
 均使用同一对 preprocess/main AOT，八个 preprocess 输出、main 输出与末态均有限且与原始 FP32 参考严格逐字节一致。
