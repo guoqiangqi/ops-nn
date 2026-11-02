@@ -198,22 +198,14 @@ int main()
     }
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
-    aclDestroyTensor(weightScale);
-    aclDestroyTensor(activationScale);
-    aclDestroyTensor(bias);
     aclDestroyTensor(scale);
     aclDestroyTensor(offset);
-    aclDestroyTensor(groupIndex);
     aclDestroyTensor(out);
     aclDestroyTensor(scaleOut);
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(xDeviceAddr);
-    aclrtFree(weightScaleDeviceAddr);
-    aclrtFree(activationScaleDeviceAddr);
-    aclrtFree(biasDeviceAddr);
     aclrtFree(scaleDeviceAddr);
     aclrtFree(offsetDeviceAddr);
-    aclrtFree(groupIndexDeviceAddr);
     aclrtFree(outDeviceAddr);
     aclrtFree(scaleOutDeviceAddr);
     if (workspaceSize > 0) {
