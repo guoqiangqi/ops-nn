@@ -16,7 +16,6 @@
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
-// dav-516r2 (Ascend5162A)：UB 追加安全余量，覆盖 TPipe buffer 对齐开销（预算贴线时真机溢出）
 static constexpr int64_t DAV5162_UB_MARGIN = 4096;
 static constexpr uint64_t NO_PADDING_TILING_KEY = 400001;
 static constexpr uint64_t PADDING_TILING_KEY = 400002;
@@ -47,8 +46,6 @@ static constexpr int64_t SPLIT_BATCHS = 3;
 
 void MaxPoolV3NHWCSmallKernelTiling::InitializationVars()
 {
-    // dav-516r2 (Ascend5162A)：UB 仅 120KB，512B 预留下预算贴线叠加 TPipe 对齐开销会真机溢出，
-    // 5162A（VL=32B 独有）追加 4KB 安全余量
     int64_t ubReservedSize = UB_RESVERVED_SIZE;
     if (GetVecRegWidthByPlatform(context_) == 32) {
         ubReservedSize += DAV5162_UB_MARGIN;

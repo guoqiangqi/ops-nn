@@ -218,7 +218,6 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
-            // dav-516r2 (Ascend5162A)：VL=32B 时 repeatElm(16) < cols，多轮循环下 mask 必须按
             // 本轮剩余列数收窄，否则超 VL 的 mask 使 Scatter 越界散写（带 pad 用例
             // cols=inW+padLeft+padRight 超 16 时真机越界）；950 上 repeatElm >= cols 单轮完成，
             // sreg 不变，行为与原实现完全一致

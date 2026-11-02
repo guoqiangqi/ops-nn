@@ -251,7 +251,6 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
-    // dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT/MIX分支，tiling统一走GA全载/SIMD行拷贝
     isAscend5162A_ = ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
     return ge::GRAPH_SUCCESS;
 }

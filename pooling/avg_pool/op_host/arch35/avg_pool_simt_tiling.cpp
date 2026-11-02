@@ -32,7 +32,6 @@ static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT64 = 911111;
 
 bool PoolSimtTiling::IsCapable()
 {
-    // dav-516r2 (Ascend5162A) 编译器不支持SIMT编程模型，kernel侧未编译9111xx tiling key分支
     // （avg_pool/avg_pool_v2_apt.cpp按__NPU_ARCH__裁剪），tiling侧同步禁用SIMT模板
     // （AvgPool/AvgPoolV2共用本模板），避免运行时下发kernel无法处理的tiling key
     auto platformPtr = context_->GetPlatformInfo();

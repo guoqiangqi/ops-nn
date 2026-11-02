@@ -23,7 +23,6 @@
 
 namespace NonZero {
 using namespace Ops::Base;
-// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
 // 统一改走已修好的 platform::GetVRegSize（!12173 口径），using 声明优先于上面的 using 指令
 using platform::GetVRegSize;
 using namespace AscendC;
@@ -521,9 +520,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNum(LocalTensor<int32_t>& 
 
 template <typename T1, typename T2>
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-// dav_5162：矢量算术不支持64位，跨core计数汇总改i32域（槽距16→32换算，低32位采样）
 {
-    // dav_5162 等架构矢量算术(Arange/Muls/Adds/Add)不支持64位，索引与累加改为i32域。
     // workspace中各core计数槽间距为OFFSET_NUM_16个int64，u32视图下步进为OFFSET_NUM_32；
     // 各core计数小于2^31，仅采样u64槽位的低32位(u32视图偶数位置)即可。
     auto addUbPtr = (__ubuf__ int32_t*)addUbSize.GetPhyAddr();
@@ -1302,7 +1299,6 @@ template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMask<T1, T2>::GetNonZeroNumB64(int32_t processNum, __ubuf__ T1* xUbPtr,
                                                                 __ubuf__ int64_t* dstUbPtr)
 {
-    // dav_5162 等架构矢量算术(Add)不支持64位，计数在i32域完成，结果经UnPack零扩展为i64后写出
     uint32_t addMask = repeatElmB64_;
     uint16_t repeatTimes = CeilDivision(processNum, repeatElmB64_);
     __VEC_SCOPE__

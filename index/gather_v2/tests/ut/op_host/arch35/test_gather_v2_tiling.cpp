@@ -165,7 +165,6 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_1)
     std::cout << tiling_data_result << std::endl;
 }
 
-// 5162A 无SIMT单元：950上走SIMT_TWO_DIM(2000000004)的场景，回落SIMD(1000000099)
 TEST_F(GatherV2TilingTest, gather_v2_ascend5162a_simt_fallback_simd)
 {
     gert::StorageShape params_shape = {{2, 5}, {2, 5}};
@@ -194,7 +193,6 @@ TEST_F(GatherV2TilingTest, gather_v2_ascend5162a_simt_fallback_simd)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    // GetCurNpuArch 读取 version res 中的 NpuArch 键，模拟 Ascend5162A 平台
     map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend5162A"}, {"NpuArch", "5162"}};
 
     // platform info
