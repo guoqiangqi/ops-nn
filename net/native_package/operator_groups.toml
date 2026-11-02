@@ -19,6 +19,7 @@ indexer_prologue_k = ["indexer_prologue_k.py"]
 engram_gate = ["engram_gate.py"]
 block_attn_res_update_rms_norm = ["block_attn_res_update_rms_norm.py"]
 flash_kda = ["flash_kda.py", "flash_kda_metadata.py", "flash_kda_staged.py", "flash_kda_persistent.py"]
+flash_kda_grad = ["flash_kda_grad.py", "flash_kda_grad_metadata.py", "flash_kda_grad_persistent.py", "flash_kda_grad_staged.py", "flash_kda_grad_recompute.py"]
 flash_kda_fwd = ["flash_kda_fwd.py", "flash_kda_fwd_metadata.py", "flash_kda_fwd_staged.py", "flash_kda_fwd_persistent.py"]
 flash_kda_cp_preprocess = ["flash_kda_cp_preprocess.py", "flash_kda_cp_preprocess_metadata.py"]
 flash_kda_cp_main = ["flash_kda_cp_main.py", "flash_kda_cp_main_metadata.py"]
@@ -37,6 +38,7 @@ k3 = [
   "block_attn_res_update_rms_norm",
   "flash_kda",
   "flash_kda_fwd",
+  "flash_kda_grad",
   "flash_kda_cp_preprocess",
   "flash_kda_cp_main",
   "fused_recurrent_kda",

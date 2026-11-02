@@ -18,6 +18,10 @@ _samples_dir = os.path.abspath(_samples_dir)
 if _samples_dir not in sys.path:
     sys.path.insert(0, _samples_dir)
 
+_test_dir = os.path.dirname(os.path.abspath(__file__))
+if _test_dir not in sys.path:
+    sys.path.insert(0, _test_dir)
+
 
 def pytest_configure(config):
     config.addinivalue_line(
@@ -36,12 +40,41 @@ def pytest_configure(config):
         "markers",
         "slow: heavier/broader sweep (e.g. full shape-pool precision); deselect with -m 'not slow'.",
     )
+    config.addinivalue_line(
+        "markers",
+        "whitebox: extended operator coverage; include with --whitebox.",
+    )
     # PyTorch deprecates torch.jit.script_method; torch_npu (and similar) still hit torch.jit._script.
     # Not actionable in CANNBotDSL; remove when upstream stops emitting this.
     config.addinivalue_line(
         "filterwarnings",
         "ignore:.*torch\\.jit\\.script_method.*:DeprecationWarning:torch.jit._script",
     )
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--whitebox",
+        action="store_true",
+        default=False,
+        help="include extended operator whitebox cases",
+    )
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--whitebox"):
+        return
+
+    selected = []
+    deselected = []
+    for item in items:
+        if item.get_closest_marker("whitebox") is None:
+            selected.append(item)
+        else:
+            deselected.append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
 
 
 @pytest.fixture
