@@ -110,7 +110,7 @@ aclnnStatus aclnnForeachSubListV2(
       <td>alpha (aclScalar*)</td>
       <td>Input</td>
       <td>Coefficient of the subtrahend in the subtraction operation, corresponding to `alpha` in the corresponding formula.</td>
-      <td>The data type has a certain correspondence with the data type of input `x1`:<ul><li>When the data type of `x1` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>When the data type of `x1` is FLOAT16, the supported data types are FLOAT16 and DOUBLE.</li><li>When the data type of `x1` is INT32, INT16, INT8, or UINT8, the supported data types are INT32 and INT64.</li></ul></td>
+      <td>The data type has a certain correspondence with the data type of input `x1`:<ul><li>When the data type of `x1` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>When the data type of `x1` is FLOAT16, the supported data types are FLOAT16 and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.</li><li>When the data type of `x1` is INT32, INT16, INT8, or UINT8, the supported data types are INT32 and INT64.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, DOUBLE, INT64</td>
       <td>-</td>
       <td>-</td>

@@ -16,6 +16,7 @@
 #include "aclnn_foreach_sub_list_v2.h"
 #include "foreach_sub_list_v2.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
+#include "../../foreach_utils/op_host/foreach_scalar_convert_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
@@ -44,17 +45,6 @@ static const std::initializer_list<ge::DataType> FOREACH_SCALAR_FLOAT16_SUPPORT_
 static const std::initializer_list<ge::DataType> FOREACH_SCALAR_INT_SUPPORT_LIST = {ge::DT_INT32, ge::DT_INT64};
 
 static const std::initializer_list<ge::DataType> EMPTY_LIST = {};
-
-static inline ge::DataType GetAlphaTensorDtype(ge::DataType selfDtype)
-{
-    if (selfDtype == ge::DT_BF16) {
-        return ge::DT_FLOAT;
-    }
-    if (selfDtype == ge::DT_INT16 || selfDtype == ge::DT_INT8 || selfDtype == ge::DT_UINT8) {
-        return ge::DT_INT32;
-    }
-    return selfDtype;
-}
 
 static inline bool CheckNotNull(const aclTensorList* self, const aclTensorList* x2, const aclScalar* scalar,
                                 const aclTensorList* out)
@@ -129,6 +119,8 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclTensorLis
     OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList, return false);
 
     // check the releation of self and scalar
+    // 注意：scalar 声明支持 DOUBLE 时，转换层会把标量提升为 FLOAT32 参与计算（见 foreach_scalar_convert_helper.h），
+    // 不按 scalar 自身 dtype 截断；本列表约束的是 host 侧接受的输入组合。
     if (selfDtyte == ge::DT_BF16 || selfDtyte == ge::DT_FLOAT) {
         OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_FLOAT_SUPPORT_LIST, return false);
     } else if (selfDtyte == ge::DT_FLOAT16) {
@@ -234,9 +226,9 @@ static aclnnStatus ExecForeachSubListV2GetWorkspaceSize(const aclTensorList* x1,
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // sclar to tensor
-    const aclTensor* otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar,
-                                                                         GetAlphaTensorDtype((*x1)[0]->GetDataType()));
+    // scalar to tensor
+    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(scalar, (*x1)[0]->GetDataType(),
+                                                                              uniqueExecutor.get());
 
     // 调用l0算子ForeachSubListV2进行计算，输出到连续buffer
     auto result = l0op::ForeachSubListV2(contiguousTensorsX1, contiguousTensorsX2, otherTensor, contiguousOut,

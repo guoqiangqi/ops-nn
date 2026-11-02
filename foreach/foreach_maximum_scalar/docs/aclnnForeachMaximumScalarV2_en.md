@@ -99,7 +99,7 @@ aclnnStatus aclnnForeachMaximumScalarV2(
       <td>Input scalar that represents the maximum value operation. Corresponds to `scalar` in the formula.</td>
       <td>Has a specific correspondence with the data type of input parameter `x`, and the values do not exceed the value range of the data type corresponding to input parameter `x`:
       <ul><li>If the data type of `x` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li>
-      <li>If the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE.</li>
+      <li>If the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.</li>
       <li>If the data type of `x` is INT32, the supported data types are INT32 and INT64.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, DOUBLE, INT64</td>
       <td>-</td>

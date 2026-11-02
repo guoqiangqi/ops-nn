@@ -141,7 +141,7 @@ aclnnStatus aclnnForeachMulScalarV2(
 
     `scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
     - 当`x`的数据类型为FLOAT32、BFLOAT16时，`scalar`的数据类型支持FLOAT32、DOUBLE。
-    - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、DOUBLE。
+    - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、DOUBLE。标量在计算时按FLOAT32精度参与运算，计算结果按输出数据类型舍入。
     - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32、INT64。
   <!-- end id7 -->
 
@@ -150,7 +150,7 @@ aclnnStatus aclnnForeachMulScalarV2(
     - 入参`x`和出参`out`支持包含的最大Tensor个数均为50。
     - `scalar`的数据类型与入参`x`的数据类型具有一定对应关系：
       - 当`x`的数据类型为BFLOAT16、FLOAT32时，`scalar`的数据类型支持FLOAT32、DOUBLE。
-      - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、FLOAT32、DOUBLE。
+      - 当`x`的数据类型为FLOAT16时，`scalar`的数据类型支持FLOAT16、FLOAT32、DOUBLE。标量在计算时按FLOAT32精度参与运算，计算结果按输出数据类型舍入。
       - 当`x`的数据类型为INT32时，`scalar`的数据类型支持INT32、INT64。
   <!-- end id8 -->
 

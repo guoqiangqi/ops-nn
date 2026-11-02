@@ -120,7 +120,7 @@ aclnnStatus aclnnForeachAddcdivScalarV2(
       <td>scalar (aclScalar*)</td>
       <td>Input</td>
       <td>Indicates the second input scalar for the multiplication in the mixed operation. Corresponds to `scalar` in the formula.</td>
-      <td>The data type has a specific correspondence with the data type of input parameter `x1`: <ul><li>If the data type of `x1` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>If the data type of `x1` is FLOAT16, the supported data types are FLOAT16 and DOUBLE.</li></ul></td>
+      <td>The data type has a specific correspondence with the data type of input parameter `x1`: <ul><li>If the data type of `x1` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>If the data type of `x1` is FLOAT16, the supported data types are FLOAT16 and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, DOUBLE</td>
       <td>-</td>
       <td>-</td>

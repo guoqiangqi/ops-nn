@@ -162,7 +162,7 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
 
     `scalar`的数据类型与入参`x1`的数据类型具有一定对应关系：
     - 当`x1`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。
-    - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。
+    - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。标量在计算时按FLOAT32精度参与运算，计算结果按输出数据类型舍入。
     - 当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。
   <!-- end id7 -->
 
@@ -170,7 +170,7 @@ aclnnStatus aclnnForeachAddcmulScalarV2(
   - <term>Ascend 950PR&950DT系列产品</term>：
     - `scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x1`的数据类型为BFLOAT16、FLOAT32时，数据类型支持FLOAT32、DOUBLE。
-      - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32、DOUBLE。
+      - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32、DOUBLE。标量在计算时按FLOAT32精度参与运算，计算结果按输出数据类型舍入。
       - 当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。
     - 入参`x1`、`x2`、`x3`和出参`y`支持包含的最大Tensor个数均为50。
   <!-- end id8 -->

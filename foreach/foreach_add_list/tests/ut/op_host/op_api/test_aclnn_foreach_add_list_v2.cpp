@@ -213,3 +213,23 @@ TEST_F(l2_foreach_add_list_v2_test, ascend910B2_foreach_add_list_v2_test_non_con
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
+
+// Regression: x=FLOAT16 + scalar=DOUBLE (e.g. 70000.0) must be accepted by host and the
+// scalar must be converted in FLOAT32 precision on device. Converting the scalar down to
+// FLOAT16 turns 70000.0 into inf and silently produces all-zero output. See the scalar
+// promotion rule in foreach_utils/op_host/foreach_scalar_convert_helper.h.
+TEST_F(l2_foreach_add_list_v2_test, ascend910B2_foreach_add_list_v2_fp16_big_double_scalar)
+{
+    vector<vector<int64_t>> selfDims = {{2, 2}};
+    auto scalar_desc = ScalarDesc((double)70000.0);
+    vector<vector<int64_t>> outDims = {{2, 2}};
+    auto x = TensorDesc(selfDims[0], ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc(outDims[0], ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xList = TensorListDesc({x});
+    auto x2List = TensorListDesc({x2});
+    auto outList = TensorListDesc({out});
+    auto ut = OP_API_UT(aclnnForeachAddListV2, INPUT(xList, x2List, scalar_desc), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}

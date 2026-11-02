@@ -161,7 +161,7 @@ aclnnStatus aclnnForeachAddListV2(
   - <term>Ascend 950PR&950DT products</term>:
     - The data type of `scalar` has a specific correspondence with the data type of input parameter `x1`:
       - When the data type of `x1` is BFLOAT16 or FLOAT32, the supported data types are FLOAT32 and DOUBLE.
-      - When the data type of `x1` is FLOAT16, the supported data types are FLOAT16, FLOAT32, and DOUBLE.
+      - When the data type of `x1` is FLOAT16, the supported data types are FLOAT16, FLOAT32, and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.
       - When the data type of `x1` is INT32, the supported data types are INT32 and INT64.
     - The maximum number of tensors supported by input parameters `x1`, `x2`, and output `y` is 50 each.
   <!-- end id8 -->

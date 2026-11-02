@@ -152,7 +152,7 @@ aclnnStatus aclnnForeachMulScalarV2(
     - The input `x` and output `out` each support a maximum of 50 tensors.
     - The data type of `scalar` has a specific correspondence with the data type of the input `x`:
       - When the data type of `x` is BFLOAT16 or FLOAT32, the data type of `scalar` supports FLOAT32 and DOUBLE.
-      - When the data type of `x` is FLOAT16, the data type of `scalar` supports FLOAT16, FLOAT32, and DOUBLE.
+      - When the data type of `x` is FLOAT16, the data type of `scalar` supports FLOAT16, FLOAT32, and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.
       - When the data type of `x` is INT32, the data type of `scalar` supports INT32 and INT64.
   <!-- end id8 -->
 

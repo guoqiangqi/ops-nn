@@ -182,7 +182,7 @@ static aclnnStatus ExecForeachRoundOffNumberV2GetWorkspaceSize(const aclTensorLi
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // sclar to tensor
+    // scalar to tensor
     const aclTensor* otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_INT8);
 
     // 调用l0算子ForeachRoundOffNumberV2进行计算，输出到连续buffer

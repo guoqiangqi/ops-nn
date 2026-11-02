@@ -98,7 +98,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>Input</td>
       <td>Second input scalar of the division operation, corresponding to `scalar` in the corresponding formula.</td>
       <td>The data type has a specific mapping to the data type of input parameter `x`: <ul><li>If the data type of `x` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li>
-      <li>If the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE.</li></ul></td>
+      <li>If the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, DOUBLE</td>
       <td>-</td>
       <td>-</td>

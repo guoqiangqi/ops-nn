@@ -96,7 +96,7 @@ aclnnStatus aclnnForeachDivScalarV2(
       <td>输入</td>
       <td>表示除法运算的第二个输入标量，对应公式中的`scalar`。</td>
       <td>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当`x`的数据类型为FLOAT32、BFLOAT16时，数据类型支持FLOAT32、DOUBLE。</li>
-      <li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。</li></ul></td>
+      <li>当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、DOUBLE。标量在计算时按FLOAT32精度参与运算，计算结果按输出数据类型舍入。</li></ul></td>
       <td>FLOAT32、FLOAT16、DOUBLE</td>
       <td>-</td>
       <td>-</td>

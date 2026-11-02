@@ -98,7 +98,7 @@ aclnnStatus aclnnForeachSubScalarV2(
       <td>scalar (aclScalar*)</td>
       <td>Input</td>
       <td>Subtrahend in the subtraction, corresponding to `scalar` in the formula.</td>
-      <td>The data types have a specific correspondence with the data type of input parameter `x`:<ul><li>When the data type of `x` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>When the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE.</li><li>When the data type of `x` is INT32, the supported data types are INT32 and INT64.</li></ul></td>
+      <td>The data types have a specific correspondence with the data type of input parameter `x`:<ul><li>When the data type of `x` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>When the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.</li><li>When the data type of `x` is INT32, the supported data types are INT32 and INT64.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, INT64, DOUBLE</td>
       <td>-</td>
       <td>-</td>

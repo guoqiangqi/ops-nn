@@ -16,6 +16,7 @@
 #include "aclnn_foreach_addcmul_scalar_v2.h"
 #include "foreach_addcmul_scalar_v2.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
+#include "../../foreach_utils/op_host/foreach_scalar_convert_helper.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
@@ -132,6 +133,8 @@ static inline bool ForeachAddcMulScalarV2CheckDtypeValid(const aclTensorList* se
     OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList, return false);
 
     // check the releation of self and scalar
+    // 注意：scalar 声明支持 DOUBLE 时，转换层会把标量提升为 FLOAT32 参与计算（见 foreach_scalar_convert_helper.h），
+    // 不按 scalar 自身 dtype 截断；本列表约束的是 host 侧接受的输入组合。
     if (selfDtype == DataType::DT_BF16 || selfDtype == DataType::DT_FLOAT) {
         OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_ADDCMUL_SCALAR_FLOAT_SUPPORT_LIST, return false);
     } else if (selfDtype == DataType::DT_FLOAT16) {
@@ -246,16 +249,9 @@ static aclnnStatus ExecForeachAddcmulScalarV2GetWorkspaceSize(const aclTensorLis
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // sclar to tensor
-    const aclTensor* otherTensor;
-    if ((*x1)[0]->GetDataType() == DataType::DT_BF16) {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_FLOAT);
-    } else if (Ops::NN::AclnnUtil::IsRegbase() && (*x1)[0]->GetDataType() == DataType::DT_FLOAT16 &&
-               (scalar->GetDataType() == DataType::DT_FLOAT || scalar->GetDataType() == DataType::DT_DOUBLE)) {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_FLOAT);
-    } else {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, (*x1)[0]->GetDataType());
-    }
+    // scalar to tensor
+    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(scalar, (*x1)[0]->GetDataType(),
+                                                                              uniqueExecutor.get());
     CHECK_RET(otherTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 调用l0算子ForeachAddcmulScalarV2进行计算，输出到连续buffer
     auto result = l0op::ForeachAddcmulScalarV2(contiguousTensorsX1, contiguousTensorsX2, contiguousTensorsX3,

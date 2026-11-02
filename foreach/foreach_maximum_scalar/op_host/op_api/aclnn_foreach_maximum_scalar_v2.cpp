@@ -11,6 +11,7 @@
 #include "aclnn_foreach_maximum_scalar_v2.h"
 #include "foreach_maximum_scalar_v2.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
+#include "../../foreach_utils/op_host/foreach_scalar_convert_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "opdev/platform.h"
@@ -125,6 +126,8 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
     }
 
     // check the releation of self and scalar
+    // 注意：scalar 声明支持 DOUBLE 时，转换层会把标量提升为 FLOAT32 参与计算（见 foreach_scalar_convert_helper.h），
+    // 不按 scalar 自身 dtype 截断；本列表约束的是 host 侧接受的输入组合。
     if (selfDtyte == DataType::DT_BF16 || selfDtyte == DataType::DT_FLOAT) {
         OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_FLOAT_SUPPORT_LIST, return false);
     } else if (selfDtyte == DataType::DT_FLOAT16) {
@@ -264,13 +267,9 @@ static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorLis
     ret_2 = CheckScalarValueValid(scalar, (*x)[0]->GetDataType());
     CHECK_RET(ret_2 == ACLNN_SUCCESS, ret_2);
 
-    // sclar to tensor
-    const aclTensor* otherTensor;
-    if ((*x)[0]->GetDataType() == DataType::DT_BF16) {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_FLOAT);
-    } else {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, (*x)[0]->GetDataType());
-    }
+    // scalar to tensor
+    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(scalar, (*x)[0]->GetDataType(),
+                                                                              uniqueExecutor.get());
 
     // 调用l0算子ForeachMaximumScalarV2进行计算，输出到连续buffer
     auto result = l0op::ForeachMaximumScalarV2(contiguousTensors, otherTensor, contiguousOut, uniqueExecutor.get());

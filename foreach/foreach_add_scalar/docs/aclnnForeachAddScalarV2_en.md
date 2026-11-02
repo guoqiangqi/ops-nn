@@ -151,7 +151,7 @@ aclnnStatus aclnnForeachAddScalarV2(
   - The input parameter `x` supports a maximum of 50 tensors and does not support INT16, INT8, or UINT8.
   - The input parameter `scalar` and the input parameter `x` have a specific data type correspondence:
     - When the data type of `x` is BFLOAT16 or FLOAT32, the supported data types are FLOAT32 and DOUBLE.
-    - When the data type of `x` is FLOAT16, the supported data types are FLOAT16, FLOAT32, and DOUBLE.
+    - When the data type of `x` is FLOAT16, the supported data types are FLOAT16, FLOAT32, and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.
     - When the data type of `x` is INT32, the supported data types are INT32 and INT64.
   - The output parameter `out` supports a maximum of 50 tensors.
 <!-- end id8 -->

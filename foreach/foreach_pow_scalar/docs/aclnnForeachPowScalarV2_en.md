@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachPowScalarV2(
       <td>scalar (aclScalar*)</td>
       <td>Input</td>
       <td>The `exponent` in the corresponding formula, indicating the exponent of the power operation.</td>
-      <td><ul><li>The data type has a specific correspondence with the data type of input `x`:<ul><li>When the data type of `x` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>When the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE.</li><li>When the data type of `x` is INT32, the supported data types are INT32 and INT64.</li></ul></li><li>The absolute value must be less than or equal to (2^31-1).</li></ul></td>
+      <td><ul><li>The data type has a specific correspondence with the data type of input `x`:<ul><li>When the data type of `x` is FLOAT32 or BFLOAT16, the supported data types are FLOAT32 and DOUBLE.</li><li>When the data type of `x` is FLOAT16, the supported data types are FLOAT16 and DOUBLE. The scalar participates in the computation in FLOAT32 precision, and the result is rounded to the output data type.</li><li>When the data type of `x` is INT32, the supported data types are INT32 and INT64.</li></ul></li><li>The absolute value must be less than or equal to (2^31-1).</li></ul></td>
       <td>FLOAT32, FLOAT16, DOUBLE, INT32, INT64</td>
       <td>-</td>
       <td>-</td>
