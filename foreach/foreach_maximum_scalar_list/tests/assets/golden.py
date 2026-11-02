@@ -65,6 +65,37 @@ def _to_scalars(v):
     return [_to_scalar(t) for t in v]
 
 
+def _integer_scalar_to_int64(v):
+    """Integer scalar -> int64; None when not representable (negative cases go to the operator)."""
+    try:
+        iv = int(np.int64(v))
+    except (OverflowError, ValueError, TypeError):
+        return None
+    if iv < -(1 << 63) or iv > (1 << 63) - 1:
+        return None
+    return iv
+
+
+def _prepare_compute(xs, scalars):
+    """Mirror the kernel dtype policy: integer x computes in int64 and floating x in float32,
+    both then cast back to the original x dtype. Return None on unrepresentable integer scalars."""
+    calc_xs, calc_scalars, out_dtypes = [], [], []
+    for t, s in zip(xs, scalars):
+        if torch.is_floating_point(t):
+            calc_xs.append(t.to(torch.float32))
+            with np.errstate(over="ignore"):
+                calc_scalars.append(float(np.float32(s)))
+            out_dtypes.append(t.dtype)
+            continue
+        iv = _integer_scalar_to_int64(s)
+        if iv is None:
+            return None
+        calc_xs.append(t.to(torch.int64))
+        calc_scalars.append(iv)
+        out_dtypes.append(t.dtype)
+    return calc_xs, calc_scalars, out_dtypes
+
+
 class _TorchForeachMaximumScalarListImpl:
     def __init__(self, scalars, **kwargs):
         self._scalars = _to_scalars(scalars)
@@ -146,8 +177,14 @@ class AclnnForeachMaximumScalarListSpec:
         # 返回占位结果，避免 golden 先行抛错把负向用例误报成 golden 缺陷。
         if len(x) != len(s_list):
             return list(out) if out is not None else [t.clone() for t in x]
-        result = torch._foreach_maximum(x, s_list)
-        result = _fix_zero_tie(x, s_list, result)
+        prepared = _prepare_compute(x, s_list)
+        # 负向用例：整型标量超出 int64 可表示范围时同样返回占位
+        if prepared is None:
+            return list(out) if out is not None else [t.clone() for t in x]
+        calc_x, calc_s, out_dtypes = prepared
+        result = torch._foreach_maximum(calc_x, calc_s)
+        result = _fix_zero_tie(calc_x, calc_s, result)
+        result = [r.to(dt) for r, dt in zip(result, out_dtypes)]
         if out is not None:
             for o, r in zip(out, result):
                 if o.numel() == r.numel():
@@ -173,9 +210,13 @@ class TorchForeachMaximumScalarListSpec:
 
     def golden(x, scalars, **kwargs):
         s_list = _to_scalars(scalars)
-        result = torch._foreach_maximum(x, s_list)
-        result = _fix_zero_tie(x, s_list, result)
-        return list(result)
+        prepared = _prepare_compute(x, s_list)
+        if prepared is None:
+            return [t.clone() for t in x]
+        calc_x, calc_s, out_dtypes = prepared
+        result = torch._foreach_maximum(calc_x, calc_s)
+        result = _fix_zero_tie(calc_x, calc_s, result)
+        return [r.to(dt) for r, dt in zip(result, out_dtypes)]
 
     third_party = _E2E_THIRD_PARTY
     tolerance = _TOLERANCE
