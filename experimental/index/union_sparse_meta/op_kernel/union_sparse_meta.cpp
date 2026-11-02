@@ -49,6 +49,14 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
+    } else if (TILING_KEY_IS(128)) {
+        // Y128 benefits from synchronous input staging; preserve prefetch for
+        // the independently calibrated Y8 and Y16 variants.
+        UnionSparseMetaArch22::UnionSparseMeta<8,
+            (UNION_SPARSE_META_SIMD_VECTOR_LANES > 256 ? 256 : UNION_SPARSE_META_SIMD_VECTOR_LANES), true, false> op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
     } else if (TILING_KEY_IS(16)) {
         UnionSparseMetaArch22::UnionSparseMeta<16,0,(UNION_SPARSE_META_SIMD_VECTOR_PATH != 3)> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
