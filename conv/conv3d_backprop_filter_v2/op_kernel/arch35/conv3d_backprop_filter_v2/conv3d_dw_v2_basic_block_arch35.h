@@ -232,7 +232,15 @@ protected:
                     CubeNotifyVector();
                 }
                 if ASCEND_IS_AIV {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    // 960下cube首个写段fixpipe直接覆盖写工作区(见CalcIterateCube), 计算核无需每轮清零;
+                    // 仅pad跳过核(槽位仍会被确定性树归约读取)与真实分组内的核保持清零, 幽灵分组核(槽位无人读)也无需清零
+                    if (!isCompute && !isNoDeter) {
+                        this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
+                    }
+#else
                     this->ClearWorkspace(this->workspaceGm_[this->offsetCubeWorkSpaceC_]);
+#endif
                     VecNotifyCube();
                     this->dw_.Iterate();
                     VecWaitCube();
@@ -272,6 +280,11 @@ protected:
 
         uint64_t hoStartIdx = this->kCoreIndx_ * this->tiling_->singleCoreHo;
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        // 960下AIV不再每轮清零工作区, 本轮首个写段用非原子fixpipe覆盖写完成初始化,
+        // 后续段保持原子累加; 写入顺序与原"清零+逐段累加"一致, 结果bit级不变
+        bool isFirstStore = true;
+#endif
         for (uint64_t batchdout = 0; batchdout < batchdoutCurrentCore; batchdout += reduceSegmentsND) {
             uint64_t curbatchDoutIdx = batchDoutIdx + batchdout;
             uint64_t batchIdx = curbatchDoutIdx / this->tiling_->dout;
@@ -301,8 +314,15 @@ protected:
                 }
                 if (isComputeInner) {
                     this->dw_.Compute(out2L1Params);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    // 首个写段覆盖写初始化工作区, 后续段原子累加; true: enable sequential write
+                    uint8_t enAtomic = isFirstStore ? 0 : 1;
+                    isFirstStore = false;
+                    this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], enAtomic, true);
+#else
                     // 1: enable atomic add; true: enable sequential write
                     this->dw_.GetTensorC(this->workspaceGm_[this->offsetCubeWorkSpaceC_], 1, true);
+#endif
                 }
                 // K方向循环时，L1不驻留，每次都要重新搬入，M,N位置均不变，直接开始计算
                 out2L1Params = out2L1ParamsFollow;
