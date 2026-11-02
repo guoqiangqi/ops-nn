@@ -210,7 +210,6 @@ TEST_F(GluGradInferShapeTest, gert_infershape_rejects_y_grad_split_dimension_mis
     EXPECT_EQ(output_shape.GetDim(0), 9);
 }
 
-
 TEST_F(GluGradInferShapeTest, gert_infershape_scalar_self)
 {
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GLUGrad")->infer_shape;
