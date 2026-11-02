@@ -90,9 +90,7 @@ def _validate_fbgemm_inputs(
             f"got {output_offsets.numel()} and {segment_count}"
         )
     if output_size < 0 or output_size > _INT32_MAX:
-        raise ValueError(
-            f"output_size must be in [0, INT32_MAX], got {output_size}"
-        )
+        raise ValueError(f"output_size must be in [0, INT32_MAX], got {output_size}")
     if segment_count == 0:
         if output_size != 0:
             raise ValueError("P == 0 requires output_size == 0")
@@ -119,13 +117,10 @@ def _validate_fbgemm_inputs(
     for start in range(0, segment_count, _VALIDATION_CHUNK_ELEMS):
         end = min(start + _VALIDATION_CHUNK_ELEMS, segment_count)
         source_indices = permute[start:end].to(torch.int64)
-        source_begins = input_offsets.index_select(0, source_indices).to(
+        source_begins = input_offsets.index_select(0, source_indices).to(torch.int64)
+        target_lengths = output_offsets[start + 1 : end + 1].to(
             torch.int64
-        )
-        target_lengths = (
-            output_offsets[start + 1 : end + 1].to(torch.int64)
-            - output_offsets[start:end].to(torch.int64)
-        )
+        ) - output_offsets[start:end].to(torch.int64)
         if torch.any(source_begins + target_lengths - 1 > _INT32_MAX).item():
             raise OverflowError("generated index exceeds INT32_MAX")
 
@@ -222,8 +217,7 @@ def _copy_values(destination: Any, values: np.ndarray) -> None:
         ):
             if not np.all(source == source.flat[0]):
                 raise ValueError(
-                    "cannot write distinct values to a multi-element "
-                    "zero-stride view"
+                    "cannot write distinct values to a multi-element zero-stride view"
                 )
             destination[0] = source.flat[0]
             return
@@ -245,8 +239,7 @@ def _copy_values(destination: Any, values: np.ndarray) -> None:
         ):
             if not torch.equal(source, source[0].expand_as(source)):
                 raise ValueError(
-                    "cannot write distinct values to a multi-element "
-                    "zero-stride view"
+                    "cannot write distinct values to a multi-element zero-stride view"
                 )
             destination[0].copy_(source[0])
             return
