@@ -199,6 +199,7 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     auto p2Shape = kroneckerP2->GetViewShape();
     auto outShape = out->GetViewShape();
     auto quantScaleShape = quantScale->GetViewShape();
+    std::cout << "WYF--P2的维度是:" << p2Shape.GetDimNum() << std::endl;
     if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
         OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
                  OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
@@ -278,7 +279,8 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     OP_CHECK(p1Shape.GetDim(INDEX_0) == M && p1Shape.GetDim(INDEX_1) == M,
              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "kroneckerP1",
                                                       std::to_string(p1Shape.GetDim(INDEX_0)).c_str(),
-                                                      "dim0 and dim1 of kroneckerP1 should be the same as dim1 of x"),
+                                                      "dim0 and dim1 of kroneckerP1 should be the same as dim1 of
+                                                      x"),
              return false);
     if (out->GetDataType() != DataType::DT_FLOAT4_E2M1 && out->GetDataType() != Ops::NN::DT_HIFLOAT4) {
         OP_CHECK(p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
@@ -308,8 +310,9 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
                 p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     "aclnnFlatQuant", "kroneckerP2",
-                    (std::to_string(p2Shape.GetDim(INDEX_0)) + ", " + std::to_string(p2Shape.GetDim(INDEX_1))).c_str(),
-                    "dim0 and dim1 of kroneckerP2 should be the same as dim2 of x"),
+                    (std::to_string(p2Shape.GetDim(INDEX_0)) + ", " +
+                    std::to_string(p2Shape.GetDim(INDEX_1))).c_str(), "dim0 and dim1 of kroneckerP2 should be the
+                    same as dim2 of x"),
                 return false);
         }
         // out: [K, M*N] for both mxfp4 and hif4 (element count, 4-bit packing handled by framework)
