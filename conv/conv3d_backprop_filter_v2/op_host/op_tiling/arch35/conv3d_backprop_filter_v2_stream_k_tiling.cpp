@@ -434,14 +434,18 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
            实际参与尾轮分片 = coreStreamK * totalCnt。streamk态coreStreamK恒>=2，
            totalCnt >= coreNum时乘积必超核数，两段统一为 min(coreNum, coreStreamK * totalCnt)。
     */
-    if (blockTiling_.streamkType == NO_STREAMK_CALC) {
-        blockTiling_.usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(platformInfo_.core_num));
-    } else {
-        blockTiling_.usedCoreNum = std::min(static_cast<uint64_t>(platformInfo_.core_num),
-                                            blockTiling_.coreStreamK * totalCnt);
-    }
+    blockTiling_.usedCoreNum = CalcUsedCoreNum(totalCnt);
     OP_LOGD(opName_, "Finish doing basic block stream k tiling, totalCnt[%lu], coreStreamK[%u], usedCoreNum[%u].",
             totalCnt, blockTiling_.coreStreamK, blockTiling_.usedCoreNum);
+}
+
+uint32_t Conv3DBackpropFilterV2StreamKTiling::CalcUsedCoreNum(uint64_t totalCnt) const
+{
+    if (blockTiling_.streamkType == NO_STREAMK_CALC) {
+        return static_cast<uint32_t>(std::min(totalCnt, static_cast<uint64_t>(platformInfo_.core_num)));
+    }
+    return static_cast<uint32_t>(std::min(static_cast<uint64_t>(platformInfo_.core_num),
+                                          static_cast<uint64_t>(blockTiling_.coreStreamK) * totalCnt));
 }
 
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
