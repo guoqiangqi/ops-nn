@@ -20,7 +20,6 @@
 #include <vector>
 #include <string>
 #include <map>
-#include <memory>
 #include "assert.h"
 #include "graph.h"
 #include "types.h"
@@ -96,9 +95,12 @@ int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    std::vector<float> data(size, value);
+    float* pData = new (std::nothrow) float[size];
 
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<const uint8_t*>(data.data()), data_len);
+    for (size_t i = 0; i < size; ++i) {
+        *(pData + i) = value;
+    }
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     return SUCCESS;
 }
 
@@ -111,27 +113,20 @@ int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(ge::DT_INT32);
-    std::vector<int32_t> data(size);
+    int32_t* pData = new (std::nothrow) int32_t[size];
+
     for (size_t i = 0; i < size; ++i) {
-        data[i] = static_cast<int32_t>(i % num_classes);
+        *(pData + i) = static_cast<int32_t>(i % num_classes);
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<const uint8_t*>(data.data()), data_len);
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
     return SUCCESS;
 }
 
-int32_t WriteDataToFile(const string& bin_file, uint64_t data_size, const uint8_t* inputData)
+int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
     FILE* fp = fopen(bin_file.c_str(), "w");
-    if (fp == nullptr) {
-        printf("%s - ERROR - [XIR]: Open file %s failed\n", GetTime().c_str(), bin_file.c_str());
-        return FAILED;
-    }
-    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
-    if (written != data_size) {
-        printf("%s - ERROR - [XIR]: Write file %s failed\n", GetTime().c_str(), bin_file.c_str());
-        return FAILED;
-    }
     return SUCCESS;
 }
 
@@ -224,11 +219,10 @@ int main(int argc, char* argv[])
 
     std::map<AscendString, AscendString> build_options = {};
     printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
-    std::unique_ptr<ge::Session> session(new (std::nothrow) ge::Session(build_options));
+    ge::Session* session = new Session(build_options);
 
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-        GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
@@ -247,7 +241,7 @@ int main(int argc, char* argv[])
     ret = session->RunGraph(graph_id, input, output);
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Run graph failed\n", GetTime().c_str());
-        session.reset();
+        delete session;
         GEFinalize();
         return FAILED;
     }
@@ -256,36 +250,23 @@ int main(int argc, char* argv[])
     int input_num = input.size();
     for (int i = 0; i < input_num; i++) {
         std::cout << "input " << i << " dtype :  " << input[i].GetTensorDesc().GetDataType() << std::endl;
-        string input_file = "./tc_ge_sparse_softmax_cross_entropy_with_logits_npu_input_" + std::to_string(i) + ".bin";
+        string input_file = "./tc_ge_irrun_test_0008_npu_input_" + std::to_string(i) + ".bin";
         uint8_t* input_data_i = input[i].GetData();
         int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
-        ret = WriteDataToFile(input_file, data_size, input_data_i);
-        if (ret != SUCCESS) {
-            printf("%s - ERROR - [XIR]: Write input %d data to file failed\n", GetTime().c_str(), i);
-            session.reset();
-            GEFinalize();
-            return FAILED;
-        }
+        WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i);
     }
 
     int output_num = output.size();
     for (int i = 0; i < output_num; i++) {
         std::cout << "output " << i << " dtype :  " << output[i].GetTensorDesc().GetDataType() << std::endl;
-        string output_file = "./tc_ge_sparse_softmax_cross_entropy_with_logits_npu_output_" + std::to_string(i) +
-                             ".bin";
+        string output_file = "./tc_ge_irrun_test_0008_npu_output_" + std::to_string(i) + ".bin";
         uint8_t* output_data_i = output[i].GetData();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        ret = WriteDataToFile(output_file, data_size, output_data_i);
-        if (ret != SUCCESS) {
-            printf("%s - ERROR - [XIR]: Write output %d data to file failed\n", GetTime().c_str(), i);
-            session.reset();
-            GEFinalize();
-            return FAILED;
-        }
+        WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
             LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
@@ -299,7 +280,6 @@ int main(int argc, char* argv[])
     std::string warning_str(warning_msg.GetString());
     std::cout << "Warning message: " << warning_str << std::endl;
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
-    session.reset();
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());

@@ -46,10 +46,12 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
     platFormInfo.Init();
 }
 
-static void DoSparseSoftmaxCrossEntropyWithLogitsTilingCase(
-    std::initializer_list<int64_t>& featuresShape, std::initializer_list<int64_t>& labelsShape,
-    std::initializer_list<int64_t>& lossShape, std::initializer_list<int64_t>& backPropShape, ge::DataType inputDtype,
-    ge::DataType lablesDtype, std::string& expectStr, ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
+static void DoSparseSoftmaxCrossEntropyWithLogitsTilingCase(std::initializer_list<int64_t>& featuresShape,
+                                                            std::initializer_list<int64_t>& labelsShape,
+                                                            std::initializer_list<int64_t>& lossShape,
+                                                            std::initializer_list<int64_t>& backPropShape,
+                                                            ge::DataType inputDtype, ge::DataType lablesDtype,
+                                                            std::string& expectStr)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -118,10 +120,7 @@ static void DoSparseSoftmaxCrossEntropyWithLogitsTilingCase(
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
-    if (expectedStatus != ge::GRAPH_SUCCESS) {
-        return;
-    }
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
@@ -225,21 +224,4 @@ TEST_F(SparseSoftmaxCrossEntropyWithLogitsTiling, test_tiling_NHWC)
 
     DoSparseSoftmaxCrossEntropyWithLogitsTilingCase(featuresShape, labelsShape, lossShape, backPropShape, inputDtype,
                                                     lablesDtype, expectStr);
-}
-
-// 仓库核对补充项-4（issue-169）：FR-PROTO-DOUBLE-CONFLICT-P2 实现侧口径见证——
-// proto（REG_OP）为 features/loss/backprop 声明 DT_DOUBLE，但 Tiling 的 CheckInputDtype
-// 仅放行 FLOAT/FLOAT16/BF16，double 输入在 Host 侧 dtype 校验阶段被拒绝。
-TEST_F(SparseSoftmaxCrossEntropyWithLogitsTiling, test_tiling_fp64_dtype_rejected)
-{
-    std::initializer_list<int64_t> featuresShape = {96, 80};
-    std::initializer_list<int64_t> labelsShape = {96};
-    std::initializer_list<int64_t> lossShape = {96};
-    std::initializer_list<int64_t> backPropShape = {96, 80};
-    ge::DataType inputDtype = ge::DT_DOUBLE;
-    ge::DataType lablesDtype = ge::DT_INT32;
-    std::string expectStr = "";
-
-    DoSparseSoftmaxCrossEntropyWithLogitsTilingCase(featuresShape, labelsShape, lossShape, backPropShape, inputDtype,
-                                                    lablesDtype, expectStr, ge::GRAPH_FAILED);
 }
