@@ -68,69 +68,101 @@ tilingkey 侧（复核后的关键结论）：
 
 ## 3. 方案总览
 
-1. tiling 侧放宽判定，区分「weight 全载 / weight 不全载（K 切、N 切、两者）」，
-   新增统一的 `Conv2dSmallKernelWeightPartload`。
-2. tilingkey 侧新增专用 SEL，并在 `SetTilingKey()` 中对 weight 部分载的 SmallKernel
-   固定未被内核使用的维度，保证 key 一定命中实例。
-3. kernel 侧新增一个类，复用 `Conv2dSmallKernelParallelism` 的 FM 分块 / Load3D /
-   Fixpipe 框架，把 weight 改为「块级重载」。
+1. tiling 侧给 SmallKernel 新增独立 tilingkey 值 `CONV_SMALL_KERNEL_WEIGHT_PARTLOAD(3)`，
+   **优先决策**（先于 FmPartload / 全载 SmallKernel 判定），只对 NZ 权重 + dav-35 family 返回。
+2. tilingkey 侧新增专用 SEL（仅 `__DAV_35_FAMILY__` + FRACTAL_Z 构建注册该值），
+   `SetTilingKey()` 对该 key 固定内核不消费的维度，key 空间仅 8 个组合。
+3. kernel 侧新写 weight partload 专用模板 `Conv2dSmallKernelWeightPartload`，从 `conv2dv2`
+   入口按 tilingkey 编译期分派；fmap 载入策略做成模板参数 `WpFmLoadMode`
+   （FULL/CHUNK/SPLIT），与 weight partload 特性交叉，一个模板覆盖原三个类的场景。
+4. weight 块按 `(K 块, N tile)` 重载并双缓冲预取（尊重 tiling 预留的 BL1 ping-pong）；
+   FM 在 CHUNK/SPLIT 下双缓冲预取，形成 GM→L1 与 MMAD 的双流水。
 
-覆盖范围（首版）：
+覆盖范围：
 
 | 维度 | 范围 |
 |---|---|
 | weight 切分方向 | K 方向（`kBL1 < 全 K`）与 N 方向（`nBL1 < singleCoreN`）同时支持 |
-| 三个场景 | FM 全载 + weight 不全载（原 `Conv2dSmallKernel`/`Parallelism` 场景）<br>FM 不全载 + weight 不全载（原 `FmPartload` 场景） |
-| weight 格式 | `FRACTAL_Z`（含 NZ 全场景）、`NCHW`/`HWCN`（仅 M 模式） |
-| 卷积类型 | 首版仅 `NORMAL_CONV`（group conv 后续单独放宽） |
-| dtype | 首版要求 `fMapDtype == weightDtype`（fp16/bf16/fp32/int8；A16W8 暂不放开，避免 fmap/weight 的 k0 不一致） |
-| 多 batch | 支持，FM 按 batch 顺序重载（无 batch 双缓冲） |
+| 架构 | 仅 `__DAV_35_FAMILY__`（host 侧 gate：`DAV_3510 / DAV_5102`） |
+| weight 格式 | 仅 NZ（`FRACTAL_Z`）：块加载只实现 `[k1][n1][n0][k0]` 布局；C04 被 `IsSmallKernelBlocked` 拦截 |
+| fmap 策略交叉 | `WpFmLoadMode::FULL`（全载，对应原 `Conv2dSmallKernel`）<br>`WpFmLoadMode::CHUNK`（按 kAL1 分块，对应原 `FmPartload`）<br>`WpFmLoadMode::SPLIT`（全载改切分，对应原 `Parallelism`） |
+| 卷积类型 | 仅 `NORMAL_CONV`（group conv 后续单独放宽） |
+| dtype | 同 dtype（fp16/bf16/fp32/int8）或 A16W8（fp16×int8）；A16W8 多 batch 被 `IsSmallKernelBlocked` 拦截 |
+| 多 batch | 支持，FM 按 batch 顺序处理 |
+
+### A16W8 的 k0 不一致处理
+
+tiling 的 `cubeInfo.k0` 取自 **weight dtype**（int8 → 32），因此 `kAL1/kBL1/kL0` 恒为 32 的倍数，
+而 kernel 侧 `GK0=32`、`GK0Fmap=16`。处理方式与 `Conv2dSmallKernel::MmadAccumulateTile` 一致：
+
+- K 循环以 fmap 侧的 `kTotalFmap_`（16 对齐）驱动；
+- 尾部 kL0 块：A 侧用 `kTotalFmap_ % kL0`（fmap 对齐），B 侧 `AlignB(…, GK0)` 向上补齐到 32；
+- weight 块拷贝按 `CeilDiv(curK, GK0)` 向上取整，天然覆盖 int8 NZ 的 32 对齐 padding
+  （如 ci=48 时 weight 实际占 K[0,64)，K 循环到 48 即可覆盖全部有效块）。
 
 ## 4. tiling 侧改动
 
-### 4.1 `GetSmallKernelVal()`
+### 4.1 `GetSmallKernelVal()`：优先决策新场景
 
-在现有 flag 基础上增加：
-
-```cpp
-bool kBL1Full = (tilingData_.get_kBL1() == weightKSize);
-bool nBL1Full = (tilingData_.get_nBL1() >= singleCoreNSize);
-bool weightFull = kBL1Full && nBL1Full;
-```
-
-新增/放宽的分支（顺序：先保持原分支不变，再补新分支）：
+判定顺序（weight partload 放最前，因为它与 FM 全/分块无关，两个旧 key 只覆盖 weight 全载）：
 
 ```cpp
-// FM 全载 + weight 不全载：原 Conv2dSmallKernel 场景
-if (!weightFull && al1Fullload && weightPartloadOk) {
-    return CONV_SMALL_KERNEL;
+// 1) 最高优先级：weight 不全载（kBL1 < 全 K 且/或 nBL1 < singleCoreN）
+if (weightPartloadOk) {
+    smallKernelAl1Full_ = al1Fullload;      // 供 SetTilingKey pin FmapTiling
+    return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
 }
-// FM 不全载 + weight 不全载：原 FmPartload 场景（保留 NZ + dtype 限制）
-if (!weightFull && !al1Fullload && weightPartloadOk && dtypeFmPartloadOk &&
-    IsWeightNZFormat(descInfo_.weightFormat)) {
-    return CONV_SMALL_KERNEL_FM_PARTLOAD;
-}
+// 2) 原 FmPartload（!al1Full && bl1Full && dtypeFmPartloadOk && NZ）
+// 3) 原 SMALL_KERNEL（al1Full && bl1Full）
 ```
 
 `weightPartloadOk` 的组成（全部满足）：
 
-- `flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV`
-- `descInfo_.fMapDtype == descInfo_.weightDtype`
+- `!weightFull`（`kBL1 < weightKSize` 或 `nBL1 < singleCoreNSize`）
+- `npuArch == DAV_3510 || DAV_5102`（与 kernel 侧 `__DAV_35_FAMILY__` 对应）
+- `IsWeightNZFormat(descInfo_.weightFormat)`（仅 FRACTAL_Z）
+- `flagInfo_.convGroupType == NORMAL_CONV`
+- dtype 对：`fMapDtype == weightDtype` **或 A16W8（fp16 × int8）**
 - `kL0 > 0 && kL0 <= min(kAL1, kBL1) && min(kAL1, kBL1) % kL0 == 0 && kBL1 % kL0 == 0`
-  （保证 L0 切分不会跨越 weight 块 / FM 块边界）
-- `kBL1 % k0 == 0`、`nBL1 % n0 == 0`
-- 有 bias / 向量 scale / 向量 relu 时要求 `biasFullLoadFlag == 1`、`fixpParamsFullLoadFlag == 1`
+  （L0 切分不跨 weight 块 / FM 块边界）
+- 有 bias / 向量 scale / relu 时 `biasFullLoadFlag == 1`、`fixpParamsFullLoadFlag == 1`
   （新类沿用整通道加载，不做 scale 分块）
-- `khUb == 0 || kwUb == 0`：排除 fmap DMA 模式（新 SEL 固定了 `FmapCopyMode = LOAD3D`）
-- NCHW weight 时沿用原有限制：M 模式、`nodeType=="Conv2DV2"`、`singleCoreBatch == 1`，
-  并把 `nL0 == nBL1` 放宽为 `nL0 <= nBL1`
+- `khUb == 0 || kwUb == 0`（排除 fmap DMA 模式；专用 SEL 固定 `FmapCopyMode = LOAD3D`）
 
-同时记录两个成员供 `SetTilingKey()` 使用：
+A16W8 多 batch 由 `IsSmallKernelBlocked` 现有规则拦截，仅单 batch 进入。
+
+### 4.1.1 新 tilingkey 值与 SEL
+
+`common/op_kernel/arch35/conv_tilingkey.h`：
 
 ```cpp
-bool smallKernelWeightPartload_ = false;  // 命中新路径
-bool smallKernelAl1Full_ = false;         // 命中新路径时 FM 是否全载
+#define CONV_SMALL_KERNEL_WEIGHT_PARTLOAD 3
 ```
+
+`conv2d_v2_tilingkey.h`：`SmallKernel` 的 `ASCENDC_TPL_UINT_DECL` 值列表追加该值
+（`ASCENDC_TPL_2_BW` 恰好容纳 4 个值）。普通 SEL（`CONV2D_SCALAR_OPT_SEL` 等）**不**展开新值，
+新值只出现在专用 SEL，避免普通 schedule 的实例化数量膨胀 1/3。
+
+专用 SEL（仅 `__DAV_35_FAMILY__` 且 `FORMAT_FILTER == FRACTAL_Z/C04` 时非空，否则空宏，
+非 NZ / 非 35 构建零开销）：
+
+```cpp
+#define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()
+    ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
+    FmapTiling   : {FULLLOAD_AL1, OTHER}     // 表达 FM 是否全载
+    WeightTiling : {OTHER}
+    L1PingPong   : {ALL_CLOSE}
+    L0PingPong   : {ALL_CLOSE}
+    OutputOrder  : {HW_MODE, M_MODE}
+    IterOrder    : {MITER_FIRST, NITER_FIRST}
+    GroupType    : {NORMAL_CONV}
+    EnableSmallChannel/WeightUbTrans/FmapCopyMode(LOAD3D)/InnerBatch(SINGLE)/DisContinuous : {CLOSE}
+    BatchOne/NoPad/SmallWeight : {0}
+    SmallKernel   : {CONV_SMALL_KERNEL_WEIGHT_PARTLOAD}
+    IsASWT        : {CONV_ASWT_DISABLE}
+```
+
+共 2×2×2 = 8 个 key 实例。
 
 ### 4.2 `SetTilingKey()`
 
@@ -152,73 +184,57 @@ if (tilingKeyPara_.smallKernel != CONV_NOT_SMALL_KERNEL && flagInfo_.smallKernel
 
 这样 key 只保留 `FmapTiling(2) × OutputOrder(2) × IterOrder(2) × SmallKernel(2) = 16` 个组合。
 
-### 4.3 tilingkey SEL
-
-`op_kernel/arch35/conv2d_v2_tilingkey.h` 新增（对 NZ / 非 NZ 均生效）：
-
-```cpp
-#define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()
-    ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
-    FmapTiling   : {FULLLOAD_AL1, OTHER}
-    WeightTiling : {OTHER}
-    L1PingPong   : {ALL_CLOSE}
-    L0PingPong   : {ALL_CLOSE}
-    OutputOrder  : {HW_MODE, M_MODE}
-    IterOrder    : {MITER_FIRST, NITER_FIRST}
-    GroupType    : {NORMAL_CONV}
-    EnableSmallChannel : {CLOSE}
-    WeightUbTrans : {CLOSE}
-    FmapCopyMode  : {LOAD3D_MODE}
-    InnerBatch    : {SINGLE}
-    DisContinuous : {CLOSE}
-    BatchOne      : {CONV_MULTI_BATCH(=0)}
-    NoPad         : {CONV_HAS_PAD(=0)}
-    SmallWeight   : {CONV_NOT_SMALL_WEIGHT(=0)}
-    SmallKernel   : {CONV_SMALL_KERNEL, CONV_SMALL_KERNEL_FM_PARTLOAD}
-```
-
-并加入 `ASCENDC_TPL_SEL(...)`（`conv2d_v2_tilingkey.h:395` 附近）。
-
 ## 5. kernel 侧改动
 
-### 5.1 新类 `Conv2dSmallKernelWeightPartload`
+### 5.1 新模板 `Conv2dSmallKernelWeightPartload`
 
-新增 `op_kernel/arch35/conv2d_small_kernel_weight_partload.h`，
-继承 `Conv2dSmallKernelParallelism<..., WeightFmt, IsHwMode>`。
-
-为此先给 `Conv2dSmallKernelParallelism` 增加一个模板参数：
+`op_kernel/arch35/conv2d_small_kernel_weight_partload.h` 整体用 `#if defined(__DAV_35_FAMILY__)`
+包裹（非 35 family 该头为空）。继承 `Conv2dSmallKernelParallelism<..., ConvFormat::FRACTAL_Z,
+IsHwMode>`，复用其 `InitCommon / CalcChunkFmap(W) / LoadFmapL1Chunk / SetupLoad3DForChunk /
+SetFmapGmBatch / InitMmadParams / LoadBiasScaleL1 / LoadBiasToBT / DoLoadAL0 / CopyOutResult`：
 
 ```cpp
-template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
-          bool isNHWCin = false, bool isNHWCout = false, ConvFormat WeightFmt = ConvFormat::FRACTAL_Z,
-          bool IsHwMode = false>
-class Conv2dSmallKernelParallelism
-    : public Conv2dSmallKernel<..., WeightFmt, IsHwMode> { ... };
+enum class WpFmLoadMode : uint8_t { FULL, CHUNK, SPLIT };
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type,
+          typename out1Type = half, bool isNHWCin = false, bool isNHWCout = false,
+          bool IsHwMode = false, WpFmLoadMode FmMode = WpFmLoadMode::FULL>
+class Conv2dSmallKernelWeightPartload
+    : public Conv2dSmallKernelParallelism<..., ConvFormat::FRACTAL_Z, IsHwMode> { ... };
 ```
 
-已有调用（`conv2d_v2.cpp`、`conv2d_small_kernel_fm_partload.h`）不传该参数，默认 `FRACTAL_Z`，行为不变。
+`WpFmLoadMode` 与既有三个类的 fmap 策略一一对应：
 
-复用的父类能力：`InitCommon`、`CalcChunkFmap`、`CalcChunkFmapW`、`LoadFmapL1Chunk`、
-`SetupLoad3DForChunk`、`SetFmapGmBatch`、`InitMmadParams`、`LoadBiasScaleL1`、`LoadBiasToBT`、
-`DoLoadAL0`、`CopyOutResult`。
+| FmMode | 语义 | 对应原类 | FM L1 缓冲 |
+|---|---|---|---|
+| `FULL` | kAL1 覆盖全 K，每个空间块加载一次 | `Conv2dSmallKernel` | 1 份 |
+| `CHUNK` | kAL1 < 全 K，按 `min(kAL1, kBL1)` 分块 | `Conv2dSmallKernelFmPartload` | 2 份 ping-pong |
+| `SPLIT` | 名义全载，主动对半切 Cin | `Conv2dSmallKernelParallelism` | 2 份 ping-pong |
 
-新增/覆写：
+`conv2dv2` 入口分派（`__DAV_35_FAMILY__` + `if constexpr (SmallKernel ==
+CONV_SMALL_KERNEL_WEIGHT_PARTLOAD)` + `if constexpr (weightFormat == FRACTAL_Z)`），
+运行期按 tiling 数据选 FmMode（与 `Init()` 的粒度计算保持一致）：
 
-- `Init()`：自行计算粒度与 L1 布局（不复用 `Parallelism::Init` 的 cin 启发式）。
-- `Process()`：M / HW 空间块循环 → N 块 → N tile → K 块 → K run → `kL0` → Fixpipe。
-- `LoadWeightBlock()`：按 `(kBlk, N tile)` 从 GM 加载 `FRACTAL_Z` 或 `NCHW` 权重块。
-- `DoLoadBL0Block()`：`srcStride = n1Tile`、`MStartPosition = 0`、`KStartPosition = 块内偏移`。
-- `RunKRange()`：块内 `kL0` 累加、bias 装载、`unitFlag` 收尾。
+- `kAL1 < fullK(fmap 口径)` → `CHUNK`；
+- 名义全载且 M 模式且 `cinFullFmap` 足够对半（1x1 时 `>= 4*GK0Fmap`，否则 `>= 2*GK0Fmap`）→
+  `SPLIT`（半量按 fmap 口径向下对齐，保证 `2*kStep_` 不超 tiling 全载预留）；
+- 否则 `FULL`。
 
-### 5.2 粒度与会话状态
+为此 `Conv2dSmallKernelParallelism` 增加了 `ConvFormat WeightFmt = ConvFormat::FRACTAL_Z`
+模板参数并透传基类（默认值不变，既有调用行为不变）。
+
+### 5.2 粒度与双缓冲状态
 
 ```text
-kBlkCnt_   = CeilDiv(kTotalFmap_, kBL1_)        // weight K 块数
+kBlkCnt_   = CeilDiv(kTotalFmap_, kBL1_)                     // weight K 块数
 k1Blk_     = kBL1_ / GK0
-kStep_     = fmFull_ ? kTotalFmap_ : min(kAL1_, kBL1_)   // FM L1 块覆盖的 K 长度
-cinL1_     = fmFull_ ? AlignB(singleCoreCi, GK0Fmap) : kStep_ / kernelHxW
+kStep_     = FULL: kTotalFmap_                                // FM L1 块覆盖的 K 长度
+           | CHUNK: min(kAL1, kBL1)（cinL1_ 向上对齐 GK0Fmap 后回乘）
+           | SPLIT: (cinFullFmap/2 向下对齐 GK0Fmap) * kernelHxW
 nBlk_      = tiling.nBL1                        // weight N 块（元素）
 nTileStep_ = min(nL0, nBlk_)                    // 单次 Mmad 的 N
+fmBufCnt_  = FULL ? 1 : 2
+wtBufCnt_  = (pBufferFlag >> 4) & 1 ? 2 : 1    // tiling 预留的 BL1 ping-pong
 ```
 
 K 循环的最小单元是 **weight K 块与 FM 块的交集**（`K run`）：
@@ -228,31 +244,30 @@ kCur = kBlkStart
 while (kCur < kBlkEnd) {
     fmChunk = kCur / kStep_;
     runEnd  = min(kBlkEnd, (fmChunk + 1) * kStep_);
-    // fmChunk 变化时同步加载 FM 块（fmFull_ 时只在空间块开始时加载一次）
+    // 命中则跳过加载；未命中则 Wait 释放 → 异步加载 FM 块 → 置 pending
+    // 预取本 tile K 范围内的下一个 FM chunk 到另一 buffer
     RunKRange(relKOff = kCur - fmChunk * kStep_, kLen = runEnd - kCur, ...);
+    // run 末按需释放：runEnd==chunkEnd 释放 FM buffer，runEnd==kEnd 释放 weight buffer
     kCur = runEnd;
 }
 ```
 
-这样同时覆盖 `kAL1 == kBL1`、`kAL1 < kBL1`（一个 FM 块服务多个 weight 块 / 一个 weight 块跨多个 FM 块）、
-`kAL1 > kBL1` 三种关系，不要求两者互相整除。
+`kAL1/kBL1` 不要求互相整除（`kAL1<kBL1`、`kAL1>kBL1` 均由交集 run 覆盖）；
+gate 保证 `kL0` 同时整除两者，L0 tile 不跨块。weight 块按 `(K 块, N tile)` 加载，
+`n1Tile = AlignB(min(nL0, nBL1), GN0)/GN0`，尾块只搬实际通道数。
 
-L1 布局（首版单缓冲，无 ping-pong）：
+L1 布局：
 
 ```text
-[FM 块 1 份][weight 块 1 份][bias][scale0][reluW0][scale1][reluW1]
+[FM buf × fmBufCnt_][weight buf × wtBufCnt_][bias][scale0][reluW0][scale1][reluW1]
 ```
 
-`al1BufCnt_` 固定 1、weight 缓冲按**单个 N tile** 计算：
-`bl1ElemCount_ = k1Blk_ * n1TileMax * GN0 * GK0`，其中
-`n1TileMax = AlignB(min(nL0, nBL1), GN0) / GN0`。
-即 weight 块不是按整个 `nBL1` 预留，而是按本次 Mmad 的 N tile 预留，
-N 尾块(tile)只搬实际通道数。布局末尾若超过 `TOTAL_L1_SIZE` 视为 tiling 失效
-（tiling 侧已按 `kAL1/kBL1` 预留，正常不会发生）。
-
-FM 缓冲固定 1 份：
-- `fmFull_` 时大小为整个 core 的 FM 窗口，每个空间块加载一次；
-- 否则为 `maxHiL1 * orgWin_ * cinL1_`（`cinL1_ = kStep_ / kernelHxW`），每个 K run 按需加载。
+- FM：CHUNK/SPLIT 双缓冲（各 `maxHiL1*orgWin_*cinL1_`），`2*kStep_` 不超 tiling 为
+  `kAL1`（CHUNK）或全载窗口（SPLIT）预留的预算；FULL 单缓冲、每空间块重载，
+  覆写安全性由 run 内 `Wait<MTE1_M>` 的顺序保证（不占 release flag）。
+- weight：尊重 tiling 的 BL1 ping-pong 预留；若布局超 `TOTAL_L1_SIZE` 先降级单缓冲再失效。
+- 命中缓存跨 `(N tile)` 不复用 weight（N 范围变化），跨空间块不复用 FM（窗口变化）；
+  tile 内对 weight 块 `kBlk+1` 预取、run 内对下一 FM chunk 预取，GM→L1 与 MMAD 重叠。
 
 ### 5.3 循环结构
 
@@ -260,106 +275,117 @@ FM 缓冲固定 1 份：
 for batch:
   for 空间块（M 模式 mOff；HW 模式 hoOff × woOff）:
       CalcChunkFmap / CalcChunkFmapW 得到本块窗口
-      if (fmFull_) 加载整块 FM 并 SetupLoad3D 一次
+      if (FULL) 异步加载整块 FM（首个 tile 的首个 run 消费）
+      else     失效两个 FM buffer 的缓存状态
       for nBlk in [0, CeilDiv(actualCo_, nBL1)):
         for nTile in [0, curNBlk) step nTileStep:
             cl0 / MmadParams(curMAlign, AlignB(curN, GN0))
             if (needLoadBias) LoadBiasScaleL1 + MTE2_FIX 同步
-            for kBlk:
-                同步加载 weight 块（本 tile 的 N 范围）并 set/wait MTE2_MTE1
-                while (K run) { 必要时加载 FM 块; RunKRange(...); }
+            失效 weight 双缓冲缓存
+            for kBlk in [0, kBlkCnt_):
+                未命中则加载 weight 块 kBlk；双缓冲时预取 kBlk+1
+                while (K run):
+                    未命中则加载 FM chunk；预取下一 chunk
+                    消费 pending（加载完成 → 可读）
+                    RunKRange(...)          // 末次 kl0 后由调用方释放 buffer
             CopyOutResult(...)
 ```
 
-### 5.4 事件 id（复核后，全部 ≤ 7）
+### 5.4 事件 id（全部 ≤ 7；不同 pipe 对的同 id 是独立 flag）
 
-| event | 管道 | 用途 |
+| id | pipe 对 | 用途 |
 |---|---|---|
-| 0 / 1 | `M_MTE1` | L0A/L0B ping-pong（继承） |
-| 2 | `MTE2_MTE1` | FM 块加载完成 |
-| 3 | `MTE2_MTE1` | weight 块加载完成 |
-| 4 | `M_MTE1` | 覆盖 bias table 前等待上一个 Mmad |
-| 5 | `MTE2_MTE1` / `M_MTE1` | bias L1 装载 / `LoadBiasToBT` 内部同步（沿用现有约定） |
-| 7 | `MTE1_MTE2` | bias L1 释放（组/结尾） |
+| 0/1 | `M_MTE1` | L0A/L0B ping-pong（继承） |
+| 2/3 | `MTE2_MTE1` / `MTE1_MTE2` | FM buffer 0/1 装载完成 / 释放 |
+| 4 | `MTE2_MTE1` / `MTE1_MTE2` | weight buffer 0 装载完成 / 释放 |
+| 4 | `M_MTE1` | bias table 覆盖前等待上一个 Mmad（与上一行不同 pipe 对，互不冲突） |
+| 5 | `MTE2_MTE1` | bias L1 装载（`EVT_BIAS_DONE`，继承） |
+| 6 | `MTE2_MTE1` / `MTE1_MTE2` | weight buffer 1 装载完成 / 释放 |
+| 7 | `MTE1_MTE2` | bias L1 释放（`EVT_GROUP_BIAS_DONE`，继承） |
+
+配平规则：每个用到的 flag 在 `Process` 开头 Set（初始空闲）、结尾 Wait 一次；
+加载→`Set<MTE2_MTE1>`→首次消费 `Wait`→用尽→`Set<MTE1_MTE2>`→下次加载前 `Wait`，
+结束时所有 buffer 均处于已释放状态。FULL 模式 FM 只用 id2 的装载方向
+（每空间块 1 set、首 tile 1 wait），不占用释放方向。
 
 ### 5.5 分派
 
-`op_kernel/conv2d_v2.cpp` 内在 `SmallKernel == CONV_SMALL_KERNEL` 与
-`SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD` 两个分支里各加一次运行期判定：
+`conv2d_v2.cpp` 入口（`CONV2D_V2_ASWT_FULL_MN_DISPATCH()` 之后）：
 
 ```cpp
-const uint32_t weightK0 = C0_SIZE / sizeof(DTYPE_FILTER);
-const uint32_t weightFullK = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), weightK0) *
-                             tilingData.kernelHxkernelW;
-const bool weightPartload = (tilingData.kBL1 < weightFullK) ||
-                            (tilingData.nBL1 < static_cast<uint32_t>(AlignB(static_cast<uint32_t>(tilingData.singleCoreCo), GN0)));
+#if defined(__DAV_35_FAMILY__)
+    if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+        if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
+            // 运行期按 tiling 数据选 FmMode（与 Init 的粒度计算保持一致）：
+            //   kAL1 < fullK(fmap 口径)                     -> CHUNK
+            //   名义全载 + M 模式 + cinFullFmap 足够对半     -> SPLIT
+            //   否则                                        -> FULL
+        }
+    } else
+#endif
+    if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) { ... }   // 原样
+    else if constexpr (SmallKernel == CONV_SMALL_KERNEL) { ... }          // 原样（含 isParallelism）
 ```
 
-命中则走 `Conv2dSmallKernelWeightPartload<..., weightFormat, isHw>`，否则走原类。
+非 NZ 构建不实例化 `SmallKernel=3` 的 key（专用 SEL 为空宏、host gate 不返回该值），
+新模板零编译开销；legacy key 的分派代码**完全未改动**（回归零风险）。
 
-## 6. 首版实现的已知取舍
+## 6. 实现取舍
 
-1. **无 ping-pong**：FM 块与 weight 块都是同步加载（load 后立即 set/wait），
-   换来实现简单、无事件状态机；后续可把 weight 块改为双缓冲预取。
-   当前 weight 缓冲以 Mmad 的 N tile 为单位（而不是整个 `nBL1`），因此 N tile 数 > 1 时
-   同一 K 块会在每个 tile 重复搬运一次，属于后续优化点。
-2. **weight 按 N tile 重载**：K 累加要求 K 在最内层，因此 weight 块在每个 `(空间块, N tile)`
-   都会有一次 GM→L1 搬运；这是 K 方向切分的固有代价。
-3. **多 batch 逐 batch 重载 FM**：不做 batch 双缓冲。
-4. **group conv / A16W8 / C04 / weight UB 不放开**。
+1. **weight 按 (K 块, N tile) 重载**：K 累加要求 K 在最内层，N tile 数 > 1 时同一 K 块会在
+   每个 tile 重复搬运一次（K 方向切分的固有代价）；tile 内已做 `kBlk+1` 预取隐藏延迟。
+2. **多 batch 逐 batch 处理 FM**：不做 batch 双缓冲。
+3. **weight 双缓冲尊重 tiling 预留**：`pBufferFlag` 未预留 BL1 ping-pong 时退化为
+   单缓冲 + 无预取（正确性优先）。
+4. **group conv / C04 / weight UB / 非 35 架构不放开**。
 
 ## 7. 本次落地改动
 
 | 文件 | 改动 |
 |---|---|
-| `op_host/op_tiling/arch35/conv2d_v2_base_tiling_tilingkey.cpp` | 新增 `weightPartloadOk` 判定与两个新分支；`SetTilingKey()` 中对 weight 部分载固定未使用维度 |
-| `op_host/op_tiling/arch35/conv2d_v2_base_tiling.h` | 新增 `smallKernelWeightPartload_` / `smallKernelAl1Full_` |
-| `op_kernel/arch35/conv2d_v2_tilingkey.h` | 新增 `CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()` 并注册 |
-| `op_kernel/arch35/conv2d_small_kernel_parallelism.h` | 新增模板参数 `WeightFmt`（默认 `FRACTAL_Z`），基类/`Base` 别名透传 |
+| `conv/common/op_kernel/arch35/conv_tilingkey.h` | 新增 `CONV_SMALL_KERNEL_WEIGHT_PARTLOAD 3`（共用 key 值定义） |
+| `op_host/op_tiling/arch35/conv2d_v2_base_tiling_tilingkey.cpp` | `GetSmallKernelVal()` 顶部新增优先 gate（35 family / NZ / dtype 对含 A16W8 / kL0 整除 / bias-fixp 全载 / Load3D），返回新 key 值；`SetTilingKey()` 对新 key 固定未使用维度（含 `isAswt`） |
+| `op_host/op_tiling/arch35/conv2d_v2_base_tiling.h` | `smallKernelAl1Full_` 成员（pin `FmapTiling` 用） |
+| `op_kernel/arch35/conv2d_v2_tilingkey.h` | `SmallKernel` DECL 追加新值；新增 `__DAV_35_FAMILY__` + NZ 门控的专用 SEL（8 个 key） |
+| `op_kernel/arch35/conv2d_small_kernel_parallelism.h` | 新增 `WeightFmt` 模板参数（默认 `FRACTAL_Z`，透传基类；既有调用行为不变） |
 | `op_kernel/arch35/conv2d_small_kernel_fm_partload.h` | 适配 `WeightFmt` 参数 |
-| `op_kernel/arch35/conv2d_small_kernel_weight_partload.h` | 新增 `Conv2dSmallKernelWeightPartload` |
-| `op_kernel/conv2d_v2.cpp` | 运行期 `weightPartload` 判定并分派到新类 |
+| `op_kernel/arch35/conv2d_small_kernel_weight_partload.h` | 新模板：`WpFmLoadMode{FULL,CHUNK,SPLIT}` 特性交叉 + weight/FM 双缓冲流水，整体 `#if __DAV_35_FAMILY__` |
+| `op_kernel/conv2d_v2.cpp` | 入口新增 `SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD` 编译期分派 + FmMode 运行期选择；legacy 分支恢复原样 |
 | `docs/SmallKernelWeightPartload.md` | 本文档 |
-
-关键实现细节（与上文设计的差异）：
-
-- weight 块的 N 范围取 **当前 Mmad 的 N tile**（`n1Tile`），而不是整个 `nBL1`，
-  减少尾块搬运；`DoLoadBL0Block` 的 `srcStride` 与 `MStartPosition` 均按 tile 计算。
-- bias table 覆盖用成员 `btUsed_` 记录是否写过，写过则先 `M_MTE1` 等待上一次 Mmad
-  （新增 event id 4），解决 `nL0 == nBL1` 但存在多个 N 块时 BT 复用缺同步的问题。
-- `Init()` 增加了除零保护（`kBL1/nBL1/nL0/kL0/fullK` 为 0 时直接置 `coreActive_=false`）。
 
 ## 8. 验证计划
 
-1. 编译：`ops-nn/build.sh --ops=conv2d_v2 --soc=... --opkernel`（环境内 CANN 9.2.0 自带 bisheng/ccec）。
-2. tiling UT：`tests/ut/op_tiling`，新增/复用用例校验 `GetSmallKernelVal` 返回值与 tilingkey
-   （日志见 `SetTilingKey()` 末尾的 `smallKernel[...]` 打印）。
-   覆盖形态：
-   - K 切：`ci` 大、`co` 小、`1x1`（`kBL1 < 全 K`）
-   - N 切：`co` 大、`ci` 小、`1x1`（`nBL1 < singleCoreCo`）
-   - 两者同时
-   - FM 不全载 + weight 不全载（`NONE_FULL_LOAD`）
-3. kernel UT：`tests/ut/op_kernel/test_conv2d_v2.cpp` 增加对应形状，覆盖 K 尾块、N 尾块、
-   3x3 与 1x1、NCHW 与 NZ 权重。
+1. 编译（设备侧 ccec）：`build.sh --opkernel --soc=ascend950 --ops=conv2d_v2`；
+   注意 binary 预编列表当前只含 NCHW/HWCN 权重组合，FRACTAL_Z 走运行时 JIT，
+   完整 ccec 验证需真机首跑或补充 binary 配置。
+2. tiling UT：`tests/ut/op_tiling` 新增 weight 部分载用例（K 切：ci 大 co 小 1x1；
+   N 切：co 大 ci 小 1x1；两者同时；FM 分块 + weight 分块；A16W8 `ci%32!=0` 尾块），
+   校验 `GetSmallKernelVal` 返回 3 与 tilingkey 落在专用 SEL。
+3. kernel UT：CPU-SIMT 的 `mad` 不支持 int8/bf16 混合，A16W8/int8 用例只能在设备侧跑。
 4. ST：`tests/st/arch35/ttk_kernel_conv2dv2_st.csv` 增加用例，对比 base kernel 精度与耗时。
 
-## 9. 验证结果
+## 9. 验证结果（本环境）
 
-- `conv2d_v2` op_kernel 全量编译（`build.sh --opkernel --soc=ascend950 --ops=conv2d_v2`）：
-  5 个 binary 配置（NCHW/HWCN × FP16/BF16/FP32/HIF8 等）全部 `end to build kernel`，无编译错误。
-  由于新 SEL 展开的每个 key 都会实例化 `Conv2dSmallKernelWeightPartload`，
-  该编译已覆盖全 dtype/format 组合的模板实例化。
-- tiling 侧：按构建系统真实编译参数（`build/compile_commands.json`）对
-  `conv2d_v2_base_tiling_tilingkey.cpp` 做 `-fsyntax-only`，返回 0。
-- 待补：tiling UT（新增 weight 部分载用例）与 ST 精度/性能对比。
+- tiling TU：按构建系统真实参数对 `conv2d_v2_base_tiling_tilingkey.cpp` 做 `-fsyntax-only`，
+  返回 0。
+- kernel UT 通道（`build.sh -u --opkernel --ops=conv2d_v2 --soc=ascend950 --ut_mode=fast
+  --noexec`）：`opkernel_conv2d_v2` 目标 0 error（UT 不定义 `__DAV_35_FAMILY__`，
+  该路径只验证非 35 编译不受影响）。
+- 新模板独立实例化矩阵（UT 参数 + `-D__DAV_35_FAMILY__ -DCANN_ASC_ENABLE_FIX_SHIFT`，
+  仅实例化 `SmallKernel=3` 的 key：M/HW 模式 × `FmapTiling{FULLLOAD_AL1,OTHER}`，
+  dispatch 内部 FULL/CHUNK/SPLIT 三个 FmMode 变体全部编译）：
 
-## 10. 风险与对策
+  | dtype/format 组合（FRACTAL_Z 权重） | 结果 |
+  |---|---|
+  | fp16×fp16，NHWC in/out | 0 error |
+  | fp16×fp16，NCHW in/out | 0 error |
+  | bf16×bf16，NHWC in/out | 0 error |
+  | **A16W8（fp16×int8），NHWC / NCHW in/out** | 0 error |
+  | int8×int8，NHWC in/out | 0 error |
 
-| 风险 | 对策 |
-|---|---|
-| key 组合无编译实例 | 专用 SEL + `SetTilingKey()` 固定未使用维度；用 tiling UT 差集校验 |
-| `kAL1` 与 `kBL1` 粒度不整除导致 L0 跨块 | K run 取块交集；gate 保证 `kL0` 同时整除 `kAL1`/`kBL1` |
-| NCHW 权重块 `Dn2Nz` stride 计算错误 | 以 `n1Tile` 等比缩放 `dstNzNStride/dstNzC0Stride`；UT 覆盖 1x1/3x3 与尾块 |
-| bias 分块缺失 | gate 要求 `biasFullLoadFlag/fixpParamsFullLoadFlag`；保持整通道加载 |
-| 多 tile 覆盖 BT 未同步 | 覆盖前 `M_MTE1` 等待上一个 Mmad（event 4） |
-| 大 shape 下性能回退 | 与 base kernel 对比；后续补 weight 块双缓冲预取 |
+  同 TU 混入 legacy key（SK=0/1/2）时出现的报错（`mad` SIMT 不支持、
+  `GetPhyAddr()` host 签名、`conv2d_v2_instr_base_impl.h` int8 转换）经逐一比对
+  均来自既有代码路径，与本改动无关；仅保留 SK=3 实例化后全部归零。
+- 设备侧 ccec 全量编译：本环境为共享机（全量 op build 超 2 小时未完成，conv2d_v2
+  任务被终止，无错误输出）；**遗留项**——合入前在独立环境跑
+  `build.sh --opkernel --soc=ascend950 --ops=conv2d_v2` 或真机 JIT 首跑确认。

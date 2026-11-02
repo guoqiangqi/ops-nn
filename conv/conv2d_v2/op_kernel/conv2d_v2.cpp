@@ -163,42 +163,70 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
-    // Weight partially loaded in L1: the tiling side selects this path by relaxing the
-    // kBL1/nBL1 fullload flags (see Conv2dBaseTiling::GetSmallKernelVal).
-    const uint32_t weightK0 = C0_SIZE / sizeof(DTYPE_FILTER);
-    const uint32_t weightFullK = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), weightK0) *
-                                 static_cast<uint32_t>(tilingData.kernelHxkernelW);
-    const bool weightPartload = (tilingData.kBL1 < weightFullK) ||
-                                (tilingData.nBL1 < AlignB(static_cast<uint32_t>(tilingData.singleCoreCo), GN0));
 
+#if defined(__DAV_35_FAMILY__)
+    // Weight partload: decided first by the tiling (dedicated CONV_SMALL_KERNEL_WEIGHT_PARTLOAD
+    // key, NZ weight only, dav-35 family only). Cross-cuts the three fmap load strategies.
+    if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
+        if constexpr (weightFormat == ConvFormat::FRACTAL_Z) {
+            constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+            constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
+            constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
+            // FM strategy (kept in sync with Conv2dSmallKernelWeightPartload::Init):
+            //   CHUNK when tiling itself chunks the fmap (kAL1 < full K);
+            //   SPLIT when the fmap is nominally full-load and Cin is large enough to halve
+            //         and double-buffer (M-mode only, like Conv2dSmallKernelParallelism);
+            //   FULL otherwise (whole core window resident, one FM buffer per spatial chunk).
+            const uint32_t GK0Fmap = C0_SIZE / sizeof(DTYPE_X);
+            const uint32_t cinFullFmap = AlignB(static_cast<uint32_t>(tilingData.singleCoreCi), GK0Fmap);
+            const uint32_t fullKFmap = cinFullFmap * static_cast<uint32_t>(tilingData.kernelHxkernelW);
+            const bool fmChunked = static_cast<uint32_t>(tilingData.kAL1) < fullKFmap;
+            const uint32_t halfCin = cinFullFmap / 2 / GK0Fmap * GK0Fmap;
+            const bool fmSplittable = halfCin != 0 && halfCin * static_cast<uint32_t>(tilingData.kernelHxkernelW) <
+                                                         fullKFmap;
+            bool fmSplit = false;
+            if constexpr (!isHw) { // The L1 splitting is not suitable for the HW mode.
+                if (fmSplittable &&
+                    (tilingData.kernelHxkernelW == 1 ? cinFullFmap >= 2 * 2 * GK0Fmap :
+                                                       cinFullFmap >= 2 * GK0Fmap)) {
+                    fmSplit = true;
+                }
+            }
+            if (fmChunked) {
+                Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
+                                                isNHWCout, isHw, WpFmLoadMode::CHUNK>
+                    op;
+                op.Init(tilingData);
+                op.Process(x, filter, bias, y, nullptr);
+            } else if (fmSplit) {
+                Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
+                                                isNHWCout, isHw, WpFmLoadMode::SPLIT>
+                    op;
+                op.Init(tilingData);
+                op.Process(x, filter, bias, y, nullptr);
+            } else {
+                Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin,
+                                                isNHWCout, isHw, WpFmLoadMode::FULL>
+                    op;
+                op.Init(tilingData);
+                op.Process(x, filter, bias, y, nullptr);
+            }
+        }
+    } else
+#endif
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
-        if (weightPartload) {
-            Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                            ConvFormat::FRACTAL_Z, isHw>
-                op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y, nullptr);
-        } else {
-            Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, isHw>
-                op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y, nullptr);
-        }
+        Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, isHw> op;
+        op.Init(tilingData);
+        op.Process(x, filter, bias, y, nullptr);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
 
-        if (weightPartload) {
-            Conv2dSmallKernelWeightPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                            weightFormat, isHw>
-                op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y, nullptr);
-        } else if constexpr (weightFormat == ConvFormat::FRACTAL_Z && AscendC::IsSameType<DTYPE_X, half>::value) {
+        if constexpr (weightFormat == ConvFormat::FRACTAL_Z && AscendC::IsSameType<DTYPE_X, half>::value) {
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
             uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
             bool isParallelism = false;

@@ -11,29 +11,63 @@
 #ifndef CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_H
 #define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_H
 
+// Weight-partload small kernel: the weight does not fully fit in L1 (kBL1 < full K and/or
+// nBL1 < singleCoreCo), so it is reloaded block by block from GM while the K reduction runs.
+//
+// Scope (kept in sync with Conv2dBaseTiling::GetSmallKernelVal):
+//   - dav-35 family only; NZ weight (FRACTAL_Z) only; NORMAL_CONV only.
+//   - fmap/weight same dtype, or A16W8 (fp16 fmap x int8 weight). For A16W8 the tiling k0
+//     follows the weight dtype (32), so kAL1/kBL1/kL0 stay 32-aligned while the kernel drives
+//     the K loop by the fmap-aligned kTotalFmap_ and ceil-pads every weight copy to GK0 (32),
+//     mirroring Conv2dSmallKernel::MmadAccumulateTile.
+//   - pad <= kernel, no weight-UB-trans, no C04, innerBatch == 1, A16W8 single batch
+//     (enforced by IsSmallKernelBlocked); bias / vector fixp params stay fully loaded in L1.
+//
+// The fmap load strategy is a compile-time template parameter (WpFmLoadMode) so this single
+// template cross-cuts the three fmap strategies of the legacy small kernels:
+//   FULL  - fmap fully resident (kAL1 covers the whole K), one FM buffer per spatial chunk
+//           (legacy Conv2dSmallKernel);
+//   CHUNK - fmap reloaded in kAL1-sized chunks (kAL1 < full K), double-buffered ping-pong
+//           (legacy Conv2dSmallKernelFmPartload);
+//   SPLIT - fmap nominally full-load, but the kernel proactively splits Cin in halves/quarters
+//           and double-buffers, so FM loads overlap with MMAD (legacy
+//           Conv2dSmallKernelParallelism "full-load turned split").
+//
+// The weight is reloaded per (K block, N tile) and double-buffered when the tiling reserved a
+// BL1 ping-pong (pBufferFlag bit 4), prefetching block k+1 while block k is in MMAD. The K loop
+// advances in "K runs" = intersection of the weight K block and the FM L1 chunk, so kAL1/kBL1
+// do not need to divide each other; kL0 tiles never straddle a block boundary (tiling gate).
+//
+// L1 layout: [FM buf x fmBufCnt][weight buf x wtBufCnt][bias][scale0][reluW0][scale1][reluW1]
+
+#if defined(__DAV_35_FAMILY__)
+
 #include "conv2d_small_kernel_parallelism.h"
 
 using namespace AscendC;
 
-// Entry constraints for this template (kept in sync with Conv2dBaseTiling::GetSmallKernelVal):
-//   1. Weight does not fully fit in L1: kBL1 < full K and/or nBL1 < singleCoreCo.
-//   2. NORMAL_CONV only; fmap and weight have the same element size (k0 alignment must match).
-//   3. kL0 divides both kAL1 and kBL1, so an L0 tile never straddles a block boundary.
-//   4. bias / vector fixp params stay fully loaded in L1.
-//   5. pad <= kernel, no weight-UB-trans, no C04, innerBatch == 1 (enforced by IsSmallKernelBlocked).
-//
-// Structure: the weight is loaded per (N tile, K block) block, the FM space is either fully
-// resident (kAL1 == full K, loaded once per spatial chunk) or chunked (kStep = min(kAL1, kBL1)).
-// The K loop advances in "K runs" = intersection of the weight K block and the FM L1 chunk, so
-// kAL1/kBL1 do not need to divide each other. Weight/FM loads are synchronous in this first
-// version (no ping-pong), which keeps the event bookkeeping trivial; pipelining the weight block
-// is a later optimization.
-//
-// L1 layout: [FM chunk (1 buf)][weight block (1 buf)][bias][scale0][reluW0][scale1][reluW1]
-constexpr event_t WP_EVT_FMAP_DONE = static_cast<event_t>(2);   // MTE2 -> MTE1: FM chunk loaded
-constexpr event_t WP_EVT_WEIGHT_DONE = static_cast<event_t>(3); // MTE2 -> MTE1: weight block loaded
-constexpr event_t WP_EVT_BT_SYNC = static_cast<event_t>(4);     // M -> MTE1: previous MMAD consumed BT
-constexpr uint32_t WP_INVALID_CHUNK = ~0u;
+enum class WpFmLoadMode : uint8_t {
+    FULL,
+    CHUNK,
+    SPLIT,
+};
+
+// Event ids (all <= 7; flags are per (src,dst) pipe pair, so equal ids on different pairs are
+// independent):
+//   0 / 1 : M_MTE1    L0A/L0B ping-pong (inherited)
+//   2 / 3 : MTE2_MTE1 / MTE1_MTE2  FM buffer 0 / 1 loaded / released
+//   4     : MTE2_MTE1 / MTE1_MTE2  weight buffer 0 loaded / released;
+//           M_MTE1 id 4 additionally syncs the bias table (BT) overwrite with the previous MMAD
+//   5     : MTE2_MTE1  bias L1 loaded (EVT_BIAS_DONE, inherited)
+//   6     : MTE2_MTE1 / MTE1_MTE2  weight buffer 1 loaded / released
+//   7     : MTE1_MTE2  bias L1 released (EVT_GROUP_BIAS_DONE, inherited)
+constexpr event_t WP_EVT_FM0 = static_cast<event_t>(2);
+constexpr event_t WP_EVT_FM1 = static_cast<event_t>(3);
+constexpr event_t WP_EVT_W0 = static_cast<event_t>(4);
+constexpr event_t WP_EVT_W1 = static_cast<event_t>(6);
+constexpr event_t WP_EVT_BT_SYNC = static_cast<event_t>(4); // M_MTE1 pair only
+constexpr uint32_t WP_INVALID_IDX = ~0u;
+constexpr uint32_t WP_L1_PB_BL1_BIT = 4; // pBufferFlag bit: BL1 ping-pong reserved
 
 struct WpChunkInfo {
     uint32_t curHi = 0;
@@ -55,14 +89,14 @@ struct WpChunkInfo {
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
-          bool isNHWCin = false, bool isNHWCout = false, ConvFormat WeightFmt = ConvFormat::FRACTAL_Z,
-          bool IsHwMode = false>
+          bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false,
+          WpFmLoadMode FmMode = WpFmLoadMode::FULL>
 class Conv2dSmallKernelWeightPartload
     : public Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                          WeightFmt, IsHwMode> {
+                                          ConvFormat::FRACTAL_Z, IsHwMode> {
 public:
     using BaseT = Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                               WeightFmt, IsHwMode>;
+                                               ConvFormat::FRACTAL_Z, IsHwMode>;
     using L0cT = typename BaseT::L0cT;
 
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
@@ -70,40 +104,60 @@ public:
                                    const ExtendParams* extendParams);
 
 private:
+    // FM/weight buffer events; index 1 is only used when the buffer count is 2.
+    __aicore__ inline event_t FmEv(uint32_t buf) const
+    {
+        return buf == 0 ? WP_EVT_FM0 : WP_EVT_FM1;
+    }
+    __aicore__ inline event_t WEv(uint32_t buf) const
+    {
+        return buf == 0 ? WP_EVT_W0 : WP_EVT_W1;
+    }
+
     __aicore__ inline uint32_t SetupLayout();
     __aicore__ inline void CalcFmChunk(uint32_t fmChunk, uint32_t& cinOff, uint32_t& curCinOri) const;
+    __aicore__ inline uint32_t FmBufOf(uint32_t fmChunk) const
+    {
+        return FmMode == WpFmLoadMode::FULL ? 0 : (fmChunk & 1);
+    }
     __aicore__ inline void LoadFmChunk(uint32_t fmChunk, const WpChunkInfo& c);
     __aicore__ inline void LoadWeightBlock(GM_ADDR filter, uint32_t kOff, uint32_t curK, uint32_t nOff, uint32_t curN,
-                                           uint32_t n1Tile);
+                                           uint32_t n1Tile, uint32_t wbuf);
     __aicore__ inline void DoLoadBL0Block(LocalTensor<weightType>& bl0, LocalTensor<weightType>& bl1, uint32_t kOff,
                                           uint32_t curK, uint32_t n1Tile);
     __aicore__ inline void RunKRange(LocalTensor<FmapType>& al1, LocalTensor<weightType>& bl1,
                                      LocalTensor<L0cT>& cl0, MmadParams& mp, uint32_t relKOff, uint32_t kLen,
                                      uint32_t nOff, uint32_t curN, uint32_t n1Tile, bool isFirstRun, bool isLastRun,
                                      bool& needLoadBias);
-    __aicore__ inline void ProcessTiles(WpChunkInfo& c, LocalTensor<FmapType>& al1, LocalTensor<weightType>& bl1,
-                                        GM_ADDR filter, GM_ADDR y, GM_ADDR bias, const ExtendParams* extendParams,
-                                        uint32_t& loadedFmChunk, bool& needLoadBias);
-    __aicore__ inline void ProcessChunk(WpChunkInfo& c, LocalTensor<FmapType>& al1, LocalTensor<weightType>& bl1,
-                                        GM_ADDR filter, GM_ADDR y, GM_ADDR bias, const ExtendParams* extendParams,
-                                        bool& needLoadBias);
+    __aicore__ inline void ProcessTiles(WpChunkInfo& c, GM_ADDR filter, GM_ADDR y, GM_ADDR bias,
+                                        const ExtendParams* extendParams, bool& needLoadBias);
+    __aicore__ inline void ProcessChunk(WpChunkInfo& c, GM_ADDR filter, GM_ADDR y, GM_ADDR bias,
+                                        const ExtendParams* extendParams, bool& needLoadBias);
 
     uint32_t kBlkCnt_ = 0;   // number of weight K blocks
-    uint32_t nBlk_ = 0;      // weight N block size in elements
     uint32_t k1Blk_ = 0;     // weight K block size in k0 units
     uint32_t kStep_ = 0;     // K elements covered by one FM L1 chunk
+    uint32_t nBlk_ = 0;      // weight N block size in elements
     uint32_t nBlkCnt_ = 0;   // number of weight N blocks
     uint32_t n1Tile_ = 0;    // max N per L0 tile in n0 units
     uint32_t nTileStep_ = 0; // max N per L0 tile in elements
-    bool fmFull_ = false;    // FM (whole core window) fully resident in L1
+    uint32_t fmBufCnt_ = 1;  // FM L1 buffers: 1 (FULL) / 2 (CHUNK, SPLIT)
+    uint32_t wtBufCnt_ = 1;  // weight L1 buffers, from pBufferFlag BL1 ping-pong bit
+    uint32_t bl1BufBytes_ = 0;
     bool btUsed_ = false;    // bias table already written at least once
+
+    // Double-buffer state (per spatial chunk in Process; INVALID = buffer free/stale).
+    uint32_t fmChunkLoaded_[2] = {WP_INVALID_IDX, WP_INVALID_IDX};
+    bool fmPending_[2] = {false, false}; // FM load issued, not yet consumed
+    uint32_t wBlkLoaded_[2] = {WP_INVALID_IDX, WP_INVALID_IDX};
+    bool wPending_[2] = {false, false}; // weight load issued, not yet consumed
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt, IsHwMode>::Init(const Conv2DTilingData&
-                                                                                                 tiling)
+                                                        isNHWCout, IsHwMode, FmMode>::Init(const Conv2DTilingData&
+                                                                                              tiling)
 {
     this->InitCommon(tiling);
     if (!this->coreActive_) {
@@ -147,14 +201,14 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
         return;
     }
 
-    fmFull_ = (tiling.kAL1 >= fullK) && (tiling.kAL1 != 0);
-    if (fmFull_) {
+    // FM chunk granularity per strategy.
+    if constexpr (FmMode == WpFmLoadMode::FULL) {
         kStep_ = fullK;
         this->cinL1_ = AlignB(static_cast<uint32_t>(tiling.singleCoreCi), this->GK0Fmap);
-    } else {
+    } else if constexpr (FmMode == WpFmLoadMode::CHUNK) {
         uint32_t kStepRaw = tiling.kAL1 < tiling.kBL1 ? static_cast<uint32_t>(tiling.kAL1) :
                                                         static_cast<uint32_t>(tiling.kBL1);
-        if (kStepRaw == 0 || kernelHxW == 0) {
+        if (kStepRaw == 0) {
             this->coreActive_ = false;
             return;
         }
@@ -163,6 +217,19 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
             this->coreActive_ = false;
             return;
         }
+        kStep_ = static_cast<uint32_t>(this->cinL1_) * kernelHxW;
+    } else {
+        // SPLIT: fmap is fully resident in tiling's view (kAL1 >= fullK), but the kernel
+        // proactively halves Cin and double-buffers so FM loads overlap with MMAD. The half is
+        // floor-aligned in fmap units so 2 * kStep_ never exceeds the reserved full-load
+        // budget. The dispatcher selects SPLIT only when this half is non-degenerate.
+        uint32_t cinFullFmap = AlignB(static_cast<uint32_t>(tiling.singleCoreCi), this->GK0Fmap);
+        uint32_t halfCin = cinFullFmap / CIN_L1_SPLIT_HALF / this->GK0Fmap * this->GK0Fmap;
+        if (halfCin == 0 || static_cast<uint64_t>(halfCin) * kernelHxW >= fullK) {
+            this->coreActive_ = false;
+            return;
+        }
+        this->cinL1_ = halfCin;
         kStep_ = static_cast<uint32_t>(this->cinL1_) * kernelHxW;
     }
     this->cinL1Blocks_ = CeilDiv(AlignB(static_cast<uint32_t>(tiling.singleCoreCi), this->GK0Fmap), this->cinL1_);
@@ -179,9 +246,16 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
         return;
     }
 
+    // Buffer counts: FM is double-buffered for CHUNK/SPLIT (the tiling reserved 2 x kAL1, or
+    // the full window which two half splits still fit into); FULL keeps a single buffer and
+    // reloads per spatial chunk, protected by the MTE1 completion instead of release flags.
+    fmBufCnt_ = (FmMode == WpFmLoadMode::FULL) ? 1 : 2;
+    // Weight: honor the BL1 ping-pong the tiling reserved (bit 4 of pBufferFlag).
+    wtBufCnt_ = ((static_cast<uint32_t>(tiling.pBufferFlag) >> WP_L1_PB_BL1_BIT) & 1) != 0 ? 2 : 1;
+
     // FM buffer size: whole core window when fully loaded, otherwise the max chunk window.
     WpChunkInfo c;
-    if (fmFull_) {
+    if constexpr (FmMode == WpFmLoadMode::FULL) {
         if constexpr (IsHwMode) {
             this->CalcChunkFmap(0, this->actualHo_, c.curHi, c.padTop, c.padBottom, c.hiLoadOff);
             this->CalcChunkFmapW(0, this->actualWo_, c.curWi, c.padLeft, c.padRight, c.wiLoadOff);
@@ -209,19 +283,31 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
     this->al1BufBytes_ = this->al1ElemPerBuf_ * sizeof(FmapType);
     this->al1ElemCount_ = this->al1ElemPerBuf_;
     this->bl1ElemCount_ = k1Blk_ * n1Tile_ * GN0 * this->GK0;
+    bl1BufBytes_ = this->bl1ElemCount_ * sizeof(weightType);
 
-    SetupLayout();
+    if (SetupLayout() > TOTAL_L1_SIZE) {
+        // The tiling reserved kBL1 * nBL1 with ping-pong; if a single block still does not
+        // fit (n1Tile_ capped it), drop the ping-pong and retry once.
+        if (wtBufCnt_ > 1) {
+            wtBufCnt_ = 1;
+            if (SetupLayout() > TOTAL_L1_SIZE) {
+                this->coreActive_ = false;
+            }
+        } else {
+            this->coreActive_ = false;
+        }
+    }
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline uint32_t
-Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt,
-                                IsHwMode>::SetupLayout()
+Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, IsHwMode,
+                                FmMode>::SetupLayout()
 {
-    // Single FM buffer, single weight block buffer.
-    this->bl1OffBytes_ = this->al1BufBytes_;
-    uint32_t afterBl1 = this->bl1OffBytes_ + this->bl1ElemCount_ * sizeof(weightType);
+    // [FM buf x fmBufCnt_][weight buf x wtBufCnt_][bias][scale0][reluW0][scale1][reluW1]
+    this->bl1OffBytes_ = fmBufCnt_ * this->al1BufBytes_;
+    uint32_t afterBl1 = this->bl1OffBytes_ + wtBufCnt_ * bl1BufBytes_;
     this->biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
     uint32_t afterBias = this->tiling_->hasBias ?
                              this->biasL1OffBytes_ + this->tiling_->singleCoreCo * sizeof(int32_t) :
@@ -245,11 +331,12 @@ Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Ty
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt, IsHwMode>::CalcFmChunk(uint32_t fmChunk,
-                                                                                                   uint32_t& cinOff,
-                                                                                                   uint32_t& curCinOri) const
+                                                        isNHWCout, IsHwMode, FmMode>::CalcFmChunk(uint32_t fmChunk,
+                                                                                                  uint32_t& cinOff,
+                                                                                                  uint32_t& curCinOri)
+    const
 {
     cinOff = fmChunk * this->cinL1_;
     curCinOri = this->cinL1_;
@@ -259,74 +346,41 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt, IsHwMode>::LoadFmChunk(uint32_t fmChunk,
-                                                                                                   const WpChunkInfo& c)
+                                                        isNHWCout, IsHwMode, FmMode>::LoadFmChunk(uint32_t fmChunk,
+                                                                                                  const WpChunkInfo& c)
 {
     uint32_t cinOff;
     uint32_t curCinOri;
     CalcFmChunk(fmChunk, cinOff, curCinOri);
-    this->LoadFmapL1Chunk(0, c.curHi, c.hiLoadOff, c.padTop, c.padBottom, c.curWi, c.wiLoadOff, cinOff, curCinOri);
-    SetFlag<HardEvent::MTE2_MTE1>(WP_EVT_FMAP_DONE);
-    WaitFlag<HardEvent::MTE2_MTE1>(WP_EVT_FMAP_DONE);
+    this->LoadFmapL1Chunk(FmBufOf(fmChunk), c.curHi, c.hiLoadOff, c.padTop, c.padBottom, c.curWi, c.wiLoadOff, cinOff,
+                          curCinOri);
+    SetFlag<HardEvent::MTE2_MTE1>(FmEv(FmBufOf(fmChunk)));
     this->SetupLoad3DForChunk(c.curHi, c.mOff, c.curM, c.padTop, c.padBottom, c.woOff, c.padLeft, c.padRight, c.curWi,
                               AlignB(curCinOri, this->GK0Fmap));
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt,
-                                                       IsHwMode>::LoadWeightBlock(GM_ADDR filter, uint32_t kOff,
-                                                                                  uint32_t curK, uint32_t nOff,
-                                                                                  uint32_t curN, uint32_t n1Tile)
+                                                        isNHWCout, IsHwMode,
+                                                        FmMode>::LoadWeightBlock(GM_ADDR filter, uint32_t kOff,
+                                                                                 uint32_t curK, uint32_t nOff,
+                                                                                 uint32_t curN, uint32_t n1Tile,
+                                                                                 uint32_t wbuf)
 {
-    LocalTensor<weightType> bl1(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
+    // FRACTAL_Z weight: [k1][n1Total][GN0][GK0]. Only this tile's N range of one K block is
+    // copied; the tail block is ceil-padded to GK0 (A16W8: curK is fmap-aligned, the copy
+    // rounds up to the weight k0).
+    LocalTensor<weightType> bl1(TPosition::B1, this->bl1OffBytes_ + wbuf * bl1BufBytes_, this->bl1ElemCount_);
     uint32_t k1Block = CeilDiv(curK, this->GK0);
-
-    if constexpr (WeightFmt == ConvFormat::NCHW) {
-        uint32_t khkw = static_cast<uint32_t>(this->tiling_->kh * this->tiling_->kw);
-        uint32_t cinStart = kOff / khkw;
-        uint32_t curCin = curK / khkw;
-        uint64_t nStart = static_cast<uint64_t>(this->nIdx_) * this->tiling_->singleCoreCo + nOff;
-        uint64_t gmOff = nStart * this->tiling_->coutOffsetBlock + static_cast<uint64_t>(cinStart) * khkw;
-
-        GlobalTensor<weightType> filterGm;
-        filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter));
-        if (khkw == 1) {
-            Nd2NzParams p;
-            p.ndNum = 1;
-            p.nValue = curN;
-            p.dValue = curCin;
-            p.srcNdMatrixStride = 0;
-            p.srcDValue = static_cast<uint32_t>(this->tiling_->coutOffsetBlock);
-            p.dstNzC0Stride = n1Tile * GN0;
-            p.dstNzNStride = 1;
-            p.dstNzMatrixStride = 0;
-            DataCopy(bl1, filterGm[gmOff], p);
-        } else {
-            Dn2NzParams p;
-            p.dnNum = curN;
-            p.nValue = khkw;
-            p.dValue = curCin;
-            p.srcDnMatrixStride = this->tiling_->coutOffsetBlock;
-            p.srcDValue = khkw;
-            p.dstNzC0Stride = khkw * n1Tile * GN0;
-            p.dstNzNStride = n1Tile * GN0;
-            p.dstNzMatrixStride = this->GK0;
-            DataCopy(bl1, filterGm[gmOff], p);
-        }
-        return;
-    }
-
-    // FRACTAL_Z (and C04, blocked by tiling): [k1][n1Total][GN0][GK0]
     uint32_t groupCout = this->tiling_->cout / this->tiling_->groups;
     uint32_t groupsPerCore = this->tiling_->groups / this->tiling_->groupDim;
     uint32_t n1Total = AlignB(groupsPerCore * groupCout, GN0) / GN0;
     uint32_t k1Start = kOff / this->GK0;
-
     uint32_t n1Start = (this->nIdx_ * static_cast<uint32_t>(this->tiling_->singleCoreCo) + nOff) / GN0;
+
     GlobalTensor<weightType> filterGm;
     filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter));
     uint64_t groupWtOff = static_cast<uint64_t>(this->groupIdx_) * this->k1Total_ * n1Total * GN0 * this->GK0;
@@ -340,9 +394,9 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt, IsHwMode>::DoLoadBL0Block(
+                                                        isNHWCout, IsHwMode, FmMode>::DoLoadBL0Block(
     LocalTensor<weightType>& bl0, LocalTensor<weightType>& bl1, uint32_t kOff, uint32_t curK, uint32_t n1Tile)
 {
     uint32_t kStep = CeilDiv(curK, this->GK0);
@@ -359,16 +413,16 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt,
-                                                       IsHwMode>::RunKRange(LocalTensor<FmapType>& al1,
-                                                                            LocalTensor<weightType>& bl1,
-                                                                            LocalTensor<L0cT>& cl0, MmadParams& mp,
-                                                                            uint32_t relKOff, uint32_t kLen,
-                                                                            uint32_t nOff, uint32_t curN,
-                                                                            uint32_t n1Tile, bool isFirstRun,
-                                                                            bool isLastRun, bool& needLoadBias)
+                                                        isNHWCout, IsHwMode,
+                                                        FmMode>::RunKRange(LocalTensor<FmapType>& al1,
+                                                                           LocalTensor<weightType>& bl1,
+                                                                           LocalTensor<L0cT>& cl0, MmadParams& mp,
+                                                                           uint32_t relKOff, uint32_t kLen,
+                                                                           uint32_t nOff, uint32_t curN,
+                                                                           uint32_t n1Tile, bool isFirstRun,
+                                                                           bool isLastRun, bool& needLoadBias)
 {
     uint32_t kL0 = this->tiling_->kL0;
     uint32_t kl0Iters = CeilDiv(kLen, kL0);
@@ -379,6 +433,8 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
         uint32_t curKInner = (kOff + kL0 > kLen) ? (kLen - kOff) : kL0;
         uint32_t curKAL0 = curKInner;
         if (isLastRun && kl0Iter + 1 == kl0Iters) {
+            // Mirror Conv2dSmallKernel::MmadAccumulateTile: the fmap side uses the fmap-aligned
+            // tail, the weight side is padded up to the weight k0 (differs for A16W8).
             curKAL0 = this->kTotalFmap_ % kL0;
             curKAL0 = curKAL0 == 0 ? kL0 : curKAL0;
             curKInner = AlignB(curKAL0, this->GK0);
@@ -398,6 +454,8 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
             }
             if (isFirstRun && kl0Iter == 0) {
                 if (btUsed_) {
+                    // The bias table is shared by all N tiles; wait for the previous MMAD
+                    // before overwriting it (LoadBiasToBT only syncs when nL0 < nBL1).
                     SetFlag<HardEvent::M_MTE1>(WP_EVT_BT_SYNC);
                     WaitFlag<HardEvent::M_MTE1>(WP_EVT_BT_SYNC);
                 }
@@ -424,18 +482,16 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt,
-                                                       IsHwMode>::ProcessTiles(WpChunkInfo& c,
-                                                                               LocalTensor<FmapType>& al1,
-                                                                               LocalTensor<weightType>& bl1,
-                                                                               GM_ADDR filter, GM_ADDR y, GM_ADDR bias,
-                                                                               const ExtendParams* extendParams,
-                                                                               uint32_t& loadedFmChunk,
-                                                                               bool& needLoadBias)
+                                                        isNHWCout, IsHwMode,
+                                                        FmMode>::ProcessTiles(WpChunkInfo& c, GM_ADDR filter,
+                                                                              GM_ADDR y, GM_ADDR bias,
+                                                                              const ExtendParams* extendParams,
+                                                                              bool& needLoadBias)
 {
     uint32_t fullK = this->kTotalFmap_;
+    uint32_t kBL1 = static_cast<uint32_t>(this->tiling_->kBL1);
 
     for (uint32_t nBlk = 0; nBlk < this->nBlkCnt_; nBlk++) {
         uint32_t nBlkStart = nBlk * this->nBlk_;
@@ -461,31 +517,99 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                 WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             }
 
+            // The weight block depends on the N tile, so the cache is invalidated per tile.
+            wBlkLoaded_[0] = WP_INVALID_IDX;
+            wBlkLoaded_[1] = WP_INVALID_IDX;
+            wPending_[0] = false;
+            wPending_[1] = false;
+
             for (uint32_t kBlk = 0; kBlk < kBlkCnt_; kBlk++) {
-                uint32_t kBlkOff = kBlk * static_cast<uint32_t>(this->tiling_->kBL1);
+                uint32_t kBlkOff = kBlk * kBL1;
                 uint32_t curKBlk = fullK - kBlkOff;
-                if (curKBlk > static_cast<uint32_t>(this->tiling_->kBL1)) {
-                    curKBlk = static_cast<uint32_t>(this->tiling_->kBL1);
+                if (curKBlk > kBL1) {
+                    curKBlk = kBL1;
                 }
-                LoadWeightBlock(filter, kBlkOff, curKBlk, nOff, curN, n1Tile);
-                SetFlag<HardEvent::MTE2_MTE1>(WP_EVT_WEIGHT_DONE);
-                WaitFlag<HardEvent::MTE2_MTE1>(WP_EVT_WEIGHT_DONE);
+                uint32_t wbuf = kBlk % wtBufCnt_;
+                if (wBlkLoaded_[wbuf] != kBlk) {
+                    WaitFlag<HardEvent::MTE1_MTE2>(WEv(wbuf));
+                    LoadWeightBlock(filter, kBlkOff, curKBlk, nOff, curN, n1Tile, wbuf);
+                    SetFlag<HardEvent::MTE2_MTE1>(WEv(wbuf));
+                    wBlkLoaded_[wbuf] = kBlk;
+                    wPending_[wbuf] = true;
+                }
+                // Prefetch the next weight block into the alternate buffer while this one is
+                // in MMAD (double buffer only).
+                if (wtBufCnt_ == 2 && kBlk + 1 < kBlkCnt_ && wBlkLoaded_[(kBlk + 1) & 1] != kBlk + 1) {
+                    uint32_t nextOff = (kBlk + 1) * kBL1;
+                    uint32_t nextK = fullK - nextOff;
+                    if (nextK > kBL1) {
+                        nextK = kBL1;
+                    }
+                    WaitFlag<HardEvent::MTE1_MTE2>(WEv((kBlk + 1) & 1));
+                    LoadWeightBlock(filter, nextOff, nextK, nOff, curN, n1Tile, (kBlk + 1) & 1);
+                    SetFlag<HardEvent::MTE2_MTE1>(WEv((kBlk + 1) & 1));
+                    wBlkLoaded_[(kBlk + 1) & 1] = kBlk + 1;
+                    wPending_[(kBlk + 1) & 1] = true;
+                }
 
                 uint32_t kCur = kBlkOff;
                 uint32_t kEnd = kBlkOff + curKBlk;
                 while (kCur < kEnd) {
                     uint32_t fmChunk = kCur / kStep_;
-                    uint32_t runEnd = (fmChunk + 1) * kStep_;
-                    if (runEnd > kEnd) {
-                        runEnd = kEnd;
+                    uint32_t chunkEnd = (fmChunk + 1) * kStep_;
+                    if (chunkEnd > fullK) {
+                        chunkEnd = fullK;
                     }
-                    if (!fmFull_ && fmChunk != loadedFmChunk) {
-                        LoadFmChunk(fmChunk, c);
-                        loadedFmChunk = fmChunk;
+                    uint32_t runEnd = chunkEnd < kEnd ? chunkEnd : kEnd;
+                    uint32_t fbuf = FmBufOf(fmChunk);
+                    if constexpr (FmMode != WpFmLoadMode::FULL) {
+                        if (fmChunkLoaded_[fbuf] != fmChunk) {
+                            WaitFlag<HardEvent::MTE1_MTE2>(FmEv(fbuf));
+                            LoadFmChunk(fmChunk, c);
+                            fmChunkLoaded_[fbuf] = fmChunk;
+                            fmPending_[fbuf] = true;
+                        }
+                        // Prefetch the next FM chunk of this tile's K range.
+                        if (runEnd < fullK) {
+                            uint32_t nextChunk = runEnd / kStep_;
+                            uint32_t nextBuf = FmBufOf(nextChunk);
+                            if (fmChunkLoaded_[nextBuf] != nextChunk) {
+                                WaitFlag<HardEvent::MTE1_MTE2>(FmEv(nextBuf));
+                                LoadFmChunk(nextChunk, c);
+                                fmChunkLoaded_[nextBuf] = nextChunk;
+                                fmPending_[nextBuf] = true;
+                            }
+                        }
                     }
+                    // Consume the load-done flag once per (re)load; FULL mode reloads per
+                    // spatial chunk (ProcessChunk) and consumes it on the tile's first run.
+                    if (fmPending_[fbuf]) {
+                        WaitFlag<HardEvent::MTE2_MTE1>(FmEv(fbuf));
+                        fmPending_[fbuf] = false;
+                    }
+                    if (wPending_[wbuf]) {
+                        WaitFlag<HardEvent::MTE2_MTE1>(WEv(wbuf));
+                        wPending_[wbuf] = false;
+                    }
+
+                    LocalTensor<FmapType> al1(TPosition::A1, fbuf * this->al1BufBytes_, this->al1ElemPerBuf_);
+                    LocalTensor<weightType> bl1(TPosition::B1, this->bl1OffBytes_ + wbuf * bl1BufBytes_,
+                                               this->bl1ElemCount_);
+                    bool releaseFm = (FmMode != WpFmLoadMode::FULL) && (runEnd == chunkEnd);
+                    bool releaseW = (runEnd == kEnd);
                     bool isFirstRun = (kBlk == 0) && (kCur == kBlkOff);
                     RunKRange(al1, bl1, cl0, mp, kCur - fmChunk * kStep_, runEnd - kCur, nOff, curN, n1Tile,
                               isFirstRun, runEnd == fullK, needLoadBias);
+                    // Releases are safe here: the run's last kl0 iteration already waited for
+                    // MTE1_M, so the L0 loads reading these L1 buffers have completed.
+                    if (releaseFm) {
+                        SetFlag<HardEvent::MTE1_MTE2>(FmEv(fbuf));
+                        fmChunkLoaded_[fbuf] = WP_INVALID_IDX;
+                    }
+                    if (releaseW) {
+                        SetFlag<HardEvent::MTE1_MTE2>(WEv(wbuf));
+                        wBlkLoaded_[wbuf] = WP_INVALID_IDX;
+                    }
                     kCur = runEnd;
                 }
             }
@@ -497,46 +621,54 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt,
-                                                       IsHwMode>::ProcessChunk(WpChunkInfo& c,
-                                                                               LocalTensor<FmapType>& al1,
-                                                                               LocalTensor<weightType>& bl1,
-                                                                               GM_ADDR filter, GM_ADDR y, GM_ADDR bias,
-                                                                               const ExtendParams* extendParams,
-                                                                               bool& needLoadBias)
+                                                        isNHWCout, IsHwMode,
+                                                        FmMode>::ProcessChunk(WpChunkInfo& c, GM_ADDR filter,
+                                                                              GM_ADDR y, GM_ADDR bias,
+                                                                              const ExtendParams* extendParams,
+                                                                              bool& needLoadBias)
 {
-    if (fmFull_) {
-        // Whole core window resident: load once per spatial chunk, K offsets stay absolute.
-        this->LoadFmapL1Chunk(0, c.curHi, c.hiLoadOff, c.padTop, c.padBottom, c.curWi, c.wiLoadOff, 0,
-                              static_cast<uint32_t>(this->tiling_->singleCoreCi));
-        SetFlag<HardEvent::MTE2_MTE1>(WP_EVT_FMAP_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(WP_EVT_FMAP_DONE);
-        this->SetupLoad3DForChunk(c.curHi, c.mOff, c.curM, c.padTop, c.padBottom, c.woOff, c.padLeft, c.padRight,
-                                  c.curWi, AlignB(static_cast<uint32_t>(this->tiling_->singleCoreCi), this->GK0Fmap));
+    if constexpr (FmMode == WpFmLoadMode::FULL) {
+        // Whole core window resident: issue the (async) load once per spatial chunk; the first
+        // tile consumes it via the FM0 flag. No release flag is needed: the previous chunk's
+        // last L0A load has completed before this MTE2 overwrite (Wait<MTE1_M> ordering).
+        LoadFmChunk(0, c);
+        fmChunkLoaded_[0] = 0;
+        fmPending_[0] = true;
+    } else {
+        fmChunkLoaded_[0] = WP_INVALID_IDX;
+        fmChunkLoaded_[1] = WP_INVALID_IDX;
+        fmPending_[0] = false;
+        fmPending_[1] = false;
     }
-    uint32_t loadedFmChunk = WP_INVALID_CHUNK;
-    ProcessTiles(c, al1, bl1, filter, y, bias, extendParams, loadedFmChunk, needLoadBias);
+    ProcessTiles(c, filter, y, bias, extendParams, needLoadBias);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
-          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+          bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
-                                                       isNHWCout, WeightFmt, IsHwMode>::Process(GM_ADDR x, GM_ADDR filter,
-                                                                                                GM_ADDR bias, GM_ADDR y,
-                                                                                                const ExtendParams*
-                                                                                                    extendParams)
+                                                        isNHWCout, IsHwMode, FmMode>::Process(GM_ADDR x,
+                                                                                              GM_ADDR filter,
+                                                                                              GM_ADDR bias,
+                                                                                              GM_ADDR y,
+                                                                                              const ExtendParams*
+                                                                                                  extendParams)
 {
     if (!this->coreActive_ || this->actualCo_ == 0 || this->singleCoreBatch_ == 0) {
         return;
     }
 
-    LocalTensor<FmapType> al1(TPosition::A1, 0, this->al1ElemCount_);
-    LocalTensor<weightType> bl1(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
-
     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+    if constexpr (FmMode != WpFmLoadMode::FULL) {
+        SetFlag<HardEvent::MTE1_MTE2>(WP_EVT_FM0);
+        SetFlag<HardEvent::MTE1_MTE2>(WP_EVT_FM1);
+    }
+    SetFlag<HardEvent::MTE1_MTE2>(WP_EVT_W0);
+    if (wtBufCnt_ > 1) {
+        SetFlag<HardEvent::MTE1_MTE2>(WP_EVT_W1);
+    }
     this->l0Pingpong_ = 0;
     bool needLoadBias = true;
 
@@ -570,7 +702,7 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                     c.fpDnNum = needRowSplit ? curHo : 1;
                     c.fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
                                                      static_cast<uint32_t>(hwOut);
-                    ProcessChunk(c, al1, bl1, filter, y, bias, extendParams, needLoadBias);
+                    ProcessChunk(c, filter, y, bias, extendParams, needLoadBias);
                 }
             }
         } else {
@@ -593,17 +725,29 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                 c.fpMSize = curM;
                 c.fpDnNum = 1;
                 c.fpDstDnStride = static_cast<uint32_t>(hwOut);
-                ProcessChunk(c, al1, bl1, filter, y, bias, extendParams, needLoadBias);
+                ProcessChunk(c, filter, y, bias, extendParams, needLoadBias);
             }
         }
     }
 
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+    // Balance the release flags: every buffer ends up released (its last consumer set
+    // MTE1_MTE2), so one Wait per used flag pairs with the initial Set + final release Set.
+    if constexpr (FmMode != WpFmLoadMode::FULL) {
+        WaitFlag<HardEvent::MTE1_MTE2>(WP_EVT_FM0);
+        WaitFlag<HardEvent::MTE1_MTE2>(WP_EVT_FM1);
+    }
+    WaitFlag<HardEvent::MTE1_MTE2>(WP_EVT_W0);
+    if (wtBufCnt_ > 1) {
+        WaitFlag<HardEvent::MTE1_MTE2>(WP_EVT_W1);
+    }
     // Only the unsplit path signals bias-consumed; this path has no group reload.
     if (this->tiling_->hasBias && this->tiling_->nL0 == this->tiling_->nBL1) {
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
     }
 }
+
+#endif // __DAV_35_FAMILY__
 
 #endif // CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_H
