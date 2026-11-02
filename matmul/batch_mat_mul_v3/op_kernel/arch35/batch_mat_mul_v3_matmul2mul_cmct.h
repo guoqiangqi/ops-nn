@@ -65,7 +65,6 @@ __aicore__ inline void BatchMatMulToMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
                      {aGM, bGM, cGM, biasGM},                       // gm addr
                      {},                                            // epilogue args
                      {&tilingData}};
-    AscendC::TPipe tPipe;
     BatchMatmulKernel bmm;
     bmm(params);
 }

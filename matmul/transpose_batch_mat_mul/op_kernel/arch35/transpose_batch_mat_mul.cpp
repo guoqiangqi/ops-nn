@@ -44,7 +44,7 @@ constexpr CubeFormat format_x2 = CubeFormat::ND;
     do {                                                                                 \
         using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
         using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
-        TPipe pipe;                                                                      \
+        TPipe pipe; /* MatmulImpl::Init 需要 TPipe*（内部 InitBuffer） */             \
         using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
         using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
         templateClass<aType, bType, cType, biasType, Mode, __VA_ARGS__> op;              \

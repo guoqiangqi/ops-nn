@@ -75,46 +75,12 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
-#define BMMV3_IMPL_CLASS(templateClass, ...)                                                                          \
-    do {                                                                                                              \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y, false, LayoutMode::NORMAL>;               \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS, false, LayoutMode::NORMAL>;   \
-        TPipe pipe;                                                                                                   \
-        if (tilingData.matmulTiling.matmulRunInfo.transA == 0 && tilingData.matmulTiling.matmulRunInfo.transB == 0) { \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false, LayoutMode::NORMAL>;         \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false, LayoutMode::NORMAL>;         \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 1 &&                                               \
-                   tilingData.matmulTiling.matmulRunInfo.transB == 0) {                                               \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, true, LayoutMode::NORMAL>;          \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false, LayoutMode::NORMAL>;         \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 0 &&                                               \
-                   tilingData.matmulTiling.matmulRunInfo.transB == 1) {                                               \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false, LayoutMode::NORMAL>;         \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, true, LayoutMode::NORMAL>;          \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        } else {                                                                                                      \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, true, LayoutMode::NORMAL>;          \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, true, LayoutMode::NORMAL>;          \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        }                                                                                                             \
-    } while (0)
-
 #define BMMV3_IMPL_CLASS_TRANS(transA, transB, templateClass, ...)                                                  \
     do {                                                                                                            \
         GET_TILING_DATA(tilingData, tilingGM);                                                                      \
         using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y, false, LayoutMode::NORMAL>;             \
         using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS, false, LayoutMode::NORMAL>; \
-        TPipe pipe;                                                                                                 \
+        TPipe pipe; /* MatmulImpl::Init 需要 TPipe*（内部 InitBuffer） */                                            \
         using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA, LayoutMode::NORMAL>;          \
         using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB, LayoutMode::NORMAL>;          \
         templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                               \
@@ -122,46 +88,12 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                               \
     } while (0)
 
-#define BMMV3_IMPL_CLASS_COMMON(templateClass, ...)                                                                   \
-    do {                                                                                                              \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                                          \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                              \
-        TPipe pipe;                                                                                                   \
-        if (tilingData.matmulTiling.matmulRunInfo.transA == 0 && tilingData.matmulTiling.matmulRunInfo.transB == 0) { \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false>;                             \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 1 &&                                               \
-                   tilingData.matmulTiling.matmulRunInfo.transB == 0) {                                               \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, true>;                              \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        } else if (tilingData.matmulTiling.matmulRunInfo.transA == 0 &&                                               \
-                   tilingData.matmulTiling.matmulRunInfo.transB == 1) {                                               \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false>;                             \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        } else {                                                                                                      \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, true>;                              \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                             \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                      \
-            op.Process();                                                                                             \
-        }                                                                                                             \
-    } while (0)
-
 #define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                \
     do {                                                                                 \
         GET_TILING_DATA(tilingData, tilingGM);                                           \
         using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;             \
         using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>; \
-        TPipe pipe;                                                                      \
+        TPipe pipe; /* MatmulImpl::Init 需要 TPipe*（内部 InitBuffer） */                 \
         using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, transA>;   \
         using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, transB>;   \
         templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                    \
@@ -363,7 +295,6 @@ __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bi
     } else if constexpr (BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_K_EQUAL_ZERO &&
                          BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
                          BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH) {
-        TPipe pipe;
         GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, cGM, tilingData);
 #endif
