@@ -505,22 +505,7 @@ ge::Status BiasOptimizeQuantRollbackBase::OptimizeMainProc(ge::GraphPtr& graph, 
     return ge::SUCCESS;
 }
 
-bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const
-{
-    bool isSupported = false;
-    ge::AscendString unsupportedReason;
-    if (ge::GeUtils::CheckNodeSupportOnAicore(node, isSupported, unsupportedReason) != ge::SUCCESS) {
-        OPS_LOG_W(kLogTag, "CheckNodeSupportOnAicore failed for node[%s], treat as unsupported.",
-                  NodeName(node).c_str());
-        return false;
-    }
-    if (!isSupported) {
-        const char* reasonStr = unsupportedReason.GetString();
-        OPS_LOG_D(kLogTag, "Node[%s, %s] is not supported on aicore: %s.", NodeName(node).c_str(),
-                  NodeType(node).c_str(), (reasonStr == nullptr) ? "unknown reason" : reasonStr);
-    }
-    return isSupported;
-}
+bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const { return true; }
 
 ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
 {
@@ -1245,7 +1230,7 @@ ge::Status BiasOptimizeQuantRollbackBase::LinkHostOpEdge(ge::Graph& graph, const
             OPS_LOG_E(kLogTag,
                       "Failed to add edge between weight const node and host op[%s], cube node[%s], "
                       "input index %zu.",
-                      NodeName(*patternNode.cubeNode).c_str(), NodeName(*hostNode).c_str(), index);
+                      NodeName(*hostNode).c_str(), NodeName(*patternNode.cubeNode).c_str(), index);
             return ge::FAILED;
         }
     } else if (graph.AddDataEdge(*convWeightPeer.first, convWeightPeer.second, *hostNode,
