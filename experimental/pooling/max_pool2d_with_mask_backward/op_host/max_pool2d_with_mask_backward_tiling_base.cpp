@@ -191,8 +191,8 @@ ge::graphStatus MaxPool2dWithMaskBackwardTilingBase::SetAttrParams()
     maxPoolGradParams.kw = (kSizeDimNum == 1) ? maxPoolGradParams.kd : kSizeVector[W_ATTR_INDEX];
     if (stridesDimNum == 0) {
         maxPoolGradParams.sd = maxPoolGradParams.kd;
-        maxPoolGradParams.sh = maxPoolGradParams.kd;
-        maxPoolGradParams.sw = maxPoolGradParams.kd;
+        maxPoolGradParams.sh = maxPoolGradParams.kh;
+        maxPoolGradParams.sw = maxPoolGradParams.kw;
     } else {
         maxPoolGradParams.sd = stridesVector[D_ATTR_INDEX];
         maxPoolGradParams.sh = (stridesDimNum == 1) ? maxPoolGradParams.sd : stridesVector[H_ATTR_INDEX];
