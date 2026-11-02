@@ -107,8 +107,8 @@ void Finalize(int32_t deviceId, aclrtStream stream)
 // 结果为 64 * 1.0 + 2.0 = 66.0。
 int AclnnGemmSyrkTest(int32_t deviceId, aclrtStream& stream)
 {
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    (void)deviceId;
+    int ret = ACL_SUCCESS;
 
     std::vector<int64_t> aShape = {128, 64};
     std::vector<int64_t> cShape = {128, 128};
@@ -174,8 +174,8 @@ int AclnnGemmSyrkTest(int32_t deviceId, aclrtStream& stream)
 // C = alpha * (A^T @ A) + beta * C。a、C同为全1.0/全2.0，结果同样为66.0。
 int AclnnGemmSyrkTransTest(int32_t deviceId, aclrtStream& stream)
 {
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    (void)deviceId;
+    int ret = ACL_SUCCESS;
 
     std::vector<int64_t> aShape = {64, 128};
     std::vector<int64_t> cShape = {128, 128};
@@ -240,7 +240,10 @@ int main()
 {
     int32_t deviceId = 0;
     aclrtStream stream;
-    auto ret = AclnnGemmSyrkTest(deviceId, stream);
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    ret = AclnnGemmSyrkTest(deviceId, stream);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnGemmSyrkTest failed. ERROR: %d\n", ret); return ret);
 
     ret = AclnnGemmSyrkTransTest(deviceId, stream);
