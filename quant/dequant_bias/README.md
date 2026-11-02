@@ -106,7 +106,7 @@
 ## 约束说明
 
 - 输入和输出参数中shape的N和M必须是正整数，且M的取值小于等于25000。
-- x必须为2维tensor [M, N]，不支持空tensor（M或N为0）与其他rank。
+- x必须为2维tensor [M, N]，支持空tensor（M或N为0时返回空输出）。
 - weight_scale/bias的长度须等于N，activate_scale的长度须等于M；可选输入（activate_scale/bias）传空tensor视为不存在。
 
 ## 调用说明

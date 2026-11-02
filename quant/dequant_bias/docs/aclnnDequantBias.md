@@ -92,7 +92,7 @@ aclnnStatus aclnnDequantBias(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示反量化操作的输入tensor，公式中的A。</td>
-    <td><ul><li>shape为[M，N]，M和N必须为正整数（不支持空Tensor）。</li></ul></td>
+    <td><ul><li>支持空Tensor（空输入返回空输出）。</li><li>shape为[M，N]。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
       <td>2</td>
@@ -102,7 +102,7 @@ aclnnStatus aclnnDequantBias(
       <td>weightScale（aclTensor*）</td>
       <td>输入</td>
       <td>表示反量化操作输入N维度上乘法的权重，公式中的输入weight_scale。</td>
-      <td><ul><li>shape为[N]，长度与x的N维长度一致（不支持空Tensor）。</li></ul></td>
+      <td><ul><li>支持空Tensor（x为空时weightScale可为空）。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
       <td>FLOAT，BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
