@@ -32,6 +32,10 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "arch35/conv2d_v2_depthwise_simplify.h"
 #include "conv2d_v2_tiling_data.h"
 #include "arch35/full_mn_kernel/full_mn_kernel_pipeline.h"
+// R2 (A6 enablement): 9201/9202 (ascend960dt/ascend960pr, dav_9201/dav_9202) join 3510; host (UT) stays in.
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#include "arch35/only_bl1_fullload_kernel/only_bl1_fullload_pipeline.h"
+#endif
 
 using namespace AscendC;
 using namespace Conv2DV2Key;
@@ -167,6 +171,53 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
     using scaleType = ConvType<TPosition::GM, scaleFormat, uint64_t>;
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
+
+// tilingKey=466: only BL1 fullload — B(K×N) full-resident BL1 single buffer + A-side M/K double split
+// (M-L1 16 segments outer x K-L0 72 microsteps inner) + AL1 ping-pong + L0 full ping-pong + MITER_FIRST +
+// M_MODE, NCHW, AIC-only.
+// Arch guard (R2, supersedes design review decision ②): branch now also compiled for 9201/9202
+// (ascend960dt/ascend960pr). Compile-level enablement only — runtime equivalence on A6 is unverified
+// and validated separately by the user (see docs/checks/only_bl1_fullload_DEV_BUILD.md R2 risk list).
+// NOTE: on this CANN 9.2.0 toolchain ccec(dav-3510) defines __NPU_ARCH__=3510 / __DAV_C310__ but NOT
+// __DAV_35_FAMILY__, so the guard uses __NPU_ARCH__ instead: 3510 = ascend950/ascend350 (dav_3510) active;
+// 9201/9202 = A6 active; undefined (UT host compile) also included for full syntax coverage in --mode ut.
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    if constexpr (FmapTiling == CONV_FMAP_TILING_OTHER &&                       // 2
+                  WeightTiling == CONV_WEIGHT_TILING_FULLLOAD_BL1 &&             // 0
+                  L1PingPong == CONV_L1_PINGPONG_AL1_OPEN &&                     // 1
+                  L0PingPong == CONV_L0_PINGPONG_ALL_OPEN &&                     // 3
+                  OutputOrder == CONV_OUTPUT_ORDER_M_MODE &&                     // 1
+                  IterOrder == CONV_ITER_ORDER_MITER_FIRST &&                    // 0
+                  GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&                    // 0
+                  EnableSmallChannel == CONV_ENABLE_SMALL_CHANNEL_CLOSE &&       // 0
+                  WeightUbTrans == CONV_WEIGHT_UB_TRANS_CLOSE &&                 // 0
+                  FmapCopyMode == CONV_FMAP_LOAD3D_MODE &&                       // 0
+                  InnerBatch == CONV_INNER_BATCH_SINGLE &&                       // 0
+                  DisContinuous == CONV_DIS_CONTINUOUS_CLOSE &&                  // 0
+                  SmallKernel == CONV_NOT_SMALL_KERNEL &&                        // 0
+                  IsASWT == CONV_ASWT_DISABLE &&                                 // 0
+                  fmapFormat == ConvFormat::NCHW && weightFormat == ConvFormat::NCHW &&
+                  outputFormat == ConvFormat::NCHW) {
+        if ASCEND_IS_AIC_CONV {
+            // Runtime sub-guards (design §9 deviation 4): fall back to baseline for
+            // (hasBias==1 && biasFullLoadFlag==0) and strideWriteDstStride!=0 sub-scenes.
+            if (tilingData.hasBias == 0 || tilingData.biasFullLoadFlag != 0) {
+                if (tilingData.strideWriteDstStride == 0) {
+                    only_bl1_fullload::OnlyBL1FullLoadTiling tiling;
+                    only_bl1_fullload::Init<only_bl1_fullload::OnlyBL1FullLoadTiling>(tiling, tilingData);
+                    only_bl1_fullload::OnlyBL1KernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,
+                                                            only_bl1_fullload::OnlyBL1FullLoadTiling>
+                        pipeline;
+                    pipeline(tiling, x, filter, bias, y);
+                    return;
+                }
+            }
+        } else {
+            return; // MIX_AIC 1:0: non-AIC cores have no work (baseline full_mn 501 pattern)
+        }
+        // sub-guards not hit -> fall through to the original SmallKernel/else chain (baseConv2d fallback)
+    }
+#endif
 
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_FM_PARTLOAD) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
