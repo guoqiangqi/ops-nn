@@ -104,7 +104,6 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, G
             params.epilogueParams = {cGM};
         }
     }
-    AscendC::TPipe tPipe;
     MatmulKernel mm;
     mm(params);
 }

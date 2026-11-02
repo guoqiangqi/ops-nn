@@ -28,7 +28,7 @@ class MatmulAswKernelAL1FullLoad {
 public:
     __aicore__ inline MatmulAswKernelAL1FullLoad() {}
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-                                GM_ADDR workspaceGM, const void* tilingData, TPipe* pipe);
+                                GM_ADDR workspaceGM, const void* tilingData);
     __aicore__ inline void Process(uint8_t enAtomic = 0);
 
 protected:
@@ -43,7 +43,6 @@ protected:
     GlobalTensor<B_T> bGlobal_;
     GlobalTensor<C_T> cGlobal_;
     GlobalTensor<BiasT> biasGlobal_;
-    TPipe* pipe_;
     TQue<QuePosition::A1, 1> InQueueAL1_;
     LocalTensor<A_T> al1Local_;
 };
@@ -51,9 +50,8 @@ protected:
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void MatmulAswKernelAL1FullLoad<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
-    const void* tilingData, TPipe* pipe)
+    const void* tilingData)
 {
-    pipe_ = pipe;
     block_.template Init<A_TYPE_NEW, B_TYPE, C_TYPE, BIAS_TYPE>(tilingData);
     aGlobal_.SetGlobalBuffer(
         reinterpret_cast<__gm__ A_T*>(aGM),
@@ -90,7 +88,7 @@ class MatmulAswKernelBL1FullLoad {
 public:
     __aicore__ inline MatmulAswKernelBL1FullLoad() {}
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-                                GM_ADDR workspaceGM, const void* tilingData, TPipe* pipe);
+                                GM_ADDR workspaceGM, const void* tilingData);
     __aicore__ inline void Process(uint8_t enAtomic = 0);
 
 protected:
@@ -105,7 +103,6 @@ protected:
     GlobalTensor<B_T> bGlobal_;
     GlobalTensor<C_T> cGlobal_;
     GlobalTensor<BiasT> biasGlobal_;
-    TPipe* pipe_;
     TQue<QuePosition::B1, 1> InQueueBL1_;
     LocalTensor<B_T> bl1Local_;
 };
@@ -113,9 +110,8 @@ protected:
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void MatmulAswKernelBL1FullLoad<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
-    const void* tilingData, TPipe* pipe)
+    const void* tilingData)
 {
-    pipe_ = pipe;
     block_.template Init<A_TYPE, B_TYPE_NEW, C_TYPE, BIAS_TYPE>(tilingData);
     aGlobal_.SetGlobalBuffer(
         reinterpret_cast<__gm__ A_T*>(aGM),
