@@ -13,14 +13,13 @@ import numpy as np
 
 
 __golden__ = {
-    "kernel": {
-        "foreach_mul_scalar_list": "foreach_mul_scalar_list_golden"
-    }
+    "kernel": {"foreach_mul_scalar_list": "foreach_mul_scalar_list_golden"},
+    "aclnn": {"aclnnForeachMulScalarList": "aclnn_foreach_mul_scalar_list_golden"},
 }
 
 
 def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
-    '''
+    """
     Golden function for foreach_mul_scalar_list.
     All the parameters (names and order) follow @foreach_mul_scalar_list_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -31,22 +30,22 @@ def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
 
     Returns:
         Tuple of output tensors
-    '''
+    """
     import torch
 
     dtype = x[0].dtype
     dtype_str = str(dtype)
-    scalars_dtype = getattr(scalars, 'dtype', None)
+    scalars_dtype = getattr(scalars, "dtype", None)
 
     input_pts = []
     scalar_pts = []
     for idx, inp in enumerate(x):
-        if 'float16' in dtype_str:
+        if "float16" in dtype_str:
             inp = inp.astype(np.float32)
         inp_pt = torch.from_numpy(inp)
         input_pts.append(inp_pt)
-        
-        if scalars_dtype and scalars_dtype.name == 'int64':
+
+        if scalars_dtype and scalars_dtype.name == "int64":
             scalar_tensor = torch.scalar_tensor(scalars[idx], dtype=torch.int64)
         else:
             scalar_tensor = torch.scalar_tensor(scalars[idx], dtype=torch.float32)
@@ -55,4 +54,22 @@ def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
     input_tuple = tuple(input_pt for input_pt in input_pts)
     result_pts = torch._foreach_mul(input_tuple, scalar_pts)
 
+    return tuple(result_pt.numpy().astype(dtype) for result_pt in result_pts)
+
+
+def aclnn_foreach_mul_scalar_list_golden(x, scalars, out, **kwargs):
+    """ACLNN golden for aclnnForeachMulScalarList (torch/numpy inputs)."""
+    import torch
+
+    dtype = x[0].dtype
+    input_pts = [
+        inp.to(torch.float64)
+        if isinstance(inp, torch.Tensor)
+        else torch.from_numpy(inp.astype(np.float64))
+        for inp in x
+    ]
+    scalar_pts = [torch.scalar_tensor(float(s), dtype=torch.float64) for s in scalars]
+    result_pts = torch._foreach_mul(input_pts, scalar_pts)
+    if isinstance(dtype, torch.dtype):
+        return tuple(result_pt.to(dtype) for result_pt in result_pts)
     return tuple(result_pt.numpy().astype(dtype) for result_pt in result_pts)
