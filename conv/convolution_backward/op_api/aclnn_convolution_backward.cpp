@@ -2681,7 +2681,7 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
     return true;
 }
 
-static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& inputTensor, bool relaxedLimit)
+static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& inputTensor, bool relaxedLimit = false)
 {
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     op::Shape inputShape = inputTensor.input->GetViewShape();
@@ -2764,10 +2764,8 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     if (!CheckDw1x1TransToMmBase(inputTensor, params)) {
         return Dw1x1TransToMmMode::NONE;
     }
-    // Ascend960(DAV_9201/DAV_9202)放宽准入, Ascend950维持原准入, 判别方式与dx侧IsW1FmNDxTransToMm一致
-    bool relaxedAdmission = l0op::IsSocVersion960();
     // 是否是超大shape,超过l2cache进行拦截
-    if (IsGreaterL2CacheForDw1x1(inputTensor, relaxedAdmission)) {
+    if (IsGreaterL2CacheForDw1x1(inputTensor)) {
         OP_LOGD("Dw1x1TransToMm return NONE: shape exceeds L2Cache limit");
         return Dw1x1TransToMmMode::NONE;
     }
@@ -2778,27 +2776,55 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
         return Dw1x1TransToMmMode::BATCH_1;
     }
-    // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外); Ascend960放开该拦截
-    if (!relaxedAdmission && CalcPromoteType(inputTensor) == DataType::DT_FLOAT &&
-        params.cubeMathType != ALLOW_FP32_DOWN_PRECISION && params.cubeMathType != USE_HF32) {
+    // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外)
+    if (CalcPromoteType(inputTensor) == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
+        params.cubeMathType != USE_HF32) {
         OP_LOGD("Dw1x1TransToMm return NONE: not support fp32 input");
         return Dw1x1TransToMmMode::NONE;
     }
-    // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径;
-    // Ascend960上fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值
+    // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
-    int64_t reduceSumThreshold = REDUCE_SUM_THRESHOLD;
-    if (relaxedAdmission && CalcPromoteType(inputTensor) != DataType::DT_FLOAT16) {
-        reduceSumThreshold = REDUCE_SUM_THRESHOLD_RELAXED;
-    }
-    if (batchDim * cOutDim * cInDim > reduceSumThreshold) {
+    if (batchDim * cOutDim * cInDim > REDUCE_SUM_THRESHOLD) {
         OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
         return Dw1x1TransToMmMode::NONE;
     }
-    // Co非16对齐时容易性能劣化，回退到dw计算路径; Ascend960放开该拦截
-    if (!relaxedAdmission && cOutDim % DW1X1_MM_COUT_ALIGN != 0) {
+    // Co非16对齐时容易性能劣化，回退到dw计算路径
+    if (cOutDim % DW1X1_MM_COUT_ALIGN != 0) {
         OP_LOGD("Dw1x1TransToMm return NONE: only support 16-aligned cOutDim");
+        return Dw1x1TransToMmMode::NONE;
+    }
+    OP_LOGD("Dw1x1TransToMm return BATCH_N: batch=%ld, 1x1 dw trans to batch matmul", batchDim);
+    return Dw1x1TransToMmMode::BATCH_N;
+}
+
+// Ascend960(DAV_9201/DAV_9202)专用放宽准入: 相比950版放开fp32输入与Co非16对齐拦截,
+// ReduceSum阈值按dtype放宽(fp16维持原阈值), L2拦截上限放宽至1.5倍
+static Dw1x1TransToMmMode GetDw1x1TransToMmMode960(const ConvolutionBackwardInputTensor& inputTensor,
+                                                   const ConvolutionBackwardParams& params)
+{
+    if (!CheckDw1x1TransToMmBase(inputTensor, params)) {
+        return Dw1x1TransToMmMode::NONE;
+    }
+    // 是否是超大shape,超过1.5倍l2cache进行拦截
+    if (IsGreaterL2CacheForDw1x1(inputTensor, true)) {
+        OP_LOGD("Dw1x1TransToMm return NONE: shape exceeds L2Cache limit");
+        return Dw1x1TransToMmMode::NONE;
+    }
+
+    op::Shape weightShape = inputTensor.weight->GetViewShape();
+    int64_t batchDim = inputTensor.input->GetViewShape().GetDim(nDimNCDHWIdx);
+    if (batchDim == 1) {
+        OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
+        return Dw1x1TransToMmMode::BATCH_1;
+    }
+    // N*Co*Cin过大时ReduceSum开销显著; fp16实测转matmul劣化维持原阈值, fp32/bf16放宽阈值
+    int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+    int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+    int64_t reduceSumThreshold = CalcPromoteType(inputTensor) == DataType::DT_FLOAT16 ? REDUCE_SUM_THRESHOLD :
+                                                                                        REDUCE_SUM_THRESHOLD_RELAXED;
+    if (batchDim * cOutDim * cInDim > reduceSumThreshold) {
+        OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
         return Dw1x1TransToMmMode::NONE;
     }
     OP_LOGD("Dw1x1TransToMm return BATCH_N: batch=%ld, 1x1 dw trans to batch matmul", batchDim);
@@ -2879,7 +2905,8 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
     OP_LOGD("Enter CalculateConv3DBackwardByMatmulImpl");
     // 是否满足新的条件
     bool w1FmNDxTransToMmFlag = IsW1FmNDxTransToMm(inputTensor, params); // 判定条件函数
-    auto dw1x1Mode = GetDw1x1TransToMmMode(inputTensor, params);
+    auto dw1x1Mode = l0op::IsSocVersion960() ? GetDw1x1TransToMmMode960(inputTensor, params) :
+                                               GetDw1x1TransToMmMode(inputTensor, params);
     auto conv2MmMode = GetConv3DBp2MmMode(inputTensor, params);
     if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1FmNDxTransToMmFlag &&
         dw1x1Mode == Dw1x1TransToMmMode::NONE) {
