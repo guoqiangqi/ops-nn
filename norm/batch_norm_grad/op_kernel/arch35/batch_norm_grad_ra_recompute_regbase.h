@@ -38,17 +38,28 @@ __simd_vf__ inline void RaRecomputeProcessMainBlockVF(__ubuf__ float* xMainAddr,
     AscendC::Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        // mean/rstd 一维 i 步进
+        AscendC::Reg::AddrReg meanRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg rstdRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, meanRegAddr);
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, rstdRegAddr);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-            LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, offset);
-            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyMainReg, pMask, offset);
+            // xMain/dyMain/xFold/dyFold 同偏移二维 i/j 寻址
+            AscendC::Reg::AddrReg xMainRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            AscendC::Reg::AddrReg dyMainRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                     innerLoopStride);
+            AscendC::Reg::AddrReg xFoldRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                      innerLoopStride);
+            AscendC::Reg::AddrReg dyFoldRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                       innerLoopStride);
+            LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, xFoldRegAddr);
+            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyMainReg, pMask, dyFoldRegAddr);
             AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
-            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, xMainRegAddr);
+            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, dyMainRegAddr);
         }
     }
 }
@@ -66,21 +77,32 @@ __simd_vf__ inline void RaRecomputeProcessFoldBlockVF(__ubuf__ float* dyMainAddr
     AscendC::Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        // mean/rstd 一维 i 步进
+        AscendC::Reg::AddrReg meanRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg rstdRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, meanRegAddr);
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, rstdRegAddr);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-            LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
+            // dyMain/xMain float 与 dyFold/xFold DY_TYPE 同偏移, 按元素宽分别建址
+            AscendC::Reg::AddrReg dyMainRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                     innerLoopStride);
+            AscendC::Reg::AddrReg xMainRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            AscendC::Reg::AddrReg dyFoldRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                       innerLoopStride);
+            AscendC::Reg::AddrReg xFoldRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                      innerLoopStride);
+            LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, dyMainRegAddr);
+            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, dyFoldRegAddr);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg, pMask);
-            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-            LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-            LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
+            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, dyMainRegAddr);
+            LoadOneTensor<float>(xMainAddr, xMainReg, pMask, xMainRegAddr);
+            LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, xFoldRegAddr);
             AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
-            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, xMainRegAddr);
         }
     }
 }
@@ -105,16 +127,14 @@ __simd_vf__ inline void RaRecomputeProcessSummationVF(__ubuf__ float* dbetaAddr,
             loopTimes = loopTimes >> 1;
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             for (uint16_t j = 0; j < loopTimes; ++j) {
-                LoadTwoTensorSum(dyMainAddr, dyMainReg, pMask,
-                                 static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride),
-                                 static_cast<uint32_t>(i * outerLoopStride + (j + loopTimes) * innerLoopStride));
-                StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask,
-                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-                LoadTwoTensorSum(xMainAddr, xMainReg, pMask,
-                                 static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride),
-                                 static_cast<uint32_t>(i * outerLoopStride + (j + loopTimes) * innerLoopStride));
-                StoreOneTensor<float>(xMainAddr, xMainReg, pMask,
-                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+                // 二分折叠: 前半 j 与后半 (j+loopTimes); 4 参 CreateAddrReg 需两层循环变量,
+                // 后半地址非循环变量索引, 保持标量 offset 寻址(与原版一致)
+                uint32_t offsetL = static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride);
+                uint32_t offsetR = static_cast<uint32_t>(i * outerLoopStride + (j + loopTimes) * innerLoopStride);
+                LoadTwoTensorSum(dyMainAddr, dyMainReg, pMask, offsetL, offsetR);
+                StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offsetL);
+                LoadTwoTensorSum(xMainAddr, xMainReg, pMask, offsetL, offsetR);
+                StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offsetL);
             }
         }
         {
@@ -126,12 +146,16 @@ __simd_vf__ inline void RaRecomputeProcessSummationVF(__ubuf__ float* dbetaAddr,
         }
 
         for (uint16_t j = 0; j < cacheIdLoop; ++j) { // update cache
-            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-            LoadOneTensor<float>(dbetaAddr, dbetaCacheReg, pMask, offset);
-            LoadOneTensor<float>(dgammaAddr, dgammaCacheReg, pMask, offset);
+            AscendC::Reg::AddrReg dbetaRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            AscendC::Reg::AddrReg dgammaRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                     innerLoopStride);
+            LoadOneTensor<float>(dbetaAddr, dbetaCacheReg, pMask, dbetaRegAddr);
+            LoadOneTensor<float>(dgammaAddr, dgammaCacheReg, pMask, dgammaRegAddr);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dbetaCacheReg, pMask);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dgammaCacheReg, pMask);
         }
+        // 输出定址: 标量 offset(cacheIdLoop 非循环变量)
         StoreOneTensor<float>(dbetaAddr, dbetaReg, pMask,
                               static_cast<uint32_t>(i * outerLoopStride + cacheIdLoop * innerLoopStride));
         StoreOneTensor<float>(dgammaAddr, dgammaReg, pMask,
@@ -152,15 +176,27 @@ __simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ 
     AscendC::Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        // 参数组一维 i 步进(共用步长)
+        AscendC::Reg::AddrReg meanRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg rstdRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<WEIGHT_TYPE>(i, outerLoopStride);
+        AscendC::Reg::AddrReg dbetaRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg dgammaRegAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, meanRegAddr);
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, rstdRegAddr);
+        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, gammaRegAddr);
+        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, dbetaRegAddr);
+        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, dgammaRegAddr);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-            LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
-            LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
+            // dy/x/dx 同偏移 DY_TYPE 二维 i/j 寻址
+            AscendC::Reg::AddrReg dyRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                   innerLoopStride);
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                  innerLoopStride);
+            AscendC::Reg::AddrReg dxRegAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerLoopStride, j,
+                                                                                   innerLoopStride);
+            LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, dyRegAddr);
+            LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, xRegAddr);
             AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -169,7 +205,7 @@ __simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ 
             AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
             AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
-            StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
+            StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, dxRegAddr);
         }
     }
 }

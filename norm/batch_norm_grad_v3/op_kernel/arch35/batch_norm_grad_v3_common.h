@@ -154,6 +154,50 @@ __simd_callee__ inline void LoadTwoTensorSum(const __ubuf__ void* input, Reg::Re
     Add<float, Reg::MaskMergeMode::ZEROING>(dst, a, b, preg);
 }
 
+// AddrReg 重载: 地址由硬件地址寄存器步进, 消除逐次乘加寻址(VF 体内热路径)
+template <typename T>
+__simd_callee__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                          const Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), addrReg);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), addrReg);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, (__ubuf__ float*)(input), addrReg);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                           const Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        StoreAlign<half, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ half*)(output), xFp16, addrReg, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)(output), xBf16, addrReg, preg);
+    } else {
+        StoreAlign((__ubuf__ float*)(output), src, addrReg, preg);
+    }
+}
+
+__simd_callee__ inline void LoadTwoTensorSum(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                             const Reg::AddrReg& addrReg0, const Reg::AddrReg& addrReg1)
+{
+    Reg::RegTensor<float> a, b;
+    LoadAlign(a, (__ubuf__ float*)(input), addrReg0);
+    LoadAlign(b, (__ubuf__ float*)(input), addrReg1);
+    Add<float, Reg::MaskMergeMode::ZEROING>(dst, a, b, preg);
+}
+
 template <typename T>
 __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, int64_t n)
 {

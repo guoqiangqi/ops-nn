@@ -67,7 +67,8 @@ __simd_vf__ inline void SplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const _
     uint32_t sreg0 = binaryAddRemainder;
     for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg ardata = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, ardata);
         LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
         Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
@@ -88,10 +89,13 @@ __simd_vf__ inline void SplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const _
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
-            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            // 二分折叠: 前半 j 与后半 (j+curBinaryAddLoop) 两索引按 VL_FP32 步进
+            Reg::AddrReg binLRegAddr = Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd), binLRegAddr);
+            Reg::LoadAlign(binaryAddR,
+                           ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign((__ubuf__ float*)binaryAdd + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ, binLRegAddr, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -133,10 +137,12 @@ __simd_vf__ inline void SplitR1CalcDbetaFoldVF(
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
         Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
-        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg ardata = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, ardata);
         LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
-        LoadOneTensor<DY_TYPE>(data, binaryAddQTail, pregTailLoop, static_cast<uint32_t>(i * VL_FP32 + halfXBufOffset));
+        LoadOneTensor<DY_TYPE>(data + halfXBufOffset, binaryAddQTail, pregTailLoop,
+                               AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32));
         LoadOneTensor<DY_TYPE>(data, binaryAddRTail, pregTailReminderLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset));
         Reg::Add(tmp1, binaryAddQ, binaryAddQTail, pregTailLoop);
@@ -165,10 +171,13 @@ __simd_vf__ inline void SplitR1CalcDbetaFoldVF(
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
-            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            // 二分折叠: 前半 j 与后半 (j+curBinaryAddLoop) 两索引按 VL_FP32 步进
+            Reg::AddrReg binLRegAddr = Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd), binLRegAddr);
+            Reg::LoadAlign(binaryAddR,
+                           ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd), binaryAddQ, binLRegAddr, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -245,11 +254,13 @@ __simd_vf__ inline void SplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, cons
     uint32_t sreg0 = binaryAddRemainder;
     for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg ardyAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, ardyAddr);
         LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
 
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arxAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, arxAddr);
         LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
 
@@ -283,10 +294,13 @@ __simd_vf__ inline void SplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, cons
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
-            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            // 二分折叠: 前半 j 与后半 (j+curBinaryAddLoop) 两索引按 VL_FP32 步进
+            Reg::AddrReg binLRegAddr = Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd), binLRegAddr);
+            Reg::LoadAlign(binaryAddR1,
+                           (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
+            Reg::StoreAlign((__ubuf__ float*)binaryAdd, binaryAddQ1, binLRegAddr, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -336,7 +350,8 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
         Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg ardyAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, ardyAddr);
         LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
         LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1Tail, pregTailLoop,
@@ -344,7 +359,8 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
         LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1Tail, pregTailReminderLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset));
 
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, static_cast<uint32_t>(i * VL_FP32));
+        AscendC::Reg::AddrReg arxAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, arxAddr);
         LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop,
                                static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotientOffset));
         LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2Tail, pregTailLoop,
@@ -408,10 +424,13 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
-            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            // 二分折叠: 前半 j 与后半 (j+curBinaryAddLoop) 两索引按 VL_FP32 步进
+            Reg::AddrReg binLRegAddr = Reg::CreateAddrReg<float>(j, VL_FP32);
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd), binLRegAddr);
+            Reg::LoadAlign(binaryAddR1,
+                           (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
+            Reg::StoreAlign((__ubuf__ float*)binaryAdd, binaryAddQ1, binLRegAddr, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }

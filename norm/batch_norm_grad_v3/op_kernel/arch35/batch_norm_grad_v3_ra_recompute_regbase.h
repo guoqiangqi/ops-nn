@@ -38,8 +38,10 @@ __simd_vf__ inline void RaRecomputeProcessMainBlockVF(__ubuf__ float* xMainAddr,
     AscendC::Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        AscendC::Reg::AddrReg armeanAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, armeanAddr);
+        AscendC::Reg::AddrReg arrstdAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, arrstdAddr);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             uint32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, offset);
@@ -66,8 +68,11 @@ __simd_vf__ inline void RaRecomputeProcessFoldBlockVF(__ubuf__ float* dyMainAddr
     AscendC::Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        // mean/rstd 一维 i 步进
+        AscendC::Reg::AddrReg armeanAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg arrstdAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, armeanAddr);
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, arrstdAddr);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             uint32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
@@ -152,11 +157,16 @@ __simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ 
     AscendC::Reg::RegTensor<float> rstdMulGammaReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
-        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        AscendC::Reg::AddrReg armeanAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        AscendC::Reg::AddrReg arrstdAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, armeanAddr);
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, arrstdAddr);
+        AscendC::Reg::AddrReg argammaAddr = AscendC::Reg::CreateAddrReg<WEIGHT_TYPE>(i, outerLoopStride);
+        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, argammaAddr);
+        AscendC::Reg::AddrReg ardbetaAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, ardbetaAddr);
+        AscendC::Reg::AddrReg ardgammaAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, ardgammaAddr);
         // rstd and gamma are invariant along R. Reuse their FP32 product
         // for every row in this channel vector.
         AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg, pMask);

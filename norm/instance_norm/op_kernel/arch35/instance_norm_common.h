@@ -146,7 +146,7 @@ __simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, Reg
  */
 template <typename T_SRC>
 __simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst, MaskReg& preg,
-                                                      AscendC::Reg::AddrReg& addrReg)
+                                                      const AscendC::Reg::AddrReg& addrReg)
 {
     if constexpr (IsSameType<T_SRC, half>::value) {
         RegTensor<half> xFp16;

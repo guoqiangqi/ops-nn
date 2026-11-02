@@ -62,12 +62,15 @@ __simd_vf__ inline void RecomputeSplitR0CalcDbetaTailPreVF(
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         Reg::MaskReg pregQ = Reg::UpdateMask<float>(sreg1);
         Reg::MaskReg pregR = Reg::UpdateMask<float>(sreg2);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign, binaryAddQ2, pregQ, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
-                               static_cast<uint32_t>(i * VL_FP32 + halfBinaryAddQuotient));
-        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign, binaryAddR2, pregR,
-                               static_cast<uint32_t>(i * VL_FP32 + halfBinaryAddQuotient));
+        // Q1/R1 基址; Q2/R2 基址+常量平移(指针一次加法), 剩余步进交硬件地址寄存器
+        AscendC::Reg::AddrReg ardyQ1 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg ardyQ2 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg ardyR1 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg ardyR2 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, ardyQ1);
+        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign, binaryAddQ2, pregQ, ardyQ2);
+        LoadOneTensor<DY_TYPE>(dyAddr + halfBinaryAddQuotient, binaryAddR1, pregLoop, ardyR1);
+        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign + halfBinaryAddQuotient, binaryAddR2, pregR, ardyR2);
         Reg::Add(tmp, binaryAddQ1, binaryAddQ2, pregQ);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregQ);
         Reg::Add(tmp, binaryAddR1, binaryAddR2, pregR);
@@ -110,8 +113,10 @@ __simd_vf__ inline void RecomputeSplitR0CalcDbetaPreVF(
     uint32_t sreg0 = binaryAddRemainder;
     for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR, pregLoop, static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotient));
+        AscendC::Reg::AddrReg ardyAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, ardyAddr);
+        LoadOneTensor<DY_TYPE>(dyAddr + binaryAddQuotient, binaryAddR, pregLoop,
+                               AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32));
         Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
@@ -164,18 +169,23 @@ __simd_vf__ inline void RecomputeSplitR0CalcDgammaTailPreVF(
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         Reg::MaskReg pregQ = Reg::UpdateMask<float>(sreg1);
         Reg::MaskReg pregR = Reg::UpdateMask<float>(sreg2);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddXQ1, pregMain, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(xAddr + tailFactorAlign, binaryAddXQ2, pregQ, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddXR1, pregLoop,
-                               static_cast<uint32_t>(i * VL_FP32 + halfBinaryAddQuotient));
-        LoadOneTensor<DY_TYPE>(xAddr + tailFactorAlign, binaryAddXR2, pregR,
-                               static_cast<uint32_t>(i * VL_FP32 + halfBinaryAddQuotient));
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddDyQ1, pregMain, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign, binaryAddDyQ2, pregQ, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddDyR1, pregLoop,
-                               static_cast<uint32_t>(i * VL_FP32 + halfBinaryAddQuotient));
-        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign, binaryAddDyR2, pregR,
-                               static_cast<uint32_t>(i * VL_FP32 + halfBinaryAddQuotient));
+        // Q1/R1 基址; Q2/R2 基址+常量平移(指针一次加法), 剩余步进交硬件地址寄存器
+        AscendC::Reg::AddrReg arxQ1 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg arxQ2 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg arxR1 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg arxR2 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddXQ1, pregMain, arxQ1);
+        LoadOneTensor<DY_TYPE>(xAddr + tailFactorAlign, binaryAddXQ2, pregQ, arxQ2);
+        LoadOneTensor<DY_TYPE>(xAddr + halfBinaryAddQuotient, binaryAddXR1, pregLoop, arxR1);
+        LoadOneTensor<DY_TYPE>(xAddr + tailFactorAlign + halfBinaryAddQuotient, binaryAddXR2, pregR, arxR2);
+        AscendC::Reg::AddrReg ardyQ1 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg ardyQ2 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg ardyR1 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        AscendC::Reg::AddrReg ardyR2 = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddDyQ1, pregMain, ardyQ1);
+        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign, binaryAddDyQ2, pregQ, ardyQ2);
+        LoadOneTensor<DY_TYPE>(dyAddr + halfBinaryAddQuotient, binaryAddDyR1, pregLoop, ardyR1);
+        LoadOneTensor<DY_TYPE>(dyAddr + tailFactorAlign + halfBinaryAddQuotient, binaryAddDyR2, pregR, ardyR2);
 
         Reg::Sub(binaryAddXQ1, binaryAddXQ1, meanValue, pregMain);
         Reg::Sub(binaryAddXR1, binaryAddXR1, meanValue, pregLoop);
@@ -254,10 +264,14 @@ __simd_vf__ inline void RecomputeSplitR0CalcDgammaPreVF(
     Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr));
     for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ1, pregMain, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR1, pregLoop, static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotient));
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ2, pregMain, static_cast<uint32_t>(i * VL_FP32));
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR2, pregLoop, static_cast<uint32_t>(i * VL_FP32 + binaryAddQuotient));
+        AscendC::Reg::AddrReg arxAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ1, pregMain, arxAddr);
+        LoadOneTensor<DY_TYPE>(xAddr + binaryAddQuotient, binaryAddR1, pregLoop,
+                               AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32));
+        AscendC::Reg::AddrReg ardyAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ2, pregMain, ardyAddr);
+        LoadOneTensor<DY_TYPE>(dyAddr + binaryAddQuotient, binaryAddR2, pregLoop,
+                               AscendC::Reg::CreateAddrReg<DY_TYPE>(i, VL_FP32));
         Reg::Sub(binaryAddQ1, binaryAddQ1, meanValue, pregMain);
         Reg::Sub(binaryAddR1, binaryAddR1, meanValue, pregLoop);
         Reg::Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);

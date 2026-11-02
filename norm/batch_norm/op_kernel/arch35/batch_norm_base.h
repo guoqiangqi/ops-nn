@@ -157,7 +157,7 @@ __simd_callee__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::
  */
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src,
-                                                AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
+                                                AscendC::Reg::MaskReg& preg, const AscendC::Reg::AddrReg& addrReg)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign<float, LoadDist::DIST_NORM>(dst, src, addrReg);
@@ -173,7 +173,7 @@ __simd_callee__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& 
  */
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
-                                                 AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
+                                                 AscendC::Reg::MaskReg& preg, const AscendC::Reg::AddrReg& addrReg)
 {
     if constexpr (IsSameType<T, float>::value) {
         StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, addrReg, preg);

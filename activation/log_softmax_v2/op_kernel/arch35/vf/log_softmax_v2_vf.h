@@ -142,19 +142,17 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
         for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-            LoadAlign(x1, (__ubuf__ float*)binaryAddTmpAddr +
-                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET) * rLoopStride + offset));
-            LoadAlign(x2, (__ubuf__ float*)binaryAddTmpAddr +
-                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
+            // 四路行折叠: 行索引 j*4+N 非循环变量, 保持标量 offset 寻址(与原版一致)
+            __ubuf__ float* binBase = (__ubuf__ float*)binaryAddTmpAddr + offset;
+            LoadAlign(x1, binBase + static_cast<uint32_t>(j * ROW_FOUR_OFFSET) * rLoopStride);
+            LoadAlign(x2, binBase + static_cast<uint32_t>(j * ROW_FOUR_OFFSET + 1) * rLoopStride);
             Add(x1, x1, x2, pregLoop);
-            LoadAlign(x3, (__ubuf__ float*)binaryAddTmpAddr +
-                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride + offset));
-            LoadAlign(x4, (__ubuf__ float*)binaryAddTmpAddr +
-                              static_cast<uint32_t>((j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset));
+            LoadAlign(x3, binBase + static_cast<uint32_t>(j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride);
+            LoadAlign(x4, binBase + static_cast<uint32_t>(j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign((__ubuf__ float*)binaryAddTmpAddr + static_cast<uint32_t>(j * rLoopStride + offset), x1,
-                       pregLoop);
+            AscendC::Reg::AddrReg binOutRegAddr = AscendC::Reg::CreateAddrReg<float>(j, rLoopStride);
+            StoreAlign(binBase, x1, binOutRegAddr, pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -220,8 +218,9 @@ __simd_vf__ inline void ArSmallRCalcOutputVF(__ubuf__ float* sumAddr, __ubuf__ f
 
     for (uint16_t j = 0; j < aLoopTimes; j++) { // 列
         mask = Reg::UpdateMask<float>(sreg);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(sumReg,
-                                                        (__ubuf__ float*)sumAddr + static_cast<uint32_t>(j * VL_FP32));
+        // sum 每列一个, 一维地址寄存器按 VL_FP32 步进
+        Reg::AddrReg sumRegAddr = Reg::CreateAddrReg<float>(j, VL_FP32);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)sumAddr, sumRegAddr);
         Reg::Ln(lnReg, sumReg, mask);
 
         for (uint16_t i = 0; i < rLoopTimes; i++) { // 行
@@ -371,7 +370,8 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostSmallVF(__ubuf__ T_out* dst, 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(aReg, (__ubuf__ float*)src + static_cast<uint32_t>(i * stride));
+        AscendC::Reg::AddrReg arsrc = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(aReg, (__ubuf__ float*)src, arsrc);
         Exp(aReg, aReg, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
         Duplicate(cReg, bReg, pFull);
@@ -399,8 +399,10 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostLargeVF(__ubuf__ T_out* dst, 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(aReg, (__ubuf__ float*)src0 + static_cast<uint32_t>(i * stride));
-        LoadAlign(bReg, (__ubuf__ float*)src1 + static_cast<uint32_t>(i * stride));
+        AscendC::Reg::AddrReg arsrc0 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(aReg, (__ubuf__ float*)src0, arsrc0);
+        AscendC::Reg::AddrReg arsrc1 = AscendC::Reg::CreateAddrReg<float>(i, stride);
+        LoadAlign(bReg, (__ubuf__ float*)src1, arsrc1);
         Exp(aReg, aReg, pFull);
         Exp(bReg, bReg, pMask);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -440,10 +442,12 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
         dst = (__ubuf__ float*)reduceSumTempBase + i * outerLoopDstStride;
         for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
-            LoadAlign(aReg,
-                      (__ubuf__ float*)foldSrcA + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(bReg,
-                      (__ubuf__ float*)foldSrcB + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg arfoldSrcA2d = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            LoadAlign(aReg, (__ubuf__ float*)foldSrcA, arfoldSrcA2d);
+            AscendC::Reg::AddrReg arfoldSrcB2d = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            LoadAlign(bReg, (__ubuf__ float*)foldSrcB, arfoldSrcB2d);
             Exp(aReg, aReg, pFull);
             Exp(bReg, bReg, pFull);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pFull);
@@ -454,10 +458,12 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
             uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
             AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-            LoadAlign(aReg,
-                      (__ubuf__ float*)tailSrcA + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
-            LoadAlign(bReg,
-                      (__ubuf__ float*)tailSrcB + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg artailSrcA2d = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            LoadAlign(aReg, (__ubuf__ float*)tailSrcA, artailSrcA2d);
+            AscendC::Reg::AddrReg artailSrcB2d = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                    innerLoopStride);
+            LoadAlign(bReg, (__ubuf__ float*)tailSrcB, artailSrcB2d);
             Exp(aReg, aReg, pFull);
             Exp(bReg, bReg, pFull);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -471,8 +477,9 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
         }
         for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> aReg, bReg;
-            LoadAlign(aReg,
-                      (__ubuf__ float*)unFoldSrc + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg arunFoldSrc2d = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j,
+                                                                                     innerLoopStride);
+            LoadAlign(aReg, (__ubuf__ float*)unFoldSrc, arunFoldSrc2d);
             Exp(aReg, aReg, pFull);
             Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
@@ -657,13 +664,15 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
-        AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src + static_cast<uint32_t>(i * outerLoopStride));
+        // src/cache 一维 i 步进(共用); dst 二维 i/j 步进
+        AscendC::Reg::AddrReg arsrc = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
+        LoadAlign(aReg, (__ubuf__ float*)src, arsrc);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            AscendC::Reg::LoadAlign(
-                bReg, (__ubuf__ float*)dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            AscendC::Reg::AddrReg ardst = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+            AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)dst, ardst);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        AscendC::Reg::StoreAlign((__ubuf__ float*)cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+        AscendC::Reg::StoreAlign((__ubuf__ float*)cache, aReg, arsrc, pMask);
     }
 }
 
@@ -714,12 +723,16 @@ __simd_vf__ inline void AraSumRLessThan2VF(__ubuf__ float* xTmpLocal, __ubuf__ f
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
         Duplicate(sum, 0.0, pregLoop);
+        // xReduce 一维 k 步进(外层一次建址)
+        Reg::AddrReg xReduceRegAddr = Reg::CreateAddrReg<float>(k, VL_FP32);
         for (uint16_t i = 0; i < rLoopCount; i++) {
-            LoadAlign(xld, (__ubuf__ float*)xTmpLocal + static_cast<uint32_t>(i * rStride + k * VL_FP32));
+            // xTmp 二维: 外层 k 按 VL_FP32, 内层 i 按 rStride; 内层循环体内建址
+            Reg::AddrReg xTmpRegAddr = Reg::CreateAddrReg<float>(k, VL_FP32, i, rStride);
+            LoadAlign(xld, (__ubuf__ float*)xTmpLocal, xTmpRegAddr);
             Exp(xld, xld, pregLoop);
             Add(sum, sum, xld, pregLoop);
         }
-        StoreAlign((__ubuf__ float*)xReduceLocal + static_cast<uint32_t>(k * VL_FP32), sum, pregLoop);
+        StoreAlign((__ubuf__ float*)xReduceLocal, sum, xReduceRegAddr, pregLoop);
     }
 }
 
@@ -894,8 +907,8 @@ __simd_vf__ inline void AraCalculateOutputVF(__ubuf__ float* yLocal, __ubuf__ fl
 
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg,
-                                              (__ubuf__ float*)xReduceLocal + static_cast<uint32_t>(k * VL_FP32));
+        Reg::AddrReg arxReduceLocalBrc = Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xReduceLocal, arxReduceLocalBrc);
         Log(sumReg, sumReg, pregMask);
         for (uint16_t i = 0; i < curTileRLen; i++) {
             uint32_t xOffset = i * tileA0Len + k * VL_FP32;
@@ -928,7 +941,9 @@ __simd_vf__ inline void AraRecomputeReduceMaxInitVF(__ubuf__ float* xMaxLocal, u
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
         Duplicate(maxReg, static_cast<float>(-INFINITY), pregMask);
-        StoreAlign(((__ubuf__ float*)xMaxLocal) + static_cast<uint32_t>(k * VL_FP32), maxReg, pregMask);
+        // max 每列一个, 一维地址寄存器按 VL_FP32 步进
+        Reg::AddrReg maxRegAddr = Reg::CreateAddrReg<float>(k, VL_FP32);
+        StoreAlign(((__ubuf__ float*)xMaxLocal), maxReg, maxRegAddr, pregMask);
     }
 }
 
@@ -945,8 +960,10 @@ __simd_vf__ inline void AraRecomputeReduceMaxVF(__ubuf__ float* xMaxLocal, __ubu
 
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
+        // max 读/写共用一维地址寄存器(k 按 VL_FP32 步进)
+        Reg::AddrReg maxRegAddr = Reg::CreateAddrReg<float>(k, VL_FP32);
         // load max
-        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal + static_cast<uint32_t>(k * VL_FP32));
+        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal, maxRegAddr);
 
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t offset = i * tileA0Len + k * VL_FP32;
@@ -954,7 +971,7 @@ __simd_vf__ inline void AraRecomputeReduceMaxVF(__ubuf__ float* xMaxLocal, __ubu
             LoadTensorForDtypeT1(xLocal, x, pregMask, offset);
             Max(maxReg, maxReg, x, pregMask);
         }
-        StoreAlign(((__ubuf__ float*)xMaxLocal) + static_cast<uint32_t>(k * VL_FP32), maxReg, pregMask);
+        StoreAlign(((__ubuf__ float*)xMaxLocal), maxReg, maxRegAddr, pregMask);
     }
 }
 
@@ -973,7 +990,8 @@ __simd_vf__ inline void AraRecomputeMainBlockVF(__ubuf__ float* dst, __ubuf__ T1
 
     for (uint16_t j = 0; j < loopA0Num; ++j) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal + static_cast<uint32_t>(j * VL_FP32));
+        Reg::AddrReg arxMaxLocalBrc = Reg::CreateAddrReg<float>(j, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal, arxMaxLocalBrc);
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
             LoadTensorForDtypeT1(src, srcReg, pregMask, xOffset);
@@ -999,10 +1017,11 @@ __simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T1
 
     for (uint16_t j = 0; j < loopA0Num; ++j) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal + static_cast<uint32_t>(j * VL_FP32));
+        Reg::AddrReg arxMaxLocalBrc = Reg::CreateAddrReg<float>(j, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal, arxMaxLocalBrc);
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-            LoadTensorForDtypeT1(src, srcReg, pregMask, static_cast<uint32_t>(i * outerLoopSrcStride + j * VL_FP32));
+            LoadTensorForDtypeT1(src, srcReg, pregMask, xOffset);
             Sub(dstReg, srcReg, maxReg, pregMask);
             Exp(dstReg, dstReg, pregMask);
             LoadAlign(srcReg, (__ubuf__ float*)dst + xOffset);
@@ -1028,8 +1047,10 @@ __simd_vf__ inline void AraRecomputeCalcOutputVF(__ubuf__ T1* xLocal, __ubuf__ T
 
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + static_cast<uint32_t>(k * VL_FP32));
-        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal + static_cast<uint32_t>(k * VL_FP32));
+        Reg::AddrReg arxSumLocalBrc = Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal, arxSumLocalBrc);
+        Reg::AddrReg arxMaxLocalBrc = Reg::CreateAddrReg<float>(k, VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(maxReg, (__ubuf__ float*)xMaxLocal, arxMaxLocalBrc);
         Log(sumReg, sumReg, pregMask);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0Len + k * VL_FP32;
