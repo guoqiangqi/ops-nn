@@ -16,6 +16,9 @@ are described in [arch22_backend.md](docs/arch22_backend.md). A3 compilation
 does not establish A3 hardware precision or performance. Formal A2 validation,
 performance windows, reproducible commands and remaining gaps are recorded in
 [IMPLEMENTATION_VALIDATION_A2A3.md](docs/IMPLEMENTATION_VALIDATION_A2A3.md).
+The subsequent A2 optimization, exact binary identities, performance windows,
+rejected candidates and validation limits are recorded in
+[a2_optimization_results_20261102.md](docs/a2_optimization_results_20261102.md).
 
 ## Interface
 
