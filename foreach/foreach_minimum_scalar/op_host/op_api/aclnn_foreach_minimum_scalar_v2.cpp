@@ -10,6 +10,7 @@
 
 #include "aclnn_foreach_minimum_scalar_v2.h"
 #include "foreach_minimum_scalar_v2.h"
+#include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -18,6 +19,9 @@
 #include "opdev/platform.h"
 #include "opdev/make_op_executor.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -62,7 +66,18 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
     for (uint64_t m = 0; m < self->Size(); m++) {
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[m]->GetStorageFormat()) || IsPrivateFormat((*out)[m]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s",
+                                   "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+                (std::vector<const char*>{
+                    std::string((IsPrivateFormat((*self)[m]->GetStorageFormat()) ? "x" : "out")).c_str(),
+                    "aclnnForeachMinimumScalarV2",
+                    (std::to_string(static_cast<int>((IsPrivateFormat((*self)[m]->GetStorageFormat()) ?
+                                                          (*self)[m]->GetStorageFormat() :
+                                                          (*out)[m]->GetStorageFormat()))))
+                        .c_str(),
+                    "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."}));
             return false;
         }
     }
@@ -75,8 +90,12 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (Ops::NN::AclnnUtil::IsRegbase(curArch_2) || curArch_2 == NpuArch::DAV_2201) {
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        const std::string reason = (("support for " +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachMinimumScalar", "AiCore", reason.c_str()}));
         return EMPTY_LIST;
     }
 }
@@ -85,14 +104,15 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
 {
     const auto& dtypeSupportList_2 = GetDtypeSupportList();
     if (dtypeSupportList_2.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
-    auto selfDtyte = (*self)[0]->GetDataType();
+    // 空列表直接返回，避免在列表长度判断前解引用首元素
     if (self->Size() == 0) {
         return true;
     }
+    auto selfDtyte = (*self)[0]->GetDataType();
     // checkself input dtype, and check the releation of input and out
     OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList_2, return false);
     for (uint64_t k = 0; k < self->Size(); k++) {
@@ -119,6 +139,13 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
     // tensor 维度检查
     for (uint64_t k = 0; k < self->Size(); k++) {
         OP_CHECK_MAX_DIM((*self)[k], MAX_SUPPORT_DIMS_NUMS, return false);
+    }
+
+    // self和out的tensor个数必须一致，避免后续按下标访问out越界
+    if (self->Size() != out->Size()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors, got %lu and %lu",
+                self->Size(), out->Size());
+        return false;
     }
 
     // self和out的shape必须一致
@@ -158,30 +185,52 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
     switch (tensorDtype) {
         case DataType::DT_INT32:
             if (val > static_cast<double>(INT32_MAX_VAL) || val < static_cast<double>(INT32_MIN_VAL)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", "Scalar value exceeds int32 range.");
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0026", (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+                    (std::vector<const char*>{"scalar", "aclnnForeachMinimumScalarV2", (std::to_string(val)).c_str(),
+                                              "Scalar value exceeds int32 range."}));
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT:
             if (val < static_cast<double>(FLOAT32_MIN_VALUE) || val > static_cast<double>(FLOAT32_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", "Scalar value exceeds float32 range.");
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0026", (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+                    (std::vector<const char*>{"scalar", "aclnnForeachMinimumScalarV2", (std::to_string(val)).c_str(),
+                                              "Scalar value exceeds float32 range."}));
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT16:
             if (val > static_cast<double>(FLOAT16_MAX_VALUE) || val < static_cast<double>(FLOAT16_MIN_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", "Scalar value exceeds float16 range.");
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0026", (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+                    (std::vector<const char*>{"scalar", "aclnnForeachMinimumScalarV2", (std::to_string(val)).c_str(),
+                                              "Scalar value exceeds float16 range."}));
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_BF16:
             if (val > static_cast<double>(BFLOAT16_MAX_VALUE) || val < static_cast<double>(BFLOAT16_MIN_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", "Scalar value exceeds bfloat16 range.");
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0026", (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+                    (std::vector<const char*>{"scalar", "aclnnForeachMinimumScalarV2", (std::to_string(val)).c_str(),
+                                              "Scalar value exceeds bfloat16 range."}));
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported tensor data type for scalar value check");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s",
+                                   "Unsupported tensor data type for scalar value check");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0020", (std::vector<const char*>{"param_name", "op_name", "incorrect_dtype", "reason"}),
+                (std::vector<const char*>{"x", "aclnnForeachMinimumScalarV2",
+                                          (std::to_string(static_cast<int>(tensorDtype))).c_str(),
+                                          "Unsupported tensor data type for scalar value check"}));
             return ACLNN_ERR_PARAM_INVALID;
     }
 }
@@ -205,15 +254,13 @@ static aclnnStatus ExecForeachMinimumScalarV2GetWorkspaceSize(const aclTensorLis
         return ACLNN_SUCCESS;
     }
 
-    // self如果非连续，需要转连续
-    std::vector<const aclTensor*> tensorsVec;
-    for (size_t j = 0; j < x->Size(); ++j) {
-        auto secondContiguous = l0op::Contiguous((*x)[j], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVec.push_back(secondContiguous);
-    }
-    auto contiguousTensors = uniqueExecutor.get()->AllocTensorList(tensorsVec.data(), tensorsVec.size());
+    // 输入如果非连续，需要转连续（空tensor直接用，保持索引一致）
+    auto contiguousTensors = ForeachMakeContiguousTensorList(x, uniqueExecutor.get());
     CHECK_RET(contiguousTensors != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 输出如果非连续，需要转连续作为kernel输出buffer；连续/空则直接使用
+    auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
+    CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 校验scalar的数值是否满足约束
     ret_3 = CheckScalarValueValid(scalar, (*x)[0]->GetDataType());
@@ -227,9 +274,12 @@ static aclnnStatus ExecForeachMinimumScalarV2GetWorkspaceSize(const aclTensorLis
         otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, (*x)[0]->GetDataType());
     }
 
-    // 调用l0算子ForeachMinimumScalarV2进行计算
-    auto result = l0op::ForeachMinimumScalarV2(contiguousTensors, otherTensor, out, uniqueExecutor.get());
+    // 调用l0算子ForeachMinimumScalarV2进行计算，输出到连续buffer
+    auto result = l0op::ForeachMinimumScalarV2(contiguousTensors, otherTensor, contiguousOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
+    CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

@@ -21,6 +21,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 
@@ -183,7 +184,171 @@ static void TestMultiThread(const TransQuantParamV2TilingTestParam* params, size
     }
 }
 
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
+
 TEST_F(TestTransQuantParamV2Tiling, multi_thread)
 {
     TestMultiThread(casesParams, sizeof(casesParams) / sizeof(TransQuantParamV2TilingTestParam), 3);
+}
+// namespace error_message
+
+#define EXPECT_ERROR_CODE(expected) EXPECT_TRUE(HasEZCode(expected)) << "Expected error code " << expected
+
+// After each test, verify no EZ9999 internal code was captured
+class Tqp2NoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"TestTransQuantParamV2Tiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_tqp2 = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new Tqp2NoEz9999Check());
+    return 0;
+}();
+
+// 错误码用例公共入口: 沿用原用例的 faker 搭建, 支持覆盖 round_mode、scale 原始形状与 tiling 容量
+static ge::graphStatus RunTqp2TilingCase(int64_t roundMode, const gert::Shape& scaleOriShape, size_t tilingCap)
+{
+    gert::StorageShape scaleShape;
+    gert::StorageShape offsetShape;
+    gert::StorageShape outputShape;
+    scaleShape.MutableStorageShape() = scaleOriShape;
+    offsetShape.MutableStorageShape() = gert::Shape({8});
+    outputShape.MutableStorageShape() = gert::Shape({8});
+    scaleShape.MutableOriginShape() = scaleOriShape;
+    offsetShape.MutableOriginShape() = offsetShape.MutableStorageShape();
+    outputShape.MutableOriginShape() = outputShape.MutableStorageShape();
+
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    string compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196352, "L2_SIZE": 33554432, "L1_SIZE": 524032,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24,
+                          "cube_core_cnt": 24, "vector_core_cnt": 48, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    TransQuantParamV2CompileInfo compileInfo;
+
+    std::string opType("TransQuantParamV2");
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    EXPECT_NE(opImpl, nullptr);
+    if (opImpl == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto rawTilingData = gert::TilingData::CreateCap(tilingCap);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&scaleShape, &offsetShape})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"round_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(roundMode)}})
+                      .TilingData(rawTilingData.get())
+                      .Workspace(workspace)
+                      .SetOpType(opType)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    return opImpl->tiling(tilingContext);
+}
+
+TEST_F(TestTransQuantParamV2Tiling, err_round_mode_ez0026)
+{
+    InitErrMgr();
+    EXPECT_EQ(RunTqp2TilingCase(5, gert::Shape({8}), 4096), ge::GRAPH_FAILED);
+    EXPECT_ERROR_CODE("EZ0026");
+}
+
+TEST_F(TestTransQuantParamV2Tiling, err_scale_shape_invalid_ez0009)
+{
+    InitErrMgr();
+    // 平台不支持 l12bt bf16 且 scale 为 (2,8), 不满足 (n,)/(1,n) 约束
+    EXPECT_EQ(RunTqp2TilingCase(0, gert::Shape({2, 8}), 4096), ge::GRAPH_FAILED);
+    EXPECT_ERROR_CODE("EZ0009");
+}
+
+TEST_F(TestTransQuantParamV2Tiling, err_tiling_capacity_ez1008)
+{
+    InitErrMgr();
+    // tiling 数据 12 字节 > 容量 8 字节, 触发 tiling 框架契约检查
+    EXPECT_EQ(RunTqp2TilingCase(0, gert::Shape({8}), 8), ge::GRAPH_FAILED);
+    EXPECT_ERROR_CODE("EZ1008");
 }
