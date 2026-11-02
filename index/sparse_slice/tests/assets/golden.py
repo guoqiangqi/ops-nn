@@ -11,6 +11,8 @@
 # ----------------------------------------------------------------------------
 
 
+import numpy as np
+
 __golden__ = {"kernel": {"sparse_slice": "sparse_slice_golden"}}
 
 
@@ -27,34 +29,7 @@ def sparse_slice_golden(indices, values, shape, start, size, **kwargs):
     Returns:
         Output tensor
     """
-    import tensorflow as tf
-
-    tf.compat.v1.disable_eager_execution()
-    indices_holder = tf.compat.v1.placeholder(shape=indices.shape, dtype=indices.dtype)
-    values_holder = tf.compat.v1.placeholder(shape=values.shape, dtype=values.dtype)
-    dense_shape_holder = tf.compat.v1.placeholder(shape=shape.shape, dtype=shape.dtype)
-    start_holder = tf.compat.v1.placeholder(shape=start.shape, dtype=start.dtype)
-    size_holder = tf.compat.v1.placeholder(shape=size.shape, dtype=size.dtype)
-
-    out_indices, out_values, out_shape = tf.raw_ops.SparseSlice(
-        indices=indices_holder,
-        values=values_holder,
-        shape=dense_shape_holder,
-        start=start_holder,
-        size=size_holder,
-    )
-
-    feed_dict = {
-        indices_holder: indices,
-        values_holder: values,
-        dense_shape_holder: shape,
-        start_holder: start,
-        size_holder: size,
-    }
-    init_op = tf.compat.v1.global_variables_initializer()
-
-    with tf.compat.v1.Session() as sess:
-        sess.run(init_op)
-        res = sess.run((out_indices, out_values, out_shape), feed_dict=feed_dict)
-
-    return res
+    end = start + size
+    out_shape = np.maximum(np.minimum(shape, end) - start, 0)
+    selected = np.all((indices >= start) & (indices < end), axis=1)
+    return indices[selected] - start, values[selected], out_shape
