@@ -21,7 +21,7 @@
 #define UNIQUE_DIM_AICORE
 #endif
 
-namespace unique_dim {
+namespace UniqueDimMetadata {
 
 UNIQUE_DIM_AICORE inline uint64_t EmptyShapeMetadataValue(uint32_t index, int64_t inputDimNum, const int64_t* inputDims)
 {
@@ -43,7 +43,7 @@ UNIQUE_DIM_AICORE inline uint64_t EmptyShapeMetadataValue(uint32_t index, int64_
     return 1;
 }
 
-} // namespace unique_dim
+} // namespace UniqueDimMetadata
 
 #undef UNIQUE_DIM_AICORE
 

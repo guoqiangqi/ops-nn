@@ -24,7 +24,7 @@ __aicore__ inline void FillEmptyShapeValues(LocalTensor<uint64_t>& shapeTensor, 
                                             const int64_t* inputDims)
 {
     for (uint32_t i = 0; i < SHAPE_LEN; ++i) {
-        shapeTensor.SetValue(i, unique_dim::EmptyShapeMetadataValue(i, inputDimNum, inputDims));
+        shapeTensor.SetValue(i, UniqueDimMetadata::EmptyShapeMetadataValue(i, inputDimNum, inputDims));
     }
 }
 

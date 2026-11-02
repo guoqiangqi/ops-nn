@@ -44,7 +44,7 @@ TEST(UniqueDimEmptyShapeMetadataTest, preserves_2d_shape_and_empty_auxiliary_sha
     const int64_t inputDims[] = {0, 5};
     std::array<uint64_t, SHAPE_LEN> metadata{};
     for (uint32_t i = 0; i < metadata.size(); ++i) {
-        metadata[i] = unique_dim::EmptyShapeMetadataValue(i, 2, inputDims);
+        metadata[i] = UniqueDimMetadata::EmptyShapeMetadataValue(i, 2, inputDims);
     }
 
     EXPECT_EQ(metadata[SHAPE0_SIZE_IDX], 0x80000002);
@@ -61,7 +61,7 @@ TEST(UniqueDimEmptyShapeMetadataTest, preserves_3d_shape_and_empty_auxiliary_sha
     const int64_t inputDims[] = {0, 5, 6};
     std::array<uint64_t, SHAPE_LEN> metadata{};
     for (uint32_t i = 0; i < metadata.size(); ++i) {
-        metadata[i] = unique_dim::EmptyShapeMetadataValue(i, 3, inputDims);
+        metadata[i] = UniqueDimMetadata::EmptyShapeMetadataValue(i, 3, inputDims);
     }
 
     EXPECT_EQ(metadata[SHAPE0_SIZE_IDX], 0x80000003);
