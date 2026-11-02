@@ -33,9 +33,4 @@ struct ForeachAddcdivScalarListTilingData {
     int64_t tensorEndOffsetList[MAX_CORE_NUM_FOREACH_ADDCDIV];   // Offset in end tensor per core (inclusive)
 };
 
-struct ForeachAddcdivScalarListCompileInfo {
-    int64_t coreNum;
-    int64_t ubSize;
-};
-
 #endif // FOREACH_ADDCDIV_SCALAR_LIST_TILING_H
