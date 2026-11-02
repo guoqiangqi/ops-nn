@@ -42,7 +42,7 @@ constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
 
-template<int32_t GroupWidth = 0, int32_t VectorWidth = 0, bool OptimizedBackend = true, bool PrefetchBackend = true> class UnionSparseMeta {
+template<int32_t GroupWidth = 0, int32_t VectorWidth = 0, bool OptimizedBackend = true> class UnionSparseMeta {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv,
         GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,

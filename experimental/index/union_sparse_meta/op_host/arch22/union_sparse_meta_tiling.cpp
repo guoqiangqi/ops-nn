@@ -269,7 +269,7 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
     context->SetTilingKey(static_cast<uint64_t>(legacyScalar ? 0 :
-        (*unionSize == 8 && *blockY == 8 ? 108 : (*unionSize == 8 && *blockY == 128 ? 128 : *unionSize))));
+        (*unionSize == 8 && *blockY == 8 ? 108 : *unionSize)));
     return ge::GRAPH_SUCCESS;
 }
 

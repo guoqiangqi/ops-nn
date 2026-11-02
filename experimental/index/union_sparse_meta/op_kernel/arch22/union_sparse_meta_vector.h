@@ -21,7 +21,7 @@ static constexpr uint32_t kVectorKey = 0x7effffffU;
 __aicore__ inline bool CanVectorResident()
 {
     const int64_t runs = Width() * ((topK_ + kVectorLanes - 1) / kVectorLanes);
-    return tile_ >= 8 && Width()*window_ >= ((UNION_SPARSE_META_SIMD_VECTOR_PREFETCH && PrefetchBackend) ? 2 : 1)*kVectorLanes && runs <= 128 &&
+    return tile_ >= 8 && Width()*window_ >= (UNION_SPARSE_META_SIMD_VECTOR_PREFETCH ? 2 : 1)*kVectorLanes && runs <= 128 &&
         Width()*((topK_+7)/8*8)*16+kVectorScratchBytes <= algorithmBytes_;
 }
 __aicore__ inline float KeyFloat(uint32_t word)
@@ -255,7 +255,7 @@ __aicore__ inline void VectorResident()
     InitVectorOffsets(scratch, int64_t(allocated)*4);
     Fence<HardEvent::S_V>();
     int32_t lengths[128], runs = 0, proposals = 0;
-    const bool prefetch = UNION_SPARSE_META_SIMD_VECTOR_PREFETCH && PrefetchBackend && Width()*window_ >= 2*kVectorLanes;
+    const bool prefetch = UNION_SPARSE_META_SIMD_VECTOR_PREFETCH && Width()*window_ >= 2*kVectorLanes;
     int32_t inputSlot = 0;
     if (prefetch) {
         int32_t first = 0;
