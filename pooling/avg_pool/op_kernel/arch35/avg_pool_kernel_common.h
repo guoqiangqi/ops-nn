@@ -187,11 +187,17 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            // dav-516r2 (Ascend5162A)：VL=32B 时逐轮 mask 按剩余列数收窄（真机输出全 1 修复：
+            // 末轮满 mask Scatter 越界写，输出出现 0x5a5a/全 1）
             uint32_t curSreg = static_cast<uint32_t>(cols) - static_cast<uint32_t>(j) * repeatElm;
             if (curSreg > repeatElm) {
                 curSreg = repeatElm;
             }
             preg = Reg::UpdateMask<U>(curSreg);
+#else
+            preg = Reg::UpdateMask<U>(sreg);
+#endif
             for (uint16_t k = 0; k < rows; k++) {
                 Reg::LoadAlign(v0, curSrcAddr + k * srcRowStride);
                 Reg::Scatter(curDstAddr + k * dstRowStride, v0, sIndex, preg);
