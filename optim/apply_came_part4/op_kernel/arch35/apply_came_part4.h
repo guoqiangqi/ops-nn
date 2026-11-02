@@ -406,6 +406,14 @@ __aicore__ inline void ApplyCamePart4<T>::CalcScalarInput()
     N_ = inputLocal.GetValue(0);
     M_ = inputLocal.GetValue(1);
     PipeBarrier<PIPE_ALL>();
+    // A zero/negative global shape would produce Inf/NaN in the r/c update and the
+    // denominator; fall back to the real tensor shape like the golden does.
+    if (N_ <= 0) {
+        N_ = nShape_;
+    }
+    if (M_ <= 0) {
+        M_ = mShape_;
+    }
 }
 
 // ------------------------------- Pre phase (sum_r) -------------------------------
@@ -522,7 +530,15 @@ template <typename T>
 __aicore__ inline void ApplyCamePart4<T>::CopyInR(int64_t baseOffset, int64_t num)
 {
     LocalTensor<T> rInput = rcInQue_.AllocTensor<T>();
-    DataCopy(rInput, rInGm_[baseOffset], CeilDiv(num, NUM_PER_BLOCK) * NUM_PER_BLOCK);
+    // Pad the tail block instead of reading past the end of r_in GM
+    // (CeilDiv-based DataCopy would touch up to NUM_PER_BLOCK-1 out-of-range elements).
+    DataCopyExtParams rCopyParams{1, static_cast<uint32_t>(num * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> rPadParams{true, 0, static_cast<uint8_t>(NUM_PER_BLOCK - num % NUM_PER_BLOCK), 0};
+    if (num % NUM_PER_BLOCK == 0) {
+        DataCopy(rInput, rInGm_[baseOffset], num);
+    } else {
+        DataCopyPad(rInput, rInGm_[baseOffset], rCopyParams, rPadParams);
+    }
     rcInQue_.EnQue(rInput);
 }
 
@@ -531,7 +547,14 @@ __aicore__ inline void ApplyCamePart4<T>::CopyInSumur(int64_t baseOffset, int64_
 {
     LocalTensor<float> sumurInput = sumurcQue_.AllocTensor<float>();
     constexpr int64_t FLOAT_PER_BLOCK = ONE_BLK / sizeof(float);
-    DataCopy(sumurInput, sumurGm_[baseOffset], CeilDiv(num, FLOAT_PER_BLOCK) * FLOAT_PER_BLOCK);
+    // Pad the tail block instead of reading past the end of sum_u_r GM.
+    DataCopyExtParams sCopyParams{1, static_cast<uint32_t>(num * sizeof(float)), 0, 0, 0};
+    DataCopyPadExtParams<float> sPadParams{true, 0, static_cast<uint8_t>(FLOAT_PER_BLOCK - num % FLOAT_PER_BLOCK), 0};
+    if (num % FLOAT_PER_BLOCK == 0) {
+        DataCopy(sumurInput, sumurGm_[baseOffset], num);
+    } else {
+        DataCopyPad(sumurInput, sumurGm_[baseOffset], sCopyParams, sPadParams);
+    }
     sumurcQue_.EnQue(sumurInput);
 }
 
@@ -596,7 +619,14 @@ template <typename T>
 __aicore__ inline void ApplyCamePart4<T>::CopyInC(int64_t baseOffset, int64_t num)
 {
     LocalTensor<T> cInput = rcInQue_.AllocTensor<T>();
-    DataCopy(cInput, cInGm_[baseOffset], CeilDiv(num, NUM_PER_BLOCK) * NUM_PER_BLOCK);
+    // Pad the tail block instead of reading past the end of c_in GM.
+    DataCopyExtParams cCopyParams{1, static_cast<uint32_t>(num * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> cPadParams{true, 0, static_cast<uint8_t>(NUM_PER_BLOCK - num % NUM_PER_BLOCK), 0};
+    if (num % NUM_PER_BLOCK == 0) {
+        DataCopy(cInput, cInGm_[baseOffset], num);
+    } else {
+        DataCopyPad(cInput, cInGm_[baseOffset], cCopyParams, cPadParams);
+    }
     rcInQue_.EnQue(cInput);
 }
 
@@ -660,8 +690,16 @@ __aicore__ inline void ApplyCamePart4<T>::ProcessParam()
     InitProcessParam();
 
     // calc denominator once, not in cycle
+    // A zero or negative denominator (e.g. beta3=0 with sum_u_rc=0, or beta3=1 with
+    // sum_r=0) would turn rcCoefficient_ into +/-Inf and poison every param_out with
+    // NaN through sqrt/div. Keep the neutral coefficient instead so the update
+    // degrades to the plain (1-lr*wd)*param - lr*m path.
     float denominator = beta3_ * sumR_ / N_ + (1.0f - beta3_) * sumURC_ / (M_ * N_);
-    rcCoefficient_ = 1.0f / denominator;
+    if (!(denominator > 0.0f)) {
+        rcCoefficient_ = 1.0f;
+    } else {
+        rcCoefficient_ = 1.0f / denominator;
+    }
 
     rRcBlockOffset_ = blockIdx_ * rRcNumPerCore_;
 

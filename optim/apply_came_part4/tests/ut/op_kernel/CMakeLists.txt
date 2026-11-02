@@ -1,0 +1,7 @@
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    if("ascend950" IN_LIST ASCEND_COMPUTE_UNIT OR "ascend950pr_9599" IN_LIST ASCEND_COMPUTE_UNIT)
+        AddOpTestCase(apply_came_part4 "ascend950pr_9599" "")
+    else()
+        AddOpTestCase(apply_came_part4 "ascend910B1" "")
+    endif()
+endif()
