@@ -181,14 +181,38 @@ TEST_F(l2_foreach_minimum_scalar_v2_test, ascend910B2_foreach_minimum_scalar_v2_
     EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }
 
-// Regression: x=FLOAT16 + scalar=DOUBLE (e.g. 70000.0) must be accepted by host and the
-// scalar must be converted in FLOAT32 precision on device. Converting the scalar down to
-// FLOAT16 turns 70000.0 into inf and silently produces all-zero output. See the scalar
-// promotion rule in foreach_utils/op_host/foreach_scalar_convert_helper.h.
-TEST_F(l2_foreach_minimum_scalar_v2_test, ascend910B2_foreach_minimum_scalar_v2_fp16_big_double_scalar)
+// Regression guard for the scalar conversion rule in
+// foreach_utils/op_host/foreach_scalar_convert_helper.h.
+// Case 1: a DOUBLE scalar beyond the FLOAT16 value range (70000.0 > 65504) must be rejected by
+// CheckScalarValueValid with ACLNN_ERR_PARAM_INVALID (161002). For maximum/minimum the scalar can
+// become the output value directly, so an out-of-range scalar would silently produce inf in a
+// FLOAT16 output. The host-side value-range check is intentional and must stay.
+// Case 2: a DOUBLE scalar within the FLOAT16 range but not exactly representable in FLOAT16
+// (3.14159) must be accepted, and is converted to FLOAT32 by the host (previously it was truncated
+// to FLOAT16 first, losing precision). Note: op_api UT runs in a host mock environment where
+// TestGetWorkspaceSize only exercises parameter validation, not the device kernel; numerical
+// verification of the promotion path is covered by ST on real devices.
+TEST_F(l2_foreach_minimum_scalar_v2_test,
+       ascend910B2_foreach_minimum_scalar_v2_fp16_double_scalar_out_of_range_double_rejected)
 {
     vector<vector<int64_t>> selfDims = {{2, 2}};
     auto scalar_desc = ScalarDesc((double)70000.0);
+    vector<vector<int64_t>> outDims = {{2, 2}};
+    auto x = TensorDesc(selfDims[0], ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc(outDims[0], ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto xList = TensorListDesc({x});
+    auto outList = TensorListDesc({out});
+    auto ut = OP_API_UT(aclnnForeachMinimumScalarV2, INPUT(xList, scalar_desc), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_foreach_minimum_scalar_v2_test,
+       ascend910B2_foreach_minimum_scalar_v2_fp16_double_scalar_in_range_double_accepted)
+{
+    vector<vector<int64_t>> selfDims = {{2, 2}};
+    auto scalar_desc = ScalarDesc((double)3.14159);
     vector<vector<int64_t>> outDims = {{2, 2}};
     auto x = TensorDesc(selfDims[0], ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto out = TensorDesc(outDims[0], ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
