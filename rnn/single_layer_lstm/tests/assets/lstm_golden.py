@@ -17,6 +17,7 @@ The interfaces register separate TestSpec classes with their own contracts.
 import contextlib
 import warnings
 
+import numpy as np
 import torch
 
 __spec__ = {
@@ -24,6 +25,22 @@ __spec__ = {
     "torch._VF.lstm": "VfLstmTestSpec",
     "aclnnLSTM": "AclnnLstmTestSpec",
 }
+
+
+def _to_torch(value):
+    """numpy -> torch 桥接：库用例（TTK aclnn schema）经 function-form golden 传入
+    numpy 数组，repo ST 用例传入 torch 张量；参考实现统一按 torch 计算。
+    bf16（ml_dtypes）经 int16 位桥无损转 torch.bfloat16。标量原样透传。"""
+    if value is None or isinstance(value, torch.Tensor):
+        return value
+    if isinstance(value, (list, tuple)):
+        return type(value)(_to_torch(v) for v in value)
+    if isinstance(value, np.ndarray):
+        name = getattr(value.dtype, "name", str(value.dtype))
+        if "bfloat16" in name:
+            return torch.from_numpy(np.ascontiguousarray(value).view(np.int16)).view(torch.bfloat16)
+        return torch.from_numpy(value)
+    return value
 
 
 def _wide(value):
@@ -134,8 +151,6 @@ def _prepare_aclnn(input, hx, params, has_bias, num_layers, batch_first, cpu_fp6
 
     x = convert(input).transpose(0, 1) if batch_first else convert(input)
     t, b, width = x.shape
-    if t == 0:
-        raise NotImplementedError("T=0 is outside this reference's supported domain")
     stride = 4 if has_bias else 2
     if len(params) != stride * num_layers:
         raise ValueError("params length must be numLayers * (4 if hasBias else 2)")
@@ -169,6 +184,15 @@ def _aclnn_forward_reference(
     x, (h0, c0), weights = _prepare_aclnn(
         input, hx, params, has_bias, num_layers, batch_first, cpu_fp64
     )
+    # T=0（空序列）：y 与 saved-state 为空，hy/cy 取初始状态（与算子 A5 空输入语义一致）。
+    # 结构须与常规路径同构：7 个 saved 组，每组 num_layers 个 (T,B,h) 空张量。
+    if x.shape[0] == 0:
+        hidden = h0.shape[-1]
+        empty_y = x.new_empty((0, x.shape[1], hidden))
+        if batch_first:
+            empty_y = empty_y.transpose(0, 1).contiguous()
+        saved = [[x.new_empty((0, x.shape[1], hidden)) for _ in range(num_layers)] for _ in range(7)]
+        return (empty_y, h0, c0, *saved)
     stride = 4 if has_bias else 2
     # List order: i, candidate j, f, o, h, c, tanh(c); members are time-first.
     saved = [[] for _ in range(7)]
@@ -213,6 +237,10 @@ class AclnnLstmGolden:
         bidirectional,
         batchFirst,
     ):
+        input = _to_torch(input)
+        params = _to_torch(params)
+        hx = _to_torch(hx)
+        batchSizes = _to_torch(batchSizes)
         _check_aclnn_options(batchSizes, numLayers, dropout, bidirectional)
         result = _aclnn_forward_reference(
             input, params, hx, hasBias, numLayers, batchFirst
@@ -256,8 +284,12 @@ def aclnn_lstm_golden(
         bidirectional,
         batchFirst,
     )
-    # TTK compares flattened output buffers, including each TensorList member.
-    return (*result[:3], *(tensor for group in result[3:] for tensor in group))
+    # TTK aclnn 比对按输出槽位 1:1 对应（实测仅比较 Top-10 槽位，TensorList 槽位
+    # 只取首个成员，不展开）。因此返回 3 个标量输出 + 7 个 TensorList 的 layer 0
+    # 成员；layer>=1 的 saved-state 超出比对覆盖，属覆盖缺口。
+    if len(result) == 3:
+        return result
+    return (*result[:3], *[group[0] for group in result[3:]])
 
 
 class _AclnnForwardCuda:
@@ -292,13 +324,20 @@ class _AclnnForwardCuda:
             input, params, hx, hasBias, numLayers, batchFirst, cpu_fp64=False
         )
         result = result if train else result[:3]
-        return (*result[:3], *(tensor for group in result[3:] for tensor in group))
+        if len(result) == 3:
+            return result
+        return (*result[:3], *[group[0] for group in result[3:]])
 
 
 class AclnnLstmTestSpec:
     golden = staticmethod(aclnn_lstm_golden)
     third_party = {"torch": _AclnnForwardCuda}
+    # 两方口径（本机无 XPU 三方端点；三方运行可 CLI --compare cross_check 覆盖）。
+    # 显式 max_abs_error_limit：LSTM 输出幅值可随权重/序列长度放大到 1e3 量级，
+    # TTK 动态上限（32*ULP 下限）固定 1e-2 会误判相对误差在 rtol 内的元素；
+    # 逐元素判定仍由 rtol/atol 与 matched_ratio>=0.99 约束。
     tolerance = {
-        dtype: {"standard": "cross_check", "level": "L2"}
-        for dtype in ("float16", "bfloat16", "float32")
+        "float32": {"standard": "mix_tolerance", "rtol": 1e-3, "atol": 1e-3, "max_abs_error_limit": 1e3},
+        "float16": {"standard": "mix_tolerance", "rtol": 1e-3, "atol": 1e-3, "max_abs_error_limit": 1e2},
+        "bfloat16": {"standard": "mix_tolerance", "rtol": 1e-2, "atol": 1e-2, "max_abs_error_limit": 1e2},
     }
