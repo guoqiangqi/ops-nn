@@ -218,9 +218,10 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            // dav-516r2 (Ascend5162A)：VL=32B 时 repeatElm(16) < cols，多轮循环下 mask 必须按
             // 本轮剩余列数收窄，否则超 VL 的 mask 使 Scatter 越界散写（带 pad 用例
-            // cols=inW+padLeft+padRight 超 16 时真机越界）；950 上 repeatElm >= cols 单轮完成，
-            // sreg 不变，行为与原实现完全一致
+            // cols=inW+padLeft+padRight 超 16 时真机越界）
             uint32_t curSreg = sreg - j * repeatElm;
             if (curSreg > repeatElm) {
                 curSreg = repeatElm;
@@ -230,6 +231,13 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
             } else {
                 preg = Reg::UpdateMask<U>(curSreg);
             }
+#else
+            if constexpr (sizeof(T) == B64) {
+                preg = Reg::UpdateMask<U, Reg::RegTraitNumTwo>(sreg);
+            } else {
+                preg = Reg::UpdateMask<U>(sreg);
+            }
+#endif
             for (uint16_t k = 0; k < rows; k++) {
                 if constexpr (sizeof(T) == B8) {
                     Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B8>(v0, curSrcAddr + k * srcRowStride);
