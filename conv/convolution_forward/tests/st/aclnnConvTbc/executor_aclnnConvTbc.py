@@ -15,7 +15,7 @@ from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
-from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
+from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat, TensorPtr
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
 def HNC_2_NCH(tensor):
