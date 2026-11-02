@@ -60,15 +60,15 @@ __aicore__ inline void RunWeightQuantMxBlazeSwat(
         asc::te::make_shape(static_cast<int64_t>(tilingData.m), static_cast<int64_t>(tilingData.n),
                             static_cast<int64_t>(tilingData.k)),
         {x1, x1Scale, x2Scale, y,
-         asc::te::make_shape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
-                             static_cast<int64_t>(tilingData.tileShapeKL1),
+         asc::te::make_shape(static_cast<int64_t>(tilingData.mL1), static_cast<int64_t>(tilingData.nL1),
+                             static_cast<int64_t>(tilingData.kL1),
                              static_cast<int64_t>(tilingData.tileShapeScaleKL1)),
-         asc::te::make_shape(static_cast<int64_t>(tilingData.l0BaseM), static_cast<int64_t>(tilingData.l0BaseN),
+         asc::te::make_shape(static_cast<int64_t>(tilingData.baseM), static_cast<int64_t>(tilingData.baseN),
                              static_cast<int64_t>(tilingData.baseK)),
-         tilingData.l1BufferNum, tilingData.hasBias != 0U},
+         tilingData.l1BufferNum, tilingData.scaleBufferNum, tilingData.hasBias != 0U},
         {x2, bias, tilingData.kBubSize, tilingData.nBubSize, tilingData.ubBufferNum,
-         tilingData.disableWeightL2 != 0U},
-        {tilingData.baseM, tilingData.baseN, tilingData.mTailTile, tilingData.nTailTile, tilingData.mBaseTailSplitCnt,
+         tilingData.ubRowChunkSize, tilingData.disableWeightL2 != 0U},
+        {tilingData.mL1, tilingData.nL1, tilingData.mTailTile, tilingData.nTailTile, tilingData.mBaseTailSplitCnt,
          tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain}};
     KernelImpl kernel;
     kernel(params);

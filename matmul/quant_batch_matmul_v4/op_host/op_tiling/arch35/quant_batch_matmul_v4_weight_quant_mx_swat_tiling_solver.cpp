@@ -375,6 +375,8 @@ bool WeightQuantMxSwatTilingSolver::ValidateTilingResult() const
                              runInfo_.baseK % matmul_v4::K_ALIGN_SIZE_MX == 0UL && runInfo_.tileShapeKL1 > 0UL &&
                              runInfo_.tileShapeKL1 % runInfo_.baseK == 0UL && runInfo_.tileShapeScaleKL1 > 0UL &&
                              runInfo_.tileShapeScaleKL1 % runInfo_.tileShapeKL1 == 0UL;
+    hasValidTileShape = hasValidTileShape && runInfo_.l0BaseM > 0UL && runInfo_.l0BaseN > 0UL &&
+                        runInfo_.baseM % runInfo_.l0BaseM == 0UL && runInfo_.baseN % runInfo_.l0BaseN == 0UL;
     if (!hasValidTileShape) {
         return false;
     }
@@ -437,14 +439,12 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.m = static_cast<uint32_t>(shape_.m);
     tilingData.n = static_cast<uint32_t>(shape_.n);
     tilingData.k = static_cast<uint32_t>(shape_.k);
-    tilingData.baseM = static_cast<uint32_t>(runInfo_.baseM);
-    tilingData.baseN = static_cast<uint32_t>(runInfo_.baseN);
+    tilingData.baseM = static_cast<uint32_t>(runInfo_.l0BaseM);
+    tilingData.baseN = static_cast<uint32_t>(runInfo_.l0BaseN);
     tilingData.baseK = static_cast<uint32_t>(runInfo_.baseK);
-    // Compatibility baseline keeps one MMAD fragment per L1 tile. The fields now
-    // allow a smaller L0 tile to be selected independently by later search paths.
-    tilingData.l0BaseM = static_cast<uint32_t>(runInfo_.l0BaseM);
-    tilingData.l0BaseN = static_cast<uint32_t>(runInfo_.l0BaseN);
-    tilingData.tileShapeKL1 = static_cast<uint32_t>(runInfo_.tileShapeKL1);
+    tilingData.mL1 = static_cast<uint32_t>(runInfo_.baseM);
+    tilingData.nL1 = static_cast<uint32_t>(runInfo_.baseN);
+    tilingData.kL1 = static_cast<uint32_t>(runInfo_.tileShapeKL1);
     tilingData.tileShapeScaleKL1 = static_cast<uint32_t>(runInfo_.tileShapeScaleKL1);
     tilingData.usedCoreNum = static_cast<uint32_t>(runInfo_.totalBlockCnt >= platform_.aicNum ?
                                                        platform_.aicNum :
@@ -468,6 +468,10 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.yDtype = static_cast<uint32_t>(yDtype);
     tilingData.l1BufferNum = static_cast<uint32_t>(targetL1BufferNum_);
     tilingData.ubBufferNum = static_cast<uint32_t>(targetUbBufferNum_);
+    tilingData.scaleBufferNum = DOUBLE_SCALE_BUFFER;
+    // Reserved for row-chunk VF->MTE3 pipelining; keep the current path until
+    // the per-scenario enable condition is established.
+    tilingData.ubRowChunkSize = 0U;
     // One M tile covers the complete M, so this B tile is not reused by another M tile.
     // The kernel checks each L1 tile's inner-axis alignment before applying the hint.
     tilingData.disableWeightL2 = static_cast<uint32_t>(allowWeightL2Bypass_ && runInfo_.baseM >= shape_.m);
