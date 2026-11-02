@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,18 +7,13 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""FusedBiasLeakyReluGrad TTK TestSpec：为 kernel 路由补 third_party 竞品声明。
+"""FusedBiasLeakyReluGrad TTK TestSpec（kernel 路由，自包含）。
 
-交付件的 ``cpu_golden.py`` 只有 ``__golden__``（kernel），没有 ``__spec__``/``third_party``，
-因此 ``--compare cross_check`` 会因"无三方声明"判 ``GOLDEN_FAILURE``。本文件只补声明，
-不改动交付件原件：
-
-- ``golden`` 直接复用交付件实现（与内核同序：Compare/Select/Mul/Muls，fp16/bf16 先升 FP32）。
-- ``third_party`` 取 PyTorch 自身对该反向的算子 ``aten::leaky_relu_backward``，再乘 ``scale``。
-  ``spec.yaml`` 声明 ``reference_oracle.absent=true``（无单一 API 覆盖 BiasAdd+LeakyReLU+Scale
-  三合一反向），故 ``scale`` 需外部相乘；``bias`` 已并入前向保存的 ``features``，不重复加。
-- 不注册 ``aclnn`` 键：``aclnnFusedBiasLeakyReluGrad`` 公开 API 当前不存在（安装树只有
-  ES 接口 ``EsFusedBiasLeakyReluGrad``），按结论 aclnn 通路待算子补齐 API 后再加。
+- ``golden``：numpy 手写公式，对齐内核语义（fp16/bf16 先升 FP32 → Compare/Select →
+  Mul → Muls，``features==0`` 归负半轴），输出窄回算子输出 dtype。
+- ``third_party``：竞品参考 ``aten::leaky_relu_backward`` × ``scale``，入口升 FP32
+  对齐内核中间精度、出口窄回，与 golden 走不同实现路径（torch vs numpy）。
+- 不注册 ``aclnn`` 键：``aclnnFusedBiasLeakyReluGrad`` 公开 API 当前不存在。
 
 用法（需 NPU 侧＋配好 ``remote.endpoints`` 的 XPU 远端）::
 
@@ -26,17 +21,13 @@
       --plugin <本文件绝对路径> --config ttk.conf.yaml --compare cross_check
 """
 
-import importlib.util
-from pathlib import Path
-
 import numpy as np
 import torch
 
-_spec = importlib.util.spec_from_file_location(
-    "_fblrg_cpu_golden", Path(__file__).with_name("cpu_golden.py")
-)
-cpu_golden = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(cpu_golden)
+try:
+    from ml_dtypes import bfloat16 as _BF16
+except ImportError:
+    _BF16 = None
 
 __spec__ = {"fused_bias_leaky_relu_grad": "FusedBiasLeakyReluGradKernelSpec"}
 
@@ -50,27 +41,118 @@ _DEFAULT_NEGATIVE_SLOPE = 0.2
 _DEFAULT_SCALE = 1.414213562373
 
 
+# ---------------------------------------------------------------------------
+# dtype helpers
+# ---------------------------------------------------------------------------
+
+
+def _is_bf16(arr):
+    return arr.dtype.kind == "V" and arr.dtype.itemsize == 2
+
+
+def _bf16_to_f32(arr):
+    u16 = arr.view(np.uint16)
+    return (u16.astype(np.uint32) << 16).view(np.float32).copy()
+
+
+def _promote_to_fp32(arr):
+    """FP16/BF16 升 FP32；FP32/FP64 保持不变（不降精度）。"""
+    if arr is None:
+        return None
+    if arr.dtype == np.float16:
+        return arr.astype(np.float32)
+    if _is_bf16(arr):
+        return _bf16_to_f32(arr)
+    return arr
+
+
+def _flatten_dtypes(output_dtypes):
+    if output_dtypes and isinstance(output_dtypes[0], (list, tuple)):
+        return list(output_dtypes[0])
+    return list(output_dtypes or [])
+
+
+def _resolve_output_dtype(kwargs, y_grad):
+    flat = _flatten_dtypes(kwargs.get("output_dtypes"))
+    if flat and flat[0] is not None:
+        return flat[0]
+    return np.asarray(y_grad).dtype
+
+
+def _narrow(arr, tgt):
+    if isinstance(tgt, str) and tgt in ("bfloat16", "bf16") and _BF16 is not None:
+        return arr.astype(_BF16)
+    return arr.astype(tgt)
+
+
 def _attr(kwargs, key, camel, default):
     return float(kwargs.get(key, kwargs.get(camel, default)))
 
 
-def _third_party_torch(y_grad, features, **kwargs):
-    """竞品参考：PyTorch ``aten::leaky_relu_backward`` × ``scale``（float64 累加后回原 dtype）。"""
+# ---------------------------------------------------------------------------
+# golden / third_party
+# ---------------------------------------------------------------------------
+
+
+def _golden(y_grad, features, **kwargs):
     negative_slope = _attr(
         kwargs, "negative_slope", "negativeSlope", _DEFAULT_NEGATIVE_SLOPE
     )
     scale = _attr(kwargs, "scale", "scale", _DEFAULT_SCALE)
-    yg = torch.as_tensor(np.asarray(y_grad))
-    ft = torch.as_tensor(np.asarray(features))
-    grad = torch.ops.aten.leaky_relu_backward(yg, ft, negative_slope, False)
-    return (grad.double() * scale).to(yg.dtype).cpu().numpy()
+
+    yg = _promote_to_fp32(np.asarray(y_grad))
+    ft = _promote_to_fp32(np.asarray(features))
+
+    # Step 1: coef = where(features > 0, 1.0, negative_slope)
+    coef = np.where(ft > 0, np.float32(1.0), np.float32(negative_slope))
+    # Step 2/3: x_grad = y_grad * coef * scale（NPU 顺序）
+    x_grad = yg * coef * np.float32(scale)
+
+    return _narrow(x_grad, _resolve_output_dtype(kwargs, y_grad))
+
+
+def _tp_to_tensor(t):
+    """third_party 入参归一为 torch.Tensor（三方采集前框架可能已转 torch）。"""
+    if isinstance(t, torch.Tensor):
+        return t
+    a = np.asarray(t)
+    if _is_bf16(a) and _BF16 is not None:
+        a = a.view(_BF16)
+        return torch.from_numpy(a.astype(np.float32)).to(torch.bfloat16)
+    return torch.from_numpy(a)
+
+
+class _TorchThirdParty:
+    """竞品参考：``aten::leaky_relu_backward`` × ``scale``，入口升 FP32、出口窄回。"""
+
+    def __init__(
+        self, *, negative_slope=_DEFAULT_NEGATIVE_SLOPE, scale=_DEFAULT_SCALE, **kwargs
+    ):
+        self.negative_slope = float(negative_slope)
+        self.scale = float(scale)
+
+    def __call__(self, y_grad, features, **kwargs):
+        yg = _tp_to_tensor(y_grad)
+        ft = _tp_to_tensor(features)
+
+        # 入口加宽：fp16/bf16 → fp32，对齐内核中间精度
+        seen = []
+        if yg.dtype in (torch.float16, torch.bfloat16):
+            seen.append(yg.dtype)
+            yg = yg.float()
+        if ft.dtype in (torch.float16, torch.bfloat16):
+            ft = ft.float()
+
+        grad = torch.ops.aten.leaky_relu_backward(yg, ft, self.negative_slope, False)
+        out = grad * self.scale
+
+        # 出口窄回：对齐内核 CAST_RINT
+        return out.to(seen[0]) if seen else out
 
 
 class FusedBiasLeakyReluGradKernelSpec:
-    """Kernel 路径 np.ndarray -> np.ndarray；golden 复用交付件，third_party 走 torch。"""
+    """Kernel 路径 np.ndarray -> np.ndarray。"""
 
-    def golden(y_grad, features, **kwargs):
-        return cpu_golden._fused_bias_leaky_relu_grad_golden(y_grad, features, **kwargs)
-
-    third_party = {"torch": _third_party_torch}
+    golden = staticmethod(_golden)
+    third_party = {"torch": _TorchThirdParty}
     tolerance = _TOLERANCE
