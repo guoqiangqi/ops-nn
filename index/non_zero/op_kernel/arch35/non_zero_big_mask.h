@@ -19,11 +19,9 @@
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
 #include "non_zero_core_num.h"
-#include "../inc/platform.h"
 
 namespace NonZero {
 using namespace Ops::Base;
-using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::AddrReg;
 using AscendC::Reg::MaskReg;
