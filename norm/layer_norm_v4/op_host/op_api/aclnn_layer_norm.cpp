@@ -236,7 +236,7 @@ static bool CheckNormalizedShapeMatch(const aclTensor* input, const aclIntArray*
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     "aclnnLayerNorm", "biasOptional", std::to_string(biasDim).c_str(),
                     ("normalizedShape[" + std::to_string(index) + "] with value " + std::to_string(normDim) +
-                     " must match biasOptional dim[" + std::to_string(index) + "]")
+                     " must match bias dim[" + std::to_string(index) + "]")
                         .c_str());
                 return false;
             }

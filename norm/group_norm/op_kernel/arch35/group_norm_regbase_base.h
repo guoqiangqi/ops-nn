@@ -150,38 +150,157 @@ __aicore__ inline void StoreStatisticData(__local_mem__ T* dst, RegTensor<float>
 }
 
 template <typename T>
+__simd_callee__ inline void LoadInputDataCallee(RegTensor<float>& dst, __local_mem__ T* src, MaskReg& pregLoop,
+                                                uint32_t srcOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy(dst, src + srcOffset);
+    } else {
+        RegTensor<T> tmp;
+        DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmp, src + srcOffset);
+        Cast<float, T, castTraitB162B32Even>(dst, tmp, pregLoop);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void LoadGammaAndBetaDataCallee(RegTensor<float>& gamma, RegTensor<float>& beta,
+                                                       __local_mem__ T* gammaLocal, __local_mem__ T* betaLocal,
+                                                       MaskReg& pregLoop, uint32_t srcOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gamma, gammaLocal + srcOffset);
+        DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(beta, betaLocal + srcOffset);
+    } else {
+        RegTensor<T> gammaB16;
+        DataCopy<T, AscendC::Reg::LoadDist::DIST_BRC_B16>(gammaB16, gammaLocal + srcOffset);
+        Cast<float, T, castTraitB162B32Even>(gamma, gammaB16, pregLoop);
+        RegTensor<T> betaB16;
+        DataCopy<T, AscendC::Reg::LoadDist::DIST_BRC_B16>(betaB16, betaLocal + srcOffset);
+        Cast<float, T, castTraitB162B32Even>(beta, betaB16, pregLoop);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreOutputDataCallee(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& pregLoop,
+                                                  uint32_t dstOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy(dst + dstOffset, src, pregLoop);
+    } else {
+        RegTensor<T> tmpB16;
+        Cast<T, float, castTraitB322B16Even>(tmpB16, src, pregLoop);
+        DataCopy<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + dstOffset, tmpB16, pregLoop);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreStatisticDataCallee(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& pregLoop,
+                                                     uint32_t dstOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dst + dstOffset, src, pregLoop);
+    } else {
+        RegTensor<T> tmpB16;
+        Cast<T, float, castTraitB322B16Even>(tmpB16, src, pregLoop);
+        DataCopy<T, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(dst + dstOffset, tmpB16, pregLoop);
+    }
+}
+
+__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+                                               uint16_t innerLoop, uint32_t lastNum)
+{
+    RegTensor<float> tmpReg1;
+    RegTensor<float> tmpReg2;
+    RegTensor<float> tmpReg3;
+    LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+    MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t k = 0; k < outerLoop; k++) {
+        innerLoop = innerLoop / NormCommon::DICHOTOMY_ADD_COEFF;
+        for (uint16_t i = 0; i < innerLoop; i++) {
+            DataCopy(tmpReg1, src + i * NormCommon::V_LENGTH);
+            DataCopy(tmpReg2, src + (i + innerLoop) * NormCommon::V_LENGTH);
+            Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
+            DataCopy(src + i * NormCommon::V_LENGTH, tmpReg3, pregMain);
+        }
+        LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg0 = lastNum;
+    MaskReg pregLoop = UpdateMask<float>(sreg0);
+    DataCopy(tmpReg3, src);
+    ReduceSum(dstReg, tmpReg3, pregLoop);
+}
+
+template <typename T>
+__simd_vf__ inline void BaseInnerWelfordParallelUpdateWithInitVF(__local_mem__ T* x1Local,
+                                                                 __local_mem__ float* tmpMeanLocal,
+                                                                 __local_mem__ float* tmpVarLocal, uint64_t calLen,
+                                                                 float scale, uint16_t loopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> tmpMean;
+    RegTensor<float> tmpVar;
+    RegTensor<float> delta1;
+    RegTensor<float> delta2;
+    RegTensor<float> delta3;
+    RegTensor<float> delat4;
+    MaskReg pregLoop;
+    uint32_t sreg0 = calLen;
+    for (uint16_t i = 0; i < loopCount; i++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        LoadInputDataCallee<T>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
+        Duplicate(tmpMean, 0.0, pregLoop);
+        Sub(delta1, x1, tmpMean, pregLoop);
+        Muls(delta2, delta1, scale, pregLoop);
+        Add(tmpMean, tmpMean, delta2, pregLoop);
+        DataCopy(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
+
+        Duplicate(tmpVar, 0.0, pregLoop);
+        Sub(delta3, x1, tmpMean, pregLoop);
+        Mul(delat4, delta1, delta3, pregLoop);
+        Add(tmpVar, tmpVar, delat4, pregLoop);
+        DataCopy(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
+    }
+}
+
+template <typename T>
+__simd_vf__ inline void BaseInnerWelfordParallelUpdateVF(__local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal,
+                                                         __local_mem__ float* tmpVarLocal, uint64_t calLen, float scale,
+                                                         uint16_t loopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> tmpMean;
+    RegTensor<float> tmpVar;
+    RegTensor<float> delta1;
+    RegTensor<float> delta2;
+    RegTensor<float> delta3;
+    RegTensor<float> delat4;
+    MaskReg pregLoop;
+    uint32_t sreg0 = calLen;
+    for (uint16_t i = 0; i < loopCount; i++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        LoadInputDataCallee<T>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
+        DataCopy(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        Sub(delta1, x1, tmpMean, pregLoop);
+        Muls(delta2, delta1, scale, pregLoop);
+        Add(tmpMean, tmpMean, delta2, pregLoop);
+        DataCopy(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
+
+        DataCopy(tmpVar, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+        Sub(delta3, x1, tmpMean, pregLoop);
+        Mul(delat4, delta1, delta3, pregLoop);
+        Add(tmpVar, tmpVar, delat4, pregLoop);
+        DataCopy(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
+    }
+}
+
+template <typename T>
 __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal,
                                                             __local_mem__ float* tmpVarLocal, uint64_t calLen,
                                                             float scale)
 {
     uint16_t loopCount = CeilDiv(calLen, VL_FP32);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> x1;
-        RegTensor<float> tmpMean;
-        RegTensor<float> tmpVar;
-        RegTensor<float> delta1;
-        RegTensor<float> delta2;
-        RegTensor<float> delta3;
-        RegTensor<float> delat4;
-        MaskReg pregLoop;
-        uint32_t sreg0 = calLen;
-        for (uint16_t i = 0; i < loopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            LoadInputData<T>(x1, x1Local, pregLoop, i * VL_FP32);
-            Duplicate(tmpMean, 0.0, pregLoop);
-            Sub(delta1, x1, tmpMean, pregLoop);
-            Muls(delta2, delta1, scale, pregLoop);
-            Add(tmpMean, tmpMean, delta2, pregLoop);
-            DataCopy(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
-
-            Duplicate(tmpVar, 0.0, pregLoop);
-            Sub(delta3, x1, tmpMean, pregLoop);
-            Mul(delat4, delta1, delta3, pregLoop);
-            Add(tmpVar, tmpVar, delat4, pregLoop);
-            DataCopy(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
-        }
-    }
+    asc_vf_call<BaseInnerWelfordParallelUpdateWithInitVF<T>>(x1Local, tmpMeanLocal, tmpVarLocal, calLen, scale,
+                                                             loopCount);
 }
 
 /*
@@ -198,33 +317,7 @@ __aicore__ inline void VFInnerWelfordParallelUpdate(__local_mem__ T* x1Local, __
                                                     __local_mem__ float* tmpVarLocal, uint64_t calLen, float scale)
 {
     uint16_t loopCount = CeilDiv(calLen, VL_FP32);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> x1;
-        RegTensor<float> tmpMean;
-        RegTensor<float> tmpVar;
-        RegTensor<float> delta1;
-        RegTensor<float> delta2;
-        RegTensor<float> delta3;
-        RegTensor<float> delat4;
-        MaskReg pregLoop;
-        uint32_t sreg0 = calLen;
-        for (uint16_t i = 0; i < loopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            LoadInputData<T>(x1, x1Local, pregLoop, i * VL_FP32);
-            DataCopy(tmpMean, tmpMeanLocal + i * VL_FP32);
-            Sub(delta1, x1, tmpMean, pregLoop);
-            Muls(delta2, delta1, scale, pregLoop);
-            Add(tmpMean, tmpMean, delta2, pregLoop);
-            DataCopy(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
-
-            DataCopy(tmpVar, tmpVarLocal + i * VL_FP32);
-            Sub(delta3, x1, tmpMean, pregLoop);
-            Mul(delat4, delta1, delta3, pregLoop);
-            Add(tmpVar, tmpVar, delat4, pregLoop);
-            DataCopy(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
-        }
-    }
+    asc_vf_call<BaseInnerWelfordParallelUpdateVF<T>>(x1Local, tmpMeanLocal, tmpVarLocal, calLen, scale, loopCount);
 }
 
 template <typename T>
@@ -251,6 +344,106 @@ __aicore__ inline void VFWelfordParallelUpdate(__local_mem__ T* x1Local, __local
   先将尾块折叠到整块上，整尾块vadd之后，做一次vcadd回刷到UB上，剩余整块直接vcadd回刷到UB上，最后对UB上的结果做完全二分对折
 */
 template <typename T>
+__simd_vf__ inline void BaseWelfordParallelFinalizeAlignVF(
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t dichotomyAddReminder, uint16_t dichotomyAddReminderLoopCount, uint16_t dichotomyAddPowerLoopCount,
+    uint32_t dichotomyAddPower, uint16_t innerLoopCountOrigin, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, float reduceScale, float scale, float cnt, float eps)
+{
+    RegTensor<float> dichotomyAddMeanL;
+    RegTensor<float> dichotomyAddMeanR;
+    RegTensor<float> dichotomyAddVarL;
+    RegTensor<float> dichotomyAddVarR;
+    RegTensor<float> sumMean;
+    RegTensor<float> mean;
+    RegTensor<float> sumVar;
+    RegTensor<float> var;
+    RegTensor<float> deltaL;
+    RegTensor<float> deltaR;
+    RegTensor<float> one;
+    RegTensor<float> rstd;
+    MaskReg pregLoop;
+    MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    MaskReg pregMerge = CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+    uint32_t sreg0 = dichotomyAddReminder;
+    // 计算mean
+    // PART1: 整尾块合并
+    for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        DataCopy(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        DataCopy(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+        Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
+        Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
+        Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
+        ReduceSum(mean, sumMean, pregMain);
+        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i),
+                                                                         mean, pregMerge);
+    }
+
+    // PART2: 整块剩余部分vcadd回刷UB
+    for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
+        DataCopy(dichotomyAddMeanL,
+                 tmpMeanLocal + static_cast<uint32_t>((i + dichotomyAddReminderLoopCount) * VL_FP32));
+        Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
+        ReduceSum(mean, dichotomyAddMeanL, pregMain);
+        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            dichotomyAddLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount + i), mean, pregMerge);
+    }
+
+    DichotomyAddCallee(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
+
+    Duplicate(one, float(1.0), pregMain);
+    Duplicate(mean, mean, pregMain);
+    sreg0 = dichotomyAddReminder;
+    // PART1: 整尾块合并
+    for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        DataCopy(dichotomyAddMeanL, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
+        Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
+        Mul(deltaL, deltaL, deltaL, pregMain);
+        Muls(deltaL, deltaL, cnt, pregMain);
+        DataCopy(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32));
+        Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
+        Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
+
+        DataCopy(dichotomyAddMeanR, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+        Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
+        Mul(deltaR, deltaR, deltaR, pregLoop);
+        Muls(deltaR, deltaR, cnt, pregLoop);
+        DataCopy(dichotomyAddVarR, tmpVarLocal + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
+        Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
+        Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
+
+        Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
+        ReduceSum(var, sumVar, pregMain);
+        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + static_cast<uint32_t>(i),
+                                                                         var, pregMerge);
+    }
+
+    // PART2: 整块剩余部分vcadd回刷UB
+    for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
+        DataCopy(dichotomyAddMeanL,
+                 tmpMeanLocal + static_cast<uint32_t>((i + dichotomyAddReminderLoopCount) * VL_FP32));
+        Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
+        Mul(deltaL, deltaL, deltaL, pregMain);
+        Muls(deltaL, deltaL, cnt, pregMain);
+        DataCopy(dichotomyAddVarL, tmpVarLocal + static_cast<uint32_t>((i + dichotomyAddReminderLoopCount) * VL_FP32));
+        Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
+        Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
+        ReduceSum(var, dichotomyAddVarL, pregMain);
+        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            dichotomyAddLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount + i), var, pregMerge);
+    }
+
+    DichotomyAddCallee(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    StoreStatisticDataCallee<T>(varianceOutLocal, var, pregMerge, offset);
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee<false>(var, rstd, pregMerge, eps);
+    DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
+}
+
+template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeAlign(
     __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
     __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
@@ -262,97 +455,10 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(
     uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
     uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
     uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
-    __VEC_SCOPE__
-    {
-        RegTensor<float> dichotomyAddMeanL;
-        RegTensor<float> dichotomyAddMeanR;
-        RegTensor<float> dichotomyAddVarL;
-        RegTensor<float> dichotomyAddVarR;
-        RegTensor<float> sumMean;
-        RegTensor<float> mean;
-        RegTensor<float> sumVar;
-        RegTensor<float> var;
-        RegTensor<float> deltaL;
-        RegTensor<float> deltaR;
-        RegTensor<float> one;
-        RegTensor<float> rstd;
-        MaskReg pregLoop;
-        MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        MaskReg pregMerge = CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
-        uint32_t sreg0 = dichotomyAddReminder;
-        // 计算mean
-        // PART1: 整尾块合并
-        for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            DataCopy(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
-            DataCopy(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
-            Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
-            Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
-            Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            ReduceSum(mean, sumMean, pregMain);
-            DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean, pregMerge);
-        }
-
-        // PART2: 整块剩余部分vcadd回刷UB
-        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
-             i++) {
-            DataCopy(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
-            Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
-            ReduceSum(mean, dichotomyAddMeanL, pregMain);
-            DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddLocal + dichotomyAddReminderLoopCount + i, mean, pregMerge);
-        }
-
-        NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
-
-        Duplicate(one, float(1.0), pregMain);
-        Duplicate(mean, mean, pregMain);
-        sreg0 = dichotomyAddReminder;
-        // PART1: 整尾块合并
-        for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            DataCopy(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32);
-            Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
-            Mul(deltaL, deltaL, deltaL, pregMain);
-            Muls(deltaL, deltaL, cnt, pregMain);
-            DataCopy(dichotomyAddVarL, tmpVarLocal + i * VL_FP32);
-            Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
-            Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-
-            DataCopy(dichotomyAddMeanR, tmpMeanLocal + i * VL_FP32 + dichotomyAddPower);
-            Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
-            Mul(deltaR, deltaR, deltaR, pregLoop);
-            Muls(deltaR, deltaR, cnt, pregLoop);
-            DataCopy(dichotomyAddVarR, tmpVarLocal + i * VL_FP32 + dichotomyAddPower);
-            Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
-            Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
-
-            Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            ReduceSum(var, sumVar, pregMain);
-            DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var, pregMerge);
-        }
-
-        // PART2: 整块剩余部分vcadd回刷UB
-        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
-             i++) {
-            DataCopy(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
-            Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
-            Mul(deltaL, deltaL, deltaL, pregMain);
-            Muls(deltaL, deltaL, cnt, pregMain);
-            DataCopy(dichotomyAddVarL, tmpVarLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
-            Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
-            Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            ReduceSum(var, dichotomyAddVarL, pregMain);
-            DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddLocal + dichotomyAddReminderLoopCount + i, var, pregMerge);
-        }
-
-        NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        StoreStatisticData<T>(varianceOutLocal, var, pregMerge, offset);
-        NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
-        DataCopy<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
-    }
+    asc_vf_call<BaseWelfordParallelFinalizeAlignVF<T>>(
+        meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, dichotomyAddReminder,
+        dichotomyAddReminderLoopCount, dichotomyAddPowerLoopCount, dichotomyAddPower, innerLoopCountOrigin,
+        dichotomyAddK, dichotomyAddLastNum, offset, reduceScale, scale, cnt, eps);
 }
 
 /*
