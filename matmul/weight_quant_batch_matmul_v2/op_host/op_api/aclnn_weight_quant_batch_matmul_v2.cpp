@@ -387,8 +387,8 @@ static bool CheckMicroScalingCondition(const aclTensor* weight, const aclTensor*
     return true;
 }
 
-static inline bool CheckMxAntiquantScaleShapeSoc96(const aclTensor* weight, const aclTensor* antiquantScale,
-                                                   bool transposeWeight, bool a16Hif4)
+static inline bool CheckMxAntiquantScaleShapeSoc96(const aclTensor* weight, const aclTensor*& antiquantScale,
+                                                   bool transposeWeight, bool a16Hif4, aclOpExecutor* executor)
 {
     int64_t kWeight = GetWeightK(weight);
     int64_t nWeight = GetWeightN(weight);
@@ -398,7 +398,13 @@ static inline bool CheckMxAntiquantScaleShapeSoc96(const aclTensor* weight, cons
     int64_t groupDimK = (kWeight + mxScaleKFactor - 1) / mxScaleKFactor;
 
     if (transposeWeight) {
-        const_cast<aclTensor*>(antiquantScale)->SetViewShape(SwapLastTwoDimValue(antiquantScale->GetViewShape(), 2, 3));
+        // Swap the second and third dimensions from the end (N and K groups), keeping the last packing dimension.
+        auto scaleView = executor->CreateView(
+            antiquantScale, SwapLastTwoDimValue(antiquantScale->GetViewShape(), SECOND_LAST_DIM, THIRD_LAST_DIM),
+            antiquantScale->GetStorageShape(), antiquantScale->GetViewStrides(), antiquantScale->GetViewOffset());
+        CHECK_RET(scaleView != nullptr, false);
+        scaleView->SetOriginalShape(antiquantScale->GetOriginalShape());
+        antiquantScale = scaleView;
     }
     int64_t mxScaleNDim = transposeWeight ? antiquantScale->GetViewShape().GetDim(0) :
                                             antiquantScale->GetViewShape().GetDim(1);
@@ -420,8 +426,9 @@ static inline bool CheckMxAntiquantScaleShapeSoc96(const aclTensor* weight, cons
     }
     return true;
 }
-static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* antiquantScale,
-                                     const aclTensor* antiquantOffsetOptional, int antiquantGroupSize)
+static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor*& antiquantScale,
+                                     const aclTensor* antiquantOffsetOptional, int antiquantGroupSize,
+                                     aclOpExecutor* executor)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     int64_t kWeight = GetWeightK(weight);
@@ -499,7 +506,7 @@ static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* a
     }
 
     if (IsSupportV9201() && (a16MxFp4 || a16Hif4)) {
-        CHECK_RET(CheckMxAntiquantScaleShapeSoc96(weight, antiquantScale, isWeightNk9201, a16Hif4), false);
+        CHECK_RET(CheckMxAntiquantScaleShapeSoc96(weight, antiquantScale, isWeightNk9201, a16Hif4, executor), false);
     }
 
     if (!IsViewShapeSame(antiquantOffsetOptional, antiquantScale)) {
@@ -887,7 +894,6 @@ static bool CheckValForWeightB4Nz9201(const aclTensor* x, const aclTensor* weigh
         (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ)) {
         return true;
     }
-    bool transposeX = IsTransposeLastTwoDims(x);
     bool transposeWeight = IsTransposeLastTwoDims(weight);
     auto storageShape = weight->GetStorageShape();
     auto storageShapeDim = storageShape.GetDimNum();
@@ -962,7 +968,6 @@ static bool CheckValForWeightB4Nz9201(const aclTensor* x, const aclTensor* weigh
 static bool CheckValForWeightB8ND9201(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
                                       const aclTensor* antiquantScale)
 {
-    bool transposeX = IsTransposeLastTwoDims(x);
     if (weight->GetDataType() == DataType::DT_INT8) {
         if (antiquantScale->GetDataType() != x->GetDataType() && !transposeWeight) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "antiquantScale",
@@ -1000,7 +1005,6 @@ static bool CheckValForWeightC032B89201(const aclTensor* weight, bool transposeW
                                         const aclTensor* antiquantScale, const aclTensor* antiquantOffsetOptional)
 {
     int64_t kWeight = GetWeightK(weight);
-    int64_t nWeight = GetWeightN(weight);
     // per-channel场景和per-group场景
     OP_CHECK(antiquantOffsetOptional == nullptr,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -1042,10 +1046,6 @@ static bool CheckValForWeightC032B89201(const aclTensor* weight, bool transposeW
 static bool CheckValForWeightC016B89201(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
                                         int antiquantGroupSize)
 {
-    bool transposeX = IsTransposeLastTwoDims(x);
-    int64_t kWeight = GetWeightK(weight);
-    int64_t nWeight = GetWeightN(weight);
-
     // per-group场景 C016 B8系列不存在perchannel/perTensor场景
     OP_CHECK(!transposeWeight,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -1152,11 +1152,12 @@ static bool AdvancedShapeParamsCheck(const aclTensor* weight, const aclTensor* q
            CheckBiasShape(biasOptional, nWeight);
 }
 
-static bool AdvancedAntiquantParamsCheck(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
-                                         const aclTensor* antiquantOffsetOptional, int antiquantGroupSize)
+static bool AdvancedAntiquantParamsCheck(const aclTensor* x, const aclTensor* weight, const aclTensor*& antiquantScale,
+                                         const aclTensor* antiquantOffsetOptional, int antiquantGroupSize,
+                                         aclOpExecutor* executor)
 {
     return CheckAntiquantGroupSize(x, weight, antiquantGroupSize) &&
-           CheckAntiquantParamShape(weight, antiquantScale, antiquantOffsetOptional, antiquantGroupSize) &&
+           CheckAntiquantParamShape(weight, antiquantScale, antiquantOffsetOptional, antiquantGroupSize, executor) &&
            CheckMicroScalingCondition(weight, antiquantScale, antiquantOffsetOptional, antiquantGroupSize);
 }
 
@@ -2169,7 +2170,7 @@ aclnnStatus CheckContiguous(const aclTensor*& x, const aclTensor*& weight, const
 }
 
 static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optionalTensor, int& antiquantGroupSize,
-                               bool& transposeWeight)
+                               bool& transposeWeight, aclOpExecutor* executor)
 {
     auto& x = std::get<INDEX_X_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& tensorWeight = std::get<INDEX_WEIGHT_BAK_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -2197,7 +2198,7 @@ static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optiona
     CHECK_RET(advanceCheckRes, ACLNN_ERR_PARAM_INVALID);
 
     advanceCheckRes = AdvancedAntiquantParamsCheck(x, tensorWeight, antiquantScale, antiquantOffsetOptional,
-                                                   antiquantGroupSize);
+                                                   antiquantGroupSize, executor);
     CHECK_RET(advanceCheckRes, ACLNN_ERR_PARAM_INVALID);
 
     advanceCheckRes = AdvancedShapeParamsCheck(tensorWeight, tensorQuantScaleOptional, quantOffsetOptional,
@@ -2252,7 +2253,7 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor
                           true :
                           IsTransposeLastTwoDims(tensorWeight);
     OP_LOGD("transposeX is %d, transposeWeight is %d", transposeX, transposeWeight);
-    res = CheckParams(mandatoryTensors, optionalTensors, antiquantGroupSize, transposeWeight);
+    res = CheckParams(mandatoryTensors, optionalTensors, antiquantGroupSize, transposeWeight, executor);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     res = CheckContiguous(x, tensorWeight, antiquantScaleRef, antiquantOffsetOptional, tensorQuantScaleOptional,
