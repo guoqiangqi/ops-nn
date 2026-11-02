@@ -130,6 +130,35 @@ TEST_F(ModulateGradProto, modulate_grad_infershape_shift_only)
     ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(2)), "[4, 128]"); // grad_shift at fixed IR index 2
 }
 
+// Empty grad_output/input with a size-0-but-nonzero-dim placeholder (0, 1): the placeholder is
+// empty by shape size and must be treated as absent (consistent with the tiling-side rule),
+// not rejected as a present tensor against the empty input.
+TEST_F(ModulateGradProto, modulate_grad_infershape_empty_input_with_zero_size_placeholder)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ModulateGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape gradOutputShape = {{0, 1, 1}, {0, 1, 1}};
+    gert::StorageShape inputShape = {{0, 1, 1}, {0, 1, 1}};
+    gert::StorageShape scaleShape = {{}, {}};         // scale absent
+    gert::StorageShape shiftShape = {{0, 1}, {0, 1}}; // size-0 placeholder, matches [B, D] = [0, 1]
+    gert::StorageShape gradInputShape;
+    gert::StorageShape gradScaleShape;
+    gert::StorageShape gradShiftShape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 3)
+                      .IrInstanceNum({1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({&gradOutputShape, &inputShape, &scaleShape, &shiftShape})
+                      .OutputShapes({&gradInputShape, &gradScaleShape, &gradShiftShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[0, 1, 1]");
+    ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(2)), "[0, 1]");
+}
+
 TEST_F(ModulateGradProto, modulate_grad_inferdtype_with_scale_shift)
 {
     auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ModulateGrad")->infer_datatype;
