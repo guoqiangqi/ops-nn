@@ -65,6 +65,14 @@ static ge::graphStatus ForeachTanTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT,
                 OP_LOGE(context, "tensorNum %d must be in [0, 256]", tensorNum), return ge::GRAPH_FAILED);
 
+    auto yInstanceInfo = computeNodeInfo->GetOutputInstanceInfo(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yInstanceInfo);
+    int32_t yTensorNum = static_cast<int32_t>(yInstanceInfo->GetInstanceNum());
+    OP_CHECK_IF(
+        yTensorNum != tensorNum,
+        OP_LOGE(context, "The tensor num %d of the y list must be the same as x tensor num %d", yTensorNum, tensorNum),
+        return ge::GRAPH_FAILED);
+
     // 3. Get x dtype and compute max element count across all tensors
     ge::DataType xDtype = ge::DT_FLOAT;
     if (tensorNum > 0) {
@@ -75,10 +83,31 @@ static ge::graphStatus ForeachTanTilingFunc(gert::TilingContext* context)
 
     int64_t maxTensorElements = 0;
     for (int32_t i = 0; i < tensorNum; i++) {
+        auto descPtr = context->GetDynamicInputDesc(0, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, descPtr);
+        OP_CHECK_IF(descPtr->GetDataType() != xDtype,
+                    OP_LOGE(context, "All tensors in the x list must have the same dtype, mismatch at index %d", i),
+                    return ge::GRAPH_FAILED);
         auto shapePtr = context->GetDynamicInputShape(0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto shape = shapePtr->GetStorageShape();
         int64_t elemCount = shape.GetShapeSize();
+        OP_CHECK_IF(elemCount < 0, OP_LOGE(context, "Invalid element count %ld of tensor %d", elemCount, i),
+                    return ge::GRAPH_FAILED);
+        auto yDescPtr = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yDescPtr);
+        OP_CHECK_IF(
+            yDescPtr->GetDataType() != xDtype,
+            OP_LOGE(context, "All tensors in the y list must have the same dtype as x, mismatch at index %d", i),
+            return ge::GRAPH_FAILED);
+        auto yShapePtr = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+        OP_CHECK_IF(yShapePtr->GetStorageShape().GetShapeSize() != elemCount,
+                    OP_LOGE(context,
+                            "The shape size of the %dth tensor in y must be equal to that of x, but got %ld "
+                            "and %ld",
+                            i, yShapePtr->GetStorageShape().GetShapeSize(), elemCount),
+                    return ge::GRAPH_FAILED);
         maxTensorElements = std::max(maxTensorElements, elemCount);
     }
 
@@ -101,7 +130,10 @@ static ge::graphStatus ForeachTanTilingFunc(gert::TilingContext* context)
         auto shapePtr = context->GetDynamicInputShape(0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto shape = shapePtr->GetStorageShape();
-        tiling->tensorElements[i] = shape.GetShapeSize();
+        int64_t elemCount = shape.GetShapeSize();
+        OP_CHECK_IF(elemCount < 0, OP_LOGE(context, "Invalid element count %ld of tensor %d", elemCount, i),
+                    return ge::GRAPH_FAILED);
+        tiling->tensorElements[i] = elemCount;
     }
 
     // 6. Set tiling key based on x dtype
