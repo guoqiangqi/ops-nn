@@ -14,6 +14,7 @@
  */
 
 #include "conv3d_backprop_input_v2_polyphase_tiling.h"
+#include <algorithm>
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
 
