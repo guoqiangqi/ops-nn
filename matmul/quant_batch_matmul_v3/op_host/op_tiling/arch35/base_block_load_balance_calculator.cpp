@@ -153,15 +153,6 @@ bool BaseBlockCalculator::RearrangeBasicBlock(const BaseBlockRes& baseBlockInit)
     return AdjustBaseBlockDefault();
 }
 
-double BaseBlockCalculator::CalBalanceRate(uint64_t baseM, uint64_t baseN) const
-{
-    uint64_t singleCoreMaxRound = ops::CeilDiv(
-        batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseM) * ops::CeilDiv(inputParams_.nSize, baseN),
-        static_cast<uint64_t>(compileInfo_.aicNum));
-    return static_cast<double>(batchCoreCnt_) * inputParams_.mSize * inputParams_.nSize / compileInfo_.aicNum /
-           (singleCoreMaxRound * baseM * baseN);
-}
-
 bool BaseBlockCalculator::IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const
 {
     if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans()) {
@@ -353,14 +344,14 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
                            (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
     // 考虑scale的影响
     double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
-    double balanceRate = CalBalanceRate(curM, curN);
+    double balanceRate = GetBalanceRate(curM, curN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
         uint64_t curMaxBaseN = std::min(
             maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlign));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
             double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
                                        (static_cast<double>(curBaseM) * curBaseN);
-            double curBalanceRate = CalBalanceRate(curBaseM, curBaseN);
+            double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
             bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
                                (IsDoubleEqual(curCubeBoundParam / curBalanceRate, cubeBoundParam / balanceRate) &&
