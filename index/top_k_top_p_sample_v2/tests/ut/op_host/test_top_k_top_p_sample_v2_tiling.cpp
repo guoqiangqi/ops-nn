@@ -172,8 +172,8 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(5, 4)
                       .IrInstanceNum({1, 1, 1, 1, 1})
+                      .NodeIoNum(5, 4)
                       .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q,
                                     &input_shape_min_ps})
                       .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select,
@@ -201,6 +201,7 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    ASSERT_NE(tiling_context->GetOptionalInputShape(4), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -212,7 +213,7 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
     ASSERT_EQ(tiling_key, 1001);
 
     ResetErrorReports();
-    input_shape_min_ps = {{8, 1}, {8, 1}};
+    *const_cast<gert::StorageShape*>(tiling_context->GetOptionalInputShape(4)) = {{8, 1}, {8, 1}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 
     // The shape validator owns the first error; RunKernelTiling only propagates it.
