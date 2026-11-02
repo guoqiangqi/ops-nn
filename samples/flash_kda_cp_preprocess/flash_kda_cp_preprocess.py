@@ -1689,21 +1689,23 @@ def _compose_summary_chunk(workspace, chunk):
     workspace.matmul.compute_chunk_product(
         workspace.u, workspace.kg, workspace.matmul.l0c_psi, row_index=chunk.row_index, partial=True
     )
+    if chunk.group_start > 0 or not chunk.first:
+        workspace.matmul.load_rank_phi(workspace.phi)
     if chunk.group_start > 0 and chunk.first:
-        workspace.matmul.compute_rank_product(workspace.loaded_phi, workspace.phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index)
-        workspace.matmul.compute_rank_product(workspace.loaded_psi, workspace.phi, workspace.matmul.l0c_psi, init=False, row_index=chunk.row_index)
+        workspace.matmul.compute_rank_product(workspace.loaded_phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index)
+        workspace.matmul.compute_rank_product(workspace.loaded_psi, workspace.matmul.l0c_psi, init=False, row_index=chunk.row_index)
     elif chunk.group_start > 0 or not chunk.first:
         if chunk.group_start == 0 and chunk.index == chunk.group_start + 1:
             if const_expr(not chunk.cached_phi):
                 cube_sync_block_wait(PIPE.S, SUMMARY_RANK_PHI_READY_FLAG_ID, mode=2)
             workspace.matmul.compute_rank_product(
-                workspace.initial_phi, workspace.phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index
+                workspace.initial_phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index
             )
         else:
             workspace.matmul.compute_rank_product(
-                workspace.recurrent_phi, workspace.phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index
+                workspace.recurrent_phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index
             )
-        workspace.matmul.compute_rank_product(workspace.psi, workspace.phi, workspace.matmul.l0c_psi, init=False, row_index=chunk.row_index)
+        workspace.matmul.compute_rank_product(workspace.psi, workspace.matmul.l0c_psi, init=False, row_index=chunk.row_index)
 
 
 @jit
@@ -2103,12 +2105,15 @@ class StageTwoMatmul:
             mem_copy(self.l0a_chunk, lhs_l1)
             matmul(l0c_dst, self.l0a_chunk.permute(1, 0), self.l0b_chunk, init=True)
 
-    def compute_rank_product(self, rank_l1, phi_l1, l0c_dst, *, init: bool, row_index):
+    def load_rank_phi(self, phi_l1):
+        """Keep the current transition operand for both affine products."""
+        mem_copy(self.l0b, phi_l1.permute(1, 0))
+
+    def compute_rank_product(self, rank_l1, l0c_dst, *, init: bool, row_index):
         """Compute ``rank @ phi`` with FP32 operands and accumulation."""
         source = tile_slice(rank_l1, (self.row_count, self.head_dim), (row_index, 0))
         left = reinterpret(self.l0a, layout=make_layout((self.row_count, self.head_dim)), data_format="nz")
         mem_copy(left, source)
-        mem_copy(self.l0b, phi_l1.permute(1, 0))
         matmul(l0c_dst, left, self.l0b, init=init)
 
     def store_summary_to_gm(self, gm_dst, l0c_src, row_index):
@@ -2175,25 +2180,45 @@ class StageTwoVector:
     @jit
     def add_decay_and_publish_phi(self, phi_ub, decay_tile, destination, publication):
         if publication.half == 0:
-            self._add_decay_static_half(phi_ub, decay_tile, half_index=0)
-            self._publish_static_half(
-                phi_ub,
-                destination,
-                _PhiPublication(
-                    half=0,
-                    state=publication.state,
-                ),
-            )
+            self._materialize_and_publish_decay_phi(phi_ub, decay_tile, destination, _PhiPublication(half=0, state=publication.state))
         else:
-            self._add_decay_static_half(phi_ub, decay_tile, half_index=1)
-            self._publish_static_half(
-                phi_ub,
-                destination,
-                _PhiPublication(
-                    half=1,
-                    state=publication.state,
-                ),
-            )
+            self._materialize_and_publish_decay_phi(phi_ub, decay_tile, destination, _PhiPublication(half=1, state=publication.state))
+
+    @jit
+    def _materialize_and_publish_decay_phi(self, phi_ub, decay, destination, publication):
+        """Add the diagonal while copying the Cube result into the GM source."""
+        gamma_half = tile_slice(decay, (1, self.half_dk), (0, publication.half))
+        gamma_slot = self.gamma_ub
+        mem_copy(gamma_slot, gamma_half)
+        vec_sync_notify(PIPE.MTE2, PIPE.V, SUMMARY_MTE2_TO_V_EVENT_ID)
+        vec_sync_wait(PIPE.MTE2, PIPE.V, SUMMARY_MTE2_TO_V_EVENT_ID)
+        output = self.phi_out_ub
+        with vf(mode="simd"):
+            mask = full_mask()
+            for local_row in range(self.half_dk):
+                row_offset = local_row * self.head_dim
+                first = vload(phi_ub, row_offset)
+                second = vload(phi_ub, row_offset + self.half_dk)
+                if const_expr(publication.half == 0):
+                    original = first
+                else:
+                    original = second
+                decay_value = vload_broadcast(gamma_slot, local_row)
+                incremented = vadd(original, decay_value, mask=mask)
+                through_diagonal, _ = update_mask(local_row + 1, elem_bits=32)
+                before_diagonal, _ = update_mask(local_row, elem_bits=32)
+                changed_prefix = vselect_raw(incremented, original, cond_mask=through_diagonal)
+                diagonal_only = vselect_raw(original, changed_prefix, cond_mask=before_diagonal)
+                if const_expr(publication.half == 0):
+                    first = diagonal_only
+                else:
+                    second = diagonal_only
+                vstore(output, row_offset, first, mask)
+                vstore(output, row_offset + self.half_dk, second, mask)
+            vmem_bar("vst_vld")
+        matrix = _state_head_tile(destination, publication.state)
+        half = tile_slice(matrix, (self.half_dk, self.head_dim), (publication.half, 0))
+        mem_copy(half, output)
 
     @jit
     def _add_decay_static_half(self, phi_ub, gamma_full, *, half_index: int):
