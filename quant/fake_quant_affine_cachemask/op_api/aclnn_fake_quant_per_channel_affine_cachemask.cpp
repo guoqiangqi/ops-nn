@@ -49,6 +49,9 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* scale, const
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(scale, DTYPE_SUPPORT_LIST, return false);
+    // out is an output contract too: docs only allow FLOAT16/FLOAT32. CanCast alone is not
+    // enough because float->int / float->bool are considered castable and silently truncate.
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(zeroPoint, ZERO_POINT_DTYPE_SUPPORT_LIST, return false);
 
     op::DataType promoteType = op::PromoteType(self->GetDataType(), scale->GetDataType());

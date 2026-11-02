@@ -207,7 +207,7 @@ TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_dtype_invalid_out)
     // only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    // EXPECT_NE(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_shape_invalid_out)
@@ -278,4 +278,23 @@ TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_rank0_scalar)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_out_dtype_not_supported)
+{
+    const std::array<aclDataType, 3> invalidOutTypes = {ACL_INT8, ACL_DOUBLE, ACL_BOOL};
+    for (auto outType : invalidOutTypes) {
+        auto selfDesc = TensorDesc({1, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto scaleDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+        auto zeroPointDesc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+        auto outDesc = TensorDesc({1, 2}, outType, ACL_FORMAT_ND);
+        auto maskDesc = TensorDesc({1, 2}, ACL_BOOL, ACL_FORMAT_ND);
+
+        auto ut = OP_API_UT(aclnnFakeQuantPerTensorAffineCachemask,
+                            INPUT(selfDesc, scaleDesc, zeroPointDesc, 1.0f, 0, 255),
+                            OUTPUT(outDesc, maskDesc));
+        uint64_t workspaceSize = 0;
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+        EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    }
 }
