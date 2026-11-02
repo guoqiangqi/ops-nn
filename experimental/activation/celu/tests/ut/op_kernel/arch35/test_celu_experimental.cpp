@@ -62,8 +62,7 @@ TEST(celu_test, positive_branch_boundary_around_zero)
     constexpr size_t kBufferSize = kElementCount * sizeof(float);
     const float epsilon = 1e-4f;
     const std::array<float, kElementCount> input{-epsilon, -0.0f, 0.0f, epsilon};
-    const std::array<float, kElementCount> expected{
-        std::exp(-epsilon / 2.0f) - 1.0f, 0.0f, 0.0f, 2.0f * epsilon};
+    const std::array<float, kElementCount> expected{std::exp(-epsilon / 2.0f) - 1.0f, 0.0f, 0.0f, 2.0f * epsilon};
 
     uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(kBufferSize));
     uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(kBufferSize));
