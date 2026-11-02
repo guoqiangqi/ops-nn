@@ -54,7 +54,15 @@ class LpNormReduceV2:
     两条独立框架代码路径互为交叉校验；ThirdPartyImpl.__call__ 计入性能比对时间。
     """
 
-    # 精度判据：stat_rel_err（NPU vs golden 两方相对误差，阈值用例 CSV 自带 1e-4/1e-4）。
+    # 精度判据：stat_rel_err（Spec.tolerance 按 dtype 路由，见 ttk docs/Precision_Comparison.md §2）。
+    # 阈值取自 TTK dtype 阈值表（不读 CSV）：fp32 2^-13(≈1.22e-4)、fp16 2^-10(≈9.77e-4)、
+    # bf16 2^-7(≈7.81e-3)；判定 mere < threshold 且 mare < 10*threshold。CSV 的
+    # precision_tolerances/absolute_precision 为 legacy 字段，仅 close/cosine 读取，本方案下无效。
+    # 不用 mixed（生态默认）：逐元素 atol+rtol 门可通过，但 max_abs_error_limit 为固定绝对
+    # 硬上限（fp32 1e-2，ULP 取 1.0 处即 eps，不随输出量级缩放），本算子输出量级随 R 增长
+    # （基础用例 |g|~5e5，R=5e7 时 ~1.7e11），两个独立 fp32 求和序的 ulp 级偏差换算绝对值
+    # 0.06~6.6e5，一般 p 用例全部越限（fp32 双序仿真：33x129 p=2 max_abs 6.25e-2 > 1e-2）；
+    # mixed 适用于输出量级有界的逐元素算子（如 softmax 0~1），不适用于无界 reduce 求和输出。
     # 不用 cross_check：其 rmse 判据为绝对量纲、分母夹底为不随输出量级缩放的固定常数
     # (2^-14)，当 third_party 与 golden 同为 torch ulp 级实现、相互差异落到夹底之下时，
     # 门限退化为 9.2e-5 绝对误差（输出量级 ~1e4 处仅 0.09 ulp）——低于任何两个独立
