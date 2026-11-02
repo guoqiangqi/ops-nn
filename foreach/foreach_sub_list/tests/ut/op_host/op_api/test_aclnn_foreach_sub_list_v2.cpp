@@ -265,6 +265,7 @@ TEST_F(l2_foreach_sub_list_v2_test, ascend910B2_foreach_sub_list_v2_fp16_big_dou
     auto x = TensorDesc(selfDims[0], ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto out = TensorDesc(outDims[0], ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.001, 0.001);
     auto xList = TensorListDesc({x});
+    auto x2 = TensorDesc(selfDims[0], ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto x2List = TensorListDesc({x2});
     auto outList = TensorListDesc({out});
     auto ut = OP_API_UT(aclnnForeachSubListV2, INPUT(xList, x2List, scalar_desc), OUTPUT(outList));
