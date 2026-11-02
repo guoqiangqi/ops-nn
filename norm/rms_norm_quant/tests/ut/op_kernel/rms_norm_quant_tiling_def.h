@@ -12,14 +12,14 @@
  * \file test_rms_norm_quant.h
  * \brief
  */
-#define DTYPE_Y int
-
 #ifndef _FAST_OP_TEST_RMS_NORM_ATB_H_
 #define _FAST_OP_TEST_RMS_NORM_ATB_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 #define __CCE_KT_TEST__
 #pragma pack(1)
+
+#define DTYPE_Y int
 
 struct NormCommonTilingData1 {
     uint32_t numCore{0};

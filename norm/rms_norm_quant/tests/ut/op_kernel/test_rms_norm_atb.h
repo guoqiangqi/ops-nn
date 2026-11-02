@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file test_rms_norm_quant.h
+ * \file test_rms_norm_atb.h
  * \brief
  */
-#define DTYPE_Y 2
-
 #ifndef _FAST_OP_TEST_RMS_NORM_ATB_H_
 #define _FAST_OP_TEST_RMS_NORM_ATB_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 #define __CCE_KT_TEST__
 #pragma pack(1)
+
+#define DTYPE_Y 2
 
 struct NormCommonTilingData1 {
     uint32_t numCore{0};
@@ -35,7 +35,7 @@ struct NormCommonTilingData1 {
     int32_t offset{0};
     bool highPrecisionMode{false};
     bool gemmaMode{false};
-    int32 dstType{2};
+    int32_t dstType{2};
 };
 #pragma pack()
 
