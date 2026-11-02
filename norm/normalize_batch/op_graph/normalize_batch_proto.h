@@ -24,7 +24,7 @@
 #ifndef OPS_NORM_NORMALIZE_BATCH_PROTO_H_
 #define OPS_NORM_NORMALIZE_BATCH_PROTO_H_
 
-#include "op_graph/op_nn_proto_extend.h"
+#include "graph/operator_reg.h"
 
 namespace ge {
 #ifndef OPS_PROTO_DEF_NORMALIZEBATCH
