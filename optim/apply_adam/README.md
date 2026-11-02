@@ -167,4 +167,4 @@
 | 调用方式 | 样例代码                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | GE图模式 | [test_geir_apply_adam](./examples/test_geir_apply_adam.cpp)   | 通过[算子IR](./op_graph/apply_adam_proto.h)构图方式调用ApplyAdam算子。 |
-| aclnn调用 | [test_aclnn_apply_adam](./examples/arch35/test_aclnn_apply_adam.cpp) | 通过[aclnnApplyAdam](./docs/aclnnApplyAdam.md)接口方式调用ApplyAdam算子。 |
+| aclnn调用 | [test_aclnn_apply_adam](./examples/arch/test_aclnn_apply_adam.cpp) | 通过[aclnnApplyAdam](./docs/aclnnApplyAdam.md)接口方式调用ApplyAdam算子。 |

@@ -46,8 +46,8 @@ using std::vector;
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
     Tensor tensor_placeholder##intputIndex;                                                                         \
-    ret = GenOnesDataByDtype(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                     \
-                             placeholder##intputIndex##_desc, intputDtype, 2.0f);                                   \
+    ret = GenOnesDataFloat32(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                     \
+                             placeholder##intputIndex##_desc, 2);                                                   \
     if (ret != SUCCESS) {                                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
         return FAILED;                                                                                              \
@@ -84,7 +84,7 @@ using std::vector;
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                        \
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
-    applyAdam1.update_output_desc_##outputName(outputName##outputIndex##_desc_)
+    applyAdam1.update_output_desc_##outputName(outputName##outputIndex##_desc)
 
 #define LOG_PRINT(message, ...)         \
     do {                                \
@@ -132,100 +132,21 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-uint16_t FloatToHalfBits(float value)
-{
-    uint32_t bits = 0;
-    memcpy(&bits, &value, sizeof(bits));
-    uint32_t sign = (bits >> 16) & 0x8000;
-    int32_t exponent = static_cast<int32_t>(((bits >> 23) & 0xFF) - 127 + 15);
-    uint32_t mantissa = (bits >> 13) & 0x3FF;
-    if (exponent <= 0) {
-        return static_cast<uint16_t>(sign);
-    }
-    if (exponent >= 0x1F) {
-        return static_cast<uint16_t>(sign | 0x7C00);
-    }
-    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | mantissa);
-}
-
-float HalfBitsToFloat(uint16_t halfBits)
-{
-    uint32_t sign = static_cast<uint32_t>(halfBits & 0x8000) << 16;
-    uint32_t exponent = (halfBits >> 10) & 0x1F;
-    uint32_t mantissa = halfBits & 0x3FF;
-    uint32_t bits = 0;
-    if (exponent == 0) {
-        bits = sign;
-    } else {
-        bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
-    }
-    float value = 0.0f;
-    memcpy(&value, &bits, sizeof(value));
-    return value;
-}
-
-uint16_t FloatToBf16Bits(float value)
-{
-    uint32_t bits = 0;
-    memcpy(&bits, &value, sizeof(bits));
-    return static_cast<uint16_t>(bits >> 16);
-}
-
-float Bf16BitsToFloat(uint16_t bf16Bits)
-{
-    uint32_t bits = static_cast<uint32_t>(bf16Bits) << 16;
-    float value = 0.0f;
-    memcpy(&value, &bits, sizeof(value));
-    return value;
-}
-
-float ReadTensorElement(const uint8_t* data, int64_t index, DataType dataType)
-{
-    float value = 0.0f;
-    if (dataType == ge::DT_FLOAT) {
-        memcpy(&value, data + index * sizeof(float), sizeof(value));
-    } else if (dataType == ge::DT_FLOAT16) {
-        uint16_t halfBits = 0;
-        memcpy(&halfBits, data + index * sizeof(uint16_t), sizeof(halfBits));
-        value = HalfBitsToFloat(halfBits);
-    } else if (dataType == ge::DT_BF16) {
-        uint16_t bf16Bits = 0;
-        memcpy(&bf16Bits, data + index * sizeof(uint16_t), sizeof(bf16Bits));
-        value = Bf16BitsToFloat(bf16Bits);
-    }
-    return value;
-}
-
-int32_t GenOnesDataByDtype(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
-                           DataType data_type, float value)
+int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
-    if (pData == nullptr) {
-        printf("%s - ERROR - [XIR]: Alloc input data buffer failed\n", GetTime().c_str());
-        return FAILED;
-    }
+    uint32_t byteSizeFloat32 = 4;
+    uint32_t data_len = size * byteSizeFloat32;
+    float* pData = new (std::nothrow) float[size];
+
     for (size_t i = 0; i < size; ++i) {
-        if (data_type == ge::DT_FLOAT) {
-            memcpy(pData + i * sizeof(float), &value, sizeof(value));
-        } else if (data_type == ge::DT_FLOAT16) {
-            uint16_t halfBits = FloatToHalfBits(value);
-            memcpy(pData + i * sizeof(uint16_t), &halfBits, sizeof(halfBits));
-        } else if (data_type == ge::DT_BF16) {
-            uint16_t bf16Bits = FloatToBf16Bits(value);
-            memcpy(pData + i * sizeof(uint16_t), &bf16Bits, sizeof(bf16Bits));
-        } else {
-            printf("%s - ERROR - [XIR]: Unsupported input data type %d\n", GetTime().c_str(), data_type);
-            delete[] pData;
-            return FAILED;
-        }
+        *(pData + i) = value;
     }
-    input_tensor = Tensor(input_tensor_desc, pData, data_len);
+    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
     return SUCCESS;
 }
 
@@ -239,10 +160,6 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
     int32_t* pData = new (std::nothrow) int32_t[data_len];
-    if (pData == nullptr) {
-        printf("%s - ERROR - [XIR]: Alloc input data buffer failed\n", GetTime().c_str());
-        return FAILED;
-    }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
@@ -253,10 +170,6 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
     FILE* fp = fopen(bin_file.c_str(), "w");
-    if (fp == nullptr) {
-        printf("%s - ERROR - [XIR]: Open file %s failed\n", GetTime().c_str(), bin_file.c_str());
-        return FAILED;
-    }
     fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
     return SUCCESS;
@@ -271,16 +184,15 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     ADD_INPUT(1, var, inDtype, xShape);
     ADD_INPUT(2, m, inDtype, xShape);
     ADD_INPUT(3, v, inDtype, xShape);
-    ADD_INPUT(4, beta1_power, ge::DT_FLOAT, std::vector<int64_t>{1});
-    ADD_INPUT(5, beta2_power, ge::DT_FLOAT, std::vector<int64_t>{1});
-    ADD_INPUT(6, lr, ge::DT_FLOAT, std::vector<int64_t>{1});
-    ADD_INPUT(7, beta1, ge::DT_FLOAT, std::vector<int64_t>{1});
-    ADD_INPUT(8, beta2, ge::DT_FLOAT, std::vector<int64_t>{1});
-    ADD_INPUT(9, epsilon, ge::DT_FLOAT, std::vector<int64_t>{1});
+    ADD_INPUT(4, beta1_power, inDtype, std::vector<int64_t>{1});
+    ADD_INPUT(5, beta2_power, inDtype, std::vector<int64_t>{1});
+    ADD_INPUT(6, lr, inDtype, std::vector<int64_t>{1});
+    ADD_INPUT(7, beta1, inDtype, std::vector<int64_t>{1});
+    ADD_INPUT(8, beta2, inDtype, std::vector<int64_t>{1});
+    ADD_INPUT(9, epsilon, inDtype, std::vector<int64_t>{1});
     ADD_INPUT(10, grad, inDtype, xShape);
     ADD_INPUT_ATTR(use_locking, false);
     ADD_INPUT_ATTR(use_nesterov, false);
-    ADD_OUTPUT(1, var, inDtype, xShape);
 
     outputs.push_back(applyAdam1);
     return SUCCESS;
@@ -313,7 +225,6 @@ int main(int argc, char* argv[])
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-        GEFinalize();
         return FAILED;
     }
 
@@ -329,7 +240,6 @@ int main(int argc, char* argv[])
 
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-        GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
@@ -340,12 +250,6 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
-    if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Session add ir compute graph to ir session failed\n", GetTime().c_str());
-        delete session;
-        GEFinalize();
-        return FAILED;
-    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
@@ -382,9 +286,9 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
-        DataType output_dtype = output[i].GetTensorDesc().GetDataType();
+        float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, ReadTensorElement(output_data_i, j, output_dtype));
+            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
         }
     }
 
@@ -395,7 +299,6 @@ int main(int argc, char* argv[])
     std::string warning_str(warning_msg.GetString());
     std::cout << "Warning message: " << warning_str << std::endl;
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
-    delete session;
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
