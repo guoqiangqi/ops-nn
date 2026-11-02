@@ -252,7 +252,6 @@ TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_invalid_ksize)
     CheckFusedNodeExists(graph, false);
 }
 
-// test9: Ascend5162A supported soc -> 融合成功
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_5162a_supported_soc)
 {
     SetPlatform("Ascend5162A");
@@ -267,7 +266,6 @@ TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_5162a_supported_soc)
     CheckFusedNodeExists(graph, true);
 }
 
-// test10: Ascend5162A + DT_INT64 -> 融合失败（向量寄存器宽度32字节，Reg类二元运算不支持INT64）
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_5162a_int64_dtype)
 {
     SetPlatform("Ascend5162A");
