@@ -46,9 +46,11 @@
  * 累加语义（精度硬要求）：组内一切累加走Reduce<SUM>跨lane二分树（tile级行和在融合VF内
  * 对寄存器直接归约、sum行归约走LastReduceSum；两段式Add+Move+Reduce与SmallR逐序一致，
  * 家族lngv3同构），禁用顺序长链累加。
- * 承接门限（2026-10-30晚扩域拍板：全sweep域测量）：CPerG<=128且HxW<=128（两轴各自判定）
- * 且NG<=2M且max(CPerG,HxW)<=2VL（LastReduceSum行AR reduce走SmallR路径），其余shape回落
- * bigNG(120)/mix(200)，不影响既有路由。per-g (Cpg,HW) tile按Cpg方向分块（fusedCpgChunk行/块，
+ * 承接门限（2026-11-03名义门限放开：准入完全由DoOpTiling能力校验决定）：HxW<=2*VL（stage1
+ * 融合VF行归约两段式上限）；HW=1时CPerG<=单tile flat元素容量（gPerTile>=1，flat批不跨tile
+ * 拆g）；gFactor UB精确校验（收缩到1仍放不下拒绝）与stage4 NCreduceTiling校验，不满足回落
+ * bigNG(120)/mix(200)。CPerG>2*VL时stage2走LastReduceSum折叠路径（折叠临时按tiling下发的
+ * fusedReduceTmpElems分配，与记账同口径）。per-g (Cpg,HW) tile按Cpg方向分块（fusedCpgChunk行/块，
  * tiling按UB预算下发），大shape下tile不超UB；Cpg=1且HW>1与HW=1且Cpg>1且g行32B对齐两域的
  * fusedCpgChunk分别切G轴g批与(gF,Cpg)flat元素批（GM跨g/c整块连续，同预算同记账）。requires
  * 开关全组合支持
@@ -432,7 +434,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     stageBufPool.InitBuffer(dsBlockBuf, f32BlockBufSize);
     stageBufPool.InitBuffer(dbBlockBuf, f32BlockBufSize);
     // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
-    stageBufPool.InitBuffer(reduceSumTmpBuf, VecLen_ * sizeof(float));
+    stageBufPool.InitBuffer(reduceSumTmpBuf, baseTd.fusedReduceTmpElems * sizeof(float));
 }
 
 template <typename T, typename U>
