@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software: you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -11,17 +11,13 @@
 
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
-import numpy as np
 
 
 @register("function_aclnnForeachAddcdivScalarList")
 class aclnnForeachAddcdivScalarListExecutor(BaseApi):
-
     def converter(self, func, *args, **kwargs):
         def _convert(data, dtype):
             if isinstance(data, torch.Tensor):
@@ -37,7 +33,9 @@ class aclnnForeachAddcdivScalarListExecutor(BaseApi):
                 return any(_has_float16(x) for x in data)
             return False
 
-        if any(_has_float16(x) for x in args) or any(_has_float16(v) for v in kwargs.values()):
+        if any(_has_float16(x) for x in args) or any(
+            _has_float16(v) for v in kwargs.values()
+        ):
             promoted_args = [_convert(x, torch.float32) for x in args]
             promoted_kwargs = {k: _convert(v, torch.float32) for k, v in kwargs.items()}
             result = func(*promoted_args, **promoted_kwargs)
@@ -49,14 +47,15 @@ class aclnnForeachAddcdivScalarListExecutor(BaseApi):
         x2 = input_data.kwargs["x2"]
         x3 = input_data.kwargs["x3"]
         scalars = input_data.kwargs["scalars"]
-        
+
         output = None
-        if self.device == 'cpu':
+        if self.device == "cpu":
             output = self.converter(torch._foreach_addcdiv, x1, x2, x3, scalars)
         else:
             output = torch._foreach_addcdiv(x1, x2, x3, scalars.cpu())
 
         return output
+
 
 @register("aclnnfunction_aclnnForeachAddcdivScalarList")
 class aclnnfunctionExecutor(AclnnBaseApi):
