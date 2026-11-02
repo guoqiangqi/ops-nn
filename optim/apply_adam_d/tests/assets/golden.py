@@ -66,7 +66,7 @@ def apply_adam_d_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, e
     if use_nesterov:
         # Nesterov version
         m_hat = m_new * beta1 + (1 - beta1) * grad
-        var_update = alpha * m_hat / (np.sqrt(v_hat) + epsilon)
+        var_update = alpha * m_hat / (np.sqrt(v_new) + epsilon)
         var_new = var - var_update
     else:
         # nomalize version
