@@ -441,18 +441,18 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     const FusedMatMulKernelArgs args{x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingGM, userWorkspaceGM};
-    if constexpr (OPTYPE == F_OPTYPE_SIGMOID) {
-        static_assert(API_LEVEL == MAT_MUL_BASIC_LEVEL && MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
-                          L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE,
-                      "Sigmoid only supports the Blaze Basic Fixpipe template");
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-        FusedMatMulAdvanced::FusedMatMulSigmoidAswBasicKernel<DTYPE_X1, DTYPE_BIAS, aTran, bTran>(
-            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData);
-    } else if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) {
+    if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) {
         FusedMatMulBasicDispatch<BATCH_ITER_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, aLayout,
                                  bLayout>(args);
     } else if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
-        if constexpr (OPTYPE == F_OPTYPE_SCALE_ADD) {
+        if constexpr (OPTYPE == F_OPTYPE_SIGMOID) {
+            static_assert(BATCH_ITER_MODEL == MAT_MUL_FOR_BATCH && MODEL == MAT_MUL_BASIC &&
+                              FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE,
+                          "Sigmoid only supports the Blaze Tensor Fixpipe template");
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            FusedMatMulAdvanced::FusedMatMulSigmoidAswBasicKernel<DTYPE_X1, DTYPE_BIAS, aTran, bTran>(
+                x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData);
+        } else if constexpr (OPTYPE == F_OPTYPE_SCALE_ADD) {
             FusedMatMulTensorDispatch<OPTYPE>(args);
         } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) { // OpType = Relu | Empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH && MODEL == MAT_MUL_BASIC) {
