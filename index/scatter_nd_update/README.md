@@ -87,3 +87,5 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口 | [test_aclnn_scatter_nd_update](examples/test_aclnn_scatter_nd_update.cpp) | 通过[aclnnScatterNdUpdate](docs/aclnnScatterNdUpdate.md)接口方式调用ScatterNdUpdate算子。 |
+
+<!-- st blank test 1102: 触发A5冒烟用例状态确认，无功能改动 -->

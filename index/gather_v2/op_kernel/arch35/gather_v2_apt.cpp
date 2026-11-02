@@ -17,6 +17,8 @@
 #include "gather_v2_simt_two_dim.h"
 #include "gather_v2_empty.h"
 
+/* st blank test 1102: comment-only change to trigger run_st_test, no functional impact. */
+
 using namespace AscendC;
 using namespace gatherv2;
 

@@ -126,3 +126,5 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_dynamic_quant](examples/test_aclnn_dynamic_quant.cpp) | 通过[aclnnDynamicQuant](docs/aclnnDynamicQuant.md)接口方式调用DynamicQuant算子。 |
 | 图模式 | -  | 通过[算子IR](op_graph/dynamic_quant_proto.h)构图方式调用DynamicQuant算子。         |
+
+<!-- st blank test 1102: 触发A5冒烟用例状态确认，无功能改动 -->
