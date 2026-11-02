@@ -13,7 +13,7 @@
  * \brief gFullLoadPerf模板（FuseStage123）tiling（优先级110，tilingKey 631~635）：
  * 名义门限已放开（2026-11-03）：CPerG/HxW/NG不再在IsCapable拦截，准入完全由DoOpTiling的
  * 能力校验决定（empty=100空tensor兜底之后、bigNG=120之前）——①融合VF两段式上限HxW<=2*VL；
- * ②HW=1 flat批整g容量（单tile flat元素容量TILE_CAP_BYTES/4须>=CPerG，flat批不跨tile拆g）；
+ * ②HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g；两遍求解后按最终档tile校验）；
  * ③gFactor UB精确口径校验（g批全加载[gF,CpgAlign]各块放不下则gFactor一路收缩到1，仍放不下
  * 返回GRAPH_PARAM_INVALID）；④stage4的NCreduceTiling校验。不满足返回失败，框架按优先级自动
  * 回落bigNG/mix兜底。CPerG>2*VL时stage2走LastReduceSum折叠路径（折叠临时[gFAlignBlock,
@@ -23,9 +23,12 @@
  * [fusedGFactor]组，块内一遍完成ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx；per-g tile按
  * fusedCpgChunk行Cpg方向分块搬运），stage4复用ra_reduce_common公共件做dgamma/dbeta的N轴
  * reduce。
- * tiling职责（bigNG stage2样式）：fusedCpgChunk（单tile buffer按fp32字节基准不超TILE_CAP_BYTES）
- * →fusedGFactor三重上限（UB精确口径最大值 ∩ G ∩ 并行度上限G/ceil(coreNum/N)）→NGLoop分核
- * （N×G/GFactor个数据块均分各核，主核fusedNGLoopPerCore块、尾核块数kernel侧派生）→派生量
+ * tiling职责（bigNG stage2样式）：两遍求解——第一遍gFactor优先（tile按TILE_FLOOR_BYTES保底
+ * 档预留，三重上限UB精确口径最大值∩G∩并行度上限G/ceil(coreNum/N)，与原固定8K行为一致）；
+ * 第二遍tile按UB剩余预算自适应放大到TILE_CAP_BYTES封顶（域条件：HW=1全域与多g可整批域
+ * gFactor不动tile吃余额——HW=1大Cpg的gFactor是稀缺资源；HW>1且保底tile装不下整g的per-g
+ * 回退角落域tile优先尽量整g、gFactor按余量重解）→NGLoop分核（N×G/GFactor个数据块均分各核，
+ * 主核fusedNGLoopPerCore块、尾核块数kernel侧派生）→派生量
  * 下发（各轴对齐行距gF/Cpg的Block与HW、fusedGLoopCnt/fusedGTailBlockLen、sInv按最终gFactor
  * 算好下发，kernel侧零派生计算；行距统一Block对齐——矢量VL跨步尾段由mask正确处理）；
  * stage4的ra_reduce按公共件入参预算切分（ubAllowedSize按平台全量UB）。
@@ -46,8 +49,12 @@ constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 // 名义门限（2026-10-30晚扩域拍板）：CPerG<=128且HxW<=8→128（两轴各自判定，名义域）；
 // 真正准入为DoOpTiling内UB精确口径校验（g批全加载[gF,CpgAlign]各块放不下则gFactor一路
 // 收缩到1，仍放不下返回GRAPH_PARAM_INVALID，框架按优先级自动回落bigNG(120)/mix兜底）
-// per-g tile的Cpg方向分块行数上限推导口径：单tile buffer（fp32字节基准）不超过该值
-constexpr int64_t TILE_CAP_BYTES = 8 * 1024;
+// per-g tile的Cpg方向分块行数两档口径（单tile buffer，fp32字节基准）：
+// TILE_FLOOR_BYTES保底档——第一遍gFactor优先求解的tile预留（HW=1/多g可整批域的最终档，
+// 与原固定8K行为一致）；TILE_CAP_BYTES上限档——第二遍tile按UB剩余预算自适应放大的封顶
+// （角落实验实证32K档大burst收益），两遍求解详见DoOpTiling
+constexpr int64_t TILE_FLOOR_BYTES = 8 * 1024;
+constexpr int64_t TILE_CAP_BYTES = 32 * 1024;
 // G/Cpg方向blocksize对齐粒度（元素，与kernel侧GF_CPG_ALIGN_ELEMS一致）：同时满足fp32(8)
 // 与b16(16)的32B对齐
 constexpr int64_t FUSED_GF_ALIGN = 16;
@@ -129,7 +136,7 @@ private:
     void PrintTilingData();
     // 按精确分配口径计算FuseStage单gFactor的UB占用量（字节，与kernel侧Init的buffer分配
     // 逐项一致）
-    int64_t FusedGFactorUbBytes(const int64_t gFactor) const;
+    int64_t FusedGFactorUbBytes(const int64_t gFactor, const int64_t cpgChunk) const;
 
 private:
     const char* opName = "GroupNormGrad";
@@ -234,8 +241,10 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
 // 一致；行距统一block对齐——矢量VL跨步的尾段由mask正确处理，无需VL对齐分配）：per-g dy/x
 // tile双buffer + dx tile双buffer(dx) + mean/rstd双buffer[U]与fp32行(dgamma||dx) + gamma双
 // buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + sum1/sum2与
-// c2/c3行(dx) + LastReduceSum折叠临时占位[VecLen]
-int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor) const
+// c2/c3行(dx) + LastReduceSum折叠临时（CPerG>2*VL折叠/否则[VecLen]占位）。
+// cpgChunk为入参（两遍求解的当前tile档；传0即tile项清零=非tile项精确占用）
+int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor,
+                                                              const int64_t cpgChunk) const
 {
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
@@ -243,16 +252,6 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     int64_t fusedGFactorAlignBlock = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
-    // per-g tile的分块行数（fp32字节基准，单buffer不超TILE_CAP_BYTES）
-    int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // chunk恒切批容量：HW>1为[g批,HwAlign]G轴g批（Cpg=1）或[gPerTile*Cpg,HwAlign]多g整批
-    // （Cpg>1），HW=1为(gF,Cpg)flat元素批（含cross：[g批]扁平元素，kernel侧融合VF/DxTile的
-    // cross子路径分段elementwise，无逐g循环无对齐问题）——GM跨g整块连续，一次CopyIn抵多g；
-    // chunkCap<CPerG时自动等价单g分块，同预算同记账
-    int64_t cpgChunk = chunkCap;
-    if (cpgChunk < CONST_ONE) {
-        cpgChunk = CONST_ONE;
-    }
     // per-g tile队列：dy/x双buffer×2队列 + dx双buffer(dx)（分块后[fusedCpgChunk,HwAlign]，
     // 共(4+dx?2)份buffer——此处曾按3份少算导致cpg=128实际分配超UB）
     int64_t bytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
@@ -302,13 +301,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
                     OP_LOGI(context_->GetNodeName(), "g_full_load_perf fused VF 2seg limit. HxW: %ld, VL: %u",
                             commonParams.HxW, commonParams.vectorLen),
                     return ge::GRAPH_PARAM_INVALID);
-    // HW=1 flat批整g容量：单tile flat元素容量（TILE_CAP_BYTES/4，与kernel侧gPerTile推导同源）
-    // 须>=CPerG（gPerTile>=1），超限回落（flat批不跨tile拆g）
-    OP_TILING_CHECK(commonParams.HxW == CONST_ONE &&
-                        commonParams.CPerG > TILE_CAP_BYTES / FLOAT_DTYPE_BYTES,
-                    OP_LOGI(context_->GetNodeName(), "g_full_load_perf flat tile capacity. CPerG: %ld",
-                            commonParams.CPerG),
-                    return ge::GRAPH_PARAM_INVALID);
+    // HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g）在两遍求解后按最终档tile校验（见下）
 
     // ---------- 基础输入量 ----------
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
@@ -319,22 +312,15 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
 
-    // ---------- fusedCpgChunk：per-g tile的分块行数（fp32字节基准；Cpg=1且HW>1为G轴g批，
-    // Cpg>1且HW=1为(gF,Cpg)flat元素批） ----------
-    int64_t chunkCap = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
-    // chunk恒切批容量：HW>1为[g批,HwAlign]G轴g批（Cpg=1）或[gPerTile*Cpg,HwAlign]多g整批
-    // （Cpg>1），HW=1为(gF,Cpg)flat元素批（含cross：[g批]扁平元素，kernel侧融合VF/DxTile的
-    // cross子路径分段elementwise，无逐g循环无对齐问题）——GM跨g整块连续，一次CopyIn抵多g；
-    // chunkCap<CPerG时自动等价单g分块，同预算同记账
-    int64_t cpgChunk = chunkCap;
-    if (cpgChunk < CONST_ONE) {
-        cpgChunk = CONST_ONE;
+    // ---------- fusedCpgChunk/fusedGFactor第一遍：gFactor优先求解（tile按保底档预留，
+    // 与原固定8K行为一致） ----------
+    // 保底档分块行数（fp32字节基准）：HW>1为[g批,HwAlign]G轴g批（Cpg=1）或[gPerTile*Cpg,
+    // HwAlign]多g整批（Cpg>1），HW=1为(gF,Cpg)flat元素批——GM跨g整块连续，一次CopyIn抵多g
+    int64_t floorChunk = TILE_FLOOR_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
+    if (floorChunk < CONST_ONE) {
+        floorChunk = CONST_ONE;
     }
-    fusedCpgChunk_ = static_cast<uint32_t>(cpgChunk);
-
-    // ---------- fusedGFactor：UB最大可行 ∩ G ∩ 并行度上限 ----------
-    // 每gFactor系数粗解（fixed项单列，tile按分块后口径），对齐粒度向下取整并钳制到G，再按
-    // 精确分配口径自上而下校验（不可行则递减；bigNG Stage2Tiling样式）
+    int64_t tileCopies = UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0);
     int64_t perGfBytes = 0;
     if (commonParams.dgammaIsRequire || commonParams.dxIsRequire) {
         perGfBytes += UB_COPIES_4 * uTypeBytes + UB_COPIES_2 * FLOAT_DTYPE_BYTES;
@@ -360,8 +346,8 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         foldStrideAlign = (foldPoint + blockAlignElems - 1) / blockAlignElems * blockAlignElems;
         perGfBytes += foldStrideAlign * FLOAT_DTYPE_BYTES;
     }
-    int64_t fixedBytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
-                              tTypeBytes + static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+    int64_t fixedBytes = tileCopies * floorChunk * hwAlign * tTypeBytes +
+                              static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
     int64_t gFactor = (ubSize - UB_RESERVE_SIZE - fixedBytes) / perGfBytes;
     if (gFactor >= FUSED_GF_ALIGN) {
         gFactor = gFactor / FUSED_GF_ALIGN * FUSED_GF_ALIGN;
@@ -374,13 +360,68 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         gFactor = std::min(gFactor, std::max(CONST_ONE, commonParams.G / gBlocksPerN));
     }
     // 精确口径校验（递减；gF/Cpg的Block对齐台阶项在此兜底）
-    while (gFactor >= CONST_ONE && FusedGFactorUbBytes(gFactor) + UB_RESERVE_SIZE > ubSize) {
+    while (gFactor >= CONST_ONE && FusedGFactorUbBytes(gFactor, floorChunk) + UB_RESERVE_SIZE > ubSize) {
         gFactor--;
     }
     OP_TILING_CHECK(gFactor < CONST_ONE,
                     OP_LOGI(context_->GetNodeName(), "g_full_load_perf fused gFactor not feasible. CPerG: %ld, G: %ld",
                             commonParams.CPerG, commonParams.G),
                     return ge::GRAPH_PARAM_INVALID);
+
+    // ---------- 第二遍：tile按UB剩余预算自适应放大（域条件两分支） ----------
+    int64_t capChunk = TILE_CAP_BYTES / (hwAlign * FLOAT_DTYPE_BYTES);
+    if (capChunk < CONST_ONE) {
+        capChunk = CONST_ONE;
+    }
+    int64_t cpgChunk;
+    if (commonParams.HxW == CONST_ONE || floorChunk >= commonParams.CPerG) {
+        // gFactor优先域（HW=1 flat全域 + 多g可整批域：保底tile已装得下整g）：gFactor保持
+        // 第一遍解，tile吃剩余预算放大（gPerTile增大，gFactor零压缩——HW=1大Cpg的gFactor
+        // 是稀缺资源，块级摊薄优先）
+        int64_t maxChunk = (ubSize - UB_RESERVE_SIZE - FusedGFactorUbBytes(gFactor, 0)) /
+                           (tileCopies * hwAlign * tTypeBytes);
+        if (maxChunk < floorChunk) {
+            maxChunk = floorChunk; // 防御（第一遍可行保证>=floor）
+        }
+        cpgChunk = std::min(capChunk, maxChunk);
+        // 对齐台阶兜底：tile先让步（gFactor不动）
+        while (cpgChunk > floorChunk && FusedGFactorUbBytes(gFactor, cpgChunk) + UB_RESERVE_SIZE > ubSize) {
+            cpgChunk--;
+        }
+    } else {
+        // tile优先域（HW>1且保底tile装不下整g=per-g回退角落域）：tile尽量整g到上限档，
+        // gFactor按余量重解（可能压缩——角落实验实证tile放大收益大于gFactor压缩代价）；
+        // 余量放不下gFactor=1时tile让步回第一遍解（floor为下界，第一遍可行保证终止）
+        cpgChunk = std::min(commonParams.CPerG, capChunk);
+        int64_t fixedTileBytes = tileCopies * cpgChunk * hwAlign * tTypeBytes +
+                                 static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+        int64_t gFactorTile = (ubSize - UB_RESERVE_SIZE - fixedTileBytes) / perGfBytes;
+        if (gFactorTile >= FUSED_GF_ALIGN) {
+            gFactorTile = gFactorTile / FUSED_GF_ALIGN * FUSED_GF_ALIGN;
+        }
+        gFactorTile = std::min(gFactorTile, commonParams.G);
+        if (gBlocksPerN > CONST_ONE) {
+            gFactorTile = std::min(gFactorTile, std::max(CONST_ONE, commonParams.G / gBlocksPerN));
+        }
+        while (gFactorTile >= CONST_ONE &&
+               FusedGFactorUbBytes(gFactorTile, cpgChunk) + UB_RESERVE_SIZE > ubSize) {
+            gFactorTile--;
+        }
+        if (gFactorTile >= CONST_ONE) {
+            gFactor = gFactorTile; // 采纳tile优先解（gFactor压缩+大tile）
+        } else {
+            while (cpgChunk > floorChunk &&
+                   FusedGFactorUbBytes(gFactor, cpgChunk) + UB_RESERVE_SIZE > ubSize) {
+                cpgChunk--; // tile让步到第一遍gFactor可行
+            }
+        }
+    }
+    // HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g）：按最终档tile校验，超限回落
+    OP_TILING_CHECK(commonParams.HxW == CONST_ONE && cpgChunk * hwAlign < commonParams.CPerG,
+                    OP_LOGI(context_->GetNodeName(), "g_full_load_perf flat tile capacity. CPerG: %ld",
+                            commonParams.CPerG),
+                    return ge::GRAPH_PARAM_INVALID);
+    fusedCpgChunk_ = static_cast<uint32_t>(cpgChunk);
     fusedGFactor_ = static_cast<uint32_t>(gFactor);
 
     // ---------- 派生量下发（kernel侧零派生计算）：G方向派生 + 各轴对齐行距 + sInv ----------
