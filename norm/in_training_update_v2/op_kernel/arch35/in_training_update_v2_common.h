@@ -115,8 +115,17 @@ __aicore__ inline void ComputeNormalizedY(RegTensor<float>& dst, RegTensor<float
         Reg::Muls(dst, xReg, 1.0f, validMask);
         Reg::Axpy(dst, sumReg, negativeInvR, validMask);
         Reg::Axpy(dst, sumReg, negativeInvRCorrection, validMask);
+        // The reciprocal residual is only meaningful for finite sums.
+        // For an infinite sum it can form 0*Inf or Inf-Inf; retain the
+        // direct centered expression in those lanes. Dividing a non-finite
+        // sum by positive R preserves its category, so no mean load is needed.
+        RegTensor<float> simpleCenteredReg;
+        MaskReg finiteSumMask;
+        Reg::Sub(simpleCenteredReg, sumReg, sumReg, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(finiteSumMask, simpleCenteredReg, 0.0f, validMask);
+        Reg::Sub(simpleCenteredReg, xReg, sumReg, validMask);
+        Reg::Select(dst, dst, simpleCenteredReg, finiteSumMask);
         if constexpr (ZERO_EPSILON) {
-            RegTensor<float> simpleCenteredReg;
             MaskReg zeroStdMask;
             Reg::Sub(simpleCenteredReg, xReg, meanReg, validMask);
             Reg::Compares<float, CMPMODE::EQ>(zeroStdMask, scaleReg, 0.0f, validMask);
@@ -127,9 +136,6 @@ __aicore__ inline void ComputeNormalizedY(RegTensor<float>& dst, RegTensor<float
         // normalize to zero even if their FP32 difference overflowed.
         RegTensor<float> infiniteStdResult;
         MaskReg infiniteStdMask;
-        MaskReg finiteSumMask;
-        Reg::Sub(infiniteStdResult, sumReg, sumReg, validMask);
-        Reg::Compares<float, CMPMODE::EQ>(finiteSumMask, infiniteStdResult, 0.0f, validMask);
         Reg::Compares<float, CMPMODE::EQ>(infiniteStdMask, scaleReg, static_cast<float>(INFINITY), validMask);
         Reg::And(infiniteStdMask, infiniteStdMask, finiteSumMask, validMask);
         Reg::Muls(infiniteStdResult, xReg, 0.0f, validMask);
@@ -340,6 +346,11 @@ __aicore__ inline void ComputeAffine(__ubuf__ float* gamma, __ubuf__ float* beta
         Reg::And(gammaFiniteMask, gammaFiniteMask, positiveStdMask, validMask);
         Reg::Duplicate(scaledGammaReg, 0.0f, validMask);
         Reg::Select(meanErrorReg, scaledGammaReg, meanErrorReg, gammaFiniteMask);
+        // An infinite/NaN mean has no low-part correction. Keeping the
+        // Inf-Inf residual would contaminate an otherwise finite offset.
+        Reg::Sub(finiteCheckReg, meanReg, meanReg, validMask);
+        Reg::Compares<float, CMPMODE::EQ>(gammaFiniteMask, finiteCheckReg, 0.0f, validMask);
+        Reg::Select(meanErrorReg, meanErrorReg, scaledGammaReg, gammaFiniteMask);
         Reg::Muls(correctedBetaReg, meanErrorReg, -1.0f, validMask);
         Reg::MulDstAdd(correctedBetaReg, scaleReg, betaReg, validMask);
         Reg::Sub(finiteCheckReg, scaleReg, scaleReg, validMask);

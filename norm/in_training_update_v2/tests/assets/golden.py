@@ -351,6 +351,11 @@ def _customize_inputs(
     if "r1_infvar" in testcase_name:
         sum_value = np.zeros_like(sum_value, dtype=np.float32)
         square_value = np.full_like(square_value, np.inf, dtype=np.float32)
+    if "sum_nonfinite" in testcase_name:
+        # Exercise non-finite statistics with finite x. Keep a fourth channel
+        # as a normal control alongside +Inf, -Inf and NaN sum lanes.
+        sum_value.reshape(-1)[:3] = (np.inf, -np.inf, np.nan)
+        square_value.reshape(-1)[:3] = 0.0
     if variance is not None:
         variance = np.maximum(np.asarray(variance), np.float32(0.125)).astype(
             np.float32, copy=False
@@ -387,36 +392,38 @@ def _check_mixed_tolerance(actual, golden, output_index):
 
     actual_flat = actual_array.reshape(-1)
     golden_flat = golden_array.reshape(-1)
-    golden_nan = np.isnan(golden_flat)
-    golden_posinf = np.isposinf(golden_flat)
-    golden_neginf = np.isneginf(golden_flat)
-    golden_finite = np.isfinite(golden_flat)
-    special_matches = (
-        (golden_nan & np.isnan(actual_flat))
-        | (golden_posinf & np.isposinf(actual_flat))
-        | (golden_neginf & np.isneginf(actual_flat))
-    )
-    finite_pairs = golden_finite & np.isfinite(actual_flat)
-    category_matches = special_matches | finite_pairs
-    if not np.all(category_matches):
-        mismatch_count = int(np.count_nonzero(~category_matches))
+    mismatch_count = 0
+    matched_count = 0
+    max_abs_error = 0.0
+    # Bound temporary masks and FP64 copies without changing the per-element
+    # criterion, global matched ratio, category count or maximum-error gate.
+    for start in range(0, actual_flat.size, 1 << 20):
+        actual_chunk = actual_flat[start : start + (1 << 20)]
+        golden_chunk = golden_flat[start : start + (1 << 20)]
+        special_matches = (
+            (np.isnan(golden_chunk) & np.isnan(actual_chunk))
+            | (np.isposinf(golden_chunk) & np.isposinf(actual_chunk))
+            | (np.isneginf(golden_chunk) & np.isneginf(actual_chunk))
+        )
+        finite_pairs = np.isfinite(golden_chunk) & np.isfinite(actual_chunk)
+        mismatch_count += int(np.count_nonzero(~(special_matches | finite_pairs)))
+        matched_count += int(np.count_nonzero(special_matches))
+        if np.any(finite_pairs):
+            actual_f64 = actual_chunk[finite_pairs].astype(np.float64)
+            golden_f64 = golden_chunk[finite_pairs].astype(np.float64)
+            abs_error = np.abs(actual_f64 - golden_f64)
+            finite_matched = abs_error <= (
+                limits["atol"] + limits["rtol"] * np.abs(golden_f64)
+            )
+            matched_count += int(np.count_nonzero(finite_matched))
+            max_abs_error = max(max_abs_error, float(np.max(abs_error)))
+
+    if mismatch_count:
         raise AssertionError(
             f"output {output_index} has {mismatch_count} NaN/Inf category mismatches"
         )
 
-    matched = special_matches.copy()
-    max_abs_error = 0.0
-    if np.any(finite_pairs):
-        actual_f64 = actual_flat[finite_pairs].astype(np.float64)
-        golden_f64 = golden_flat[finite_pairs].astype(np.float64)
-        abs_error = np.abs(actual_f64 - golden_f64)
-        finite_matched = abs_error <= (
-            limits["atol"] + limits["rtol"] * np.abs(golden_f64)
-        )
-        matched[finite_pairs] = finite_matched
-        max_abs_error = float(np.max(abs_error))
-
-    matched_ratio = float(np.count_nonzero(matched)) / float(matched.size)
+    matched_ratio = float(matched_count) / float(actual_flat.size)
     ulp_at_one = float(np.spacing(np.array(1.0, dtype=actual_array.dtype)))
     max_abs_limit = max(limits["max_abs"], 32.0 * ulp_at_one)
     if matched_ratio < _REQUIRED_MATCHED_RATIO or max_abs_error > max_abs_limit:
