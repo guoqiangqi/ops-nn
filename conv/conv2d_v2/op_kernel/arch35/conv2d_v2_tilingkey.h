@@ -57,7 +57,7 @@ ASCENDC_TPL_ARGS_DECL(
     ASCENDC_TPL_UINT_DECL(SmallWeight, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, CONV_NOT_SMALL_WEIGHT,
                           CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0),
     ASCENDC_TPL_UINT_DECL(SmallKernel, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, CONV_NOT_SMALL_KERNEL, CONV_SMALL_KERNEL,
-                          CONV_SMALL_KERNEL_FM_PARTLOAD),
+                          CONV_SMALL_KERNEL_FM_PARTLOAD, CONV_SMALL_KERNEL_WEIGHT_PARTLOAD),
     ASCENDC_TPL_UINT_DECL(IsASWT, ASCENDC_TPL_1_BW, ASCENDC_TPL_UI_LIST, CONV_ASWT_DISABLE, CONV_ASWT_ENABLE));
 
 #if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
@@ -136,9 +136,14 @@ ASCENDC_TPL_ARGS_DECL(
         CONV2D_COMMON_C04_TPL_UINT_SEL()
 
 // Small kernel with weight partially loaded in L1 (kBL1 < full K and/or nBL1 < singleCoreCo).
-// Conv2dSmallKernelWeightPartload does its own L1 buffering, so all key dimensions that the
-// kernel does not consume are pinned by the tiling side to keep the instantiation space small.
-// The matching pinning lives in Conv2dBaseTiling::SetTilingKey().
+// Dedicated tiling-key value CONV_SMALL_KERNEL_WEIGHT_PARTLOAD, selected with the highest
+// priority in Conv2dBaseTiling::GetSmallKernelVal(). Feature is dav-35-family + NZ weight
+// (FRACTAL_Z / FRACTAL_Z_C04) only: the block loader implements the [k1][n1][n0][k0] layout.
+// Conv2dSmallKernelWeightPartload does its own L1 buffering, so all key dimensions the kernel
+// does not consume are pinned by the tiling side to keep the instantiation space small; the
+// matching pinning lives in Conv2dBaseTiling::SetTilingKey().
+#if defined(__DAV_35_FAMILY__) && defined(FORMAT_FILTER) && \
+    (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
 #define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()                                                                    \
     ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                               \
         ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST, CONV_FMAP_TILING_FULLLOAD_AL1, CONV_FMAP_TILING_OTHER), \
@@ -156,7 +161,11 @@ ASCENDC_TPL_ARGS_DECL(
         ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST, CONV_DIS_CONTINUOUS_CLOSE),                          \
         ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST, 0), ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST, 0),  \
         ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, 0),                                                    \
-        ASCENDC_TPL_UINT_SEL(SmallKernel, ASCENDC_TPL_UI_LIST, CONV_SMALL_KERNEL, CONV_SMALL_KERNEL_FM_PARTLOAD)
+        ASCENDC_TPL_UINT_SEL(SmallKernel, ASCENDC_TPL_UI_LIST, CONV_SMALL_KERNEL_WEIGHT_PARTLOAD),                    \
+        ASCENDC_TPL_UINT_SEL(IsASWT, ASCENDC_TPL_UI_LIST, CONV_ASWT_DISABLE)
+#else
+#define CONV2D_SMALL_KERNEL_WEIGHT_PARTLOAD_SEL()
+#endif
 
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) || \
     (defined(ORIG_DTYPE_X) &&                                      \
