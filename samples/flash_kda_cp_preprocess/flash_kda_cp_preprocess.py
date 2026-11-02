@@ -1782,6 +1782,18 @@ def _run_stage1_round(inputs, outputs, resources, gm_metadata, schedule):
 
 
 @jit
+def _load_summary_product_operands(workspace, inputs, sequence, schedule, task):
+    head = (task - schedule.item_start) // schedule.group_count
+    chunk = schedule.group_start + (task - schedule.item_start) % schedule.group_count
+    valid_rows = min(CHUNK_SIZE, sequence.length - chunk * CHUNK_SIZE)
+    kg_tile = _sequence_head_chunk_tile(inputs.kg, sequence.storage_batch, head, chunk)
+    w_tile = _sequence_head_chunk_tile(inputs.w, sequence.storage_batch, head, chunk)
+    subblock = get_subblock_id()
+    workspace.vector.load_chunk_operand(kg_tile, workspace.kg, subblock_idx=subblock, valid_rows=valid_rows)
+    workspace.vector.load_chunk_operand(w_tile, workspace.w, subblock_idx=subblock, valid_rows=valid_rows)
+
+
+@jit
 def _run_summary_products_round(inputs, gm_phi, gm_metadata, schedule, workspace):
     subblock = get_subblock_id()
     for active_idx in range(schedule.batch_count):
@@ -1798,16 +1810,18 @@ def _run_summary_products_round(inputs, gm_phi, gm_metadata, schedule, workspace
         token_stop = token_start + seq_len
         local_kg = inputs.kg[storage_batch, None, token_start:token_stop, None]
         local_w = inputs.w[storage_batch, None, token_start:token_stop, None]
+        product_inputs = _SummaryInputs(kg=local_kg, w=local_w)
+        product_sequence = _SummarySequence(storage_batch=0, length=seq_len)
+        product_schedule = _SummarySchedule(group_start=group_start, group_count=group_count, item_start=prefix_start)
+        if task_start < task_end:
+            _load_summary_product_operands(workspace, product_inputs, product_sequence, product_schedule, task_start)
         for task in range(task_start, task_end):
             head = (task - prefix_start) // group_count
             chunk = group_start + (task - prefix_start) % group_count
-            valid_rows = min(CHUNK_SIZE, seq_len - chunk * CHUNK_SIZE)
-            kg_tile = _sequence_head_chunk_tile(local_kg, 0, head, chunk)
-            w_tile = _sequence_head_chunk_tile(local_w, 0, head, chunk)
             decay = tile_slice(inputs.decay[logical_batch, head, None, None], (1, SUPPORTED_HEAD_DIM), (chunk, 0))
-            workspace.vector.load_chunk_operand(kg_tile, workspace.kg, subblock_idx=subblock, valid_rows=valid_rows)
-            workspace.vector.load_chunk_operand(w_tile, workspace.w, subblock_idx=subblock, valid_rows=valid_rows)
             workspace.matmul.compute_chunk_product(workspace.w, workspace.kg, workspace.matmul.l0c_phi)
+            if task + 1 < task_end:
+                _load_summary_product_operands(workspace, product_inputs, product_sequence, product_schedule, task + 1)
             workspace.matmul.store_summary_to_ub(workspace.phi_ub, workspace.matmul.l0c_phi)
             workspace.vector.add_decay_and_publish_phi(
                 workspace.phi_ub, decay, gm_phi, _PhiPublication(half=subblock, state=task),
