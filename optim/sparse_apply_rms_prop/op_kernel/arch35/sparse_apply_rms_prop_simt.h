@@ -79,7 +79,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void SparseApplyRMSP
 
         // Read index, compute GM offsets
         IndexT row = indices[idxIdx];
-        if (row < static_cast<IndexT>(0) || row >= static_cast<IndexT>(varFirstDim)) {
+        if (row < 0 || static_cast<int64_t>(row) >= varFirstDim) {
             continue;
         }
         uint64_t rowOffset = static_cast<uint64_t>(row) * static_cast<uint64_t>(innerDim) + innerIdx;

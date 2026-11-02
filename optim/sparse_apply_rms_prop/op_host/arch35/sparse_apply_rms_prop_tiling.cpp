@@ -210,10 +210,16 @@ static ge::graphStatus GetShapeInfo(const gert::TilingContext* context, int64_t&
     varFirstDim = varStorageShape.GetDim(0);
     totalIndices = indicesStorageShape.GetDim(0);
 
-    // Compute innerDim = product(var.shape[1:])
+    // Compute innerDim = product(var.shape[1:]); reject int64 overflow before it corrupts scheduling.
     innerDim = 1;
     for (size_t i = 1; i < varStorageShape.GetDimNum(); i++) {
-        innerDim *= varStorageShape.GetDim(i);
+        int64_t dim = varStorageShape.GetDim(i);
+        int64_t product = 0;
+        if (__builtin_mul_overflow(innerDim, dim, &product)) {
+            OP_LOGE(context, "var shape[1:] product overflows int64");
+            return ge::GRAPH_FAILED;
+        }
+        innerDim = product;
     }
 
     OP_CHECK_IF(ValidateInputs(context, totalIndices) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs failed"),
@@ -303,7 +309,12 @@ static ge::graphStatus SparseApplyRMSPropTilingFunc(gert::TilingContext* context
     // and totalIndices == 0, matching the dedicated empty-tensor path; the kernel
     // early-exits on M == 0. The UB LocalMemorySize is still set so the framework
     // always receives a valid value before launch (aligned with ftrl_v2 / proximal_adagrad).
-    int32_t needCoreNum = CalcNeedCoreNum(totalIndices * innerDim, coreNum);
+    int64_t totalWork = 0;
+    if (__builtin_mul_overflow(totalIndices, innerDim, &totalWork)) {
+        OP_LOGE(context, "totalIndices * innerDim overflows int64");
+        return ge::GRAPH_FAILED;
+    }
+    int32_t needCoreNum = CalcNeedCoreNum(totalWork, coreNum);
     FillTilingData(tiling, needCoreNum, totalIndices, innerDim, varFirstDim);
     context->SetBlockDim(needCoreNum);
     OP_CHECK_IF(SetUbLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetUbLocalMemory error"),
