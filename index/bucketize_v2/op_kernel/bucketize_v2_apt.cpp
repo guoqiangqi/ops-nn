@@ -10,8 +10,6 @@
 
 #include "arch35/bucketize_v2_full_load.h"
 #ifdef __CCE_AICORE_SUPPORT_SIMT__
-// dav_5162 (Ascend5162A)：ccec 无 simt-vf 线程模型（SIMT 特性宏未定义，simt_api 的
-// long2 类型未定义），cascade/simt 模板不在 5162 上编译与实例化，op_host 侧
 // IsCapable 同步拦截对应 tiling key
 #include "arch35/bucketize_v2_cascade.h"
 #include "arch35/bucketize_v2_simt.h"

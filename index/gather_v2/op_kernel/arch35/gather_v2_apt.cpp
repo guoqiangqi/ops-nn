@@ -9,7 +9,6 @@
  */
 
 // SIMT编程模型仅部分架构支持（与CANN simt_api的门控一致：__NPU_ARCH__为3510/5102/9201/9202），
-// dav-516r2(Ascend5162A)无SIMT单元，编译期裁剪SIMT分支，tiling侧不会下发SIMT tiling key。
 #if defined(__NPU_ARCH__) && \
     ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #define GATHER_V2_SIMT_ENABLED 1
