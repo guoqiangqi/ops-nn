@@ -27,7 +27,12 @@ namespace ge {
 *@par Inputs:
 *@li log_probs: A tensor. Must be one of the following types: float16, bfloat16, float32, double. Tensor of size (T, N,
 C), where T =input length, N =batch size, and C = number of classes (including blank). It represent the logarithmized
-probabilities of the outputs.
+probabilities of the outputs. NOTE: the AI Core implementation registered in op_host/ctc_loss_v2_def.cpp only covers
+float16, float32 and bfloat16, so double is not covered by the AI Core kernel of this repository. How a double input
+is handled in graph mode is determined by the GE dtype-based selection and is not established by any code in this
+directory; it is therefore left unspecified here. (For the aclnn direct-invocation path only, double passes parameter
+validation but fails every AI Core predicate in op_api/ctc_loss_v2.cpp and falls through to CtcLossAiCpu; that
+evidence is specific to the aclnn path and must not be read as a statement about graph mode.)
 *@li targets: A tensor. Must be one of the following types: int32, int64. Tensor of size (N, S) or sum(target_lengths),
 where S = max target length. It represent the target sequences.
 *@li input_lengths: A tensor. Must be one of the following types: int32, int64. Tuple or tensor of size (N). It
@@ -44,7 +49,14 @@ differentiable with respect to each input node.
 *@par Attributes:
 *@li blank: An optional Int. Blank label. Default 0.
 *@li reduction: An optional String. Specifies the reduction to apply to the output: 'none' | 'mean' | 'sum'. Default:
-'mean'.
+'mean'. NOTE: this attribute is registered but not consumed by the current host/kernel implementation.
+neg_log_likelihood is always emitted per batch entry, which matches 'none' behaviour. The registered default is also
+inconsistent across registration faces: 'mean' here, 'none' in op_host/ctc_loss_v2_def.cpp, and no fixed value in
+the op_host/config/ascend<soc>/ctc_loss_v2_binary.json files. The value seen when the attribute is omitted therefore
+depends on the invocation path and the conflict is not yet resolved; unifying it would change externally visible
+registration, so it is left unchanged pending adjudication together with the "declared but unimplemented" issue.
+Callers must pass reduction explicitly instead of relying on the default, and perform any cross-batch reduction
+themselves.
 *@li zero_infinity: An optional Bool. Whether to zero infinite losses and the associated gradients. Default: false.
 
 * @par Third-party framework compatibility:
