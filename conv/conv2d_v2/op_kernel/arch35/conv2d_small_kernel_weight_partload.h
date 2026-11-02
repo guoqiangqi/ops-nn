@@ -15,7 +15,10 @@
 // nBL1 < singleCoreCo), so it is reloaded block by block from GM while the K reduction runs.
 //
 // Scope (kept in sync with Conv2dBaseTiling::GetSmallKernelVal):
-//   - dav-35 family only; NZ weight (FRACTAL_Z) only; NORMAL_CONV only.
+//   - dav-35 family only; NZ weight (FRACTAL_Z) only; group conv supported in M mode
+//     (NORMAL_CONV runs a single group iteration; ORI group advances one original group
+//     per iteration, OPT group one packed fweight, enlarge tail included — the M-mode
+//     group loop mirrors Conv2dSmallKernelParallelism::ProcessMMode).
 //   - fmap/weight same dtype, or A16W8 (fp16 fmap x int8 weight). For A16W8 the tiling k0
 //     follows the weight dtype (32), so kAL1/kBL1/kL0 stay 32-aligned while the kernel drives
 //     the K loop by the fmap-aligned kTotalFmap_ and ceil-pads every weight copy to GK0 (32),
@@ -121,7 +124,7 @@ private:
         return FmMode == WpFmLoadMode::FULL ? 0 : (fmChunk & 1);
     }
     __aicore__ inline void LoadFmChunk(uint32_t fmChunk, const WpChunkInfo& c);
-    __aicore__ inline void LoadWeightBlock(GM_ADDR filter, uint32_t kOff, uint32_t curK, uint32_t nOff, uint32_t curN,
+    __aicore__ inline void LoadWeightBlock(uint32_t kOff, uint32_t curK, uint32_t nOff, uint32_t curN,
                                            uint32_t n1Tile, uint32_t wbuf);
     __aicore__ inline void DoLoadBL0Block(LocalTensor<weightType>& bl0, LocalTensor<weightType>& bl1, uint32_t kOff,
                                           uint32_t curK, uint32_t n1Tile);
@@ -129,10 +132,12 @@ private:
                                      LocalTensor<L0cT>& cl0, MmadParams& mp, uint32_t relKOff, uint32_t kLen,
                                      uint32_t nOff, uint32_t curN, uint32_t n1Tile, bool isFirstRun, bool isLastRun,
                                      bool& needLoadBias);
-    __aicore__ inline void ProcessTiles(WpChunkInfo& c, GM_ADDR filter, GM_ADDR y, GM_ADDR bias,
-                                        const ExtendParams* extendParams, bool& needLoadBias);
-    __aicore__ inline void ProcessChunk(WpChunkInfo& c, GM_ADDR filter, GM_ADDR y, GM_ADDR bias,
-                                        const ExtendParams* extendParams, bool& needLoadBias);
+    __aicore__ inline void ProcessTiles(WpChunkInfo& c, GM_ADDR y, GM_ADDR bias,
+                                        const ExtendParams* extendParams, uint32_t groupIter,
+                                        bool& needLoadBias);
+    __aicore__ inline void ProcessChunk(WpChunkInfo& c, GM_ADDR y, GM_ADDR bias,
+                                        const ExtendParams* extendParams, uint32_t groupIter,
+                                        bool& needLoadBias);
 
     uint32_t kBlkCnt_ = 0;   // number of weight K blocks
     uint32_t k1Blk_ = 0;     // weight K block size in k0 units
@@ -365,32 +370,27 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                         isNHWCout, IsHwMode,
-                                                        FmMode>::LoadWeightBlock(GM_ADDR filter, uint32_t kOff,
-                                                                                 uint32_t curK, uint32_t nOff,
-                                                                                 uint32_t curN, uint32_t n1Tile,
-                                                                                 uint32_t wbuf)
+                                                        FmMode>::LoadWeightBlock(uint32_t kOff, uint32_t curK,
+                                                                                 uint32_t nOff, uint32_t curN,
+                                                                                 uint32_t n1Tile, uint32_t wbuf)
 {
-    // FRACTAL_Z weight: [k1][n1Total][GN0][GK0]. Only this tile's N range of one K block is
+    // FRACTAL_Z weight: [k1][n1Total_][GN0][GK0] inside the current group/fweight block.
+    // filterGm_ is re-based per group iteration by Process (NORMAL: offset 0), and n1Total_
+    // carries that block's n1 row width (groupCoutStep_-aligned), mirroring
+    // Conv2dSmallKernelParallelism::ProcessMMode. Only this tile's N range of one K block is
     // copied; the tail block is ceil-padded to GK0 (A16W8: curK is fmap-aligned, the copy
     // rounds up to the weight k0).
     LocalTensor<weightType> bl1(TPosition::B1, this->bl1OffBytes_ + wbuf * bl1BufBytes_, this->bl1ElemCount_);
     uint32_t k1Block = CeilDiv(curK, this->GK0);
-    uint32_t groupCout = this->tiling_->cout / this->tiling_->groups;
-    uint32_t groupsPerCore = this->tiling_->groups / this->tiling_->groupDim;
-    uint32_t n1Total = AlignB(groupsPerCore * groupCout, GN0) / GN0;
     uint32_t k1Start = kOff / this->GK0;
     uint32_t n1Start = (this->nIdx_ * static_cast<uint32_t>(this->tiling_->singleCoreCo) + nOff) / GN0;
 
-    GlobalTensor<weightType> filterGm;
-    filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter));
-    uint64_t groupWtOff = static_cast<uint64_t>(this->groupIdx_) * this->k1Total_ * n1Total * GN0 * this->GK0;
-    uint64_t srcGmOff = groupWtOff + (static_cast<uint64_t>(k1Start) * n1Total + n1Start) * GN0 * this->GK0;
-
+    uint64_t srcGmOff = (static_cast<uint64_t>(k1Start) * this->n1Total_ + n1Start) * GN0 * this->GK0;
     uint32_t tileBytes = GN0 * this->GK0 * sizeof(weightType);
     uint16_t blkLen = static_cast<uint16_t>((n1Tile * tileBytes) / 32);
-    uint16_t srcGap = static_cast<uint16_t>(((n1Total - n1Tile) * tileBytes) / 32);
+    uint16_t srcGap = static_cast<uint16_t>(((this->n1Total_ - n1Tile) * tileBytes) / 32);
     DataCopyParams cp(static_cast<uint16_t>(k1Block), blkLen, srcGap, 0);
-    DataCopy(bl1, filterGm[srcGmOff], cp);
+    DataCopy(bl1, this->filterGm_[srcGmOff], cp);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -461,9 +461,8 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                 }
                 this->LoadBiasToBT(nOff, curN);
                 btUsed_ = true;
-                if (needLoadBias && !isNSplit) {
-                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
-                }
+                // The bias-L1 release token (EVT_GROUP_BIAS_DONE) is re-armed at the end of
+                // each group iteration by Process, after every MTE1 read of this group.
             }
         }
         needLoadBias = false;
@@ -485,13 +484,16 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                         isNHWCout, IsHwMode,
-                                                        FmMode>::ProcessTiles(WpChunkInfo& c, GM_ADDR filter,
-                                                                              GM_ADDR y, GM_ADDR bias,
+                                                        FmMode>::ProcessTiles(WpChunkInfo& c, GM_ADDR y, GM_ADDR bias,
                                                                               const ExtendParams* extendParams,
+                                                                              uint32_t groupIter,
                                                                               bool& needLoadBias)
 {
     uint32_t fullK = this->kTotalFmap_;
     uint32_t kBL1 = static_cast<uint32_t>(this->tiling_->kBL1);
+    // actualCo_ changes per group iteration (OPT enlarge tail / N-tail cores), so the N block
+    // count is refreshed here instead of being fixed by Init().
+    this->nBlkCnt_ = CeilDiv(this->actualCo_, this->nBlk_);
 
     for (uint32_t nBlk = 0; nBlk < this->nBlkCnt_; nBlk++) {
         uint32_t nBlkStart = nBlk * this->nBlk_;
@@ -512,7 +514,13 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
             this->InitMmadParams(mp, c.curMAlign, n1Tile * GN0);
 
             if (needLoadBias) {
-                this->LoadBiasScaleL1(bias, extendParams);
+                // M mode reloads bias/scale with the per-group offset (NORMAL: offset 0);
+                // HW mode has no group axis, keep the baseline loader.
+                if constexpr (IsHwMode) {
+                    this->LoadBiasScaleL1(bias, extendParams);
+                } else {
+                    this->LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+                }
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             }
@@ -532,7 +540,7 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                 uint32_t wbuf = kBlk % wtBufCnt_;
                 if (wBlkLoaded_[wbuf] != kBlk) {
                     WaitFlag<HardEvent::MTE1_MTE2>(WEv(wbuf));
-                    LoadWeightBlock(filter, kBlkOff, curKBlk, nOff, curN, n1Tile, wbuf);
+                    LoadWeightBlock(kBlkOff, curKBlk, nOff, curN, n1Tile, wbuf);
                     SetFlag<HardEvent::MTE2_MTE1>(WEv(wbuf));
                     wBlkLoaded_[wbuf] = kBlk;
                     wPending_[wbuf] = true;
@@ -546,7 +554,7 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                         nextK = kBL1;
                     }
                     WaitFlag<HardEvent::MTE1_MTE2>(WEv((kBlk + 1) & 1));
-                    LoadWeightBlock(filter, nextOff, nextK, nOff, curN, n1Tile, (kBlk + 1) & 1);
+                    LoadWeightBlock(nextOff, nextK, nOff, curN, n1Tile, (kBlk + 1) & 1);
                     SetFlag<HardEvent::MTE2_MTE1>(WEv((kBlk + 1) & 1));
                     wBlkLoaded_[(kBlk + 1) & 1] = kBlk + 1;
                     wPending_[(kBlk + 1) & 1] = true;
@@ -624,9 +632,9 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout, bool IsHwMode, WpFmLoadMode FmMode>
 __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                         isNHWCout, IsHwMode,
-                                                        FmMode>::ProcessChunk(WpChunkInfo& c, GM_ADDR filter,
-                                                                              GM_ADDR y, GM_ADDR bias,
+                                                        FmMode>::ProcessChunk(WpChunkInfo& c, GM_ADDR y, GM_ADDR bias,
                                                                               const ExtendParams* extendParams,
+                                                                              uint32_t groupIter,
                                                                               bool& needLoadBias)
 {
     if constexpr (FmMode == WpFmLoadMode::FULL) {
@@ -642,7 +650,7 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
         fmPending_[0] = false;
         fmPending_[1] = false;
     }
-    ProcessTiles(c, filter, y, bias, extendParams, needLoadBias);
+    ProcessTiles(c, y, bias, extendParams, groupIter, needLoadBias);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -669,15 +677,25 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
     if (wtBufCnt_ > 1) {
         SetFlag<HardEvent::MTE1_MTE2>(WP_EVT_W1);
     }
+    if constexpr (!IsHwMode) {
+        // Bias-L1 ownership token (M mode): the initial Set feeds the first group iteration's
+        // LoadBiasScaleL1ForGroup Wait; every processed group re-arms it at its end, so a
+        // group's MTE2 reload only starts after all MTE1 bias reads of the previous group.
+        if (this->tiling_->hasBias) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
+    }
     this->l0Pingpong_ = 0;
     bool needLoadBias = true;
 
     for (this->innerBatchIter_ = 0; this->innerBatchIter_ < this->singleCoreBatch_; this->innerBatchIter_++) {
         this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
-        this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
-
         uint64_t hwOut = static_cast<uint64_t>(this->tiling_->hout) * this->tiling_->wout;
         if constexpr (IsHwMode) {
+            // HW mode: groups == 1 by construction (tiling gate); single group context.
+            this->filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter));
+            this->n1Total_ = AlignB(this->groupCoutStep_, GN0) / GN0;
+            this->SetFmapGmBatch(x, this->curBatchIdx_, 0);
             bool needRowSplit = this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout);
             for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
                 uint32_t curHo = this->hoL0_;
@@ -702,30 +720,64 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
                     c.fpDnNum = needRowSplit ? curHo : 1;
                     c.fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
                                                      static_cast<uint32_t>(hwOut);
-                    ProcessChunk(c, filter, y, bias, extendParams, needLoadBias);
+                    ProcessChunk(c, y, bias, extendParams, 0, needLoadBias);
                 }
             }
         } else {
-            for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
-                uint32_t curM = this->hoL0_;
-                if (mOff + curM > this->actualM_) {
-                    curM = this->actualM_ - mOff;
+            // M mode: group-axis loop — NORMAL_CONV runs a single iteration; ORI group
+            // advances one original group per iteration, OPT group one packed fweight
+            // (enlarge tail handled by CalcActualCoForGroupIter). Each iteration re-targets
+            // the FM GM base (group channel offset), the weight GM base (per group/fweight
+            // block) and the per-group output offset, mirroring
+            // Conv2dSmallKernelParallelism::ProcessMMode.
+            for (uint32_t groupIter = 0; groupIter < this->singleGroupIter_; groupIter++) {
+                uint32_t curActualCo = this->CalcActualCoForGroupIter(groupIter);
+                if (curActualCo == INVALID_GROUP_ITER) {
+                    continue; // no valid co for this group/fweight
                 }
-                WpChunkInfo c;
-                this->CalcChunkFmap(mOff, curM, c.curHi, c.padTop, c.padBottom, c.hiLoadOff);
-                c.curWi = this->orgWin_;
-                c.wiLoadOff = 0;
-                c.padLeft = 0;
-                c.padRight = 0;
-                c.curM = curM;
-                c.curMAlign = AlignB(curM, GM0);
-                c.mOff = mOff;
-                c.woOff = 0;
-                c.outOff = this->mIdxStart_ + mOff;
-                c.fpMSize = curM;
-                c.fpDnNum = 1;
-                c.fpDstDnStride = static_cast<uint32_t>(hwOut);
-                ProcessChunk(c, filter, y, bias, extendParams, needLoadBias);
+                this->curGroupCoutOff_ = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ +
+                                          groupIter) *
+                                         static_cast<uint64_t>(this->groupCoutStep_);
+                uint64_t groupChanOff = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ +
+                                         groupIter) *
+                                        static_cast<uint64_t>(this->groupCinStep_);
+                this->SetFmapGmBatch(x, this->curBatchIdx_, groupChanOff);
+
+                uint32_t n1PerGroup = AlignB(this->groupCoutStep_, GN0) / GN0;
+                uint64_t weightOneIterNz = static_cast<uint64_t>(this->k1Total_) * n1PerGroup * GN0 * this->GK0;
+                uint64_t weightOffset = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ +
+                                         groupIter) *
+                                         weightOneIterNz;
+                this->filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter) + weightOffset);
+                this->n1Total_ = n1PerGroup;
+
+                needLoadBias = true; // per-group bias/scale/relu reload
+                for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
+                    uint32_t curM = this->hoL0_;
+                    if (mOff + curM > this->actualM_) {
+                        curM = this->actualM_ - mOff;
+                    }
+                    WpChunkInfo c;
+                    this->CalcChunkFmap(mOff, curM, c.curHi, c.padTop, c.padBottom, c.hiLoadOff);
+                    c.curWi = this->orgWin_;
+                    c.wiLoadOff = 0;
+                    c.padLeft = 0;
+                    c.padRight = 0;
+                    c.curM = curM;
+                    c.curMAlign = AlignB(curM, GM0);
+                    c.mOff = mOff;
+                    c.woOff = 0;
+                    c.outOff = this->mIdxStart_ + mOff;
+                    c.fpMSize = curM;
+                    c.fpDnNum = 1;
+                    c.fpDstDnStride = static_cast<uint32_t>(hwOut);
+                    ProcessChunk(c, y, bias, extendParams, groupIter, needLoadBias);
+                }
+                // Release the bias L1 for the next group's reload: this MTE1 flag fires only
+                // after every MTE1 read (LoadBiasToBT) of this group has completed.
+                if (this->tiling_->hasBias) {
+                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                }
             }
         }
     }
@@ -742,9 +794,11 @@ __aicore__ inline void Conv2dSmallKernelWeightPartload<FmapType, weightType, bia
     if (wtBufCnt_ > 1) {
         WaitFlag<HardEvent::MTE1_MTE2>(WP_EVT_W1);
     }
-    // Only the unsplit path signals bias-consumed; this path has no group reload.
-    if (this->tiling_->hasBias && this->tiling_->nL0 == this->tiling_->nBL1) {
-        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    if constexpr (!IsHwMode) {
+        // Pair the last group iteration's release Set (M mode only; HW never reloads).
+        if (this->tiling_->hasBias) {
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
     }
 }
 

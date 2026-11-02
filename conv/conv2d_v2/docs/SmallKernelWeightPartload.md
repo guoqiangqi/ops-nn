@@ -86,7 +86,7 @@ tilingkey 侧（复核后的关键结论）：
 | 架构 | 仅 `__DAV_35_FAMILY__`（host 侧 gate：`DAV_3510 / DAV_5102`） |
 | weight 格式 | 仅 NZ（`FRACTAL_Z`）：块加载只实现 `[k1][n1][n0][k0]` 布局；C04 被 `IsSmallKernelBlocked` 拦截 |
 | fmap 策略交叉 | `WpFmLoadMode::FULL`（全载，对应原 `Conv2dSmallKernel`）<br>`WpFmLoadMode::CHUNK`（按 kAL1 分块，对应原 `FmPartload`）<br>`WpFmLoadMode::SPLIT`（全载改切分，对应原 `Parallelism`） |
-| 卷积类型 | 仅 `NORMAL_CONV`（group conv 后续单独放宽） |
+| 卷积类型 | `NORMAL_CONV`（单次 group 迭代）+ **普通 group（ORI）/ opt group（OPT，含 enlarge 尾块）**，group 一律走 M 模式 group 轴循环；HW 模式仅 `NORMAL_CONV` |
 | dtype | 同 dtype（fp16/bf16/fp32/int8）或 A16W8（fp16×int8）；A16W8 多 batch 被 `IsSmallKernelBlocked` 拦截 |
 | 多 batch | 支持，FM 按 batch 顺序处理 |
 
@@ -121,7 +121,8 @@ if (weightPartloadOk) {
 - `!weightFull`（`kBL1 < weightKSize` 或 `nBL1 < singleCoreNSize`）
 - `npuArch == DAV_3510 || DAV_5102`（与 kernel 侧 `__DAV_35_FAMILY__` 对应）
 - `IsWeightNZFormat(descInfo_.weightFormat)`（仅 FRACTAL_Z）
-- `flagInfo_.convGroupType == NORMAL_CONV`
+- group 类型：`NORMAL_CONV`，或 **M 模式下的 ORI/OPT group**（kernel 的 group 轴循环仅实现于
+  M 模式，HW 模式沿用基类「groups==1」约定）；OPT_SIMPLIFIED 因其要求 weight 全载被自然排除
 - dtype 对：`fMapDtype == weightDtype` **或 A16W8（fp16 × int8）**
 - `kL0 > 0 && kL0 <= min(kAL1, kBL1) && min(kAL1, kBL1) % kL0 == 0 && kBL1 % kL0 == 0`
   （L0 切分不跨 weight 块 / FM 块边界）
@@ -155,14 +156,15 @@ A16W8 多 batch 由 `IsSmallKernelBlocked` 现有规则拦截，仅单 batch 进
     L0PingPong   : {ALL_CLOSE}
     OutputOrder  : {HW_MODE, M_MODE}
     IterOrder    : {MITER_FIRST, NITER_FIRST}
-    GroupType    : {NORMAL_CONV}
+    GroupType    : {NORMAL_CONV, ORI_GROUP_CONV, OPT_GROUP_CONV}
     EnableSmallChannel/WeightUbTrans/FmapCopyMode(LOAD3D)/InnerBatch(SINGLE)/DisContinuous : {CLOSE}
     BatchOne/NoPad/SmallWeight : {0}
     SmallKernel   : {CONV_SMALL_KERNEL_WEIGHT_PARTLOAD}
     IsASWT        : {CONV_ASWT_DISABLE}
 ```
 
-共 2×2×2 = 8 个 key 实例。
+共 `FmapTiling(2) × OutputOrder(2) × GroupType(3) = 12` 个 key 实例
+（upstream `fe954de05` 已把 IterOrder/DisContinuous 移出 key，改运行时读取）。
 
 ### 4.2 `SetTilingKey()`：pin 未消费维度
 
@@ -205,7 +207,8 @@ if (tilingKeyPara_.smallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
 | `kAL1` | CHUNK 粒度输入；dispatch 侧 FmMode 判定（`kAL1 < fullK` → CHUNK） |
 | `pBufferFlag` bit4 | tiling 预留的 BL1 ping-pong → `wtBufCnt_`（1 或 2） |
 | `singleCoreCi`、`kh*kw` | K 总量：`kTotalFmap_ = AlignB(singleCoreCi, GK0Fmap)*khkw`、`kTotal_ = AlignB(singleCoreCi, GK0)*khkw` |
-| `cout / groups / groupDim` | GM 权重行宽 `n1Total = AlignB((cout/groups)*(groups/groupDim), GN0)/GN0` |
+| `groups / groupDim / groupOpt / enlarge` | group 轴分解（继承 `ComputeGroupIterParams`）：`singleGroupIter_`、`groupBlockStride_`、`groupCinStep_/groupCoutStep_`（NORMAL 时 = cin/cout） |
+| `cout` | GM 权重行宽 `n1Total_ = AlignB(groupCoutStep_, GN0)/GN0`（按组/按 fweight，Process 每组重设） |
 | `singleCoreCo` | `n1Start = (nIdx_*singleCoreCo + nOff)/GN0` 的核 N 分片基准 |
 | `cin`（`singleCoreCi`） | `CalcFmChunk` 的 FM 分块通道数（FM 侧，继承） |
 | bias / quant / relu 系数 | 整通道加载到 L1（gate 要求 `biasFullLoadFlag`/`fixpParamsFullLoadFlag`） |
@@ -306,7 +309,20 @@ bias/scale 偏移在 weight 区后逐项 32B 对齐排布（沿用基类公式�
 
 ```text
 for batch:
-  for 空间块（M 模式 mOff step hoL0_；HW 模式 hoOff × woOff）:
+  if (HW 模式):  groups==1 —— filterGm_ 基址=n1Total_=AlignB(cout)/16、curGroupCoutOff_=0
+  else (M 模式):
+    for groupIter in [0, singleGroupIter_):        # NORMAL:1 次；ORI:每次 1 个原始 group；
+                                                   # OPT:每次 1 个打包 fweight（enlarge 尾块由
+                                                   # CalcActualCoForGroupIter 处理）
+        curActualCo = CalcActualCoForGroupIter(groupIter); 跳过 INVALID
+        curGroupCoutOff_ = (groupIdx_*groupBlockStride_ + groupIter) * groupCoutStep_
+        SetFmapGmBatch(x, batch, groupChanOff)      # groupChanOff = … * groupCinStep_
+        filterGm_ = filter + (…)*k1Total_*n1PerGroup*GN0*GK0;  n1Total_ = n1PerGroup
+        needLoadBias = true                         # 每组重载 bias/scale/relu
+        for 空间块 mOff step hoL0_:
+            …（下述 tile 循环）
+        Set<MTE1_MTE2>(EVT_GROUP_BIAS_DONE)         # 组末释放 bias L1（MTE1 读全完成后再点火）
+  for 空间块（HW 模式 hoOff × woOff 直接执行）:
       CalcChunkFmap / CalcChunkFmapW 得到本块 FM 窗口（curHi/hiLoadOff/curWi/wiLoadOff/…）
       if (FULL)  LoadFmChunk(0)：异步发整块 FM 装载（Set<MTE2_MTE1>(id2)，置 pending）
       else       fmChunkLoaded_[0/1] = INVALID（空间块切换，FM 缓存失效）
@@ -353,8 +369,8 @@ for batch:
 
 失效规则（防止错误复用）：
 
-- weight：**每个 N tile 开始时整体失效**（weight 切片依赖 `(kBlk, nOff, curN)`，
-  N tile 变化即失效）；跨 kBlk 由 `wBlkLoaded_` 命中判断自然衔接；
+- weight：**每个 N tile 开始时整体失效**（weight 切片依赖 `(kBlk, nOff, curN)` + 组上下文，
+  N tile / group 迭代变化即失效）；跨 kBlk 由 `wBlkLoaded_` 命中判断自然衔接；
 - FM：**每个空间块开始时失效**（窗口变化）；CHUNK/SPLIT 下同空间块内跨 N tile、
   跨 kBlk 复用（chunk 序号在 K 上单调，`fmChunkLoaded_` 命中即免搬）；
   FULL 模式 `fbuf` 恒 0，每个空间块装载一次、首个 tile 首个 run 消费。
@@ -389,14 +405,21 @@ FRACTAL_Z 权重在 GM 上按 `[k1][n1][n0][k0]` 分形排布：
 `LoadWeightBlock()` 内的坐标计算（逐项与代码对应）：
 
 ```cpp
-groupCout     = cout / groups;                                  // NORMAL_CONV：= cout
-groupsPerCore = groups / groupDim;                              // = 1
-n1Total       = AlignB(groupsPerCore * groupCout, GN0) / GN0;   // 本 group 权重块的 n1 行宽
-k1Start       = kOff / GK0;          // 本 K 块起始 k1 行号（kOff = kBlk*kBL1，恒 GK0 对齐）
-n1Start       = (nIdx_ * singleCoreCo + nOff) / GN0;   // 本 N tile 的 GM n1 起点
-groupWtOff    = groupIdx_ * k1Total_ * n1Total * GN0 * GK0;      // NORMAL_CONV 恒 0
-srcGmOff      = groupWtOff + (k1Start * n1Total + n1Start) * GN0 * GK0;
+// 组上下文（Process 的 group 轴循环每组重设，镜像 Parallelism::ProcessMMode）：
+n1PerGroup      = AlignB(groupCoutStep_, GN0) / GN0;  // 本组/fweight 权重块的 n1 行宽
+                  //   NORMAL: groupCoutStep_ = cout；ORI: = cout/groups；OPT: = coutOpt
+weightOneIterNz = k1Total_ * n1PerGroup * GN0 * GK0;  // 单个组/fweight 块的元素数
+weightOffset    = (groupIdx_ * groupBlockStride_ + groupIter) * weightOneIterNz;
+filterGm_       = filter + weightOffset;               // 组块基址（成员，按组重设）
+n1Total_        = n1PerGroup;                          // 行宽随组更新（成员）
+
+// 切片坐标（组块内）：
+k1Start         = kOff / GK0;          // 本 K 块起始 k1 行号（kOff = kBlk*kBL1，恒 GK0 对齐）
+n1Start         = (nIdx_ * singleCoreCo + nOff) / GN0; // 本 N tile 在组块内的 n1 起点
+srcGmOff        = (k1Start * n1Total_ + n1Start) * GN0 * GK0;
 ```
+
+NORMAL_CONV 时 `singleGroupIter_ == 1`、`groupIdx_ == 0`，`weightOffset` 恒 0，退化为无组寻址。
 
 其中 `k1Total_ = CeilDiv(kTotal_, GK0)`（weight 口径的全 K 行数，
 `kTotal_ = AlignB(singleCoreCi, GK0) * kh * kw`）；`nOff` 是 N tile 在核内的全局偏移
@@ -532,7 +555,9 @@ nBL1=64, nL0=32`：
 | 4 | `M_MTE1` | bias table 覆盖前等待上一个 Mmad（与上一行不同 pipe 对，互不冲突） |
 | 5 | `MTE2_MTE1` | bias L1 装载（`EVT_BIAS_DONE`，继承） |
 | 6 | `MTE2_MTE1` / `MTE1_MTE2` | weight buffer 1 装载完成 / 释放 |
-| 7 | `MTE1_MTE2` | bias L1 释放（`EVT_GROUP_BIAS_DONE`，继承） |
+| 7 | `MTE1_MTE2` | bias L1 所有权令牌（`EVT_GROUP_BIAS_DONE`，继承）：Process 开头 Set →
+  每组 `LoadBiasScaleL1ForGroup` Wait（装载前）→ 组末 Set（该组全部 MTE1 bias 读完成后点火）→
+  下一组 Wait … → 结尾 Wait 收尾；HW 模式不 reload、不使用该令牌 |
 
 配平规则：每个用到的 flag 在 `Process` 开头 Set（初始空闲）、结尾 Wait 一次；
 加载→`Set<MTE2_MTE1>`→首次消费 `Wait`→用尽→`Set<MTE1_MTE2>`→下次加载前 `Wait`，
@@ -568,7 +593,10 @@ nBL1=64, nL0=32`：
 2. **多 batch 逐 batch 处理 FM**：不做 batch 双缓冲。
 3. **weight 双缓冲尊重 tiling 预留**：`pBufferFlag` 未预留 BL1 ping-pong 时退化为
    单缓冲 + 无预取（正确性优先）。
-4. **group conv / C04 / weight UB / 非 35 架构不放开**。
+4. **group 只在 M 模式实现**：HW 模式沿用基类「groups==1」约定；C04 / weight UB / 非 35
+   架构不放开。
+5. **group 迭代串行**：group 轴在最外层，每组的 weight/FM 切片都重新装载；组的 FM 与 weight
+   均无跨组复用（与 legacy `Parallelism` 的 per-group 重载一致）。
 
 ## 7. 本次落地改动
 
@@ -606,13 +634,13 @@ nBL1=64, nL0=32`：
   仅实例化 `SmallKernel=3` 的 key：M/HW 模式 × `FmapTiling{FULLLOAD_AL1,OTHER}`，
   dispatch 内部 FULL/CHUNK/SPLIT 三个 FmMode 变体全部编译）：
 
-  | dtype/format 组合（FRACTAL_Z 权重） | 结果 |
+  | dtype/format/group 组合（FRACTAL_Z 权重，GroupType ∈ {NORMAL, ORI, OPT} × M/HW × FmapTiling 两值） | 结果 |
   |---|---|
-  | fp16×fp16，NHWC in/out | 0 error |
-  | fp16×fp16，NCHW in/out | 0 error |
+  | fp16×fp16，NHWC / NCHW in/out | 0 error |
   | bf16×bf16，NHWC in/out | 0 error |
-  | **A16W8（fp16×int8），NHWC / NCHW in/out** | 0 error |
+  | **A16W8（fp16×int8），NHWC in/out** | 0 error |
   | int8×int8，NHWC in/out | 0 error |
+  | 全组合 × `GroupType={ORI(1), OPT(2)}`（group 轴循环代码随之实例化） | 0 error |
 
   同 TU 混入 legacy key（SK=0/1/2）时出现的报错（`mad` SIMT 不支持、
   `GetPhyAddr()` host 签名、`conv2d_v2_instr_base_impl.h` int8 转换）经逐一比对
@@ -620,3 +648,17 @@ nBL1=64, nL0=32`：
 - 设备侧 ccec 全量编译：本环境为共享机（全量 op build 超 2 小时未完成，conv2d_v2
   任务被终止，无错误输出）；**遗留项**——合入前在独立环境跑
   `build.sh --opkernel --soc=ascend950 --ops=conv2d_v2` 或真机 JIT 首跑确认。
+
+## 10. 风险与对策
+
+| 风险 | 对策 |
+|---|---|
+| key 组合无编译实例 | 专用 SEL（仅 35+NZ 注册新值）+ `SetTilingKey()` 固定未使用维度；tiling UT 差集校验 |
+| `kAL1` 与 `kBL1` 粒度不整除导致 L0 跨块 | K run 取块交集；gate 保证 `kL0` 同时整除 `kAL1`/`kBL1` |
+| A16W8 尾块 k0 不一致（fmap 16 / weight 32） | K 循环按 `kTotalFmap_` 驱动，weight 拷贝 `CeilDiv(…, GK0)` 补齐，镜像 `MmadAccumulateTile` 尾块逻辑；ST 覆盖 `ci%32!=0` 用例 |
+| group 寻址错组 / enlarge 尾块越界 | 组基址/行宽/输出偏移全部由 `ComputeGroupIterParams` + `CalcActualCoForGroupIter` 派生（镜像 `Parallelism::ProcessMMode`）；尾 fweight 的 N padding 由 `n1PerGroup`（coutOpt 对齐）覆盖；ST 覆盖 group=48/96（enlarge 尾）用例 |
+| bias L1 跨组覆写竞争 | `EVT_GROUP_BIAS_DONE` 令牌环：组末在 MTE1 排空后 Set，下一组装载前 Wait；HW 模式不 reload 不使用 |
+| bias 分块缺失 | gate 要求 `biasFullLoadFlag/fixpParamsFullLoadFlag`；保持整通道加载 |
+| 多 tile 覆盖 BT 未同步 | 覆盖前 `M_MTE1`（id4）等待上一个 Mmad |
+| 大 shape 下性能回退 | 与 base kernel 对比；必要时把 weight 块粒度对齐 `nBL1` 减少重复搬运 |
+| 非 35 family 误选该 key | host gate（`DAV_3510/DAV_5102`）+ kernel SEL `__DAV_35_FAMILY__` 双重隔离 |

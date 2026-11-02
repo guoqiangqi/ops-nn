@@ -215,7 +215,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     // Constraints kept in sync with the kernel template:
     //   - dav-35 family only (the kernel SEL/dispatch is compiled under __DAV_35_FAMILY__);
     //   - NZ weight (FRACTAL_Z) only: the block loader implements the [k1][n1][n0][k0] layout;
-    //   - NORMAL_CONV only (group offsets are not applied by the block loader);
+    //   - group conv supported in M mode only: the kernel runs the group-axis loop there
+    //     (NORMAL_CONV is a single iteration; ORI group advances one original group per
+    //     iteration, OPT group one packed fweight, enlarge tail included);
     //   - fmap/weight are the same dtype, or A16W8 (fp16 x int8): the tiling k0 follows the
     //     weight dtype, so kAL1/kBL1/kL0 stay weight-k0 aligned while the kernel drives the
     //     K loop by the fmap-aligned kTotalFmap_ and ceil-pads each weight block;
@@ -237,7 +239,11 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool dtypePairOk = descInfo_.fMapDtype == descInfo_.weightDtype ||
                        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                         descInfo_.weightDtype == ge::DataType::DT_INT8);
-    bool weightPartloadOk = !weightFull && archOk && flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV &&
+    bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
+                           (flagInfo_.mSplitModeFlag &&
+                            (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ||
+                             flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV));
+    bool weightPartloadOk = !weightFull && archOk && groupPartloadOk &&
                             IsWeightNZFormat(descInfo_.weightFormat) && dtypePairOk && kSplitOk && fixpParamOk &&
                             biasParamOk && fmapCopyOk;
     if (weightPartloadOk) {
