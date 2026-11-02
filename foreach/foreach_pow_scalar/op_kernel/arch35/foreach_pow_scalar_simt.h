@@ -200,11 +200,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachPowScalarSi
                 } else {
                     result = powf(xCompute, sCompute);
                 }
-            } else if (finiteNeg) {
-                // 有限负底数 + 非整数指数：torch 语义为 NaN；NPU powf 按 |x| 计算会给出
+            } else if (finiteNeg && !isinf(static_cast<float>(sCompute))) {
+                // 有限负底数 + 有限非整数指数：torch 语义为 NaN；NPU powf 按 |x| 计算会给出
                 // 有限值（如 pow(-0.005, -FLT_MIN) 得 1.0），需显式置 NaN。
                 result = static_cast<C>(SimtQNaN());
             } else {
+                // 无穷指数保留给 powf 的特殊值路径：pow(-2, +inf)=+inf、
+                // pow(-0.5, +inf)=0、pow(-1, ±inf)=1；NaN 指数也由此返回 NaN。
                 result = powf(xCompute, sCompute);
             }
             yData[idx] = static_cast<T>(result);
