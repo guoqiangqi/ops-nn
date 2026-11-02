@@ -1163,8 +1163,13 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
                     Mul(vregX, vregX, c2Reg, preg);
                     MulAddDst(vregX, vregDy, rstdGammaReg, preg);
                     Add(vregX, vregX, c3Reg, preg);
-                    StoreUnAlignOneTensor<T>(rowDx, vregX, uDstDx, preg, static_cast<uint32_t>(VecLen_));
+                    // 流式非对齐存储契约（broadcast-rules范式）：count为本段有效元素数
+                    //（整轮=VecLen_、尾轮=剩余sreg），流末尾必须StoreUnAlignPost收尾冲刷
+                    uint32_t storeCnt = (sreg < static_cast<uint32_t>(VecLen_)) ? sreg :
+                                        static_cast<uint32_t>(VecLen_);
+                    StoreUnAlignOneTensor<T>(rowDx, vregX, uDstDx, preg, storeCnt);
                 }
+                StoreUnAlignPost(rowDx, uDstDx, 0); // 非对齐存储流收尾（暂存块必须显式冲刷）
             } else {
                 for (uint16_t i = 0; i < segCnt; i++) {
                     uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
