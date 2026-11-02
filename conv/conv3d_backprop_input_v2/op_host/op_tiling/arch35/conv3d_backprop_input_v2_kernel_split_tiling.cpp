@@ -340,9 +340,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
 //   输出链路: HW 为 L0C->workspace(fixpipe) -> workspace->UB(MTE2) -> UB->GM(MTE2) 共 3 趟串行搬运;
 //             H 直出 L0C->GM 仅 1 趟, 且 fixpipe 与 cube 计算并行, 输出基本不在临界路径;
 //   算力代价: H 不切 W, 每个 M 点的 K 轴含全部 kw 个 tap, 其中 (stride_w - 1) 个为放大冗余;
-//   输入门禁: A 矩阵装载量(HW 子 kernel K 轴 = cout*kd)超过输出搬运时, H 的 K 轴翻倍得不偿失。
-// 周期换算: MTE2 引擎每周期 64B, cube 每周期 16*16*16 个 MAC; 两模式任务总数相同(同除以核数),
-// 频率在比值中消去, 判据与芯片频主频/核数无关。
+//   输入门禁: A 矩阵装载量(HW 子 kernel K 轴 = cout*kd)超过输出搬运时, H 的 K 轴翻倍得不偿失;
+//   收益下限: 每核至少一个标准基本块(256*256)的输出搬运, 低于此调度/尾块等固定开销占比过高。
+// 周期换算: MTE2 引擎每周期 64B; cube 每周期 16*16*16 个 16bit MAC, 按 B 数据类型位宽折算
+// (8bit 翻倍, 32bit 减半); 两模式任务总数相同(同除以核数), 频率在比值中消去。
 // 安全系数 3/2: 吸收尾块重排/标量放大等次级开销与引擎实际效率损失。
 bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
 {
@@ -356,10 +357,11 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
     }
 
     constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 引擎每周期搬运字节数
-    constexpr uint64_t CUBE_MACS_PER_CYCLE = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE; // cube 每周期 MAC 数
-    constexpr uint64_t OUTPUT_PASSES_HW = 3;                                       // HW 输出链路串行搬运趟数
-    constexpr uint64_t SAFETY_NUM = 3;                                             // 安全系数 3/2
+    constexpr uint64_t OUTPUT_PASSES_HW = 3;      // HW 输出链路串行搬运趟数
+    constexpr uint64_t SAFETY_NUM = 3;            // 安全系数 3/2
     constexpr uint64_t SAFETY_DEN = 2;
+    // cube 每周期 16*16*16 个 16bit MAC, 按 B 数据类型位宽折算 MAC 吞吐
+    const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
 
     const uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
     const uint64_t outVolElems = batchDepth * runInfo_.dedx_h * runInfo_.dedx_w * runInfo_.dedx_cin_g;
@@ -367,7 +369,7 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
     const uint64_t savedMte2Cycles = OUTPUT_PASSES_HW * outVolElems * dtypeByteL0c_ / MTE2_BYTES_PER_CYCLE;
     // H 的 K 轴放大: 每个 M 点多 (stride_w - 1) 个 tap, 折算 cube 引擎周期
     const uint64_t extraMacCycles = outVolElems * runInfo_.dedy_cout_g * runInfo_.kernel_d *
-                                    static_cast<uint64_t>(runInfo_.stride_w - 1) / CUBE_MACS_PER_CYCLE;
+                                    static_cast<uint64_t>(runInfo_.stride_w - 1) / cubeMacsPerCycle;
     if (savedMte2Cycles * SAFETY_DEN <= extraMacCycles * SAFETY_NUM) {
         return false;
     }
@@ -377,7 +379,14 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
                                  Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
     const uint64_t aLoadCycles = batchDepth * splitHiWiHW * runInfo_.dedy_cout_g * runInfo_.kernel_d * dtypeByteL0a_ /
                                  MTE2_BYTES_PER_CYCLE;
-    return savedMte2Cycles > SAFETY_NUM * aLoadCycles;
+    if (savedMte2Cycles <= SAFETY_NUM * aLoadCycles) {
+        return false;
+    }
+
+    // 收益下限: 输出搬运量须超过每核一个标准基本块(256*256), 否则固定开销占比过高不翻转
+    const uint64_t minSavedCycles = static_cast<uint64_t>(coreNum_) * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 *
+                                    dtypeByteL0c_ / MTE2_BYTES_PER_CYCLE;
+    return savedMte2Cycles > minSavedCycles;
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
