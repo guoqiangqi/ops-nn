@@ -1,0 +1,103 @@
+{
+    "op_type": "FusedBiasLeakyReluGrad",
+    "op_list": [
+        {
+            "bin_filename": "FusedBiasLeakyReluGrad_00000000000000000000000000000000",
+            "inputs": [
+                {
+                    "name": "y_grad",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                },
+                {
+                    "name": "features",
+                    "index": 1,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "x_grad",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "negative_slope",
+                    "dtype": "float",
+                    "value": 0.2
+                },
+                {
+                    "name": "scale",
+                    "dtype": "float",
+                    "value": 1.414213562373
+                }
+            ]
+        },
+        {
+            "bin_filename": "FusedBiasLeakyReluGrad_00000000000000000000000000000001",
+            "inputs": [
+                {
+                    "name": "y_grad",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                },
+                {
+                    "name": "features",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "x_grad",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "negative_slope",
+                    "dtype": "float",
+                    "value": 0.2
+                },
+                {
+                    "name": "scale",
+                    "dtype": "float",
+                    "value": 1.414213562373
+                }
+            ]
+        }
+    ]
+}
