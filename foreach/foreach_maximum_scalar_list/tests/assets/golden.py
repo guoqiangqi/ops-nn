@@ -96,12 +96,27 @@ def _prepare_compute(xs, scalars):
     return calc_xs, calc_scalars, out_dtypes
 
 
+def _compute(xs, scalars):
+    """Third-party 计算：与 golden/kernel 同 dtype 策略。
+    直接 torch._foreach_maximum(x, scalars) 会按 x 的 dtype 收窄标量，double 标量
+    超出 x dtype 范围（如 bfloat16 配 -1.7e308）会抛 overflow。故先按
+    _prepare_compute 转换（浮点转 float32、整型转 int64），再计算并 cast 回原 dtype。
+    """
+    prepared = _prepare_compute(xs, scalars)
+    if prepared is None:
+        return list(torch._foreach_maximum(xs, scalars))
+    calc_xs, calc_scalars, out_dtypes = prepared
+    result = torch._foreach_maximum(calc_xs, calc_scalars)
+    result = _fix_zero_tie(calc_xs, calc_scalars, result)
+    return [r.to(dt) for r, dt in zip(result, out_dtypes)]
+
+
 class _TorchForeachMaximumScalarListImpl:
     def __init__(self, scalars, **kwargs):
         self._scalars = _to_scalars(scalars)
 
     def __call__(self, x, **kwargs):
-        return list(torch._foreach_maximum(x, self._scalars))
+        return _compute(list(x), self._scalars)
 
 
 class _TorchForeachMaximumScalarListE2EImpl:
@@ -109,7 +124,7 @@ class _TorchForeachMaximumScalarListE2EImpl:
         self._scalars = _to_scalars(scalars)
 
     def __call__(self, *args, scalars=None):
-        return list(torch._foreach_maximum(args[0], self._scalars))
+        return _compute(list(args[0]), self._scalars)
 
 
 _THIRD_PARTY = {"torch": _TorchForeachMaximumScalarListImpl}
