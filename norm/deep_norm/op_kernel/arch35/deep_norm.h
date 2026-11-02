@@ -100,6 +100,49 @@ private:
     float avgFactor_ = 0.0f;
 };
 
+// Empty-input fallback. The normal kernels cannot issue zero-length loads. For
+// an empty reduced axis mean/rstd are the reduction of an empty set (NaN),
+// while y is empty and requires no write. A zero leading dimension makes
+// numRow zero, in which case this kernel is intentionally a no-op.
+class DeepNormReduceEmpty {
+public:
+    __aicore__ inline void Init(GM_ADDR mean, GM_ADDR rstd, const DeepNormTilingData* tilingData)
+    {
+        const uint32_t rowStart = GetBlockIdx() * tilingData->rowPerCore;
+        if (rowStart >= tilingData->numRow) {
+            rowWork_ = 0;
+            return;
+        }
+        const uint32_t remain = tilingData->numRow - rowStart;
+        rowWork_ = (remain > tilingData->rowPerCore) ? tilingData->rowPerCore : remain;
+        meanGm_.SetGlobalBuffer((__gm__ float*)mean + rowStart, rowWork_);
+        rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + rowStart, rowWork_);
+        pipe_.InitBuffer(outQueue_, 1, rowWork_ * sizeof(float));
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (rowWork_ == 0) {
+            return;
+        }
+        LocalTensor<float> nanLocal = outQueue_.AllocTensor<float>();
+        Duplicate(nanLocal, AscendC::NumericLimits<float>::QuietNaN(), rowWork_);
+        outQueue_.EnQue(nanLocal);
+        nanLocal = outQueue_.DeQue<float>();
+        DataCopyExtParams params{1, rowWork_ * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        DataCopyPad(meanGm_, nanLocal, params);
+        DataCopyPad(rstdGm_, nanLocal, params);
+        outQueue_.FreeTensor(nanLocal);
+    }
+
+private:
+    TPipe pipe_;
+    TQue<QuePosition::VECOUT, 1> outQueue_;
+    GlobalTensor<float> meanGm_;
+    GlobalTensor<float> rstdGm_;
+    uint32_t rowWork_ = 0;
+};
+
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void DeepNorm<T, BUFFER_MODE>::Init(GM_ADDR x, GM_ADDR gx, GM_ADDR beta, GM_ADDR gamma, GM_ADDR mean,
                                                       GM_ADDR rstd, GM_ADDR y, const DeepNormTilingData* tilingData)

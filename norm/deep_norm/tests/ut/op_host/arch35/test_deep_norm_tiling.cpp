@@ -362,11 +362,25 @@ TEST_F(DeepNormTilingArch35, deep_norm_arch35_rstd_reduce_dim_mismatch)
     EXPECT_EQ(status, ge::GRAPH_FAILED);
 }
 
-// zero dim in x (empty tensor) must fail.
-TEST_F(DeepNormTilingArch35, deep_norm_arch35_x_zero_dim)
+// A zero leading dim makes all outputs empty; it still needs a successful
+// no-op tiling instead of rejecting a valid empty tensor.
+TEST_F(DeepNormTilingArch35, deep_norm_arch35_leading_zero_dim)
 {
     int64_t key = -1;
     // x = {4, 0, 128}; a leading dim is 0.
     auto status = RunDeepNormArch35Tiling({4, 0}, 128, ge::DT_FLOAT16, UB_SIZE_240K, key);
-    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 2);
+}
+
+// A zero reduced dim leaves mean/rstd non-empty. Key 2 owns filling those
+// outputs with NaN, avoiding zero-length loads in the normal kernels.
+TEST_F(DeepNormTilingArch35, deep_norm_arch35_reduce_zero_dim)
+{
+    int64_t key = -1;
+    DeepNormTilingData tiling{};
+    auto status = RunDeepNormArch35Tiling({9, 4, 11, 9, 12, 1}, 0, ge::DT_FLOAT16, UB_SIZE_240K, key, &tiling);
+    EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 2);
+    EXPECT_EQ(tiling.numRow, 42768);
 }
