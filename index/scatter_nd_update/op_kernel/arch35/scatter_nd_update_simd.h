@@ -108,7 +108,6 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::ProcessSplitAfter()
         } else
 #endif
         {
-            // 5162A：排序链（IndexStatistic/RadixSort）的向量 Reg 序列不可用，恒走非排序路径
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
                 this->CopyUpdatesInSplitAfter(rowIdx, colIdx, rowDataLen, colDataLen);
@@ -244,7 +243,6 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::ProcessSplitIndices(
         } else
 #endif
         {
-            // 5162A：排序链（IndexStatistic/RadixSort）的向量 Reg 序列不可用，恒走非排序路径
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
                 CopyUpdatesInSplitIndices(rowIdx, colIdx, rowDataLen, colDataLen);

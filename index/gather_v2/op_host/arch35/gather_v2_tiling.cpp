@@ -750,13 +750,11 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
-// dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT分支，tiling统一回退到SIMD类路径
 static bool IsSimtUnsupportedSoc(const gert::TilingContext* context) { return ops::IsDav5162Arch(context); }
 
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
-    // dav-516r2 (Ascend5162A)：opbase GetVRegSize 已按架构隔离（5162A=32B，其余 256B），统一走公共接口
     vRegSize_ = static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;

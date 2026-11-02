@@ -11,7 +11,6 @@
 #ifndef OP_HOST_NPU_ARCH_UTIL_TILING_H_
 #define OP_HOST_NPU_ARCH_UTIL_TILING_H_
 
-// dav-516r2 (Ascend5162A)：tiling 侧架构能力查询公共接口（仅限 tiling .cpp 包含，
 // 依赖 platform_ascendc/gert 头；无 context 场景用 npu_arch_util.h 的无参版本）。
 // opbase IsSimtSupported（cann/opbase !1065）合入后可整体切换并删除本文件。
 
@@ -35,7 +34,6 @@ inline bool IsDav5162Arch(const gert::TilingContext* context)
     if (platformInfo == nullptr) {
         return false;
     }
-    // 部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，以数值常量比对，收编后数值一致
     constexpr NpuArch kDavArch5162 = static_cast<NpuArch>(5162);
     return platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() == kDavArch5162;
 }

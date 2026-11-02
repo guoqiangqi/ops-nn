@@ -40,7 +40,6 @@ inline uint32_t GetUbBlockSize(T* context)
 template <typename T>
 inline uint32_t GetVRegSize(T* context)
 {
-    // dav-516r2 (Ascend5162A)：opbase GetVRegSize 已按架构隔离（5162A=32B，其余 256B），统一走公共接口
     return Ops::Base::GetVRegSize(context);
 }
 
