@@ -35,7 +35,7 @@ static const size_t INPUT_Y_INDEX = 1;
 static const size_t INPUT_WEIGHT_INDEX = 2;
 static const size_t OUTPUT_INDEX = 0;
 static const size_t REDUCTION_INDEX = 0;
-static const map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"mean", 1}, {"sum", 2}};
+static const map<std::string, uint32_t> STR_2_INT = {{"none", 0}, {"sum", 1}, {"mean", 2}};
 static const map<ge::DataType, uint32_t> DTYEP_2_INT_KEY{{ge::DT_FLOAT16, 10}, {ge::DT_FLOAT, 20}, {ge::DT_BF16, 30}};
 
 ge::graphStatus BinaryCrossEntropyTiling::CalcInputDtype()
