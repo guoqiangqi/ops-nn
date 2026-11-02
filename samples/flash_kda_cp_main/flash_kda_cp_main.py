@@ -46,6 +46,8 @@ from cannbotdsl.ops.reg import (
     vstore_pack,
 )
 from cannbotdsl.ops.sync import (
+    cube_fill_l1_zero,
+    cube_sync_pipe,
     cube_sync_all,
     cube_sync_block_arrive,
     cube_sync_block_wait,
@@ -292,6 +294,9 @@ class Matmul:
     @jit
     def _load_padded_chunk(self, channel, gm_tile, valid_rows, *, l2_cache_ctl=0):
         slot = channel.next_write()
+        if valid_rows < CHUNK_SIZE:
+            cube_fill_l1_zero(slot, repeat=slot.shape[0] * slot.shape[1] // 16)
+            cube_sync_pipe(PIPE.MTE2)
         if valid_rows < CHUNK_SIZE:
             for col_block in range(gm_tile.shape[1] // 16):
                 gm_col = tile_slice(gm_tile, (CHUNK_SIZE, 16), (0, col_block))
