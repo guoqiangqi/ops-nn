@@ -28,7 +28,15 @@
 
 1. **fp64 被降精度**：`cpu_golden.py:84` 无条件 `return x_grad.astype(np.float32)`，fp64 输入实测返回 `float32`、与 fp64 参考偏差 2.4e-08。风险登记为 `G6-PROMOTE-FusedBiasLeakyReluGrad`（证据行 65–68、75、81、84）。当前 OpDef/README 不实现 fp64，但 `spec.yaml` 仍把 float64 列入 `dtype_set`，一旦按 spec 生成 fp64 正向用例，golden 自身不可信。
 2. **aclnn 通路没有注册 golden**：`__golden__` 只有 `"kernel"` 键（第 48–52 行），无 `aclnn`/`e2e`。TTK 在 aclnn 模式下会告警 `Golden data generation method for [aclnnFusedBiasLeakyReluGrad] is not registered!`。也就是说：即便算子补出 aclnn API，现有 657 条 aclnn 用例仍**没有比对参考**，aclnn 通路要能用必须同时补 aclnn 注册（或 `__spec__`）。
-3. **bf16 分支从未被执行验证，且交叉比对不可用**：`_is_bf16` 依赖 `dtype.kind == "V" and itemsize == 2` 的载体形态，若 loader 传的是 `uint16` 等非 void 形态则判假、按整数参与运算；而现有 aclnn/kernel 套件里 **0 条 bf16 用例**（评审 `DTYPE.BFLOAT16` 记 GAP），该分支无任何执行证据。`ThirdPartyImpl` 对同一 bf16 载体实测直接 `TypeError: can't convert np.ndarray of type numpy.void`（与 ForeachSubScalar npusim 的 `GOLDEN_FAILURE` 同类工具链限制），即「竞品交叉比对」在 bf16 上不可用。
+3. **bf16 分支从未被执行验证**：`_is_bf16` 依赖 `dtype.kind == "V" and itemsize == 2` 的载体形态，若 loader 传的是 `uint16` 等非 void 形态则判假、按整数参与运算；而现有 aclnn/kernel 套件里 **0 条 bf16 用例**（评审 `DTYPE.BFLOAT16` 记 GAP），该分支无任何执行证据。
+   附带更正：文件内的 `ThirdPartyImpl` 类**不被 TTK 调用**——全仓检索 TTK 代码无 `ThirdPartyImpl` 引用，TTK 只按 `__golden__` 的 `kernel`/`aclnn`/`e2e` 键取 golden（见第 5 节）。它只是插件自带的自研参考代码：实测对 fp16/fp32 可按原 dtype 计算，对 bf16 载体直接 `TypeError: can't convert np.ndarray of type numpy.void`，不能当成三方通路。
+
+## 5. 三方（竞品）比对本机跑不了，且交付件的三方不是 TTK 三方通路
+
+- TTK 的三方是 **XPU 远端专用**：`--compare cross_check`、`--golden-mode XPU`、`--dump xpu` 都要求 `remote.endpoints`，而 `ttk/config/default.yaml:22` 注明「endpoints 默认不启用 —— 必须显式配置」（写入 yaml 或 `--config`），没有本地执行后端；拿不到三方产物时按 `GOLDEN_FAILURE`/FAIL 或告警跳过处理（`framework_api/worker.py:1197-1204`）。
+- 本机条件：`torch 2.10.0+cpu`，`cuda.is_available()=False`、NPU 不可用，且无任何 `ttk.conf.yaml`；`--dump xpu` 在未配远端时只是 warning 跳过。**结论：本环境无法执行三方比对**，属未验证范围，不得写成已通过。
+- 交付件的《精度报告（三方）》走的是另一条路：`gpu_golden.py` 消费 NPU dump 输入、在 GPU 上用 PyTorch 计算并写 `.npy`＋manifest，再与 NPU 结果比对（产物路径 `tests/reports/new_precision/gpu_run/...`），属手工两段式流程，只覆盖 100 例 fp16/fp32，无 bf16。
+- 要复现真三方需同时具备 NPU 侧与 GPU/torch 远端（配置 `remote.endpoints`）；在此之前，三方结论只能引用交付件历史报告，本机不可复算。
 
 ## 4. 检视意见里提了吗
 
