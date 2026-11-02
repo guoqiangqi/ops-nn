@@ -10,13 +10,32 @@
 
 #include <vector>
 #include <gtest/gtest.h>
+#include "base/err_msg.h"
 #include "base/context_builder/op_infer_datatype_context_builder.h"
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
-#include "op_impl_registry.h"
-#include "register/op_impl_registry.h"
 #include "../../../op_graph/inplace_apply_ftrl_proto.h"
 
+namespace ops {
+ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeContext* context);
+}
+
 namespace {
+class InplaceApplyFtrlInferDtype : public testing::Test {
+protected:
+    static void SetUpTestSuite()
+    {
+        // Graph UT does not load the nnopbase catalog that defines EZ1014.
+        constexpr char errorCodes[] = R"json({"error_info_list":[
+            {"errClass":"Nnopbase Errors","errTitle":"Execution_Error",
+             "ErrCode":"EZ1014",
+             "ErrMessage":"Failed to execute operator %s. Reason: %s.",
+             "Arglist":"opName, reason",
+             "suggestion":{"Possible Cause":"N/A","Solution":"N/A"}}
+        ]})json";
+        ASSERT_EQ(error_message::RegisterFormatErrorMessage(errorCodes, sizeof(errorCodes) - 1), 0);
+    }
+};
+
 auto BuildDtypeContext(ge::DataType dtype, size_t outputs = 3, int changedInput = -1)
 {
     gert::OpInferDataTypeContextBuilder builder;
@@ -35,20 +54,17 @@ auto BuildDtypeContext(ge::DataType dtype, size_t outputs = 3, int changedInput 
 
 void ExpectDtypeError(gert::InferDataTypeContext* context, const char* code)
 {
-    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyFtrl");
-    ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->infer_datatype, nullptr);
     auto& manager = ErrorManager::GetInstance();
     ASSERT_EQ(manager.Init(), 0);
     manager.GetRawErrorMessages();
-    EXPECT_EQ(impl->infer_datatype(context), ge::GRAPH_FAILED);
+    EXPECT_EQ(ops::InferDataTypeForInplaceApplyFtrl(context), ge::GRAPH_FAILED);
     const auto errors = manager.GetRawErrorMessages();
     ASSERT_EQ(errors.size(), 1U);
     EXPECT_EQ(errors[0].error_id, code);
 }
 } // namespace
 
-TEST(InplaceApplyFtrlInferDtype, MissingOutputSlotsFailOnce)
+TEST_F(InplaceApplyFtrlInferDtype, MissingOutputSlotsFailOnce)
 {
     for (size_t outputs : {1U, 2U}) {
         SCOPED_TRACE(outputs);
@@ -58,9 +74,9 @@ TEST(InplaceApplyFtrlInferDtype, MissingOutputSlotsFailOnce)
     }
 }
 
-TEST(InplaceApplyFtrlInferDtype, RejectsNullContext) { ExpectDtypeError(nullptr, "EZ1014"); }
+TEST_F(InplaceApplyFtrlInferDtype, RejectsNullContext) { ExpectDtypeError(nullptr, "EZ1014"); }
 
-TEST(InplaceApplyFtrlInferDtype, RejectsUnsupportedAndMixedDtypesOnce)
+TEST_F(InplaceApplyFtrlInferDtype, RejectsUnsupportedAndMixedDtypesOnce)
 {
     for (auto dtype : {ge::DT_INT32, ge::DT_DOUBLE, ge::DT_UNDEFINED}) {
         auto holder = BuildDtypeContext(dtype);
@@ -73,16 +89,13 @@ TEST(InplaceApplyFtrlInferDtype, RejectsUnsupportedAndMixedDtypesOnce)
     }
 }
 
-TEST(InplaceApplyFtrlInferDtype, SetsAllThreeOutputs)
+TEST_F(InplaceApplyFtrlInferDtype, SetsAllThreeOutputs)
 {
-    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyFtrl");
-    ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->infer_datatype, nullptr);
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
         auto holder = BuildDtypeContext(dtype);
         auto* context = holder.GetContext();
         ASSERT_NE(context, nullptr);
-        ASSERT_EQ(impl->infer_datatype(context), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(ops::InferDataTypeForInplaceApplyFtrl(context), ge::GRAPH_SUCCESS);
         for (size_t i = 0; i < 3; ++i) {
             EXPECT_EQ(context->GetOutputDataType(i), dtype);
         }

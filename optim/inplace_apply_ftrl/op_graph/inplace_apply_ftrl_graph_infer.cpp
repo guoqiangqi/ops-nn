@@ -33,7 +33,7 @@ static ge::graphStatus ReportInferenceFailure(const char* opName, const std::str
     return ge::GRAPH_FAILED;
 }
 
-static ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
         return ReportInferenceFailure("InplaceApplyFtrl", "InferDataTypeContext is nullptr");
