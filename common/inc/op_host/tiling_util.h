@@ -60,7 +60,6 @@ static inline bool IsSimtSupported(const gert::TilingParseContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    OP_LOGI(context, "Current NpuArch is %u", static_cast<uint32_t>(npuArch));
     return IsSimtSupportedNpuArch(npuArch);
 }
 
@@ -68,7 +67,6 @@ static inline bool IsSimtSupported(const gert::TilingContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    OP_LOGI(context, "Current NpuArch is %u", static_cast<uint32_t>(npuArch));
     return IsSimtSupportedNpuArch(npuArch);
 }
 
