@@ -1052,7 +1052,7 @@ void PostCubeUtils::GeneratePass(const ge::GNodePtr& cube_node, const ge::GNodeP
 void PostCubeUtils::GeneratePostCubePasses(std::vector<std::vector<ge::GNodePtr>>& matched_pass,
                                            std::map<ge::GNodePtr, PostCubeNodeInfo>& post_cube_info)
 {
-    m_matchpasses_.clear();
+    std::vector<PostCubePassInfo> rebuildPasses;
     uint32_t index_count = 0;
     for (auto& pass : matched_pass) {
         if (pass.size() < kPassMinSize) {
@@ -1069,8 +1069,17 @@ void PostCubeUtils::GeneratePostCubePasses(std::vector<std::vector<ge::GNodePtr>
             post_cube_pass.unit_index = unit_index;
         }
         index_count++;
-        m_matchpasses_.emplace_back(post_cube_pass);
+        rebuildPasses.emplace_back(post_cube_pass);
     }
+    // 事务性重建：第二轮分支重构结果为空时保留第一轮剪枝结果（canndev 门禁剪枝的产物——
+    // 无多输出能力的cube已在遍历期剪枝，到达此处的重叠候选均属多输出使能平台，其双FixPipe
+    // 连线各自从cube重算并认领各自尾节点的边，回退后仍正确）。重建清空会导致融合候选丢失、
+    // 融合机会退化为无融合（conv2d不再被ExtendConv2D替换而暴露给后续错误转换）
+    if (rebuildPasses.empty()) {
+        OPS_LOG_W("PostCube", "PostCube sec-round rebuild result is empty, keep first-round passes.");
+        return;
+    }
+    m_matchpasses_ = std::move(rebuildPasses);
 }
 
 void PostCubeUtils::ChangeOrInsertPass(PostCubePassInfo& tmp_pass)
