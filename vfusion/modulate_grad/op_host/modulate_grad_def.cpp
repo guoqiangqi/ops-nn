@@ -59,7 +59,7 @@ public:
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(false)
+            .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
 
         this->AICore().AddConfig("ascend910b", aicore_config);

@@ -19,6 +19,7 @@
 #include "infershape_test_util.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 
 class ModulateGradProto : public testing::Test {
 protected:
@@ -73,6 +74,46 @@ TEST_F(ModulateGradProto, modulate_grad_infershape_without_scale_shift)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto context = holder.GetContext<gert::InferShapeContext>();
     ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[4, 16, 128]");
+}
+
+TEST_F(ModulateGradProto, modulate_grad_infershape_unknown_rank_propagates)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ModulateGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape gradOutputShape = {{ge::UNKNOWN_DIM_NUM}, {ge::UNKNOWN_DIM_NUM}};
+    gert::StorageShape inputShape = {{ge::UNKNOWN_DIM_NUM}, {ge::UNKNOWN_DIM_NUM}};
+    gert::StorageShape gradInputShape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1, 0, 0}, {1, 0, 0})
+                      .InputShapes({&gradOutputShape, &inputShape})
+                      .OutputShapes({&gradInputShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_TRUE(Ops::Base::IsUnknownRank(*context->GetOutputShape(0)));
+}
+
+TEST_F(ModulateGradProto, modulate_grad_infershape_known_non_three_rank_rejected)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ModulateGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape gradOutputShape = {{4, 16}, {4, 16}};
+    gert::StorageShape inputShape = {{4, 16}, {4, 16}};
+    gert::StorageShape gradInputShape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1, 0, 0}, {1, 0, 0})
+                      .InputShapes({&gradOutputShape, &inputShape})
+                      .OutputShapes({&gradInputShape})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
 // Real GE keeps optional outputs at their fixed IR index (no compaction); an absent optional is a

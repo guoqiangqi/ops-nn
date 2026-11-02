@@ -16,6 +16,7 @@
 #include "runtime/infer_shape_context.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -39,34 +40,50 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gradOutputShape);
     const gert::Shape* inputShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-    if (gradOutputShape->GetDimNum() != 3 || inputShape->GetDimNum() != 3) {
+    const bool gradOutputUnknownRank = Ops::Base::IsUnknownRank(*gradOutputShape);
+    const bool inputUnknownRank = Ops::Base::IsUnknownRank(*inputShape);
+    if ((!gradOutputUnknownRank && gradOutputShape->GetDimNum() != 3) ||
+        (!inputUnknownRank && inputShape->GetDimNum() != 3)) {
         OP_LOGE(context, "ModulateGrad requires grad_output and input rank 3, got %zu and %zu.",
                 gradOutputShape->GetDimNum(), inputShape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
     // -1 is the documented dynamic-shape marker; any other negative dim is invalid.
-    for (size_t i = 0; i < 3; ++i) {
-        if (gradOutputShape->GetDim(i) < -1 || inputShape->GetDim(i) < -1) {
+    for (size_t i = 0; i < 3 && !gradOutputUnknownRank; ++i) {
+        if (gradOutputShape->GetDim(i) < -1) {
             OP_LOGE(context, "ModulateGrad requires dims >= -1, got grad_output dim %ld, input dim %ld.",
-                    gradOutputShape->GetDim(i), inputShape->GetDim(i));
+                    gradOutputShape->GetDim(i), inputUnknownRank ? ge::UNKNOWN_DIM_NUM : inputShape->GetDim(i));
+            return ge::GRAPH_FAILED;
+        }
+    }
+    for (size_t i = 0; i < 3 && !inputUnknownRank; ++i) {
+        if (inputShape->GetDim(i) < -1) {
+            OP_LOGE(context, "ModulateGrad requires input dims >= -1, got dim %ld.", inputShape->GetDim(i));
             return ge::GRAPH_FAILED;
         }
     }
     // Dynamic dims (-1) are resolved at tiling time; compare concrete dims only.
-    for (size_t i = 0; i < 3; ++i) {
-        const int64_t goDim = gradOutputShape->GetDim(i);
-        const int64_t inDim = inputShape->GetDim(i);
-        if (goDim >= 0 && inDim >= 0 && goDim != inDim) {
-            OP_LOGE(context, "ModulateGrad requires grad_output shape equal to input shape, dim %zu: %ld vs %ld.", i,
-                    goDim, inDim);
-            return ge::GRAPH_FAILED;
+    if (!gradOutputUnknownRank && !inputUnknownRank) {
+        for (size_t i = 0; i < 3; ++i) {
+            const int64_t goDim = gradOutputShape->GetDim(i);
+            const int64_t inDim = inputShape->GetDim(i);
+            if (goDim >= 0 && inDim >= 0 && goDim != inDim) {
+                OP_LOGE(context, "ModulateGrad requires grad_output shape equal to input shape, dim %zu: %ld vs %ld.",
+                        i, goDim, inDim);
+                return ge::GRAPH_FAILED;
+            }
         }
     }
-    const int64_t B = inputShape->GetDim(0);
-    const int64_t D = inputShape->GetDim(2);
-    const bool inputEmpty = (B == 0 || inputShape->GetDim(1) == 0 || D == 0);
+    const gert::Shape* referenceShape = !inputUnknownRank ? inputShape :
+                                                            (!gradOutputUnknownRank ? gradOutputShape : nullptr);
+    const int64_t B = referenceShape == nullptr ? ge::UNKNOWN_DIM : referenceShape->GetDim(0);
+    const int64_t D = referenceShape == nullptr ? ge::UNKNOWN_DIM : referenceShape->GetDim(2);
+    const bool inputEmpty = referenceShape != nullptr && (B == 0 || referenceShape->GetDim(1) == 0 || D == 0);
     auto checkOptional = [&](const gert::Shape* opt, const char* name) -> bool {
         if (opt == nullptr) {
+            return true;
+        }
+        if (Ops::Base::IsUnknownRank(*opt)) {
             return true;
         }
         // An absent optional input is kept as a rank-0/zero-size empty placeholder at its
@@ -91,7 +108,7 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
             OP_LOGE(context, "ModulateGrad requires %s dims >= -1, got [%ld, %ld].", name, dim0, dim1);
             return false;
         }
-        if ((dim0 >= 0 && B >= 0 && dim0 != B) || (dim1 >= 0 && D >= 0 && dim1 != D)) {
+        if (referenceShape != nullptr && ((dim0 >= 0 && B >= 0 && dim0 != B) || (dim1 >= 0 && D >= 0 && dim1 != D))) {
             OP_LOGE(context, "ModulateGrad requires %s shape [%ld, %ld], got [%ld, %ld].", name, B, D, dim0, dim1);
             return false;
         }
