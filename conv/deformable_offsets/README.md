@@ -5,13 +5,8 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR&950DT系列产品</term>                       |    √     |
-| <term>Atlas A3系列产品</term>                                 |    ×     |
-| <term>Atlas A2系列产品</term>                                 |    ×     |
-| <term>Atlas 200I/500 A2推理产品</term>                        |    ×     |
-| <term>Atlas推理系列产品</term>                                |    ×     |
-| <term>Atlas训练系列产品</term>                                |    ×     |
-
-注：本仓（cann/ops-nn）中本算子注册与编包的SoC形态为ascend950、ascend350、ascend960dt（内核目录arch35，见`op_host/config/`），其中仅ascend950对应上表中的Ascend 950PR&950DT系列产品；ascend350、ascend960dt暂无公开产品系列名映射。上表按本仓可核验证据填写，未标记支持的产品系列不在本仓交付范围，其支持情况以CANN商用软件包的算子支持列表为准。
+| <term>Atlas A3系列产品</term>      |    √     |
+| <term>Atlas A2系列产品</term>       |    √     |
 
 ## 功能说明
 
