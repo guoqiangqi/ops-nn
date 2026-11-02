@@ -23,31 +23,25 @@
 
 ## 功能说明
 
-- 接口功能：将hidden与可选的markov_emb沿最后一维逻辑拼接，与一维weight做矩阵向量乘，再加可选的逐行bias，经temperature缩放、可选截断和Sigmoid后，输出每行的FP32置信度。底层封装aclnnConfidenceHeadFused。
+- 接口功能：将hidden与可选的markov_emb沿最后一维逻辑拼接，与weight做矩阵向量乘，加上可选的bias，经temperature缩放、可选截断和Sigmoid计算后，输出每行的置信度。矩阵乘累加、后处理及输出的数据类型为FLOAT32。
 - 计算公式：
 
   $$
-  features = \begin{cases}
-  hidden, & markov\_emb\text{为None} \\
-  \operatorname{cat}(hidden, markov\_emb, dim=-1), & \text{其他情况}
-  \end{cases}
+  z_{b,n}=\sum_{k=0}^{K_1-1}hidden_{b,n,k}\,weight_k
+  +\sum_{k=0}^{K_2-1}markov\_emb_{b,n,k}\,weight_{K_1+k}+bias_n
   $$
 
   $$
-  z = features @ weight + bias,\qquad u=-z/T_{\mathrm{eff}}
+  u_{b,n}=-z_{b,n}/T_{\mathrm{eff}},\qquad
+  v_{b,n}=\min(\max(u_{b,n},L),H),\qquad
+  out_{b,n}=\frac{1}{1+\exp(v_{b,n})}
   $$
 
-  bias为None时取0；bias的shape为(N,)，三维输入时在batch之间广播。temperature为None或当前值为+0/-0时，有效温度$T_{\mathrm{eff}}=1$；其余情况使用当前值，允许负值，不修改输入Tensor。
+  二维输入省略下标b。markov_emb为None时K2=0，第二项为0；bias为None时偏置为0，传入时按N维在batch之间广播。temperature为None或其值为正零、负零时$T_{\mathrm{eff}}=1$，其他情况下$T_{\mathrm{eff}}$为temperature的值。
 
-  定义$C=\operatorname{FP32}(\mathrm{INT32\_MAX})=2147483648.0$。clamp_low、clamp_high分别转为FP32的L、H；为None时，L取-C、H取C。计算顺序为：
+  L和H分别为clamp_low和clamp_high转换成FLOAT32后的值。未传入下限或L等于-2147483648.0时，跳过下限截断；未传入上限或H等于2147483648.0时，跳过上限截断。两侧均生效时先计算max，再计算min，不要求下限小于上限；显式传入0时正常截断。
 
-  ```text
-  if L != -C: u = max(u, L)
-  if H != C:  u = min(u, H)
-  out = 1 / (1 + exp(u))
-  ```
-
-  未传入某侧clamp时不做该侧截断；显式传入并转为相同约定值时也跳过该侧，显式0为有效阈值。截断作用于指数输入u，计算使用FP32累加及激活。
+  该接口封装aclnnConfidenceHeadFused。
 
 ## 函数原型
 
@@ -73,8 +67,8 @@ cann_ops_nn.confidence_head_fused(
 | markov_emb | Tensor | 可选 | 沿最后一维与hidden逻辑拼接；前导维度与hidden一致。默认值为None，此时K2=0。 | 与hidden一致 | (N, K2) 或 (B, N, K2) |
 | temperature | Tensor | 可选 | 温度系数。默认值为None；未传入或当前值为正负零时按1计算，其他值按当前值计算。 | torch.float32 | (1,) |
 | bias | Tensor | 可选 | 逐行偏置，在batch间广播。默认值为None。 | torch.float32 | (N,) |
-| clamp_low | float | 可选 | 指数输入下限，内部转为FP32。默认值为None，表示不做下限截断。 | - | - |
-| clamp_high | float | 可选 | 指数输入上限，内部转为FP32。默认值为None，表示不做上限截断。 | - | - |
+| clamp_low | float | 可选 | 指数输入下限，内部转为FP32。默认值为None；未传入或转换后等于-2147483648.0时不做下限截断。 | - | - |
+| clamp_high | float | 可选 | 指数输入上限，内部转为FP32。默认值为None；未传入或转换后等于2147483648.0时不做上限截断。 | - | - |
 
 ## 返回值说明
 
@@ -84,13 +78,12 @@ cann_ops_nn.confidence_head_fused(
 
 ## 约束说明
 
-- 当前支持Torch单算子模式调用。
-- 所有Tensor须在同一NPU设备，可选Tensor可以传入None。支持合法基础格式及非连续视图，不支持FRACTAL_NZ。
-- hidden、weight、markov_emb必须同为torch.float16或同为torch.bfloat16。weight不支持batch维度，bias只支持一维 (N,)。
-- 各维度、展平后的行数B*N和K1+K2均须位于 [0,UINT32_MAX]；非空GEMV受权重全载L1及分块所需片上容量限制。
-- temperature由Kernel读取当前值，允许负值，不修改输入Tensor。
-- clamp作用于指数输入 -z/T_eff。约定下限 -2147483648.0、上限2147483648.0表示跳过对应截断；显式0为有效阈值。两侧均启用时先max下限、再min上限，不要求下限小于上限。
-- K1+K2=0时仍执行bias、温度缩放、可选截断和Sigmoid；B=0或N=0时返回空输出。
+- 该接口支持Torch单算子模式调用，所有Tensor须在同一NPU设备。
+- 支持合法基础格式和非连续Tensor，不支持FRACTAL_NZ。
+- hidden、weight、markov_emb的数据类型须同为FLOAT16或同为BFLOAT16；temperature、bias和out为FLOAT32。weight的长度为K1+K2，markov_emb的前导维度与hidden一致，bias的shape为[N]，out的shape与hidden去掉最后一维后的shape一致。
+- 各维度、B*N和K1+K2须位于[0,UINT32_MAX]。二维输入按B=1理解。
+- B*N>0且K1+K2>0时，须满足$2\times(\operatorname{align}(K1,16)+\operatorname{align}(K2,16))+262144+C_{bias}<L1$。其中$\operatorname{align}(x,16)$表示将x向上对齐到16的倍数，L1为设备的L1容量，单位为字节；传入bias时$C_{bias}=2048$字节，否则为0。
+- K1+K2=0时仍执行bias、temperature、可选截断和Sigmoid计算；B=0或N=0时输出为空。
 
 ## 确定性计算
 

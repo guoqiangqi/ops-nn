@@ -23,19 +23,23 @@
 
 ## 功能说明
 
-- 接口功能：将hidden与可选的markovEmbOptional按最后一维进行逻辑拼接，与weight做矩阵向量乘；加上可选biasOptional，经temperatureOptional缩放、截断和Sigmoid后，输出每行的置信度。计算使用FP32累加及激活，输出为FP32。
+- 接口功能：将hidden与可选的markovEmbOptional沿最后一维逻辑拼接，与weight做矩阵向量乘，加上可选的biasOptional，经temperatureOptional缩放、可选截断和Sigmoid计算后，输出每行的置信度。矩阵乘累加、后处理及输出的数据类型为FLOAT32。
 - 计算公式：
 
   $$
   z_{b,n}=\sum_{k=0}^{K_1-1}hidden_{b,n,k}\,weight_k
-  +\sum_{k=0}^{K_2-1}markovEmb_{b,n,k}\,weight_{K_1+k}+bias_n
+  +\sum_{k=0}^{K_2-1}markovEmbOptional_{b,n,k}\,weight_{K_1+k}+biasOptional_n
   $$
 
   $$
-  u_{b,n}=-\frac{z_{b,n}}{T_{\mathrm{eff}}},\qquad out_{b,n}=\frac{1}{1+\exp(u_{b,n})}
+  u_{b,n}=-z_{b,n}/T_{\mathrm{eff}},\qquad
+  v_{b,n}=\min(\max(u_{b,n},L),H),\qquad
+  out_{b,n}=\frac{1}{1+\exp(v_{b,n})}
   $$
 
-  二维输入省略下标b。markovEmbOptional为nullptr时，第二项为0，K2=0；biasOptional为nullptr时，不加偏置；temperatureOptional为nullptr，或当前值为+0/-0时，有效温度T_eff=1；其余情况T_eff取当前值，允许负值，不修改输入Tensor。定义`C=FP32(INT32_MAX)=2147483648.0`，两个clamp参数分别转为FP32；nullptr分别映射为`L=-C`、`H=C`。计算指数之前，L不等于-C时令`u=max(u,L)`，H不等于C时再令`u=min(u,H)`；等于对应约定值时跳过该侧截断。截断作用于指数的输入`-z/T_eff`，不是概率输出。biasOptional[N] 在不同batch之间广播。
+  二维输入省略下标b。markovEmbOptional为nullptr时K2=0，第二项为0；biasOptional为nullptr时偏置为0，传入时按N维在batch之间广播。temperatureOptional为nullptr或其值为正零、负零时$T_{\mathrm{eff}}=1$，其他情况下$T_{\mathrm{eff}}$为temperatureOptional的值。
+
+  L和H分别为clampLowOptional和clampHighOptional转换成FLOAT32后的值。未传入下限或L等于-2147483648.0时，跳过下限截断；未传入上限或H等于2147483648.0时，跳过上限截断。两侧均生效时先计算max，再计算min，不要求下限小于上限；显式传入0时正常截断。
 
 ## 函数原型
 
@@ -281,12 +285,12 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## 约束说明
 
-- 支持合法基础格式，不支持FRACTAL_NZ。按输入shape的实际维度顺序计算。
-- 各维度、展平后的行数B*N和K1+K2均不能超过UINT32_MAX。二维输入按B=1理解。
-- K1+K2=0时仍执行biasOptional、temperatureOptional、可选clamp和Sigmoid。biasOptional为nullptr，且已启用的截断不改变0时，输出全部为0.5。B=0或N=0时返回空输出，仍校验输入输出参数。
-- clampLowOptional和clampHighOptional同时生效时，先执行下限截断，再执行上限截断；不校验上下限的大小关系，显式0为有效阈值。
-- 确定性计算：
-  - aclnnConfidenceHeadFused默认确定性实现。
+- 支持合法基础格式和非连续Tensor，不支持FRACTAL_NZ。
+- hidden、weight、markovEmbOptional的数据类型须同为FLOAT16或同为BFLOAT16；temperatureOptional、biasOptional和out为FLOAT32。weight的长度为K1+K2，markovEmbOptional的前导维度与hidden一致，biasOptional的shape为[N]，out的shape与hidden去掉最后一维后的shape一致。
+- 各维度、B*N和K1+K2须位于[0,UINT32_MAX]。二维输入按B=1理解。
+- B*N>0且K1+K2>0时，须满足$2\times(\operatorname{align}(K1,16)+\operatorname{align}(K2,16))+262144+C_{bias}<L1$。其中$\operatorname{align}(x,16)$表示将x向上对齐到16的倍数，L1为设备的L1容量，单位为字节；传入biasOptional时$C_{bias}=2048$字节，否则为0。
+- K1+K2=0时仍执行biasOptional、temperatureOptional、可选截断和Sigmoid计算；B=0或N=0时输出为空。
+- 确定性计算：aclnnConfidenceHeadFused默认支持确定性计算。
 
 ## 调用示例
 
