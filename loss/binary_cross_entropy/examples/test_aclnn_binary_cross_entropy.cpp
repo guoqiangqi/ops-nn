@@ -81,56 +81,41 @@ int main()
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    aclrtStream stream = nullptr;
-    void* selfDeviceAddr = nullptr;
-    void* targetDeviceAddr = nullptr;
-    void* weightDeviceAddr = nullptr;
-    void* outDeviceAddr = nullptr;
-    void* workspaceAddr = nullptr;
-    aclTensor* self = nullptr;
-    aclTensor* target = nullptr;
-    aclTensor* weight = nullptr;
-    aclTensor* out = nullptr;
-    int ret = 0;
-
-    ret = Init(deviceId, &stream);
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
-    if (ret != ACL_SUCCESS) {
-        LOG_PRINT("Init acl failed. ERROR: %d\n", ret);
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> selfShape = {2, 2};
     std::vector<int64_t> targetShape = {2, 2};
     std::vector<int64_t> weightShape = {2, 2};
     std::vector<int64_t> outShape = {2, 2};
+    void* selfDeviceAddr = nullptr;
+    void* targetDeviceAddr = nullptr;
+    void* weightDeviceAddr = nullptr;
+    void* outDeviceAddr = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* target = nullptr;
+    aclTensor* weight = nullptr;
+    aclTensor* out = nullptr;
     std::vector<float> selfHostData = {0.3, 0.3, 0.3, 0.3};
     std::vector<float> targetHostData = {0.5, 0.5, 0.5, 0.5};
     std::vector<float> weightHostData = {1, 1, 1, 1};
     std::vector<float> outHostData = {0, 0, 0, 0};
     int64_t reduction = 0;
-
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    if (ret != ACL_SUCCESS) {
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建target aclTensor
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_FLOAT, &target);
-    if (ret != ACL_SUCCESS) {
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建weight aclTensor
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
-    if (ret != ACL_SUCCESS) {
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-    if (ret != ACL_SUCCESS) {
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
@@ -139,82 +124,48 @@ int main()
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnBinaryCrossEntropy第一段接口
     ret = aclnnBinaryCrossEntropyGetWorkspaceSize(self, target, weight, reduction, out, &workspaceSize, &executor);
-    if (ret != ACL_SUCCESS) {
-        LOG_PRINT("aclnnBinaryCrossEntropyGetWorkspaceSize failed. ERROR: %d\n", ret);
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
+    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        if (ret != ACL_SUCCESS) {
-            LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret);
-            goto cleanup;
-        }
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnBinaryCrossEntropy第二段接口
     ret = aclnnBinaryCrossEntropy(workspaceAddr, workspaceSize, executor, stream);
-    if (ret != ACL_SUCCESS) {
-        LOG_PRINT("aclnnBinaryCrossEntropy failed. ERROR: %d\n", ret);
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropy failed. ERROR: %d\n", ret); return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    if (ret != ACL_SUCCESS) {
-        LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
-        goto cleanup;
-    }
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
-    {
-        auto size = GetShapeSize(outShape);
-        std::vector<float> resultData(size, 0);
-        ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
-                          size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-        if (ret != ACL_SUCCESS) {
-            LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
-            goto cleanup;
-        }
-        for (int64_t i = 0; i < size; i++) {
-            LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-        }
+    auto size = GetShapeSize(outShape);
+    std::vector<float> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-cleanup:
-    // 6. 释放aclTensor，需要根据具体API的接口定义修改
-    if (self != nullptr) {
-        aclDestroyTensor(self);
-    }
-    if (target != nullptr) {
-        aclDestroyTensor(target);
-    }
-    if (weight != nullptr) {
-        aclDestroyTensor(weight);
-    }
-    if (out != nullptr) {
-        aclDestroyTensor(out);
-    }
+    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    aclDestroyTensor(self);
+    aclDestroyTensor(target);
+    aclDestroyTensor(weight);
+    aclDestroyTensor(out);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
-    if (selfDeviceAddr != nullptr) {
-        aclrtFree(selfDeviceAddr);
-    }
-    if (targetDeviceAddr != nullptr) {
-        aclrtFree(targetDeviceAddr);
-    }
-    if (weightDeviceAddr != nullptr) {
-        aclrtFree(weightDeviceAddr);
-    }
-    if (outDeviceAddr != nullptr) {
-        aclrtFree(outDeviceAddr);
-    }
-    if (workspaceAddr != nullptr) {
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(targetDeviceAddr);
+    aclrtFree(weightDeviceAddr);
+    aclrtFree(outDeviceAddr);
+    if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
-    if (stream != nullptr) {
-        aclrtDestroyStream(stream);
-    }
+    aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return ret;
+    return 0;
 }
