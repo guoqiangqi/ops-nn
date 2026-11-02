@@ -15,12 +15,24 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
+
+// Weakly import the public TensorDesc origin-dtype methods so a GE runtime without them can still
+// load this plugin: the HasOriginDataType trait compiles the calls out against old headers, and
+// these weak references resolve to null on old runtimes (checked before every call). The GE
+// version macro alone cannot establish public API availability, so probe the API itself.
+namespace Ops {
+namespace BiasaddConvPublicApi {
+extern void GetOriginDataType() __asm__("_ZNK2ge10TensorDesc17GetOriginDataTypeEv") __attribute__((weak));
+extern void SetOriginDataType() __asm__("_ZN2ge10TensorDesc17SetOriginDataTypeENS_8DataTypeE") __attribute__((weak));
+} // namespace BiasaddConvPublicApi
+} // namespace Ops
 
 namespace Ops {
 using namespace NN;
@@ -33,13 +45,45 @@ using namespace fusion;
 
 namespace {
 
+template <typename T, typename = void>
+struct HasOriginDataType : std::false_type {};
+
+template <typename T>
+struct HasOriginDataType<T, std::void_t<decltype(std::declval<const T&>().GetOriginDataType()),
+                                        decltype(std::declval<T&>().SetOriginDataType(DT_UNDEFINED))>>
+    : std::true_type {};
+
+bool OriginDataTypeApiAvailable()
+{
+    return HasOriginDataType<TensorDesc>::value && BiasaddConvPublicApi::GetOriginDataType != nullptr &&
+           BiasaddConvPublicApi::SetOriginDataType != nullptr;
+}
+
+template <typename T>
+void SetOriginDataType(T& desc, DataType type)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        desc.SetOriginDataType(type);
+    }
+}
+
+template <typename T>
+DataType GetOriginDataType(const T& desc)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        return desc.GetOriginDataType();
+    }
+    return DT_UNDEFINED;
+}
+
 void SyncOriginDataType(TensorDesc& desc)
 {
-#if GE_COMPILER_VERSION_NUM >= 90300000U
-    if (desc.GetOriginDataType() == DT_UNDEFINED) {
-        desc.SetOriginDataType(desc.GetDataType());
+    if (!OriginDataTypeApiAvailable()) {
+        return;
     }
-#endif
+    if (GetOriginDataType(desc) == DT_UNDEFINED) {
+        SetOriginDataType(desc, desc.GetDataType());
+    }
 }
 
 bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
