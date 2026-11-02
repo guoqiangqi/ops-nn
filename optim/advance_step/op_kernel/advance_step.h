@@ -22,6 +22,7 @@
 
 namespace AdvanceStepNs {
 using namespace AscendC;
+constexpr int64_t CACHE_LINE_ELEMENTS = 64 / sizeof(int64_t);
 
 template <typename T>
 class KernelAdvanceStep {
@@ -73,35 +74,32 @@ __aicore__ inline void KernelAdvanceStep<T>::Init(GM_ADDR input_tokens, GM_ADDR 
 template <typename T>
 __aicore__ inline void KernelAdvanceStep<T>::Process()
 {
-    int64_t n_pad = num_seqs - num_queries;
-    if (n_pad) {
-        int64_t offset = num_queries;
-        for (int64_t i = blockIdx; i < n_pad; i += total_core_num) {
-            input_tokens_ptr.SetValue(offset + i, 0);
-            input_positions_ptr.SetValue(offset + i, 0);
-            slot_mapping_ptr.SetValue(offset + i, -1);
+    const int64_t chunk_stride = total_core_num * CACHE_LINE_ELEMENTS;
+    for (int64_t chunk = blockIdx * CACHE_LINE_ELEMENTS; chunk < num_seqs; chunk += chunk_stride) {
+        const int64_t chunk_end = chunk + CACHE_LINE_ELEMENTS < num_seqs ? chunk + CACHE_LINE_ELEMENTS : num_seqs;
+        for (int64_t index = chunk; index < chunk_end; ++index) {
+            if (index >= num_queries) {
+                input_tokens_ptr.SetValue(index, 0);
+                input_positions_ptr.SetValue(index, 0);
+                slot_mapping_ptr.SetValue(index, -1);
+                continue;
+            }
+
+            input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
+
+            int64_t seq_len = seq_lens_ptr.GetValue(index);
+            int64_t next_seq_len = seq_len + 1;
+            int64_t next_input_pos = next_seq_len - 1;
+
+            seq_lens_ptr.SetValue(index, next_seq_len);
+            input_positions_ptr.SetValue(index, next_input_pos);
+
+            int64_t block_index = next_input_pos / block_size; // 第几个q块
+            int64_t block_offset = next_input_pos % block_size;
+            int64_t slot_num = (block_tables_ptr.GetValue(block_index) + block_tables_stride * index) * block_size +
+                               block_offset;
+            slot_mapping_ptr.SetValue(index, slot_num);
         }
-    }
-
-    for (int64_t index = blockIdx; index < num_queries; index += total_core_num) {
-        // Update input_tokens
-        input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
-
-        int64_t seq_len = seq_lens_ptr.GetValue(index);
-        int64_t next_seq_len = seq_len + 1;
-        int64_t next_input_pos = next_seq_len - 1;
-
-        // Update seq_lens
-        seq_lens_ptr.SetValue(index, next_seq_len);
-        input_positions_ptr.SetValue(index, next_input_pos);
-
-        int64_t block_index = next_input_pos / block_size; // 第几个q块
-        int64_t block_offset = next_input_pos % block_size;
-
-        int64_t slot_num = (block_tables_ptr.GetValue(block_index) + block_tables_stride * index) * block_size +
-                           block_offset;
-        // Update slot_mapping
-        slot_mapping_ptr.SetValue(index, slot_num);
     }
 }
 } // namespace AdvanceStepNs
