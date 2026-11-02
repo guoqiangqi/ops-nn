@@ -196,6 +196,7 @@ static ge::graphStatus SetupSparseApplyFtrlTilingData(gert::TilingContext* conte
     tilingPtr->varDim0 = firstDim;
 
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
+    context->SetScheduleMode(1);
 
     auto indicesDesc = context->GetInputDesc(INDICES_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);

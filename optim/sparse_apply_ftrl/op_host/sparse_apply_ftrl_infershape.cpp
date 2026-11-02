@@ -176,6 +176,10 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
             continue;
         }
         auto scalarDimNum = scalarShape->GetDimNum();
+        // 动态 shape 下，标量输入的 unknown dim(-1) 合法，元素个数由运行时校验
+        if (scalarDimNum == 1 && scalarShape->GetDim(0) == UNKNOWN_DIM) {
+            continue;
+        }
         auto scalarShapeSize = scalarShape->GetShapeSize();
         OP_CHECK_IF(
             scalarDimNum != 0 && scalarShapeSize != 1,
