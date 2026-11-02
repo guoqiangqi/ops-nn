@@ -184,6 +184,7 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
     for (uint16_t i = 0; i < batch; i++) {
         auto dstAddr2 = dstAddr1 + i * dstBatchStride;
         auto srcAddr1 = (__ubuf__ T*)srcAddr + i * srcBatchStride;
+        uint32_t sreg = cols;
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
