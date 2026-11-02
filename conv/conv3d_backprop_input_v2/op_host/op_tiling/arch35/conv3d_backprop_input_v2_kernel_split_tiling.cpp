@@ -32,37 +32,6 @@ namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
 constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
-
-// MTE2 单核有效读带宽随单核 Cin 展宽的分段曲线, 单位 GB/s。
-// 超出末锚点按末段斜率外推, 下限 20 GB/s。
-struct Mte2RatePoint {
-    uint64_t cin;
-    double rateGb;
-};
-
-double GetCalibMte2RateByScCin(const uint64_t scCin)
-{
-    constexpr Mte2RatePoint ratePts[] = {{64, 77.9}, {160, 48.5}, {224, 44.0}, {256, 26.0}};
-    constexpr double rateMin = 20.0;
-    constexpr size_t ptsNum = sizeof(ratePts) / sizeof(ratePts[0]);
-    if (scCin <= ratePts[0].cin) {
-        return ratePts[0].rateGb;
-    }
-    for (size_t i = 1; i < ptsNum; i++) {
-        if (scCin <= ratePts[i].cin) {
-            const double x0 = static_cast<double>(ratePts[i - 1].cin);
-            const double x1 = static_cast<double>(ratePts[i].cin);
-            return ratePts[i - 1].rateGb +
-                   (ratePts[i].rateGb - ratePts[i - 1].rateGb) * (static_cast<double>(scCin) - x0) / (x1 - x0);
-        }
-    }
-    const double x0 = static_cast<double>(ratePts[ptsNum - 2].cin);
-    const double x1 = static_cast<double>(ratePts[ptsNum - 1].cin);
-    const double y0 = ratePts[ptsNum - 2].rateGb;
-    const double y1 = ratePts[ptsNum - 1].rateGb;
-    const double rate = y1 + (y1 - y0) * (static_cast<double>(scCin) - x1) / (x1 - x0);
-    return rate > rateMin ? rate : rateMin;
-}
 } // namespace
 
 namespace Ops {
@@ -367,11 +336,14 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
     return true;
 }
 
-// H 与 HW 拆分模式选择: 临界核模型比较两模式时间差,
-// H 优于 HW 当 ΔMTE2 + ΔVec > ΔMAC + ΔScalar + 5us 安全裕量:
-//   ΔMTE2: HW 输出经 workspace 中转(3 搬) vs H 直出 GM(1 搬), 净省 2 倍输出流量的 MTE2 时间;
-//   ΔVec: 尾 M-chunk 输出重排(A6 搜索流水掩盖后约 2us); ΔScalar: H 的 K 轴放大带来的标量开销(约 2us);
-//   ΔMAC: H 不切 W, W 方向 (stride_w - 1) 个额外 tap 扫过整个 M 空间的算力代价。
+// H 与 HW 拆分模式选择: 按引擎工作量(无量纲引擎周期)比较两模式的临界路径开销。
+//   输出链路: HW 为 L0C->workspace(fixpipe) -> workspace->UB(MTE2) -> UB->GM(MTE2) 共 3 趟串行搬运;
+//             H 直出 L0C->GM 仅 1 趟, 且 fixpipe 与 cube 计算并行, 输出基本不在临界路径;
+//   算力代价: H 不切 W, 每个 M 点的 K 轴含全部 kw 个 tap, 其中 (stride_w - 1) 个为放大冗余;
+//   输入门禁: A 矩阵装载量(HW 子 kernel K 轴 = cout*kd)超过输出搬运时, H 的 K 轴翻倍得不偿失。
+// 周期换算: MTE2 引擎每周期 64B, cube 每周期 16*16*16 个 MAC; 两模式任务总数相同(同除以核数),
+// 频率在比值中消去, 判据与芯片频主频/核数无关。
+// 安全系数 3/2: 吸收尾块重排/标量放大等次级开销与引擎实际效率损失。
 bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
 {
     if (!IsSocVersion960() || runInfo_.groups != 1) {
@@ -383,23 +355,29 @@ bool Conv3DDXV2KernelSplitTiling::IsPreferKernelSplitHOverHW()
         return false;
     }
 
-    const uint64_t nValue = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
-    const uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
-    const uint64_t outBytes = batchDepth * runInfo_.dedx_h * runInfo_.dedx_w * runInfo_.dedx_cin_g * dtypeByteL0c_;
-    // GB/s/核 -> B/us/核: x1e3, 按全核聚合带宽折算 MTE2 节省时间
-    const double deltaMte2 = 2.0 * static_cast<double>(outBytes) / (GetCalibMte2RateByScCin(nValue) * 1e3 * coreNum_);
+    constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 引擎每周期搬运字节数
+    constexpr uint64_t CUBE_MACS_PER_CYCLE = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE; // cube 每周期 MAC 数
+    constexpr uint64_t OUTPUT_PASSES_HW = 3;                                       // HW 输出链路串行搬运趟数
+    constexpr uint64_t SAFETY_NUM = 3;                                             // 安全系数 3/2
+    constexpr uint64_t SAFETY_DEN = 2;
 
+    const uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    const uint64_t outVolElems = batchDepth * runInfo_.dedx_h * runInfo_.dedx_w * runInfo_.dedx_cin_g;
+    // HW 输出链路 3 趟串行搬运 vs H 直出, 折算 MTE2 引擎周期
+    const uint64_t savedMte2Cycles = OUTPUT_PASSES_HW * outVolElems * dtypeByteL0c_ / MTE2_BYTES_PER_CYCLE;
+    // H 的 K 轴放大: 每个 M 点多 (stride_w - 1) 个 tap, 折算 cube 引擎周期
+    const uint64_t extraMacCycles = outVolElems * runInfo_.dedy_cout_g * runInfo_.kernel_d *
+                                    static_cast<uint64_t>(runInfo_.stride_w - 1) / CUBE_MACS_PER_CYCLE;
+    if (savedMte2Cycles * SAFETY_DEN <= extraMacCycles * SAFETY_NUM) {
+        return false;
+    }
+
+    // 输入门禁: A 装载量(HW 虚拟视图 M x cout*kd)超过输出搬运的一半时不翻转
     const uint64_t splitHiWiHW = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
                                  Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
-    const uint64_t extraMacs = batchDepth * splitHiWiHW * static_cast<uint64_t>(runInfo_.stride_w - 1) * nValue *
-                               runInfo_.dedy_cout_g * runInfo_.kernel_d;
-    constexpr double MAC_PEAK = 6.48e6; // cube 有效峰值, MAC/us/核
-    const double deltaMac = static_cast<double>(extraMacs) / (MAC_PEAK * coreNum_);
-
-    constexpr double deltaVec = 2.0;
-    constexpr double deltaScalar = 2.0;
-    constexpr double safetyMarginUs = 5.0;
-    return deltaMte2 + deltaVec > deltaMac + deltaScalar + safetyMarginUs;
+    const uint64_t aLoadCycles = batchDepth * splitHiWiHW * runInfo_.dedy_cout_g * runInfo_.kernel_d * dtypeByteL0a_ /
+                                 MTE2_BYTES_PER_CYCLE;
+    return savedMte2Cycles > SAFETY_NUM * aLoadCycles;
 }
 
 bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
