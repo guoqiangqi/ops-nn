@@ -999,7 +999,8 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8TailMerge_960dt)
     for (auto& s : shapes) {
         string tilingDataStr = runCase(s[0], s[1], s[2], s[3]);
         if (tilingDataStr.empty()) {
-            printf("m=%u b=%u k=%u n=%u : FAILED\n", s[0], s[1], s[2], s[3]);
+            ADD_FAILURE() << "m=" << s[0] << " b=" << s[1] << " k=" << s[2] << " n=" << s[3]
+                          << " : tiling FAILED, expected success";
             continue;
         }
         const string& tokens = tilingDataStr;
