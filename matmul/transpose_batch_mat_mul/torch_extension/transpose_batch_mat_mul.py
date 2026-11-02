@@ -12,7 +12,7 @@
 from typing import List, Optional
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
@@ -31,7 +31,9 @@ _SCALE_DTYPES = tuple(
 )
 
 
-def _resolve_perm(perm: Optional[List[int]], default: List[int], name: str) -> List[int]:
+def _resolve_perm(
+    perm: Optional[List[int]], default: List[int], name: str
+) -> List[int]:
     result = [int(value) for value in perm] if perm is not None else list(default)
     torch._check(len(result) == 3, lambda: f"{name} must have exactly 3 elements")
     return result
@@ -69,10 +71,12 @@ def _check_inputs(
         lambda: f"perm_y only supports {[list(p) for p in _SUPPORTED_PERM_Y]}, but got {perm_y}",
     )
     torch._check(
-        x1.size(perm_x1[0]) == x2.size(perm_x2[0]), lambda: "x1 and x2 batch dimensions must match"
+        x1.size(perm_x1[0]) == x2.size(perm_x2[0]),
+        lambda: "x1 and x2 batch dimensions must match",
     )
     torch._check(
-        x1.size(perm_x1[2]) == x2.size(perm_x2[1]), lambda: "x1 and x2 K dimensions must match"
+        x1.size(perm_x1[2]) == x2.size(perm_x2[1]),
+        lambda: "x1 and x2 K dimensions must match",
     )
     if bias is not None:
         torch._check(
@@ -84,7 +88,10 @@ def _check_inputs(
             scale.dtype in _SCALE_DTYPES,
             lambda: f"scale dtype must be int64 or uint64, but got {scale.dtype}",
         )
-        torch._check(scale.dim() == 1, lambda: f"scale must be 1-dimensional, but got {scale.dim()}")
+        torch._check(
+            scale.dim() == 1,
+            lambda: f"scale must be 1-dimensional, but got {scale.dim()}",
+        )
         torch._check(
             x1.dtype == torch.float16,
             lambda: "scale is only supported for float16 input with int8 output, "
@@ -164,7 +171,8 @@ class TransposeBatchMatMulOpBuilder(OpBuilder):
                     lambda: "batch_split_factor must be 1 when scale is provided",
                 )
                 torch._check(
-                    scale.numel() == x2.size(perm_x2_real[0]) * x2.size(perm_x2_real[2]),
+                    scale.numel()
+                    == x2.size(perm_x2_real[0]) * x2.size(perm_x2_real[2]),
                     lambda: "scale length must be batch * N, "
                     f"but got {scale.numel()} and batch*N={x2.size(perm_x2_real[0]) * x2.size(perm_x2_real[2])}",
                 )

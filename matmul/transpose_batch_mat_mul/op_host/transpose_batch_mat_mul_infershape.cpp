@@ -59,10 +59,7 @@ static inline int64_t SafeMul(int64_t lhs, int64_t rhs)
     return (lhs == UNKNOWN_DIM || rhs == UNKNOWN_DIM) ? UNKNOWN_DIM : lhs * rhs;
 }
 
-static inline int64_t SafeDiv(int64_t lhs, int64_t rhs)
-{
-    return (lhs == UNKNOWN_DIM) ? UNKNOWN_DIM : lhs / rhs;
-}
+static inline int64_t SafeDiv(int64_t lhs, int64_t rhs) { return (lhs == UNKNOWN_DIM) ? UNKNOWN_DIM : lhs / rhs; }
 
 static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext* context,
                                                          const Shape& shape_x2_transposed)
@@ -71,8 +68,8 @@ static ge::graphStatus CheckScaleForTransposeBatchMatMul(const InferShapeContext
     if (shape_scale == nullptr || CheckIsUnknownDimNum(*shape_scale)) {
         return ge::GRAPH_SUCCESS;
     }
-    CHECK(shape_scale->GetDimNum() != 1,
-          OP_LOGE(context->GetNodeName(), "The scale tensor must be 1-dimensional."), return ge::GRAPH_FAILED);
+    CHECK(shape_scale->GetDimNum() != 1, OP_LOGE(context->GetNodeName(), "The scale tensor must be 1-dimensional."),
+          return ge::GRAPH_FAILED);
     const int64_t expected_scale_dim = SafeMul(shape_x2_transposed.GetDim(0), shape_x2_transposed.GetDim(2));
     CHECK(expected_scale_dim != UNKNOWN_DIM && shape_scale->GetDim(0) != expected_scale_dim,
           OP_LOGE(context->GetNodeName(), "The dimension of n * b [%ld] and scale [%ld] tensors must be the same",
@@ -191,9 +188,8 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
                                 Ops::Base::ToString(shape_x2_transposed).c_str()),
           return ge::GRAPH_FAILED);
 
-    CHECK(*batch_split_factor <= 0 ||
-              (batch_dim_x1 != UNKNOWN_DIM &&
-               (*batch_split_factor > batch_dim_x1 || batch_dim_x1 % *batch_split_factor != 0)),
+    CHECK(*batch_split_factor <= 0 || (batch_dim_x1 != UNKNOWN_DIM &&
+                                       (*batch_split_factor > batch_dim_x1 || batch_dim_x1 % *batch_split_factor != 0)),
           CUBE_INNER_ERR_REPORT(name_op, "batch_split_factor is not supported."), return ge::GRAPH_FAILED);
 
     auto* shape_scale = context->GetOptionalInputShape(kTransposeBatchMatMulScaleIdx);
@@ -203,10 +199,11 @@ static ge::graphStatus InferShapeForTransposeBatchMatMul(InferShapeContext* cont
               return ge::GRAPH_FAILED);
         const int64_t expected_scale_dim = SafeMul(batch_dim_x1, shape_x2_transposed.GetDim(2));
         if (!CheckIsUnknownDimNum(*shape_scale) && expected_scale_dim != UNKNOWN_DIM) {
-            CHECK(shape_scale->GetDimNum() != 1 || shape_scale->GetDim(0) != expected_scale_dim,
-                  CUBE_INNER_ERR_REPORT(name_op, "The dimension of n * b [%ld] and scale [%ld] tensors must be the same",
-                                        expected_scale_dim, shape_scale->GetDim(0)),
-                  return ge::GRAPH_FAILED);
+            CHECK(
+                shape_scale->GetDimNum() != 1 || shape_scale->GetDim(0) != expected_scale_dim,
+                CUBE_INNER_ERR_REPORT(name_op, "The dimension of n * b [%ld] and scale [%ld] tensors must be the same",
+                                      expected_scale_dim, shape_scale->GetDim(0)),
+                return ge::GRAPH_FAILED);
         }
         auto tensor_x1 = context->GetInputDesc(0);
         auto tensor_x2 = context->GetInputDesc(1);

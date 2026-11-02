@@ -80,11 +80,13 @@ if _TORCHAIR_AVAILABLE:
 
         if perm_x1_real not in (_DEFAULT_PERM_X1, [0, 1, 2]):
             raise RuntimeError(
-                "perm_x1 only supports [0, 1, 2] and [1, 0, 2], but got %s" % perm_x1_real
+                "perm_x1 only supports [0, 1, 2] and [1, 0, 2], but got %s"
+                % perm_x1_real
             )
         if perm_x2_real not in (_DEFAULT_PERM_X2, [0, 2, 1]):
             raise RuntimeError(
-                "perm_x2 only supports [0, 1, 2] and [0, 2, 1], but got %s" % perm_x2_real
+                "perm_x2 only supports [0, 1, 2] and [0, 2, 1], but got %s"
+                % perm_x2_real
             )
         if perm_y_real != _DEFAULT_PERM_Y:
             raise RuntimeError(

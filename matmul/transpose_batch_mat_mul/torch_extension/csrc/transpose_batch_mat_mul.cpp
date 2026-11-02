@@ -55,23 +55,20 @@ void CheckPerm(const std::vector<int64_t>& perm, const std::vector<std::vector<i
 
 void CheckDtype(const at::Tensor& x1, const at::Tensor& x2, const c10::optional<at::Tensor>& scale)
 {
-    TORCH_CHECK(x1.scalar_type() == x2.scalar_type(), "x1 and x2 must have the same dtype, but got ",
-                x1.scalar_type(), " and ", x2.scalar_type());
-    TORCH_CHECK(x1.scalar_type() == at::kHalf || x1.scalar_type() == at::kBFloat16 ||
-                    x1.scalar_type() == at::kFloat,
+    TORCH_CHECK(x1.scalar_type() == x2.scalar_type(), "x1 and x2 must have the same dtype, but got ", x1.scalar_type(),
+                " and ", x2.scalar_type());
+    TORCH_CHECK(x1.scalar_type() == at::kHalf || x1.scalar_type() == at::kBFloat16 || x1.scalar_type() == at::kFloat,
                 "x1/x2 dtype must be float16, bfloat16 or float32, but got ", x1.scalar_type());
     if (scale.has_value() && scale->defined()) {
         TORCH_CHECK(scale->scalar_type() == at::kLong || scale->scalar_type() == at::kUInt64,
                     "scale dtype must be int64 or uint64, but got ", scale->scalar_type());
         TORCH_CHECK(x1.scalar_type() == at::kHalf,
-                    "scale is only supported for float16 input with int8 output, but got x1 dtype ",
-                    x1.scalar_type());
+                    "scale is only supported for float16 input with int8 output, but got x1 dtype ", x1.scalar_type());
     }
 }
 
-std::vector<int64_t> InferOutputShape(const at::Tensor& x1, const at::Tensor& x2,
-                                      const std::vector<int64_t>& perm_x1, const std::vector<int64_t>& perm_x2,
-                                      bool has_scale, int64_t batch_split_factor)
+std::vector<int64_t> InferOutputShape(const at::Tensor& x1, const at::Tensor& x2, const std::vector<int64_t>& perm_x1,
+                                      const std::vector<int64_t>& perm_x2, bool has_scale, int64_t batch_split_factor)
 {
     const int64_t m_dim = x1.size(perm_x1[1]);
     const int64_t batch_dim = x1.size(perm_x1[0]);
@@ -88,9 +85,8 @@ std::vector<int64_t> InferOutputShape(const at::Tensor& x1, const at::Tensor& x2
 }
 } // namespace
 
-at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2,
-                                   const c10::optional<at::Tensor>& bias, const c10::optional<at::Tensor>& scale,
-                                   c10::optional<std::vector<int64_t>>& perm_x1,
+at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
+                                   const c10::optional<at::Tensor>& scale, c10::optional<std::vector<int64_t>>& perm_x1,
                                    c10::optional<std::vector<int64_t>>& perm_x2,
                                    c10::optional<std::vector<int64_t>>& perm_y, bool enable_hf32,
                                    c10::optional<int64_t> batch_split_factor)
@@ -111,8 +107,7 @@ at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2,
     CheckPerm(perm_x2_value, {{0, 1, 2}, {0, 2, 1}}, "perm_x2");
     CheckPerm(perm_y_value, {{1, 0, 2}}, "perm_y");
 
-    TORCH_CHECK(x1.size(perm_x1_value[0]) == x2.size(perm_x2_value[0]),
-                "x1 and x2 batch dimensions must match");
+    TORCH_CHECK(x1.size(perm_x1_value[0]) == x2.size(perm_x2_value[0]), "x1 and x2 batch dimensions must match");
     TORCH_CHECK(x1.size(perm_x1_value[2]) == x2.size(perm_x2_value[1]), "x1 and x2 K dimensions must match");
     if (has_scale) {
         TORCH_CHECK(batch_split_factor_value == kDefaultBatchSplitFactor,
@@ -122,8 +117,8 @@ at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2,
                     "scale must be 1-dimensional with length batch * N");
     }
 
-    const std::vector<int64_t> output_shape =
-        InferOutputShape(x1, x2, perm_x1_value, perm_x2_value, has_scale, batch_split_factor_value);
+    const std::vector<int64_t> output_shape = InferOutputShape(x1, x2, perm_x1_value, perm_x2_value, has_scale,
+                                                               batch_split_factor_value);
     const at::ScalarType output_dtype = has_scale ? at::kChar : x1.scalar_type();
     at::Tensor out = at::empty(output_shape, at::TensorOptions().dtype(output_dtype).device(at::kPrivateUse1));
 
@@ -138,8 +133,8 @@ at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2,
         ACLNN_CMD(aclnnTransposeBatchMatMulWeightNz, x1, x2, bias, scale, perm_x1_ref, perm_x2_ref, perm_y_ref,
                   cube_math_type, batch_split_factor_i32, out);
     } else {
-        ACLNN_CMD(aclnnTransposeBatchMatMul, x1, x2, bias, scale, perm_x1_ref, perm_x2_ref, perm_y_ref,
-                  cube_math_type, batch_split_factor_i32, out);
+        ACLNN_CMD(aclnnTransposeBatchMatMul, x1, x2, bias, scale, perm_x1_ref, perm_x2_ref, perm_y_ref, cube_math_type,
+                  batch_split_factor_i32, out);
     }
     return out;
 }
@@ -149,6 +144,5 @@ at::Tensor transpose_batch_mat_mul(const at::Tensor& x1, const at::Tensor& x2,
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("transpose_batch_mat_mul", &cann_ops_nn::matmul::transpose_batch_mat_mul,
-          "TransposeBatchMatMul on NPU");
+    m.def("transpose_batch_mat_mul", &cann_ops_nn::matmul::transpose_batch_mat_mul, "TransposeBatchMatMul on NPU");
 }
