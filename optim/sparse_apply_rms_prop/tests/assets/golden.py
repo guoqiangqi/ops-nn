@@ -11,49 +11,7 @@
 import numpy as np
 import tensorflow as tf
 
-__golden__ = {"kernel": {"sparse_apply_rms_prop": "sparse_apply_rms_prop_golden"}}
-
-__input__ = {"kernel": {"sparse_apply_rms_prop": "sparse_apply_rms_prop_input"}}
-
-
-def _constrain(arr, fn):
-    """Apply constraint in fp32, then cast back to original dtype."""
-    orig_dtype = arr.dtype
-    result = fn(arr.astype(np.float32))
-    return result.astype(orig_dtype)
-
-
-def sparse_apply_rms_prop_input(
-    var, ms, mom, lr, rho, momentum, epsilon, grad, indices, **kwargs
-):
-    """
-    Custom input generator: enforce valid parameter ranges for RMSProp semantics.
-
-    Constraints:
-      - indices: unique, within [0, N) (best-effort; only valid in-range indices are deduped)
-      - ms >= 0 (mean square accumulator, prevents NaN in sqrt)
-      - lr > 0, rho in (0, 1], epsilon > 0, momentum >= 0
-    """
-    N = var.shape[0]
-    M = indices.shape[0]
-
-    if M > 0 and N > 0:
-        valid_mask = (indices >= 0) & (indices < N)
-        valid_count = int(np.sum(valid_mask))
-        if valid_count > 0 and valid_count <= N:
-            unique_valid = np.random.choice(N, size=valid_count, replace=False).astype(
-                indices.dtype
-            )
-            indices = indices.copy()
-            indices[valid_mask] = unique_valid
-
-    lr = _constrain(lr, lambda x: np.maximum(np.abs(x), 1e-6))
-    rho = _constrain(rho, lambda x: np.clip(np.abs(x), 0.01, 1.0))
-    momentum = _constrain(momentum, np.abs)
-    epsilon = _constrain(epsilon, lambda x: np.maximum(np.abs(x), 1e-8))
-    ms = _constrain(ms, np.abs)
-
-    return [var, ms, mom, lr, rho, momentum, epsilon, grad, indices]
+__spec__ = {"sparse_apply_rms_prop": "SparseApplyRMSPropTestSpec"}
 
 
 def sparse_apply_rms_prop_golden(
@@ -157,3 +115,66 @@ def sparse_apply_rms_prop_golden(
         out_mom = out_mom.astype(orig_dtype, copy=False)
 
     return out_var, out_ms, out_mom
+
+
+class SparseApplyRMSPropTestSpec:
+    """Kernel/GEIR TestSpec using TensorFlow ResourceSparseApplyRMSProp on CPU."""
+
+    @staticmethod
+    def golden(
+        var,
+        ms,
+        mom,
+        lr,
+        rho,
+        momentum,
+        epsilon,
+        grad,
+        indices,
+        *,
+        use_locking=False,
+        **kwargs,
+    ):
+        result = sparse_apply_rms_prop_golden(
+            var,
+            ms,
+            mom,
+            lr,
+            rho,
+            momentum,
+            epsilon,
+            grad,
+            indices,
+            use_locking=use_locking,
+        )
+        return list(result)
+
+    class ThirdPartyImpl:
+        """TensorFlow provider implementation used by optional cross-checks."""
+
+        def __init__(self, *, use_locking=False, **kwargs):
+            self.use_locking = use_locking
+
+        def __call__(
+            self, var, ms, mom, lr, rho, momentum, epsilon, grad, indices, **kwargs
+        ):
+            result = sparse_apply_rms_prop_golden(
+                var,
+                ms,
+                mom,
+                lr,
+                rho,
+                momentum,
+                epsilon,
+                grad,
+                indices,
+                use_locking=self.use_locking,
+            )
+            return list(result)
+
+    third_party = {"tf": ThirdPartyImpl}
+    tolerance = {
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+    }
