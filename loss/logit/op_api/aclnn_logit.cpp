@@ -37,7 +37,10 @@ bool CheckSocVersion()
         case SocVersion::ASCEND950:
             return true;
         default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Logit only supports Ascend 910B, 910_93 and 950.");
+            if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
+                return true;
+            }
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Logit only supports Ascend 910B, 910_93, 950 and 960DT.");
             return false;
     }
 }
@@ -57,9 +60,6 @@ aclnnStatus CheckParams(const aclTensor* input, const aclTensor* out)
     OP_CHECK_DTYPE_NOT_MATCH(out, outDtype, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_MAX_DIM(input, MAX_LOGIT_DIM_NUM, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_SHAPE_NOT_EQUAL(input, out, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(input->GetViewFormat() == Format::FORMAT_ND && input->GetStorageFormat() == Format::FORMAT_ND &&
-                 out->GetViewFormat() == Format::FORMAT_ND && out->GetStorageFormat() == Format::FORMAT_ND,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Logit only supports ND format."), return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 } // namespace
@@ -94,7 +94,9 @@ aclnnStatus aclnnLogitGetWorkspaceSize(const aclTensor* input, double eps, const
     }
     CHECK_RET(kernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto result = l0op::Logit(inputContiguous, static_cast<float>(eps), kernelOut, uniqueExecutor.get());
+    // Preserve the no-clamp mode when a negative double eps underflows to float zero.
+    const float kernelEps = eps < 0.0 ? -1.0F : static_cast<float>(eps);
+    auto result = l0op::Logit(inputContiguous, kernelEps, kernelOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (needsViewCopy) {
         CHECK_RET(l0op::ViewCopy(result, out, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);

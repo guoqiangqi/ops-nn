@@ -78,6 +78,25 @@ constexpr double ASCEND_950_CUBE_FREQ_MHZ = 1650.0;
 constexpr uint64_t B8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
 
+class X2PerGroupConfig {
+public:
+    static constexpr uint64_t CUBE_BLOCK = 16UL;
+    static constexpr uint64_t DATA_BLOCK = 32UL;
+    static constexpr uint64_t GROUP_ALIGN = 64UL;
+    static constexpr uint64_t MIN_GROUP_SIZE = GROUP_ALIGN;
+    static constexpr uint64_t MAX_GROUP_SIZE = 0xFFFFUL;
+    static constexpr uint64_t ACC_BYTES = sizeof(float);
+    static constexpr uint64_t UB_BYTES_PER_ELEMENT = 2UL * sizeof(uint16_t) + 2UL * sizeof(float);
+    static constexpr uint64_t W4_STREAM_SCALE_ROWS = 2UL;
+    static constexpr uint64_t W8_STREAM_SCALE_ROWS = 4UL;
+    static constexpr uint64_t MAX_BASE_M = 256UL; // Retained tile-search bound.
+    static constexpr uint64_t MAX_BASE_N = 256UL; // Half of the 4 KiB uint64 scale capacity.
+    static constexpr uint64_t FULL_LOAD_MAX_BYTES = 256UL * 1024UL;
+    static constexpr uint64_t FULL_LOAD_BUFFER_COUNT = 4UL;
+    static constexpr uint64_t FULL_LOAD_MIN_COPY_BYTES = 32UL * 1024UL;
+    static constexpr uint64_t BUFFER_COUNT = 2UL;
+};
+
 struct BasicRunInfoTiling {
     uint32_t usedCoreNum = 1;
     uint32_t singleCoreM = 1;
@@ -137,6 +156,10 @@ inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
         dtype == Ops::NN::DT_HIFLOAT4) {
         return size + size;
     }
+    if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+        // hif4_scale 为 4Byte
+        return size / HIF4_SCALE_BYTES;
+    }
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
     return dtypeSize == 0UL ? 0UL : size / dtypeSize;
 }
@@ -146,6 +169,10 @@ inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
     if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4 ||
         dtype == Ops::NN::DT_HIFLOAT4) {
         return (shape + 1UL) >> 1UL;
+    }
+    if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+        // hif4_scale 为 4Byte
+        return shape * HIF4_SCALE_BYTES;
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
