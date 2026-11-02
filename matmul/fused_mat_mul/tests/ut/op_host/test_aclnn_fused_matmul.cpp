@@ -654,7 +654,6 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_bmm_empty_with_bias)
 }
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_relu_4d_2d_success)
-TEST_F(l2_fusedmatmul_test, dav3510_test_relu_4d_2d_success)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 25, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
