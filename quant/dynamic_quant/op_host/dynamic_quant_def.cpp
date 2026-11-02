@@ -13,6 +13,8 @@
  */
 #include "register/op_def_registry.h"
 
+/* st blank test 1102: comment-only change to trigger run_st_test, no functional impact. */
+
 namespace ops {
 class DynamicQuant : public OpDef {
 public:

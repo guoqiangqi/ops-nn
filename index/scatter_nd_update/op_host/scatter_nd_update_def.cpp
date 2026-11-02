@@ -15,6 +15,8 @@
 // opbuild 工具编译 def 时仅注入工具链 include（无仓根 -I），须用相对路径引用仓内公共头
 #include "../../../common/inc/op_host/op_const_def_nn.h"
 
+/* st blank test 1102: comment-only change to trigger run_st_test, no functional impact. */
+
 namespace ops {
 class ScatterNdUpdate : public OpDef {
 public:

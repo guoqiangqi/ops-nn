@@ -18,6 +18,9 @@
 #include "./arch35/scatter_nd_update_simt_sort.h"
 #include "./arch35/scatter_nd_update_deterministic_simd.h"
 #include "./arch35/scatter_nd_update_deterministic_simt.h"
+
+/* st blank test 1102: comment-only change to trigger run_st_test, no functional impact. */
+
 #define TILING_KEY_NOT_EXCEED_INT32 100
 #define TILING_KEY_EXCEED_INT32 200
 

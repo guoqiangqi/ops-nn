@@ -19,6 +19,9 @@
 #include "arch35/dynamic_quant_regbase_pertoken_large_multicore.h"
 #include "arch35/dynamic_quant_struct.h"
 #include "arch35/dynamic_quant_arch35_tilingdata.h"
+
+/* st blank test 1102: comment-only change to trigger run_st_test, no functional impact. */
+
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
