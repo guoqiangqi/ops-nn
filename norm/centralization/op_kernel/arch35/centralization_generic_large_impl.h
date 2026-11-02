@@ -124,9 +124,21 @@ __aicore__ inline float TotalLargeCompensated(const LargeCompensatedSum& acc) co
 // Dekker 拆分：a = hi + lo，hi 保留高 12 位尾数。
 __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
 {
-    volatile float c = 4097.0f * a; // 2^12 + 1
-    hi = c - (c - a);
-    lo = a - hi;
+    // Dekker 拆分 (2^12+1) 会临时把指数抬高 12 位；|a| > FLT_MAX/4097 时 4097*a 会溢出成 inf，
+    // 进而 hi = inf-inf = NaN。先按 2 的幂缩放到安全区间，拆分后再精确放大回去（缩放不引入误差）。
+    constexpr float kSplitSafe = 8.0e34f; // < FLT_MAX/4097
+    float scale = 1.0f;
+    float value = a;
+    float absValue = value < 0.0f ? -value : value;
+    while (absValue > kSplitSafe) {
+        value *= 0.5f;
+        absValue *= 0.5f;
+        scale *= 2.0f;
+    }
+    volatile float c = 4097.0f * value; // 2^12 + 1
+    const float h = c - (c - value);
+    hi = h * scale;
+    lo = (value - h) * scale;
 }
 
 // 精确计算 acc - a*b（Dekker 两积）。设备端无 fmaf，用它替代 FMA 得到无舍入的乘法。
