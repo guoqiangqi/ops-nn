@@ -6,6 +6,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
+# This standalone example must not add installed-CANN dependencies to the host build.
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    return()
+endif()
+
 cmake_minimum_required(VERSION 3.18)
 project(GE_IR_EXAMPLE LANGUAGES CXX)
 
