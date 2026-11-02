@@ -79,9 +79,7 @@ def apply_adam_w_golden(
         v_t = v_out / (1 - beta2_power_out)
         sqrt_v_t = np.sqrt(v_t)
         denom = sqrt_v_t + epsilon
-    # Use float64 intermediate to avoid spurious overflow when |m|≈FLT_MAX and beta1_power≈1.0
-    m_t = np.float64(m_out) / np.float64(beta1_power_out - 1)
-    m_t = m_t.astype(np.float32)
+    m_t = m_out / (beta1_power_out - 1)
     m_t_mul_lr = lr * m_t
 
     m_t_mul_lr_div_denom = m_t_mul_lr / denom
