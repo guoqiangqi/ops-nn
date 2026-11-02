@@ -2622,13 +2622,19 @@ static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, 
         int64_t dhwDim = inputShape.GetDim(NCDHW_D_DIM) * inputShape.GetDim(NCDHW_H_DIM) *
                          inputShape.GetDim(NCDHW_W_DIM);
         if (cOutDim == 1 && batchDim >= BMM_MIN_BATCH_WHEN_K_EQUAL_1 && cInDim < BMM_MAX_CIN_WHEN_K_EQUAL_1) {
-            OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
+            OP_LOGD("K=1(Cout=1) with large batch and narrow M(Cin<%ld), bmm degrade, fallback to conv, "
+                    "batch = %ld, Cout = %ld, Cin = %ld.",
+                    BMM_MAX_CIN_WHEN_K_EQUAL_1, batchDim, cOutDim, cInDim);
             return false;
         }
         if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
             if (dhwDim >= BMM_FP32_MIN_DHW && dhwDim < BMM_FP32_MAX_DHW && batchDim >= BMM_FP32_MIN_BATCH &&
                 cOutDim <= BMM_FP32_MAX_K && cInDim > BMM_FP32_MIN_M) {
-                OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
+                OP_LOGD("fp32 with mid spatial dim([%ld, %ld)), large batch(>=%ld), small K(Cout<=%ld) and large "
+                        "M(Cin>%ld), m/k imbalance, bmm degrade, fallback to conv, D*H*W = %ld, batch = %ld, "
+                        "Cout = %ld, Cin = %ld.",
+                        BMM_FP32_MIN_DHW, BMM_FP32_MAX_DHW, BMM_FP32_MIN_BATCH, BMM_FP32_MAX_K, BMM_FP32_MIN_M,
+                        dhwDim, batchDim, cOutDim, cInDim);
                 return false;
             }
         }
