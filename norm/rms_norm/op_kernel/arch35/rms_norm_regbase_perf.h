@@ -383,10 +383,31 @@ private:
         __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
 
-        uint32_t colNum = static_cast<uint32_t>(numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
         uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        if constexpr (SAVE_X_FP32) {
+            // Use the current tile's row count, including the final partial tile.
+            if (curAloops >= colLoops) {
+                if (numCol % VectorLenB32 == 0) {
+                    ComputeYColOuter<true>(xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, curAloops,
+                                           colLoops, colNumAlign);
+                } else {
+                    ComputeYColOuter<false>(xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr,
+                                            curAloops, colLoops, colNumAlign);
+                }
+                return;
+            }
+        }
+        ComputeYRowOuter(xLocalAddr, xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, curAloops,
+                         colLoops, colNumAlign);
+    }
+
+    __aicore__ inline void ComputeYRowOuter(__ubuf__ DX* xLocalAddr, __ubuf__ float* xFp32LocalUbAddr,
+                                            __ubuf__ DG* gammaLocalUbAddr, __ubuf__ float* rstdLocalUbAddr,
+                                            __ubuf__ DX* yLocalUbAddr, uint16_t curAloops, uint16_t colLoops,
+                                            uint32_t colNumAlign)
+    {
         __VEC_SCOPE__
         {
             RegTensor<float> RstdReg;
@@ -417,6 +438,43 @@ private:
                         Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
                     }
                     StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
+                }
+            }
+        }
+    }
+
+    template <bool FULL_COL>
+    __aicore__ inline void ComputeYColOuter(__ubuf__ float* xFp32LocalUbAddr, __ubuf__ DG* gammaLocalUbAddr,
+                                            __ubuf__ float* rstdLocalUbAddr, __ubuf__ DX* yLocalUbAddr,
+                                            uint16_t curAloops, uint16_t colLoops, uint32_t colNumAlign)
+    {
+        uint32_t colNum = static_cast<uint32_t>(numCol);
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> rstdReg;
+            AscendC::Reg::RegTensor<float> gammaReg;
+            AscendC::Reg::RegTensor<float> xReg;
+            AscendC::Reg::RegTensor<float> mul1Reg;
+            AscendC::Reg::RegTensor<float> mul2Reg;
+            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            uint32_t remaining = colNum;
+            for (uint16_t j = 0; j < colLoops; j++) {
+                if constexpr (!FULL_COL) {
+                    mask = AscendC::Reg::UpdateMask<float>(remaining);
+                }
+                // Keep gamma in registers across rows; no additional UB cache is needed.
+                LoadRegForDtype(gammaLocalUbAddr, gammaReg, mask, j * VectorLenB32);
+                if constexpr (IS_GEMMA) {
+                    AscendC::Reg::Adds(gammaReg, gammaReg, 1.0f, mask);
+                }
+                for (uint16_t i = 0; i < curAloops; i++) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdLocalUbAddr + i);
+                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                        xReg, xFp32LocalUbAddr + static_cast<uint32_t>(i) * colNumAlign + j * VectorLenB32);
+                    AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                    AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg, mask);
+                    StoreRegForDtype(yLocalUbAddr, mul2Reg, mask,
+                                     static_cast<uint32_t>(i) * colNumAlign + j * VectorLenB32);
                 }
             }
         }
