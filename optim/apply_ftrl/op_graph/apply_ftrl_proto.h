@@ -34,24 +34,54 @@ namespace ge {
  *     Specifying parameters to be updated.
  *     Should be from a Variable().
  * @li accum: A tensor of ND. Must be of the same shape and dtype as "var".
- *     Specifying gradient accumulation.
+ *     Specifying gradient accumulation. Each element must be >= 0.
  *     Should be from a Variable().
  * @li linear: A tensor of ND. Must be of the same shape and dtype as "var".
  *     Specifying correction item.
  *     Should be from a Variable().
  * @li grad: A tensor of ND. Must be of the same shape and dtype as "var", specifying gradient.
- * @li lr: A scalar of the same dtype as "var", specifying the scaling factor.
- * @li l1: A scalar of the same dtype as "var", specifying L1 regulariation.
- * @li l2: A scalar of the same dtype as "var", specifying L2 regulariation.
- * @li lr_power: A scalar of the same dtype as "var", for the scaling factor.
+ * @li lr: A scalar (a 0-D tensor or a 1-element tensor) of the same dtype as "var",
+ *     specifying the scaling factor. Must not be 0.
+ * @li l1: A scalar (a 0-D tensor or a 1-element tensor) of the same dtype as "var",
+ *     specifying L1 regulariation. Must be >= 0.
+ * @li l2: A scalar (a 0-D tensor or a 1-element tensor) of the same dtype as "var",
+ *     specifying L2 regulariation. Must be >= 0.
+ * @li lr_power: A scalar (a 0-D tensor or a 1-element tensor) of the same dtype as "var",
+ *     for the scaling factor. Must keep accum^(-lr_power) computable (<= 0 recommended).
  *
  *@par Attributes:
  *use_locking: An optional bool. Defaults to "False". Only support "False".
- *     If "True", updating of the "var" tensors will be protected by a lock;
- *     otherwise the behavior is undefined, but may exhibit less contention.
+ *     This attribute takes no effect in the current Ascend implementation;
+ *     it is kept only as a compatibility declaration of the graph-mode interface.
  *
  *@par Outputs:
  *var: A mutable Tensor. Must be of the same shape and dtype as input "var".
+ *     "var" is a Ref output: the updated value is written back to the input
+ *     "var" memory in place; "accum" and "linear" are likewise updated in place
+ *     in their own input memory.
+ *
+ *@par Constraints:
+ * @li Supported dtypes: float16, float32 and bfloat16. The REG_OP inputs are
+ *     declared with the generic TensorType::NumberType(); the dtypes actually
+ *     in effect are narrowed by the operator definition (op_host/apply_ftrl_def.cpp)
+ *     and host-side validation to float16/float32/bfloat16, consistent with README.
+ * @li Tensor rank (ND format): 0 to 8. Inputs with rank > 8 are rejected.
+ * @li Dynamic shape: dimension value -1 marks an unknown dimension; dimension
+ *     value -2 marks an unknown rank. Both are accepted by the dynamic-shape
+ *     and dynamic-rank capabilities declared in the operator definition.
+ * @li Data format: only ND is supported. Inputs with non-ND logical formats are
+ *     outside the support domain and their behavior is not guaranteed.
+ * @li Error codes: the operator reports and rejects on invalid input, including
+ *     EZ0004 (missing/empty input), EZ0009 (invalid scalar shape),
+ *     EZ0010 (accum/linear/grad shape mismatch with "var"), EZ0019 (dtype
+ *     outside the supported domain), EZ0021 (dtype mismatch with "var"),
+ *     EZ1008 (tiling failure) and EZ1014 (infer-shape failure). Error codes
+ *     not listed here are undefined.
+ *
+ *@par Supported products:
+ *Ascend 950PR&950DT series, Atlas A3 series, Atlas A2 series, Atlas inference
+ *series and Atlas training series (SoC: ascend950 / ascend960dt / ascend350),
+ *consistent with the product support table in README.
  *
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator ApplyFtrl.

@@ -16,8 +16,8 @@
 #   * aclnn_apply_ftrl    (AclnnBaseApi) -> json "aclnn_api_type"  : calls the deployed aclnnApplyFtrl
 #
 # ApplyFtrl has NO single torch / numpy callable (it is a TF/GE fused optimizer op), so the golden is a
-# hand-written fp32-spec FTRL formula evaluated in fp64 (high-precision truth), per
-# experimental/optim/apply_ftrl/docs/spec.yaml math_semantics.formula.
+# hand-written fp32-spec FTRL formula evaluated in fp64 (high-precision truth), per the formula
+# documented in experimental/optim/apply_ftrl/docs/aclnnApplyFtrl.md (计算公式 section).
 #
 # var / accum / linear are in-place (Ref) tensors: they are BOTH inputs (passed to GetWorkspaceSize) and
 # outputs (written back in place). The aclnn executor keeps them in input_args AND places them in
@@ -49,7 +49,8 @@ _APPLY_FTRL_SIGNATURE = (
 def _ftrl_golden_fp64(var, accum, linear, grad, lr, l1, l2, lr_power):
     """Compute the FTRL-proximal update in fp64 (high-precision truth).
 
-    Mirrors docs/spec.yaml math_semantics.formula (RHS values are pre-update). Scalars
+    Mirrors the formula documented in docs/aclnnApplyFtrl.md (计算公式 section;
+    RHS values are pre-update). Scalars
     (lr/l1/l2/lr_power, shape [] or [1]) broadcast against the elementwise tensors.
     Returns (var_out, accum_out, linear_out) as fp64 tensors.
     """
@@ -68,7 +69,9 @@ def _ftrl_golden_fp64(var, accum, linear, grad, lr, l1, l2, lr_power):
     linear_t = linear + grad - ((accum_new_pow - accum_pow) / lr) * var
     quadratic = accum_new_pow / lr + 2.0 * l2
     x_res = torch.sign(linear_t) * l1 - linear_t
-    var_out = torch.where(torch.abs(linear_t) > l1, x_res / quadratic, torch.zeros_like(linear_t))
+    var_out = torch.where(
+        torch.abs(linear_t) > l1, x_res / quadratic, torch.zeros_like(linear_t)
+    )
     accum_out = accum_new
     linear_out = linear_t
     return var_out, accum_out, linear_out
@@ -81,8 +84,14 @@ class ApplyFtrlGolden(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         k = input_data.kwargs
         var_out, accum_out, linear_out = _ftrl_golden_fp64(
-            k["varRef"], k["accumRef"], k["linearRef"], k["grad"],
-            k["lr"], k["l1"], k["l2"], k["lrPower"],
+            k["varRef"],
+            k["accumRef"],
+            k["linearRef"],
+            k["grad"],
+            k["lr"],
+            k["l1"],
+            k["l2"],
+            k["lrPower"],
         )
         # Keep high-precision (fp64) truth; ATK picks the per-dtype threshold from the NPU output dtype
         # and casts both sides to a common precision for the relative-error comparison.

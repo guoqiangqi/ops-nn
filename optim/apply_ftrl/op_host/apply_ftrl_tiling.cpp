@@ -134,6 +134,18 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType()
     return ge::GRAPH_SUCCESS;
 }
 
+// Tiling strategy (design note, derived from this repository only):
+//  - The block/cycle/tail split is delegated as a whole to the pre-compiled base class
+//    ElewiseBaseTiling::DoTiling (atvoss/elewise, see op_host/apply_ftrl_tiling.h include).
+//    This operator only: (1) selects the OpDag instance by the dtype of "var"
+//    (fp32 -> ApplyFtrlDag<float, float>, fp16 -> <half, float>, bf16 -> <bfloat16_t, float>,
+//    see op_kernel/arch35/apply_ftrl_dag.h); (2) forwards the elewiseTiling buffer;
+//    (3) writes the split result back into the TilingData.
+//  - scheMode only takes ELEMENTWISE_TPL_SCH_MODE_0 (0) or ELEMENTWISE_TPL_SCH_MODE_1 (1)
+//    (see op_kernel/arch35/apply_ftrl_tiling_key.h); which mode is chosen is decided inside
+//    DoTiling based on the input size and the platform core count, and is mapped to the
+//    TilingKey via GET_TPL_TILING_KEY(scheMode) in SetTilingData below.
+//  - blockNum == 0 is treated as an invalid split result and fails directly (SetTilingData).
 ge::graphStatus ApplyFtrlRegbaseTiling::DoElewiseTiling()
 {
     ElewiseBaseTiling eleBaseTiling(tilingContext_);

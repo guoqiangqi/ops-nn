@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file apply_adagrad_d_dag.h
+ * \file apply_ftrl_dag.h
  * \brief
  */
 
