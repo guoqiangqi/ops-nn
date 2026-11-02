@@ -61,7 +61,11 @@ __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>
     InitConstValueParams<ChannelWiseT> initParams(1, static_cast<uint16_t>(AlignB(loadNum, BLOCK_L0_N) * 4 / C0_SIZE),
                                                   0, 0); // 4 for 64 bit align.
     InitConstValue<ChannelWiseT>(tensorL1, initParams);
-    PipeBarrier<PIPE_MTE2>();
+    // No scalar-blocking sync here: the fill (create_cbuf_matrix) and the
+    // DataCopyPad below are both MTE2-queue instructions (FIFO keeps the order),
+    // and every consumer is event-gated. A PipeBarrier<PIPE_MTE2> stalls the
+    // scalar until the whole MTE2 backlog drains — issued at every group tail by
+    // the DB path's bias/scale reload it broke the whole pipeline.
     DataCopyParams dataCopyParams(1, loadNum * byteNum, 0, 0);
     uint8_t rightPadding = (uint8_t)(AlignB(loadNum * byteNum, PADDING_ALIGN_SIZE) / byteNum - loadNum);
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
@@ -102,16 +106,25 @@ protected:
     __aicore__ inline void LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter, uint32_t bl1Half = 0);
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
     __aicore__ inline void LoadBiasScaleL1ForGroup(GM_ADDR bias, const ExtendParams* extendParams, uint32_t groupIter);
-    __aicore__ inline void LoadBiasToBT(uint32_t nOff, uint32_t curN);
+    // DB-path variant: loads one group's bias/scale/relu into the given channel half.
+    // Issued from the prologue (+0/+1) and from a group's TAIL for the +2 group: at
+    // the tail all of the current group's fixpipes are already issued, so the
+    // adjacent FIX_MTE2 drain covers every reader of the half being freed, and the
+    // EVT_GROUP_BIAS_DONE handshake (chainSet / nsplit tail release) covers the BT
+    // reads.
+    __aicore__ inline void LoadBiasScaleL1ForGroupDB(GM_ADDR bias, const ExtendParams* extendParams, uint32_t groupIter,
+                                                     uint32_t chanHalf);
+    __aicore__ inline void LoadBiasToBT(uint32_t nOff, uint32_t curN, uint32_t chanHalf = 0);
     __aicore__ inline void SetupLoad3DBase();
     __aicore__ inline void ComputeHiPadRange(uint32_t hiStart, uint32_t hiEnd);
     __aicore__ inline void MmadAccumulateTile(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
                                               LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
-                                              uint32_t kL0MaxIter, bool& needLoadBias, uint32_t nOff);
+                                              uint32_t kL0MaxIter, bool& needLoadBias, uint32_t nOff,
+                                              uint32_t chanHalf = 0);
     __aicore__ inline void InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n);
     __aicore__ inline void CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y, const ExtendParams* extendParams,
                                          uint32_t outOff, uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
-                                         uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN);
+                                         uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN, uint32_t chanHalf = 0);
     __aicore__ inline void ComputeGroupIterParams();
     __aicore__ inline uint32_t CalcActualCoForGroupIter(uint32_t groupIter);
     // Side-effect-free validity check for a group iteration: CalcActualCoForGroupIter
@@ -150,7 +163,7 @@ protected:
     template <typename OutputT, uint64_t FixpipeIdx, const FixpipeConfig& config, const FixpipeConfig& configFp>
     __aicore__ inline void DoCopyOut(GM_ADDR yAddr, LocalTensor<L0cT>& cl0, uint32_t outOffset, uint32_t curM,
                                      uint32_t curMAlign, uint32_t actualCo, uint32_t fpDnNum, uint32_t fpDstDnStride,
-                                     uint32_t nOff);
+                                     uint32_t nOff, uint32_t chanHalf = 0);
     template <typename OutputT, uint64_t FixpipeIdx>
     __aicore__ inline QuantMode_t GetQuantPreInt32();
     template <typename OutputT, uint64_t FixpipeIdx>
@@ -175,6 +188,9 @@ protected:
     // (group x batch) unit; bl1BufCount_ halves ping-pong the weight per group
     // (shared by the group's batches — weight never reloads on the batch axis).
     bool enableL1DoubleBuffer_;
+    // BL1 region count: 2 = weight halves AND channel-wise (bias/scale) halves —
+    // the +2 group's bias/scale lands in the alternate half while the current
+    // group still reads its own (see LoadBiasScaleL1ForGroupDB).
     uint32_t bl1BufCount_;
     uint32_t bl1HalfBytes_;
     uint32_t l1DbPingpong_ = 0;
@@ -450,7 +466,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                   LocalTensor<L0cT>& cl0,
                                                                                   uint32_t curMAlign, uint32_t mmadN,
                                                                                   uint32_t kL0MaxIter,
-                                                                                  bool& needLoadBias, uint32_t nOff)
+                                                                                  bool& needLoadBias, uint32_t nOff,
+                                                                                  uint32_t chanHalf)
 {
     MmadParams mp;
     InitMmadParams(mp, curMAlign, mmadN);
@@ -481,7 +498,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
             }
             if (kl0Iter == 0 && (needLoadBias || isNSplit)) {
-                LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff);
+                LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff, chanHalf);
                 if constexpr (!IsHwMode) {
                     if (needLoadBias && !isNSplit) {
                         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
@@ -606,22 +623,23 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
 
     uint32_t afterBl1 = bl1OffBytes_ + bl1BufCount * bl1HalfBytes_;
     biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
-    uint32_t afterBias = tiling_->hasBias ? biasL1OffBytes_ + tiling_->singleCoreCo * sizeof(L0cT) : afterBl1;
+    uint32_t afterBias = tiling_->hasBias ? biasL1OffBytes_ + tiling_->singleCoreCo * sizeof(L0cT) * bl1BufCount :
+                                            afterBl1;
     scale0L1OffBytes_ = AlignB(afterBias, ADDR_ALIGN_SIZE);
     uint32_t afterScale0 = tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
-                               scale0L1OffBytes_ + tiling_->singleCoreCo * sizeof(uint64_t) :
+                               scale0L1OffBytes_ + tiling_->singleCoreCo * sizeof(uint64_t) * bl1BufCount :
                                afterBias;
     reluWeight0L1OffBytes_ = AlignB(afterScale0, ADDR_ALIGN_SIZE);
     uint32_t afterReluWeight0 = tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ?
-                                    reluWeight0L1OffBytes_ + tiling_->singleCoreCo * sizeof(float) :
+                                    reluWeight0L1OffBytes_ + tiling_->singleCoreCo * sizeof(float) * bl1BufCount :
                                     afterScale0;
     scale1L1OffBytes_ = AlignB(afterReluWeight0, ADDR_ALIGN_SIZE);
     uint32_t afterScale1 = tiling_->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
-                               scale1L1OffBytes_ + tiling_->singleCoreCo * sizeof(uint64_t) :
+                               scale1L1OffBytes_ + tiling_->singleCoreCo * sizeof(uint64_t) * bl1BufCount :
                                afterReluWeight0;
     reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
     return tiling_->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ?
-               reluWeight1L1OffBytes_ + tiling_->singleCoreCo * sizeof(float) :
+               reluWeight1L1OffBytes_ + tiling_->singleCoreCo * sizeof(float) * bl1BufCount :
                afterScale1;
 }
 
@@ -688,7 +706,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     bl1BufCount_ = 1;
     if (enableL1DoubleBuffer_) {
         if (singleGroupIter_ > 1 && SetupL1Layout(2, 2) <= TOTAL_L1_SIZE) {
-            bl1BufCount_ = 2;
+            bl1BufCount_ = 2; // weight halves + channel-wise halves
         } else if (SetupL1Layout(2, 1) > TOTAL_L1_SIZE) {
             enableL1DoubleBuffer_ = false;
         }
@@ -1109,8 +1127,83 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void
+Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout, WeightFmt,
+                  IsHwMode>::LoadBiasScaleL1ForGroupDB(GM_ADDR bias, const ExtendParams* extendParams,
+                                                       uint32_t groupIter, uint32_t chanHalf)
+{
+    // Same GM-offset scheme as LoadBiasScaleL1ForGroup; every L1 destination
+    // carries the channel-half offset. Gating: the bias copy waits the
+    // EVT_GROUP_BIAS_DONE release of the half (chainSet / nsplit tail release of
+    // the group that previously read it) and each table copy an adjacent
+    // FIX_MTE2 drain — valid because this loader is only issued from the
+    // prologue (nothing in flight yet) or a group tail (all of that group's
+    // fixpipes already issued).
+    uint64_t groupCoutOff = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                            static_cast<uint64_t>(groupCoutStep_);
+    uint32_t bsOff = static_cast<uint32_t>(groupCoutOff) + nIdx_ * tiling_->singleCoreCo;
+    GlobalTensor<BiasT> biasGm;
+    biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias) + bsOff);
+    if (tiling_->hasBias && actualCo_ > 0) {
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        LocalTensor<BiasT> biasL1(TPosition::A1, biasL1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(L0cT),
+                                  tiling_->singleCoreCo);
+        LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], actualCo_);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+    }
+    if (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        scale0Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0) + bsOff);
+        LocalTensor<uint64_t> scale0L1(TPosition::A1,
+                                       scale0L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(uint64_t),
+                                       tiling_->singleCoreCo);
+        SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        LoadChannelWiseL1FullLoad<uint64_t>(scale0L1, scale0Gm_[0], actualCo_);
+    } else if (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+        scale0Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(extendParams->scale0));
+    }
+    if (tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+        reluWeight0Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(extendParams->reluWeight0) + bsOff);
+        LocalTensor<float> reluWeight0L1(TPosition::A1,
+                                         reluWeight0L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(float),
+                                         tiling_->singleCoreCo);
+        SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        LoadChannelWiseL1FullLoad<float>(reluWeight0L1, reluWeight0Gm_[0], actualCo_);
+    } else if (tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+        reluWeight0Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(extendParams->reluWeight0));
+    }
+    if (tiling_->dualOutput) {
+        if (tiling_->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            scale1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(extendParams->scale1) + bsOff);
+            LocalTensor<uint64_t> scale1L1(TPosition::A1,
+                                           scale1L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(uint64_t),
+                                           tiling_->singleCoreCo);
+            SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            LoadChannelWiseL1FullLoad<uint64_t>(scale1L1, scale1Gm_[0], actualCo_);
+        } else if (tiling_->quantMode1 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+            scale1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(extendParams->scale1));
+        }
+        if (tiling_->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+            reluWeight1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(extendParams->reluWeight1) + bsOff);
+            LocalTensor<float> reluWeight1L1(TPosition::A1,
+                                             reluWeight1L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(float),
+                                             tiling_->singleCoreCo);
+            SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            LoadChannelWiseL1FullLoad<float>(reluWeight1L1, reluWeight1Gm_[0], actualCo_);
+        } else if (tiling_->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+            reluWeight1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(extendParams->reluWeight1));
+        }
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadBiasToBT(uint32_t nOff, uint32_t curN)
+                                         WeightFmt, IsHwMode>::LoadBiasToBT(uint32_t nOff, uint32_t curN,
+                                                                            uint32_t chanHalf)
 {
     constexpr uint32_t BT_ALIGN = 64;
     // N tiles reuse BT address zero; finish the preceding MMAD before replacing bias.
@@ -1120,7 +1213,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
     uint32_t btElemNum = AlignB(curN * sizeof(L0cT), BT_ALIGN) / sizeof(L0cT);
     LocalTensor<L0cT> biasBT(TPosition::C2, 0, btElemNum);
-    LocalTensor<BiasT> biasL1src(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCo);
+    LocalTensor<BiasT> biasL1src(TPosition::A1, biasL1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(L0cT),
+                                 tiling_->singleCoreCo);
     uint32_t blkCnt = AlignB(curN * sizeof(BiasT), BT_ALIGN) / 32;
     DataCopyParams cp(1, static_cast<uint16_t>(blkCnt), 0, 0);
 #if defined(__DAV_35_FAMILY__)
@@ -1253,7 +1347,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                          uint32_t outOffset, uint32_t curM,
                                                                          uint32_t curMAlign, uint32_t actualCo,
                                                                          uint32_t fpDnNum, uint32_t fpDstDnStride,
-                                                                         uint32_t nOff)
+                                                                         uint32_t nOff, uint32_t chanHalf)
 {
     constexpr bool IsOutput0 = (FixpipeIdx == 0);
     uint8_t reluMode;
@@ -1264,14 +1358,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     if constexpr (IsOutput0) {
         reluMode = tiling_->reluMode0;
         quantMode = tiling_->quantMode0;
-        scaleL1OffBytes = scale0L1OffBytes_;
-        reluWeightL1OffBytes = reluWeight0L1OffBytes_;
+        scaleL1OffBytes = scale0L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(uint64_t);
+        reluWeightL1OffBytes = reluWeight0L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(float);
         unitFlag = tiling_->dualOutput == 1 ? UNIT_FLAG_ENABLE_ONLY : UNIT_FLAG_ENABLE_WITH_FLIP;
     } else {
         reluMode = tiling_->reluMode1;
         quantMode = tiling_->quantMode1;
-        scaleL1OffBytes = scale1L1OffBytes_;
-        reluWeightL1OffBytes = reluWeight1L1OffBytes_;
+        scaleL1OffBytes = scale1L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(uint64_t);
+        reluWeightL1OffBytes = reluWeight1L1OffBytes_ + chanHalf * tiling_->singleCoreCo * sizeof(float);
         unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
     }
 
@@ -1368,21 +1462,21 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                              uint32_t outOff, uint32_t fpMSize,
                                                                              uint32_t curMAlign, uint32_t fpDnNum,
                                                                              uint32_t fpDstDnStride, uint32_t nOff,
-                                                                             uint32_t curN)
+                                                                             uint32_t curN, uint32_t chanHalf)
 {
     if constexpr (isNHWCout) {
         DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(y, cl0, outOff, fpMSize, curMAlign, curN,
-                                                                         fpDnNum, fpDstDnStride, nOff);
+                                                                         fpDnNum, fpDstDnStride, nOff, chanHalf);
         if (tiling_->dualOutput) {
             DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                extendParams->y1, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff);
+                extendParams->y1, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff, chanHalf);
         }
     } else {
         DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(y, cl0, outOff, fpMSize, curMAlign, curN,
-                                                                               fpDnNum, fpDstDnStride, nOff);
+                                                                               fpDnNum, fpDstDnStride, nOff, chanHalf);
         if (tiling_->dualOutput) {
             DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                extendParams->y1, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff);
+                extendParams->y1, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff, chanHalf);
         }
     }
 }
@@ -1660,11 +1754,10 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
         uint32_t wHalf = groupIter % bl1BufCount_;
         WaitFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
     }
+    const uint32_t chanHalf = groupIter % bl1BufCount_;
     for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
-        uint32_t curM = hoL0_;
-        if (mOff + curM > actualM_) {
-            curM = actualM_ - mOff;
-        }
+        const bool isMLast = mOff + hoL0_ >= actualM_;
+        uint32_t curM = isMLast ? actualM_ - mOff : hoL0_;
         uint32_t curMAlign = AlignB(curM, GM0);
         uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
 
@@ -1676,21 +1769,27 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
         SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #endif
 
-        const bool isMLast = mOff + hoL0_ >= actualM_;
-        for (uint32_t nOff = 0; nOff < actualCo_; nOff += tiling_->nL0) {
-            uint32_t curN = tiling_->nL0;
-            if (nOff + curN > actualCo_) {
-                curN = actualCo_ - nOff;
-            }
-            uint32_t curMmadNTile = AlignB(curN, GN0);
+        // Full N tiles: fixed shape, no per-tile branches (actualCo_ > 0 is
+        // guaranteed by the caller — invalid groups never reach here).
+        uint32_t nOff = 0;
+        for (; nOff + tiling_->nL0 < actualCo_; nOff += tiling_->nL0) {
+            uint32_t curMmadNTile = AlignB(tiling_->nL0, GN0);
             LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-            MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-            if (isMLast && nOff + tiling_->nL0 >= actualCo_) {
-                PrefetchL1UnitForDB(x, filter, groupIter, totalUnits, singleGroupIter_);
-            }
+            MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff, chanHalf);
             CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut),
-                          nOff, curN);
+                          nOff, tiling_->nL0, chanHalf);
         }
+        // Last N tile (tail-clamped N); the unit+2 prefetch fires behind its last
+        // L0 loads on the M-last tile only.
+        uint32_t curN = actualCo_ - nOff;
+        uint32_t curMmadNTile = AlignB(curN, GN0);
+        LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+        MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff, chanHalf);
+        if (isMLast) {
+            PrefetchL1UnitForDB(x, filter, groupIter, totalUnits, singleGroupIter_);
+        }
+        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
+                      curN, chanHalf);
     }
 }
 
@@ -1726,7 +1825,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         SetFlag<HardEvent::MTE2_MTE1>(EVT_L1_BUF0);
         LoadWeightL1ForGroup(filter, 0, 0);
         SetFlag<HardEvent::MTE2_MTE1>(EVT_WL1_BUF0);
-        LoadBiasScaleL1ForGroup(bias, extendParams, 0);
+        LoadBiasScaleL1ForGroupDB(bias, extendParams, 0, 0);
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         if (totalUnits > 1) {
             // Unit +1: (g0, b1) multi-batch, else (g1, b0).
@@ -1741,10 +1840,16 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 LoadWeightL1ForGroup(filter, 1, 1);
                 SetFlag<HardEvent::MTE2_MTE1>(EVT_WL1_BUF1);
             }
+            // +1 block's bias/scale into its fresh channel half (never occupied
+            // before). For single-batch the +1 unit IS group 1; for multi-batch
+            // this is group 1's early load so its boundary needs nothing.
+            if (validGroups > 1) {
+                LoadBiasScaleL1ForGroupDB(bias, extendParams, 1, 1 % bl1BufCount_);
+                SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            }
         }
     }
 
-    bool firstValidGroup = true;
     for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
         uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
         if (curActualCo == INVALID_GROUP_ITER) {
@@ -1753,11 +1858,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t curMmadN = AlignB(curActualCo, GN0);
         curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                            static_cast<uint64_t>(groupCoutStep_);
-        if (!firstValidGroup) {
-            // Group-head bias/scale update; group 0's came from the prologue.
-            LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
-            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        }
         SetupLoad3DBase();
 
         for (innerBatchIter_ = 0; innerBatchIter_ < batchCount; innerBatchIter_++) {
@@ -1774,7 +1874,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
         }
         needLoadBias = true;
-        firstValidGroup = false;
+        // +2 block's bias/scale into the channel half this group just vacated
+        // (half groupIter%bl1BufCount_ = (groupIter+2)%bl1BufCount_): issued at the tail
+        // so the adjacent FIX_MTE2 drain covers this group's fixpipes and the
+        // GBD handshake its BT reads; the copies land long before group +2 reads.
+        uint32_t biasNext = groupIter + 2;
+        if (biasNext < groupCount && this->IsGroupIterValid(biasNext)) {
+            LoadBiasScaleL1ForGroupDB(bias, extendParams, biasNext, biasNext % bl1BufCount_);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        }
     }
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
 }
