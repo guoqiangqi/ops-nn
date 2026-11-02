@@ -565,7 +565,6 @@ endfunction()
 # check op_type is or not support in compute_unit
 # ######################################################################################################################
 function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
   set(_arch_pattern "")
   if(COMMAND get_npu_arch_by_soc_version)
     get_npu_arch_by_soc_version("${COMPUTE_UNIT}" _check_npu_arch)
