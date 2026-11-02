@@ -273,23 +273,29 @@ aclnnStatus aclnnDequantSwigluQuant(
     <td>传入的x、yOut或scaleOut是空指针。</td>
   </tr>
   <tr>
-    <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-    <td rowspan="4">161002</td>
+    <td>ACLNN_ERR_PARAM_INVALID</td>
+    <td>161002</td>
     <td>输入或输出的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td>输入或输出的参数维度不在支持的范围内。</td>
-  </tr>
-  <tr>
-    <td>输入或输出的shape不满足约束要求。</td>
-  </tr>
-  <tr>
-    <td>输入的取值不满足要求。</td>
-  </tr>
-  <tr>
-    <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td>561002</td>
+    <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="6">561002</td>
     <td>输入张量的内存大小超过上限。</td>
+  </tr>
+  <tr>
+    <td>输入或输出的参数维度不在支持的范围内（例如x的维数小于2）。</td>
+  </tr>
+  <tr>
+    <td>输入或输出的shape不满足约束要求（例如x的最后一维不是2的倍数，或yOut/scaleOut的shape与x推导结果不一致）。</td>
+  </tr>
+  <tr>
+    <td>输入的取值不满足要求（例如quantScaleOptional、quantOffsetOptional的shape与x不满足约束）。</td>
+  </tr>
+  <tr>
+    <td>当x的数据类型为int32时，weightScaleOptional是空指针。</td>
+  </tr>
+  <tr>
+    <td>当quantModeOptional为static时，quantScaleOptional是空指针。</td>
   </tr>
   </tbody>
   </table>

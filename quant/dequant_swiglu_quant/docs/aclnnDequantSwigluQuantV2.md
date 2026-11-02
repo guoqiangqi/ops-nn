@@ -209,7 +209,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过8维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li></ul></td>
+      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过8维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li><li>当groupIndexOptional不为空指针时，x的数据类型仅支持BFLOAT16、INT32。</li></ul></td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -410,7 +410,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-    - x参数中，仅支持输入为2维，数据类型为INT32、BFLOAT16。
+    - x参数中，数据类型支持FLOAT16、BFLOAT16、INT32；当groupIndexOptional不为空指针时，仅支持BFLOAT16、INT32。
     - quantScaleOptional参数中，当quantModeOptional为static时，shape表示为[groupNum]或[groupNum, H]，当quantModeOptional为dynamic时，shape表示为[groupNum]或[groupNum, H]。
     - groupIndexOptional参数中，仅支持输入为1维[groupNum]，不支持空指针。
     - dstType参数中，仅支持输入为2-INT8。
@@ -448,8 +448,8 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>输入或输出的数据类型不在支持范围内。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="7">561002</td>
+      <td rowspan="10">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="10">561002</td>
       <td>当x的数据类型为int32时，weightScaleOptional是空指针。</td>
     </tr>
     <tr>
@@ -469,6 +469,15 @@ aclnnStatus aclnnDequantSwigluQuantV2(
     </tr>
     <tr>
       <td>weightScaleOptional、activationScaleOptional、biasOptional、quantScaleOptional、groupIndexOptional的shape与x不满足约束。</td>
+    </tr>
+    <tr>
+      <td>x的维数小于2，或x的最后一维不是2的倍数。</td>
+    </tr>
+    <tr>
+      <td>yOut或scaleOut的shape与x推导结果不一致（例如yOut的最后一维不是x最后一维的一半）。</td>
+    </tr>
+    <tr>
+      <td>x的数据类型为FLOAT16且groupIndexOptional不为空指针。</td>
     </tr>
   </tbody></table>
 
