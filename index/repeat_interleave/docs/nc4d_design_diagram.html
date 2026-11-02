@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>RepeatInterleave 非连续直读（NC4D）设计示意图</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --line: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --blue: #2563eb;
+    --purple: #7c3aed;
+    --teal: #0d9488;
+    --amber: #f59e0b;
+    --slate: #94a3b8;
+    --rose: #e11d48;
+    --green: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
+  header h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 0.2px; }
+  header p { margin: 0; color: var(--muted); }
+  .badges { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe;
+  }
+  .badge.green { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+  .badge.amber { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px 24px; margin-top: 22px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  .card h2 { margin: 0 0 4px; font-size: 18px; }
+  .card h2 .no {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; margin-right: 8px; border-radius: 8px;
+    background: var(--blue); color: #fff; font-size: 14px;
+  }
+  .card .sub { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
+  .note {
+    margin-top: 14px; font-size: 13px; color: var(--muted);
+    background: #f8fafc; border-left: 3px solid #cbd5e1; padding: 8px 12px; border-radius: 0 8px 8px 0;
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px; background: #f1f5f9; padding: 1px 5px; border-radius: 5px;
+  }
+  pre {
+    margin: 12px 0 0; background: #0f172a; color: #e2e8f0; border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; font-size: 12.5px; line-height: 1.65;
+  }
+  pre .c { color: #94a3b8; }
+  pre .k { color: #7dd3fc; }
+  pre .n { color: #fbbf24; }
+
+  /* 数据流 */
+  .flow { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+  .node {
+    flex: 1 1 150px; min-width: 140px; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; background: #fcfdff; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .node b { font-size: 13.5px; }
+  .node small { color: var(--muted); font-size: 11.5px; text-align: center; }
+  .arrow { display: flex; flex-direction: column; align-items: center; justify-content: center;
+           min-width: 64px; color: var(--slate); font-size: 11px; gap: 2px; }
+  .arrow .a { font-size: 22px; line-height: 1; color: var(--blue); }
+  .mini { display: grid; gap: 2px; }
+  .mini i { width: 9px; height: 9px; border-radius: 2px; display: block; background: #e2e8f0; }
+  .mini i.on { background: var(--slate); }
+  .mini i.ub { background: var(--amber); }
+  .mini i.ub2 { background: #fbbf24; }
+  .mini i.gm { background: #cbd5e1; }
+  .mini i.hole { background: transparent; }
+
+  /* 分核矩阵 */
+  .coregrid { display: grid; gap: 10px; margin-top: 8px; }
+  .core {
+    border-radius: 10px; padding: 10px 12px; color: #fff; font-size: 12.5px;
+    display: flex; flex-direction: column; gap: 2px; min-height: 74px;
+  }
+  .core b { font-size: 13px; }
+  .c1 { background: #2563eb; } .c2 { background: #7c3aed; }
+  .c3 { background: #0d9488; } .c4 { background: #d97706; }
+  .c5 { background: #db2777; } .c6 { background: #4f46e5; }
+  .axis-label { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+
+  /* UB 条 */
+  .ubbar { display: flex; height: 58px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .ubbar div { display: flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; white-space: nowrap; }
+  .u1 { background: #f59e0b; } .u2 { background: #fbbf24; }
+  .u3 { background: #0d9488; } .u4 { background: #14b8a6; }
+  .u5 { background: #7c3aed; } .u6 { background: #e2e8f0; color: #64748b !important; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  table { border-collapse: collapse; width: 100%; margin-top: 14px; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+  td.num { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; }
+  .pill.k1 { background: #fee2e2; color: #b91c1c; }
+  .pill.k2 { background: #fef3c7; color: #b45309; }
+  .pill.k3 { background: #dcfce7; color: #15803d; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>RepeatInterleave 非连续输入 · NDDMA 直读（NC4D）</h1>
+  <p>分核 · UB 空间分配 · 数据切分 示意（配套文档：<code>kernel_non_contiguous_nc4d_design.md</code>）</p>
+  <div class="badges">
+    <span class="badge">dim == 0</span>
+    <span class="badge">viewShape ≤ 4D，任意轴非连续</span>
+    <span class="badge green">key 103</span>
+    <span class="badge amber">dav-3510 / dav-5102</span>
+    <span class="badge">每次填 UB = 1 条 NDDMA</span>
+  </div>
+</header>
+
+<!-- ============ 1. 数据流 ============ -->
+<section class="card">
+  <h2><span class="no">1</span>单次填充的数据流</h2>
+  <p class="sub">NDDMA 负责“非连续读”，VF 负责“重复展开”，DataCopy 负责“按行写回”。</p>
+
+  <div class="flow">
+    <div class="node">
+      <div class="mini gm" id="gmView"></div>
+      <b>GM 视图</b>
+      <small>viewShape (D,A,B,C)<br>元素按 stride 跳跃</small>
+    </div>
+    <div class="arrow"><span>1 条</span><span class="a">→</span><span>NDDMA</span></div>
+    <div class="node">
+      <div class="mini cont" id="xIn"></div>
+      <b>xIn（VECIN，UB）</b>
+      <small>copyElemCount 个元素<br>紧凑连续</small>
+    </div>
+    <div class="arrow"><span>VF</span><span class="a">→</span><span>× repeatCopies</span></div>
+    <div class="node">
+      <div class="mini dup" id="xOut"></div>
+      <b>xOut（VECOUT，UB）</b>
+      <small>repeatCopies × copyElemCount<br>R 份的其中一段</small>
+    </div>
+    <div class="arrow"><span>DataCopy</span><span class="a">→</span><span>LoopMode</span></div>
+    <div class="node">
+      <div class="mini out" id="yGm"></div>
+      <b>y（GM）</b>
+      <small>每个输入行写 R 次<br>dst stride = rowElemCount</small>
+    </div>
+  </div>
+
+  <div class="note">
+    关键约束：<b>窗口 [colStart, colStart+copyElemCount) 在 (A,B,C) 坐标中必须是矩形</b>（由 tiling 的 alignUnitSize 对齐保证），
+    因此 NDDMA 不需要 head/body/tail 拆分。
+  </div>
+</section>
+
+<!-- ============ 2. 形状 / 地址 ============ -->
+<section class="card">
+  <h2><span class="no">2</span>形状抽象与地址公式</h2>
+  <p class="sub">viewShape 尾部补齐为 (D, A, B, C)；size==1 的尾轴剔除后记为 tailDim[]。</p>
+<pre><span class="c">// view: (D, A, B, C) / strides: (rowStride, tailDimStride[0..2])</span>
+addr(rowIdx, a, b, c) = rowIdx*rowStride + a*tailDimStride[0] + b*tailDimStride[1] + c*tailDimStride[2]
+<span class="c">// 行内展平下标 i = ((a*B)+b)*C + c，i ∈ [0, rowElemCount)</span>
+
+<span class="k">tailDim</span>[] = 尾轴中 size > 1 的轴（外→内，≤ 3 个）
+<span class="k">innerDimProd</span>[j] = tailDim[j+1].size * ... * tailDim[kn-1].size   <span class="c">// 内层乘积</span></pre>
+
+  <table>
+    <tr><th>viewShape</th><th>补齐</th><th>tailDim（外→内）</th><th>rowElemCount</th></tr>
+    <tr><td><code>(8, 64)</code></td><td><code>(8,64,1,1)</code></td><td><code>[64]</code></td><td class="num">64</td></tr>
+    <tr><td><code>(2,4,4,6)</code></td><td>同</td><td><code>[4,4,6]</code></td><td class="num">96</td></tr>
+    <tr><td><code>(4,2,100,200)</code></td><td>同</td><td><code>[2,100,200]</code></td><td class="num">40000</td></tr>
+  </table>
+  <div class="note">dim0 永不剔除（repeat 轴）；剔除只发生在尾轴。</div>
+</section>
+
+<!-- ============ 3. 数据切分 ============ -->
+<section class="card">
+  <h2><span class="no">3</span>数据切分：alignUnitSize / copyBlockSize</h2>
+  <p class="sub">示意缩比：A=4, B=4, C=6（rowElemCount=96），ubFactor=60。alignUnitSize = B×C = 24，copyBlockSize = ⌊60/24⌋×24 = 48。</p>
+
+  <svg viewBox="0 0 1000 200" width="100%" role="img" aria-label="行切分示意">
+    <!-- 行条 -->
+    <text x="20" y="18" font-size="12" fill="#64748b">逻辑行（96 个元素，A=4 块 × (B=4 行 × C=6)）</text>
+    <!-- 4 个 A 块，每块宽 230，起点 20 -->
+    <g>
+      <!-- A0 -->
+      <rect x="20" y="28" width="230" height="46" fill="#eff6ff" stroke="#93c5fd"/>
+      <text x="30" y="24" font-size="11" fill="#2563eb">A0</text>
+      <!-- A1 -->
+      <rect x="255" y="28" width="230" height="46" fill="#eff6ff" stroke="#93c5fd"/>
+      <text x="265" y="24" font-size="11" fill="#2563eb">A1</text>
+      <!-- A2 -->
+      <rect x="490" y="28" width="230" height="46" fill="#eff6ff" stroke="#93c5fd"/>
+      <text x="500" y="24" font-size="11" fill="#2563eb">A2</text>
+      <!-- A3 -->
+      <rect x="725" y="28" width="230" height="46" fill="#eff6ff" stroke="#93c5fd"/>
+      <text x="735" y="24" font-size="11" fill="#2563eb">A3</text>
+      <!-- B 行内分隔 -->
+      <g stroke="#bfdbfe">
+        <line x1="20" y1="39.5" x2="250" y2="39.5"/><line x1="20" y1="51" x2="250" y2="51"/><line x1="20" y1="62.5" x2="250" y2="62.5"/>
+        <line x1="255" y1="39.5" x2="485" y2="39.5"/><line x1="255" y1="51" x2="485" y2="51"/><line x1="255" y1="62.5" x2="485" y2="62.5"/>
+        <line x1="490" y1="39.5" x2="720" y2="39.5"/><line x1="490" y1="51" x2="720" y2="51"/><line x1="490" y1="62.5" x2="720" y2="62.5"/>
+        <line x1="725" y1="39.5" x2="955" y2="39.5"/><line x1="725" y1="51" x2="955" y2="51"/><line x1="725" y1="62.5" x2="955" y2="62.5"/>
+      </g>
+    </g>
+
+    <!-- alignUnitSize 标注 -->
+    <line x1="20" y1="88" x2="250" y2="88" stroke="#7c3aed" stroke-width="2"/>
+    <text x="88" y="103" font-size="11.5" fill="#7c3aed">alignUnitSize = B×C = 24（一个 A 块）</text>
+
+    <!-- 两次填充 -->
+    <rect x="20" y="120" width="460" height="34" rx="6" fill="#dcfce7" stroke="#4ade80"/>
+    <text x="34" y="142" font-size="12.5" fill="#15803d">fill 0：colStart=0，copyElemCount=48（A0+A1，整块矩形）</text>
+    <rect x="490" y="120" width="460" height="34" rx="6" fill="#dcfce7" stroke="#4ade80"/>
+    <text x="504" y="142" font-size="12.5" fill="#15803d">fill 1：colStart=48，copyElemCount=48（A2+A3，整块矩形）</text>
+
+    <text x="20" y="180" font-size="11.5" fill="#64748b">每一块都是 alignUnitSize 的整数倍 → NDDMA 描述符 dmaLevel = 3（A 部分覆盖 + B/C 整块）</text>
+  </svg>
+
+  <p class="sub" style="margin-top:20px">特例：最内层维本身超过 ubFactor（示意：C=20000，ubFactor=10560）→ dmaLevel=1，逐最内层行切块。</p>
+  <svg viewBox="0 0 1000 96" width="100%" role="img" aria-label="最内层行切块示意">
+    <rect x="20" y="20" width="528" height="34" rx="6" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="34" y="42" font-size="12" fill="#b91c1c">copyBlockSize 0：10560（C 行内部）</text>
+    <rect x="556" y="20" width="472" height="34" rx="6" fill="#fee2e2" stroke="#fca5a5"/>
+    <text x="570" y="42" font-size="12" fill="#b91c1c">copyBlockSize 1：9440（C 行剩余）</text>
+    <text x="20" y="82" font-size="11.5" fill="#64748b">一个 C 行 = 20000 个元素，按 ubFactor 切开；每次填充仍在同一 C 行内 → 1 条 NDDMA（1 层）</text>
+  </svg>
+</section>
+
+<!-- ============ 4. NDDMA 描述符 ============ -->
+<section class="card">
+  <h2><span class="no">4</span>NDDMA 描述符的 3 种层数</h2>
+  <p class="sub">索引 0 = 最内层；满维整块覆盖，部分维只覆盖连续一段。</p>
+
+  <div style="display:flex; gap:14px; flex-wrap:wrap">
+    <div style="flex:1 1 300px">
+      <svg viewBox="0 0 340 180" width="100%">
+        <text x="10" y="18" font-size="12.5" fill="#1e293b">dmaLevel = 1（落在最内层行内）</text>
+        <g>
+          <rect x="15" y="40" width="300" height="34" rx="5" fill="#fee2e2" stroke="#f87171"/>
+          <g fill="#fca5a5">
+            <rect x="25" y="48" width="18" height="18"/><rect x="49" y="48" width="18" height="18"/>
+            <rect x="97" y="48" width="18" height="18"/><rect x="121" y="48" width="18" height="18"/>
+            <rect x="169" y="48" width="18" height="18"/><rect x="193" y="48" width="18" height="18"/>
+          </g>
+        </g>
+        <text x="15" y="100" font-size="11.5" fill="#b91c1c">loopSize = copyElemCount</text>
+        <text x="15" y="118" font-size="11.5" fill="#b91c1c">srcStride = tailDimStride[2]</text>
+        <text x="15" y="136" font-size="11.5" fill="#b91c1c">dstStride = 1</text>
+        <text x="15" y="162" font-size="11" fill="#64748b">适用：C &gt; ubFactor，或 copyElemCount ≤ 一个 C 行</text>
+      </svg>
+    </div>
+
+    <div style="flex:1 1 300px">
+      <svg viewBox="0 0 340 180" width="100%">
+        <text x="10" y="18" font-size="12.5" fill="#1e293b">dmaLevel = 2（C 整块 + B 部分）</text>
+        <g>
+          <rect x="15" y="32" width="300" height="76" rx="6" fill="#fef3c7" stroke="#fbbf24"/>
+          <rect x="25" y="40" width="280" height="18" fill="#fde68a" stroke="#f59e0b"/>
+          <rect x="25" y="62" width="280" height="18" fill="#fde68a" stroke="#f59e0b"/>
+          <rect x="25" y="84" width="196" height="18" fill="#fde68a" stroke="#f59e0b"/>
+        </g>
+        <text x="15" y="132" font-size="11.5" fill="#b45309">loopSize = {C, partialElemCount}</text>
+        <text x="15" y="150" font-size="11.5" fill="#b45309">srcStride = {tailDimStride[2], tailDimStride[1]}</text>
+        <text x="15" y="168" font-size="11.5" fill="#b45309">dstStride = {1, C}</text>
+      </svg>
+    </div>
+
+    <div style="flex:1 1 300px">
+      <svg viewBox="0 0 340 180" width="100%">
+        <text x="10" y="18" font-size="12.5" fill="#1e293b">dmaLevel = 3（B/C 整块 + A 部分）</text>
+        <g>
+          <rect x="15" y="30" width="300" height="92" rx="6" fill="#dcfce7" stroke="#4ade80"/>
+          <rect x="25" y="38" width="280" height="26" fill="#bbf7d0" stroke="#22c55e"/>
+          <rect x="25" y="68" width="280" height="26" fill="#bbf7d0" stroke="#22c55e"/>
+          <rect x="25" y="98" width="280" height="18" fill="#bbf7d0" stroke="#22c55e"/>
+        </g>
+        <text x="15" y="142" font-size="11.5" fill="#15803d">loopSize = {C, B, partialElemCount}</text>
+        <text x="15" y="160" font-size="11.5" fill="#15803d">srcStride = {tailDimStride[2], tailDimStride[1], tailDimStride[0]}</text>
+        <text x="15" y="178" font-size="11.5" fill="#15803d">dstStride = {1, C, B×C}</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="note">
+    <code>partialDimIdx = tailDimNum - dmaLevel</code>；
+    <code>partialElemCount = copyElemCount / innerDimProd[partialDimIdx]</code>；
+    固定维坐标 = <code>(colStart / innerDimProd[j]) % tailDimSize[j]</code>。
+  </div>
+</section>
+
+<!-- ============ 5. UB 空间 ============ -->
+<section class="card">
+  <h2><span class="no">5</span>UB 空间分配</h2>
+  <p class="sub">示例：x=fp16，repeats=int64，UB=253952 B → ubFactor = ⌊253952/2/(2×2+8)⌋ 向下对齐 32 = <b>10560</b>。</p>
+
+  <div class="ubbar">
+    <div class="u1" style="flex: 42240" title="xIn 双缓冲 1">xIn#0 · 42240 B</div>
+    <div class="u2" style="flex: 42240" title="xIn 双缓冲 2">xIn#1 · 42240 B</div>
+    <div class="u3" style="flex: 42240" title="xOut 双缓冲 1">xOut#0 · 42240 B</div>
+    <div class="u4" style="flex: 42240" title="xOut 双缓冲 2">xOut#1 · 42240 B</div>
+    <div class="u5" style="flex: 84480" title="repeats 单缓冲">repeats · 84480 B</div>
+    <div class="u6" style="flex: 84992" title="未使用余量">未使用 · 84992 B</div>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:#f59e0b"></i>xIn（NDDMA 落点，双缓冲）</span>
+    <span><i style="background:#0d9488"></i>xOut（VF 展开落点，双缓冲）</span>
+    <span><i style="background:#7c3aed"></i>repeats（前缀和 / 逐行读取）</span>
+    <span><i style="background:#e2e8f0"></i>余量（UB 预算保守）</span>
+  </div>
+
+  <table>
+    <tr><th>缓冲</th><th>数量</th><th>单个大小</th><th>合计</th></tr>
+    <tr><td>xIn（T）</td><td class="num">2</td><td class="num">ubFactor × sizeof(T) = 21120 B</td><td class="num">42240 B</td></tr>
+    <tr><td>xOut（T）</td><td class="num">2</td><td class="num">ubFactor × sizeof(T) = 21120 B</td><td class="num">42240 B</td></tr>
+    <tr><td>repeats（U）</td><td class="num">1</td><td class="num">ubFactor × sizeof(U) = 84480 B</td><td class="num">84480 B</td></tr>
+    <tr><td colspan="3"><b>已用</b></td><td class="num"><b>168960 B（66.5%）</b></td></tr>
+  </table>
+
+  <div class="note">
+    xOut 只需容纳 <code>repeatCopies × copyElemCount ≤ ubFactor</code> 个元素，其中
+    <code>repeatCopies = min(R, ⌊ubFactor / copyElemCount⌋, 65535)</code>。
+  </div>
+</section>
+
+<!-- ============ 6. 分核 ============ -->
+<section class="card">
+  <h2><span class="no">6</span>分核：行组 × 行内 tile</h2>
+  <p class="sub">示意：D=4 行，rowGroupNum=2（每核 2 行），colTileNum=3（每行切成 3 个 tile）→ usedCoreNum = 2×3 = 6。</p>
+
+  <div class="axis-label">行组 g（rowStartIdx = g × rowsPerCore）</div>
+  <div class="coregrid" style="grid-template-columns: 1.1fr 1fr 1fr 1fr;">
+    <div></div>
+    <div class="axis-label" style="text-align:center;margin:0">tile 0</div>
+    <div class="axis-label" style="text-align:center;margin:0">tile 1</div>
+    <div class="axis-label" style="text-align:center;margin:0">tile 2</div>
+
+    <div class="axis-label" style="align-self:center;margin:0">g=0<br>行 [0,2)</div>
+    <div class="core c1"><b>core 0</b><span>rowStartIdx=0</span><span>colTileStart=0</span></div>
+    <div class="core c2"><b>core 1</b><span>rowStartIdx=0</span><span>colTileStart=L/3</span></div>
+    <div class="core c3"><b>core 2</b><span>rowStartIdx=0</span><span>colTileStart=2L/3</span></div>
+
+    <div class="axis-label" style="align-self:center;margin:0">g=1<br>行 [2,4)</div>
+    <div class="core c4"><b>core 3</b><span>rowStartIdx=2</span><span>colTileStart=0</span></div>
+    <div class="core c5"><b>core 4</b><span>rowStartIdx=2</span><span>colTileStart=L/3</span></div>
+    <div class="core c6"><b>core 5</b><span>rowStartIdx=2</span><span>colTileStart=2L/3</span></div>
+  </div>
+
+<pre><span class="k">rowGroupNum</span> = min(D, totalCoreNum)
+<span class="k">rowsPerCore</span> = ceil(D / rowGroupNum)
+<span class="k">colTileNum</span> = min(totalCoreNum / rowGroupNum, max(1, rowElemCount / (2 × fillAlignSize)))
+<span class="k">colTileElemCount</span> = ceil(ceil(rowElemCount / colTileNum) / fillAlignSize) × fillAlignSize   <span class="c">// 对齐到填充粒度</span>
+<span class="k">usedCoreNum</span> = rowGroupNum × colTileNum
+
+<span class="c">// kernel：</span>
+rowStartIdx  = (blockIdx / colTileNum) × rowsPerCore
+colTileStart = (blockIdx % colTileNum) × colTileElemCount
+tileElemCount   = min(colTileElemCount, rowElemCount - colTileStart)</pre>
+
+  <div class="note">
+    D 很大时 colTileNum=1（纯行切）；D 很小、rowElemCount 很大时行内 tile 数增加，避免只用少数核。<br>
+    colTileStart 是 fillAlignSize 的整数倍 → tile 内每次填充仍然对齐、仍然是 1 条 NDDMA。
+  </div>
+</section>
+
+<!-- ============ 7. 单填充时序 ============ -->
+<section class="card">
+  <h2><span class="no">7</span>一次填充的执行时序</h2>
+  <p class="sub">以示例 1 为例：dmaLevel=3，copyElemCount=96（整行）、R=repeats[rowIdx]。</p>
+
+  <div class="flow">
+    <div class="node" style="border-color:#c4b5fd">
+      <b style="color:#7c3aed">① NDDMA（1 条）</b>
+      <small>GM → xIn<br>96 个元素<br>描述符 3 层</small>
+    </div>
+    <div class="arrow"><span class="a">→</span></div>
+    <div class="node" style="border-color:#5eead4">
+      <b style="color:#0d9488">② VF 展开</b>
+      <small>xIn → xOut<br>repeatCopies = min(R, ubFactor/96)<br>= min(R, 110)</small>
+    </div>
+    <div class="arrow"><span class="a">→</span></div>
+    <div class="node" style="border-color:#fcd34d">
+      <b style="color:#b45309">③ DataCopy</b>
+      <small>copyElemCount == rowElemCount<br>→ 连续写 repeatCopies×96 个元素</small>
+    </div>
+    <div class="arrow"><span class="a">→</span></div>
+    <div class="node" style="border-color:#cbd5e1">
+      <b style="color:#475569">④ 游标推进</b>
+      <small>outElemCursor += R × rowElemCount<br>下一行 rowIdx+1</small>
+    </div>
+  </div>
+
+  <div class="note">
+    当 <code>copyElemCount &lt; rowElemCount</code>（行内 tile 或部分行）时：③ 使用 LoopMode，
+    <code>loop1SrcStride = copyElemCount×sizeof(T)</code>、<code>loop1DstStride = rowElemCount×sizeof(T)</code>。
+  </div>
+</section>
+
+<footer>
+  RepeatInterleave NC4D 设计示意 · 数据与公式对应 key 103 / `repeat_interleave_tiling_nc.cpp` / `repeat_interleave_nc_reader.h`
+</footer>
+
+</div>
+
+<script>
+  // 生成小型示意图（避免手写大量重复节点）
+  function fillGrid(el, cols, rows, clsFn) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = document.createElement('i');
+        const cls = clsFn(r, c);
+        if (cls) i.className = cls;
+        el.appendChild(i);
+      }
+    }
+  }
+  const gm = document.getElementById('gmView');
+  gm.style.gridTemplateColumns = 'repeat(8, 9px)';
+  fillGrid(gm, 8, 5, (r, c) => (c % 2 === 0 ? 'on' : 'hole'));
+
+  const xin = document.getElementById('xIn');
+  xin.style.gridTemplateColumns = 'repeat(12, 9px)';
+  fillGrid(xin, 12, 1, () => 'ub');
+
+  const xout = document.getElementById('xOut');
+  xout.style.gridTemplateColumns = 'repeat(12, 9px)';
+  fillGrid(xout, 12, 2, (r) => (r === 0 ? 'ub2' : 'ub'));
+
+  const y = document.getElementById('yGm');
+  y.style.gridTemplateColumns = 'repeat(12, 9px)';
+  fillGrid(y, 12, 4, (r, c) => (c < 6 ? 'gm' : 'hole'));
+</script>
+</body>
+</html>
