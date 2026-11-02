@@ -337,13 +337,26 @@ static bool CheckHif4ScaleShape(const op::Shape& xShape, const aclTensor* scaleO
     return true;
 }
 
+static bool CheckHif4OutputShape(const aclTensor* x, const aclTensor* yOut)
+{
+    const auto& xShape = x->GetViewShape();
+    OP_CHECK(yOut->GetViewShape() == xShape,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(kOpName, "yOut", op::ToString(yOut->GetViewShape()).GetString(),
+                                                   FormatString("The shape of %s must be %s for HIFLOAT4 output",
+                                                                "yOut", op::ToString(xShape).GetString())
+                                                       .c_str()),
+             return false);
+    return true;
+}
+
 static bool CheckHif4Shape(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
                            const aclTensor* scaleOut, int64_t n, int64_t k)
 {
     if (!CheckHif4RotKSize(k)) {
         return false;
     }
-    return CheckHif4RotMatrixShape(rotation->GetViewShape(), k) && CheckHif4ScaleShape(x->GetViewShape(), scaleOut, n);
+    return CheckHif4RotMatrixShape(rotation->GetViewShape(), k) && CheckHif4OutputShape(x, yOut) &&
+           CheckHif4ScaleShape(x->GetViewShape(), scaleOut, n);
 }
 
 static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)

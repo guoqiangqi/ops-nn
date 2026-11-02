@@ -638,6 +638,71 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp4_invalid_dst_type_max)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
+// hif4输出: yOut的shape与x相同(仅dtype位宽不同), 正常路径成功
+TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_hif4_y_shape_equal_x_success)
+{
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        NpuArchManager archManager(arch);
+        TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+        TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnRotateQuant,
+                            INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false),
+                            OUTPUT(y_desc, scale_desc));
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+    }
+}
+
+// hif4输出: yOut的shape与x不一致(偏大)时必须报参数错
+TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_hif4_y_shape_larger_than_x_fail)
+{
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        NpuArchManager archManager(arch);
+        TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc y_desc = TensorDesc({4, 128}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+        TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnRotateQuant,
+                            INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false),
+                            OUTPUT(y_desc, scale_desc));
+        uint64_t workspace_size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+// hif4输出: yOut的shape与x不一致(偏小)时必须报参数错
+TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_hif4_y_shape_smaller_than_x_fail)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 32}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuant,
+                        INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// hif4输出(V2接口): yOut的shape与x不一致时同样必须报参数错
+TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_v2_hif4_y_shape_not_equal_x_fail)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 128}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnRotateQuantV2,
+        INPUT(x_desc, rot_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, 0, -1, (char*)nullptr, 0, 0.0, false),
+        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_rotate_quant_test, ascend950_grouped_rotate_quant_v2_metadata)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
