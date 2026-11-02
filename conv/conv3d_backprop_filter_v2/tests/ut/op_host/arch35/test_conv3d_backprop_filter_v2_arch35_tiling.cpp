@@ -558,10 +558,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     24,
      0,
      "1 4 2 4 2 5 4 539 15 4 539 12 3 3 1 1 3 1 1 4 5 6 6 6 6 1 6 6 16 2 2 2 2 2 16 112 144 16 16 16 8 8 0 42560 15360 "
-     "0 1 1 16 4 128 1 32 16 144 2156 1 0 16 0 3 0 32 0 "},
+     "0 1 1 16 4 128 1 32 16 144 2156 1 0 16 0 3 0 24 0 "},
 
     // NDHWC key=1
     {"3DDW_bfloat16_NDHWC_1_deterministic",
@@ -590,10 +590,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     28,
      0,
      "2 224 128 224 128 1 28 28 1 28 28 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 32 224 16 16 16 1 1 0 18816 "
-     "4096 0 1 1 128 1 28 2 32 128 224 28 1 0 224 0 2 0 32 0 "},
+     "4096 0 1 1 128 1 28 2 32 128 224 28 1 0 224 0 2 0 28 0 "},
 
     // NDHWC KEY=3
     {"3DDW_bfloat16_NDHWC_2_deterministic",
@@ -654,10 +654,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     28,
      0,
      "2 224 128 224 128 1 28 28 1 28 28 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 8 2 2 2 2 2 128 32 224 16 8 16 1 1 0 18816 "
-     "4096 0 1 1 128 1 28 2 32 128 224 28 1 0 224 0 2 0 32 0 "},
+     "4096 0 1 1 128 1 28 2 32 128 224 28 1 0 224 0 2 0 28 0 "},
 
     // NDHWC group
     {"3DDW_bfloat16_NDHWC_1_deterministic_group",
@@ -686,10 +686,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     24,
      0,
      "1 720 720 120 120 1 16 16 1 16 16 1 1 1 6 6 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 64 128 16 16 16 1 1 0 8192 "
-     "8192 0 1 1 128 4 16 2 32 128 128 64 1 0 128 0 1 0 32 0 "},
+     "8192 0 1 1 128 4 16 2 32 128 128 64 1 0 128 0 1 0 24 0 "},
 
     // groupEnlarge does not allow to adjust baseBlock
     {"3DDW_group_enlarge_baseM80",
@@ -718,10 +718,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     17,
      512,
      "17 14 78 14 78 1 1 240 1 1 240 1 1 1 2 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 80 192 16 16 16 16 2 2 1 11520 "
-     "30720 0 1 1 80 1 240 1 32 80 16 240 1 0 16 0 1 0 32 0 "},
+     "30720 0 1 1 80 1 240 1 32 80 16 240 1 0 16 0 1 0 17 0 "},
 
     // when batchdout=1 or howo=1,streamkType will set 0, and tilingKey must be 2
     {"3DDW_all_1",
@@ -781,10 +781,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     11,
      0,
      "1 1 1 1 1 1 11 11 1 12 12 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 64 16 16 16 1 1 0 768 256 0 1 1 "
-     "16 1 11 2 32 16 64 11 1 0 16 0 1 0 32 0 "},
+     "16 1 11 2 32 16 64 11 1 0 16 0 1 0 11 0 "},
 
     {"aclnnConvolutionBackward_3DDW_DilationMax",
      "3510",
@@ -812,10 +812,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     11,
      0,
      "1 1 1 1 1 1 11 11 1 12 12 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 64 16 16 16 1 1 0 768 256 0 1 1 "
-     "16 1 11 2 32 16 64 11 1 0 16 0 1 0 32 0 "},
+     "16 1 11 2 32 16 64 11 1 0 16 0 1 0 11 0 "},
 
     {"aclnnConvolutionBackward_3DDW_DilationOver",
      "3510",
@@ -873,10 +873,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     2,
      0,
      "1 1 1 1 1 1 2 300 1 3 301 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 256 64 16 16 16 2 2 0 19264 8192 0 1 "
-     "1 16 1 300 2 32 16 64 300 1 0 16 0 1 0 32 0 "},
+     "1 16 1 300 2 32 16 64 300 1 0 16 0 1 0 2 0 "},
 
     {"aclnnConvolutionBackward_3DDW_StrideHMax",
      "3510",
@@ -997,10 +997,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     16,
      256,
      "16 1 1 1 1 1 16 513 1 962 32770 1 2 2 1 1 1 64 64 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 256 64 16 16 16 8 8 0 32768 "
-     "32768 0 1 1 16 16 128 1 32 16 64 8208 1 0 16 0 1 0 32 0 "},
+     "32768 0 1 1 16 16 128 1 32 16 64 8208 1 0 16 0 1 0 16 0 "},
 
     {"aclnnConvolutionBackward_3DDW_ShrinkBaseBlock",
      "3510",
@@ -1211,10 +1211,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     36,
+     32,
      0,
      "32 1024 1024 1024 1024 1 14 14 1 14 14 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 8 2 2 1 2 2 256 32 256 16 8 16 3 3 0 "
-     "28672 24576 0 1 1 256 14 14 1 36 256 256 196 1 0 256 0 16 0 36 0 "},
+     "28672 24576 0 1 1 256 14 14 1 36 256 256 196 1 0 256 0 16 0 32 0 "},
 
     {"aclnnConvolutionBackward_2DDW_SplitKernelOnKStartPtExceedLimit",
      "3510",
@@ -1273,10 +1273,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      1,
      true,
      true,
-     32,
+     26,
      0,
      "21 18 18 18 18 1 38 277 1 570 4155 1 15 15 1 1 1 15 15 0 0 0 0 0 0 1 1 1 8 2 2 2 1 1 32 16 256 16 8 16 1 1 0 "
-     "90000 1024 0 1 1 32 3 16 2 32 32 3600 831 1 0 16 0 21 0 32 0 "},
+     "90000 1024 0 1 1 32 3 16 2 32 32 3600 831 1 0 16 0 21 0 26 0 "},
     {"conv3d_bp_filter_wino_fp32_3x3",
      "3510",
      "3510",

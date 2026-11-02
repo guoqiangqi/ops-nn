@@ -429,13 +429,16 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         实际使用的核数：
         1. NO_STREAMK_CALC时基本块不做K方向切分，一核一块直接分发（主轮整除分配，尾轮一核一块），
            totalCnt不足全核时仅totalCnt个核有负载，此时usedCoreNum = min(totalCnt, coreNum)；
-        2. STREAMK_BATCHDOUT/STREAMK_HWOUT时尾轮基本块按coreStreamK切分到所有核，全核参与，
-           usedCoreNum = coreNum。
+        2. STREAMK_BATCHDOUT/STREAMK_HWOUT时尾轮基本块按coreStreamK切分：
+           totalCnt >= coreNum时主轮整除分配已占满全部核；totalCnt < coreNum时无主轮，
+           实际参与尾轮分片 = coreStreamK * totalCnt。streamk态coreStreamK恒>=2，
+           totalCnt >= coreNum时乘积必超核数，两段统一为 min(coreNum, coreStreamK * totalCnt)。
     */
     if (blockTiling_.streamkType == NO_STREAMK_CALC) {
         blockTiling_.usedCoreNum = std::min(totalCnt, static_cast<uint64_t>(platformInfo_.core_num));
     } else {
-        blockTiling_.usedCoreNum = platformInfo_.core_num;
+        blockTiling_.usedCoreNum = std::min(static_cast<uint64_t>(platformInfo_.core_num),
+                                            blockTiling_.coreStreamK * totalCnt);
     }
     OP_LOGD(opName_, "Finish doing basic block stream k tiling, totalCnt[%lu], coreStreamK[%u], usedCoreNum[%u].",
             totalCnt, blockTiling_.coreStreamK, blockTiling_.usedCoreNum);
