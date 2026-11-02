@@ -156,7 +156,7 @@ protected:
 };
 #define ComputeOutIds(dst0, dst1, srcReg, qmulReg, k0, shape0, subReg, offset, dstInt32Ptr, preg) \
     do {                                                                                          \
-        NonZeroMull(dst0, dst1, srcReg, qmulReg, preg);                                           \
+        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                  \
         Add(dst0, srcReg, dst1, preg);                                                            \
         ShiftRights(dst1, dst0, k0, preg);                                                        \
         AscendC::Reg::StoreAlign(dstInt32Ptr, dst1, offset, preg);                                \
@@ -180,7 +180,7 @@ protected:
 
 #define ComputeOutIdsTrans24(dst0, dst1, srcReg, q3mulReg, preg, shape2, k2, subReg) \
     do {                                                                             \
-        NonZeroMull(dst0, dst1, srcReg, q3mulReg, preg);                             \
+        Mull(dst0, dst1, srcReg, q3mulReg, preg);                                    \
         Add(dst0, srcReg, dst1, preg);                                               \
         ShiftRights(dst1, dst0, k2, preg);                                           \
         Muls(dst0, dst1, shape2, preg);                                              \
@@ -189,7 +189,7 @@ protected:
 
 #define ComputeOutIdsTrans(dst0, dst1, srcReg, qmulReg, subReg, transReg2, dstInt32Ptr, k1, shape1, preg) \
     do {                                                                                                  \
-        NonZeroMull(dst0, dst1, srcReg, qmulReg, preg);                                                   \
+        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                          \
         Add(dst0, srcReg, dst1, preg);                                                                    \
         ShiftRights(dst1, dst0, k1, preg);                                                                \
         Muls(dst0, dst1, shape1, preg);                                                                   \
@@ -199,7 +199,7 @@ protected:
 
 #define ComputeOutIdsTrans1(dst0, dst1, subReg, qmulReg, transReg2, transReg, dstInt32Ptr, k1, shape1, kk, preg) \
     do {                                                                                                         \
-        NonZeroMull(dst0, dst1, subReg, qmulReg, preg);                                                          \
+        Mull(dst0, dst1, subReg, qmulReg, preg);                                                                 \
         Add(dst0, subReg, dst1, preg);                                                                           \
         ShiftRights(dst1, dst0, k1, preg);                                                                       \
         Muls(dst0, dst1, shape1, preg);                                                                          \
@@ -659,7 +659,8 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(int
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+// dav_5162：矢量算术(Add)不支持64位，累加器改u32交错视图（计数<2^31论证），高32位恒0
                                                                              LocalTensor<T1>& xUbSize,
                                                                              LocalTensor<uint32_t>& maskUbSize,
                                                                              LocalTensor<uint32_t>& addUbSize)
@@ -703,6 +704,47 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int
         }
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
+#else
+                                                                             LocalTensor<T1>& xUbSize,
+                                                                             LocalTensor<uint32_t>& maskUbSize,
+                                                                             LocalTensor<uint32_t>& addUbSize)
+{
+    auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
+    auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
+                     static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
+    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
+    uint32_t sreg = (uint32_t)computeNum;
+    uint32_t repeatElm = (uint32_t)vfLenT1_;
+    uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
+    uint32_t addMask = VF_LEN_INT64;
+    __VEC_SCOPE__
+    {
+        MaskReg preg;
+        MaskReg addComReg;
+        RegTensor<T1> xSrcReg;
+        RegTensor<uint64_t> src1Reg;
+        RegTensor<uint64_t> src0Reg;
+        RegTensor<uint64_t> selectReg;
+        MaskReg cmpReg;
+        RegTensor<uint64_t> addReg;
+
+        AscendC::Reg::LoadAlign(addReg, dstUbPtr);
+        Duplicate(src1Reg, (uint64_t)1);
+        Duplicate(src0Reg, (uint64_t)0);
+        addComReg = UpdateMask<uint64_t>(addMask);
+        for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
+            preg = UpdateMask<uint64_t>(sreg);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, repeatElm);
+            AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, 4);
+            AscendC::Reg::LoadAlign(xSrcReg, xUbPtr, srcOffset);
+            Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
+            Select(selectReg, src1Reg, src0Reg, cmpReg);
+            AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
+            Add(addReg, selectReg, addReg, addComReg);
+        }
+        AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
+    }
+#endif
 }
 
 template <typename T1, typename T2, int TILING_KEY>
