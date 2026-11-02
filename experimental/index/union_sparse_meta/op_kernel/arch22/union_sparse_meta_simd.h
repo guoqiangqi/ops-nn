@@ -29,6 +29,12 @@ using namespace AscendC;
 #ifndef UNION_SPARSE_META_SIMD_STRIDED_B1
 #define UNION_SPARSE_META_SIMD_STRIDED_B1 1
 #endif
+#ifndef UNION_SPARSE_META_SIMD_TABLE_FAST
+#define UNION_SPARSE_META_SIMD_TABLE_FAST 0
+#endif
+#ifndef UNION_SPARSE_META_SIMD_TABLE_UNROLL
+#define UNION_SPARSE_META_SIMD_TABLE_UNROLL 2
+#endif
 constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
@@ -301,6 +307,52 @@ private:
             Emit(id, bits);
         }
     }
+    __aicore__ inline void TableUpdate(int32_t id, __ubuf__ uint32_t* table,
+        uint32_t upper, uint32_t bit, int32_t& last)
+    {
+        // Effective KV lengths are int32; supported blockY makes L <2^28.
+        // One unsigned comparison also rejects every negative int32 input.
+        if (uint32_t(id) < upper && id != last) {
+            table[id] = table[id] | bit;
+            last = id;
+        }
+    }
+    __aicore__ inline void TableFast(LocalTensor<uint32_t> table)
+    {
+        auto* tableAddress = (__ubuf__ uint32_t*)table.GetPhyAddr();
+        const uint32_t upper = uint32_t(logicalBlocks_);
+        const int32_t windowSize = window_;
+        for (int32_t r = 0; r < rows_; ++r) {
+            if (!live_[r]) continue;
+            const uint32_t bit = 1U << uint32_t(r);
+            int32_t last = value_[r];
+            tableAddress[last] |= bit;
+            auto row = rowData_[r * windowSize];
+            auto* rowAddress = (__ubuf__ int32_t*)row.GetPhyAddr();
+            const int64_t inputBase = (head_ * totalQ_ + qStart_ + r) * topK_;
+            const int32_t limit = limit_[r];
+            int32_t at = pos_[r], loaded = (at - 1) / windowSize;
+            while (at < limit) {
+                const int32_t window = at / windowSize;
+                const int32_t start = window * windowSize;
+                const int32_t available = limit - start;
+                const int32_t n = available < windowSize ? available : windowSize;
+                if (window != loaded) {
+                    Read(row, input_[inputBase + start], n);
+                    loaded = window;
+                }
+                int32_t i = at - start;
+                for (; i + UNION_SPARSE_META_SIMD_TABLE_UNROLL <= n;
+                    i += UNION_SPARSE_META_SIMD_TABLE_UNROLL) {
+                    #pragma unroll
+                    for (int32_t j = 0; j < UNION_SPARSE_META_SIMD_TABLE_UNROLL; ++j)
+                        TableUpdate(rowAddress[i+j], tableAddress, upper, bit, last);
+                }
+                for (; i < n; ++i) TableUpdate(rowAddress[i], tableAddress, upper, bit, last);
+                at = start + n;
+            }
+        }
+    }
     __aicore__ inline void Table()
     {
         auto table = algorithmBuf_.Get<uint32_t>()[residentWords_];
@@ -308,7 +360,8 @@ private:
         // Short output tiles may round their final bitmap read past ceil(L/64).
         Duplicate(table, uint32_t(0), uint32_t((logicalBlocks_ + 63) / 64 * 64 + 64));
         Fence<HardEvent::V_S>();
-        if (UNION_SPARSE_META_SIMD_ALGORITHM >= 11) for (int32_t r = 0; r < rows_; ++r) {
+        if (UNION_SPARSE_META_SIMD_TABLE_FAST) TableFast(table);
+        else if (UNION_SPARSE_META_SIMD_ALGORITHM >= 11) for (int32_t r = 0; r < rows_; ++r) {
             if (!live_[r]) continue;
             int32_t last = value_[r];
             const uint32_t bit = 1U << uint32_t(r);
