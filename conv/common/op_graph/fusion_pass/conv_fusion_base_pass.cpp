@@ -63,6 +63,19 @@ bool ConvFusionBasePass::ReportFuseNodes(const std::vector<GNode>& nodesBeforeFu
     return true;
 }
 
+bool ConvFusionBasePass::ReportMatchNodes(const std::vector<GNode>& matchedNodes, CustomPassContext& passContext)
+{
+#if GE_COMPILER_VERSION_NUM >= 90200000U
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch == nullptr) {
+        return true;
+    }
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch(matchedNodes, passContext) != SUCCESS) {
+        OP_LOGW(convDescInfo.nodeNameStr, "ReportMatch failed, match_times statistic may be incomplete.");
+    }
+#endif
+    return true;
+}
+
 bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, CustomPassContext& passContext)
 {
     auto boundary = ConstructBoundary(convNode);
@@ -76,6 +89,27 @@ bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, Cus
         replacement == nullptr,
         OP_LOGE("ConvFusionBasePass", "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
         return false);
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+    using ReplaceWithCtxFn = Status (*)(const SubgraphBoundary&, const Graph&, CustomPassContext&);
+    auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&ge::fusion::SubgraphRewriter::Replace);
+    if (replaceWithCtx != nullptr) {
+        FUSION_PASS_CHECK(replaceWithCtx(*boundary, *replacement, passContext) != SUCCESS,
+                          OP_LOGE("ConvFusionBasePass", "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()),
+                          return false);
+        return true;
+    }
+#endif
+
+    FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS,
+                      OP_LOGE("ConvFusionBasePass", "Replace for %s failed.", convDescInfo.nodeNameStr.c_str()),
+                      return false);
+
+    return true;
+}
+
+bool ConvFusionBasePass::ReplaceSubgraphWithFallback(const std::unique_ptr<SubgraphBoundary>& boundary,
+                                                     const GraphUniqPtr& replacement, CustomPassContext& passContext)
+{
 #if GE_COMPILER_VERSION_NUM >= 90100000U
     using ReplaceWithCtxFn = Status (*)(const SubgraphBoundary&, const Graph&, CustomPassContext&);
     auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&ge::fusion::SubgraphRewriter::Replace);
