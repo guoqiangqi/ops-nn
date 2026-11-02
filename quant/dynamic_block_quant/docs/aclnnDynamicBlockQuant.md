@@ -110,7 +110,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     <tr>
       <td>minScale（double）</td>
       <td>输入</td>
-      <td>scale 约束，对应公式中的`minScale`；必须非负，为0时不启用 scale 上限。</td>
+      <td>scale 约束，对应公式中的`minScale`；必须非负，为0时不启用 scale 上限；大于0时，scale 不超过`1/minScale`。</td>
       <td>取值不小于0。</td>
       <td>-</td>
       <td>-</td>
