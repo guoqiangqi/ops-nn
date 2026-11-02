@@ -385,10 +385,10 @@ def allocate_qk_exchange_workspace(
     active_block_num: int,
     ref: torch.Tensor,
 ) -> torch.Tensor:
-    """Allocate one pair of fp32 Q/K half-exchange tiles per physical block."""
+    """Allocate one pair of bf16 Q/K half-exchange tiles per physical block."""
     if not (active_block_num > 0):
         raise ValueError("active_block_num must be positive")
-    return _empty_like_device((active_block_num, 2, CHUNK_SIZE, D_HALF), ref=ref, dtype=HIGH_DTYPE)
+    return _empty_like_device((active_block_num, 2, CHUNK_SIZE, D_HALF), ref=ref, dtype=LOW_DTYPE)
 
 
 def _resolved_device_key(ref: torch.Tensor) -> tuple[str, int | None]:
@@ -1066,7 +1066,6 @@ class StageOneVector:
         self.subblock_idx = subblock_idx
         self.ub_q = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1).next_write()
         self.ub_k = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1).next_write()
-        self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
         self.ub_neg_exp_alpha = Buffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)))
         self.ub_dt_bias = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)), depth=1).next_write()
@@ -1137,7 +1136,7 @@ class StageOneVector:
         """Publish this AIV's normalized Q/K half before unrelated V work."""
         vec_sync_notify(PIPE.V, PIPE.MTE3, QK_V_TO_MTE3_EVENT_ID)
         vec_sync_wait(PIPE.V, PIPE.MTE3, QK_V_TO_MTE3_EVENT_ID)
-        mem_copy(q_to_k.flatten(), outgoing_half.flatten())
+        mem_copy(q_to_k.flatten().reshape((CHUNK_SIZE, D_HALF)), outgoing_half)
         vec_sync_all()
         vec_sync_block_arrive(PIPE.MTE3, QK_PUBLISH_FLAG_ID, mode=1)
 
@@ -1263,11 +1262,9 @@ class StageOneVector:
     def finish_normalized_qk_exchange(self, q_to_k, k_to_q):
         """Receive the peer half and return local normalized K/Q halves."""
         if self.subblock_idx == 0:
-            self.consume_normalized_qk_half(k_to_q, self.ub_qk_exchange)
-            cast_tile(self.ub_k_bf16, self.ub_qk_exchange)
+            self.consume_normalized_qk_half(k_to_q, self.ub_k_bf16)
         else:
-            self.consume_normalized_qk_half(q_to_k, self.ub_qk_exchange)
-            cast_tile(self.ub_q_bf16, self.ub_qk_exchange)
+            self.consume_normalized_qk_half(q_to_k, self.ub_q_bf16)
         return self.ub_k_bf16, self.ub_q_bf16
 
     @jit
@@ -1479,16 +1476,16 @@ class StageOneVector:
         vec_sync_wait(PIPE.MTE2, PIPE.V, MTE2_TO_V_EVENT_ID)
         self.normalize_full_d_bf16(q_slot)
         mem_copy(self.ub_q_bf16, reinterpret(q_slot, offset=0, layout=make_layout((CHUNK_SIZE, D_HALF), stride=(SUPPORTED_HEAD_DIM, 1))))
-        cast_tile(self.ub_qk_exchange, reinterpret(q_slot, offset=D_HALF * 2, layout=make_layout((CHUNK_SIZE, D_HALF), stride=(SUPPORTED_HEAD_DIM, 1))))
-        self.publish_normalized_qk_half(q_to_k, self.ub_qk_exchange)
+        outgoing_half = reinterpret(q_slot, offset=D_HALF * 2, layout=make_layout((CHUNK_SIZE, D_HALF), stride=(SUPPORTED_HEAD_DIM, 1)))
+        self.publish_normalized_qk_half(q_to_k, outgoing_half)
 
     @jit
     def _normalize_and_publish_k(self, k_slot, k_to_q):
         vec_sync_wait(PIPE.MTE2, PIPE.V, MTE2_TO_V_SUBBLOCK1_EVENT_ID)
         self.normalize_full_d_bf16(k_slot)
         mem_copy(self.ub_k_bf16, reinterpret(k_slot, offset=D_HALF * 2, layout=make_layout((CHUNK_SIZE, D_HALF), stride=(SUPPORTED_HEAD_DIM, 1))))
-        cast_tile(self.ub_qk_exchange, k_slot)
-        self.publish_normalized_qk_half(k_to_q, self.ub_qk_exchange)
+        outgoing_half = reinterpret(k_slot, layout=make_layout((CHUNK_SIZE, D_HALF), stride=(SUPPORTED_HEAD_DIM, 1)))
+        self.publish_normalized_qk_half(k_to_q, outgoing_half)
 
     @jit
     def _load_tail_bf16_tensor(self, source, channel, *, cols: int, ready_event: int):
@@ -2735,7 +2732,7 @@ def _compile_cp_preprocess_kernel():
             "BNSD",
             "g",
         ),
-        fake((core_num, 2, CHUNK_SIZE, D_HALF), dtypes.float32),
+        fake((core_num, 2, CHUNK_SIZE, D_HALF), dtypes.bfloat16),
         fake((value_heads,), dtypes.float32),
         fake((value_heads, SUPPORTED_HEAD_DIM), dtypes.float32),
         _cp_sequence_tensor_spec(
