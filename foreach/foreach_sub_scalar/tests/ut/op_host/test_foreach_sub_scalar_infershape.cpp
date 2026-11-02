@@ -113,3 +113,59 @@ TEST_F(ForeachSubScalarTest, infer_dtype_test_1)
     auto output_dtype_2 = context->GetOutputDataType(2);
     EXPECT_EQ(output_dtype_2, expected_datatype);
 }
+
+TEST_F(ForeachSubScalarTest, infer_dtype_scalar_match_success)
+{
+    auto infer_datatype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachSubScalar")->infer_datatype;
+    ASSERT_NE(infer_datatype_func, nullptr);
+
+    // x 为 INT32 列表，scalar 按 def 映射须为 INT32
+    ge::DataType x_dtype_0 = ge::DT_INT32;
+    ge::DataType x_dtype_1 = ge::DT_INT32;
+    ge::DataType scalar_dtype = ge::DT_INT32;
+
+    std::vector<void*> input_dtype_ref(3);
+    input_dtype_ref[0] = &x_dtype_0;
+    input_dtype_ref[1] = &x_dtype_1;
+    input_dtype_ref[2] = &scalar_dtype;
+
+    std::vector<void*> output_dtype_ref(2);
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInstanceNum({2, 1}, {2})
+                      .InputDataTypes(input_dtype_ref)
+                      .OutputDataTypes(output_dtype_ref)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(infer_datatype_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT32);
+    EXPECT_EQ(context->GetOutputDataType(1), ge::DT_INT32);
+}
+
+TEST_F(ForeachSubScalarTest, infer_dtype_scalar_mismatch_failed)
+{
+    auto infer_datatype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachSubScalar")->infer_datatype;
+    ASSERT_NE(infer_datatype_func, nullptr);
+
+    // x 为 INT32 列表，scalar 传 FLOAT：契约外的组合，应在构图阶段被拒
+    ge::DataType x_dtype_0 = ge::DT_INT32;
+    ge::DataType x_dtype_1 = ge::DT_INT32;
+    ge::DataType scalar_dtype = ge::DT_FLOAT;
+
+    std::vector<void*> input_dtype_ref(3);
+    input_dtype_ref[0] = &x_dtype_0;
+    input_dtype_ref[1] = &x_dtype_1;
+    input_dtype_ref[2] = &scalar_dtype;
+
+    std::vector<void*> output_dtype_ref(2);
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInstanceNum({2, 1}, {2})
+                      .InputDataTypes(input_dtype_ref)
+                      .OutputDataTypes(output_dtype_ref)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(infer_datatype_func(context), ge::GRAPH_FAILED);
+}

@@ -41,7 +41,7 @@ extern "C" {
  * @return       aclnnStatus      返回状态码
  */
 ACLNN_API aclnnStatus aclnnForeachSubScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
-                                                              aclTensorList* out, uint64_t* workspaceSize,
+                                                              const aclTensorList* out, uint64_t* workspaceSize,
                                                               aclOpExecutor** executor);
 
 /**
