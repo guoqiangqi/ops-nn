@@ -360,7 +360,6 @@ __aicore__ inline void DequantBiasMultiImpl<XTYPE, WSTYPE, BIASTYPE, YTYPE, IFBI
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
         Cast(wsLocal_, tmpBuf, RoundMode::CAST_NONE, nProcess);
         PipeBarrier<PIPE_V>();
-        GetTPipePtr()->ReleaseEventID(HardEvent::MTE2_V, eventMTE2V);
     } else {
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
         DataCopyPad(wsLocal_, weightScaleGM_[offset], wsParams, padParams);
@@ -383,7 +382,6 @@ __aicore__ inline void DequantBiasMultiImpl<XTYPE, WSTYPE, BIASTYPE, YTYPE, IFBI
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
         Cast(biasLocal_.template ReinterpretCast<float>(), tmpBuf, RoundMode::CAST_NONE, nProcess);
         PipeBarrier<PIPE_V>();
-        GetTPipePtr()->ReleaseEventID(HardEvent::MTE2_V, eventMTE2V);
     } else {
         DataCopyPadExtParams<float> biasPadParams{false, 0, 0, 0};
         DataCopyPad(biasLocal_, biasGM_[offset], biasParams, biasPadParams);
