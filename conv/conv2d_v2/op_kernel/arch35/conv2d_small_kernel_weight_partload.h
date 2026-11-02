@@ -23,8 +23,9 @@
 //     follows the weight dtype (32), so kAL1/kBL1/kL0 stay 32-aligned while the kernel drives
 //     the K loop by the fmap-aligned kTotalFmap_ and ceil-pads every weight copy to GK0 (32),
 //     mirroring Conv2dSmallKernel::MmadAccumulateTile.
-//   - pad <= kernel, no weight-UB-trans, no C04, innerBatch == 1, A16W8 single batch
-//     (enforced by IsSmallKernelBlocked); bias / vector fixp params stay fully loaded in L1.
+//   - pad <= kernel, no weight-UB-trans, no C04, innerBatch == 1 (enforced by
+//     IsSmallKernelBlocked); multi-batch A16W8 is allowed (the legacy single-batch guard was
+//     dropped upstream in 80f6f02f6); bias / vector fixp params stay fully loaded in L1.
 //
 // The fmap load strategy is a compile-time template parameter (WpFmLoadMode) so this single
 // template cross-cuts the three fmap strategies of the legacy small kernels:

@@ -87,7 +87,7 @@ tilingkey 侧（复核后的关键结论）：
 | weight 格式 | 仅 NZ（`FRACTAL_Z`）：块加载只实现 `[k1][n1][n0][k0]` 布局；C04 被 `IsSmallKernelBlocked` 拦截 |
 | fmap 策略交叉 | `WpFmLoadMode::FULL`（全载，对应原 `Conv2dSmallKernel`）<br>`WpFmLoadMode::CHUNK`（按 kAL1 分块，对应原 `FmPartload`）<br>`WpFmLoadMode::SPLIT`（全载改切分，对应原 `Parallelism`） |
 | 卷积类型 | `NORMAL_CONV`（单次 group 迭代）+ **普通 group（ORI）/ opt group（OPT，含 enlarge 尾块）**，group 一律走 M 模式 group 轴循环；HW 模式仅 `NORMAL_CONV` |
-| dtype | 同 dtype（fp16/bf16/fp32/int8）或 A16W8（fp16×int8）；A16W8 多 batch 被 `IsSmallKernelBlocked` 拦截 |
+| dtype | 同 dtype（fp16/bf16/fp32/int8）或 **A16W8（fp16×int8，含多 batch）**——上游 `80f6f02f6` 已删除 `IsSmallKernelBlocked` 的 A16W8 单 batch 限制，batch 由 kernel 的顺序 batch 循环处理 |
 | 多 batch | 支持，FM 按 batch 顺序处理 |
 
 ### A16W8 的 k0 不一致处理
@@ -130,7 +130,11 @@ if (weightPartloadOk) {
   （新类沿用整通道加载，不做 scale 分块）
 - `khUb == 0 || kwUb == 0`（排除 fmap DMA 模式；专用 SEL 固定 `FmapCopyMode = LOAD3D`）
 
-A16W8 多 batch 由 `IsSmallKernelBlocked` 现有规则拦截，仅单 batch 进入。
+A16W8 多 batch：上游 `80f6f02f6` 已删除 `IsSmallKernelBlocked` 中的
+`singleCoreBatch > 1 && fp16×int8` 拦截，本 gate（`dtypePairOk`）不含 batch 条件，
+多 batch A16W8 直接进入 weight partload key；kernel 侧 batch 顺序处理，
+A16W8 特有逻辑（`fixShiftVal` Mmad、K 尾块 16/32 对齐、DEQF16/REQ8 copyout）均在
+继承的共享代码/`RunKRange` 中，与本模板的 batch 循环正交。
 
 ### 4.1.1 新 tilingkey 值与 SEL
 
