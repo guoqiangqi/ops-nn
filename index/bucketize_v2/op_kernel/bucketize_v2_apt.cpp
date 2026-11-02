@@ -10,7 +10,6 @@
 
 #include "arch35/bucketize_v2_full_load.h"
 #ifdef __CCE_AICORE_SUPPORT_SIMT__
-// IsCapable 同步拦截对应 tiling key
 #include "arch35/bucketize_v2_cascade.h"
 #include "arch35/bucketize_v2_simt.h"
 #endif

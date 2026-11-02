@@ -445,8 +445,6 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcDivisorMode()
     int64_t oneBatchOutElementNum = inputData.outShape[H_DIM] * inputData.outShape[W_DIM];
     bool outNeedInt64 = oneBatchOutElementNum > maxInt32;
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
-    // dav-516r2 (Ascend5162A)：Reg类算术指令不支持int64（B64除数分支已在kernel侧裁剪），
-    // tiling侧强制needInt64=0，确保不下发mode 4-7
     auto davPlatformPtr = context_->GetPlatformInfo();
     if (davPlatformPtr != nullptr &&
         platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == static_cast<NpuArch>(5162)) {

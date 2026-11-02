@@ -36,9 +36,6 @@ __aicore__ inline int32_t GetReduceRegionSize(int32_t realCoreNum, int32_t slotN
     return coreNum * slotNumPerCore;
 }
 
-// a*b = p3*2^32 + (p1+p2)*2^16 + p0（16 位乘积不超过 32 位，无精度损失），
-// 进位 = ((p0>>16) + midLo) >> 16（半字和不超过 17 位，>>16 自然得到进位）。
-// 其余架构走原生 Mull（全限定避免重载自递归），行为不变。
 __aicore__ inline void Mull(AscendC::Reg::RegTensor<uint32_t>& dstReg0,
                                    AscendC::Reg::RegTensor<uint32_t>& dstReg1,
                                    AscendC::Reg::RegTensor<uint32_t>& srcReg0,

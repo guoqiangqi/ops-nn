@@ -226,7 +226,6 @@ static AvgPoolV2TilingRuntime2TestParam general_cases_params[] = {
 
 INSTANTIATE_TEST_CASE_P(AvgPoolV2, AvgPoolV2TilingRunTime2, testing::ValuesIn(general_cases_params));
 
-// tiling侧PoolSimtTiling::IsCapable需同步禁用SIMT模板，否则下发SIMT tiling key导致运行时报错。
 TEST(AvgPoolV2TilingDav5162, avg_pool_v2_dav5162_reject_simt_tiling_key)
 {
     string platform_info_str = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",

@@ -41,9 +41,6 @@ const uint32_t RIGHT_PAD_INDEX = 3;
 const int32_t INPUT_KSIZE_IDX = 1;
 const int32_t INPUT_STRIDES_IDX = 2;
 
-// 查询当前芯片的向量寄存器宽度（字节）：优先读取平台信息AICoreSpec的vector_reg_width，
-// tiling侧与kernel侧（AscendC::VECTOR_REG_WIDTH）需使用一致的向量寄存器宽度，
-// 保证掩码长度、循环切分等下发给kernel的参数不超过硬件单条向量指令的处理能力。
 inline uint32_t GetVecRegWidthByPlatform(const gert::TilingContext* context)
 {
     return Ops::Base::GetVRegSize(context);
