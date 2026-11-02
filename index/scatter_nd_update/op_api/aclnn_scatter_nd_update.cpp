@@ -144,15 +144,17 @@ static bool CheckContiguousSupport(aclTensor* varRef, const aclTensor* updates)
 // silently reading past updates or reaching the device and failing at execution.
 static bool CheckShape(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
-    // Empty tensors are no-ops for this interface. Keep accepting them because
-    // their shapes cannot be used to index varRef and no update is performed.
-    if (varRef->IsEmpty() || indices->IsEmpty() || updates->IsEmpty()) {
+    // An empty indices tensor means no update is performed, which is the only
+    // documented no-op here. Do not short-circuit on an empty varRef or updates:
+    // their shapes still describe how many updates are attempted, so a mismatch
+    // must be rejected instead of being treated as a no-op.
+    if (indices->IsEmpty()) {
         return true;
     }
 
-    // The documented contract requires at least two dimensions: the leading
-    // dimensions are batch dimensions and the last one is the index depth.
-    constexpr int64_t MIN_INDICES_RANK = 2;
+    // One dimension is enough: its only dim is the index depth and the batch
+    // prefix is empty, so updates.shape is varRef.shape[a:].
+    constexpr int64_t MIN_INDICES_RANK = 1;
     OP_CHECK_MIN_DIM(indices, MIN_INDICES_RANK, return false);
 
     auto varShape = varRef->GetViewShape();

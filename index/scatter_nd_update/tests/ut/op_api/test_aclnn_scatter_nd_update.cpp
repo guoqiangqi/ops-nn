@@ -394,12 +394,38 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_updates_rank_mismatch)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// indices must have at least two dimensions: batch dims plus the index depth.
+// A one-dimensional indices tensor describes a single update with index depth 1,
+// so a scalar updates tensor is the valid shape.
 TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_one_dim_indices)
 {
     auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto indice_desc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
-    auto updates_desc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// Empty updates with non-empty indices is not a no-op: the update count is taken
+// from indices, so the empty updates shape must be rejected.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_empty_updates_with_indices)
+{
+    auto varRef_desc = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({3, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// An empty varRef still has to satisfy the index-depth bound.
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_shape_empty_varref_index_depth_exceeds_rank)
+{
+    auto varRef_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({2, 5}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
