@@ -58,7 +58,6 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "max_pool2d_with_mask_backward")
             .ExtendCfgInfo("opInterface.value", "max_pool2d_with_mask_backward")
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
 

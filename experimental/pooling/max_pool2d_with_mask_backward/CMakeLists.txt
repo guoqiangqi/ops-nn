@@ -11,8 +11,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start ops.pooling.max_pool2d_with_mask_backward.CMakeLists.txt")
-
 # Keep the directory build-neutral if a future partial checkout contains only
 # the public ACLNN scaffold.  A complete checkout has both the renamed lower-op
 # definition and the 910B kernel entry and is registered normally below.
