@@ -20,8 +20,7 @@ from functools import lru_cache
 from typing import NamedTuple, Optional, Tuple
 
 import cannbotdsl
-import torch
-from cannbotdsl import PIPE, Array, MemLoc, Tensor, aot, dtypes, make_layout
+from cannbotdsl import make_layout, PIPE, MemLoc, Tensor, aot, dtypes
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang import vf
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
@@ -33,6 +32,7 @@ from cannbotdsl.ops import reg as reg_ops
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
+from cannbotdsl.ops.reg import vpack, vreinterpret, vreinterpret_lanes, vstore_strided
 from cannbotdsl.ops.reg import (
     PackMode,
     UnpackMode,
@@ -74,6 +74,8 @@ from cannbotdsl.ops.sync import (
 )
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import idx2crd, reinterpret, tile_slice
+from cannbotdsl import Array
+import torch
 
 from .flash_kda_metadata import (
     ABI_VERSION,
@@ -90,6 +92,7 @@ from .flash_kda_metadata import (
     TEMPLATE_STAGED,
 )
 
+
 compile_cache = getattr(aot, "compile_cache", lru_cache(maxsize=1))
 CHUNK_SIZE = 64
 SUPPORTED_HEAD_DIM = 128
@@ -102,8 +105,8 @@ _L2_CACHE_DISABLE = 4
 @jit
 def cast_tile(dst, src):
     rows, cols = dst.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     with vf(mode="simd"):
         for row in range(rows):
             if const_expr(isinstance(cols, int) and cols == 1):
@@ -127,8 +130,8 @@ def cast_tile(dst, src):
 @jit
 def prefix_sum_rows(dst, src):
     rows, cols = dst.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     with vf(mode="simd"):
         for col in range(0, cols, 64):
             mask, _ = update_mask(cols - col, elem_bits=32)
@@ -158,8 +161,8 @@ def _o_head_chunk_tile(gm_O, seq_idx, chunk_idx, dv_base, dv_idx, valid_rows):
 @jit
 def nd2nz_tile(dst, src, elem_bits: int = 16):
     rows, cols = src.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     n0 = 256 // elem_bits
     block_stride = dst_stride * elem_bits // 256
     with vf(mode="simd"):
@@ -276,40 +279,79 @@ class StageOneMatmul:
     """StageOne Cube 侧矩阵乘计算。"""
 
     def __init__(self):
-        self.tile_power_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
-        self.packed_inv64_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
-        self.tile_inv_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+        self.tile_power_l1 = RingBuffer(
+            MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
+        self.packed_inv64_l1 = RingBuffer(
+            MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
+        self.tile_inv_l1 = RingBuffer(
+            MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
         self.scratch_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.neumann_power_handoff_l1 = RingBuffer(
-            MemLoc.L1,
-            dtypes.float16,
-            make_layout((CHUNK_SIZE, CHUNK_SIZE)),
-            depth=1,
+            MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         ).next_write()
-        self.packed_identity_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+        self.packed_identity_l1 = RingBuffer(
+            MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
         self.zero_l1 = Buffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)))
-        self.resident_inv_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+        self.resident_inv_l1 = RingBuffer(
+            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
         self.l0a_db = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
         self.l0b_db = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1)
-        self.beta_l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)), depth=1).next_write()
+        self.beta_l0b = RingBuffer(
+            MemLoc.L0B, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)), depth=1
+        ).next_write()
         self.l0c_db = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
         self.per_d_left_k_l0a = RingBuffer(
-            MemLoc.L0A,
-            dtypes.bfloat16,
-            make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
+            MemLoc.L0A, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
         ).next_write()
         self.per_d_left_q_l0a = RingBuffer(
-            MemLoc.L0A,
-            dtypes.bfloat16,
-            make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
+            MemLoc.L0A, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
         ).next_write()
-        self.per_d_l0b_db = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        self.per_d_l0b_db = RingBuffer(
+            MemLoc.L0B, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=2
+        )
         self.raw_l0a_db = RingBuffer(MemLoc.L0A, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=2)
         self.raw_l0b_db = RingBuffer(MemLoc.L0B, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=2)
-        self.raw_l0c_main = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
-        self.raw_l0c_aux = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+        self.raw_l0c_main = RingBuffer(
+            MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
+        self.raw_l0c_aux = RingBuffer(
+            MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
+        self.per_d_shared_extra = RingBuffer(
+            MemLoc.L0B, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=2
+        )
+        self.per_d_shared_right_cache = (
+            self.per_d_l0b_db.next_write(),
+            self.per_d_l0b_db.next_write(),
+            self.per_d_shared_extra.next_write(),
+            self.per_d_shared_extra.next_write(),
+        )
+        self.l1_shared_score_cache = RingBuffer(
+            MemLoc.L1, dtypes.bfloat16, make_layout((14 * NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
+        ).next_write()
+        score_alias0 = self.raw_l0b_db.next_write()
+        self.raw_l0b_db.next_write()
+        self.shared_rhs_cache = self.per_d_shared_right_cache + (
+            reinterpret(
+                score_alias0,
+                layout=make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
+                offset=0,
+                data_format="nz",
+                dtype=dtypes.bfloat16,
+            ),
+            reinterpret(
+                score_alias0,
+                layout=make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
+                offset=NEUMANN_BLOCK_SIZE * SUPPORTED_HEAD_DIM * 2,
+                data_format="nz",
+                dtype=dtypes.bfloat16,
+            ),
+        )
 
     @staticmethod
     def packed64_block(l1_matrix, row_block: int, col_block: int):
@@ -776,6 +818,41 @@ class StageOneMatmul:
         matmul(l0c_write, l0a_resident[0:CHUNK_SIZE, 0:CHUNK_SIZE], l0b_beta, init=True)
 
 
+    @jit
+    def compute_shared_per_d_scores(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
+        self.pack_shared_score_operands(vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf)
+        self.issue_cached_score_mmads()
+
+
+    @jit
+    def pack_shared_score_operands(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
+        vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 0)
+        vector.pack_shared_score_panel(normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, 1)
+        destination = self.l1_shared_score_cache.partition(dim=1, part_id=vector.subblock_idx)
+        mem_copy(destination, vector.ub_shared_score_nz[: destination.shape[0], : destination.shape[1]])
+
+    @jit
+    def issue_cached_score_mmads(self):
+        for index in range_constexpr(6):
+            right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (8 + index, 0))
+            mem_copy(self.shared_rhs_cache[index], right_source)
+        for kind in range_constexpr(2):
+            for row_block in range_constexpr(4):
+                left_source = tile_slice(
+                    self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 * row_block + kind, 0)
+                )
+                if const_expr(kind == 0):
+                    mem_copy(self.per_d_left_k_l0a, left_source)
+                else:
+                    mem_copy(self.per_d_left_q_l0a, left_source)
+                for col_block in range_constexpr(row_block + 1):
+                    right = self.shared_rhs_cache[col_block if row_block < 2 else 2 + col_block]
+                    if const_expr(kind == 0):
+                        self.mm_per_d_kkt(row_block, col_block, right)
+                    else:
+                        self.mm_per_d_mqk(row_block, col_block, right)
+
+
 @jit
 def _copy_padded_normalized_k(dst, src):
     """Snapshot all initialized rows, including the zero-padded tail.
@@ -784,12 +861,7 @@ def _copy_padded_normalized_k(dst, src):
     extent. An explicit full-tile view includes padding needed by delayed work.
     """
     full_tile = src[0:CHUNK_SIZE, 0:D_HALF]
-    with vf(mode="simd"):
-        copy_mask, _ = update_mask(2 * VL, elem_bits=16)
-        for offset in dsl_range(0, CHUNK_SIZE * D_HALF, 2 * VL):
-            normalized_k = vload(full_tile, offset)
-            vstore(dst, offset, normalized_k, copy_mask)
-        vmem_bar("vst_vld")
+    mem_copy(dst, full_tile)
 
 
 class StageOneVector:
@@ -798,12 +870,8 @@ class StageOneVector:
     def __init__(self, *, scale_value, subblock_idx):
         self.scale_value = scale_value
         self.subblock_idx = subblock_idx
-        self.ub_q = [
-            Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)
-        ]
-        self.ub_k = [
-            Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)
-        ]
+        self.ub_q = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
+        self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
         self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
         self.ub_gate_activated = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
@@ -813,41 +881,37 @@ class StageOneVector:
         self.ub_beta = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, 1)))
         self.ub_v_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
         self.ub_gamma_c = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)), depth=1).next_write()
-        self.ub_cs_snapshot = [
-            Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)
-        ]
+        self.ub_cs_snapshot = [Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
         self.ub_mqk = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=2)
         self.ub_bf16_nz = RingBuffer(
             MemLoc.UB,
             dtypes.bfloat16,
             make_layout((CHUNK_SIZE, D_HALF)),
             depth=2,
-            physical_layout=make_layout((((D_HALF) + 16 - 1) // 16, ((CHUNK_SIZE) + 15) // 16, 16, 16), stride=((((CHUNK_SIZE) + 15) // 16) * 256 + 16, 256, 16, 1)),
+            physical_layout=make_layout(
+                ((D_HALF + 16 - 1) // 16, (CHUNK_SIZE + 15) // 16, 16, 16),
+                stride=((CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1),
+            ),
             data_format="nz",
         )
-        self.ub_cast_bf16 = RingBuffer(
-            MemLoc.UB,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, D_HALF)),
-            depth=1,
-        ).next_write()
+        self.ub_cast_bf16 = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
         self.ub_kkt_fp16 = Buffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)))
         self.ub_mqk_bf16 = RingBuffer(
-            MemLoc.UB,
-            dtypes.bfloat16,
-            make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)),
-            depth=1,
+            MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1
         ).next_write()
-        self.ub_raw_k = [
-            Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)
-        ]
-        self.ub_kkt = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
+        self.ub_raw_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
+        self.ub_kkt = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        ).next_write()
         self.ub_kkt_nz = RingBuffer(
             MemLoc.UB,
             dtypes.float16,
             make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)),
             depth=1,
-            physical_layout=make_layout((((CHUNK_SIZE) + 16 - 1) // 16, ((HALF_CHUNK_SIZE) + 15) // 16, 16, 16), stride=((((HALF_CHUNK_SIZE) + 15) // 16) * 256 + 16, 256, 16, 1)),
+            physical_layout=make_layout(
+                ((CHUNK_SIZE + 16 - 1) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16),
+                stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1),
+            ),
             data_format="nz",
         ).next_write()
         self.ub_per_d_nd = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, D_HALF)), depth=2)
@@ -856,21 +920,28 @@ class StageOneVector:
             dtypes.bfloat16,
             make_layout((NEUMANN_BLOCK_SIZE, D_HALF)),
             depth=2,
-            physical_layout=make_layout((((D_HALF) + 16 - 1) // 16, ((NEUMANN_BLOCK_SIZE) + 15) // 16, 16, 16), stride=((((NEUMANN_BLOCK_SIZE) + 15) // 16) * 256 + 16, 256, 16, 1)),
+            physical_layout=make_layout(
+                ((D_HALF + 16 - 1) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16),
+                stride=((NEUMANN_BLOCK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1),
+            ),
             data_format="nz",
         )
         self.l1_per_d_operand = RingBuffer(
-            MemLoc.L1,
-            dtypes.bfloat16,
-            make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=3,
+            MemLoc.L1, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=2
         )
-        self.l1_v_beta = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1).next_write()
+        self.l1_v_beta = RingBuffer(
+            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
+        ).next_write()
         self.l1_K_decayed_beta_for_W = RingBuffer(
-            MemLoc.L1,
+            MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
+        ).next_write()
+        self.ub_shared_score_nz = RingBuffer(
+            MemLoc.UB,
             dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+            make_layout((14 * NEUMANN_BLOCK_SIZE, D_HALF)),
             depth=1,
+            physical_layout=make_layout((4, 14, 16, 16), stride=(3600, 256, 16, 1)),
+            data_format="nz",
         ).next_write()
 
     @staticmethod
@@ -1078,15 +1149,8 @@ class StageOneVector:
         """Wait for issued gate inputs, activate them, then take cumsum."""
         vec_sync_wait(PIPE.MTE2, PIPE.V, GATE_MTE2_TO_V_EVENT_ID)
         g_slot = self.ub_g_raw
-        rows_to_activate = CHUNK_SIZE
-        if valid_rows < CHUNK_SIZE:
-            with vf(mode="simd"):
-                lane_mask, _ = update_mask(D_HALF, elem_bits=32)
-                zero = vdups(0.0, dtypes.float32, mask=lane_mask)
-                for row in dsl_range(valid_rows, CHUNK_SIZE, 1, unroll=4):
-                    vstore(self.ub_gate_activated, row * D_HALF, zero, lane_mask)
-                vmem_bar("vst_vld")
-            rows_to_activate = valid_rows
+        rows_to_activate = valid_rows
+        gate_cumsum_snapshot = self.ub_cs_snapshot[buffer_parity]
         with vf(mode="simd"):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             bound = vdups(lower_bound, dtypes.float32, mask=lane_mask)
@@ -1094,21 +1158,22 @@ class StageOneVector:
             alpha = vload_broadcast(self.ub_alpha, 0)
             alpha_exp = vexp(alpha, mask=lane_mask)
             neg_exp_a = vmuls(alpha_exp, -1.0, mask=lane_mask)
+            prefix = vdups(0.0, dtypes.float32, mask=lane_mask)
+            dt_bias = vload(self.ub_dt_bias, 0)
             for row in dsl_range(0, rows_to_activate, 1, unroll=4):
                 offset = row * D_HALF
                 unpacked_g = vload_unpack(g_slot, offset, unpack_mode=UnpackMode.B16_TO_B32)
                 raw_g = vcast(unpacked_g, dtypes.float32, mask=lane_mask)
-                dt_bias = vload(self.ub_dt_bias, 0)
                 biased_g = vadd(raw_g, dt_bias, mask=lane_mask)
                 gate_logit = vmul(neg_exp_a, biased_g, mask=lane_mask)
                 exp_gate_logit = vexp(gate_logit, mask=lane_mask)
                 gate_denominator = vadd(one, exp_gate_logit, mask=lane_mask)
                 gate = vdiv(bound, gate_denominator, mask=lane_mask)
-                vstore(self.ub_gate_activated, offset, gate, lane_mask)
+                prefix = vadd(prefix, gate, mask=lane_mask)
+                vstore(gate_cumsum_snapshot, offset, prefix, lane_mask)
+            for row in dsl_range(valid_rows, CHUNK_SIZE, 1, unroll=4):
+                vstore(gate_cumsum_snapshot, row * D_HALF, prefix, lane_mask)
             vmem_bar("vst_vld")
-        vec_sync_all()
-        gate_cumsum_snapshot = self.ub_cs_snapshot[buffer_parity]
-        prefix_sum_rows(gate_cumsum_snapshot, self.ub_gate_activated)
         return gate_cumsum_snapshot
 
     @jit
@@ -1422,6 +1487,80 @@ class StageOneVector:
         mem_copy(copy_destination, copy_source[:copy_destination.shape[0], :copy_destination.shape[1]])
 
 
+
+
+
+
+
+
+
+
+    @jit
+    def pack_shared_score_panel(self, normalized_q_dhalf, normalized_k_dhalf, gate_cumsum_dhalf, panel_idx):
+        """Pack every causal score block using centered references shared by 32 rows."""
+        with vf(mode="simd"):
+            lane_mask, _ = update_mask(D_HALF, elem_bits=32)
+            low_mask, _ = update_mask(D_HALF, elem_bits=16)
+            reference_front = vload(gate_cumsum_dhalf, 16 * D_HALF)
+            reference_back = vload(gate_cumsum_dhalf, 48 * D_HALF)
+            if const_expr(panel_idx == 0):
+                reference = reference_front
+            else:
+                reference = reference_back
+            for qk_half_idx in range_constexpr(2):
+                col_block = panel_idx * 2 + qk_half_idx
+                for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
+                    panel_row = qk_half_idx * NEUMANN_BLOCK_SIZE + row
+                    logical_row = panel_idx * HALF_CHUNK_SIZE + panel_row
+                    element_offset = logical_row * D_HALF
+                    q_value = vcast(
+                        vload_unpack(normalized_q_dhalf, element_offset, unpack_mode=UnpackMode.B16_TO_B32),
+                        dtypes.float32,
+                        mask=lane_mask,
+                    )
+                    k_value = vcast(
+                        vload_unpack(normalized_k_dhalf, element_offset, unpack_mode=UnpackMode.B16_TO_B32),
+                        dtypes.float32,
+                        mask=lane_mask,
+                    )
+                    gate = vload(gate_cumsum_dhalf, element_offset)
+                    decay = vexp_sub(gate, reference, mask=lane_mask)
+                    self.store_shared_score_operand16(
+                        cast_and_pack_bf16(vmul(k_value, decay, mask=lane_mask), lane_mask), 2 * col_block, row, low_mask
+                    )
+                    self.store_shared_score_operand16(
+                        cast_and_pack_bf16(
+                            vmuls(vmul(q_value, decay, mask=lane_mask), self.scale_value, mask=lane_mask), lane_mask
+                        ),
+                        2 * col_block + 1,
+                        row,
+                        low_mask,
+                    )
+                    for row_group in range_constexpr(2):
+                        if const_expr(col_block < 2 * (row_group + 1)):
+                            if const_expr(row_group == 0):
+                                right_reference = reference_front
+                            else:
+                                right_reference = reference_back
+                            right_decay = vexp_sub(right_reference, gate, mask=lane_mask)
+                            right_tile = 8 + row_group * 2 + col_block
+                            self.store_shared_score_operand16(
+                                cast_and_pack_bf16(vmul(k_value, right_decay, mask=lane_mask), lane_mask),
+                                right_tile,
+                                row,
+                                low_mask,
+                            )
+
+    def store_shared_score_operand16(self, value, tile, row, lane_mask):
+        vstore_strided(
+            self.ub_shared_score_nz,
+            (tile * NEUMANN_BLOCK_SIZE + row) * 16,
+            value,
+            lane_mask,
+            block_stride=self.ub_shared_score_nz.physical_layout.stride[0] // 16,
+        )
+
+
 @jit
 def _run_stage1_body(
     tail_group,
@@ -1481,30 +1620,36 @@ def _run_stage1_body(
         qk_halves_prefetched = False
         for local_task_index in range(task_start, task_end):
             current_local_head_index = local_task_index // group_count
-            current_group_chunk_index = (
-                local_task_index - current_local_head_index * group_count
-            )
+            current_group_chunk_index = local_task_index - current_local_head_index * group_count
             current_chunk_index = group_start + current_group_chunk_index
             current_global_head_index = head_base + current_local_head_index
             current_batch_index, current_value_head_index = idx2crd(
-                current_global_head_index, [batch_count, value_head_count],
+                current_global_head_index, [batch_count, value_head_count]
             )
-            current_query_key_head_index = (
-                current_value_head_index // heads_per_key_head
-            )
+            current_query_key_head_index = current_value_head_index // heads_per_key_head
             current_valid_rows = CHUNK_SIZE
             if tail_group:
                 if current_group_chunk_index + 1 == group_count:
                     current_valid_rows = tail_rows
             buffer_parity = local_task_index % 2
             vector.issue_raw_gate(
-                gm_g, gm_A_log, gm_dt_bias, current_batch_index, current_value_head_index, current_chunk_index,
+                gm_g,
+                gm_A_log,
+                gm_dt_bias,
+                current_batch_index,
+                current_value_head_index,
+                current_chunk_index,
                 current_valid_rows,
             )
             if not qk_halves_prefetched:
                 vector.issue_qk_local_halves(
-                    gm_Q, gm_K, current_batch_index, current_query_key_head_index, current_chunk_index,
-                    current_valid_rows, buffer_parity,
+                    gm_Q,
+                    gm_K,
+                    current_batch_index,
+                    current_query_key_head_index,
+                    current_chunk_index,
+                    current_valid_rows,
+                    buffer_parity,
                 )
             else:
                 vector.notify_qk_local_halves_ready()
@@ -1519,25 +1664,25 @@ def _run_stage1_body(
                 buffer_parity = delayed_task_index % 2
                 delayed_valid_rows = task_valid_row_counts[delayed_task_slot]
                 vector.apply_beta_and_finish_t_for_neumann(
-                    vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity,
+                    vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity
                 )
                 vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows)
                 negative_lower_matrix, identity_matrix, neumann_scratch = (
                     stage1_matmul.load_packed64_diagonal_inputs_from_l1_handoff(
-                        stage1_matmul.neumann_power_handoff_l1, identity,
+                        stage1_matmul.neumann_power_handoff_l1, identity
                     )
                 )
                 second_power, packed_inverse = stage1_matmul.neumann_diag_power2_update(
-                    negative_lower_matrix, identity_matrix, neumann_scratch,
+                    negative_lower_matrix, identity_matrix, neumann_scratch
                 )
                 fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
                 packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
-                packed_inverse = (
-                    stage1_matmul.compose_odd_even_lower16_to32_accum_full64(neumann_scratch, packed_inverse)
+                packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(
+                    neumann_scratch, packed_inverse
                 )
                 stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
             vector.issue_beta_weighted_v(
-                gm_V, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows,
+                gm_V, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows
             )
             task_write_slot = pipeline_tick % 2
             task_indices[task_write_slot] = dtypes.int64(local_task_index)
@@ -1548,34 +1693,27 @@ def _run_stage1_body(
             global_head_index = current_global_head_index
             batch_index = current_batch_index
             value_head_index = current_value_head_index
-            workspace_task_index = (
-                workspace_task_base + global_head_index * eff_group + group_chunk_index
-            )
+            workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
             buffer_parity = local_task_index % 2
             vector.finish_and_publish_qk_partials(gm_qk_exchange, block_idx, current_valid_rows, buffer_parity)
             vector.issue_peer_qk_partials(gm_qk_exchange, block_idx)
             gate_cumsum_dhalf = vector.activate_issued_gate(lower_bound, current_valid_rows, buffer_parity)
             normalized_k_dhalf, normalized_q_dhalf = vector.finish_qk_partial_exchange(buffer_parity)
             vector.issue_raw_beta(gm_beta_brc, batch_index, value_head_index, chunk_index, current_valid_rows)
-            (
-                decayed_q_dhalf,
-                gate_cumsum_dhalf,
-                normalized_k_dhalf,
-                normalized_q_dhalf,
-            ) = vector.prepare_normalized_chunk_inputs(
-                normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity,
+            decayed_q_dhalf, gate_cumsum_dhalf, normalized_k_dhalf, normalized_q_dhalf = (
+                vector.prepare_normalized_chunk_inputs(
+                    normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf, buffer_parity
+                )
             )
             vector.store_q_decayed_scratch(gm_q_decayed, workspace_task_index, decayed_q_dhalf)
             if local_task_index + 1 < task_end:
                 next_local_task_index = local_task_index + 1
                 next_local_head_index = next_local_task_index // group_count
-                next_group_chunk_index = (
-                    next_local_task_index - next_local_head_index * group_count
-                )
+                next_group_chunk_index = next_local_task_index - next_local_head_index * group_count
                 next_chunk_index = group_start + next_group_chunk_index
                 next_global_head_index = head_base + next_local_head_index
                 next_batch_index, next_value_head_index = idx2crd(
-                    next_global_head_index, [batch_count, value_head_count],
+                    next_global_head_index, [batch_count, value_head_count]
                 )
                 next_query_key_head_index = next_value_head_index // heads_per_key_head
                 next_valid_rows = CHUNK_SIZE
@@ -1584,68 +1722,78 @@ def _run_stage1_body(
                         next_valid_rows = tail_rows
                 next_buffer_parity = next_local_task_index % 2
                 vector.prefetch_qk_local_halves(
-                    gm_Q, gm_K, next_batch_index, next_query_key_head_index, next_chunk_index, next_valid_rows,
+                    gm_Q,
+                    gm_K,
+                    next_batch_index,
+                    next_query_key_head_index,
+                    next_chunk_index,
+                    next_valid_rows,
                     next_buffer_parity,
                 )
                 qk_halves_prefetched = True
             else:
                 qk_halves_prefetched = False
-            vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 0, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
-            vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 0, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 0, 0, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(0, 0, right)
-            stage1_matmul.mm_per_d_mqk(0, 0, right)
-            vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 1, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
-            vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 1, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 0, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(1, 0, right)
-            stage1_matmul.mm_per_d_mqk(1, 0, right)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 1, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(1, 1, right)
-            stage1_matmul.mm_per_d_mqk(1, 1, right)
-            vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 2, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
-            vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 2, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 0, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(2, 0, right)
-            stage1_matmul.mm_per_d_mqk(2, 0, right)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 1, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(2, 1, right)
-            stage1_matmul.mm_per_d_mqk(2, 1, right)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 2, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(2, 2, right)
-            stage1_matmul.mm_per_d_mqk(2, 2, right)
-            vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 3, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
-            vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 3, vector.l1_per_d_operand)
-            stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 0, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(3, 0, right)
-            stage1_matmul.mm_per_d_mqk(3, 0, right)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 1, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(3, 1, right)
-            stage1_matmul.mm_per_d_mqk(3, 1, right)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 2, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(3, 2, right)
-            stage1_matmul.mm_per_d_mqk(3, 2, right)
-            vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 3, vector.l1_per_d_operand)
-            right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
-            stage1_matmul.mm_per_d_kkt(3, 3, right)
-            stage1_matmul.mm_per_d_mqk(3, 3, right)
+            if scale_value >= -0.125 and scale_value <= 0.125 and (lower_bound >= -5.0):
+                stage1_matmul.compute_shared_per_d_scores(
+                    vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf
+                )
+            else:
+                vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 0, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 0, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 0, 0, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(0, 0, right)
+                stage1_matmul.mm_per_d_mqk(0, 0, right)
+                vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 1, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 1, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 0, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(1, 0, right)
+                stage1_matmul.mm_per_d_mqk(1, 0, right)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 1, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(1, 1, right)
+                stage1_matmul.mm_per_d_mqk(1, 1, right)
+                vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 2, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 2, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 0, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(2, 0, right)
+                stage1_matmul.mm_per_d_mqk(2, 0, right)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 1, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(2, 1, right)
+                stage1_matmul.mm_per_d_mqk(2, 1, right)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 2, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(2, 2, right)
+                stage1_matmul.mm_per_d_mqk(2, 2, right)
+                vector.build_per_d_left_k_and_decay(normalized_k_dhalf, gate_cumsum_dhalf, 3, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_k(vector.l1_per_d_operand)
+                vector.build_per_d_left_q_from_decay(normalized_q_dhalf, 3, vector.l1_per_d_operand)
+                stage1_matmul.load_per_d_left_q(vector.l1_per_d_operand)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 0, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(3, 0, right)
+                stage1_matmul.mm_per_d_mqk(3, 0, right)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 1, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(3, 1, right)
+                stage1_matmul.mm_per_d_mqk(3, 1, right)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 2, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(3, 2, right)
+                stage1_matmul.mm_per_d_mqk(3, 2, right)
+                vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 3, vector.l1_per_d_operand)
+                right = stage1_matmul.load_per_d_right_k(vector.l1_per_d_operand)
+                stage1_matmul.mm_per_d_kkt(3, 3, right)
+                stage1_matmul.mm_per_d_mqk(3, 3, right)
             stage1_matmul.finish_per_d_kkt(vector.ub_kkt)
             vector.activate_issued_beta(current_valid_rows)
             stage1_matmul.finish_per_d_mqk(vector.ub_mqk)
@@ -1656,17 +1804,15 @@ def _run_stage1_body(
                 local_head_index = delayed_task_index // group_count
                 group_chunk_index = delayed_task_index - local_head_index * group_count
                 workspace_task_index = (
-                    (head_base + local_head_index) * eff_group
-                    + group_chunk_index
-                    + workspace_task_base
+                    (head_base + local_head_index) * eff_group + group_chunk_index + workspace_task_base
                 )
                 buffer_parity = delayed_task_index % 2
                 log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
                 vector.store_restored_state_inputs(
-                    gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity,
+                    gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity
                 )
                 stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(
-                    gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W,
+                    gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W
                 )
             pipeline_tick = pipeline_tick + 1
         if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
@@ -1677,22 +1823,20 @@ def _run_stage1_body(
             chunk_index = group_start + group_chunk_index
             global_head_index = head_base + local_head_index
             batch_index, value_head_index = idx2crd(global_head_index, [batch_count, value_head_count])
-            workspace_task_index = (
-                workspace_task_base + global_head_index * eff_group + group_chunk_index
-            )
+            workspace_task_index = workspace_task_base + global_head_index * eff_group + group_chunk_index
             buffer_parity = delayed_task_index % 2
             delayed_valid_rows = task_valid_row_counts[delayed_task_slot]
             vector.apply_beta_and_finish_t_for_neumann(
-                vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity,
+                vector.ub_beta, stage1_matmul.neumann_power_handoff_l1, subblock_idx, buffer_parity
             )
             vector.prepare_beta_weighted_c3_operands(vector.ub_beta, buffer_parity, delayed_valid_rows)
             negative_lower_matrix, identity_matrix, neumann_scratch = (
                 stage1_matmul.load_packed64_diagonal_inputs_from_l1_handoff(
-                    stage1_matmul.neumann_power_handoff_l1, identity,
+                    stage1_matmul.neumann_power_handoff_l1, identity
                 )
             )
             second_power, packed_inverse = stage1_matmul.neumann_diag_power2_update(
-                negative_lower_matrix, identity_matrix, neumann_scratch,
+                negative_lower_matrix, identity_matrix, neumann_scratch
             )
             fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
             packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
@@ -1700,10 +1844,10 @@ def _run_stage1_body(
             stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
             log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
             vector.store_restored_state_inputs(
-                gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity,
+                gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity
             )
             stage1_matmul.compute_u_pre_and_w_from_resident_inv_beta(
-                gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W,
+                gm_U_pre, gm_w, workspace_task_index, vector.l1_v_beta, vector.l1_K_decayed_beta_for_W
             )
 
 
@@ -1980,17 +2124,11 @@ class StageTwoVector:
         u_nz_read = self.u_nz[0:self.u_row_block, 0:self.dv_base]
         mem_copy(u_l1_rows, u_nz_read)
 
-    @jit
     def store_state_to_gm(self, gm_state_rows):
         """末态 ub_state_fp32 → GM（FP32）。累加在 V pipe、写 GM 在 MTE3，跨 pipe，经 RingBuffer 交接。"""
         ub_state = self.ub_state_fp32.flatten()[0:self.dv_base * self.half_dk,].reshape((self.dv_base, self.half_dk))
         out_slot = self.state_out.flatten()[0:self.dv_base * self.half_dk,].reshape((self.dv_base, self.half_dk))
-        with vf(mode="simd"):
-            copy_mask, _ = update_mask(VL, elem_bits=32)
-            for offset in dsl_range(0, self.dv_base * self.half_dk, VL):
-                state_values = vload(ub_state, offset)
-                vstore(out_slot, offset, state_values, copy_mask)
-            vmem_bar("vst_vld")
+        mem_copy(out_slot, ub_state)
         out_read = self.state_out.flatten()[0:self.dv_base * self.half_dk,].reshape((self.dv_base, self.half_dk))
         mem_copy(gm_state_rows, out_read)
 
@@ -2602,3 +2740,9 @@ flash_kda_op = torch.ops.cannbotdsl_staged_flash_kda.flash_kda
 torch._dynamo.substitute_in_graph(staged_flash_kda, can_constant_fold_through=False)(
     lambda *args, **kwargs: flash_kda_op(*args, **kwargs),
 )
+
+
+def cast_and_pack_bf16(value, lane_mask):
+    value_bf16 = vcast(value, dtypes.bfloat16, mask=lane_mask)
+    packed_value = vpack(vreinterpret_lanes(value_bf16, dtypes.uint32), dtypes.uint16)
+    return vreinterpret(packed_value, dtypes.bfloat16)
