@@ -5,13 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>  |     ×    |
-|  <term>Atlas A2系列产品</term>     |     ×    |
+|  <term>Atlas A3系列产品</term>  |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>     |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
-
-**说明**: 当前算子仅在Ascend 950（arch35架构）上注册和构建，其他产品系列需单独适配。
+|  <term>Atlas推理系列产品</term>     |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 

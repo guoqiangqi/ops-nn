@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -58,21 +58,11 @@ def adam_apply_one_with_decay_golden(
         mul4_x = mul4_x.astype("float32")
         add2_y = add2_y.astype("float32")
 
-    # Calculate broadcast shape for the first four inputs
-    broadcast_shape = np.broadcast_shapes(
-        input0.shape, input1.shape, input2.shape, input3.shape
-    )
-
-    # Compute intermediate results and broadcast to full shape
-    output0_temp = np.square(input0) * mul3_x + input1 * mul2_x
-    output0 = np.broadcast_to(output0_temp, broadcast_shape)
-
-    output1_temp = input2 * mul0_x + input0 * mul1_x
-    output1 = np.broadcast_to(output1_temp, broadcast_shape)
+    output0 = np.square(input0) * mul3_x + input1 * mul2_x
+    output1 = input2 * mul0_x + input0 * mul1_x
 
     tmp = np.divide(output1, np.sqrt(output0) + add2_y)
-    output2_temp = input3 - (tmp + input3 * mul4_x) * input4
-    output2 = np.broadcast_to(output2_temp, broadcast_shape)
+    output2 = input3 - (tmp + input3 * mul4_x) * input4
 
     if input0_dtype.name in ("bfloat16", "float16"):
         return [
