@@ -148,6 +148,29 @@ def extract_traditional_aicore_configs(content):
     return configs
 
 
+# opbase ArchConfigHelper g_archToSocNames 映射：AddConfigByArch 折叠注册形态的 arch → soc 展开
+DAV_TO_SOCS = {
+    "DAV_1001": ["ascend910"],
+    "DAV_2002": ["ascend310p"],
+    "DAV_2201": ["ascend910b", "ascend910_93"],
+    "DAV_3002": ["ascend310b"],
+    "DAV_3102": ["ascend610lite"],
+    "DAV_3510": ["ascend950", "ascend350"],
+    "DAV_5162": ["ascend5162a"],
+}
+
+
+def extract_arch_fold_configs(content):
+    """
+    提取 AddConfigByArch 折叠注册形态的 arch，并展开为对应 soc 列表
+    """
+    configs = []
+    matches = re.findall(r'AddConfigByArch\([^;]*Ops::Base::(DAV_\w+)', content)
+    for arch in matches:
+        configs.extend(DAV_TO_SOCS.get(arch, []))
+    return list(set(configs))
+
+
 def extract_ai_core_configs(file_path):
     """
     从 _def.cpp 文件中提取 AICore 配置名称
@@ -174,6 +197,11 @@ def extract_ai_core_configs(file_path):
         all_other_configs = list(set(static_map_configs + set_ascend_configs))
         if all_other_configs:
             configs.extend(all_other_configs)
+
+        # 方法4：匹配 AddConfigByArch 折叠注册形态（arch 展开为 soc）
+        arch_fold_configs = extract_arch_fold_configs(content)
+        if arch_fold_configs:
+            configs.extend(arch_fold_configs)
 
         # 去重并返回
         return list(set(configs))

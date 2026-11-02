@@ -13,6 +13,7 @@
  * \brief
  */
 #include "batch_norm_tiling.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace ge;
 
@@ -207,7 +208,7 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
     const int64_t patternR = batchNormTilingData.get_patternR();
     const int64_t blockDim = static_cast<int64_t>(aicoreParams_.blockDim);
 
-    if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
+    if (arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202) {
         int64_t rUbFactorMax = Ops::Base::FloorAlign(
             std::min(Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)), patternR),
             RA_BINARY_ADD_THRESHOLD);

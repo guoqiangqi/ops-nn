@@ -12,6 +12,7 @@
 #include "util/platform_util.h"
 #include "atvoss/elewise/elewise_tiling.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace ge;
 using namespace AscendC;
@@ -223,8 +224,8 @@ ge::graphStatus SoftmaxGradTilingBase::GetPlatformInfo()
         aicoreParams_.ubSize = static_cast<int64_t>(ubSizeTemp);
         // Detect target soc variants at tiling runtime via GetCurNpuArch (arch35),
         // consistent with gather_nd / scatter_update / scatter_nd_update / index_fill / unsorted_segment_*.
-        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
-                      ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
+        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+                      ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202);
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -17,10 +17,11 @@
 #define ADD_RMS_NORM_DYNAMIC_QUANT_V2_TILING_ARCH35_H_
 
 #include "norm/add_rms_norm_dynamic_quant/op_host/arch35/add_rms_norm_dynamic_quant_tiling_arch35.h"
+#include "op_host/util/op_const_def.h"
 
 namespace optiling {
 struct AddRmsNormDynamicQuantV2CompileInfo {
-    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND950;
+    NpuArch curNpuArch = Ops::Base::DAV_3510;
     uint64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
 };

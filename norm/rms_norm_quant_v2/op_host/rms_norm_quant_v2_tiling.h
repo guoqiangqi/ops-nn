@@ -26,6 +26,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/rms_norm_quant_v2_tiling_data.h"
 #include "../op_kernel/arch35/rms_norm_quant_v2_tiling_key.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace Ops::NN::Optiling;
 namespace optiling {
@@ -70,7 +71,7 @@ constexpr int64_t DST_TYPE_ATTR_INDEX = 2;
 constexpr int64_t OUTPUT_RSTD_ATTR_INDEX = 3;
 
 struct RmsNormQuantV2CompileInfo {
-    NpuArch curSocVersion = NpuArch::DAV_3510;
+    NpuArch curNpuArch = Ops::Base::DAV_3510;
     int64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
 };

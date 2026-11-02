@@ -15,6 +15,7 @@
 #include <iostream>
 #include <limits>
 #include "rms_norm_tiling.h"
+#include "op_host/util/op_const_def.h"
 
 namespace optiling {
 namespace {
@@ -281,10 +282,10 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
         return TilingReduceEmpty(context, numRow, numCore, ubSize, blockSize, epsilon);
     }
     auto* platformInfo = context->GetPlatformInfo();
-    const bool isAscend950 = platformInfo != nullptr &&
-                             platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
-                                 platform_ascendc::SocVersion::ASCEND950;
-    const bool enableNewTemplates = isRmsNorm && isAscend950 &&
+    const bool isDav3510 = platformInfo != nullptr &&
+                             platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() ==
+                                 Ops::Base::DAV_3510;
+    const bool enableNewTemplates = isRmsNorm && isDav3510 &&
                                     context->GetDeterministicLevel() != BATCH_INVARIANT_LEVEL;
     const uint64_t blockFactor = RegbaseCeilDiv(numRow, static_cast<uint64_t>(numCore));
     const uint32_t useCoreNum = static_cast<uint32_t>(RegbaseCeilDiv(numRow, blockFactor));

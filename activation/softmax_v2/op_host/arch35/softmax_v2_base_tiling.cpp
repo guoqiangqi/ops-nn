@@ -22,6 +22,7 @@
 #include <iostream>
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_impl_registry.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace Ops::Base;
 using namespace AscendC;
@@ -255,8 +256,8 @@ ge::graphStatus SoftmaxV2TilingBase::GetPlatformInfo()
         aicoreParams_.ubSize = static_cast<int64_t>(ubSizeTemp);
         // Detect target soc at tiling runtime via GetCurNpuArch, consistent with
         // gather_nd / scatter_update / scatter_nd_update / index_fill / unsorted_segment_*.
-        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
-                      ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
+        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+                      ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202);
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -13,6 +13,7 @@
  * \brief
  */
 #include "add_layer_norm_quant_tiling.h"
+#include "op_host/util/op_const_def.h"
 
 namespace optiling {
 constexpr int32_t CONST_2 = 2;
@@ -436,7 +437,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantFullLoadTiling()
     int64_t tmpMeanRstdPoints = sizeof(float) * 1 + sizeof(float) * 1;
     int64_t rowFactor = inOutCols + outScalePoints + tmpXBufCols + tmpMeanRstdPoints;
 
-    if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
+    if (arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202) {
         ubAvaliable -= (quantBufSize + weightBufSize + UB_RESERVED_BYTE);
         rowFactor += binaryAddUbSize;
     } else {
@@ -520,7 +521,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantFullLoadTiling()
     int64_t tmpBufsCols = sizeof(float) * this->colsAligned_ + sizeof(float) * 1 + sizeof(float) * 1;
     int64_t rowFactor = inOutCols + tmpBufsCols;
 
-    if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
+    if (arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202) {
         ubAvaliable -= (quantBufSize + weightBufSize + UB_RESERVED_BYTE);
         rowFactor += binaryAddUbSize;
     } else {
