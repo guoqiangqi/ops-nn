@@ -35,11 +35,11 @@
      $$
      sum\_exp\_logits\_local = sum(exp(sub\_res), dim=-1)
      $$
-  5. 计算$target$小于$vocab\_start\_index$或$target$大于$vocab\_end\_index$的mask
+   5. 计算$target$小于$vocab\_start\_index$或$target$大于等于$vocab\_end\_index$的mask
 
-     $$
-     target\_mask = (target < vocab\_start\_index) | (target > vocab\_end\_index)
-     $$
+      $$
+      target\_mask = (target < vocab\_start\_index) | (target >= vocab\_end\_index)
+      $$
   6. 计算$masked\_target$
 
      $$
@@ -184,3 +184,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_fused_linear_online_max_sum.cpp](examples/arch22/test_aclnn_fused_linear_online_max_sum.cpp) | 通过[aclnnFusedLinearOnlineMaxSum](docs/aclnnFusedLinearOnlineMaxSum.md)接口方式调用FusedLinearOnlineMaxSum算子。 |
+| torch_npu接口 | [test_e2e_fused_linear_online_max_sum.py](examples/arch35/test_e2e_fused_linear_online_max_sum.py) | 通过torch_npu.npu_fused_linear_online_max_sum接口方式调用FusedLinearOnlineMaxSum算子。 |
