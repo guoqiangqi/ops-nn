@@ -222,12 +222,20 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
 #ifndef UNION_SPARSE_META_SIMD_OUTPUT_KIB
 #define UNION_SPARSE_META_SIMD_OUTPUT_KIB 32
 #endif
+#ifndef UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT
+#define UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT 0
+#endif
     uint64_t window = UNION_SPARSE_META_SIMD_INPUT_WINDOW;
     uint64_t outputBytes = UNION_SPARSE_META_SIMD_OUTPUT_KIB * 1024U;
+    // A2 complete-output windows show that Y128 padding loses bandwidth with
+    // 16KiB writes. Keep32KiB there; smaller-Y resident merging benefits from
+    // the extra algorithm UB made available by16KiB output slots.
+    if (UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT && *blockY == 128)
+        outputBytes = std::max<uint64_t>(outputBytes,32U*1024U);
     constexpr uint64_t reserve = 16U * 1024U;
     constexpr uint64_t metadataBytes = 4U * 136U * 4U + 128U;
     auto fixedBytes = [&]() {
-        return reserve + metadataBytes + 32U * window * 4U + 2U * outputBytes +
+        return reserve + metadataBytes + *unionSize * window * 4U + 2U * outputBytes +
             2U * (outputBytes / (*blockY * 4U)) * 8U;
     };
     const uint64_t minOutputBytes = std::max<uint64_t>(1024U, *blockY * 8U * 4U);
@@ -245,6 +253,7 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     // No GM bitset or high-level API scratch is used by the SIMD backend.
     workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
+    context->SetTilingKey(static_cast<uint64_t>(*unionSize));
     return ge::GRAPH_SUCCESS;
 }
 

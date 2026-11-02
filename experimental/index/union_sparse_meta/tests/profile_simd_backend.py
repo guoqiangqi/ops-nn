@@ -6,11 +6,14 @@ from bench_simd_backends import prepare, provenance
 
 p = argparse.ArgumentParser()
 p.add_argument('--case', choices=('gbsa', 'stream', 'boundary', 'padding', 'single', 'empty8', 'empty16',
-    'resident', 'resident_overlap', 'resident_bit31', 'reuse', 'headwrap', 'unaligned', 'compact_tail', 'metadata', 'lowcount8', 'lowcount16'), default='gbsa')
+    'stream16', 'vector_bit31', 'vector_unaligned', 'resident', 'resident_overlap', 'resident_bit31', 'reuse', 'headwrap', 'unaligned', 'compact_tail', 'metadata', 'lowcount8', 'lowcount16'), default='gbsa')
 p.add_argument('--launches', type=int, default=1)
 p.add_argument('--small', action='store_true', help='One-group sanitizer workload, same K and data path')
 a = p.parse_args()
 specs = {
+    'stream16': dict(y=8,w=16,k=1025,pattern='disjoint',h=1,q=[16],kv=[1048576]),
+    'vector_bit31': dict(y=8,w=32,k=17,pattern='large_id',h=1,q=[33],kv=[2147483647]),
+    'vector_unaligned': dict(y=16,w=8,k=513,pattern='mixed',h=2,q=[11,0,9],kv=[16383,0,16401],sq=[9,0,7],sk=[16131,0,15999]),
     'gbsa': dict(y=8, w=8, k=513, pattern='random', h=1, q=[512], kv=[16384]),
     'stream': dict(y=8, w=32, k=1025, pattern='disjoint', h=1, q=[32], kv=[32*1025*8]),
     'boundary': dict(y=128, w=32, k=513, pattern='random', h=1, q=[33, 0, 35],

@@ -33,13 +33,16 @@ using namespace AscendC;
 #define UNION_SPARSE_META_SIMD_TABLE_FAST 0
 #endif
 #ifndef UNION_SPARSE_META_SIMD_TABLE_UNROLL
-#define UNION_SPARSE_META_SIMD_TABLE_UNROLL 2
+#define UNION_SPARSE_META_SIMD_TABLE_UNROLL 1
+#endif
+#ifndef UNION_SPARSE_META_SIMD_VECTOR_PATH
+#define UNION_SPARSE_META_SIMD_VECTOR_PATH 0
 #endif
 constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
 
-class UnionSparseMeta {
+template<int32_t GroupWidth = 0> class UnionSparseMeta {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv,
         GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,
@@ -63,7 +66,7 @@ public:
         window_ = t.simdInputWindow; tile_ = t.simdTileBlocks;
         algorithmBytes_ = t.simdAlgorithmBytes;
         pipe_.InitBuffer(metaBuf_, 4 * kMetaStride * sizeof(int32_t));
-        pipe_.InitBuffer(inputBuf_, kMaxRows * window_ * sizeof(int32_t));
+        pipe_.InitBuffer(inputBuf_, Width() * window_ * sizeof(int32_t));
         pipe_.InitBuffer(countBuf_, kMaxRows * sizeof(int32_t));
         pipe_.InitBuffer(pairBuf_, 2 * tile_ * 2 * sizeof(int32_t));
         pipe_.InitBuffer(outputBuf_, 2 * tile_ * by_ * sizeof(int32_t));
@@ -74,6 +77,7 @@ public:
         metaStart_ = -1; request_ = 0; requestGroup_ = 0;
         pending_[0] = false; pending_[1] = false;
         paddingReady_[0] = false; paddingReady_[1] = false;
+        vectorOffsetsReady_ = false;
     }
 
     __aicore__ inline void Process()
@@ -100,6 +104,8 @@ public:
     }
 
 private:
+    __aicore__ inline int64_t Width() const
+    { return GroupWidth == 0 ? width_ : int64_t(GroupWidth); }
     template<HardEvent E> __aicore__ inline void Fence()
     { SetFlag<E>(EVENT_ID0); WaitFlag<E>(EVENT_ID0); }
 
@@ -152,10 +158,10 @@ private:
                 int64_t(meta_.GetValue(r + 1)) - qBase;
             kvLen_ = hasKv_ ? meta_.GetValue(3 * kMetaStride + r) :
                 int64_t(meta_.GetValue(kMetaStride + r + 1)) - meta_.GetValue(kMetaStride + r);
-            const int64_t n = (qLen_ + width_ - 1) / width_;
+            const int64_t n = (qLen_ + Width() - 1) / Width();
             if (target < requestGroup_ + n) {
-                q0_ = (target - requestGroup_) * width_;
-                rows_ = qLen_ - q0_ < width_ ? qLen_ - q0_ : width_;
+                q0_ = (target - requestGroup_) * Width();
+                rows_ = qLen_ - q0_ < Width() ? qLen_ - q0_ : Width();
                 qStart_ = qBase + q0_;
                 logicalBlocks_ = (kvLen_ + by_ - 1) / by_;
                 causal_ = kvLen_ - qLen_ + q0_;
@@ -198,7 +204,7 @@ private:
     }
     __aicore__ inline void Update(int32_t row)
     {
-        int32_t node = width_ + row;
+        int32_t node = Width() + row;
         tree_[node] = live_[row] ? row : -1;
         for (node >>= 1; node; node >>= 1)
             tree_[node] = Winner(tree_[node * 2], tree_[node * 2 + 1]);
@@ -294,8 +300,8 @@ private:
     }
     __aicore__ inline void Tree()
     {
-        for (int32_t r = 0; r < width_; ++r) tree_[width_ + r] = live_[r] ? r : -1;
-        for (int32_t p = width_ - 1; p > 0; --p) tree_[p] = Winner(tree_[2*p], tree_[2*p+1]);
+        for (int32_t r = 0; r < Width(); ++r) tree_[Width() + r] = live_[r] ? r : -1;
+        for (int32_t p = Width() - 1; p > 0; --p) tree_[p] = Winner(tree_[2*p], tree_[2*p+1]);
         while (tree_[1] >= 0) {
             const int32_t id = value_[tree_[1]];
             uint32_t bits = 0;
@@ -307,6 +313,7 @@ private:
             Emit(id, bits);
         }
     }
+    #include "union_sparse_meta_vector.h"
     __aicore__ inline void TableUpdate(int32_t id, __ubuf__ uint32_t* table,
         uint32_t upper, uint32_t bit, int32_t& last)
     {
@@ -355,6 +362,7 @@ private:
     }
     __aicore__ inline void Table()
     {
+        vectorOffsetsReady_ = false;
         auto table = algorithmBuf_.Get<uint32_t>()[residentWords_];
         // Include one extra64-lane block in the budgeted table allocation.
         // Short output tiles may round their final bitmap read past ceil(L/64).
@@ -428,7 +436,7 @@ private:
         auto selected = table[aligned].ReinterpretCast<uint8_t>();
         // The input windows are dead after the table update. Reuse their UB for
         // exact int32 IDs; no full-L sequence or additional persistent buffer.
-        const int32_t chunk = tile_ < kMaxRows * window_ ? tile_ : kMaxRows * window_;
+        const int32_t chunk = tile_ < Width() * window_ ? tile_ : Width() * window_;
         for (int32_t start = 0; start < logicalBlocks_; start += chunk) {
             const int32_t n = logicalBlocks_ - start < chunk ? logicalBlocks_ - start : chunk;
             Fence<HardEvent::S_V>();
@@ -460,10 +468,10 @@ private:
     __aicore__ inline void PreloadRows()
     {
         residentStride_ = (topK_ + 7) / 8 * 8;
-        residentWords_ = width_ * residentStride_;
+        residentWords_ = Width() * residentStride_;
         resident_ = algorithmBuf_.Get<int32_t>();
         uniqueEntries_ = 0; maxUnique_ = 0;
-        for (int32_t r = 0; r < width_; ++r) {
+        for (int32_t r = 0; r < Width(); ++r) {
             const int32_t n = limit_[r], base = r * residentStride_;
             if (n != 0) Read(resident_[base], input_[(head_ * totalQ_ + qStart_ + r) * topK_], n);
             int32_t unique = 0, last = -1;
@@ -479,8 +487,9 @@ private:
     }
     __aicore__ inline void VectorMerge()
     {
+        vectorOffsetsReady_ = false;
         const int32_t runLength = ((residentInput_ ? maxUnique_ : topK_) + 31) / 32 * 32;
-        const int32_t total = width_ * runLength;
+        const int32_t total = Width() * runLength;
         auto src = algorithmBuf_.Get<float>();
         auto dst = src[total * 2];
         auto words = src.ReinterpretCast<uint32_t>();
@@ -492,8 +501,8 @@ private:
             // First repack rows without clobbering unread IDs, then expand
             // backwards to key/payload proposals in the SAME UB allocation.
             const bool shrink = runLength <= residentStride_;
-            for (int32_t step = 0; step < width_; ++step) {
-                const int32_t r = shrink ? step : width_ - 1 - step;
+            for (int32_t step = 0; step < Width(); ++step) {
+                const int32_t r = shrink ? step : Width() - 1 - step;
                 for (int32_t j = 0; j < limit_[r]; ++j) {
                     const int32_t at = shrink ? j : limit_[r] - 1 - j;
                     resident_.SetValue(r * runLength + at, resident_.GetValue(r * residentStride_ + at));
@@ -505,7 +514,7 @@ private:
                 words.SetValue(i*2, id >= 0 ? 0x7effffffU - uint32_t(id) : 0U);
                 words.SetValue(i*2+1, id >= 0 ? 1U << uint32_t(i / runLength) : 0U);
             }
-        } else for (int32_t r = 0; r < width_; ++r) {
+        } else for (int32_t r = 0; r < Width(); ++r) {
             int32_t j = 0;
             while (live_[r]) {
                 const int32_t id = value_[r];
@@ -522,7 +531,7 @@ private:
             }
         }
         Fence<HardEvent::S_V>();
-        int32_t runs = width_, run = runLength;
+        int32_t runs = Width(), run = runLength;
         while (runs > 1) {
             const int32_t nextRuns = (runs + 3) / 4;
             for (int32_t p = 0; p < nextRuns; ++p) {
@@ -553,12 +562,13 @@ private:
     __aicore__ inline int32_t StreamStart(int32_t node)
     {
         if (node < 32) return node * streamLeaf_ * 2;
-        if (node < 40) return width_ * streamLeaf_ * 2 + (node - 32) * streamLeaf_ * 8;
-        if (node < 42) return width_ * streamLeaf_ * 4 + (node - 40) * streamLeaf_ * 32;
-        return width_ * streamLeaf_ * 6;
+        if (node < 40) return Width() * streamLeaf_ * 2 + (node - 32) * streamLeaf_ * 8;
+        if (node < 42) return Width() * streamLeaf_ * 4 + (node - 40) * streamLeaf_ * 32;
+        return Width() * streamLeaf_ * 6;
     }
     __aicore__ inline void FillLeaf(int32_t row)
     {
+        if (vectorStreaming_) { FillVectorLeaf(row); return; }
         const int32_t base = StreamStart(row);
         int32_t n = 0;
         while (n < streamLeaf_ && live_[row]) {
@@ -571,6 +581,7 @@ private:
     }
     __aicore__ inline void MergeStreams(int32_t node, int32_t first, int32_t children)
     {
+        if (vectorStreaming_) { MergeVectorStreams(node,first,children); return; }
         int32_t sources[4] = {}; uint16_t lens[4] = {}; int32_t active = 0;
         auto floats = stream_.ReinterpretCast<float>();
         for (int32_t child = first; child < first + children; ++child) {
@@ -622,7 +633,7 @@ private:
     }
     __aicore__ inline void FillLevel2(int32_t group)
     {
-        const int32_t available = width_ / 4 - group * 4;
+        const int32_t available = Width() / 4 - group * 4;
         const int32_t n = available < 4 ? available : 4;
         for (int32_t i = group * 4; i < group * 4 + n; ++i)
             if (streamLength_[32 + i] == 0) FillLevel1(i);
@@ -630,16 +641,17 @@ private:
     }
     __aicore__ inline void StreamingMerge()
     {
+        vectorOffsetsReady_ = false;
         stream_ = algorithmBuf_.Get<uint32_t>()[residentWords_];
-        const int32_t levels = width_ <= 16 ? 3 : 4;
+        const int32_t levels = Width() <= 16 ? 3 : 4;
         streamLeaf_ = 32;
-        while (streamLeaf_ < 256 && width_ * (streamLeaf_ * 2) * 8 * levels <=
+        while (streamLeaf_ < 256 && Width() * (streamLeaf_ * 2) * 8 * levels <=
             algorithmBytes_ - residentWords_ * 4) streamLeaf_ *= 2;
         for (int32_t i = 0; i < 43; ++i) { streamLength_[i] = 0; streamOffset_[i] = 0; }
         int32_t lastId = -1; uint32_t bits = 0;
-        const int32_t root = width_ <= 16 ? 40 : 42;
+        const int32_t root = Width() <= 16 ? 40 : 42;
         while (true) {
-            if (width_ <= 16) FillLevel2(0);
+            if (Width() <= 16) FillLevel2(0);
             else {
                 for (int32_t i = 0; i < 2; ++i)
                     if (streamLength_[40+i] == 0) FillLevel2(i);
@@ -674,23 +686,41 @@ private:
     }
     __aicore__ inline void Merge()
     {
+        vectorStreaming_ = false;
         rank_ = 0; buffered_ = 0; slot_ = 0; BeginTile();
         Read(cnt_, counts_[head_ * totalQ_ + qStart_], rows_);
-        int32_t active = 0, single = -1; int64_t entries = 0;
+        int32_t active = 0, single = -1, countActive = 0; int64_t entries = 0, inputRuns = 0, packedProposals = 0;
         residentInput_ = false; residentWords_ = 0; uniqueEntries_ = 0; maxUnique_ = 0;
-        for (int32_t r = 0; r < width_; ++r) {
+        for (int32_t r = 0; r < Width(); ++r) {
             pos_[r] = 0; limit_[r] = r < rows_ ? cnt_.GetValue(r) : 0;
             if (limit_[r] < 0) limit_[r] = 0;
             if (limit_[r] > topK_) limit_[r] = topK_;
             entries += limit_[r];
+            countActive += limit_[r] != 0;
+            inputRuns += (int64_t(limit_[r])+kVectorLanes-1)/kVectorLanes;
+            packedProposals += (int64_t(limit_[r])+7)/8*8;
         }
-        const int64_t preloadBytes = width_ * ((topK_ + 7) / 8 * 8) * 4;
+        // Vector preprocessing validates and deduplicates its own input. Avoid
+        // priming scalar cursors (and re-reading their first GM windows) first.
+        bool vectorDone = entries == 0;
+        const bool residentVector = UNION_SPARSE_META_SIMD_VECTOR_PATH && CanVectorResident();
+        if (UNION_SPARSE_META_SIMD_VECTOR_PATH && entries >= 512 && countActive > 1 &&
+            PreferVectorWork(entries,countActive,inputRuns,packedProposals,!residentVector)) {
+            if (residentVector) { VectorResident(); vectorDone = true; }
+            else if ((UNION_SPARSE_META_SIMD_VECTOR_PATH == 2 ||
+                (UNION_SPARSE_META_SIMD_VECTOR_PATH >= 3 && PreferVectorStream(entries,countActive))) &&
+                VectorLeafSize() != 0) {
+                VectorStream(); vectorDone = true;
+            }
+        }
+        if (!vectorDone) {
+        const int64_t preloadBytes = Width() * ((topK_ + 7) / 8 * 8) * 4;
         if (UNION_SPARSE_META_SIMD_ALGORITHM >= 4 && UNION_SPARSE_META_SIMD_ALGORITHM <= 8 &&
             preloadBytes <= algorithmBytes_ &&
             (UNION_SPARSE_META_SIMD_ALGORITHM != 7 ||
-                preloadBytes + width_ * 32 * 8 * (width_ <= 16 ? 3 : 4) <= algorithmBytes_))
+                preloadBytes + Width() * 32 * 8 * (Width() <= 16 ? 3 : 4) <= algorithmBytes_))
             PreloadRows();
-        for (int32_t r = 0; r < width_; ++r) {
+        for (int32_t r = 0; r < Width(); ++r) {
             Next(r);
             if (live_[r]) { ++active; single = r; }
         }
@@ -700,7 +730,7 @@ private:
                 do { Next(single); } while (live_[single] && value_[single] == id);
             }
         } else if (active > 1) {
-            const int64_t proposals = width_ * (((residentInput_ ? maxUnique_ : topK_) + 31) / 32 * 32);
+            const int64_t proposals = Width() * (((residentInput_ ? maxUnique_ : topK_) + 31) / 32 * 32);
             const int64_t tableLength = (logicalBlocks_ + 63) / 64 * 64 + 64;
             const int64_t tableBytes = tableLength * 4 + ((tableLength / 8 + 31) / 32 * 32);
             if ((UNION_SPARSE_META_SIMD_ALGORITHM == 1 && tableBytes <= algorithmBytes_) ||
@@ -718,10 +748,11 @@ private:
                 proposals * 16 <= algorithmBytes_ &&
                 proposals < 65536) VectorMerge();
             else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 3 || UNION_SPARSE_META_SIMD_ALGORITHM == 7) &&
-                algorithmBytes_ - residentWords_ * 4 >= width_ * 32 * 8 * (width_ <= 16 ? 3 : 4))
+                algorithmBytes_ - residentWords_ * 4 >= Width() * 32 * 8 * (Width() <= 16 ? 3 : 4))
                 StreamingMerge();
             else Tree();
         }
+        } // scalar fallback
         if (buffered_) Flush(buffered_);
         const int64_t count = rank_;
         while (rank_ < capacity_) {
@@ -752,6 +783,10 @@ private:
     int32_t residentStride_, residentWords_, maxUnique_;
     int64_t uniqueEntries_;
     int32_t streamLength_[43], streamOffset_[43], streamLeaf_;
+    bool vectorOffsetsReady_;
+    int64_t vectorScratchOffset_;
+    bool vectorStreaming_;
+    LocalTensor<uint32_t> vectorScratch_;
 };
 } // namespace UnionSparseMetaArch22
 #endif

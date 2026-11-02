@@ -30,11 +30,26 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     GET_TILING_DATA_WITH_STRUCT(UnionSparseMetaTilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 300
-    UnionSparseMetaArch22::UnionSparseMeta op;
+    if (TILING_KEY_IS(8)) {
+        UnionSparseMetaArch22::UnionSparseMeta<8> op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(16)) {
+        UnionSparseMetaArch22::UnionSparseMeta<16> op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(32)) {
+        UnionSparseMetaArch22::UnionSparseMeta<32> op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
+    }
 #else
     UnionSparseMetaNs::UnionSparseMeta op;
-#endif
-    op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount, exactMask,
-            workspace, tilingData);
+    op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+        unionCount, exactMask, workspace, tilingData);
     op.Process();
+#endif
 }
