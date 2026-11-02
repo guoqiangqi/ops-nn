@@ -506,21 +506,30 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
         // KR12: 主用例模板走重构版V2(参数预计算+精简K循环), 其他走原路径
-        // loadB2Condition 必须为 TRANSPOSE_AND_REVERSE(16777217 族): B1 装载走
-        // LoadToB1Dn2Nz, 与 IssueB1LoadFast 预计算的 NZ 布局一致; REVERSE_ONLY(16777218 族)
-        // 走 LoadToB1Dn2NzTranspose 等变体, 布局不同, 必须回退原路径
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
-                      Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 &&
-                      Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_AND_REVERSE &&
-                      !Intf::conv3dConfig.enableC04Flag && !hasBias &&
-                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        // [NDHWC 放宽] 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
+        // [stepK 尾部切换修复] 移除 kIdx>0 守卫, kIterStepKaTail==0 时从 kIdx=0 切换
+        // [stepK 放宽] 移除 stepKa==stepKb==1 和 tailK==baseK 限制
+        // [strideH/W 放宽] 移除 strideH==strideW==1 和 realWoSize==wo 限制
+        // [KS 放宽] 允许 KS-HW + KS-H: A1 参数复用原 CalcA1*Dn2NzLoadParams
+        //   (KS-HW 走4KernelSplit分支含subPad裁剪/realWo收缩/逐行拷贝, KS-H strideH视作1),
+        //   B1 走 ForKernelSplit* 变体, 负 backpropPad 由 4KernelSplit 处理;
+        //   KS-H 此前构造用例(NDHWC权重+hk6wk3)原路径即GOLDEN_FAILURE为用例构造问题,
+        //   从通过的KS-HW用例派生(NCDHW权重 k3x3 仅改W方向 strideH2/strideW1)后
+        //   key=16777730 原路径+V2 均真机验证通过
+        // [B1 分派修复] 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
+        constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
+                                    Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
+                      !hasBias && Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && v2XTypeOk &&
+                      !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+            // [strideH/W 放宽] V2 Phase2 已实现复杂分支 dn2Nz 参数 + fmatrix woExpand + srcAOff hoOffset strideH 修正
+            // [KS放宽] KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
+            const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
+                                  self->ctx.tiling_->backpropPadRight >= 0) ||
+                                 (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
             if (!self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ && !self->ctx.isB1FullLoadFlag_ &&
                 !self->ctx.isA1FullLoadFlag_ && self->ctx.tiling_->al1Pbuffer > 1 &&
-                self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.tiling_->strideW == 1 &&
-                self->ctx.tiling_->strideH == 1 && self->ctx.realWoSize_ == self->ctx.tiling_->wo &&
-                self->ctx.tiling_->backpropPadLeft >= 0 && self->ctx.tiling_->backpropPadRight >= 0 &&
-                self->ctx.tailK_ == self->ctx.tiling_->baseK && self->ctx.curStepKa_ == 1 &&
-                self->ctx.curStepKb_ == 1) {
+                self->ctx.tiling_->bl1Pbuffer > 1 && v2PadOk) {
                 ComputeForKIterV2<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
                                                         l0PingPongFlag, isLastKd);
                 isFirstDk = false;
@@ -1076,8 +1085,11 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // K循环触发点(CrossBlockPreloadA1)仅执行AllocTensor+DataCopy+EnQue。
 // 此处Calc会写ctx.load3d_/realWoSize_等(下一块值), 当前块的kIdx=0加载会随即覆写, 安全。
 // 门控(缺一不可, 与触发点解耦后在此统一判定):
-// - 模板: NO_SPLIT + GM_TO_L1 + 非C04 + 非ENLARGE + dedy格式NCDHW(Dn2Nz路径)
-// - 运行时: 非splitK/ksCoutFullLoad/fullLoad, al1Pbuffer>1, ORDER_N, dk==1,
+// - 模板: 非KS-H + GM_TO_L1 + 非C04 + 非ENLARGE + xType(NCDHW/NDHWC) + 非int8 (KS-HW 已放开;
+//   DHWCN/FRACTAL_Z/int8 布局的 B 头预取未真机验证, 保守不武装)
+// - 运行时: 非splitK/ksCoutFullLoad/fullLoad, al1Pbuffer>1, ORDER_N, singleShapeDin==1
+//   (实测 BP15/42网络/KS 用例 host tiling 对 D 一律单平面分块, 该门休眠;
+//   dk>1 由 isLastKd 守卫准入, OpenSora dk=4 预取激活验证通过),
 //   任意mIter/nIter(触发点限定最后iterate末K窗口, 见ComputeL1APreLoad的isLastIter_守卫)
 // 跨块预取特性门控(供块类在调用PrefetchNextRoundA1Head之前前置判断):
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
@@ -1094,12 +1106,22 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     //    先限定单组; Magvit2(kIter=18)不走keep, 主用例性能无影响。
     // 性能背景: KR12+跨块预取组合在 Magvit2 背靠背 A/B 实测 61.8 vs HEAD 70.4µs(-12%),
     // 重构/预取单独均无收益, 组合是收益的必要条件, 故此处恢复预取启用。
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+    // [KS放宽] 允许 KS-HW: 块尾 IterateForKernelSplit 的收尾推进使 splitH/WIndex_/splitIndex_/
+    // load3d_.filterW/H 在块边界自同步回首子kernel状态(武装点所见即下一块首iterate状态),
+    // A1 头参数由 CalcA1Dn2NzLoadParams 的 4KernelSplit 分支自动处理; KS-H 块循环
+    // (CalBasicBlockCoreForSplitH)无预取挂点, 保持不适用
+    // [B1布局收窄] 与 V2 dispatch 一致排除 DHWCN/FRACTAL_Z 与 int8(A16W8): 这些布局的
+    // B 头预取路径(IssueB1HeadCopy 有对应分支)从未真机验证, 保守回退原路径不武装
+    constexpr bool preloadXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
+                                     Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
-        // vecTrans放开: B1 head预取的LoadGmDataToB1ForDn2Nz内部已有enableVecTrans的stride
-        // 分支(AlignUp16(cinG)), head偏移0兼容; 转置在首块前完成(j==0 CrossCoreWaitVecTrans),
-        // 预取在块尾触发无时序竞争; dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && preloadXTypeOk &&
+                  !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+        // vecTrans放开: B1 head预取的IssueB1HeadCopy已有enableVecTrans分支(前置转置
+        // 布局走 Nd2NzTranspose/ForKernelSplit, 原经ForDn2Nz绕过vecTrans分支为缺陷已修),
+        // 转置在首块前完成(j==0 CrossCoreWaitVecTrans), 预取在块尾触发无时序竞争;
+        // dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
         return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                  self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                  self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
@@ -1111,11 +1133,19 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 template <class Intf>
 static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMStart, uint64_t nextDin,
                                                    int32_t nextHoStart, uint32_t nextMIter, uint32_t nextTailM,
-                                                   uint32_t nextSingleCin, uint8_t nextSameWeightB)
+                                                   uint32_t nextSingleCin, uint8_t nextSameWeightB,
+                                                   uint32_t nextBatchCoreIdx)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+    // [KS放宽] 允许 KS-HW: 块边界的 split 状态自同步(见IsCrossBlockPreloadEligible注释),
+    // 武装点所见 splitIndex_/filterW/H/kIter_/stepK 即下一块首子kernel的正确值;
+    // 新增 nextBatchCoreIdx 换入: KS-HW 的 CalcCurHoSize4KernelSplit 末批 curHoSize 收缩
+    // 依赖 curBatchCoreIdx_(NO_SPLIT 不读该字段, 换入无副作用)
+    constexpr bool armXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
+                                 Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && armXTypeOk &&
+                  !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                      self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                      self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
@@ -1132,6 +1162,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             auto savedMIter = self->ctx.mIter_;
             auto savedTailM = self->ctx.tailM_;
             auto savedSingleCin = self->ctx.singleShapeCin_;
+            auto savedBatchCoreIdx = self->ctx.curBatchCoreIdx_;
             // Calc会以"下一块"参数覆写load3d_/realWoSize_: 先保存当前块值,
             // Calc后把下一块值存入快照(供skip分支直接拷贝), 再恢复当前块值
             auto savedLoad3d = self->ctx.load3d_;
@@ -1145,6 +1176,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.mIter_ = nextMIter;
             self->ctx.tailM_ = nextTailM;
             self->ctx.singleShapeCin_ = nextSingleCin;
+            self->ctx.curBatchCoreIdx_ = nextBatchCoreIdx;
             UpdateL1ComputeInfo<Intf>(self);
             if (likely(self->ctx.needComputeFlag_)) {
                 int64_t nextDoutIdx = 0;
@@ -1187,8 +1219,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                             // (m1_co128: kIter=8,stepKb=4)存在约3%元素超差的确定性精度缺陷,
                             // 根因未定位; 单组(din8_1x1: kIter==stepKb)验证正确。Magvit2
                             // (kIter=18)不满足门控不走keep, 主用例性能无影响, 回退B头预取。
-                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= self->ctx.curStepKb_ &&
-                                self->ctx.tiling_->dkHkWk == 1) {
+                            // [KS放宽] b1Keep 仅限 NO_SPLIT: KS-HW 块内其余子kernel的 B1
+                            // 装载(strideH*strideW-1次)会循环覆写 ping-pong 槽, 驻留 tensor
+                            // 无法存活到下一块, 强制走跨块B头预取
+                            if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL && nextSameWeightB != 0 &&
+                                self->ctx.kIter_ <= self->ctx.curStepKb_ && self->ctx.tiling_->dkHkWk == 1) {
                                 // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
                                 // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,
                                 // 消除每块2次NCDHW跨步B搬运(碎片化访问, 带宽主要构成)。
@@ -1218,6 +1253,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.mIter_ = savedMIter;
             self->ctx.tailM_ = savedTailM;
             self->ctx.singleShapeCin_ = savedSingleCin;
+            self->ctx.curBatchCoreIdx_ = savedBatchCoreIdx;
             self->ctx.load3d_ = savedLoad3d;
             self->ctx.realWoSize_ = savedRealWoSize;
         }
@@ -1262,10 +1298,31 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
         if (likely(self->ctx.xblkB1Ok_ != 0 && kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
             auto savedWeightB = self->ctx.weightGlobal_;
             self->ctx.weightGlobal_ = self->ctx.xblkWeightB_;
+            // [KS放宽] KS-HW 的 B 头装载函数(LoadToB1Dn2NzTransposeForKernelSplitHW/
+            // Nd2NzForKernelSplit)内部读 ctx.splitH/WIndex_/splitIndex_ 决定子kernel重排
+            // 几何与权重源偏移; 触发点处于块内最后子kernel(状态为末子kernel), 需临时切回
+            // 首子kernel(split start)状态 — 该三元组在块边界自同步, 此处镜像武装点所见
+            uint32_t savedSplitHIdx = 0;
+            uint32_t savedSplitWIdx = 0;
+            uint32_t savedSplitIdx = 0;
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                savedSplitHIdx = self->ctx.splitHIndex_;
+                savedSplitWIdx = self->ctx.splitWIndex_;
+                savedSplitIdx = self->ctx.splitIndex_;
+                self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
+                self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
+                self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW +
+                                        self->ctx.splitWStartIndex_;
+            }
             auto useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
             Convolution3DBackpropFunc::IssueB1HeadCopy<Intf>(self, self->ctx.xblkCinSize_, self->ctx.xblkCoutSize_,
                                                              useB1Buf);
             self->ctx.inQueL1B_.EnQue(useB1Buf);
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                self->ctx.splitHIndex_ = savedSplitHIdx;
+                self->ctx.splitWIndex_ = savedSplitWIdx;
+                self->ctx.splitIndex_ = savedSplitIdx;
+            }
             self->ctx.weightGlobal_ = savedWeightB;
             self->ctx.b1HeadPreloaded_ = 1;
         }

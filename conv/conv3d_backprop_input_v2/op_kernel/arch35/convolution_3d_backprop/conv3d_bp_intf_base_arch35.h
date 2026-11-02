@@ -160,10 +160,11 @@ public:
 
     __aicore__ inline void ArmCrossBlockPreload(uint64_t nextMStart, uint64_t nextDin, int32_t nextHoStart,
                                                 uint32_t nextMIter, uint32_t nextTailM, uint32_t nextSingleCin,
-                                                uint8_t nextSameWeightB)
+                                                uint8_t nextSameWeightB, uint32_t nextBatchCoreIdx)
     {
         Convolution3DBackpropFunc::ArmCrossBlockPreload<ConvBpIntf>(this, nextMStart, nextDin, nextHoStart, nextMIter,
-                                                                    nextTailM, nextSingleCin, nextSameWeightB);
+                                                                    nextTailM, nextSingleCin, nextSameWeightB,
+                                                                    nextBatchCoreIdx);
     }
 
     __aicore__ inline bool IsCrossBlockPreloadEligible()

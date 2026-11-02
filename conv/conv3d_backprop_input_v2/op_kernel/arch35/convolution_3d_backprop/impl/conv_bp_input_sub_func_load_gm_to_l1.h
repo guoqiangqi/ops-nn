@@ -503,11 +503,20 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
 // B1头部搬运发射(跨块预取触发点专用): 头部位置(kIdx=0,kd=0,hk=0,wk=0)的GM源偏移恒为0,
 // cin/cout尺寸由武装点预计算; 本函数仅做格式分派+DataCopy, 保证触发点标量开销最小。
 // 调用前需将ctx.weightGlobal_临时切换为下一块的权重基址。
+// [vecTrans修复] 前置转置布局头偏移同为0, 但装载函数必须走 Nd2NzTranspose(KS 走
+// ForKernelSplit)而非 xType 格式分派 — 原实现漏了该分支, vecTrans 场景B头内容错。
 template <class Intf>
 __aicore__ inline void IssueB1HeadCopy(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
                                        const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
-    if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+    if (unlikely(self->ctx.tiling_->enableVecTrans != 0)) {
+        // 前置转置布局(Cout,Dk,Hk,Wk,Cin1,Cin0): 头偏移0, KS需子kernel重排
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
+            LoadToB1Nd2NzForKernelSplit<Intf>(self, curCinSize, curCoutSize, 0, useB1Buf);
+        } else {
+            LoadToB1Nd2NzTranspose<Intf>(self, curCinSize, curCoutSize, 0, useB1Buf);
+        }
+    } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadGmDataToB1ForDn2Nz<Intf, false>(self, curCinSize, curCoutSize, 0, useB1Buf);
     } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::DHWCN) {
         LoadGmDataToB1DHWCN2NzTranspose(self, curCinSize, curCoutSize, 0, useB1Buf);

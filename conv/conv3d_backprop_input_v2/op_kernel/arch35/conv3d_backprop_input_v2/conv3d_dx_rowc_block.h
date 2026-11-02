@@ -390,12 +390,21 @@ protected:
         uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
         uint64_t nextMIter = DivCeil(mCoreUse, this->tiling_->baseM);
         int32_t savedCtxHoStart = this->dedx_.ctx.curHoStartIdx_;
-        int32_t nextHoStart = static_cast<int32_t>(nextMStart / this->tiling_->wi) - this->tiling_->backpropPadUp;
+        int32_t nextHoStart;
+        if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+            // [KS放宽] KS-HW 的 M 空间是抽样后坐标(除以 splitWi_), backpropPadUp 减半
+            // (对齐 SetStartIdx 的 SPLIT_KERNEL_HW 分支)
+            nextHoStart = static_cast<int32_t>(nextMStart / this->dedx_.ctx.splitWi_) -
+                          (this->tiling_->backpropPadUp >> 1);
+        } else {
+            nextHoStart = static_cast<int32_t>(nextMStart / this->tiling_->wi) - this->tiling_->backpropPadUp;
+        }
         this->dedx_.ctx.curHoStartIdx_ = nextHoStart;
         this->CalBasicBlockOffset();
         auto nextOutBp = this->dedyGm_[this->offsetA_];
         auto nextWeightB = this->filterGm_[this->offsetB_];
         uint64_t nextNCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+        uint32_t nextBatchCoreIdx = this->batchCoreIdx_;
         this->dedx_.ctx.curHoStartIdx_ = savedCtxHoStart;
 
         // restore 当前块的索引与偏移
@@ -421,7 +430,7 @@ protected:
         uint8_t nextSameWeightB = (this->offsetB_ == savedOffsetB) ? 1 : 0;
         this->dedx_.ArmCrossBlockPreload(nextMStart, nextDin, nextHoStart, static_cast<uint32_t>(nextMIter),
                                          static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM),
-                                         static_cast<uint32_t>(nextNCoreUse), nextSameWeightB);
+                                         static_cast<uint32_t>(nextNCoreUse), nextSameWeightB, nextBatchCoreIdx);
     }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
