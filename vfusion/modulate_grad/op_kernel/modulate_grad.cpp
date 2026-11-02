@@ -505,12 +505,18 @@ private:
         for (uint32_t l = 0; l < currentL_; ++l) {
             uint32_t address = currentD_ * l;
             if (has_scale_) {
-                // grad_input row = grad_output * (1 + scale), computed in the T domain
-                // (Mul then Add; both operands and dst are T — no cross-precision mixing).
-                Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[0], d_size);
+                // grad_input row = grad_output * (1 + scale). Computed in fp32 and cast back:
+                // this CANN's Level-2 Mul/Add does not accept bfloat16_t, and fp32 math avoids
+                // any cross-precision issue.
+                Cast(f32InputRow, computegradOutputLocal[address], RoundMode::CAST_NONE, d_size);
                 PipeBarrier<PIPE_V>();
-                Add(computegradInputLocal[address], computegradInputLocal[address], computegradOutputLocal[address],
-                    d_size);
+                Cast(f32GradRow, computescaleLocal[0], RoundMode::CAST_NONE, d_size);
+                PipeBarrier<PIPE_V>();
+                Mul(f32GradRow, f32InputRow, f32GradRow, d_size);
+                PipeBarrier<PIPE_V>();
+                Add(f32GradRow, f32GradRow, f32InputRow, d_size);
+                PipeBarrier<PIPE_V>();
+                Cast(computegradInputLocal[address], f32GradRow, RoundMode::CAST_RINT, d_size);
                 PipeBarrier<PIPE_V>();
             } else {
                 // only shift present: forward is y = x + shift (broadcast over L),
