@@ -164,7 +164,11 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, NormalizeBatch
                         "dim[" + std::to_string(i) + "] is negative (dynamic shape must be instantiated)"),
                     return ge::GRAPH_FAILED);
     }
-    ctx.xShape.assign(xS.GetDims().begin(), xS.GetDims().end());
+    ctx.xShape.clear();
+    ctx.xShape.reserve(xS.GetDimNum());
+    for (size_t i = 0; i < xS.GetDimNum(); ++i) {
+        ctx.xShape.push_back(xS.GetDim(i));
+    }
     ctx.nDim = ctx.xShape[0];
     ctx.cDim = ctx.xShape[1];
     ctx.dDim = ctx.xShape[2];

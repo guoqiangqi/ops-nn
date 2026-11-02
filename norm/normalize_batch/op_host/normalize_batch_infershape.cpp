@@ -49,7 +49,7 @@ static ge::graphStatus InferShape4NormalizeBatch(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 
     // 动态 shape（-1/-2）交给框架展开后再校验
-    if (!IsUnknownRank(*inputShape)) {
+    if (!Ops::Base::IsUnknownRank(*inputShape)) {
         OP_CHECK_IF(inputShape->GetDimNum() != EXPECTED_RANK,
                     OP_LOGE(context, "input_x rank must be 3 (n, c, d), got %zu.", inputShape->GetDimNum()),
                     return ge::GRAPH_FAILED);
@@ -63,11 +63,11 @@ static ge::graphStatus InferShape4NormalizeBatch(gert::InferShapeContext* contex
     // seq_len 形状 (n,) 一致性
     const gert::Shape* seqShape = context->GetInputShape(INPUT_SEQ_LEN_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, seqShape);
-    if (!IsUnknownRank(*seqShape)) {
+    if (!Ops::Base::IsUnknownRank(*seqShape)) {
         OP_CHECK_IF(seqShape->GetDimNum() != 1,
                     OP_LOGE(context, "seq_len rank must be 1, got %zu.", seqShape->GetDimNum()),
                     return ge::GRAPH_FAILED);
-        if (!IsUnknownRank(*inputShape) && seqShape->GetDim(0) >= 0) {
+        if (!Ops::Base::IsUnknownRank(*inputShape) && seqShape->GetDim(0) >= 0) {
             OP_CHECK_IF(seqShape->GetDim(0) != inputShape->GetDim(0),
                         OP_LOGE(context, "seq_len shape (%ld,) must match input_x dim0 (n=%ld).", seqShape->GetDim(0),
                                 inputShape->GetDim(0)),
