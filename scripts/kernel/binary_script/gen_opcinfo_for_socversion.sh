@@ -37,8 +37,7 @@ main() {
             pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  # 支持通过环境变量 BUILD_PATH 指定隔离构建目录（如 build_nz/build_gnd），默认仍为 ${topdir}/build
-  local binary_temp_conf_dir=${BUILD_PATH:-${topdir}/build}/tbe/temp
+  local binary_temp_conf_dir=${topdir}/build/tbe/temp
   local script_file0="${workdir}/${SCRIPT_NAME_OF_GEN_OPINFO}"
   echo "[INFO] ${FILE_NAME}: gen opinfo script path: ${script_file0}"
   if [ ! -f "${script_file0}" ]; then
