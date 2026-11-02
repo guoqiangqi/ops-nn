@@ -1,6 +1,6 @@
 # flash_kda_cp_main
 
-依赖版本：CANNBot-DSL 0.8.0。
+依赖版本：PyPI 正式发布的 `cannbot-dsl==0.8.0`。
 
 ## 产品支持情况
 
@@ -141,12 +141,17 @@ python -m pytest -q test/flash_kda_cp_main/test_flash_kda_cp_main.py
 
 ## 性能
 
-测试在 Ascend 950、CANN 9.2.0 上用 `msprof --task-time=l1` 采集，形状为 `B=1, Nqk=32, Nv=32, S=8192, D=128`，覆盖 BNSD、BSND、TND 三种布局。
+与 preprocess 使用相同的 PyPI 正式 `cannbot-dsl==0.8.0` 独立环境，32 AIC / 64 AIV，
+预热 3 次、采样 8 次。每次预热和采样前都用 1 GiB 数据软件驱逐 L2 并同步，驱逐不计入耗时。
+下表为 main AICore kernel 的设备执行时间中位数，不含 metadata、Host 开销或外部 prefix scan；
+main 消费统一 FP32 仿射 preprocess 路径的产物。
 
-metadata 在采样循环前生成一次，`Task Duration` 只统计 AICore kernel `flash_kda_cp_kernel`。每种布局预热 2 次后连续采样 12 次，表中为 12 次采样的中位数。
+| 布局 | B | S | Nv | D | 当前（μs） |
+|:---|--:|--:|--:|--:|--:|
+| BSND | 1 | 16384 | 6 | 128 | 284.856 |
+| BSND | 1 | 16384 | 12 | 128 | 347.669 |
+| BSND | 1 | 1024 | 96 | 128 | 190.858 |
+| BNSD | 1 | 577 | 5 | 128 | 13.253 |
 
-| Layout | Task Duration 中位数 (us) |
-|:---|--:|
-| BNSD | 280.5 |
-| BSND | 280.2 |
-| TND | 282.5 |
+本轮主要优化 preprocess；两个独立 kernel 的时间不相加作为包含跨 rank prefix scan 的完整 CP 端到端耗时。
+main 输出及末态在上述场景与原始私仓 FP32 路径逐字节一致；现有 TND 多序列白盒验证短尾写回不会覆盖下一条序列。
