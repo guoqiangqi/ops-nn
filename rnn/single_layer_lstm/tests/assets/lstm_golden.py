@@ -332,12 +332,7 @@ class _AclnnForwardCuda:
 class AclnnLstmTestSpec:
     golden = staticmethod(aclnn_lstm_golden)
     third_party = {"torch": _AclnnForwardCuda}
-    # 两方口径（本机无 XPU 三方端点；三方运行可 CLI --compare cross_check 覆盖）。
-    # 显式 max_abs_error_limit：LSTM 输出幅值可随权重/序列长度放大到 1e3 量级，
-    # TTK 动态上限（32*ULP 下限）固定 1e-2 会误判相对误差在 rtol 内的元素；
-    # 逐元素判定仍由 rtol/atol 与 matched_ratio>=0.99 约束。
     tolerance = {
-        "float32": {"standard": "mix_tolerance", "rtol": 1e-3, "atol": 1e-3, "max_abs_error_limit": 1e3},
-        "float16": {"standard": "mix_tolerance", "rtol": 1e-3, "atol": 1e-3, "max_abs_error_limit": 1e2},
-        "bfloat16": {"standard": "mix_tolerance", "rtol": 1e-2, "atol": 1e-2, "max_abs_error_limit": 1e2},
+        dtype: {"standard": "cross_check", "level": "L2"}
+        for dtype in ("float16", "bfloat16", "float32")
     }
