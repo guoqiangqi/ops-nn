@@ -95,6 +95,8 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_unknown_flatten_length_keep
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(yShape.GetShape().GetDimNum(), 1);
-    ASSERT_EQ(yShape.GetShape().GetDim(0), -1);
+    const gert::Shape* inferredYShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(inferredYShape, nullptr);
+    ASSERT_EQ(inferredYShape->GetDimNum(), 1);
+    ASSERT_EQ(inferredYShape->GetDim(0), -1);
 }
