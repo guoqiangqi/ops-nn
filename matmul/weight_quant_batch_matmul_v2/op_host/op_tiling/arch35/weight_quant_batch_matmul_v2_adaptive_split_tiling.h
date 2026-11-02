@@ -60,10 +60,6 @@ private:
     bool weightInt4Flag_ = false;
     bool nzSceneFlag_ = false;
 
-    bool IsDav9201Blaze() const;
-    ge::graphStatus CheckBlazePlatform();
-    ge::graphStatus CheckBlazeTile() const;
-
     bool CheckHighPerfScene() const;
     bool CheckWeightMicroscalingFp4Scene() const;
     void ComputeCubeTiling(bool highPerfFlag);

@@ -614,7 +614,6 @@ public:
         this->AICore().AddConfig("ascend950", aicore_config_950);
         this->AICore().AddConfig("ascend350", aicore_config_950);
 
-        // The last seven paired signatures add ordinary-scale B8 ND Blaze support.
         OpAICoreConfig aicore_config_960DT;
         aicore_config_960DT.Input("x")
             .ParamType(REQUIRED)
