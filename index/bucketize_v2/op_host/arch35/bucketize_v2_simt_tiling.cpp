@@ -32,9 +32,7 @@ static constexpr int64_t B64_VEC_BUND_THREHOLD = 8;
 using namespace BucketizeV2;
 bool BucketizeV2SimtTiling::IsCapable()
 {
-    // dav_5162 (Ascend5162A)：ccec 无 simt-vf 线程模型，kernel 侧未编译 simt 模板
     // （bucketize_v2_apt.cpp 按 __NPU_ARCH__ 裁剪），tiling 侧同步禁用，避免下发 kernel 无法处理的 key
-    // 部分toolkit的NpuArch枚举尚未收编DAV_5162，以数值常量比对保持兼容（收编后数值一致）
     static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr != nullptr && platform_ascendc::PlatformAscendC(platformPtr).GetCurNpuArch() == NPU_ARCH_DAV_5162) {

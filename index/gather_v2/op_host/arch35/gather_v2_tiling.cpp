@@ -749,7 +749,6 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
-// dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT分支，tiling统一回退到SIMD类路径
 static bool IsSimtUnsupportedSoc(const gert::TilingContext* context)
 {
     auto platformInfo = context->GetPlatformInfo();

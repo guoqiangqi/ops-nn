@@ -16,7 +16,6 @@
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
-// dav-516r2 (Ascend5162A)：UB 追加安全余量，覆盖 TPipe buffer 对齐开销（预算贴线时真机溢出）
 static constexpr int64_t DAV5162_UB_MARGIN = 4096;
 static constexpr uint64_t NO_PADDING_TILING_KEY = 300001;
 static constexpr uint64_t PADDING_TILING_KEY = 300002;
@@ -70,9 +69,7 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     indiceUbSize_ = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM],
                                        maxGatherScatterElm_) *
                     GetVecRegWidthByPlatform(context_);
-    // dav-516r2 (Ascend5162A)：UB 仅 120KB，原 512B 预留下预算贴线（余量 <1KB），
     // 叠加 TPipe 各 buffer 的 32B 对齐开销后真机 UB 溢出（(1,64,112,112) k3x3 pads1 复现）；
-    // 5162A 追加 4KB 安全余量压低 availableUb_，由二分逻辑自动缩小切分
     int64_t ubReservedSize = UB_RESVERVED_SIZE;
     if (GetVecRegWidthByPlatform(context_) == 32) { // dav-516r2 (Ascend5162A) 架构隔离：UB 仅 120KB，需安全余量
         ubReservedSize += DAV5162_UB_MARGIN;

@@ -184,8 +184,6 @@ __aicore__ inline void BinaryQuery(LocalTensor<X_T>& xLocal, LocalTensor<B_T>& b
     uint16_t repeatNum = CeilDivision(dataLen, onRepeatSize);
     constexpr uint16_t dstRepeatStride = sizeof(Y_T) / sizeof(INDICES_T) * onRepeatSize;
 #if (__NPU_ARCH__ == 5162)
-    // dav-516r2 (Ascend5162A)：走新API AscendC::VF_CALL（impl/basic_api/utils/kernel_utils_ceil_oom_que.h，
-    // 守卫显式含5162，__VEC_SCOPE__直调funcPtr，无SIMD-VF调试UB预留），避免asc_vf_call调试机制的开销
     AscendC::VF_CALL<BinaryQueryVF<X_T, B_T, Y_T, INDICES_T, SHIFT_T, COMPUTE_T, RegT, RIGHT>>(
         xPtr, boundPtr, yPtr, dataLen, repeatNum, onRepeatSize, dstRepeatStride, maxIter, boundLength);
 #else

@@ -81,7 +81,6 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    // 5162A 的 ccec 不支持 kernel_operator 与 __simt_callee__ 混合编程，kernel 仅编译 SIMD 路径，
     // tiling 侧同步禁用 SIMT 分发（isSimtWithSort/isDeterminSimt 恒 0，非确定场景强制 SIMD，
     // 确定性场景强制走 PCIE SplitCol 路径）
     isSimtUnsupported_ = (ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162));
@@ -279,7 +278,6 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
         context_->SetScheduleMode(1);
     }
     if (isDeterminstic_ != 1 && (afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC || isSimtUnsupported_)) {
-        // 5162A 无 SIMT kernel：非确定场景无条件走 SIMD（与 PCIE 场景同策略，128B 门槛仅为性能取舍）
         isSimdNonDeterminstic_ = 1;
     }
 
@@ -287,7 +285,6 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
         isSimtWithSort_ = 1;
     }
 
-    // 5162A 的向量 Reg 计算不支持 int64 偏移（Arange/Muls/Add 等无 64 位实现），
     // 超 int32 寻址场景（tiling key 200 路径）的 kernel 未编译，直接拦截
     OP_CHECK_IF(isSimtUnsupported_ && (indiceShapeSize >= UINT32_MAX || updateShapeSize >= UINT32_MAX ||
                                        outputStorageShapeSize_ >= INT32_MAX),
@@ -985,7 +982,6 @@ void ScatterNdUpdateTiling::UpdateSimdSortDecision()
     bool highDuplication = (indicesAxis_ > varInAxis_);
     bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
     if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore && !isSimtUnsupported_) {
-        // 5162A：IndexStatistic/排序链的向量 Reg 序列在该芯片不可用，禁用 SIMD 排序优化
         isSimdWithSort_ = 1;
     }
 }
@@ -996,7 +992,6 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
         outOfSetTypeSize_ = indicesTypeSize_;
         outOfSetDtype_ = indiceDtype_;
         if (isSimtUnsupported_) {
-            // 5162A 的向量 Reg 计算不支持 64 位偏移，kernel 侧 100 段偏移固定 32 位，tiling 同步按 int32 计量
             outOfSetTypeSize_ = INT32_BYTES;
             outOfSetDtype_ = ge::DataType::DT_INT32;
         }
@@ -1006,7 +1001,6 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
     }
 
     if (ops::IsPcieThrough(context_) || isSimtUnsupported_) {
-        // 5162A 为 PCIE 形态且无 SIMT kernel：确定性场景复用 PCIE SplitCol 路径（纯 SIMD 实现），
         // 非确定场景强制 SIMD，保证不落到任何 SIMT 分发
         isPcieThrough_ = 1;
         if (isDeterminstic_ != 1) {

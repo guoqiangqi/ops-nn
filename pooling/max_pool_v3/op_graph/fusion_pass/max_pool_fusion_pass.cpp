@@ -67,7 +67,6 @@ inline static bool IsRegbasePlatform()
 
 bool IsSupportedDtype(const DataType dtype, const std::string& socVersion)
 {
-    // Ascend5162A向量寄存器宽度32B，Reg类二元运算不支持INT64
     if (socVersion == "Ascend5162A" && dtype == DT_INT64) {
         return false;
     }

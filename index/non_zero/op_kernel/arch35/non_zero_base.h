@@ -22,7 +22,6 @@
 
 namespace NonZero {
 using namespace Ops::Base;
-// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
 // 统一改走已修好的 platform::GetVRegSize（!12173 口径），using 声明优先于上面的 using 指令
 using platform::GetVRegSize;
 using namespace AscendC;
@@ -660,7 +659,6 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(int
 
 template <typename T1, typename T2, int TILING_KEY>
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-// dav_5162：矢量算术(Add)不支持64位，累加器改u32交错视图（计数<2^31论证），高32位恒0
                                                                              LocalTensor<T1>& xUbSize,
                                                                              LocalTensor<uint32_t>& maskUbSize,
                                                                              LocalTensor<uint32_t>& addUbSize)
@@ -668,7 +666,6 @@ template <typename T1, typename T2, int TILING_KEY>
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
                      static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    // dav_5162 等架构矢量算术(Add)不支持64位，累加器改为u32视图的交错布局:
     // u64[i]的[低32,高32]对应u32视图[2i,2i+1]，计数小于2^31时高32位恒为0(VfCleanUb已清零)
     auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
