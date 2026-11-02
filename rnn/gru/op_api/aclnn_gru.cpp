@@ -682,17 +682,18 @@ static aclnnStatus CheckDataParamsValid(const GruDataParamsIn& inputs, const Gru
                      inputs.numLayers),
              return ACLNN_ERR_PARAM_NULLPTR);
 
-    //  仅 T>0 且 input 为空（即 I=0，特征维为 0）时才是合法空输入，继续走填零分支。
+    //  空输入（I=0）直接回填0返回成功，不进入 GRU kernel（底层不支持特征维为0的matmul）。
     if (inputs.batchSizes != nullptr) {
-        const auto timeStep = inputs.batchSizes->GetViewShape().GetDim(0);
+        const auto timeStep = inputs.batchSizes->Numel();
         if (timeStep <= 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The length of batchSizes should be greater than 0, but %ld was obtained.",
-                    timeStep);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The length of batchSizes should be greater than 0, but %lld was obtained.", timeStep);
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    if (inputs.input->IsEmpty())
+    if (inputs.input->IsEmpty()) {
         return ACLNN_SUCCESS;
+    }
 
     //  填充维度信息
     info.L = inputs.numLayers;
@@ -919,7 +920,7 @@ static aclnnStatus FillTensorListWithZero(const aclTensorList* list, aclOpExecut
     ret = CheckDataParamsValid(inputs, outputs, info);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    //  空tensor处理（I=0或B=0）：显式回填0输出
+    //  空tensor处理：I=0（input特征维为0）不支持进入GRU kernel，直接回填0返回成功
     if (inputs.input->IsEmpty()) {
         ret = FillOutputWithZero(outputs.output, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -1114,7 +1115,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
                            zOut, nOut, hnOut, hOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    //  空tensor处理（I=0或B=0）：显式回填0输出，避免输出残留未初始化数据；
+    //  空tensor处理：I=0（input特征维为0）不支持进入GRU kernel，直接回填0返回成功
     if (input->IsEmpty()) {
         ret = FillOutputWithZero(output, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
