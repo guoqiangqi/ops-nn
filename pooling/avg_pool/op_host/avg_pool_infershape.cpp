@@ -72,8 +72,7 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
     // 故对映射表做存在性保护，origin format 不在表中时回退到属性传入的格式。
     const Format xdataFormat = tensorDescIn->GetOriginFormat();
     auto formatIter = format2str.find(xdataFormat);
-    std::string dataFormat =
-        (formatIter != format2str.end()) ? formatIter->second : std::string(dataFormatArray);
+    std::string dataFormat = (formatIter != format2str.end()) ? formatIter->second : std::string(dataFormatArray);
     if (dataFormat != "NCHW" && dataFormat != "NHWC") {
         OP_LOGE_FOR_INVALID_FORMAT(opName, "data_format", dataFormat.c_str(), "NCHW or NHWC");
         return GRAPH_FAILED;
@@ -195,7 +194,6 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
 
     // Get input data_format
     const char* dataFormatArray = attrs->GetAttrPointer<char>(DATA_FORMAT_IDX_AVGPOOL);
-    OP_LOGE_IF(dataFormatArray == nullptr, GRAPH_FAILED, opName, "Get data format failed.");
 
     // Get input shape
     const gert::Shape* xShape = context->GetInputShape(X_IDX_AVGPOOL);
