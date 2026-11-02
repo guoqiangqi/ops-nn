@@ -113,16 +113,18 @@ TEST_F(GLU, GLU_infershape_invalid_negative_dimension_fails)
     ASSERT_NE(op_impl, nullptr);
     ASSERT_NE(op_impl->infer_shape, nullptr);
 
-    gert::Shape input_shape = {4, -3};
-    gert::Shape output_shape = {};
-    auto holder = gert::InferShapeContextFaker()
-                      .SetOpType("GLU")
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&input_shape})
-                      .OutputShapes({&output_shape})
-                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
-                      .Build();
+    for (const int64_t invalid_dim : {-2, -3}) {
+        gert::Shape input_shape = {4, invalid_dim};
+        gert::Shape output_shape = {};
+        auto holder = gert::InferShapeContextFaker()
+                          .SetOpType("GLU")
+                          .NodeIoNum(1, 1)
+                          .IrInstanceNum({1, 1})
+                          .InputShapes({&input_shape})
+                          .OutputShapes({&output_shape})
+                          .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)}})
+                          .Build();
 
-    EXPECT_EQ(op_impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+        EXPECT_EQ(op_impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    }
 }
