@@ -55,6 +55,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo()
         OP_LOGE(context_->GetNodeName(), "nc: view stride dim num mismatch, expect %ld", viewDimNum_);
         return ge::GRAPH_FAILED;
     }
+    // 补齐到 4 维: 缺失尾轴 size=1 / stride=0, 不参与寻址
     for (int64_t i = 0; i < NC_DIM_NUM; ++i) {
         if (i < viewDimNum_) {
             viewShape_[i] = viewShape.GetDim(i);
@@ -128,10 +129,10 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         return ge::GRAPH_FAILED;
     }
 
-    dimD_ = viewShape_[0];
-    rowLen_ = viewShape_[1] * viewShape_[2] * viewShape_[3];
-    if (dimD_ <= 0 || rowLen_ <= 0) {
-        OP_LOGE(context_->GetNodeName(), "nc: invalid shape, D=%ld rowLen=%ld", dimD_, rowLen_);
+    rowCount_ = viewShape_[0];
+    rowElemCount_ = viewShape_[1] * viewShape_[2] * viewShape_[3];
+    if (rowCount_ <= 0 || rowElemCount_ <= 0) {
+        OP_LOGE(context_->GetNodeName(), "nc: invalid shape, D=%ld rowElemCount=%ld", rowCount_, rowElemCount_);
         return ge::GRAPH_FAILED;
     }
 
@@ -142,7 +143,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
             return ge::GRAPH_FAILED;
         }
     }
-    if (dimD_ > 1 && viewStride_[0] == 0) {
+    if (rowCount_ > 1 && viewStride_[0] == 0) {
         OP_LOGE(context_->GetNodeName(), "nc: zero stride on dim0 (broadcast) is not supported.");
         return ge::GRAPH_FAILED;
     }
@@ -154,7 +155,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
     }
 
     // 越界校验
-    int64_t maxAddr = (dimD_ - 1) * viewStride_[0];
+    int64_t maxAddr = (rowCount_ - 1) * viewStride_[0];
     for (int64_t i = 1; i < NC_DIM_NUM; ++i) {
         maxAddr += (viewShape_[i] - 1) * viewStride_[i];
     }
@@ -167,107 +168,117 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
     totalOutRows_ = yShape_.GetDim(0);
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
         // scalar repeats: 标量值可由输出长度反推
-        if (totalOutRows_ % dimD_ != 0) {
-            OP_LOGE(context_->GetNodeName(), "nc: output rows %ld is not divisible by D %ld", totalOutRows_, dimD_);
+        if (totalOutRows_ % rowCount_ != 0) {
+            OP_LOGE(context_->GetNodeName(), "nc: output rows %ld is not divisible by D %ld", totalOutRows_, rowCount_);
             return ge::GRAPH_FAILED;
         }
-        repeatsScalarValue_ = totalOutRows_ / dimD_;
+        repeatScalarValue_ = totalOutRows_ / rowCount_;
     } else {
-        repeatsScalarValue_ = -1;
-        if (repeatShape_.GetDim(0) != dimD_) {
-            OP_LOGE(context_->GetNodeName(), "nc: repeats length %ld mismatch D %ld", repeatShape_.GetDim(0), dimD_);
+        repeatScalarValue_ = -1;
+        if (repeatShape_.GetDim(0) != rowCount_) {
+            OP_LOGE(context_->GetNodeName(), "nc: repeats length %ld mismatch D %ld", repeatShape_.GetDim(0),
+                    rowCount_);
             return ge::GRAPH_FAILED;
         }
     }
     return ge::GRAPH_SUCCESS;
 }
 
-void RepeatInterleaveTilingKernelNc::ComputeKeptDims()
+void RepeatInterleaveTilingKernelNc::ComputeTailDims()
 {
-    keptNum_ = 0;
+    // 剔除 size==1 的尾轴, 只保留参与寻址的维(顺序保持外 -> 内)
+    tailDimNum_ = 0;
     for (int64_t i = 1; i < NC_DIM_NUM; ++i) {
         if (viewShape_[i] > 1) {
-            keptSize_[keptNum_] = viewShape_[i];
-            keptStride_[keptNum_] = viewStride_[i];
-            keptNum_++;
+            tailDimSize_[tailDimNum_] = viewShape_[i];
+            tailDimStride_[tailDimNum_] = viewStride_[i];
+            tailDimNum_++;
         }
     }
-    innermostSize_ = keptNum_ > 0 ? keptSize_[keptNum_ - 1] : 1;
+    innermostDimSize_ = tailDimNum_ > 0 ? tailDimSize_[tailDimNum_ - 1] : 1;
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
 {
     // UB 预算: xIn(双缓冲) + xOut(双缓冲) + repeats 单缓冲
-    int64_t tSize = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
-    int64_t uSize = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
-    int64_t ubFactor = ubSize_ / 2 / (2 * tSize + uSize);
+    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
+    int64_t repeatElemBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
+    int64_t ubFactor = ubSize_ / 2 / (2 * elemBytes + repeatElemBytes);
     ubFactor = ubFactor / NC_UB_ALIGN * NC_UB_ALIGN;
     if (ubFactor < NC_UB_ALIGN) {
         ubFactor = NC_UB_ALIGN;
     }
     ubFactor_ = ubFactor;
 
-    if (keptNum_ == 0) {
+    if (tailDimNum_ == 0) {
         // 每行仅 1 个元素
-        unitSize_ = 1;
-        chunkSize_ = 1;
-        level_ = 1;
+        alignUnitSize_ = 1;
+        copyBlockSize_ = 1;
+        dmaLevel_ = 1;
         return;
     }
 
-    int64_t suffix[NC_KEPT_NUM] = {0, 0, 0};
-    suffix[keptNum_ - 1] = keptSize_[keptNum_ - 1];
-    for (int64_t i = keptNum_ - 2; i >= 0; --i) {
-        suffix[i] = suffix[i + 1] * keptSize_[i];
+    // 后缀积: innerDimProd[i] = 第 i 维之后所有维的乘积(该维走一步在行内跨越的元素数)
+    int64_t innerDimProd[NC_TAIL_DIM_NUM] = {0, 0, 0};
+    innerDimProd[tailDimNum_ - 1] = tailDimSize_[tailDimNum_ - 1];
+    for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
+        innerDimProd[i] = innerDimProd[i + 1] * tailDimSize_[i];
     }
 
-    if (suffix[keptNum_ - 1] > ubFactor_) {
+    if (innerDimProd[tailDimNum_ - 1] > ubFactor_) {
         // 最内层维都放不下: 逐最内层行切块, 单层 NDDMA
-        unitSize_ = suffix[keptNum_ - 1];
-        chunkSize_ = ubFactor_;
-        level_ = 1;
+        alignUnitSize_ = innerDimProd[tailDimNum_ - 1];
+        copyBlockSize_ = ubFactor_;
+        dmaLevel_ = 1;
         return;
     }
 
-    // 取不超过 ubFactor 的最粗后缀作为对齐粒度
-    unitSize_ = suffix[keptNum_ - 1];
-    int64_t unitLevels = 1;
-    for (int64_t i = keptNum_ - 2; i >= 0; --i) {
-        if (suffix[i] <= ubFactor_) {
-            unitSize_ = suffix[i];
-            unitLevels = keptNum_ - i;
+    // 取不超过 ubFactor 的最粗后缀作为对齐粒度: 让每次填充覆盖尽量多的完整内层块
+    alignUnitSize_ = innerDimProd[tailDimNum_ - 1];
+    int64_t coveredTailDimNum = 1;
+    for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
+        if (innerDimProd[i] <= ubFactor_) {
+            alignUnitSize_ = innerDimProd[i];
+            coveredTailDimNum = tailDimNum_ - i;
         }
     }
-    level_ = std::min(unitLevels + 1, keptNum_);
-    chunkSize_ = (ubFactor_ / unitSize_) * unitSize_;
-    if (chunkSize_ > rowLen_) {
-        chunkSize_ = rowLen_;
+    // dmaLevel = 满维数 + 1(部分维); 填满整行时等于 tailDimNum
+    dmaLevel_ = std::min(coveredTailDimNum + 1, tailDimNum_);
+    // 块长取 alignUnitSize 的整数倍(保证窗口对齐), 且不超过一行
+    copyBlockSize_ = (ubFactor_ / alignUnitSize_) * alignUnitSize_;
+    if (copyBlockSize_ > rowElemCount_) {
+        copyBlockSize_ = rowElemCount_;
     }
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
 {
-    int64_t rowSplit = std::min(dimD_, totalCoreNum_);
-    eachCoreRowCount_ = CeilDivNc(dimD_, rowSplit);
-    rowSplit = CeilDivNc(dimD_, eachCoreRowCount_);
-    tailCoreRowCount_ = dimD_ - eachCoreRowCount_ * (rowSplit - 1);
+    // 行切: 每个核负责 rowsPerCore 个连续行; 回算后 rowGroupNum 可能小于 D
+    int64_t rowGroupNum = std::min(rowCount_, totalCoreNum_);
+    rowsPerCore_ = CeilDivNc(rowCount_, rowGroupNum);
+    rowGroupNum = CeilDivNc(rowCount_, rowsPerCore_);
+    tailCoreRows_ = rowCount_ - rowsPerCore_ * (rowGroupNum - 1);
 
-    // 行内 tile 切分: 行数不足以占满核时, 把每行再切成多个 tile
-    int64_t fillUnit = unitSize_ <= ubFactor_ ? chunkSize_ : innermostSize_;
-    int64_t maxCp = rowLen_ / (2 * fillUnit);
-    if (maxCp < 1) {
-        maxCp = 1;
+    // 列切: 行数不足以占满核时, 把每行再切成多个 tile
+    int64_t fillAlignSize = alignUnitSize_ <= ubFactor_ ? copyBlockSize_ : innermostDimSize_;
+    // 每个 tile 至少容纳 2 个 fill, 避免切得过碎
+    int64_t maxColTileNum = rowElemCount_ / (2 * fillAlignSize);
+    if (maxColTileNum < 1) {
+        maxColTileNum = 1;
     }
-    cpSlice_ = std::min(totalCoreNum_ / rowSplit, maxCp);
-    if (cpSlice_ < 1) {
-        cpSlice_ = 1;
+    // 可用核数 = 总核数 / 行组数; 与"别切太碎"的上限取小
+    colTileNum_ = std::min(totalCoreNum_ / rowGroupNum, maxColTileNum);
+    if (colTileNum_ < 1) {
+        colTileNum_ = 1;
     }
-    cpTileSize_ = CeilDivNc(CeilDivNc(rowLen_, cpSlice_), fillUnit) * fillUnit;
-    if (cpTileSize_ > rowLen_) {
-        cpTileSize_ = rowLen_;
+    // tile 尺寸先均分, 再向上对齐到 fill 粒度(tile 边界必须与 fill 边界重合)
+    colTileElemCount_ = CeilDivNc(CeilDivNc(rowElemCount_, colTileNum_), fillAlignSize) * fillAlignSize;
+    if (colTileElemCount_ > rowElemCount_) {
+        colTileElemCount_ = rowElemCount_;
     }
-    cpSlice_ = std::max<int64_t>(1, CeilDivNc(rowLen_, cpTileSize_));
-    usedCoreNum_ = rowSplit * cpSlice_;
+    // 对齐后回算实际 tile 数; 最后一个 tile 由 rowElemCount 截断
+    colTileNum_ = std::max<int64_t>(1, CeilDivNc(rowElemCount_, colTileElemCount_));
+    usedCoreNum_ = rowGroupNum * colTileNum_;
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
@@ -276,7 +287,8 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    ComputeKeptDims();
+    // 形状归一 -> 填充计划(对齐粒度/层数/块长) -> 二维分核
+    ComputeTailDims();
     ComputeFillPlan();
     ComputeCoreSplit();
     return ge::GRAPH_SUCCESS;
@@ -286,23 +298,23 @@ uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const { return static_ca
 
 void RepeatInterleaveTilingKernelNc::SaveTilingData()
 {
-    tilingData_.set_dimD(dimD_);
-    tilingData_.set_rowLen(rowLen_);
-    tilingData_.set_strideD(viewStride_[0]);
-    tilingData_.set_keptNum(keptNum_);
-    tilingData_.set_keptSize(keptSize_);
-    tilingData_.set_keptStride(keptStride_);
-    tilingData_.set_level(level_);
-    tilingData_.set_unitSize(unitSize_);
-    tilingData_.set_chunkSize(chunkSize_);
-    tilingData_.set_innermostSize(innermostSize_);
+    tilingData_.set_rowCount(rowCount_);
+    tilingData_.set_rowElemCount(rowElemCount_);
+    tilingData_.set_rowStride(viewStride_[0]);
+    tilingData_.set_tailDimNum(tailDimNum_);
+    tilingData_.set_tailDimSize(tailDimSize_);
+    tilingData_.set_tailDimStride(tailDimStride_);
+    tilingData_.set_dmaLevel(dmaLevel_);
+    tilingData_.set_alignUnitSize(alignUnitSize_);
+    tilingData_.set_copyBlockSize(copyBlockSize_);
+    tilingData_.set_innermostDimSize(innermostDimSize_);
     tilingData_.set_ubFactor(ubFactor_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
-    tilingData_.set_eachCoreRowCount(eachCoreRowCount_);
-    tilingData_.set_tailCoreRowCount(tailCoreRowCount_);
-    tilingData_.set_cpSlice(cpSlice_);
-    tilingData_.set_cpTileSize(cpTileSize_);
-    tilingData_.set_repeatsCount(repeatsScalarValue_);
+    tilingData_.set_rowsPerCore(rowsPerCore_);
+    tilingData_.set_tailCoreRows(tailCoreRows_);
+    tilingData_.set_colTileNum(colTileNum_);
+    tilingData_.set_colTileElemCount(colTileElemCount_);
+    tilingData_.set_repeatScalarValue(repeatScalarValue_);
     tilingData_.set_totalOutRows(totalOutRows_);
 }
 
@@ -334,10 +346,11 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetWorkspaceSize()
 void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
 {
     std::ostringstream info;
-    info << "nc: D=" << dimD_ << ", rowLen=" << rowLen_ << ", strideD=" << viewStride_[0] << ", keptNum=" << keptNum_
-         << ", level=" << level_ << ", unitSize=" << unitSize_ << ", chunkSize=" << chunkSize_
-         << ", ubFactor=" << ubFactor_ << ", usedCoreNum=" << usedCoreNum_ << ", eachCoreRowCount=" << eachCoreRowCount_
-         << ", cpSlice=" << cpSlice_ << ", cpTileSize=" << cpTileSize_ << ", repeatsCount=" << repeatsScalarValue_
+    info << "nc: rowCount=" << rowCount_ << ", rowElemCount=" << rowElemCount_ << ", rowStride=" << viewStride_[0]
+         << ", tailDimNum=" << tailDimNum_ << ", dmaLevel=" << dmaLevel_ << ", alignUnitSize=" << alignUnitSize_
+         << ", copyBlockSize=" << copyBlockSize_ << ", ubFactor=" << ubFactor_ << ", usedCoreNum=" << usedCoreNum_
+         << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
+         << ", colTileElemCount=" << colTileElemCount_ << ", repeatScalarValue=" << repeatScalarValue_
          << ", totalOutRows=" << totalOutRows_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }

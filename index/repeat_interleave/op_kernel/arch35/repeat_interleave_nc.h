@@ -43,15 +43,17 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void LoadRepeatsChunk(int64_t start);
-    __aicore__ inline int64_t GetRepeatValue(int64_t idx);
-    __aicore__ inline int64_t SumRepeatsBefore(int64_t end);
-    __aicore__ inline void ProcessRow(int64_t d, int64_t tileStart, int64_t tileLen, int64_t repeatTimes,
-                                      int64_t outBase);
-    __aicore__ inline void ProcessFill(int64_t d, int64_t c0, int64_t count, int64_t repeatTimes, int64_t outBase);
-    __aicore__ inline void ExpandToOut(const LocalTensor<T>& in, const LocalTensor<T>& out, int64_t count,
-                                       int64_t copies);
-    __aicore__ inline void WriteOut(const LocalTensor<T>& out, int64_t copies, int64_t count, int64_t dstOffset);
+    __aicore__ inline void LoadRepeatsChunk(int64_t chunkStart);
+    __aicore__ inline int64_t GetRepeatValue(int64_t rowIdx);
+    __aicore__ inline int64_t SumRepeatsBefore(int64_t rowLimitIdx);
+    __aicore__ inline void ProcessRow(int64_t rowIdx, int64_t colTileStart, int64_t tileElemCount, int64_t repeatTimes,
+                                      int64_t outElemBase);
+    __aicore__ inline void ProcessFill(int64_t rowIdx, int64_t colStart, int64_t copyElemCount, int64_t repeatTimes,
+                                       int64_t outElemBase);
+    __aicore__ inline void ExpandToOut(const LocalTensor<T>& xInLocal, const LocalTensor<T>& xOutLocal,
+                                       int64_t copyElemCount, int64_t repeatCopies);
+    __aicore__ inline void WriteOut(const LocalTensor<T>& xOutLocal, int64_t repeatCopies, int64_t copyElemCount,
+                                    int64_t dstElemOffset);
 
     TPipe& pipe_;
     AscendC::GlobalTensor<T> xGm_;
@@ -65,22 +67,23 @@ private:
     const RepeatInterleaveTilingKernelDataNc& tilingData_;
     NcRowReader<T> reader_;
 
-    bool repeatCacheValid_{false};
-    int64_t repeatHead_{0};
-    int64_t repeatTail_{0};
-    LocalTensor<U> repeatLocal_;
+    bool repeatChunkValid_{false};
+    int64_t repeatChunkHead_{0};
+    int64_t repeatChunkTail_{0};
+    LocalTensor<U> repeatChunkLocal_;
 };
 
 template <typename T, typename U>
 __aicore__ inline void RepeatInterleaveNcImpl<T, U>::Init(GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace)
 {
     (void)workspace;
+    // 视图基址: viewOffset 已由框架折入传入的 GM 指针
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     repeatsGm_.SetGlobalBuffer((__gm__ U*)repeats);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
-    reader_.Init(xGm_, tilingData_.strideD, tilingData_.keptNum, tilingData_.keptSize, tilingData_.keptStride,
-                 tilingData_.level);
+    reader_.Init(xGm_, tilingData_.rowStride, tilingData_.tailDimNum, tilingData_.tailDimSize,
+                 tilingData_.tailDimStride, tilingData_.dmaLevel);
 
     pipe_.InitBuffer(repeatsQueue_, 1, tilingData_.ubFactor * sizeof(U));
     pipe_.InitBuffer(xInQueue_, DOUBLE_BUFFER, tilingData_.ubFactor * sizeof(T));
@@ -88,57 +91,58 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::Init(GM_ADDR x, GM_ADDR rep
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveNcImpl<T, U>::LoadRepeatsChunk(int64_t start)
+__aicore__ inline void RepeatInterleaveNcImpl<T, U>::LoadRepeatsChunk(int64_t chunkStart)
 {
-    if (repeatCacheValid_) {
-        repeatsQueue_.FreeTensor(repeatLocal_);
-        repeatCacheValid_ = false;
+    if (repeatChunkValid_) {
+        repeatsQueue_.FreeTensor(repeatChunkLocal_);
+        repeatChunkValid_ = false;
     }
-    int64_t len = min(tilingData_.ubFactor, tilingData_.dimD - start);
-    DataCopyExtParams inParams = {1, static_cast<uint32_t>(len * sizeof(U)), 0, 0, 0};
+    int64_t chunkElemCount = min(tilingData_.ubFactor, tilingData_.rowCount - chunkStart);
+    DataCopyExtParams inParams = {1, static_cast<uint32_t>(chunkElemCount * sizeof(U)), 0, 0, 0};
     DataCopyPadExtParams<U> padParams = {false, 0, 0, 0};
-    LocalTensor<U> local = repeatsQueue_.AllocTensor<U>();
-    DataCopyPad(local, repeatsGm_[start], inParams, padParams);
-    repeatsQueue_.EnQue(local);
-    repeatLocal_ = repeatsQueue_.DeQue<U>();
+    LocalTensor<U> repeatChunkTensor = repeatsQueue_.AllocTensor<U>();
+    DataCopyPad(repeatChunkTensor, repeatsGm_[chunkStart], inParams, padParams);
+    repeatsQueue_.EnQue(repeatChunkTensor);
+    repeatChunkLocal_ = repeatsQueue_.DeQue<U>();
     event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
     WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-    repeatHead_ = start;
-    repeatTail_ = start + len;
-    repeatCacheValid_ = true;
+    repeatChunkHead_ = chunkStart;
+    repeatChunkTail_ = chunkStart + chunkElemCount;
+    repeatChunkValid_ = true;
 }
 
 template <typename T, typename U>
-__aicore__ inline int64_t RepeatInterleaveNcImpl<T, U>::GetRepeatValue(int64_t idx)
+__aicore__ inline int64_t RepeatInterleaveNcImpl<T, U>::GetRepeatValue(int64_t rowIdx)
 {
-    if (tilingData_.repeatsCount > -1) {
-        return tilingData_.repeatsCount;
+    if (tilingData_.repeatScalarValue > -1) {
+        return tilingData_.repeatScalarValue;
     }
-    if (!repeatCacheValid_ || idx < repeatHead_ || idx >= repeatTail_) {
-        LoadRepeatsChunk(idx);
+    if (!repeatChunkValid_ || rowIdx < repeatChunkHead_ || rowIdx >= repeatChunkTail_) {
+        LoadRepeatsChunk(rowIdx);
     }
-    return static_cast<int64_t>(repeatLocal_.GetValue(static_cast<uint32_t>(idx - repeatHead_)));
+    return static_cast<int64_t>(repeatChunkLocal_.GetValue(static_cast<uint32_t>(rowIdx - repeatChunkHead_)));
 }
 
 template <typename T, typename U>
-__aicore__ inline int64_t RepeatInterleaveNcImpl<T, U>::SumRepeatsBefore(int64_t end)
+__aicore__ inline int64_t RepeatInterleaveNcImpl<T, U>::SumRepeatsBefore(int64_t rowLimitIdx)
 {
-    if (tilingData_.repeatsCount > -1) {
+    if (tilingData_.repeatScalarValue > -1) {
         /* scalar repeats: 每行重复次数相同 */
-        return end * tilingData_.repeatsCount;
+        return rowLimitIdx * tilingData_.repeatScalarValue;
     }
-    int64_t sum = 0;
-    int64_t start = 0;
-    while (start < end) {
-        LoadRepeatsChunk(start);
-        int64_t limit = min(repeatTail_, end);
-        for (int64_t i = repeatHead_; i < limit; ++i) {
-            sum += static_cast<int64_t>(repeatLocal_.GetValue(static_cast<uint32_t>(i - repeatHead_)));
+    // 分块加载 repeats 并累加; 每块一次 MTE2->S 同步
+    int64_t repeatSum = 0;
+    int64_t chunkStart = 0;
+    while (chunkStart < rowLimitIdx) {
+        LoadRepeatsChunk(chunkStart);
+        int64_t chunkLimit = min(repeatChunkTail_, rowLimitIdx);
+        for (int64_t i = repeatChunkHead_; i < chunkLimit; ++i) {
+            repeatSum += static_cast<int64_t>(repeatChunkLocal_.GetValue(static_cast<uint32_t>(i - repeatChunkHead_)));
         }
-        start = repeatTail_;
+        chunkStart = repeatChunkTail_;
     }
-    return sum;
+    return repeatSum;
 }
 
 template <typename T, typename U>
@@ -148,125 +152,135 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::Process()
     if (blockIdx >= tilingData_.usedCoreNum) {
         return;
     }
-    const int64_t cpSlice = tilingData_.cpSlice;
-    const int64_t rowStart = (blockIdx / cpSlice) * tilingData_.eachCoreRowCount;
-    const int64_t rowEnd = min(rowStart + tilingData_.eachCoreRowCount, tilingData_.dimD);
-    const int64_t tileIdx = blockIdx % cpSlice;
-    const int64_t tileStart = tileIdx * tilingData_.cpTileSize;
-    if (tileStart >= tilingData_.rowLen) {
+    // blockIdx 行优先: 连续 colTileNum 个核属于同一行组
+    const int64_t colTileNumPerRow = tilingData_.colTileNum;
+    const int64_t rowStartIdx = (blockIdx / colTileNumPerRow) * tilingData_.rowsPerCore;
+    const int64_t rowEndIdx = min(rowStartIdx + tilingData_.rowsPerCore, tilingData_.rowCount); // 最后一组可能不足
+    const int64_t colTileIdx = blockIdx % colTileNumPerRow;
+    const int64_t colTileStart = colTileIdx * tilingData_.colTileElemCount;
+    if (colTileStart >= tilingData_.rowElemCount) {
         return;
     }
-    const int64_t tileLen = min(tilingData_.cpTileSize, tilingData_.rowLen - tileStart);
+    // 最后一个 tile 可能不足
+    const int64_t tileElemCount = min(tilingData_.colTileElemCount, tilingData_.rowElemCount - colTileStart);
 
-    int64_t outCursor = rowStart > 0 ? SumRepeatsBefore(rowStart) * tilingData_.rowLen : 0;
-    for (int64_t d = rowStart; d < rowEnd; ++d) {
-        int64_t repeatTimes = GetRepeatValue(d);
+    // 行轴有前缀依赖: 输出起点 = 前面所有行的 repeats 之和 × rowElemCount
+    int64_t outElemCursor = rowStartIdx > 0 ? SumRepeatsBefore(rowStartIdx) * tilingData_.rowElemCount : 0;
+    for (int64_t rowIdx = rowStartIdx; rowIdx < rowEndIdx; ++rowIdx) {
+        int64_t repeatTimes = GetRepeatValue(rowIdx);
         if (repeatTimes > 0) {
-            ProcessRow(d, tileStart, tileLen, repeatTimes, outCursor);
+            ProcessRow(rowIdx, colTileStart, tileElemCount, repeatTimes, outElemCursor);
         }
-        outCursor += repeatTimes * tilingData_.rowLen;
+        outElemCursor += repeatTimes * tilingData_.rowElemCount;
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveNcImpl<T, U>::ProcessRow(int64_t d, int64_t tileStart, int64_t tileLen,
-                                                                int64_t repeatTimes, int64_t outBase)
+__aicore__ inline void RepeatInterleaveNcImpl<T, U>::ProcessRow(int64_t rowIdx, int64_t colTileStart,
+                                                                int64_t tileElemCount, int64_t repeatTimes,
+                                                                int64_t outElemBase)
 {
-    const int64_t tileEnd = tileStart + tileLen;
-    if (tilingData_.unitSize <= tilingData_.ubFactor) {
-        /* 对齐粒度可容纳: 填充为 chunkSize 的整数倍 */
-        const int64_t chunk = tilingData_.chunkSize;
-        for (int64_t c0 = tileStart; c0 < tileEnd; c0 += chunk) {
-            int64_t count = min(chunk, tileEnd - c0);
-            ProcessFill(d, c0, count, repeatTimes, outBase);
+    const int64_t colTileEnd = colTileStart + tileElemCount;
+    if (tilingData_.alignUnitSize <= tilingData_.ubFactor) {
+        /* 对齐粒度可容纳: 填充为 copyBlockSize 的整数倍 */
+        const int64_t copyBlockSize = tilingData_.copyBlockSize;
+        for (int64_t colStart = colTileStart; colStart < colTileEnd; colStart += copyBlockSize) {
+            int64_t copyElemCount = min(copyBlockSize, colTileEnd - colStart);
+            ProcessFill(rowIdx, colStart, copyElemCount, repeatTimes, outElemBase);
         }
         return;
     }
     /* 最内层维超过 UB: 逐最内层行切块 */
-    const int64_t innermost = tilingData_.innermostSize;
-    const int64_t chunk = tilingData_.chunkSize;
-    for (int64_t base = tileStart; base < tileEnd; base += innermost) {
-        int64_t innerEnd = min(base + innermost, tileEnd);
-        for (int64_t c0 = base; c0 < innerEnd; c0 += chunk) {
-            int64_t count = min(chunk, innerEnd - c0);
-            ProcessFill(d, c0, count, repeatTimes, outBase);
+    const int64_t innermostDimSize = tilingData_.innermostDimSize;
+    const int64_t copyBlockSize = tilingData_.copyBlockSize;
+    for (int64_t innerDimStart = colTileStart; innerDimStart < colTileEnd; innerDimStart += innermostDimSize) {
+        int64_t innerDimEnd = min(innerDimStart + innermostDimSize, colTileEnd);
+        for (int64_t colStart = innerDimStart; colStart < innerDimEnd; colStart += copyBlockSize) {
+            int64_t copyElemCount = min(copyBlockSize, innerDimEnd - colStart);
+            ProcessFill(rowIdx, colStart, copyElemCount, repeatTimes, outElemBase);
         }
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveNcImpl<T, U>::ProcessFill(int64_t d, int64_t c0, int64_t count,
-                                                                 int64_t repeatTimes, int64_t outBase)
+__aicore__ inline void RepeatInterleaveNcImpl<T, U>::ProcessFill(int64_t rowIdx, int64_t colStart,
+                                                                 int64_t copyElemCount, int64_t repeatTimes,
+                                                                 int64_t outElemBase)
 {
-    LocalTensor<T> xIn = xInQueue_.AllocTensor<T>();
-    reader_.Load(xIn, d, c0, count);
-    xInQueue_.EnQue(xIn);
-    LocalTensor<T> in = xInQueue_.DeQue<T>();
+    LocalTensor<T> xInAlloc = xInQueue_.AllocTensor<T>();
+    reader_.Load(xInAlloc, rowIdx, colStart, copyElemCount);
+    xInQueue_.EnQue(xInAlloc);
+    LocalTensor<T> xInLocal = xInQueue_.DeQue<T>();
 
-    int64_t maxCopies = tilingData_.ubFactor / count;
-    if (maxCopies < 1) {
-        maxCopies = 1;
+    // 每次最多展开的份数: 受 xOut 容量(ubFactor/copyElemCount)与 uint16 上限约束
+    int64_t maxCopiesPerLoop = tilingData_.ubFactor / copyElemCount;
+    if (maxCopiesPerLoop < 1) {
+        maxCopiesPerLoop = 1;
     }
-    if (maxCopies > NC_MAX_COPIES_PER_LOOP) {
-        maxCopies = NC_MAX_COPIES_PER_LOOP;
+    if (maxCopiesPerLoop > NC_MAX_COPIES_PER_LOOP) {
+        maxCopiesPerLoop = NC_MAX_COPIES_PER_LOOP;
     }
-    int64_t remaining = repeatTimes;
-    int64_t done = 0;
-    while (remaining > 0) {
-        int64_t copies = min(remaining, maxCopies);
-        LocalTensor<T> xOut = xOutQueue_.AllocTensor<T>();
-        ExpandToOut(in, xOut, count, copies);
-        xOutQueue_.EnQue(xOut);
-        LocalTensor<T> out = xOutQueue_.DeQue<T>();
-        WriteOut(out, copies, count, outBase + done * tilingData_.rowLen + c0);
-        xOutQueue_.FreeTensor(out);
-        remaining -= copies;
-        done += copies;
+    // 分批复用同一份 xIn: 展开 -> 写回, 直到 repeats 份全部写完
+    int64_t copiesRemaining = repeatTimes;
+    int64_t copiesDone = 0;
+    while (copiesRemaining > 0) {
+        int64_t repeatCopies = min(copiesRemaining, maxCopiesPerLoop);
+        LocalTensor<T> xOutAlloc = xOutQueue_.AllocTensor<T>();
+        ExpandToOut(xInLocal, xOutAlloc, copyElemCount, repeatCopies);
+        xOutQueue_.EnQue(xOutAlloc);
+        LocalTensor<T> xOutLocal = xOutQueue_.DeQue<T>();
+        WriteOut(xOutLocal, repeatCopies, copyElemCount,
+                 outElemBase + copiesDone * tilingData_.rowElemCount + colStart);
+        xOutQueue_.FreeTensor(xOutLocal);
+        copiesRemaining -= repeatCopies;
+        copiesDone += repeatCopies;
     }
-    xInQueue_.FreeTensor(in);
+    xInQueue_.FreeTensor(xInLocal);
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveNcImpl<T, U>::ExpandToOut(const LocalTensor<T>& in, const LocalTensor<T>& out,
-                                                                 int64_t count, int64_t copies)
+__aicore__ inline void RepeatInterleaveNcImpl<T, U>::ExpandToOut(const LocalTensor<T>& xInLocal,
+                                                                 const LocalTensor<T>& xOutLocal, int64_t copyElemCount,
+                                                                 int64_t repeatCopies)
 {
-    __ubuf__ T* inPtr = (__ubuf__ T*)in.GetPhyAddr();
-    __ubuf__ T* outPtr = (__ubuf__ T*)out.GetPhyAddr();
+    __ubuf__ T* inPtr = (__ubuf__ T*)xInLocal.GetPhyAddr();
+    __ubuf__ T* outPtr = (__ubuf__ T*)xOutLocal.GetPhyAddr();
     uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(T);
-    uint32_t vfLoops = static_cast<uint32_t>((count + vfLen - 1) / vfLen);
-    uint32_t tailVfCount = static_cast<uint32_t>(count - static_cast<int64_t>(vfLen) * (vfLoops - 1));
-    if (count <= static_cast<int64_t>(vfLen)) {
-        CopyOneCpToRepeatOutVf<T>(inPtr, outPtr, count, static_cast<uint16_t>(copies));
+    uint32_t vfLoops = static_cast<uint32_t>((copyElemCount + vfLen - 1) / vfLen);
+    uint32_t tailVfCount = static_cast<uint32_t>(copyElemCount - static_cast<int64_t>(vfLen) * (vfLoops - 1));
+    if (copyElemCount <= static_cast<int64_t>(vfLen)) {
+        CopyOneCpToRepeatOutVf<T>(inPtr, outPtr, copyElemCount, static_cast<uint16_t>(repeatCopies));
     } else {
-        CopyOneCpToRepeatOutVfLoop<T>(inPtr, outPtr, count, static_cast<uint16_t>(copies), vfLen, vfLoops, tailVfCount);
+        CopyOneCpToRepeatOutVfLoop<T>(inPtr, outPtr, copyElemCount, static_cast<uint16_t>(repeatCopies), vfLen, vfLoops,
+                                      tailVfCount);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void RepeatInterleaveNcImpl<T, U>::WriteOut(const LocalTensor<T>& out, int64_t copies, int64_t count,
-                                                              int64_t dstOffset)
+__aicore__ inline void RepeatInterleaveNcImpl<T, U>::WriteOut(const LocalTensor<T>& xOutLocal, int64_t repeatCopies,
+                                                              int64_t copyElemCount, int64_t dstElemOffset)
 {
     DataCopyExtParams outParams;
     outParams.blockCount = 1;
     outParams.srcStride = 0;
     outParams.dstStride = 0;
-    if (count == tilingData_.rowLen) {
-        /* 整行: copies 份在输出中连续 */
-        outParams.blockLen = static_cast<uint32_t>(copies * count * sizeof(T));
-        DataCopyPad(yGm_[dstOffset], out, outParams);
+    if (copyElemCount == tilingData_.rowElemCount) {
+        /* 整行: repeatCopies 份在输出中连续 */
+        outParams.blockLen = static_cast<uint32_t>(repeatCopies * copyElemCount * sizeof(T));
+        DataCopyPad(yGm_[dstElemOffset], xOutLocal, outParams);
         return;
     }
-    /* 部分行: 每份 count 个元素, 行间隔 rowLen */
+    /* 部分行: 每份 copyElemCount 个元素; 源上按 copyElemCount 步进, 输出上按 rowElemCount 步进 */
     LoopModeParams loopParams;
-    loopParams.loop1Size = static_cast<uint32_t>(copies);
+    loopParams.loop1Size = static_cast<uint32_t>(repeatCopies);
     loopParams.loop2Size = 1;
-    loopParams.loop1SrcStride = static_cast<uint64_t>(count * sizeof(T));
+    loopParams.loop1SrcStride = static_cast<uint64_t>(copyElemCount * sizeof(T));
     loopParams.loop2SrcStride = 0;
-    loopParams.loop1DstStride = static_cast<uint64_t>(tilingData_.rowLen * sizeof(T));
+    loopParams.loop1DstStride = static_cast<uint64_t>(tilingData_.rowElemCount * sizeof(T));
     loopParams.loop2DstStride = 0;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
-    outParams.blockLen = static_cast<uint32_t>(count * sizeof(T));
-    DataCopyPad<T, PaddingMode::Compact>(yGm_[dstOffset], out, outParams);
+    outParams.blockLen = static_cast<uint32_t>(copyElemCount * sizeof(T));
+    DataCopyPad<T, PaddingMode::Compact>(yGm_[dstElemOffset], xOutLocal, outParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
 } // namespace RepeatInterleave

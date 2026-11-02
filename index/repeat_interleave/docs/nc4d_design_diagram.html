@@ -144,24 +144,24 @@
     <div class="node">
       <div class="mini cont" id="xIn"></div>
       <b>xIn（VECIN，UB）</b>
-      <small>count 个元素<br>紧凑连续</small>
+      <small>copyElemCount 个元素<br>紧凑连续</small>
     </div>
-    <div class="arrow"><span>VF</span><span class="a">→</span><span>× copies</span></div>
+    <div class="arrow"><span>VF</span><span class="a">→</span><span>× repeatCopies</span></div>
     <div class="node">
       <div class="mini dup" id="xOut"></div>
       <b>xOut（VECOUT，UB）</b>
-      <small>copies × count<br>R 份的其中一段</small>
+      <small>repeatCopies × copyElemCount<br>R 份的其中一段</small>
     </div>
     <div class="arrow"><span>DataCopy</span><span class="a">→</span><span>LoopMode</span></div>
     <div class="node">
       <div class="mini out" id="yGm"></div>
       <b>y（GM）</b>
-      <small>每个输入行写 R 次<br>dst stride = rowLen</small>
+      <small>每个输入行写 R 次<br>dst stride = rowElemCount</small>
     </div>
   </div>
 
   <div class="note">
-    关键约束：<b>窗口 [c0, c0+count) 在 (A,B,C) 坐标中必须是矩形</b>（由 tiling 的 unitSize 对齐保证），
+    关键约束：<b>窗口 [colStart, colStart+copyElemCount) 在 (A,B,C) 坐标中必须是矩形</b>（由 tiling 的 alignUnitSize 对齐保证），
     因此 NDDMA 不需要 head/body/tail 拆分。
   </div>
 </section>
@@ -169,16 +169,16 @@
 <!-- ============ 2. 形状 / 地址 ============ -->
 <section class="card">
   <h2><span class="no">2</span>形状抽象与地址公式</h2>
-  <p class="sub">viewShape 尾部补齐为 (D, A, B, C)；size==1 的尾轴剔除后记为 kept[]。</p>
-<pre><span class="c">// view: (D, A, B, C) / strides: (sD, sA, sB, sC)</span>
-addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
-<span class="c">// 行内展平下标 i = ((a*B)+b)*C + c，i ∈ [0, rowLen)</span>
+  <p class="sub">viewShape 尾部补齐为 (D, A, B, C)；size==1 的尾轴剔除后记为 tailDim[]。</p>
+<pre><span class="c">// view: (D, A, B, C) / strides: (rowStride, tailDimStride[0..2])</span>
+addr(rowIdx, a, b, c) = rowIdx*rowStride + a*tailDimStride[0] + b*tailDimStride[1] + c*tailDimStride[2]
+<span class="c">// 行内展平下标 i = ((a*B)+b)*C + c，i ∈ [0, rowElemCount)</span>
 
-<span class="k">kept</span>[] = 尾轴中 size > 1 的轴（外→内，≤ 3 个）
-<span class="k">suffix</span>[j] = kept[j+1].size * ... * kept[kn-1].size   <span class="c">// 内层乘积</span></pre>
+<span class="k">tailDim</span>[] = 尾轴中 size > 1 的轴（外→内，≤ 3 个）
+<span class="k">innerDimProd</span>[j] = tailDim[j+1].size * ... * tailDim[kn-1].size   <span class="c">// 内层乘积</span></pre>
 
   <table>
-    <tr><th>viewShape</th><th>补齐</th><th>kept（外→内）</th><th>rowLen</th></tr>
+    <tr><th>viewShape</th><th>补齐</th><th>tailDim（外→内）</th><th>rowElemCount</th></tr>
     <tr><td><code>(8, 64)</code></td><td><code>(8,64,1,1)</code></td><td><code>[64]</code></td><td class="num">64</td></tr>
     <tr><td><code>(2,4,4,6)</code></td><td>同</td><td><code>[4,4,6]</code></td><td class="num">96</td></tr>
     <tr><td><code>(4,2,100,200)</code></td><td>同</td><td><code>[2,100,200]</code></td><td class="num">40000</td></tr>
@@ -188,8 +188,8 @@ addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
 
 <!-- ============ 3. 数据切分 ============ -->
 <section class="card">
-  <h2><span class="no">3</span>数据切分：unitSize / chunkSize</h2>
-  <p class="sub">示意缩比：A=4, B=4, C=6（rowLen=96），ubFactor=60。unitSize = B×C = 24，chunk = ⌊60/24⌋×24 = 48。</p>
+  <h2><span class="no">3</span>数据切分：alignUnitSize / copyBlockSize</h2>
+  <p class="sub">示意缩比：A=4, B=4, C=6（rowElemCount=96），ubFactor=60。alignUnitSize = B×C = 24，copyBlockSize = ⌊60/24⌋×24 = 48。</p>
 
   <svg viewBox="0 0 1000 200" width="100%" role="img" aria-label="行切分示意">
     <!-- 行条 -->
@@ -217,25 +217,25 @@ addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
       </g>
     </g>
 
-    <!-- unitSize 标注 -->
+    <!-- alignUnitSize 标注 -->
     <line x1="20" y1="88" x2="250" y2="88" stroke="#7c3aed" stroke-width="2"/>
-    <text x="88" y="103" font-size="11.5" fill="#7c3aed">unitSize = B×C = 24（一个 A 块）</text>
+    <text x="88" y="103" font-size="11.5" fill="#7c3aed">alignUnitSize = B×C = 24（一个 A 块）</text>
 
     <!-- 两次填充 -->
     <rect x="20" y="120" width="460" height="34" rx="6" fill="#dcfce7" stroke="#4ade80"/>
-    <text x="34" y="142" font-size="12.5" fill="#15803d">fill 0：c0=0，count=48（A0+A1，整块矩形）</text>
+    <text x="34" y="142" font-size="12.5" fill="#15803d">fill 0：colStart=0，copyElemCount=48（A0+A1，整块矩形）</text>
     <rect x="490" y="120" width="460" height="34" rx="6" fill="#dcfce7" stroke="#4ade80"/>
-    <text x="504" y="142" font-size="12.5" fill="#15803d">fill 1：c0=48，count=48（A2+A3，整块矩形）</text>
+    <text x="504" y="142" font-size="12.5" fill="#15803d">fill 1：colStart=48，copyElemCount=48（A2+A3，整块矩形）</text>
 
-    <text x="20" y="180" font-size="11.5" fill="#64748b">每一块都是 unitSize 的整数倍 → NDDMA 描述符 level = 3（A 部分覆盖 + B/C 整块）</text>
+    <text x="20" y="180" font-size="11.5" fill="#64748b">每一块都是 alignUnitSize 的整数倍 → NDDMA 描述符 dmaLevel = 3（A 部分覆盖 + B/C 整块）</text>
   </svg>
 
-  <p class="sub" style="margin-top:20px">特例：最内层维本身超过 ubFactor（示意：C=20000，ubFactor=10560）→ level=1，逐最内层行切块。</p>
+  <p class="sub" style="margin-top:20px">特例：最内层维本身超过 ubFactor（示意：C=20000，ubFactor=10560）→ dmaLevel=1，逐最内层行切块。</p>
   <svg viewBox="0 0 1000 96" width="100%" role="img" aria-label="最内层行切块示意">
     <rect x="20" y="20" width="528" height="34" rx="6" fill="#fee2e2" stroke="#fca5a5"/>
-    <text x="34" y="42" font-size="12" fill="#b91c1c">chunk 0：10560（C 行内部）</text>
+    <text x="34" y="42" font-size="12" fill="#b91c1c">copyBlockSize 0：10560（C 行内部）</text>
     <rect x="556" y="20" width="472" height="34" rx="6" fill="#fee2e2" stroke="#fca5a5"/>
-    <text x="570" y="42" font-size="12" fill="#b91c1c">chunk 1：9440（C 行剩余）</text>
+    <text x="570" y="42" font-size="12" fill="#b91c1c">copyBlockSize 1：9440（C 行剩余）</text>
     <text x="20" y="82" font-size="11.5" fill="#64748b">一个 C 行 = 20000 个元素，按 ubFactor 切开；每次填充仍在同一 C 行内 → 1 条 NDDMA（1 层）</text>
   </svg>
 </section>
@@ -248,7 +248,7 @@ addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
   <div style="display:flex; gap:14px; flex-wrap:wrap">
     <div style="flex:1 1 300px">
       <svg viewBox="0 0 340 180" width="100%">
-        <text x="10" y="18" font-size="12.5" fill="#1e293b">level = 1（落在最内层行内）</text>
+        <text x="10" y="18" font-size="12.5" fill="#1e293b">dmaLevel = 1（落在最内层行内）</text>
         <g>
           <rect x="15" y="40" width="300" height="34" rx="5" fill="#fee2e2" stroke="#f87171"/>
           <g fill="#fca5a5">
@@ -257,48 +257,48 @@ addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
             <rect x="169" y="48" width="18" height="18"/><rect x="193" y="48" width="18" height="18"/>
           </g>
         </g>
-        <text x="15" y="100" font-size="11.5" fill="#b91c1c">loopSize = count</text>
-        <text x="15" y="118" font-size="11.5" fill="#b91c1c">srcStride = sC</text>
+        <text x="15" y="100" font-size="11.5" fill="#b91c1c">loopSize = copyElemCount</text>
+        <text x="15" y="118" font-size="11.5" fill="#b91c1c">srcStride = tailDimStride[2]</text>
         <text x="15" y="136" font-size="11.5" fill="#b91c1c">dstStride = 1</text>
-        <text x="15" y="162" font-size="11" fill="#64748b">适用：C &gt; ubFactor，或 count ≤ 一个 C 行</text>
+        <text x="15" y="162" font-size="11" fill="#64748b">适用：C &gt; ubFactor，或 copyElemCount ≤ 一个 C 行</text>
       </svg>
     </div>
 
     <div style="flex:1 1 300px">
       <svg viewBox="0 0 340 180" width="100%">
-        <text x="10" y="18" font-size="12.5" fill="#1e293b">level = 2（C 整块 + B 部分）</text>
+        <text x="10" y="18" font-size="12.5" fill="#1e293b">dmaLevel = 2（C 整块 + B 部分）</text>
         <g>
           <rect x="15" y="32" width="300" height="76" rx="6" fill="#fef3c7" stroke="#fbbf24"/>
           <rect x="25" y="40" width="280" height="18" fill="#fde68a" stroke="#f59e0b"/>
           <rect x="25" y="62" width="280" height="18" fill="#fde68a" stroke="#f59e0b"/>
           <rect x="25" y="84" width="196" height="18" fill="#fde68a" stroke="#f59e0b"/>
         </g>
-        <text x="15" y="132" font-size="11.5" fill="#b45309">loopSize = {C, partExtent}</text>
-        <text x="15" y="150" font-size="11.5" fill="#b45309">srcStride = {sC, sB}</text>
+        <text x="15" y="132" font-size="11.5" fill="#b45309">loopSize = {C, partialElemCount}</text>
+        <text x="15" y="150" font-size="11.5" fill="#b45309">srcStride = {tailDimStride[2], tailDimStride[1]}</text>
         <text x="15" y="168" font-size="11.5" fill="#b45309">dstStride = {1, C}</text>
       </svg>
     </div>
 
     <div style="flex:1 1 300px">
       <svg viewBox="0 0 340 180" width="100%">
-        <text x="10" y="18" font-size="12.5" fill="#1e293b">level = 3（B/C 整块 + A 部分）</text>
+        <text x="10" y="18" font-size="12.5" fill="#1e293b">dmaLevel = 3（B/C 整块 + A 部分）</text>
         <g>
           <rect x="15" y="30" width="300" height="92" rx="6" fill="#dcfce7" stroke="#4ade80"/>
           <rect x="25" y="38" width="280" height="26" fill="#bbf7d0" stroke="#22c55e"/>
           <rect x="25" y="68" width="280" height="26" fill="#bbf7d0" stroke="#22c55e"/>
           <rect x="25" y="98" width="280" height="18" fill="#bbf7d0" stroke="#22c55e"/>
         </g>
-        <text x="15" y="142" font-size="11.5" fill="#15803d">loopSize = {C, B, partExtent}</text>
-        <text x="15" y="160" font-size="11.5" fill="#15803d">srcStride = {sC, sB, sA}</text>
+        <text x="15" y="142" font-size="11.5" fill="#15803d">loopSize = {C, B, partialElemCount}</text>
+        <text x="15" y="160" font-size="11.5" fill="#15803d">srcStride = {tailDimStride[2], tailDimStride[1], tailDimStride[0]}</text>
         <text x="15" y="178" font-size="11.5" fill="#15803d">dstStride = {1, C, B×C}</text>
       </svg>
     </div>
   </div>
 
   <div class="note">
-    <code>partialDim = keptNum - level</code>；
-    <code>partExtent = count / suffix[partialDim]</code>；
-    固定维坐标 = <code>(c0 / suffix[j]) % size[j]</code>。
+    <code>partialDimIdx = tailDimNum - dmaLevel</code>；
+    <code>partialElemCount = copyElemCount / innerDimProd[partialDimIdx]</code>；
+    固定维坐标 = <code>(colStart / innerDimProd[j]) % tailDimSize[j]</code>。
   </div>
 </section>
 
@@ -332,17 +332,17 @@ addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
   </table>
 
   <div class="note">
-    xOut 只需容纳 <code>copies × count ≤ ubFactor</code> 个元素，其中
-    <code>copies = min(R, ⌊ubFactor / count⌋, 65535)</code>。
+    xOut 只需容纳 <code>repeatCopies × copyElemCount ≤ ubFactor</code> 个元素，其中
+    <code>repeatCopies = min(R, ⌊ubFactor / copyElemCount⌋, 65535)</code>。
   </div>
 </section>
 
 <!-- ============ 6. 分核 ============ -->
 <section class="card">
   <h2><span class="no">6</span>分核：行组 × 行内 tile</h2>
-  <p class="sub">示意：D=4 行，rowSplit=2（每核 2 行），cpSlice=3（每行切成 3 个 tile）→ usedCoreNum = 2×3 = 6。</p>
+  <p class="sub">示意：D=4 行，rowGroupNum=2（每核 2 行），colTileNum=3（每行切成 3 个 tile）→ usedCoreNum = 2×3 = 6。</p>
 
-  <div class="axis-label">行组 g（rowStart = g × eachCoreRowCount）</div>
+  <div class="axis-label">行组 g（rowStartIdx = g × rowsPerCore）</div>
   <div class="coregrid" style="grid-template-columns: 1.1fr 1fr 1fr 1fr;">
     <div></div>
     <div class="axis-label" style="text-align:center;margin:0">tile 0</div>
@@ -350,37 +350,37 @@ addr(d, a, b, c) = d*sD + a*sA + b*sB + c*sC
     <div class="axis-label" style="text-align:center;margin:0">tile 2</div>
 
     <div class="axis-label" style="align-self:center;margin:0">g=0<br>行 [0,2)</div>
-    <div class="core c1"><b>core 0</b><span>rowStart=0</span><span>tileStart=0</span></div>
-    <div class="core c2"><b>core 1</b><span>rowStart=0</span><span>tileStart=L/3</span></div>
-    <div class="core c3"><b>core 2</b><span>rowStart=0</span><span>tileStart=2L/3</span></div>
+    <div class="core c1"><b>core 0</b><span>rowStartIdx=0</span><span>colTileStart=0</span></div>
+    <div class="core c2"><b>core 1</b><span>rowStartIdx=0</span><span>colTileStart=L/3</span></div>
+    <div class="core c3"><b>core 2</b><span>rowStartIdx=0</span><span>colTileStart=2L/3</span></div>
 
     <div class="axis-label" style="align-self:center;margin:0">g=1<br>行 [2,4)</div>
-    <div class="core c4"><b>core 3</b><span>rowStart=2</span><span>tileStart=0</span></div>
-    <div class="core c5"><b>core 4</b><span>rowStart=2</span><span>tileStart=L/3</span></div>
-    <div class="core c6"><b>core 5</b><span>rowStart=2</span><span>tileStart=2L/3</span></div>
+    <div class="core c4"><b>core 3</b><span>rowStartIdx=2</span><span>colTileStart=0</span></div>
+    <div class="core c5"><b>core 4</b><span>rowStartIdx=2</span><span>colTileStart=L/3</span></div>
+    <div class="core c6"><b>core 5</b><span>rowStartIdx=2</span><span>colTileStart=2L/3</span></div>
   </div>
 
-<pre><span class="k">rowSplit</span> = min(D, totalCoreNum)
-<span class="k">eachCoreRowCount</span> = ceil(D / rowSplit)
-<span class="k">cpSlice</span> = min(totalCoreNum / rowSplit, max(1, rowLen / (2 × fillUnit)))
-<span class="k">cpTileSize</span> = ceil(ceil(rowLen / cpSlice) / fillUnit) × fillUnit   <span class="c">// 对齐到填充粒度</span>
-<span class="k">usedCoreNum</span> = rowSplit × cpSlice
+<pre><span class="k">rowGroupNum</span> = min(D, totalCoreNum)
+<span class="k">rowsPerCore</span> = ceil(D / rowGroupNum)
+<span class="k">colTileNum</span> = min(totalCoreNum / rowGroupNum, max(1, rowElemCount / (2 × fillAlignSize)))
+<span class="k">colTileElemCount</span> = ceil(ceil(rowElemCount / colTileNum) / fillAlignSize) × fillAlignSize   <span class="c">// 对齐到填充粒度</span>
+<span class="k">usedCoreNum</span> = rowGroupNum × colTileNum
 
 <span class="c">// kernel：</span>
-rowStart  = (blockIdx / cpSlice) × eachCoreRowCount
-tileStart = (blockIdx % cpSlice) × cpTileSize
-tileLen   = min(cpTileSize, rowLen - tileStart)</pre>
+rowStartIdx  = (blockIdx / colTileNum) × rowsPerCore
+colTileStart = (blockIdx % colTileNum) × colTileElemCount
+tileElemCount   = min(colTileElemCount, rowElemCount - colTileStart)</pre>
 
   <div class="note">
-    D 很大时 cpSlice=1（纯行切）；D 很小、rowLen 很大时行内 tile 数增加，避免只用少数核。<br>
-    tileStart 是 fillUnit 的整数倍 → tile 内每次填充仍然对齐、仍然是 1 条 NDDMA。
+    D 很大时 colTileNum=1（纯行切）；D 很小、rowElemCount 很大时行内 tile 数增加，避免只用少数核。<br>
+    colTileStart 是 fillAlignSize 的整数倍 → tile 内每次填充仍然对齐、仍然是 1 条 NDDMA。
   </div>
 </section>
 
 <!-- ============ 7. 单填充时序 ============ -->
 <section class="card">
   <h2><span class="no">7</span>一次填充的执行时序</h2>
-  <p class="sub">以示例 1 为例：level=3，count=96（整行）、R=repeats[d]。</p>
+  <p class="sub">以示例 1 为例：dmaLevel=3，copyElemCount=96（整行）、R=repeats[rowIdx]。</p>
 
   <div class="flow">
     <div class="node" style="border-color:#c4b5fd">
@@ -390,23 +390,23 @@ tileLen   = min(cpTileSize, rowLen - tileStart)</pre>
     <div class="arrow"><span class="a">→</span></div>
     <div class="node" style="border-color:#5eead4">
       <b style="color:#0d9488">② VF 展开</b>
-      <small>xIn → xOut<br>copies = min(R, ubFactor/96)<br>= min(R, 110)</small>
+      <small>xIn → xOut<br>repeatCopies = min(R, ubFactor/96)<br>= min(R, 110)</small>
     </div>
     <div class="arrow"><span class="a">→</span></div>
     <div class="node" style="border-color:#fcd34d">
       <b style="color:#b45309">③ DataCopy</b>
-      <small>count == rowLen<br>→ 连续写 copies×96 个元素</small>
+      <small>copyElemCount == rowElemCount<br>→ 连续写 repeatCopies×96 个元素</small>
     </div>
     <div class="arrow"><span class="a">→</span></div>
     <div class="node" style="border-color:#cbd5e1">
       <b style="color:#475569">④ 游标推进</b>
-      <small>outCursor += R × rowLen<br>下一行 d+1</small>
+      <small>outElemCursor += R × rowElemCount<br>下一行 rowIdx+1</small>
     </div>
   </div>
 
   <div class="note">
-    当 <code>count &lt; rowLen</code>（行内 tile 或部分行）时：③ 使用 LoopMode，
-    <code>loop1SrcStride = count×sizeof(T)</code>、<code>loop1DstStride = rowLen×sizeof(T)</code>。
+    当 <code>copyElemCount &lt; rowElemCount</code>（行内 tile 或部分行）时：③ 使用 LoopMode，
+    <code>loop1SrcStride = copyElemCount×sizeof(T)</code>、<code>loop1DstStride = rowElemCount×sizeof(T)</code>。
   </div>
 </section>
 
