@@ -2403,7 +2403,9 @@ def _rewind_buffers():
     onchip_rewind(reset_sync_id=False)
 
 
-def _stage_boundary_reset(flag_id: int):
+@jit
+def _stage_boundary_reset(flag_id: int, *, local_only=False):
+    """Join the local pair; join the grid when consumers change ownership."""
     cube_sync_all()
     vec_sync_all()
 
@@ -2414,8 +2416,9 @@ def _stage_boundary_reset(flag_id: int):
     vec_sync_block_arrive(PIPE.MTE3, aiv_ready_flag_id, mode=2)
     cube_sync_block_wait(PIPE.S, aiv_ready_flag_id, mode=2)
 
-    cube_sync_block_arrive(PIPE.FIXPIPE, aic_ready_flag_id, mode=0)
-    cube_sync_block_wait(PIPE.S, aic_ready_flag_id, mode=0)
+    if not local_only:
+        cube_sync_block_arrive(PIPE.FIXPIPE, aic_ready_flag_id, mode=0)
+        cube_sync_block_wait(PIPE.S, aic_ready_flag_id, mode=0)
 
     cube_sync_block_arrive(PIPE.MTE3, aic_aiv_ready_flag_id, mode=2)
     vec_sync_block_wait(PIPE.S, aic_aiv_ready_flag_id, mode=2)
@@ -2527,7 +2530,11 @@ class FlashKdaCpPreprocessKernel:
                         core_end=stage1_core_end,
                     ),
                 )
-                _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID)
+                has_summary_products = (
+                    gm_metadata[stage1_core_ranges_base + MAX_AIC_CORES * 2] > 1
+                    and gm_metadata[chunk_start_base - 1] > 1
+                )
+                _stage_boundary_reset(STAGE1_BOUNDARY_FLAG_ID, local_only=has_summary_products)
 
                 dv_splits_base, stage2_task_prefix_base, stage2_core_start, stage2_core_end = _decode_summary_round(
                     gm_metadata, stage1_core_ranges_base, active_batch_num, block_idx
@@ -2535,7 +2542,7 @@ class FlashKdaCpPreprocessKernel:
 
                 onchip_rewind(reset_sync_id=True)
                 summary_workspace = _allocate_summary_workspace(self.head_dim, self.head_dim)
-                if gm_metadata[dv_splits_base] > 1 and gm_metadata[chunk_start_base - 1] > 1:
+                if has_summary_products:
                     _run_summary_products_round(
                         _SummaryInputs(kg=gm_k_restored, w=gm_w, decay=gm_gamma), gm_summary_phi, gm_metadata,
                         _RoundSchedule(
