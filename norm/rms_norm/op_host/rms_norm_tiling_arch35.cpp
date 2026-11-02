@@ -284,6 +284,10 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
     const bool isAscend950 = platformInfo != nullptr &&
                              platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
                                  platform_ascendc::SocVersion::ASCEND950;
+    const auto npuArch = platformInfo == nullptr ? NpuArch::DAV_RESV :
+                                                   platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    const bool enableXFp32Cache = isRmsNorm && xDataType == ge::DT_BF16 &&
+                                  (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202);
     const bool enableNewTemplates = isRmsNorm && isAscend950 &&
                                     context->GetDeterministicLevel() != BATCH_INVARIANT_LEVEL;
     const uint64_t blockFactor = RegbaseCeilDiv(numRow, static_cast<uint64_t>(numCore));
@@ -314,6 +318,7 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
     const uint64_t fullLoadRMax = vectorLength * vectorLength * MULTI_FACTOR_2 * MULTI_FACTOR_2;
     uint64_t powerFactor = 0;
     int64_t ubFactor = 0;
+    bool saveXFp32 = false;
     uint32_t tilingKey;
     // Only size a full row when it is within the full-load reduction limit.
     if (numColAlignFullLoad > 0 && numColAlignFullLoad <= fullLoadRMax) {
@@ -322,9 +327,13 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
                                           blockSize;
         const uint64_t gammaRowBytes = numColAlignFullLoad * curElementByteGamma;
         if (ubSize > RETAINED_SIZE_1K + gammaRowBytes) {
-            ubFactor = (ubSize - RETAINED_SIZE_1K - gammaRowBytes) /
-                       (numColAlignFullLoad * curElementByteX * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM +
-                        FLOAT_BYTE_SIZE * (DOUBLE_BUFFER_NUM + X_REDUCE_TMP_NUM) + firstVcaddLength);
+            const uint64_t availableBytes = ubSize - RETAINED_SIZE_1K - gammaRowBytes;
+            const uint64_t rowBytes = numColAlignFullLoad * curElementByteX * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM +
+                                      FLOAT_BYTE_SIZE * (DOUBLE_BUFFER_NUM + X_REDUCE_TMP_NUM) + firstVcaddLength;
+            // Reserve the entire FP32 X tile for reuse by ComputeY.
+            // If one cached row cannot fit, use the existing split-D route below.
+            ubFactor = availableBytes / (rowBytes + (enableXFp32Cache ? numColAlignFullLoad * FLOAT_BYTE_SIZE : 0));
+            saveXFp32 = enableXFp32Cache && ubFactor > 0;
         }
     }
     if (ubFactor >= 1 && numColAlignFullLoad <= fullLoadRMax) {
@@ -332,7 +341,7 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
         uint64_t colFlodFactor = powerFactor; // 二分累加折叠点
         uint64_t lastBlockFactor = numRow - (useCoreNum - 1) * blockFactor;
         ubFactor = std::min(ubFactor, static_cast<int64_t>(blockFactor));
-        tilingKey = RMSNORM_REGBASE_NORMAL;
+        tilingKey = saveXFp32 ? RMSNORM_REGBASE_XFP32_CACHE : RMSNORM_REGBASE_NORMAL;
         rmsNormArch35TilingData.set_num_row(numRow);
         rmsNormArch35TilingData.set_num_col(numCol);
         rmsNormArch35TilingData.set_num_col_align(numColAlignFullLoad);
