@@ -117,7 +117,7 @@ static int32_t GetRuntimeGeCompilerVersion()
 // arch_utils.h) for the unified NpuArch read, set judgement and failure logging, aligned
 // with AddRmsNormFusionGraphPass etc. Scope note: the legacy canndev IsRegBase() covers
 // DAV_3510 / DAV_5102 / DAV_5162, while this pass (and issue #7438) deliberately covers
-// only 3510/5102 for now - DAV_5162 (ascend5162a) keeps being served by the legacy
+// only 3510/5102 for now - DAV_5162 (ascend5162) keeps being served by the legacy
 // canndev pass: this pass registers at kCompatibleInherited only for the migrated scope
 // and stays silent (GRAPH_NOT_CHANGED) on 5162, so the built-in slot still executes the
 // legacy implementation there. Taking over 5162 later requires verifying the dependency

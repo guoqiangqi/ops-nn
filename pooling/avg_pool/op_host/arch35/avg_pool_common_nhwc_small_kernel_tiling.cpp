@@ -14,12 +14,14 @@
  */
 
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
+#include "op_host/npu_arch_util_tiling.h"
 #include "avg_pool_common_nhwc_small_kernel_tiling.h"
 
 using namespace AscendC;
@@ -81,7 +83,8 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
     if ((inputData_.outShape[H_DIM] > 1 && inputData_.stride[H_DIM] >= MAX_STRIDE * inputData_.kernelSize[H_DIM]) ||
         (inputData_.outShape[W_DIM] > 1 && inputData_.stride[W_DIM] >= MAX_STRIDE * inputData_.kernelSize[W_DIM])) {
         // stride 较大的离散场景不处理
-        return false;
+        // dav-516r2 (Ascend5162)：无SIMT单元，此让位条件不走（仍用本模板处理离散场景）
+        return ops::IsSupportSimt(context_);
     }
     if (IsBufferCapable()) {
         return true;
@@ -187,6 +190,11 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcDivisorMode()
     int64_t oneBatchOutElementNum = inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM];
     bool outNeedInt64 = oneBatchOutElementNum > maxInt32;
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
+    // dav-516r2 (Ascend5162)：Reg类算术指令不支持int64（B64除数分支已在kernel侧裁剪），
+    // tiling侧强制needInt64=0，确保不下发mode 4-7
+    if (ops::IsDav5162rch(context_)) {
+        needInt64 = 0;
+    }
     int64_t includePad = inputData_.countIncludePad;
     int64_t oneRegDivElements = platform::GetVRegSize(context_) / B32;
     int64_t needMultiBatch = static_cast<int64_t>((oneRegDivElements >= DIGIT_TWO * oneBatchOutElementNum) &&
