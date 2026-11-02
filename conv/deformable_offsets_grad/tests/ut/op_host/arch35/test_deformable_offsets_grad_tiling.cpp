@@ -63,32 +63,3 @@ TEST_F(DeformableOffsetsGradTiling, DISABLED_deformable_offsets_grad_test_0)
     std::vector<size_t> expectWorkspaces = {16777216};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
-
-TEST_F(DeformableOffsetsGradTiling, Bf16UsesFp32GradXWorkspace)
-{
-    optiling::TilingPrepareForDeformableOffsetsGradCompileInfo compileInfo = {64, 245760};
-    gert::TilingContextPara tilingContextPara(
-        "DeformableOffsetsGrad",
-        {
-            {{{1, 6, 6, 2}, {1, 6, 6, 2}}, ge::DT_BF16, ge::FORMAT_NHWC},
-            {{{1, 6, 6, 2}, {1, 6, 6, 2}}, ge::DT_BF16, ge::FORMAT_NHWC},
-            {{{1, 3, 3, 12}, {1, 3, 3, 12}}, ge::DT_BF16, ge::FORMAT_NHWC},
-        },
-        {
-            {{{1, 6, 6, 2}, {1, 6, 6, 2}}, ge::DT_BF16, ge::FORMAT_NHWC},
-            {{{1, 3, 3, 12}, {1, 3, 3, 12}}, ge::DT_BF16, ge::FORMAT_NHWC},
-        },
-        {
-            gert::TilingContextPara::OpAttr("strides",
-                                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})),
-            gert::TilingContextPara::OpAttr("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})),
-            gert::TilingContextPara::OpAttr("ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})),
-            gert::TilingContextPara::OpAttr("dilations",
-                                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})),
-            gert::TilingContextPara::OpAttr("data_format", Ops::NN::AnyValue::CreateFrom<string>("NHWC")),
-            gert::TilingContextPara::OpAttr("deformable_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)),
-            gert::TilingContextPara::OpAttr("modulated", Ops::NN::AnyValue::CreateFrom<bool>(true)),
-        },
-        &compileInfo);
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, 1000, std::vector<size_t>{1 * 6 * 6 * 2 * sizeof(float)});
-}

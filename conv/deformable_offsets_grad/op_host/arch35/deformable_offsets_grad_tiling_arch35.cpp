@@ -445,13 +445,7 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::DoTiling()
     size_t sysWorkSpaceSize = 0;
     size_t* userWorkSpaceSize = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, userWorkSpaceSize);
-    auto outputGradXDesc = context_->GetOutputDesc(OUTPUT_GRAD_X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputGradXDesc);
-    size_t gradXAccumWorkspaceSize = 0;
-    if (outputGradXDesc->GetDataType() == ge::DT_BF16) {
-        gradXAccumWorkspaceSize = static_cast<size_t>(outputGradXSize_) * sizeof(float);
-    }
-    userWorkSpaceSize[0] = sysWorkSpaceSize + gradXAccumWorkspaceSize;
+    userWorkSpaceSize[0] = sysWorkSpaceSize;
     PrintTilingData();
     OP_LOGD("DeformableOffsetsGradTilingForAscendC", "DeformableOffsetsGradTiling end");
     return ge::GRAPH_SUCCESS;
