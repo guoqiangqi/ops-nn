@@ -17,10 +17,8 @@
 
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
-#include "../inc/platform.h"
 
 namespace NonZero {
-using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
