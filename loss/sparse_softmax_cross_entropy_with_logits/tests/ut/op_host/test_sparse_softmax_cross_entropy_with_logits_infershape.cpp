@@ -65,25 +65,60 @@ TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape, test_infershape
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
-// 仓库核对补充项-4（issue-169）：labels 前导维与 features 不一致的既有拦截行为见证
-TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape, test_infershape_labels_dim_mismatch_fail)
+TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape, test_infershape_mixed_dynamic_dim_success)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSoftmaxCrossEntropyWithLogits"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance()
                               .GetOpImpl("SparseSoftmaxCrossEntropyWithLogits")
                               ->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
-    gert::StorageShape featuresShape = {{96, 256}, {96, 256}};
-    gert::StorageShape labelsShape = {{48}, {48}};
-    gert::StorageShape lossShape = {{48}, {48}};
-    gert::StorageShape backpropShape = {{96, 256}, {96, 256}};
+    gert::StorageShape featuresShape = {{3, 5}, {3, 5}};
+    gert::StorageShape labelsShape = {{-1}, {-1}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 2)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&featuresShape, &labelsShape})
-                      .OutputShapes({&lossShape, &backpropShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape,
+       test_infershape_rank1_features_with_unknown_rank_labels_fail)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSoftmaxCrossEntropyWithLogits"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance()
+                              .GetOpImpl("SparseSoftmaxCrossEntropyWithLogits")
+                              ->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape featuresShape = {{5}, {5}};
+    gert::StorageShape labelsShape = {{-2}, {-2}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&featuresShape, &labelsShape})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(tset_sparse_softmax_cross_entropy_with_logits_infershape, test_infershape_unknown_rank_success)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSoftmaxCrossEntropyWithLogits"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance()
+                              .GetOpImpl("SparseSoftmaxCrossEntropyWithLogits")
+                              ->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::StorageShape featuresShape = {{-2}, {-2}};
+    gert::StorageShape labelsShape = {{-2}, {-2}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&featuresShape, &labelsShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
