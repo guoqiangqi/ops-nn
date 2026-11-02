@@ -193,9 +193,12 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>x1、x2、x3、out中存在空指针Tensor。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="5">561002</td>
+      <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="6">561002</td>
       <td>x1、x2、x3、out的shape不满足约束。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、x3或out中单个Tensor列表的Tensor数量超过256。</td>
     </tr>
     <tr>
       <td>x1、x2、x3或out中的Tensor的元素数据类型不一致。</td>

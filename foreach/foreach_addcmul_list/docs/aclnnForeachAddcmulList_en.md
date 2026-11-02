@@ -195,9 +195,12 @@ aclnnStatus aclnnForeachAddcmulList(
       <td>x1, x2, x3, or out contains a null tensor.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="5">561002</td>
+      <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="6">561002</td>
       <td>The shape of x1, x2, x3, or out does not meet the constraints.</td>
+    </tr>
+    <tr>
+      <td>The number of Tensors in a single Tensor list of x1, x2, x3, or out exceeds 256.</td>
     </tr>
     <tr>
       <td>The element data types of tensors in x1, x2, x3, or out are inconsistent.</td>
