@@ -58,6 +58,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlCop
         dst2[idx] = src2[idx];
         dst3[idx] = src3[idx];
     }
+    asc_syncthreads();
+    if (threadIdx.x == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 template <typename T, typename IdxT>
@@ -149,6 +153,7 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
     int64_t totalVarElements = varDim0 * innerSize;
     asc_vf_call<OpSparseApplyFtrlCopyKernel<T>>(dim3(THREAD_NUM), totalVarElements, varGm, accumGm, linearGm, varOutGm,
                                                 accumOutGm, linearOutGm);
+    SyncAll();
 
     if (numIndices == 0) {
         return;
