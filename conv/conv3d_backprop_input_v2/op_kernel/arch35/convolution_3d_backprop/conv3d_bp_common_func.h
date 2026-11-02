@@ -138,7 +138,18 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (nextKIdx >= self->ctx.kIter_) {
         // 仅最后iterate+最后kd的末K窗口头触发跨块预取: dk>1时每kd的K循环末都达此条件,
         // 非尾kd触发会被后续kd错消费; isLastKd经传参链传入(不加ctx字段, 布局敏感UB规避)
-        if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd) {
+        // [fix KS-HW] 块内末子kernel守卫: isLastIter_ 在 mIter/nIter 单迭代块对每个子kernel
+        // 迭代都为真, 无守卫时头预取被同块下一子kernel错消费(几何不匹配→L0A/L0B越界),
+        // 仅 rearrange 双索引到尾(块内迭代walk终点)才触发 — 与 V2 触发点的守卫一致。
+        // [KS-HW 临时回退] SDXL 型用例实测触发后仍有残留行级W相位错位(消费块 m 块行1-5
+        // 错~0.25, 禁A1头后100%), 根因待定位, KS-HW 触发点先回退; NO_SPLIT 不受影响。
+        bool isLastSubKernel = true;
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+            isLastSubKernel = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
+                              (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW) &&
+                              false; // KS-HW 残留缺陷回退, 根因定位后恢复
+        }
+        if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd && isLastSubKernel) {
             Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
         }
         return;
