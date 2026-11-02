@@ -28,7 +28,10 @@ def generate(output_dir, large=False):
     output_dir.mkdir(parents=True, exist_ok=True)
     inputs = output_dir / "precision-inputs"
     inputs.mkdir(exist_ok=True)
-    with Path(__file__).with_name("regression.csv").open() as source:
+    cases = (
+        Path(__file__).parents[1] / "st/arch35/ttk_kernel_in_training_reduce_v2_st.csv"
+    )
+    with cases.open() as source:
         template = next(csv.DictReader(source))
     rows, manifest = [], []
 
