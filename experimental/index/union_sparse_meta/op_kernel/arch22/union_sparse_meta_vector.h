@@ -468,7 +468,10 @@ __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active,
     // applying that bound globally incorrectly rejects useful streaming.
     const int64_t scalar = common+(tableBytes <= algorithmBytes_ && PreferTable(entries,active) ?
         entries+(logicalBlocks_+7)/8+64*active : (common > 4*entries ? entries : 2*entries));
-    int64_t vector = 32*active+64*inputRuns+6*((proposals+kVectorLanes-1)/kVectorLanes);
+    const int64_t vectorTiles = (proposals+kVectorLanes-1)/kVectorLanes;
+    // Resident tails pay per-run setup plus occupied lanes, not a full tile.
+    const int64_t runWork = streaming ? 64*inputRuns : 32*(inputRuns+vectorTiles);
+    int64_t vector = 32*active+runWork+6*vectorTiles;
     if (streaming) vector *= 2;
     return 10*(common+vector) < 9*scalar;
 }
