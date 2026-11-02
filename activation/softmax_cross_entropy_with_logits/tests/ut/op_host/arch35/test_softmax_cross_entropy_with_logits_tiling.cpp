@@ -65,8 +65,7 @@ static void DoSCEWithLogtisSplitRTilingCase(std::initializer_list<int64_t>& feat
                                             std::initializer_list<int64_t>& labelsShape,
                                             std::initializer_list<int64_t>& lossShape,
                                             std::initializer_list<int64_t>& backPropShape, ge::DataType inputDtype,
-                                            std::string& expectStr,
-                                            ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
+                                            std::string& expectStr, ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
