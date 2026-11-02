@@ -226,9 +226,7 @@ static AvgPoolV2TilingRuntime2TestParam general_cases_params[] = {
 
 INSTANTIATE_TEST_CASE_P(AvgPoolV2, AvgPoolV2TilingRunTime2, testing::ValuesIn(general_cases_params));
 
-// dav-516r2 (Ascend5162A)：kernel侧SIMT分支已按__NPU_ARCH__裁剪（9111xx无对应分支），
 // tiling侧PoolSimtTiling::IsCapable需同步禁用SIMT模板，否则下发SIMT tiling key导致运行时报错。
-// 本用例模拟5162平台（version res的NpuArch=5162），断言tiling成功且不落入SIMT key段(911100~911199)
 TEST(AvgPoolV2TilingDav5162, avg_pool_v2_dav5162_reject_simt_tiling_key)
 {
     string platform_info_str = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -295,7 +293,6 @@ TEST(AvgPoolV2TilingDav5162, avg_pool_v2_dav5162_reject_simt_tiling_key)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    // 模拟 Ascend5162A 平台：version res 的 NpuArch=5162（Short_SoC_version 同步，供按名判断的逻辑使用）
     map<string, string> socVersionInfos = {{"NpuArch", "5162"}, {"Short_SoC_version", "Ascend5162A"}};
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 

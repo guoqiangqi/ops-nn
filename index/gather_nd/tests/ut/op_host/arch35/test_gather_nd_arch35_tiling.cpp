@@ -735,7 +735,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend950_b128_shape_keep_b64)
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
-// 5162A 无SIMT单元：950上走SIMT NORM的小尾轴场景，回落SIMD行拷贝(tiling key 11111111)
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_norm_shape_fallback_simd)
 {
     GatherNdParam opsParamInfos;
@@ -749,7 +748,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_norm_shape_fallback_simd)
     ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
 }
 
-// 5162A 无SIMT单元：950上走MIX的场景(rank>1、尾轴<=SIMD_THRES、indicesNum>=640)，回落SIMD行拷贝
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_mix_shape_fallback_simd)
 {
     GatherNdParam opsParamInfos;
@@ -763,7 +761,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_mix_shape_fallback_simd)
     ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
 }
 
-// 相同 shape 在 950 上仍走MIX(X_B64_INDICES_32提升后)，验证5162A回落逻辑不影响950既有行为
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend950_mix_shape_keep_mix)
 {
     GatherNdParam opsParamInfos;
@@ -777,7 +774,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend950_mix_shape_keep_mix)
     ExecuteTestCase(opsParamInfos, expectTilingKey);
 }
 
-// 5162A 上GA全载路径(GatherNdAllLoadV)不受无SIMT裁剪影响，保持与950一致的tiling key
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_ga_all_load_vgather)
 {
     GatherNdParam opsParamInfos;
@@ -791,7 +787,6 @@ TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_ga_all_load_vgather)
     ExecuteTestCase(opsParamInfos, expectTilingKey, ge::GRAPH_SUCCESS, "5162", "Ascend5162A");
 }
 
-// 5162A 上零shape走GatherNdZero，与950行为一致
 TEST_F(AscendGatherNdTest, GatherNd_tiling_ascend5162a_indices_zero)
 {
     GatherNdParam opsParamInfos;

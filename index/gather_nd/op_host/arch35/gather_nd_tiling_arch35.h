@@ -158,7 +158,6 @@ private:
     bool isGaAllLoad_ = false;
     bool isMixKernel_ = false;
     bool isAscend960DT_ = false;
-    // dav-516r2(Ascend5162A)无SIMT单元，tiling不下发SIMT/MIX tiling key
     bool isAscend5162A_ = false;
     bool isDma_ = false;
     bool isCastIndices_ = false;

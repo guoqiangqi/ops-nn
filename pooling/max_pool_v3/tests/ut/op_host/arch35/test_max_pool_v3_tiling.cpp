@@ -565,8 +565,6 @@ TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_NHWC_Test4)
                     except_tilingkey, expect);
 }
 
-// dav-516r2 (Ascend5162A) UB 复现: (1,64,112,112) k3x3 pads[1,1,1,1]
-// 5162A: UB=120KB / VL=32B / 单核语义, 复现带 pad 用例的 UB 预算压线问题
 static void ExecuteTestCase5162(gert::StorageShape xShape, gert::StorageShape yShape, std::vector<int64_t> ksize,
                                 std::vector<int64_t> strides, std::string padding_mode, std::vector<int64_t> pads,
                                 std::string data_format, bool global_pooling, bool ceil_mode, ge::DataType dtype,
@@ -655,9 +653,7 @@ TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_dav5162_pad_ub_repro)
     std::string data_format = "NCHW";
     std::string padding_mode = "CALCULATED";
     bool global_pooling = false;
-    // 5162A UB 预算守护用例：4KB 安全余量(DAV5162_UB_MARGIN)生效后 inUbSize=12416/outUbSize=10640，
     // kernel 总分配约 114.6KB，距 120KB UB 留 5.4KB 余量（覆盖 TPipe buffer 对齐开销）；
-    // 若断言失败先检查 availableUb_ 的 5162 余量分支是否被移除
     uint64_t except_tilingkey = 300002;
     std::string expect = "112 112 64 112 112 3 3 1 1 1 1 16 0 1 95 112 64 2 1 12416 10640 32 3 2 1 2 ";
     ExecuteTestCase5162(xShape, yShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,

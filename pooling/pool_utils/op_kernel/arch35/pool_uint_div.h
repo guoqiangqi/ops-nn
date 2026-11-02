@@ -14,7 +14,6 @@
 #include "kernel_operator.h"
 
 namespace PoolUtils {
-// dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 存在静默错误（结果错、编译不报错，
 // concat_d/max_pool_v3 真机均因错误索引越界），移位法整数除法替换：
 // 预计算倒数 + Muls 近似商 + ShiftRights 修正 + 回乘校验。
 // 约束：divisor < 2^SHIFT_VALUE（SHIFT=12 覆盖 <4096，黄区验证口径）

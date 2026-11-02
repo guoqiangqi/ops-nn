@@ -36,7 +36,6 @@ __aicore__ inline int32_t GetReduceRegionSize(int32_t realCoreNum, int32_t slotN
     return coreNum * slotNumPerCore;
 }
 
-// dav-516r2 (Ascend5162A) 无 vmull，仓内 32x32->64 软实现避免依赖工具链头修改：
 // a*b = p3*2^32 + (p1+p2)*2^16 + p0（16 位乘积不超过 32 位，无精度损失），
 // 进位 = ((p0>>16) + midLo) >> 16（半字和不超过 17 位，>>16 自然得到进位）。
 // 其余架构走原生 Mull（全限定避免重载自递归），行为不变。
