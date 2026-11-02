@@ -210,6 +210,27 @@ TEST_F(GluGradInferShapeTest, gert_infershape_rejects_y_grad_split_dimension_mis
     EXPECT_EQ(output_shape.GetDim(0), 9);
 }
 
+TEST_F(GluGradInferShapeTest, gert_infershape_rejects_y_grad_non_split_dimension_mismatch)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GLUGrad")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::Shape grad_out_shape = {3, 3, 4};
+    gert::Shape self_shape = {2, 6, 4};
+    gert::Shape output_shape = {9, 9, 9};
+    int64_t dim = 1;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&grad_out_shape, &self_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(dim)}})
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    EXPECT_EQ(output_shape.GetDim(0), 9);
+}
+
 TEST_F(GluGradInferShapeTest, gert_infershape_scalar_self)
 {
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GLUGrad")->infer_shape;
