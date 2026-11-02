@@ -215,18 +215,22 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
             if (kIdx < curStepKb) {
                 // 覆盖记录时释放旧记录tensor: 记录块多M迭代(mIter>1)下每迭代DeQue一个新
                 // B1并记录, 若只记录不释放旧记录, 全程Alloc无Free导致槽位/事件泄漏;
-                // 任意时刻仅保活当前Head_/G2_各一个tensor, 槽位平衡
-                if (self->ctx.b1KeepHead_.GetPhyAddr() != 0 &&
+                // 任意时刻仅保活当前Head_/G2_各一个tensor, 槽位平衡。
+                // 有效性用显式标志判定: LocalTensor 默认构造不初始化地址,
+                // 且链终结释放后 tensor 对象地址残留, GetPhyAddr()!=0 不可靠
+                if (self->ctx.b1KeepHeadValid_ != 0 &&
                     self->ctx.b1KeepHead_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
                     self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepHead_);
                 }
                 self->ctx.b1KeepHead_ = self->ctx.cacheB1Buf_;
+                self->ctx.b1KeepHeadValid_ = 1;
             } else {
-                if (self->ctx.b1KeepG2_.GetPhyAddr() != 0 &&
+                if (self->ctx.b1KeepG2Valid_ != 0 &&
                     self->ctx.b1KeepG2_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
                     self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepG2_);
                 }
                 self->ctx.b1KeepG2_ = self->ctx.cacheB1Buf_;
+                self->ctx.b1KeepG2Valid_ = 1;
             }
         }
     }
@@ -245,6 +249,18 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
             if (likely(self->ctx.b1KeepActive_ == 0) || self->ctx.isLastIter_ != 0) {
                 self->ctx.isLoadB1_ = true;
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+                if (unlikely(self->ctx.b1KeepActive_ != 0)) {
+                    // 驻留tensor已归还, 同步失效记录标志: 否则下一条keep链的首个记录
+                    // 会对该已释放地址二次FreeTensor(槽计数错乱/后续Alloc重叠覆写)
+                    if (self->ctx.b1KeepHeadValid_ != 0 &&
+                        self->ctx.cacheB1Buf_.GetPhyAddr() == self->ctx.b1KeepHead_.GetPhyAddr()) {
+                        self->ctx.b1KeepHeadValid_ = 0;
+                    }
+                    if (self->ctx.b1KeepG2Valid_ != 0 &&
+                        self->ctx.cacheB1Buf_.GetPhyAddr() == self->ctx.b1KeepG2_.GetPhyAddr()) {
+                        self->ctx.b1KeepG2Valid_ = 0;
+                    }
+                }
             }
         }
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {

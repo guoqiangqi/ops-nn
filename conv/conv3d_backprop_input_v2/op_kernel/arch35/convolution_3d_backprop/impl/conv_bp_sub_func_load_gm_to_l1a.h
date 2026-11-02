@@ -480,7 +480,14 @@ __aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
-    out2A1SrcAddrOffset = coOffset + doOffset + hoOffset;
+    // 负左 pad 时源地址需跳过裁剪区(与运行时路径 LoadToA1ForNd2Nz 的 woOffset 修正一致,
+    // 漏掉该项会使跨块预取/V2 的 A1 头源偏移少 DivCeil(|padLeft|,strideW)*cout 个元素)
+    uint64_t woOffset = 0;
+    if (self->ctx.tiling_->backpropPadLeft < 0) {
+        woOffset = DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
+                   self->ctx.tiling_->cout;
+    }
+    out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
 }
 
 template <class Intf, class src0_T, bool ksCoutFullLoad>

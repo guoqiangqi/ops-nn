@@ -199,6 +199,12 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, isLastIter_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepHead_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepG2_);
+        // b1KeepHead_/b1KeepG2_ 的记录有效标志: LocalTensor 默认构造不初始化底层地址,
+        // GetPhyAddr()!=0 读到脏值可能对伪造 tensor FreeTensor; 且链终结块释放驻留后
+        // tensor 对象地址仍在, 需标志位同步失效防止下一条 keep 链二次 Free。
+        // InitParams 置 0, 记录时置 1, 终结释放时清 0。
+        DEFINE_STUCT_FIELD(uint8_t, b1KeepHeadValid_);
+        DEFINE_STUCT_FIELD(uint8_t, b1KeepG2Valid_);
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;

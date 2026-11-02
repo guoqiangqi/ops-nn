@@ -403,6 +403,9 @@ protected:
         this->CalBasicBlockOffset();
         auto nextOutBp = this->dedyGm_[this->offsetA_];
         auto nextWeightB = this->filterGm_[this->offsetB_];
+        // 下一块权重偏移必须在 restore 前采样: restore 会把 offsetB_ 写回当前块值,
+        // 之后比较将退化为恒真(权重切片不同也判定相同), 使 b1Keep 复用错误权重切片
+        uint64_t nextOffsetB = this->offsetB_;
         uint64_t nextNCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
         uint32_t nextBatchCoreIdx = this->batchCoreIdx_;
         this->dedx_.ctx.curHoStartIdx_ = savedCtxHoStart;
@@ -427,7 +430,7 @@ protected:
         this->dedx_.ctx.xblkPreloadValid_ = 0;
         // B1块间复用判定: 权重偏移仅依赖nCoreIdx/group(CalcBlockOffsetB), 同核连续块
         // 在LOOP_DMN(batch内层)布局下offsetB_相等 → B1内容块间相同, 可驻留复用
-        uint8_t nextSameWeightB = (this->offsetB_ == savedOffsetB) ? 1 : 0;
+        uint8_t nextSameWeightB = (nextOffsetB == savedOffsetB) ? 1 : 0;
         this->dedx_.ArmCrossBlockPreload(nextMStart, nextDin, nextHoStart, static_cast<uint32_t>(nextMIter),
                                          static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM),
                                          static_cast<uint32_t>(nextNCoreUse), nextSameWeightB, nextBatchCoreIdx);

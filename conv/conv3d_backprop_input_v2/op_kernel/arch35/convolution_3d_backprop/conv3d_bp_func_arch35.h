@@ -338,6 +338,8 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.xblkPreloadValid_ = 0;
     self->ctx.b1KeepNext_ = 0;
     self->ctx.b1KeepActive_ = 0;
+    self->ctx.b1KeepHeadValid_ = 0;
+    self->ctx.b1KeepG2Valid_ = 0;
     self->ctx.isLastIter_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
