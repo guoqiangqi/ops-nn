@@ -81,8 +81,6 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    // tiling 侧同步禁用 SIMT 分发（isSimtWithSort/isDeterminSimt 恒 0，非确定场景强制 SIMD，
-    // 确定性场景强制走 PCIE SplitCol 路径）
     isSimtUnsupported_ = (ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162));
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "ScatterNdUpdateTiling fail to get totalCoreNum_."),
@@ -285,7 +283,6 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
         isSimtWithSort_ = 1;
     }
 
-    // 超 int32 寻址场景（tiling key 200 路径）的 kernel 未编译，直接拦截
     OP_CHECK_IF(isSimtUnsupported_ && (indiceShapeSize >= UINT32_MAX || updateShapeSize >= UINT32_MAX ||
                                        outputStorageShapeSize_ >= INT32_MAX),
                 OP_LOGE(opName, "Ascend5162A does not support var/updates/indices exceeding int32 address range."),
@@ -1001,7 +998,6 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
     }
 
     if (ops::IsPcieThrough(context_) || isSimtUnsupported_) {
-        // 非确定场景强制 SIMD，保证不落到任何 SIMT 分发
         isPcieThrough_ = 1;
         if (isDeterminstic_ != 1) {
             isSimdNonDeterminstic_ = 1;

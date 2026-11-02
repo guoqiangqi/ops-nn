@@ -653,7 +653,6 @@ TEST_F(MaxPoolV3Tiling, MaxPoolV3Tiling_dav5162_pad_ub_repro)
     std::string data_format = "NCHW";
     std::string padding_mode = "CALCULATED";
     bool global_pooling = false;
-    // kernel 总分配约 114.6KB，距 120KB UB 留 5.4KB 余量（覆盖 TPipe buffer 对齐开销）；
     uint64_t except_tilingkey = 300002;
     std::string expect = "112 112 64 112 112 3 3 1 1 1 1 16 0 1 95 112 64 2 1 12416 10640 32 3 2 1 2 ";
     ExecuteTestCase5162(xShape, yShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,

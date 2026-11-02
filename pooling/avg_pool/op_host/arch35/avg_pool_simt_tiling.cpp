@@ -32,8 +32,6 @@ static constexpr uint64_t POOL_TILING_KEY_SIMT_NHWC_INT64 = 911111;
 
 bool PoolSimtTiling::IsCapable()
 {
-    // （avg_pool/avg_pool_v2_apt.cpp按__NPU_ARCH__裁剪），tiling侧同步禁用SIMT模板
-    // （AvgPool/AvgPoolV2共用本模板），避免运行时下发kernel无法处理的tiling key
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr != nullptr) {
         return platform_ascendc::PlatformAscendC(platformPtr).GetCurNpuArch() != static_cast<NpuArch>(5162);

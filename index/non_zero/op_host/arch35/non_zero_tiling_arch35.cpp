@@ -603,7 +603,6 @@ static ge::graphStatus TilingPrepare4NonZero(gert::TilingParseContext* context)
         (compileInfo->ubSize <= 0),
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ubSize", std::to_string(compileInfo->ubSize).c_str(), "> 0"),
         return ge::GRAPH_FAILED);
-    // 保证 host 与 kernel（platform::GetVRegSize）口径一致
     compileInfo->vRegSize = static_cast<int64_t>(GetVRegSize(context));
     OP_CHECK_IF((compileInfo->vRegSize <= 0),
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "vRegSize",

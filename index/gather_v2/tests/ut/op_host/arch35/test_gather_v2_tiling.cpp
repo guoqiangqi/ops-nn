@@ -115,10 +115,8 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_1)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    // compile info
     optiling::GatherV2CompileInfo compile_info;
 
     std::string op_type("GatherV2");
@@ -126,7 +124,6 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_1)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -195,10 +192,8 @@ TEST_F(GatherV2TilingTest, gather_v2_ascend5162a_simt_fallback_simd)
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
     map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend5162A"}, {"NpuArch", "5162"}};
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    // compile info
     optiling::GatherV2CompileInfo compile_info;
 
     std::string op_type("GatherV2");
@@ -206,7 +201,6 @@ TEST_F(GatherV2TilingTest, gather_v2_ascend5162a_simt_fallback_simd)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -273,10 +267,8 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_2)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    // compile info
     optiling::GatherV2CompileInfo compile_info;
 
     std::string op_type("GatherV2");
@@ -284,7 +276,6 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_2)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
