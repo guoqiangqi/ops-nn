@@ -13,10 +13,15 @@
  * \brief MaxPoolV3Grad NCHW big-kernel template, 与小核模板(max_pool_v3_grad_nchw_small_kernel.h)对称。
  *        float类dtype完全复用MaxPoolGrad的float大核实现(继承MaxPoolGradNCHWBigKernel);
  *        整型dtype无法复用float的NaN比较/float累加语义, 在本文件按整型语义重写:
- *        1. 前向argmax重算: 整型严格大于比较(first-wins)+尾块掩码; 64位dtype的b64向量
- *           load/reduce无既有用例, 回退标量扫描。
+ *        1. 前向argmax重算: 加载后统一拓宽到b32比较域(与float的half->float路径同构, 掩码粒度一致);
+ *           b8加载扩展方向未在接口层约定, 先截位到0..255再做数值映射(与小核一致);
+ *           64位dtype的b64向量load/reduce无既有用例, 回退标量扫描;
+ *           b8向量加载在chunk扫描布局下语义不确定, 同样回退标量。
  *        2. 后向梯度累加: 按原dtype位宽回绕累加, 等价于先int64累加再截断回写(与小核一致);
- *           b8经b16 lane相加后按低字节散射(模256回绕), b64以RegTraitNumTwo双寄存器承载。
+ *           argmax tile按wArgmaxActual行距、grad tile按wArgmaxAligned行距分别取数(与float双索引一致);
+ *           b8经b16 lane相加后按低字节散射(模256回绕), b64走标量逐窗口回散(向量化NumTwo与
+ *           手工u32半字两种实现实测落点不可靠), b64的y/grad tile行距按输入dtype 32B块对齐修正
+ *           (基类max()公式按index dtype粒度, 仅64bit dtype下与DataCopyPad实际行距不一致)。
  */
 
 #ifndef MAX_POOL_V3_GRAD_NCHW_BIG_KERNEL_H_
@@ -44,6 +49,7 @@ using PoolUtils::Index::IndexConvNchw;
 
 constexpr int32_t INT_REPEAT_ELEMS = 64; // lane按32bit槽解包, 单次vector恒处理64个元素
 constexpr uint16_t UINT8_HIGH_MASK = 0x00FF;
+constexpr uint16_t UINT8_SIGN_BIT = 0x0080;
 
 constexpr AscendC::Reg::CastTrait castTraitIntWiden = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
@@ -51,13 +57,19 @@ constexpr AscendC::Reg::CastTrait castTraitIntWiden = {
 };
 
 /*
- * 功能：整型大核前向的gather目标/比较类型与初始最小值映射(与小核NchwIntVecTraits对称)。
- * 说明：b8的gather只支持落入b16目标，因此8位数据统一提升到16位比较；
+ * 功能：整型大核前向的b32比较域类型与初始最小值映射(与小核NchwIntVecTraits对称)。
+ * 说明：比较/归约统一在b32域进行, 掩码粒度与float路径完全一致;
  *       primary模板仅为满足CCE对if constexpr丢弃分支的声明级实例化(非整型dtype不会调用成员)。
  */
 template <typename T>
 struct NchwIntBigVecTraits {
-    using ComputeT = T;
+    using WideT = T;
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr T WideMin()
+    {
+        return T(0);
+    }
     static constexpr T MinVal()
     {
         return T(0);
@@ -66,7 +78,13 @@ struct NchwIntBigVecTraits {
 
 template <>
 struct NchwIntBigVecTraits<int8_t> {
-    using ComputeT = int16_t;
+    using WideT = int32_t;
+    static constexpr bool MASK_8BIT = true;
+    static constexpr bool SIGN_8BIT = true;
+    static constexpr int32_t WideMin()
+    {
+        return INT32_MIN;
+    }
     static constexpr int8_t MinVal()
     {
         return INT8_MIN;
@@ -75,7 +93,13 @@ struct NchwIntBigVecTraits<int8_t> {
 
 template <>
 struct NchwIntBigVecTraits<uint8_t> {
-    using ComputeT = uint16_t;
+    using WideT = uint32_t;
+    static constexpr bool MASK_8BIT = true;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr uint32_t WideMin()
+    {
+        return 0;
+    }
     static constexpr uint8_t MinVal()
     {
         return 0;
@@ -84,7 +108,13 @@ struct NchwIntBigVecTraits<uint8_t> {
 
 template <>
 struct NchwIntBigVecTraits<int16_t> {
-    using ComputeT = int16_t;
+    using WideT = int32_t;
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr int32_t WideMin()
+    {
+        return INT32_MIN;
+    }
     static constexpr int16_t MinVal()
     {
         return INT16_MIN;
@@ -93,7 +123,13 @@ struct NchwIntBigVecTraits<int16_t> {
 
 template <>
 struct NchwIntBigVecTraits<uint16_t> {
-    using ComputeT = uint16_t;
+    using WideT = uint32_t;
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr uint32_t WideMin()
+    {
+        return 0;
+    }
     static constexpr uint16_t MinVal()
     {
         return 0;
@@ -102,7 +138,13 @@ struct NchwIntBigVecTraits<uint16_t> {
 
 template <>
 struct NchwIntBigVecTraits<int32_t> {
-    using ComputeT = int32_t;
+    using WideT = int32_t;
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr int32_t WideMin()
+    {
+        return INT32_MIN;
+    }
     static constexpr int32_t MinVal()
     {
         return INT32_MIN;
@@ -111,7 +153,13 @@ struct NchwIntBigVecTraits<int32_t> {
 
 template <>
 struct NchwIntBigVecTraits<uint32_t> {
-    using ComputeT = uint32_t;
+    using WideT = uint32_t;
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr uint32_t WideMin()
+    {
+        return 0;
+    }
     static constexpr uint32_t MinVal()
     {
         return 0;
@@ -120,7 +168,13 @@ struct NchwIntBigVecTraits<uint32_t> {
 
 template <>
 struct NchwIntBigVecTraits<int64_t> {
-    using ComputeT = int64_t; // 64位dtype前向走标量路径, ComputeT仅用于标量比较
+    using WideT = int64_t; // 64位dtype前向走标量路径, WideT仅用于标量比较
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr int64_t WideMin()
+    {
+        return INT64_MIN;
+    }
     static constexpr int64_t MinVal()
     {
         return INT64_MIN;
@@ -129,42 +183,26 @@ struct NchwIntBigVecTraits<int64_t> {
 
 template <>
 struct NchwIntBigVecTraits<uint64_t> {
-    using ComputeT = uint64_t;
+    using WideT = uint64_t;
+    static constexpr bool MASK_8BIT = false;
+    static constexpr bool SIGN_8BIT = false;
+    static constexpr uint64_t WideMin()
+    {
+        return 0;
+    }
     static constexpr uint64_t MinVal()
     {
         return 0;
     }
 };
 
-/*
- * 功能：将T1窗口数据按64 lane解包加载并拓宽为ComputeT比较lane(<=32bit dtype)。
- */
-template <typename T1, typename CMP_T>
-__aicore__ inline void LoadOneIntTensor(const __ubuf__ void* input, AscendC::Reg::RegTensor<CMP_T>& dst,
-                                        AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& offset)
-{
-    if constexpr (sizeof(T1) == 1) {
-        AscendC::Reg::RegTensor<T1> xT1;
-        AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B8>(xT1, (__ubuf__ T1*)input, offset);
-        AscendC::Reg::Cast<CMP_T, T1, castTraitIntWiden>(dst, xT1, preg);
-    } else if constexpr (sizeof(T1) == 2) {
-        AscendC::Reg::RegTensor<T1> xT1;
-        AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xT1, (__ubuf__ T1*)input, offset);
-        if constexpr (!std::is_same_v<T1, CMP_T>) {
-            AscendC::Reg::Cast<CMP_T, T1, castTraitIntWiden>(dst, xT1, preg);
-        } else {
-            dst = (AscendC::Reg::RegTensor<CMP_T>&)xT1;
-        }
-    } else {
-        AscendC::Reg::LoadAlign<T1>(dst, (__ubuf__ T1*)input, offset);
-    }
-}
-
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 class PoolGradNCHWBigKernelV3 : public MaxPoolGradNCHWBigKernel<TYPE_ORIG_X, IS_CHECK_RANGE> {
     using Base = MaxPoolGradNCHWBigKernel<TYPE_ORIG_X, IS_CHECK_RANGE>;
     using Traits = NchwIntBigVecTraits<TYPE_ORIG_X>;
-    using ComputeT = typename Traits::ComputeT;
+    using WideT = typename Traits::WideT;
+    // b8归一化的中间b16域
+    using MidT = std::conditional_t<std::is_same_v<WideT, uint32_t>, uint16_t, int16_t>;
     static constexpr bool IS_B64_DTYPE = sizeof(TYPE_ORIG_X) == 8;
 
 public:
@@ -235,6 +273,16 @@ private:
 
         for (int64_t loopNum = 0; loopNum < Base::curCoreProcessNum_; ++loopNum) {
             Base::ScalarCompute(loopNum);
+
+            if constexpr (sizeof(TYPE_ORIG_X) == 8) {
+                // b64: y/grad tile行距须与DataCopyPad按32B块对齐的实际行距一致,
+                // 即按输入dtype粒度(BLOCK_SIZE/sizeof)对齐; 基类max()公式按index dtype粒度
+                // (8元素)得到136/16, 实测CopyOut/CopyInGrad行距132/12, 差值即W方向整体偏移
+                // 与grad槽位错配。<=32bit dtype下两公式恒等, 本修正仅影响64bit dtype。
+                const int64_t inputBlk = Base::BLOCK_SIZE / static_cast<int64_t>(sizeof(TYPE_ORIG_X));
+                Base::wOutputAligned_ = (Base::wOutputActual_ + inputBlk - 1) / inputBlk * inputBlk;
+                Base::wArgmaxAligned_ = (Base::wArgmaxActual_ + inputBlk - 1) / inputBlk * inputBlk;
+            }
 
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
                 Base::InitBackwardStageBuffers();
@@ -358,18 +406,18 @@ private:
         }
 
         __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
-        __local_mem__ ComputeT* maxValAddr = (__local_mem__ ComputeT*)Base::maxValBuf_.template Get<ComputeT>().GetPhyAddr();
+        __local_mem__ WideT* maxValAddr = (__local_mem__ WideT*)Base::maxValBuf_.template Get<WideT>().GetPhyAddr();
 
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<ComputeT> minValReg;
-            AscendC::Reg::Duplicate(minValReg, static_cast<ComputeT>(Traits::MinVal()));
-            AscendC::Reg::MaskReg pregOne = AscendC::Reg::CreateMask<ComputeT, AscendC::Reg::MaskPattern::VL1>();
+            AscendC::Reg::RegTensor<WideT> minValReg;
+            AscendC::Reg::Duplicate(minValReg, static_cast<WideT>(Traits::WideMin()));
+            AscendC::Reg::MaskReg pregOne = AscendC::Reg::CreateMask<WideT, AscendC::Reg::MaskPattern::VL1>();
 
             AscendC::Reg::RegTensor<int32_t> initResIndex;
             AscendC::Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
             StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
-            StoreOneElement<ComputeT, ComputeT>(maxValAddr, minValReg, pregOne, 0);
+            StoreOneElement<WideT, WideT>(maxValAddr, minValReg, pregOne, 0);
         }
         PipeBarrier<PIPE_ALL>();
     }
@@ -381,7 +429,8 @@ private:
     __aicore__ inline void ComputeArgmax(int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
                                          int64_t bufferOffset)
     {
-        if constexpr (IS_B64_DTYPE) {
+        // b8向量加载在chunk扫描布局下语义不确定(gather与LoadAlign均实测异常), 走标量
+        if constexpr (IS_B64_DTYPE || sizeof(TYPE_ORIG_X) == 1) {
             ComputeArgmaxScalar<MERGE, SPLITKW>(dataCount, curKw, curOriginIndex, bufferOffset);
         } else {
             ComputeArgmaxVec<MERGE, SPLITKW>(dataCount, curKw, curOriginIndex, bufferOffset);
@@ -389,9 +438,11 @@ private:
     }
 
     /*
-     * 功能：<=32bit dtype的向量argmax重算。整型严格大于比较(first-wins), 尾块以掩码屏蔽
-     *       (无效lane保持初始最小值, 不参与归约, 与float版padding语义等价);
+     * 功能：<=32bit dtype的向量argmax重算。加载后统一拓宽到b32比较域(与float的half->float路径同构),
+     *       整型严格大于比较(first-wins), 尾块以掩码屏蔽(无效lane保持初始最小值, 不参与归约);
      *       复用的ReduceMaxWithIndex中NaN路径对整型天然惰性; 跨chunk合并在严格大于时替换。
+     * 说明：b8加载扩展方向未在接口层约定, 先截位到0..255再做数值映射(与小核一致);
+     *       掩码全部使用b32粒度, 与float路径一致, 避免b16掩码作用于int32索引操作。
      */
     template <bool MERGE, bool SPLITKW>
     __aicore__ inline void ComputeArgmaxVec(int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
@@ -403,24 +454,33 @@ private:
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
         __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
 
-        __local_mem__ ComputeT* maxValAddr = (__local_mem__ ComputeT*)Base::maxValBuf_.template Get<ComputeT>().GetPhyAddr();
+        __local_mem__ WideT* maxValAddr = (__local_mem__ WideT*)Base::maxValBuf_.template Get<WideT>().GetPhyAddr();
 
         const uint16_t repeatTimes = static_cast<uint16_t>((dataCount + INT_REPEAT_ELEMS - 1) / INT_REPEAT_ELEMS);
 
         __VEC_SCOPE__
         {
-            AscendC::Reg::RegTensor<ComputeT> res;
+            AscendC::Reg::RegTensor<WideT> res;
+            AscendC::Reg::RegTensor<WideT> vd0;
             AscendC::Reg::RegTensor<int32_t> resIndex;
             AscendC::Reg::RegTensor<int32_t> index;
-            AscendC::Reg::RegTensor<ComputeT> vd0;
 
             AscendC::Reg::MaskReg cmpMaskReg;
-            AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<ComputeT, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<WideT, AscendC::Reg::MaskPattern::ALL>();
 
-            const ComputeT initMin = static_cast<ComputeT>(Traits::MinVal());
             AscendC::Reg::Duplicate(resIndex, int32_t(-1));
-            AscendC::Reg::Duplicate(res, initMin);
+            AscendC::Reg::Duplicate(res, static_cast<WideT>(Traits::WideMin()));
             AscendC::Reg::Arange(index, 0);
+
+            // b8归一化常量(循环外预置, u32域)
+            AscendC::Reg::RegTensor<uint32_t> highMaskReg;
+            AscendC::Reg::RegTensor<uint32_t> signXorReg;
+            if constexpr (Traits::MASK_8BIT) {
+                AscendC::Reg::Duplicate(highMaskReg, uint32_t(UINT8_HIGH_MASK));
+            }
+            if constexpr (Traits::SIGN_8BIT) {
+                AscendC::Reg::Duplicate(signXorReg, uint32_t(UINT8_SIGN_BIT));
+            }
 
             for (uint16_t i = 0; i < repeatTimes; ++i) {
                 // 尾块掩码: 仅比较有效lane, 无效lane保持初始最小值
@@ -429,20 +489,51 @@ private:
                         INT_REPEAT_ELEMS :
                         dataCount - static_cast<int64_t>(i) * INT_REPEAT_ELEMS);
                 uint32_t maskNum = validCount;
-                AscendC::Reg::MaskReg p0 = AscendC::Reg::UpdateMask<ComputeT>(maskNum);
+                AscendC::Reg::MaskReg p0 = AscendC::Reg::UpdateMask<WideT>(maskNum);
                 AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<TYPE_ORIG_X>(i, INT_REPEAT_ELEMS);
-                LoadOneIntTensor<TYPE_ORIG_X, ComputeT>(xLocalAddr, vd0, p0, offset);
+
+                if constexpr (sizeof(TYPE_ORIG_X) == 1) {
+                    // b8: 顺序u16索引gather(与小核ProcessWInt的索引构造一致), 归一化后拓宽b32
+                    AscendC::Reg::RegTensor<int32_t> seqIdx;
+                    AscendC::Reg::Arange(seqIdx, 0);
+                    AscendC::Reg::Adds(seqIdx, seqIdx, static_cast<int32_t>(i) * INT_REPEAT_ELEMS, maskAll);
+                    AscendC::Reg::RegTensor<uint16_t> seqU16;
+                    AscendC::Reg::Pack(seqU16, seqIdx);
+                    AscendC::Reg::RegTensor<MidT> x16;
+                    AscendC::Reg::MaskReg p16 = AscendC::Reg::UpdateMask<MidT>(maskNum);
+                    AscendC::Reg::DataCopyGather(x16, xLocalAddr, seqU16, p16);
+                    AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)x16,
+                                          (AscendC::Reg::RegTensor<uint16_t>&)x16);
+                    AscendC::Reg::RegTensor<uint32_t>& xu = (AscendC::Reg::RegTensor<uint32_t>&)x16;
+                    if constexpr (Traits::MASK_8BIT) {
+                        // UnPack后b16值在u32槽低半字, 截到0..255
+                        AscendC::Reg::And(xu, xu, highMaskReg, p0);
+                    }
+                    if constexpr (Traits::SIGN_8BIT) {
+                        // 0..255先异或符号位再减128
+                        AscendC::Reg::Xor(xu, xu, signXorReg, p0);
+                        AscendC::Reg::Adds(xu, xu, uint32_t(0xFFFFFF80), p0);
+                    }
+                    vd0 = (AscendC::Reg::RegTensor<WideT>&)xu;
+                } else if constexpr (sizeof(TYPE_ORIG_X) == 2) {
+                    AscendC::Reg::RegTensor<TYPE_ORIG_X> x16;
+                    AscendC::Reg::LoadAlign<TYPE_ORIG_X, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                        x16, (__ubuf__ TYPE_ORIG_X*)xLocalAddr, offset);
+                    AscendC::Reg::Cast<WideT, TYPE_ORIG_X, castTraitIntWiden>(vd0, x16, p0);
+                } else {
+                    AscendC::Reg::LoadAlign<TYPE_ORIG_X>(vd0, (__ubuf__ TYPE_ORIG_X*)xLocalAddr, offset);
+                }
 
                 // 整型无NaN: 仅严格大于比较, 平局保留先扫描到的位置(first-wins)
-                AscendC::Reg::Compare<ComputeT, CMPMODE::GT>(cmpMaskReg, vd0, res, p0);
+                AscendC::Reg::Compare<WideT, CMPMODE::GT>(cmpMaskReg, vd0, res, p0);
                 AscendC::Reg::Select(res, vd0, res, cmpMaskReg);
                 AscendC::Reg::Select(resIndex, index, resIndex, cmpMaskReg);
                 AscendC::Reg::Adds(index, index, INT_REPEAT_ELEMS, maskAll);
             }
 
-            ReduceMaxWithIndex<ComputeT>(res, index, res, resIndex, int32_t(-1));
+            ReduceMaxWithIndex<WideT>(res, index, res, resIndex, int32_t(-1));
 
-            AscendC::Reg::MaskReg pregOne = AscendC::Reg::CreateMask<ComputeT, AscendC::Reg::MaskPattern::VL1>();
+            AscendC::Reg::MaskReg pregOne = AscendC::Reg::CreateMask<WideT, AscendC::Reg::MaskPattern::VL1>();
             AscendC::Reg::RegTensor<int32_t> realResIndex;
 
             CalcRealIndex<int32_t, SPLITKW>(realResIndex, index, curKw, Base::wOutput_, curOriginIndex);
@@ -452,11 +543,11 @@ private:
                 LoadOneElement<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne,
                                                  static_cast<uint32_t>(bufferOffset));
 
-                AscendC::Reg::RegTensor<ComputeT> lastRes;
-                LoadOneElement<ComputeT, ComputeT>(maxValAddr, lastRes, pregOne, 0);
+                AscendC::Reg::RegTensor<WideT> lastRes;
+                LoadOneElement<WideT, WideT>(maxValAddr, lastRes, pregOne, 0);
 
                 AscendC::Reg::MaskReg selReg;
-                AscendC::Reg::Compare<ComputeT, CMPMODE::GT>(selReg, res, lastRes, maskAll);
+                AscendC::Reg::Compare<WideT, CMPMODE::GT>(selReg, res, lastRes, maskAll);
 
                 AscendC::Reg::Select(res, res, lastRes, selReg);
                 AscendC::Reg::Select(realResIndex, realResIndex, lastResIndex, selReg);
@@ -467,7 +558,7 @@ private:
             StoreOneElement<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne,
                                               static_cast<uint32_t>(bufferOffset));
             if constexpr (MERGE) {
-                StoreOneElement<ComputeT, ComputeT>(maxValAddr, res, pregOne, 0);
+                StoreOneElement<WideT, WideT>(maxValAddr, res, pregOne, 0);
             }
         }
 
@@ -547,7 +638,11 @@ private:
         __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
         __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
 
-        BackwardComputeInt(yAddr, gradAddr, argmaxAddr);
+        if constexpr (IS_B64_DTYPE) {
+            BackwardComputeInt64Scalar(yLocal, gradLocal, argmaxLocal);
+        } else {
+            BackwardComputeInt(yAddr, gradAddr, argmaxAddr);
+        }
         PipeBarrier<PIPE_ALL>();
 
         Base::outputQue_.EnQue(yLocal);
@@ -555,9 +650,65 @@ private:
     }
 
     /*
+     * 功能：64bit dtype后向的标量回散(正确性优先的回退路径)。
+     * 说明：本文件向量化b64回散(NumTwo寄存器与手工u32半字分解两种实现)在CHECK_RANGE
+     *       场景实测W方向+4列错位, 探针证实argmax槽位与换算索引均正确、落点整体偏移,
+     *       疑似该分支向量化生成代码缺陷; 故b64走标量逐窗口回散, 越界目标直接跳过
+     *       (等价CHECK_RANGE过滤), y按模2^64回绕累加(与小核语义一致)。
+     */
+    template <typename T1, typename T2>
+    __aicore__ inline void BackwardComputeInt64Scalar(LocalTensor<T1>& yLocal, LocalTensor<T2>& gradLocal,
+                                                      LocalTensor<int32_t>& argmaxLocal)
+    {
+        // MTE2搬运grad完成后标量才可读
+        event_t eventMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventMTE2ToS);
+
+        const int64_t wOutput = Base::wOutput_;
+        const int64_t hOutputActual = Base::hOutputActual_;
+        const int64_t wOutputActual = Base::wOutputActual_;
+        const int64_t wOutputAligned = Base::wOutputAligned_;
+        const int64_t curHIndex = Base::hAxisIndex_ * Base::hOutputInner_;
+        const int64_t curWIndex = Base::wAxisIndex_ * Base::wOutputInner_;
+        const int64_t wArgmaxActual = Base::wArgmaxActual_;
+        const int64_t wArgmaxAligned = Base::wArgmaxAligned_;
+        const uint16_t hArgmaxActual = static_cast<uint16_t>(Base::hArgmaxActual_);
+        const uint16_t highAxisActual = static_cast<uint16_t>(Base::highAxisActual_);
+
+        for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
+            const int64_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxActual;
+            const int64_t highGradOffset = highIdx * hArgmaxActual * wArgmaxAligned;
+            const int64_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
+            for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
+                for (int64_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
+                    const int32_t flat = argmaxLocal.GetValue(highArgmaxOffset + hIdx * wArgmaxActual + wIdx);
+                    if (flat < 0) {
+                        continue;
+                    }
+                    const int64_t hIdxG = flat / wOutput;
+                    const int64_t wIdxG = flat - hIdxG * wOutput;
+                    const int64_t hLocal = hIdxG - curHIndex;
+                    const int64_t wLocal = wIdxG - curWIndex;
+                    if (hLocal < 0 || hLocal >= hOutputActual || wLocal < 0 || wLocal >= wOutputActual) {
+                        continue;
+                    }
+                    const int64_t yOff = highOutputOffset + hLocal * wOutputAligned + wLocal;
+                    const int64_t gradOff = highGradOffset + hIdx * wArgmaxAligned + wIdx;
+                    const uint64_t acc = static_cast<uint64_t>(yLocal.GetValue(yOff)) +
+                                        static_cast<uint64_t>(gradLocal.GetValue(gradOff));
+                    yLocal.SetValue(yOff, static_cast<T1>(acc));
+                }
+            }
+        }
+    }
+
+    /*
      * 功能：沿用float版singleLine的wProBatchSize跨步lane结构:
      *       相邻lane窗口间隔>=kernel宽, 保证单次vector内y目标地址互不相交,
      *       避免gather-add-scatter的丢失更新; 跨调用可见性由overlap时的LocalMemBar保证。
+     * 说明：argmax tile按wArgmaxActual行距、grad tile按wArgmaxAligned行距分别取数,
+     *       与float版parallelRegIndex/parallelRegGrad双索引一致。
      */
     __aicore__ inline void BackwardComputeInt(__local_mem__ TYPE_ORIG_X* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                                __local_mem__ int32_t* argmaxAddr)
@@ -600,6 +751,7 @@ private:
 
             AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
             AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<uint32_t> parallelRegGrad;
 
             AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
@@ -607,37 +759,48 @@ private:
 
             for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
                 const uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
+                const uint32_t highIndexOffset = highIdx * hArgmaxActual * wArgmaxActual;
                 const uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
                 for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
                     for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatTimes; wRepeatIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            const uint32_t offset = wBatchIdx + wRepeatIdx * computeSize * wProBatchSize +
-                                                    hIdx * wArgmaxAligned + highArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                            DoScatterSingle(all, yAddr, gradAddr, argmaxAddr, parallelRegIndex, wOutputConstReg,
-                                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
-                                            wMaxReg, hMaxReg);
+                            const uint32_t gradBase = wBatchIdx + wRepeatIdx * computeSize * wProBatchSize +
+                                                      hIdx * wArgmaxAligned + highArgmaxOffset;
+                            const uint32_t argBase = wBatchIdx + wRepeatIdx * computeSize * wProBatchSize +
+                                                     hIdx * wArgmaxActual + highIndexOffset;
+                            AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
+                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
+                            DoScatterSingle(all, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
+                                            wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
+                                            zeroConstReg, wMaxReg, hMaxReg);
                         }
                     }
                     // 尾段整batch, 用不满mask
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        const uint32_t offset = wBatchIdx + repeatTimes * computeSize * wProBatchSize +
-                                                hIdx * wArgmaxAligned + highArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                        const uint32_t gradBase = wBatchIdx + repeatTimes * computeSize * wProBatchSize +
+                                                  hIdx * wArgmaxAligned + highArgmaxOffset;
+                        const uint32_t argBase = wBatchIdx + repeatTimes * computeSize * wProBatchSize +
+                                                 hIdx * wArgmaxActual + highIndexOffset;
+                        AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
+                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
                         DoScatterSingle(wRemainBatchCount, yAddr, gradAddr, argmaxAddr, parallelRegIndex,
-                                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
-                                        zeroConstReg, wMaxReg, hMaxReg);
+                                        parallelRegGrad, wOutputConstReg, curHIndex, curWIndex, wOutputAligned,
+                                        highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
                     }
 
                     // 尾段零散点
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        const uint32_t offset = wBatchIdx + wRemainBatchCount * wProBatchSize +
-                                                repeatTimes * computeSize * wProBatchSize + hIdx * wArgmaxAligned +
-                                                highArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        DoScatterSingle(one, yAddr, gradAddr, argmaxAddr, parallelRegIndex, wOutputConstReg,
-                                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
-                                        wMaxReg, hMaxReg);
+                        const uint32_t gradBase = wBatchIdx + wRemainBatchCount * wProBatchSize +
+                                                  repeatTimes * computeSize * wProBatchSize + hIdx * wArgmaxAligned +
+                                                  highArgmaxOffset;
+                        const uint32_t argBase = wBatchIdx + wRemainBatchCount * wProBatchSize +
+                                                 repeatTimes * computeSize * wProBatchSize + hIdx * wArgmaxActual +
+                                                 highIndexOffset;
+                        AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
+                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
+                        DoScatterSingle(one, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
+                                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
+                                        zeroConstReg, wMaxReg, hMaxReg);
                     }
                 }
             }
@@ -646,12 +809,14 @@ private:
 
     /*
      * 功能：单次跨步lane的梯度回散(argmax换算与范围过滤复用公共原语)。
+     *       argmax按wArgmaxActual行距索引取数, grad按wArgmaxAligned行距索引取数;
      *       8位: b16 lane gather相加后按低字节散射(模256回绕, 与小核一致);
      *       16位: u16索引gather; 32位: u32索引; 64位: RegTraitNumTwo双寄存器+NumTwo掩码。
      */
     __aicore__ inline void DoScatterSingle(uint32_t argmaxMaskCount, __local_mem__ TYPE_ORIG_X* yAddr,
                                            __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ int32_t* argmaxAddr,
                                            AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
+                                           AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
                                            AscendC::Reg::RegTensor<int32_t>& wOutputConstReg, int64_t curHIndex,
                                            int64_t curWIndex, int32_t wOutputAligned, int32_t highOutputOffset,
                                            AscendC::Reg::RegTensor<int32_t>& zeroConstReg,
@@ -675,7 +840,7 @@ private:
             AscendC::Reg::RegTensor<uint16_t> yOffU16;
             AscendC::Reg::RegTensor<uint16_t> gradOffU16;
             AscendC::Reg::Pack(yOffU16, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg);
-            AscendC::Reg::Pack(gradOffU16, parallelRegIndex);
+            AscendC::Reg::Pack(gradOffU16, (AscendC::Reg::RegTensor<int32_t>&)parallelRegGrad);
             uint32_t count16 = argmaxMaskCount;
             AscendC::Reg::MaskReg mask16 = AscendC::Reg::UpdateMask<int16_t>(count16);
             if constexpr (IS_CHECK_RANGE == 1) {
@@ -705,7 +870,7 @@ private:
             AscendC::Reg::RegTensor<uint16_t> yOffU16;
             AscendC::Reg::RegTensor<uint16_t> gradOffU16;
             AscendC::Reg::Pack(yOffU16, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg);
-            AscendC::Reg::Pack(gradOffU16, parallelRegIndex);
+            AscendC::Reg::Pack(gradOffU16, (AscendC::Reg::RegTensor<int32_t>&)parallelRegGrad);
             uint32_t count16 = argmaxMaskCount;
             AscendC::Reg::MaskReg mask16 = AscendC::Reg::UpdateMask<TYPE_ORIG_X>(count16);
             if constexpr (IS_CHECK_RANGE == 1) {
@@ -738,27 +903,11 @@ private:
             AscendC::Reg::RegTensor<TYPE_ORIG_X> yReg;
             AscendC::Reg::RegTensor<TYPE_ORIG_X> gradReg;
             AscendC::Reg::DataCopyGather(yReg, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
-            AscendC::Reg::DataCopyGather(gradReg, gradAddr, parallelRegIndex, pregArgmax);
+            AscendC::Reg::DataCopyGather(gradReg, gradAddr, parallelRegGrad, pregArgmax);
             AscendC::Reg::Add(yReg, yReg, gradReg, pregArgmax);
             AscendC::Reg::DataCopyScatter(yAddr, yReg, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
-        } else {
-            // 64位: RegTraitNumTwo双寄存器 + NumTwo掩码(与小核一致)
-            uint32_t count64 = argmaxMaskCount;
-            AscendC::Reg::MaskReg mask64 = AscendC::Reg::UpdateMask<TYPE_ORIG_X, AscendC::Reg::RegTraitNumTwo>(count64);
-            if constexpr (IS_CHECK_RANGE == 1) {
-                FilterMask(mask64, hIndexReg, wIndexReg, zeroConstReg, wMaxReg, hMaxReg);
-            }
-            if (Base::isOverlap_) {
-                AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-            }
-
-            AscendC::Reg::RegTensor<TYPE_ORIG_X, AscendC::Reg::RegTraitNumTwo> yReg;
-            AscendC::Reg::RegTensor<TYPE_ORIG_X, AscendC::Reg::RegTraitNumTwo> gradReg;
-            AscendC::Reg::DataCopyGather(yReg, yAddr, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, mask64);
-            AscendC::Reg::DataCopyGather(gradReg, gradAddr, parallelRegIndex, mask64);
-            AscendC::Reg::Add(yReg, yReg, gradReg, mask64);
-            AscendC::Reg::DataCopyScatter(yAddr, yReg, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, mask64);
         }
+        // 64位dtype的后向走BackwardComputeInt64Scalar标量回散, 不进入本向量化分支
     }
 
     /*
