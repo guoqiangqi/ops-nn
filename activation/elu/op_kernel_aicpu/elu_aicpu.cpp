@@ -26,12 +26,6 @@ constexpr int64_t kParallelBfloat16DataNum = 10 * 1024;
 
 namespace aicpu {
 template <typename T>
-T TransType(float& val)
-{
-    return T(val);
-}
-
-template <typename T>
 void EluDoCompute(const T* input, T* output, EluAttrInfo& eluInfo, int64_t start, int64_t end)
 {
     const T zeroVal = static_cast<T>(0);

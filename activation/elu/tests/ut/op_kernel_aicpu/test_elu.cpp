@@ -114,7 +114,8 @@ TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_regular_decimal_control)
 
     constexpr double expectedNegative = -0.028029497474701397;
     EXPECT_NEAR(output[0], expectedNegative, 1e-12);
-    EXPECT_NEAR(output[1], 2.0 * static_cast<double>(scale), 1e-12);
+    constexpr double expectedPositive = 1.5308642387390137;
+    EXPECT_NEAR(output[1], expectedPositive, 1e-12);
 }
 
 TEST_F(TEST_ELU_UT, TestElu_attr_not_default_with_bf16)
