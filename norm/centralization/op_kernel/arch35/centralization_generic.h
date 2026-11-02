@@ -436,7 +436,11 @@ private:
             RegTensor<float> t4;
             RegTensor<float> rReg;
             RegTensor<float> negMeanReg;
+            RegTensor<float> absMeanReg;
+            RegTensor<float> zeroReg;
+            MaskReg fin;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            Duplicate(zeroReg, 0.0f, pregFull);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
                 const uint32_t remaining = static_cast<uint32_t>(validElements) - offset;
@@ -451,6 +455,10 @@ private:
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(negMeanReg, nReg, sumReg, pregLoop);
                 Add(tmpReg, negMeanReg, corrReg, pregLoop);
                 Div(meanLowReg, tmpReg, nReg, pregLoop);
+                // mean 非有限（组内含 inf/NaN）时，除法残差无意义且会引入 NaN；置 0 以保持 y = x - mean
+                Abs(absMeanReg, meanReg, pregLoop);
+                Compares<float, CMPMODE::LE>(fin, absMeanReg, 3.4028235e38f, pregLoop);
+                Select(meanLowReg, meanLowReg, zeroReg, fin);
                 StoreRegForDtype<float>(sumAddr, meanReg, pregLoop, static_cast<uint32_t>(sumOffset) + offset);
                 StoreRegForDtype<float>(sumAddr, meanLowReg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
             }

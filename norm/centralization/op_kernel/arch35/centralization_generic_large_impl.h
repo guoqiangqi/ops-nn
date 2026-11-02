@@ -157,6 +157,12 @@ __aicore__ inline MeanHiLo FinalizeMeanHiLo(const LargeCompensatedSum& acc, int6
     const float n = static_cast<float>(count);
     MeanHiLo out;
     out.hi = acc.sum / n;
+    // mean 非有限（组内含 inf/NaN）时除法残差会产生 NaN；置 0 保持 y = x - mean
+    constexpr float kMaxFinite = 3.4028235e38f;
+    if (!(out.hi <= kMaxFinite && out.hi >= -kMaxFinite)) {
+        out.lo = 0.0f;
+        return out;
+    }
     const float r = ExactSubProduct(out.hi, n, acc.sum);
     out.lo = (r + acc.correction) / n;
     return out;
