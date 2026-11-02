@@ -51,14 +51,14 @@ English | [简体中文](./README.md)
       <td>x</td>
       <td>Input</td>
       <td>Represents the input tensor list for adding 1 first and then applying the logarithm function with base e, corresponding to `x` in the formula. The data types of all tensors in this parameter are the same.</td>
-      <td>FLOAT32, FLOAT16, BFLOAT16</td>
+      <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Represents the final output result, corresponding to `y` in the formula. The data type and data format are consistent with those of input parameter `x`, and the shape size is greater than or equal to the shape size of input parameter `x`. The data types of all tensors in this parameter are the same.</td>
-      <td>FLOAT32, FLOAT16, BFLOAT16</td>
+      <td>Represents the final output result, corresponding to `y` in the formula. The data type and data format are consistent with those of input parameter `x`, and the shape is the same as that of the corresponding tensor in `x`. The data types of all tensors in this parameter are the same.</td>
+      <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -67,7 +67,14 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Non-contiguous tensors are not supported for the output.
+- The number of tensors in a single tensor list of x/y cannot exceed 256.
+- The number of tensors in x and y must be the same.
+- The shape of the corresponding tensor in y must be the same as that in x.
+- Empty tensors (with 0 elements) are supported.
+- Empty tensor lists (containing no tensor) are supported. In this case, y must also be an empty tensor list, and the API returns success directly without performing computation.
+- Non-contiguous tensor inputs are automatically converted into contiguous tensors inside the operator API before computation.
+- Non-contiguous tensor outputs are automatically handled inside the operator API: computation is first performed on a contiguous tensor, and then the result is written back to the non-contiguous output tensor.
+- When x≤-1, the IEEE 754 numeric boundary behavior is followed: the result is -inf when x=-1 and NaN when x<-1.
 
 ## Invocation Description
 
