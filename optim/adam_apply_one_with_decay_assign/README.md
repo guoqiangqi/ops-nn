@@ -21,7 +21,7 @@ $output_0 = input_0^2 \times mul_3\_x + input_1 \times mul_2\_x$
 
 $output_1 = input_2 \times mul_0\_x + input_0 \times mul_1\_x$
 
-$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y}) \times input_4$
+$output_2 = input_3 - (\frac{output_1}{\sqrt(output_0) + add_2\_y} + input_3 \times mul_4\_x) \times input_4$
 
 ## 参数说明
 
