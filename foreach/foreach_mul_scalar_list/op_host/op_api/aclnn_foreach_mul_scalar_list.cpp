@@ -29,17 +29,15 @@ static aclnnStatus CheckParams(const aclTensorList* x, const aclScalarList* scal
     CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_TENSORLIST_SIZE_EQUAL(x, out, return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(scalars->Size() == x->Size(), ACLNN_ERR_PARAM_INVALID);
-    const std::initializer_list<DataType> scalarTypes = {DataType::DT_FLOAT, DataType::DT_DOUBLE, DataType::DT_INT64};
-    for (uint64_t i = 0; i < scalars->Size(); ++i) {
-        OP_CHECK_NULL((*scalars)[i], return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_SUPPORT((*scalars)[i], scalarTypes, return ACLNN_ERR_PARAM_INVALID);
-    }
     const std::initializer_list<DataType> tensorTypes = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16,
                                                          DataType::DT_INT32};
     for (uint64_t i = 0; i < x->Size(); ++i) {
+        OP_CHECK_NULL((*scalars)[i], return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_DTYPE_NOT_SUPPORT((*x)[i], tensorTypes, return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_DTYPE_NOT_MATCH((*x)[i], (*x)[0]->GetDataType(), return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_DTYPE_NOT_MATCH((*out)[i], (*x)[0]->GetDataType(), return ACLNN_ERR_PARAM_INVALID);
+        const auto scalarType = (*x)[i]->GetDataType() == DataType::DT_INT32 ? DataType::DT_INT64 : DataType::DT_FLOAT;
+        OP_CHECK_DTYPE_NOT_MATCH((*scalars)[i], scalarType, return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_MAX_DIM((*x)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_MAX_DIM((*out)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_SHAPE_NOT_EQUAL((*x)[i], (*out)[i], return ACLNN_ERR_PARAM_INVALID);

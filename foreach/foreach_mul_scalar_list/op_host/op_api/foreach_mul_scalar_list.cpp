@@ -19,10 +19,10 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(ForeachMulScalarList);
 
-const aclTensorList* ForeachMulScalarListList(const aclTensorList* x, const aclTensor* scalar, const aclTensorList* out,
-                                              aclOpExecutor* executor)
+const aclTensorList* ForeachMulScalarList(const aclTensorList* x, const aclTensor* scalar, const aclTensorList* out,
+                                          aclOpExecutor* executor)
 {
-    L0_DFX(ForeachMulScalarListList, x, scalar);
+    L0_DFX(ForeachMulScalarList, x, scalar);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ForeachMulScalarList, OP_INPUT(x, scalar), OP_OUTPUT(out));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");

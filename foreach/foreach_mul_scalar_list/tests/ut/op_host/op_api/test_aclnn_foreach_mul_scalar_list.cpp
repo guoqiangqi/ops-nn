@@ -13,6 +13,30 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 
+namespace {
+void ExpectScalarDtypeStatus(aclDataType tensorType, const ScalarDesc& scalarDesc, aclnnStatus expected)
+{
+    const auto tensor = TensorDesc({2, 4}, tensorType, ACL_FORMAT_ND);
+    auto x = TensorListDesc({tensor, tensor}).ToAclType();
+    auto out = TensorListDesc({tensor, tensor}).ToAclType();
+    auto validScalar = tensorType == ACL_INT32 ? ScalarDesc(int64_t{2}).ToAclType() : ScalarDesc(2.0f).ToAclType();
+    auto scalar = scalarDesc.ToAclType();
+    ASSERT_NE(validScalar.get(), nullptr);
+    ASSERT_NE(scalar.get(), nullptr);
+    // Keep the first scalar valid so mismatches in later list entries are also checked.
+    const aclScalar* values[] = {validScalar.get(), scalar.get()};
+    auto scalars = aclCreateScalarList(values, 2);
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(aclnnForeachMulScalarListGetWorkspaceSize(x.get(), scalars, out.get(), &workspaceSize, &executor),
+              expected);
+    if (executor != nullptr) {
+        aclDestroyAclOpExecutor(executor);
+    }
+    aclDestroyScalarList(scalars);
+}
+} // namespace
+
 TEST(ForeachMulScalarList, ascend910B2_non_contiguous_input_output)
 {
     auto x = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 1, {9})}).ToAclType();
@@ -32,8 +56,9 @@ TEST(ForeachMulScalarList, ascend910B2_non_contiguous_input_output)
 
 TEST(ForeachMulScalarList, ascend910B2_list_size_mismatch)
 {
-    auto x = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND)}).ToAclType();
-    auto out = TensorListDesc(std::vector<TensorDesc>{}).ToAclType();
+    const auto tensor = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x = TensorListDesc({tensor}).ToAclType();
+    auto out = TensorListDesc({tensor, tensor}).ToAclType();
     auto scalar = ScalarDesc(2.0f).ToAclType();
     const aclScalar* values[] = {scalar.get()};
     auto scalars = aclCreateScalarList(values, 1);
@@ -42,4 +67,39 @@ TEST(ForeachMulScalarList, ascend910B2_list_size_mismatch)
     EXPECT_EQ(aclnnForeachMulScalarListGetWorkspaceSize(x.get(), scalars, out.get(), &workspaceSize, &executor),
               ACLNN_ERR_PARAM_INVALID);
     aclDestroyScalarList(scalars);
+}
+
+TEST(ForeachMulScalarList, ascend910B2_supported_scalar_dtypes)
+{
+    for (auto tensorType : {ACL_FLOAT16, ACL_FLOAT, ACL_BF16}) {
+        SCOPED_TRACE(static_cast<int>(tensorType));
+        ExpectScalarDtypeStatus(tensorType, ScalarDesc(0.5f), ACLNN_SUCCESS);
+    }
+    ExpectScalarDtypeStatus(ACL_INT32, ScalarDesc(int64_t{2}), ACLNN_SUCCESS);
+}
+
+TEST(ForeachMulScalarList, ascend910B2_int32_rejects_floating_scalars)
+{
+    for (const auto& scalar : {ScalarDesc(0.5f), ScalarDesc(2.9f), ScalarDesc(0.5), ScalarDesc(2.9), ScalarDesc(1e100),
+                               ScalarDesc(2.0f, ACL_FLOAT16)}) {
+        ExpectScalarDtypeStatus(ACL_INT32, scalar, ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST(ForeachMulScalarList, ascend910B2_float_tensors_reject_non_float_scalars)
+{
+    for (auto tensorType : {ACL_FLOAT16, ACL_FLOAT, ACL_BF16}) {
+        SCOPED_TRACE(static_cast<int>(tensorType));
+        for (const auto& scalar :
+             {ScalarDesc(2.0), ScalarDesc(int64_t{2}), ScalarDesc(int32_t{2}), ScalarDesc(2.0f, ACL_FLOAT16)}) {
+            ExpectScalarDtypeStatus(tensorType, scalar, ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+}
+
+TEST(ForeachMulScalarList, ascend910B2_int32_rejects_non_int64_integral_scalars)
+{
+    for (const auto& scalar : {ScalarDesc(int32_t{2}), ScalarDesc(uint64_t{2}), ScalarDesc(true)}) {
+        ExpectScalarDtypeStatus(ACL_INT32, scalar, ACLNN_ERR_PARAM_INVALID);
+    }
 }
