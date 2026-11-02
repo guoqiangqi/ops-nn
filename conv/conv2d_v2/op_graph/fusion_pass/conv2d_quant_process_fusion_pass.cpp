@@ -235,15 +235,21 @@ bool Conv2DQuantProcessFusionPass::IsFirstLayerQuantEnabled(const ge::CustomPass
 }
 
 // 老 AippGetInt64Value/AippGetFloatValue/AippGetFloatVecFirstValue 经 NamedAttrs 子属性读取的
-// 新框架等价实现：GNode::GetAttr(AttrValue) + AttrValue::GetNamedAttrValue（GE 9.3.0 导出）；
-// 老 toolkit 未导出该接口时编译期裁剪为恒失败，AIPP first conv 判定走 NONE 分支降级，
-// 不影响 rollback/biasopt 主链融合
+// 新框架等价实现：GNode::GetAttr(AttrValue) + AttrValue::GetNamedAttrValue（GE 9.3.0 导出）。
+// GetNamedAttrValue 是外部定义类的成员函数，无法按 !10871 的方式在类外重声明为弱引用，
+// 故以其 mangled 符号名声明 ABI 等价的自由函数（this 作首参）并置弱引用：高版本 toolkit
+// 运行时符号存在则全功能；低版本 toolkit 运行时符号为空（弱引用不阻断 so 加载），AIPP
+// first conv 判定走 NONE 分支降级，不影响 rollback/biasopt 主链融合。
+// 符号名解 mangling：ge::AttrValue::GetNamedAttrValue(ge::AscendString const&, ge::AttrValue&) const
+extern "C" ge::graphStatus _ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_(
+    const ge::AttrValue& aippValue, const ge::AscendString& attrName, ge::AttrValue& attrValue) __attribute__((weak));
+
 namespace {
-#if GE_COMPILER_VERSION_NUM >= 90300000U
 ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& key, int64_t& value)
 {
     ge::AttrValue subValue;
-    if (aippValue.GetNamedAttrValue(ge::AscendString(key.c_str()), subValue) != ge::GRAPH_SUCCESS) {
+    if (_ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_(aippValue, ge::AscendString(key.c_str()),
+                                                                      subValue) != ge::GRAPH_SUCCESS) {
         return ge::FAILED;
     }
     return subValue.GetAttrValue(value) == ge::GRAPH_SUCCESS ? ge::SUCCESS : ge::FAILED;
@@ -253,7 +259,8 @@ ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& 
 ge::Status GetAippFloatValue(const ge::AttrValue& aippValue, const std::string& key, ge::float32_t& value)
 {
     ge::AttrValue subValue;
-    if (aippValue.GetNamedAttrValue(ge::AscendString(key.c_str()), subValue) != ge::GRAPH_SUCCESS) {
+    if (_ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_(aippValue, ge::AscendString(key.c_str()),
+                                                                      subValue) != ge::GRAPH_SUCCESS) {
         return ge::FAILED;
     }
     if (subValue.GetAttrValue(value) == ge::GRAPH_SUCCESS) {
@@ -266,27 +273,14 @@ ge::Status GetAippFloatValue(const ge::AttrValue& aippValue, const std::string& 
     value = valueVec.front();
     return ge::SUCCESS;
 }
-#else
-ge::Status GetAippInt64Value(const ge::AttrValue& aippValue, const std::string& key, int64_t& value)
-{
-    (void)aippValue;
-    (void)key;
-    (void)value;
-    return ge::FAILED;
-}
-
-ge::Status GetAippFloatValue(const ge::AttrValue& aippValue, const std::string& key, ge::float32_t& value)
-{
-    (void)aippValue;
-    (void)key;
-    (void)value;
-    return ge::FAILED;
-}
-#endif
 } // namespace
 
 ge::Status Conv2DQuantProcessFusionPass::GetAippCfgInfo(const ge::GNode& aippNodeRef)
 {
+    FUSION_PASS_CHECK(
+        _ZNK2ge9AttrValue17GetNamedAttrValueERKNS_12AscendStringERS0_ == nullptr,
+        OP_LOGD(convDescInfo.nodeNameStr, "Runtime ge does not export AttrValue::GetNamedAttrValue, no aipp adjust."),
+        return ge::FAILED);
     ge::AttrValue aippValue;
     if (aippNodeRef.GetAttr(ge::AscendString(ATTR_NAME_AIPP.c_str()), aippValue) != ge::GRAPH_SUCCESS) {
         OP_LOGD(convDescInfo.nodeNameStr, "Get aipp attr failed.");
