@@ -39,8 +39,8 @@ MAX_AIC_CORES = 32
 WORKSPACE_SLOTS = 861
 CHUNK_SIZE = 64
 # Keep the exact FlashKDA stage12w fixed record layout.  CP preprocess reuses
-# the stage2 task partition for its per-head summary pass (split zero of each
-# head), so no CP-only fields are appended to the shared ABI.
+# the stage2 partition for its per-head summary rows, so no CP-only fields
+# are appended to the shared ABI.
 ROUND_FIXED_WORDS = 133
 ROUND_WORDS_PER_BATCH = 9
 
