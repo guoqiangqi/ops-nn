@@ -16,6 +16,7 @@
 #include <limits>
 #include "op_host/tiling_util.h"
 #include "rms_norm_tiling.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace Ops::Base;
 
@@ -117,8 +118,7 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
     auto* platformInfo = context->GetPlatformInfo();
     const bool allowEmpty = std::string(context->GetNodeType()) == "RmsNorm" &&
                             Ops::NN::OpTiling::IsRegbaseSocVersion(context) && platformInfo != nullptr &&
-                            platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
-                                platform_ascendc::SocVersion::ASCEND950;
+                            platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() == Ops::Base::DAV_3510;
     const gert::StorageShape* xShape = context->GetInputShape(0);
     const gert::StorageShape* gammaShape = context->GetInputShape(1);
     const gert::StorageShape* yShape = context->GetOutputShape(0);

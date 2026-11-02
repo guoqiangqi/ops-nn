@@ -28,6 +28,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_batch_norm.h"
+#include "op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -57,7 +58,7 @@ static const std::initializer_list<op::DataType>& GetSupportDtypeList(NpuArch np
         {NpuArch::DAV_2002, DTYPE_SUPPORT_310P_910_LIST},
         {NpuArch::DAV_1001, DTYPE_SUPPORT_310P_910_LIST},
         {NpuArch::DAV_2201, DTYPE_SUPPORT_910BCD_LIST},
-        {NpuArch::DAV_3510, DTYPE_SUPPORT_910BCD_LIST},
+        {Ops::Base::DAV_3510, DTYPE_SUPPORT_910BCD_LIST},
         {NpuArch::DAV_9201, DTYPE_SUPPORT_910BCD_LIST}};
 
     auto found = dataTypeSupportedMap.find(npuArch);

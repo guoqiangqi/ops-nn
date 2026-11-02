@@ -15,6 +15,7 @@
 #include <memory>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_rms_norm_quant_v3.h"
+#include "acl/acl_platform.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -53,6 +54,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 bool CheckHardwareSupport()
 {
     const char* socName = aclrtGetSocName();
+    char npuArch[64] = {0};
+    (void)aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArch, sizeof(npuArch) - 1);
     if (socName == nullptr) {
         LOG_PRINT("Warning: Cannot get SOC name, skip hardware check\n");
         return true;
@@ -60,7 +63,7 @@ bool CheckHardwareSupport()
 
     LOG_PRINT("Current SOC: %s\n", socName);
 
-    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+    if (strstr(npuArch, "3510") != nullptr) {
         return true;
     }
 
