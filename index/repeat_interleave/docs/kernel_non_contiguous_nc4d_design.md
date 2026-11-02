@@ -1,0 +1,410 @@
+# RepeatInterleave 非连续输入 NDDMA 直读设计（4D 抽象）
+
+## 0. 文档信息
+
+| 项 | 值 |
+|---|---|
+| 状态 | kernel + tiling 已实现并验证；op_api 路由与正式 UT 待补 |
+| 基线 | `dab8cba10`（upstream） |
+| 分支 | `feat/repeat-interleave-nc4d` |
+| tiling key | `103`（`RepeatInterleave_103`） |
+| 适用 arch | dav-3510 / dav-5102（ascend950 / ascend350 / mc62） |
+| 验证环境 | CANN 9.2.0，CCE 编译 + tiling UT 探针（无真机） |
+
+---
+
+## 1. 背景与目标
+
+`repeat_interleave(x, repeats, dim=0)` 在连续输入下按行处理：第 d 行重复 `repeats[d]` 次。
+当 `x` 是**视图**（viewOffset + 每维 strided）时，同一个逻辑行的元素在 GM 中不再连续。
+
+目标：**只改造读入端**，用 NDDMA 多维搬运指令把非连续视图行直接读成连续 UB 数据；
+repeat 展开与写回沿用既有 SIMD（VF）模板。约束：
+
+- viewShape 维度 ≤ 4；
+- 任意一根或多根轴可非连续（含 dim0）；
+- repeat 轴固定 `dim == 0`；
+- 每次填 UB 的数据**只发一条 NDDMA**（不出现 head/body/tail 多段拆分）。
+
+---
+
+## 2. 收敛口径
+
+| 条件 | 处理 |
+|---|---|
+| 输入不是视图 | 让给存量模板（本类 `IsCapable` 返回 false） |
+| viewShape rank ∉ [1, 4] | tiling `GRAPH_FAILED` |
+| `dim != 0` | `GRAPH_FAILED` |
+| dtype == BOOL | `GRAPH_FAILED` |
+| repeats dtype ∉ {int32, int64} | `GRAPH_FAILED` |
+| 任一 stride < 0 或 ≥ 2^40 | `GRAPH_FAILED` |
+| `D > 1` 且 `strideD == 0`（行广播） | `GRAPH_FAILED` |
+| 参与寻址的尾轴 stride == 0（轴广播） | `GRAPH_FAILED` |
+| 越界（`offset + maxAddr > storageSize - 1`） | `GRAPH_FAILED` |
+| repeats 长度 ∉ {1, D}（且非 0 维） | `GRAPH_FAILED` |
+| arch ∉ {dav-3510, dav-5102} | `GRAPH_FAILED`（由 op_api 侧回退物化） |
+
+> 视图输入一律由本类接管（即使 strides 恰好连续）。原因：存量模板读 `GetStorageShape()`，
+> 对视图会按底层 storage 计算，结果错误；本类按 viewShape/viewStrides 计算，天然覆盖连续视图。
+
+---
+
+## 3. 形状抽象
+
+viewShape 尾部补齐为 4 维 `(D, A, B, C)`，缺失轴补 1；对应 strides `(sD, sA, sB, sC)`。
+
+```
+行内展平下标 i ∈ [0, rowLen)，rowLen = A*B*C
+addr(d, i) = d*sD + a*sA + b*sB + c*sC，其中 a,b,c 是 i 在 (A,B,C) 下的坐标
+```
+
+- `D`：dim0 长度，repeat 轴；`sD` 可为任意非负值（`D>1` 时须 > 0）。
+- 尾轴中 `size == 1` 的轴不参与寻址，直接剔除；剩下的按外→内记为 `kept[]`（≤3 个）。
+
+示例：
+
+| viewShape | 补齐后 | kept（外→内） |
+|---|---|---|
+| `(8, 64)` | `(8, 64, 1, 1)` | `[64]` |
+| `(4, 2, 100, 200)` | 同 | `[2, 100, 200]` |
+| `(4, 1, 3, 1, 5)`（超 4 维，拒绝） | — | — |
+
+---
+
+## 4. 为什么可以做到"一次填充一条 NDDMA"
+
+NDDMA 一次只能表达一个**笛卡尔矩形**：每层 `loopSize` 对所有外层迭代相同。
+任意窗口 `[c0, c0+count)` 在 `(a,b,c)` 空间一般是阶梯形（首残行/整行/末残行），
+必须拆 1~3 段。本设计通过 **tiling 保证窗口边界落在外层块边界上**，使窗口恒为矩形：
+
+设 kept 从内往外的后缀积为 `suffix[j]`（`suffix[kn-1] = kept[kn-1]`，
+`suffix[j] = suffix[j+1] * kept[j]`）。选择：
+
+```
+unitSize  = 不超过 ubFactor 的最粗后缀积（即最内 m 个维的乘积）；
+level     = min(m + 1, keptNum)；
+chunkSize = min((ubFactor / unitSize) * unitSize, rowLen)  —— unitSize 的整数倍；
+```
+
+行长 `rowLen` 是 `unitSize` 的整数倍，因此所有块（含最后一块）都是 `unitSize` 的整数倍：
+
+- 最内 `level-1` 个维被**整块覆盖**（满矩形）；
+- 再外一层维只覆盖**连续的一段**（`partExtent = count / fullProd`）；
+- 更外层维在这次填充中是**固定坐标**。
+
+于是单次 NDDMA 的 1/2/3 层描述符即可完整表达，不需要 head/tail 拆分。
+
+若最内层维本身就大于 ubFactor（无法整块装入），退化处理：`level = 1`，`chunk = ubFactor`，
+循环粒度改为"逐最内层行"，每次填充仍落在最内层行内部 → 仍是矩形。
+
+```
+图 1  对齐粒度 unitSize 与块长 chunkSize
+
+kept = [A, B, C]，unitSize = B*C（覆盖最内 2 维），chunkSize = m*unitSize
+
+rowLen = A*B*C
+         |<-- unit -->|
+ slice:  [ u0 ][ u1 ][ u2 ][ u3 ][ u4 ][ u5 ][ u6 ] ...   每个 u = B*C 个元素
+         |<---- chunk ------>|<---- chunk ------>|
+          fill0 (m 个 u)        fill1 (m 个 u)         最后一块仍为 unit 的整数倍
+          +- 每次填充都是矩形: 最内层整块 + 外层连续一段 -+
+
+最内层维 C > ubFactor（一个 u 都放不下）:
+  innermost row: |<-- chunk -->|<-- chunk -->| ... |<- tail ->|
+  循环按"最内层行"推进，每次填充仍完整落在同一最内层行内
+```
+
+---
+
+## 5. NDDMA 描述符
+
+记 kept 维尺寸/步长为 `size[j]/stride[j]`（外→内），`kn = keptNum`，`K = level`：
+
+```
+partialDim = kn - K                       // 部分覆盖维
+fullProd   = suffix[partialDim]           // 内部满维乘积 = 部分维在其下层的元素数
+partExtent = count / fullProd             // 部分维覆盖个数
+
+base = d*sD
+     + Σ_{j < partialDim} ((c0 / suffix[j]) % size[j]) * stride[j]   // 固定维
+     + ((c0 / suffix[partialDim]) % size[partialDim]) * stride[partialDim] // 部分维起点
+```
+
+描述符（索引 0 = 最内层）：
+
+| 层 | loopSize | loopSrcStride | loopDstStride |
+|---|---|---|---|
+| 0（满） | `size[kn-1]` | `stride[kn-1]` | 1 |
+| 1（满） | `size[kn-2]` | `stride[kn-2]` | `size[kn-1]` |
+| `K-1`（部分） | `partExtent` | `stride[partialDim]` | `fullProd` |
+
+`K = 1` 时只有部分层（`partExtent = count`）；`K = 2/3` 时按上表取前 K 层。
+每次 `DataCopy` 前调用 `NdDmaDci()` 刷新 NDDMA DataCache（多核一致性）。
+
+实现见 `op_kernel/arch35/repeat_interleave_nc_reader.h`（`NcRowReader::Load`）。
+
+```
+图 2  NDDMA 描述符与 kept 维的对应（索引 0 = 最内层）
+
+view 第 d 行的地址网格:
+        c: 0 .. C-1
+   b=0  +-----------+   ^
+   b=1  |           |   | strideB
+   ...  |   B x C   |   v
+   b=B-1+-----------+
+        <--- strideC --->
+   a 维: 每跨一个 a 区块跳 strideA
+
+level=3（窗口 = m 个完整 a-slice）:
+   NDDMA level 2 : loopSize = m,       srcStride = sA, dstStride = B*C
+   NDDMA level 1 : loopSize = B,       srcStride = sB, dstStride = C
+   NDDMA level 0 : loopSize = C,       srcStride = sC, dstStride = 1
+   -> UB 目标布局 [a][b][c] 紧凑
+
+level=2（窗口 = 若干整 b 行，落在同一 a 内）:
+   NDDMA level 1 : loopSize = count/C, srcStride = sB, dstStride = C
+   NDDMA level 0 : loopSize = C,       srcStride = sC, dstStride = 1
+
+level=1（窗口 = 最内层行内一段）:
+   NDDMA level 0 : loopSize = count,   srcStride = sC, dstStride = 1
+```
+
+---
+
+## 6. Tiling 算法
+
+实现见 `op_host/arch35/repeat_interleave_tiling_nc.cpp`。
+
+### 6.1 视图信息
+
+```
+viewShape[4]、viewStride[4]（补齐，缺失轴 size=1/stride=0）
+storageSize = GetStorageShape().GetShapeSize()
+viewOffset  = max(0, GetInputOffset())
+inputShape_ = viewShape（供基类 CheckShape 使用）
+```
+
+### 6.2 UB 预算
+
+```
+ubFactor = ubSize / 2 / (2*sizeof(T) + sizeof(U))，向下对齐 32
+```
+
+对应 xIn 双缓冲 + xOut 双缓冲 + repeats 单缓冲。
+
+### 6.3 对齐粒度与层数
+
+见 §4 公式；特例：
+
+- `keptNum == 0`（每行仅 1 个元素）：`unitSize=1, chunkSize=1, level=1`；
+- `suffix[kn-1] > ubFactor`（最内层维放不下）：`unitSize=suffix[kn-1], chunkSize=ubFactor, level=1`。
+
+### 6.4 分核
+
+二维切分：**行组 × 行内 tile**。
+
+```
+rowSplit        = min(D, totalCoreNum)
+eachCoreRowCount= ceil(D / rowSplit)，rowSplit 再按实际回算
+fillUnit        = (unitSize <= ubFactor) ? chunkSize : innermostSize
+cpSlice         = min(totalCoreNum / rowSplit, max(1, rowLen / (2*fillUnit)))
+cpTileSize      = ceil(ceil(rowLen / cpSlice) / fillUnit) * fillUnit   // 对齐到填充粒度
+cpSlice         = ceil(rowLen / cpTileSize)
+usedCoreNum     = rowSplit * cpSlice
+```
+
+- 核 c 处理行区间 `[(c/cpSlice)*each, +each)`，行内 tile `[(c%cpSlice)*cpTileSize, +cpTileSize)`。
+- `cpTileSize` 是 `fillUnit` 的整数倍 → tile 内每次填充仍是矩形。
+
+```
+图 3  二维分核拓扑：usedCoreNum = rowSplit * cpSlice
+
+                      tileIdx = 0        1             cpSlice-1
+rowGroup = 0      blockIdx = 0        1          ...  cpSlice-1      行区间 [0, each)
+rowGroup = 1      blockIdx = cpSlice  cpSlice+1  ...  2*cpSlice-1   行区间 [each, 2*each)
+   ...
+rowGroup = r-1                                                      最后一段(可能不足 each)
+
+解算:
+  rowStart  = (blockIdx / cpSlice) * eachCoreRowCount
+  tileStart = (blockIdx % cpSlice) * cpTileSize
+  rowEnd    = min(rowStart + eachCoreRowCount, D)
+  tileLen   = min(cpTileSize, rowLen - tileStart)
+
+两种典型配置:
+  (a) D >= 核数: rowSplit = 核数, cpSlice = 1, each = ceil(D/核数)   -> 按行均分
+  (b) D <  核数: rowSplit = D,   each = 1, cpSlice ~= 核数/D        -> 每核一行, 行内再切 tile
+```
+- 行区间起点 `rowStart > 0` 时，核需自行累加 `repeats[0..rowStart)` 得到输出起始行（见 §8）。
+
+---
+
+## 7. Kernel 执行流程
+
+实现见 `op_kernel/arch35/repeat_interleave_nc.h`。
+
+```
+图 4  UB 空间分配（TPipe 初始化）
+
+ubSize
++----------------------------------------------------------+
+| xIn  buf0 : ubFactor * sizeof(T)                         |  双缓冲
+| xIn  buf1 : ubFactor * sizeof(T)                         |
++----------------------------------------------------------+
+| xOut buf0 : ubFactor * sizeof(T)                         |  双缓冲
+| xOut buf1 : ubFactor * sizeof(T)                         |
++----------------------------------------------------------+
+| repeats   : ubFactor * sizeof(U)                         |  单缓冲
++----------------------------------------------------------+
+
+ubFactor = ubSize / 2 / (2*sizeof(T) + sizeof(U)), 向下对齐 32
+
+单次填充内的使用:
+  xIn : [ count ]                                     count  <= chunkSize <= ubFactor
+  xOut: [ count ][ count ] ... [ count ]              copies 份, copies <= ubFactor/count
+        <---------- copies * count ---------->
+```
+
+```
+Init:
+  reader.Init(xGm, strideD, keptNum, keptSize[], keptStride[], level)
+  InitBuffer(repeats, 1, ubFactor*sizeof(U))
+  InitBuffer(xIn,  2, ubFactor*sizeof(T))
+  InitBuffer(xOut, 2, ubFactor*sizeof(T))
+
+Process:
+  rowStart/rowEnd/tileStart/tileLen 由 blockIdx 解出
+  outCursor = SumRepeatsBefore(rowStart) * rowLen
+  for d in [rowStart, rowEnd):
+      R = repeats[d]（scalar 模式直接取 tiling 值）
+      if R > 0: ProcessRow(d, tileStart, tileLen, R, outCursor)
+      outCursor += R * rowLen
+
+ProcessRow:
+  unitSize <= ubFactor:
+      for c0 = tileStart; c0 < tileEnd; c0 += chunk:
+          ProcessFill(d, c0, min(chunk, tileEnd-c0), R, outBase)
+  else（逐最内层行）:
+      for base in tileStart; base < tileEnd; base += innermost:
+          for c0 = base; c0 < innerEnd; c0 += chunk:
+              ProcessFill(...)
+
+ProcessFill:
+  NDDMA: reader.Load(xIn, d, c0, count)          // 单条
+  copies 上限 = min(R, ubFactor/count, 65535)
+  while 剩余:
+      VF:  xIn[0..count) -> xOut[0..copies*count)（复制 copies 份）
+      DataCopy:
+          count == rowLen → 连续写 copies*count 个元素
+          否则            → LoopMode {src stride=count, dst stride=rowLen}
+```
+
+输出位置：`outBase + r*rowLen + c0`（r ∈ [0, R)）。
+
+```
+图 5  单次填充的数据流与输出位置
+
+   GM 视图第 d 行 [c0, c0+count)
+            |
+            |  (1) 1 条 NDDMA (level 1~3)
+            v
+   xIn[0..count)                      UB，紧凑
+            |
+            |  (2) VF 复制 copies 份
+            v
+   xOut[0..copies*count)              UB
+            |
+            |  (3) DataCopy
+            |      count == rowLen : 连续块 copies*count
+            |      否则            : LoopMode { srcStride=count, dstStride=rowLen }
+            v
+   y[outBase + r*rowLen + c0, +count)   r ∈ [0, copies)
+
+   输出布局（第 d 行重复 R 次）:
+     y: [ copy0 ][ copy1 ] ... [ copyR-1 ]      每份 rowLen
+         ^outBase   +rowLen
+     一行写完后 outCursor += R*rowLen, 进入下一个 d
+```
+
+---
+
+## 8. 数据结构与接口
+
+### 8.1 tiling data（key 103）
+
+| 字段 | 含义 |
+|---|---|
+| `dimD / rowLen / strideD` | D、行逻辑长度、dim0 stride |
+| `keptNum / keptSize[3] / keptStride[3]` | 剔除 size==1 后的尾轴（外→内） |
+| `level` | 单次填充 NDDMA 层数（1~3） |
+| `unitSize / chunkSize / innermostSize` | 对齐粒度 / 块长 / 最内层维长度 |
+| `ubFactor` | UB 缓冲元素数 |
+| `usedCoreNum / eachCoreRowCount / tailCoreRowCount` | 分核 |
+| `cpSlice / cpTileSize` | 行内 tile |
+| `repeatsCount` | `-1` 表示 tensor repeats；否则为标量值（含单元素 tensor） |
+| `totalOutRows` | 输出 dim0 长度（用于 scalar repeats 反推） |
+
+### 8.2 分发
+
+`repeat_interleave_apt.cpp` 增加 key 103 分支，模板 `RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS>`，
+由 `__NPU_ARCH__ ∈ {3510, 5102}` 守卫；其余 arch 不编译该路径。
+
+### 8.3 编译
+
+`op_kernel/CMakeLists.txt` 的 `COMPUTE_UNITS` 增加 `ascend950 ascend350`
+（否则 NDDMA 实现不进 950/350 产物）。
+
+---
+
+## 9. 判定与防御
+
+- 判定单点：本 tiling 类（`IsCapable = InputIsView`）。
+- 视图输入若任一校验失败 → `GRAPH_FAILED`，**绝不按连续布局静默读取**。
+- 非视图输入 → `GetShapeAttrsInfo` 委托基类、`IsCapable=false` → 存量模板接管。
+- arch 守卫：tiling 拒绝非 3510/5102；kernel 侧 `#if` 不编译 NDDMA 代码。
+- 待补：op_api 侧在 eager 路径做 arch/dtype 判定后 `CreateView` 直传；当前 eager 仍走 `Contiguous`
+  物化，因此 NC 路径仅图模式/直调 tiling 可达。
+
+---
+
+## 10. 验证记录（本地，无真机）
+
+| 项 | 结果 |
+|---|---|
+| CCE 编译 | ascend950 / ascend350 / mc62 / ascend960dt 全部 SUCCESS |
+| tiling 探针 | 36/36（29 存量 + 4 直读 + 3 防御失败）；探针已删除，未入库 |
+
+直读用例（期望 tiling 数据逐字段核对）：
+
+| # | 场景 | key | level | unit/chunk | 分核 |
+|---|---|---|---|---|---|
+| 1 | `(2,4,4,6)/(960,240,36,2)` 全轴跨步 | 103 | 3 | 96 / 96 | 2 核 |
+| 2 | `(4,2,100,200)/(48000,24000,200,1)` | 103 | 2 | 200 / 10400 | 4 核 |
+| 3 | `(3,1,1,20000)/(21000,21000,21000,1)` 最内层超大 | 103 | 1 | 20000 / 10560 | 3 核 |
+| 4 | `(1,10,100,100)/(200000,20000,200,1)` 行内 tile | 103 | 3 | 10000 / 10000 | 5 核 |
+
+防御用例：rank=5、axis=1、BOOL 均 `GRAPH_FAILED`。
+
+---
+
+## 11. 已知限制与后续工作
+
+1. **op_api 路由**：eager 路径补 `IsNcDirectSupported` + `CreateView`（零拷贝直传）+ 强制 V1。
+2. **数值验证**：需真机/指令级仿真验证 LoopMode 非零 `srcStride` 写回；
+   仿真需覆盖 level 1/2/3、CP 切分、scalar/tensor repeats。
+3. **前缀和开销**：行切模式下每核扫描 `[0, rowStart)`，复杂度 O(coreNum × D)；
+   D 很大且 rowLen 很小时可改为 workspace 前缀和/两阶段。
+4. **正式 UT 与文档**：本轮探针不入库；后续补 `tests/ut/op_host` 与 `tests/ut/op_api` 用例。
+5. **>4D 视图**：当前直接报错；可在 tiling 前做轴合并（row-major collapse）再判定。
+
+---
+
+## 12. 风险清单
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| `viewOffset` 未折入 GM_ADDR | 读错基址 | 依赖框架视图指针语义；真机首测项 |
+| LoopMode `loop1SrcStride≠0` 语义 | 部分行写回错位 | 真机首测；备选逐行 DataCopy |
+| tiling 对齐不变式被破坏 | 单次 NDDMA 读到阶梯区域 | tiling 为唯一保证；kernel 不感知窗口形状，需 UT 覆盖边界 |
+| 行切前缀和过慢 | 小 rowLen 大 D 场景性能差 | 后续 workspace 前缀和 |
+| 负 repeats 值 | 游标回退 | 输入合法性由 op_api/上层保证（与存量一致） |

@@ -20,11 +20,16 @@
 #include "arch35/cum_sum_split_batch_simt.h"
 #include "arch35/cum_sum_split_repeat_simt.h"
 #include "arch35/repeat_interleave_repeat.h"
+/* NDDMA 直读仅在 dav-3510/5102 存在, 其余 arch 不编译该路径 */
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102))
+#include "arch35/repeat_interleave_nc.h"
+#endif
 
 using namespace RepeatInterleave;
 
 #define BATCH_TILING_REPEAT_SCALAR 101
 #define BATCH_TILING_REPEAT_TENSOR 102
+#define BATCH_TILING_REPEAT_TENSOR_NC 103
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_TRUE_SHAPE_INT64 3011
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_FALSE_SHAPE_INT64 3001
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_FALSE_SHAPE_INT32 3000
@@ -78,6 +83,14 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102))
+    } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_TENSOR_NC)) {
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
+        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+#endif
     } else if (TILING_KEY_IS(SPLIT_BATCH_SIMT_ADDR_INT32)) {
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveCumSumTilingData, tilingData, tiling);
         const RepeatInterleaveCumSumTilingData& tilingInfo = tilingData;
