@@ -114,6 +114,9 @@ protected:
                                          uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN);
     __aicore__ inline void ComputeGroupIterParams();
     __aicore__ inline uint32_t CalcActualCoForGroupIter(uint32_t groupIter);
+    // Side-effect-free validity check for a group iteration: CalcActualCoForGroupIter
+    // also publishes actualCo_, which must stay the CURRENT group's value.
+    __aicore__ inline bool IsGroupIterValid(uint32_t groupIter);
     __aicore__ inline void ProcessHwMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                          uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                          const ExtendParams* extendParams, GM_ADDR bias, bool& needLoadBias,
@@ -577,6 +580,18 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
                                                                                  tiling_->singleCoreCo;
     actualCo_ = curActualCo;
     return curActualCo;
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline bool Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::IsGroupIterValid(uint32_t groupIter)
+{
+    uint32_t curPerGroupCo = perGroupCo_;
+    if (tiling_->groupOpt > 0 && !(isGroupDimTail_ && enlargeTail_ != 0 && groupIter + 1 == singleGroupIter_)) {
+        curPerGroupCo = tiling_->coutOpt;
+    }
+    return nIdx_ * tiling_->singleCoreCo < curPerGroupCo;
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,

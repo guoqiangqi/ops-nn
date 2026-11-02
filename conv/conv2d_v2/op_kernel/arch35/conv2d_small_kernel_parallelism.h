@@ -23,6 +23,15 @@ constexpr uint32_t MIN_GK0_MULTIPLIER_PER_SPLIT_1X1 = 2;
 constexpr event_t EVT_WBS_DONE = static_cast<event_t>(0);
 constexpr event_t EVT_FMAP_BUF0 = static_cast<event_t>(1);
 constexpr event_t EVT_FMAP_BUF1 = static_cast<event_t>(2);
+// Group-boundary events for the M-mode group wrap (PrefetchNextUnit): an
+// adjacent MTE1 drain gates the new group's weight K-slot-0 reload (the copy
+// would otherwise race the previous group's in-flight BL0 reads — MTE1 in-order
+// does not order MTE2 writes), and the ready Set is consumed by the new group's
+// first cin block before its L0 loads. Ids 6/3 are free on these pairs for the
+// parallelism kernels (the legacy base path owning the same numeric ids never
+// runs here); both are strictly 1:1 paired, once per group.
+constexpr event_t PF_EVT_GROUP_GATE = static_cast<event_t>(6);
+constexpr event_t PF_EVT_WGT_BLK0 = static_cast<event_t>(3);
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
           bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false>
@@ -828,19 +837,36 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
         hasNextChunk = pfHoOff < this->actualM_;
     }
     bool hasNextBatch = !hasNextChunk && (this->innerBatchIter_ + 1 < this->singleCoreBatch_);
-    if (!hasNextChunk && !hasNextBatch) {
+    bool hasNextGroup = false;
+    if constexpr (!IsHwMode) {
+        // Batch axis exhausted: wrap into the next valid group's (batch 0,
+        // chunk 0). The chunk buf ping-pong continues straight across the group
+        // boundary, so the next group's first tile sees a landed fmap copy and
+        // only the weight reload stays visible (see ProcessMMode's group head).
+        hasNextGroup = !hasNextChunk && !hasNextBatch && groupIter + 1 < this->singleGroupIter_ &&
+                       this->IsGroupIterValid(groupIter + 1);
+    }
+    if (!hasNextChunk && !hasNextBatch && !hasNextGroup) {
         return;
+    }
+    uint64_t curGroupChanOff = 0;
+    if constexpr (!IsHwMode) {
+        // HW-mode has no group axis (groupIdx_ uninitialized there); its group
+        // channel offset is always 0, matching the callers' SetFmapGmBatch(x, b, 0).
+        curGroupChanOff = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter) *
+                          static_cast<uint64_t>(this->groupCinStep_);
     }
     uint64_t pfGroupChanOff = 0;
     uint32_t pfBatchIdx = 0;
-    if (hasNextBatch) {
+    if (hasNextBatch || hasNextGroup) {
         pfHoOff = 0;
         pfWoOff = 0;
-        pfBatchIdx = this->batchStart_ + this->innerBatchIter_ + 1;
-        if constexpr (!IsHwMode) {
-            // HW-mode has no group axis (groupIdx_ uninitialized there); its group
-            // channel offset is always 0, matching the callers' SetFmapGmBatch(x, b, 0).
-            pfGroupChanOff = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter) *
+        if (hasNextBatch) {
+            pfBatchIdx = this->batchStart_ + this->innerBatchIter_ + 1;
+            pfGroupChanOff = curGroupChanOff;
+        } else {
+            pfBatchIdx = this->batchStart_;
+            pfGroupChanOff = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter + 1) *
                              static_cast<uint64_t>(this->groupCinStep_);
         }
         SetFmapGmBatch(x, pfBatchIdx, pfGroupChanOff);
@@ -851,8 +877,8 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
     uint32_t pfWiLoadOff = 0;
     CalcChunkWindow(pfHoOff, pfWoOff, pfCurHi, pfHiLoadOff, pfCurWi, pfWiLoadOff);
     PrefetchCinBlock(0, kernelHxW, pfCurHi, pfHiLoadOff, pfCurWi, pfWiLoadOff, (this->l1Pingpong_ + 1) % 2, loadWeight);
-    if (hasNextBatch) {
-        SetFmapGmBatch(x, this->curBatchIdx_, pfGroupChanOff);
+    if (hasNextBatch || hasNextGroup) {
+        SetFmapGmBatch(x, this->curBatchIdx_, curGroupChanOff);
     }
 }
 
@@ -987,6 +1013,30 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         // groupCoutStep_ channels, not the whole cout.
         n1Total_ = n1PerGroup;
 
+        // Groups >= 1 start with their first fmap chunk already prefetched by the
+        // previous group's last PrefetchNextUnit (group wrap). The first cin
+        // block's weight cannot ride along — the slot-0 write would race the
+        // previous group's in-flight BL0 reads — so it reloads here behind an
+        // adjacent MTE1 drain; the MTE2 FIFO then keeps every later weight copy
+        // of this group behind the same drain, and the first cin block's L0
+        // loads gate on the ready Set below.
+        bool firstChunkPrefetched = groupIter > 0;
+        if (firstChunkPrefetched) {
+            uint32_t pfCinOff;
+            uint32_t pfCurCin;
+            uint32_t pfCurCinOri;
+            uint32_t pfKOff;
+            uint32_t pfCurKL1;
+            uint32_t pfDummyBuf;
+            event_t pfDummyEv;
+            PrepareCinBlock(0, kernelHxW, pfCinOff, pfCurCin, pfCurCinOri, pfKOff, pfCurKL1, pfDummyBuf, pfDummyEv);
+            SetFlag<HardEvent::MTE1_MTE2>(PF_EVT_GROUP_GATE);
+            WaitFlag<HardEvent::MTE1_MTE2>(PF_EVT_GROUP_GATE);
+            LoadWeightL1Block(pfKOff, pfCurKL1);
+            SetFlag<HardEvent::MTE2_MTE1>(PF_EVT_WGT_BLK0);
+            WaitFlag<HardEvent::MTE2_MTE1>(PF_EVT_WGT_BLK0);
+        }
+
         if (this->singleCoreBatch_ <= 1) {
             this->curBatchIdx_ = this->batchStart_;
             SetFmapGmBatch(x, this->curBatchIdx_, groupChanOff);
@@ -1016,8 +1066,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                     // prefetched by the cross-M preload at the previous chunk's last cin block.
                     ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
                                      this->orgWin_, 0, curM, mOff, 0, 0, 0, (mOff == 0 && nOff == 0),
-                                     (mOff > 0 || nOff > 0), extendParams, bias, groupIter, needLoadBias, true, 0, 0, x,
-                                     nOff, curN);
+                                     (mOff > 0) || nOff > 0 || firstChunkPrefetched, extendParams, bias, groupIter,
+                                     needLoadBias, true, 0, 0, x, nOff, curN);
 
                     CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
                                   static_cast<uint32_t>(hwOut), nOff, curN);
@@ -1056,9 +1106,11 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
                         bool loadWeight = loadWeightThisBatch && (mOff == 0) && nOff == 0;
                         // Chunk 0 of batch 0 sync-loads its first cin block; chunk 0 of later
-                        // batches and later chunks are prefetched by PrefetchNextUnit inside
-                        // ProcessCinBlocks (cross-batch / cross-M at the last cin block).
-                        bool chunkPrefetched = (this->innerBatchIter_ > 0) || (mOff > 0) || nOff > 0;
+                        // batches, later chunks and the next group's first chunk (group wrap)
+                        // are prefetched by PrefetchNextUnit inside ProcessCinBlocks
+                        // (cross-batch / cross-M / cross-group at the last cin block).
+                        bool chunkPrefetched = (this->innerBatchIter_ > 0) || (mOff > 0) || nOff > 0 ||
+                                               firstChunkPrefetched;
                         ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom,
                                          hiLoadOff, this->orgWin_, 0, curM, mOff, 0, 0, 0, loadWeight, chunkPrefetched,
                                          extendParams, bias, groupIter, needLoadBias, true, 0, 0, x, nOff, curN);
