@@ -120,10 +120,9 @@ __aicore__ inline void CentralizeRowsSmallInner(LocalTensor<T>& input, LocalTens
     }
 }
 
-
-__aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, LocalTensor<float>& sum,
-                                                     int64_t sumOffset, int64_t corrOffset, int64_t validRows,
-                                                     int64_t innerCount, int64_t rowStride)
+__aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, LocalTensor<float>& sum, int64_t sumOffset,
+                                                     int64_t corrOffset, int64_t validRows, int64_t innerCount,
+                                                     int64_t rowStride)
 {
     __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
     __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
@@ -132,23 +131,38 @@ __aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, Loca
         RegTensor<float> xReg;
         RegTensor<float> sumReg;
         RegTensor<float> corrReg;
-        RegTensor<float> yReg;
         RegTensor<float> tReg;
-        RegTensor<float> cReg;
+        RegTensor<float> c1Reg;
+        RegTensor<float> c2Reg;
+        RegTensor<float> addReg;
+        RegTensor<float> absSum;
+        RegTensor<float> absX;
+        MaskReg dom;
+        MaskReg fin;
+        RegTensor<float> zeroReg;
         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
         uint32_t activeCount = static_cast<uint32_t>(innerCount);
         const uint16_t rowLoops = static_cast<uint16_t>(validRows);
         MaskReg preg = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
+        Duplicate(zeroReg, 0.0f, pregFull);
         LoadRegForDtype<float>(sumAddr, sumReg, preg, static_cast<uint32_t>(sumOffset));
         LoadRegForDtype<float>(sumAddr, corrReg, preg, static_cast<uint32_t>(corrOffset));
         for (uint16_t r = 0; r < rowLoops; ++r) {
             LoadRegForDtype<T>(inputAddr, xReg, preg, static_cast<uint32_t>(r * rowStride));
-            Sub(yReg, xReg, corrReg, preg);
-            Add(tReg, sumReg, yReg, preg);
-            Sub(cReg, tReg, sumReg, preg);
-            Sub(cReg, cReg, yReg, preg);
+            Add(tReg, sumReg, xReg, preg);
+            Abs(absSum, sumReg, preg);
+            Abs(absX, xReg, preg);
+            Compare<float, CMPMODE::GE>(dom, absSum, absX, preg);
+            Sub(c1Reg, sumReg, tReg, preg);
+            Add(c1Reg, c1Reg, xReg, preg);
+            Sub(c2Reg, xReg, tReg, preg);
+            Add(c2Reg, c2Reg, sumReg, preg);
+            Select(addReg, c1Reg, c2Reg, dom);
+            Abs(absSum, tReg, preg);
+            Compares<float, CMPMODE::LE>(fin, absSum, 3.4028235e38f, preg);
+            Select(addReg, addReg, zeroReg, fin);
+            Add(corrReg, corrReg, addReg, preg);
             sumReg = tReg;
-            corrReg = cReg;
         }
         StoreRegForDtype<float>(sumAddr, sumReg, preg, static_cast<uint32_t>(sumOffset));
         StoreRegForDtype<float>(sumAddr, corrReg, preg, static_cast<uint32_t>(corrOffset));
@@ -156,9 +170,8 @@ __aicore__ inline void AccumulateRowsSmallInnerKahan(LocalTensor<T>& input, Loca
 }
 
 __aicore__ inline void CentralizeRowsSmallInnerHiLo(LocalTensor<T>& input, LocalTensor<T>& output,
-                                                    LocalTensor<float>& mean, int64_t meanOffset,
-                                                    int64_t meanLowOffset, int64_t validRows, int64_t innerCount,
-                                                    int64_t rowStride)
+                                                    LocalTensor<float>& mean, int64_t meanOffset, int64_t meanLowOffset,
+                                                    int64_t validRows, int64_t innerCount, int64_t rowStride)
 {
     __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
     __local_mem__ T* outputAddr = (__local_mem__ T*)output.GetPhyAddr();

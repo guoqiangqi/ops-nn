@@ -105,6 +105,12 @@ __aicore__ inline void AddLargeCompensated(LargeCompensatedSum& acc, float value
     const float next = acc.sum + value;
     const float absSum = acc.sum < 0.0f ? -acc.sum : acc.sum;
     const float absValue = value < 0.0f ? -value : value;
+    // inf/NaN 保护：非有限值不做 Neumaier 修正，避免 inf-inf=NaN
+    constexpr float kMaxFinite = 3.4028235e38f;
+    if (!(absSum <= kMaxFinite && absValue <= kMaxFinite)) {
+        acc.sum = next;
+        return;
+    }
     if (absSum >= absValue) {
         acc.correction += (acc.sum - next) + value;
     } else {
@@ -113,10 +119,7 @@ __aicore__ inline void AddLargeCompensated(LargeCompensatedSum& acc, float value
     acc.sum = next;
 }
 
-__aicore__ inline float TotalLargeCompensated(const LargeCompensatedSum& acc) const
-{
-    return acc.sum + acc.correction;
-}
+__aicore__ inline float TotalLargeCompensated(const LargeCompensatedSum& acc) const { return acc.sum + acc.correction; }
 
 // Dekker 拆分：a = hi + lo，hi 保留高 12 位尾数。
 __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
@@ -182,10 +185,7 @@ __aicore__ inline MeanHiLo CalculateMeanFromBase(int64_t base)
     return FinalizeMeanHiLo(slots[0], tiling_->reduceCount);
 }
 
-__aicore__ inline MeanHiLo CalculateMean(int64_t group)
-{
-    return CalculateMeanFromBase(GroupBase(group));
-}
+__aicore__ inline MeanHiLo CalculateMean(int64_t group) { return CalculateMeanFromBase(GroupBase(group)); }
 
 __aicore__ inline int64_t GroupFromOffset(int64_t offset) const
 {
@@ -233,8 +233,8 @@ __aicore__ inline int64_t BuildMeanCache(int64_t blockOffset, int64_t validEleme
                 cachedMeansLow[cachedCount] = LoadWorkspace(WorkspaceSlot(group, 1));
             } else {
                 // 多核归约：workspace 只存 hi
-                cachedMeans[cachedCount] =
-                    useWorkspace ? LoadWorkspace(WorkspaceSlot(group, 0)) : CalculateMean(group).hi;
+                cachedMeans[cachedCount] = useWorkspace ? LoadWorkspace(WorkspaceSlot(group, 0)) :
+                                                          CalculateMean(group).hi;
                 cachedMeansLow[cachedCount] = 0.0f;
             }
             ++cachedCount;
@@ -273,8 +273,7 @@ __aicore__ inline void ProcessBlock(int64_t blockOffset, int64_t validElements, 
             }
         }
         // 两步相减，避免均值低阶在单次减法中被丢弃
-        output.SetValue(lane,
-                        static_cast<T>((static_cast<float>(input.GetValue(lane)) - mean) - meanLow));
+        output.SetValue(lane, static_cast<T>((static_cast<float>(input.GetValue(lane)) - mean) - meanLow));
     }
     outQueue_.EnQue(output);
     output = outQueue_.DeQue<T>();

@@ -170,9 +170,8 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
                                     (largeContiguousSmallInner ? AlignToVectorElements(tiling->contiguousInnerCount) :
                                                                  kGenericContiguousTileElements);
 
-    const bool useAccumulatorSlots =
-        tiling->contiguousGeneric != 0 && !largeContiguousSmallInner &&
-        !(smallContiguous && tiling->smallContiguousMode == 1);
+    const bool useAccumulatorSlots = tiling->contiguousGeneric != 0 && !largeContiguousSmallInner &&
+                                     !(smallContiguous && tiling->smallContiguousMode == 1);
     if (useAccumulatorSlots) {
         tiling->numAccSlots = ChooseAccSlots(tiling->reduceCount, sumElements, ubSize);
     } else if (tiling->largePath != 0) {
@@ -182,8 +181,8 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
     }
     // 连续路径 slot 同时保存 sum 与 correction，buffer 翻倍
     // 连续 slot / largeContiguousSmallInner 需要 sum+correction 双区
-    const int64_t sumBufferElements =
-        sumElements * tiling->numAccSlots * ((useAccumulatorSlots || largeContiguousSmallInner) ? 2 : 1);
+    const int64_t sumBufferElements = sumElements * tiling->numAccSlots *
+                                      ((useAccumulatorSlots || largeContiguousSmallInner) ? 2 : 1);
 
     if (SetBufferBytes(context, "generic input buffer bytes", inputElements, elementBytes,
                        tiling->genericInputBufferBytes) != GRAPH_SUCCESS ||

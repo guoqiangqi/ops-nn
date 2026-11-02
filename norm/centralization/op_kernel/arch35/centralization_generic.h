@@ -254,10 +254,9 @@ private:
                         const uint32_t remaining = static_cast<uint32_t>(validElements) - offset;
                         uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
                         MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
-                        const uint32_t lhsOffset =
-                            static_cast<uint32_t>(g) * static_cast<uint32_t>(stride) + offset;
-                        const uint32_t rhsOffset =
-                            static_cast<uint32_t>(g + half) * static_cast<uint32_t>(stride) + offset;
+                        const uint32_t lhsOffset = static_cast<uint32_t>(g) * static_cast<uint32_t>(stride) + offset;
+                        const uint32_t rhsOffset = static_cast<uint32_t>(g + half) * static_cast<uint32_t>(stride) +
+                                                   offset;
                         LoadRegForDtype<float>(sumAddr, lhsReg, pregLoop, lhsOffset);
                         LoadRegForDtype<float>(sumAddr, rhsReg, pregLoop, rhsOffset);
                         Add(outReg, lhsReg, rhsReg, pregLoop);
@@ -298,8 +297,8 @@ private:
 
     // ---- 连续路径补偿归约（Neumaier + hi/lo 均值）----
     __aicore__ inline void AccumulateContiguousNeumaierAt(LocalTensor<T>& input, LocalTensor<float>& sum,
-                                                          int64_t sumOffset, int64_t corrOffset,
-                                                          int64_t validElements, int64_t inputOffset = 0)
+                                                          int64_t sumOffset, int64_t corrOffset, int64_t validElements,
+                                                          int64_t inputOffset = 0)
     {
         __local_mem__ T* inputAddr = (__local_mem__ T*)input.GetPhyAddr();
         __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
@@ -316,7 +315,10 @@ private:
             RegTensor<float> absSum;
             RegTensor<float> absX;
             MaskReg dom;
+            MaskReg fin;
+            RegTensor<float> zeroReg;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            Duplicate(zeroReg, 0.0f, pregFull);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
                 const uint32_t remaining = static_cast<uint32_t>(validElements) - offset;
@@ -325,13 +327,23 @@ private:
                 LoadRegForDtype<T>(inputAddr, xReg, pregLoop, static_cast<uint32_t>(inputOffset) + offset);
                 LoadRegForDtype<float>(sumAddr, sumReg, pregLoop, static_cast<uint32_t>(sumOffset) + offset);
                 LoadRegForDtype<float>(sumAddr, corrReg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
-                // Kahan: y = x - corr; t = sum + y; corr = (t - sum) - y
-                Sub(c1Reg, xReg, corrReg, pregLoop);
-                Add(tReg, sumReg, c1Reg, pregLoop);
-                Sub(c2Reg, tReg, sumReg, pregLoop);
-                Sub(c2Reg, c2Reg, c1Reg, pregLoop);
+                // Neumaier: t = sum + x; corr += (sum - t) + x（真值 = sum + corr）
+                Add(tReg, sumReg, xReg, pregLoop);
+                Abs(absSum, sumReg, pregLoop);
+                Abs(absX, xReg, pregLoop);
+                Compare<float, CMPMODE::GE>(dom, absSum, absX, pregLoop);
+                Sub(c1Reg, sumReg, tReg, pregLoop);
+                Add(c1Reg, c1Reg, xReg, pregLoop);
+                Sub(c2Reg, xReg, tReg, pregLoop);
+                Add(c2Reg, c2Reg, sumReg, pregLoop);
+                Select(addReg, c1Reg, c2Reg, dom);
+                // inf/NaN 保护：t 非有限时补偿置 0，避免 inf-inf=NaN 污染
+                Abs(absSum, tReg, pregLoop);
+                Compares<float, CMPMODE::LE>(fin, absSum, 3.4028235e38f, pregLoop);
+                Select(addReg, addReg, zeroReg, fin);
+                Add(corrReg, corrReg, addReg, pregLoop);
                 StoreRegForDtype<float>(sumAddr, tReg, pregLoop, static_cast<uint32_t>(sumOffset) + offset);
-                StoreRegForDtype<float>(sumAddr, c2Reg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
+                StoreRegForDtype<float>(sumAddr, corrReg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
             }
         }
     }
@@ -375,13 +387,19 @@ private:
                         LoadRegForDtype<float>(sumAddr, lhsC, pregLoop, clo);
                         LoadRegForDtype<float>(sumAddr, rhsS, pregLoop, hi);
                         LoadRegForDtype<float>(sumAddr, rhsC, pregLoop, chi);
-                        Sub(c1Reg, rhsS, lhsC, pregLoop);
-                        Add(tReg, lhsS, c1Reg, pregLoop);
-                        Sub(c2Reg, tReg, lhsS, pregLoop);
-                        Sub(c2Reg, c2Reg, c1Reg, pregLoop);
-                        Add(c2Reg, c2Reg, rhsC, pregLoop);
+                        Add(tReg, lhsS, rhsS, pregLoop);
+                        Abs(absL, lhsS, pregLoop);
+                        Abs(absR, rhsS, pregLoop);
+                        Compare<float, CMPMODE::GE>(dom, absL, absR, pregLoop);
+                        Sub(c1Reg, lhsS, tReg, pregLoop);
+                        Add(c1Reg, c1Reg, rhsS, pregLoop);
+                        Sub(c2Reg, rhsS, tReg, pregLoop);
+                        Add(c2Reg, c2Reg, lhsS, pregLoop);
+                        Select(addReg, c1Reg, c2Reg, dom);
+                        Add(lhsC, lhsC, addReg, pregLoop);
+                        Add(lhsC, lhsC, rhsC, pregLoop);
                         StoreRegForDtype<float>(sumAddr, tReg, pregLoop, lo);
-                        StoreRegForDtype<float>(sumAddr, c2Reg, pregLoop, clo);
+                        StoreRegForDtype<float>(sumAddr, lhsC, pregLoop, clo);
                     }
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
