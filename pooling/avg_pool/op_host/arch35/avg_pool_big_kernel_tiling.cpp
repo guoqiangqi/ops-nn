@@ -48,7 +48,7 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
         (inputData_.batches * inputData_.channels * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] >
          NCHW_THREHOLD)) {
         // dav-516r2 (Ascend5162A)：无SIMT单元，tiling不走SIMT让位条件（仍用本模板处理）
-        return ops::IsSupportSimt(context_);
+        return ops::IsDav5162Arch(context_);
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
         static_cast<int64_t>(coreNum_ * TWO)) {

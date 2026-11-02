@@ -195,7 +195,7 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
         (inputData.kernelSize[H_DIM] / inputData.stride[H_DIM] >= OVERLEAP_THREHOULD ||
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
         // dav-516r2 (Ascend5162A)：无SIMT单元，tiling不走SIMT让位条件（仍用本模板处理）
-        return ops::IsSupportSimt(context_);
+        return ops::IsDav5162Arch(context_);
     }
 
     InitializationVars();

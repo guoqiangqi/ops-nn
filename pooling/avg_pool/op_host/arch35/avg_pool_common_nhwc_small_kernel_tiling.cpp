@@ -84,7 +84,7 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
         (inputData_.outShape[W_DIM] > 1 && inputData_.stride[W_DIM] >= MAX_STRIDE * inputData_.kernelSize[W_DIM])) {
         // stride 较大的离散场景不处理
         // dav-516r2 (Ascend5162A)：无SIMT单元，此让位条件不走（仍用本模板处理离散场景）
-        return ops::IsSupportSimt(context_);
+        return ops::IsDav5162Arch(context_);
     }
     if (IsBufferCapable()) {
         return true;
