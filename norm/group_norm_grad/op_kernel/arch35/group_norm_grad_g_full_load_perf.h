@@ -646,11 +646,17 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
             // 单g的Cpg方向分块（rstd/c2/c3/gamma单数brc，for HW单次一个VL逐元素算dx；HW=1时
             // 走DxTile的HW=1特化分支，dx按1D直搬）
             uint32_t tilePitch = (HxW == 1) ? 1u : hwAlign; // tile行距：HW=1为flat无行pitch
-        // 每tile整g数（tile容量按元素计折整g；HW=1未对齐g行的切片装载/存储由融合VF/DxTile
-        // 内的LoadUnAlign/StoreUnAlign非对齐原语承担，不再锁定单g；仅CPerG=1交叉域维持单g
-        // ——其tile容量记账为1元素，公式会越界且行距1*T必不对齐）
-        uint32_t gPerTile = (HxW == 1 && CPerG == 1) ?
-                            1u : (cpgChunk * hwAlign) / (CPerG * tilePitch);
+            // HW=1未对齐域的dx布局：flat切片基址不保证32B对齐（非对齐流式存储暂存机制与小行距
+            // 交互有精度残留），dx tile改padded行距cpgAlignBlock——切片基址恒对齐走StoreOne原路，
+            // 搬出改2D [g行,Cpg列]src行距cpgAlignBlock；gPerTile按padded容量折算（恒>=1，
+            // cpgAlignBlock<=144<=tile元素容量）。dy/x仍flat（装载侧LoadUnAlign已实证）
+            bool dxPadded = (HxW == 1) && (CPerG > 1) && ((CPerG * sizeof(T)) % BLOCK_BYTES != 0);
+            uint32_t dxPitch = dxPadded ? cpgAlignBlock : CPerG * tilePitch; // dx切片行距
+            uint32_t tileEle = cpgChunk * hwAlign; // tile buffer全额元素数
+            // 每tile整g数（HW=1未对齐域按dx padded容量折整g；其余按tile容量折整g；仅CPerG=1
+            // 交叉域维持单g——容量记账1元素，公式会越界且行距1*T必不对齐）
+            uint32_t gPerTile = (HxW == 1 && CPerG == 1) ? 1u :
+                                (dxPadded ? tileEle / cpgAlignBlock : tileEle / (CPerG * tilePitch));
             if (gPerTile >= 1) {
                 int64_t tileBase = ncEleBase;
                 for (uint32_t gOff = 0; gOff < curG; gOff += gPerTile) {
@@ -661,8 +667,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                     FuseStageLoadDyXTile(tileBase, rows, HxW, hwAlign, dyTile, xTile);
                     LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
                     for (uint32_t l = 0; l < curGTile; l++) {
-                        uint32_t sliceOff = l * CPerG * tilePitch; // 本g行片在tile内的元素偏移
-                        FuseStageComputeDxTile(dyTile[sliceOff], xTile[sliceOff], dxTensor[sliceOff],
+                        uint32_t srcOff = l * CPerG * tilePitch; // dy/x切片偏移（flat/pitched）
+                        uint32_t dxOff = l * dxPitch;              // dx切片偏移（未对齐域padded）
+                        FuseStageComputeDxTile(dyTile[srcOff], xTile[srcOff], dxTensor[dxOff],
                                               gammaF32, rstdF32, c2Row, c3Row, gOff + l, 0, CPerG, HxW,
                                               hwAlign, (gOff + l) * cpgAlignBlock, CPerG);
                     }
@@ -670,7 +677,10 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
                     inQueueX.FreeTensor(xTile);
                     outQueueDx.EnQue(dxTensor);
                     dxTensor = outQueueDx.DeQue<T>();
-                    if (HxW == 1) {
+                    if (dxPadded) {
+                        // dx padded布局：2D [g行,Cpg列]src行距cpgAlignBlock，GM行距CPerG连续
+                        CopyOut(dxOutTensorGM[tileBase], dxTensor, curGTile, CPerG, CPerG, cpgAlignBlock);
+                    } else if (HxW == 1) {
                         CopyOut(dxOutTensorGM[tileBase], dxTensor, rows); // HW=1：1D连续直搬
                     } else {
                         CopyOut(dxOutTensorGM[tileBase], dxTensor, rows, HxW, HxW, hwAlign);
@@ -1145,10 +1155,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
                 // 未对齐切片：LoadUnAlign装载 + StoreUnAlignOneTensor存储（dy/x/dx行指针各自推进）
                 __ubuf__ T* rowDy = ubDy;
                 __ubuf__ T* rowX = ubX;
-                __ubuf__ T* rowDx = ubDx;
+                __ubuf__ T* rowDx = ubDx; // dx切片padded对齐，StoreOne原路
                 UnalignRegForLoad uSrcDy;
                 UnalignRegForLoad uSrcX;
-                UnalignRegForStore uDstDx;
                 LoadUnAlignPre(uSrcDy, rowDy);
                 LoadUnAlignPre(uSrcX, rowX);
                 for (uint16_t i = 0; i < segCnt; i++) {
@@ -1163,13 +1172,9 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDxTile(
                     Mul(vregX, vregX, c2Reg, preg);
                     MulAddDst(vregX, vregDy, rstdGammaReg, preg);
                     Add(vregX, vregX, c3Reg, preg);
-                    // 流式非对齐存储契约（broadcast-rules范式）：count为本段有效元素数
-                    //（整轮=VecLen_、尾轮=剩余sreg），流末尾必须StoreUnAlignPost收尾冲刷
-                    uint32_t storeCnt = (sreg < static_cast<uint32_t>(VecLen_)) ? sreg :
-                                        static_cast<uint32_t>(VecLen_);
-                    StoreUnAlignOneTensor<T>(rowDx, vregX, uDstDx, preg, storeCnt);
+                    // dx切片由调用方padded布局（行距cpgAlignBlock恒对齐），走StoreOne原路
+                    StoreOneTensorForDtypeT<T>(rowDx, vregX, preg, off);
                 }
-                StoreUnAlignPost(rowDx, uDstDx, 0); // 非对齐存储流收尾（暂存块必须显式冲刷）
             } else {
                 for (uint16_t i = 0; i < segCnt; i++) {
                     uint32_t sreg = static_cast<uint32_t>(curChunk - i * VecLen_);
