@@ -137,6 +137,72 @@ static bool CheckContiguousSupport(aclTensor* varRef, const aclTensor* updates)
     return true;
 }
 
+// The documented shape contract is:
+//   a = indices.shape[-1], 1 <= a <= 7, a <= varRef.rank
+//   updates.shape == indices.shape[:-1] + varRef.shape[a:]
+// Validate it on the host so malformed inputs fail in GetWorkspaceSize instead of
+// silently reading past updates or reaching the device and failing at execution.
+static bool CheckShape(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
+{
+    // An empty indices tensor means no update is performed, which is the only
+    // documented no-op here. Do not short-circuit on an empty varRef or updates:
+    // their shapes still describe how many updates are attempted, so a mismatch
+    // must be rejected instead of being treated as a no-op.
+    if (indices->IsEmpty()) {
+        return true;
+    }
+
+    // One dimension is enough: its only dim is the index depth and the batch
+    // prefix is empty, so updates.shape is varRef.shape[a:].
+    constexpr int64_t MIN_INDICES_RANK = 1;
+    OP_CHECK_MIN_DIM(indices, MIN_INDICES_RANK, return false);
+
+    auto varShape = varRef->GetViewShape();
+    auto indicesShape = indices->GetViewShape();
+    auto updatesShape = updates->GetViewShape();
+    int64_t varRank = static_cast<int64_t>(varShape.GetDimNum());
+    int64_t indicesRank = static_cast<int64_t>(indicesShape.GetDimNum());
+    int64_t updatesRank = static_cast<int64_t>(updatesShape.GetDimNum());
+    int64_t indexAxisNum = indicesShape.GetDim(indicesRank - 1);
+
+    constexpr int64_t MAX_INDEX_AXIS_NUM = 7;
+    if (indexAxisNum < 1 || indexAxisNum > MAX_INDEX_AXIS_NUM || indexAxisNum > varRank) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "indices last dim %ld should be in range [1, %ld] and not greater than varRef rank %ld.",
+                indexAxisNum, MAX_INDEX_AXIS_NUM, varRank);
+        return false;
+    }
+
+    // updates rank is indices.shape[:-1] followed by varRef.shape[a:].
+    int64_t expectedUpdatesRank = indicesRank - 1 + varRank - indexAxisNum;
+    if (updatesRank != expectedUpdatesRank) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "updates rank %ld does not match the rank %ld derived from indices shape %s and varRef shape %s.",
+                updatesRank, expectedUpdatesRank, op::ToString(indicesShape).GetString(),
+                op::ToString(varShape).GetString());
+        return false;
+    }
+
+    for (int64_t i = 0; i < indicesRank - 1; ++i) {
+        if (updatesShape.GetDim(i) != indicesShape.GetDim(i)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "updates shape %s does not match indices shape %s on batch dim %ld.",
+                    op::ToString(updatesShape).GetString(), op::ToString(indicesShape).GetString(), i);
+            return false;
+        }
+    }
+    for (int64_t i = 0; i < varRank - indexAxisNum; ++i) {
+        if (updatesShape.GetDim(indicesRank - 1 + i) != varShape.GetDim(indexAxisNum + i)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "updates shape %s does not match varRef shape %s on trailing dim %ld.",
+                    op::ToString(updatesShape).GetString(), op::ToString(varShape).GetString(), i);
+            return false;
+        }
+    }
+
+    return true;
+}
+
 static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
     // 1. 检查参数是否为空指针
@@ -147,6 +213,9 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
 
     // 3. 检查hifloat4仅支持连续
     CHECK_RET(CheckContiguousSupport(varRef, updates), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. Validate the index depth and the updates shape derived from varRef.
+    CHECK_RET(CheckShape(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
