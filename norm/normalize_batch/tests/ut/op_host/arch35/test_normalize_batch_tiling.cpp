@@ -30,7 +30,7 @@
 #include <string>
 #include <vector>
 
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "test_cube_util.h"
