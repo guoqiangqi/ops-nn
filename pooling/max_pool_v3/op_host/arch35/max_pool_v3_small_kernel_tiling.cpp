@@ -69,7 +69,6 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     indiceUbSize_ = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM],
                                        maxGatherScatterElm_) *
                     GetVecRegWidthByPlatform(context_);
-    // 叠加 TPipe 各 buffer 的 32B 对齐开销后真机 UB 溢出（(1,64,112,112) k3x3 pads1 复现）；
     int64_t ubReservedSize = UB_RESVERVED_SIZE;
     if (GetVecRegWidthByPlatform(context_) == 32) { // dav-516r2 (Ascend5162A) 架构隔离：UB 仅 120KB，需安全余量
         ubReservedSize += DAV5162_UB_MARGIN;

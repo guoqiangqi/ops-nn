@@ -46,8 +46,6 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using updateType = typename GetComputeType<DTYPE_UPDATES>::type;
 #ifdef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
-    // 位宽断言仅接受有符号 int（DefaultType），unsigned int 编译直接报错
-    //（当初整体退回标量实现的诱因），此处必须用 int32_t
     using simdOffsetType = int32_t;
 #else
     using simdOffsetType = DTYPE_INDICES;
@@ -158,7 +156,6 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
             op.Init(var, indices, updates, varRef, workspace);
             op.Process();
 #else
-            // 5162A 无 SIMT：tiling 已禁用 isDeterminSimt，防御性回落确定性 SIMD 实现
             ScatterNdUpdateDeterministicSimd<updateType, DTYPE_INDICES, uint64_t, int64_t> op(tilingData, pipe);
             op.Init(var, indices, updates, varRef, workspace);
             op.Process();
@@ -173,7 +170,6 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
             op.Init(var, indices, updates, varRef, workspace);
             op.Process();
 #else
-            // 5162A 无 SIMT：tiling 已禁用 isSimtWithSort，防御性回落 SIMD 实现
             ScatterNdUpdateSimd<updateType, DTYPE_INDICES> op(tilingData, pipe);
             op.Init(var, indices, updates, varRef, workspace);
             op.Process();
@@ -184,7 +180,6 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
             op.Init(var, indices, updates, varRef, workspace);
             op.Process();
 #else
-            // 5162A 无 SIMT：tiling 已强制非确定场景走 SIMD，防御性回落 SIMD 实现
             ScatterNdUpdateSimd<updateType, DTYPE_INDICES> op(tilingData, pipe);
             op.Init(var, indices, updates, varRef, workspace);
             op.Process();

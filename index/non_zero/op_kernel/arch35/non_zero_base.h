@@ -22,7 +22,6 @@
 
 namespace NonZero {
 using namespace Ops::Base;
-// 统一改走已修好的 platform::GetVRegSize（!12173 口径），using 声明优先于上面的 using 指令
 using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::MaskReg;
@@ -666,12 +665,10 @@ template <typename T1, typename T2, int TILING_KEY>
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
                      static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    // u64[i]的[低32,高32]对应u32视图[2i,2i+1]，计数小于2^31时高32位恒为0(VfCleanUb已清零)
     auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
-    // u32视图整拍宽度为u64整拍的2倍(VF_LEN_INT32)，作为u32域累加的全拍掩码
     uint32_t addMask = VF_LEN_INT64 * DIM2;
     __VEC_SCOPE__
     {
@@ -696,7 +693,6 @@ template <typename T1, typename T2, int TILING_KEY>
             Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
             AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
-            // selectReg的u32视图与addReg同为交错布局，u32域逐lane相加等价于u64域累加
             Add(addReg, (RegTensor<uint32_t>&)selectReg, addReg, addComReg);
         }
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);

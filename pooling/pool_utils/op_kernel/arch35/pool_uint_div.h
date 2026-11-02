@@ -14,9 +14,6 @@
 #include "kernel_operator.h"
 
 namespace PoolUtils {
-// concat_d/max_pool_v3 真机均因错误索引越界），移位法整数除法替换：
-// 预计算倒数 + Muls 近似商 + ShiftRights 修正 + 回乘校验。
-// 约束：divisor < 2^SHIFT_VALUE（SHIFT=12 覆盖 <4096，黄区验证口径）
 constexpr uint16_t POOL_SHIFT_VALUE = 12;
 
 template <typename U>
