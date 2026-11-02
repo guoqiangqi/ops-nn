@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License in the root of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // =============================================================================
@@ -76,9 +76,9 @@ struct TilingResult {
 };
 
 TilingResult RunTiling(const std::vector<int64_t>& xDims, const std::vector<int64_t>& seqDims,
-                       const std::string& normalizeType, float epsilon = 1e-5f,
-                       ge::DataType xType = ge::DT_FLOAT, ge::DataType seqType = ge::DT_INT32,
-                       ge::DataType yType = ge::DT_FLOAT, ge::Format xFormat = ge::FORMAT_ND)
+                       const std::string& normalizeType, float epsilon = 1e-5f, ge::DataType xType = ge::DT_FLOAT,
+                       ge::DataType seqType = ge::DT_INT32, ge::DataType yType = ge::DT_FLOAT,
+                       ge::Format xFormat = ge::FORMAT_ND)
 {
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
@@ -205,21 +205,21 @@ TEST(NormalizeBatchTiling, AcceptsContractDomains)
 TEST(NormalizeBatchTiling, RejectsInvalidInputs)
 {
     // rank / 形状
-    EXPECT_EQ(RunTiling({2, 3}, {2}, "per_feature").status, ge::GRAPH_FAILED);          // rank=2
-    EXPECT_EQ(RunTiling({2, 3, 4, 5}, {2}, "per_feature").status, ge::GRAPH_FAILED);    // rank=4
-    EXPECT_EQ(RunTiling({2, 3, 4}, {3}, "per_feature").status, ge::GRAPH_FAILED);       // seq_len ≠ (n,)
-    EXPECT_EQ(RunTiling({2, 3, 4}, {2, 3}, "per_feature").status, ge::GRAPH_FAILED);    // seq_len rank=2
-    EXPECT_EQ(RunTiling({2, 3, 1}, {2}, "per_feature").status, ge::GRAPH_FAILED);       // d=1
+    EXPECT_EQ(RunTiling({2, 3}, {2}, "per_feature").status, ge::GRAPH_FAILED);       // rank=2
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, {2}, "per_feature").status, ge::GRAPH_FAILED); // rank=4
+    EXPECT_EQ(RunTiling({2, 3, 4}, {3}, "per_feature").status, ge::GRAPH_FAILED);    // seq_len ≠ (n,)
+    EXPECT_EQ(RunTiling({2, 3, 4}, {2, 3}, "per_feature").status, ge::GRAPH_FAILED); // seq_len rank=2
+    EXPECT_EQ(RunTiling({2, 3, 1}, {2}, "per_feature").status, ge::GRAPH_FAILED);    // d=1
     // dtype / format
     EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 1e-5f, ge::DT_FLOAT16).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 1e-5f, ge::DT_FLOAT, ge::DT_INT64).status,
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 1e-5f, ge::DT_FLOAT, ge::DT_INT64).status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 1e-5f, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT16).status,
               ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 1e-5f, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
-                         ge::FORMAT_NCHW).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 1e-5f, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::FORMAT_NCHW)
+                  .status,
+              ge::GRAPH_FAILED);
     // attr 值域
-    EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_features").status, ge::GRAPH_FAILED);      // 非法 normalize_type
+    EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_features").status, ge::GRAPH_FAILED); // 非法 normalize_type
     EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "").status, ge::GRAPH_FAILED);
     EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", 0.0f).status, ge::GRAPH_FAILED); // epsilon ≤ 0
     EXPECT_EQ(RunTiling({2, 3, 4}, {2}, "per_feature", -1.0f).status, ge::GRAPH_FAILED);

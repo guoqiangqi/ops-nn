@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License in the root of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // =============================================================================
@@ -32,15 +32,15 @@
 #include <string>
 #include <vector>
 
-#include "register/op_def_registry.h"                              // IMPL_OP_OPTILING
-#include "op_common/log/log.h"                                     // OP_LOGE, OP_LOGI, OP_CHECK_*
-#include "op_common/op_host/util/platform_util.h"                  // PlatformAscendC, GetUbBlockSize/GetVRegSize
-#include "op_common/op_host/util/math_util.h"                      // Ops::Base::CeilAlign/FloorAlign/CeilDiv
-#include "graph/utils/type_utils.h"                                // TypeUtils::DataTypeToSerialString
-#include "securec.h"                                               // memset_s
-#include "../../op_kernel/arch35/normalize_batch_tiling_struct.h"  // NormalizeBatchTilingData
-#include "../../op_kernel/arch35/normalize_batch_struct.h"         // TPL 声明（GET_TPL_TILING_KEY）
-#include "normalize_batch_tiling_arch35.h"                         // NormalizeBatchCompileInfo
+#include "register/op_def_registry.h"                             // IMPL_OP_OPTILING
+#include "op_common/log/log.h"                                    // OP_LOGE, OP_LOGI, OP_CHECK_*
+#include "op_common/op_host/util/platform_util.h"                 // PlatformAscendC, GetUbBlockSize/GetVRegSize
+#include "op_common/op_host/util/math_util.h"                     // Ops::Base::CeilAlign/FloorAlign/CeilDiv
+#include "graph/utils/type_utils.h"                               // TypeUtils::DataTypeToSerialString
+#include "securec.h"                                              // memset_s
+#include "../../op_kernel/arch35/normalize_batch_tiling_struct.h" // NormalizeBatchTilingData
+#include "../../op_kernel/arch35/normalize_batch_struct.h"        // TPL 声明（GET_TPL_TILING_KEY）
+#include "normalize_batch_tiling_arch35.h"                        // NormalizeBatchCompileInfo
 
 namespace optiling {
 
@@ -51,11 +51,11 @@ constexpr size_t OUTPUT_Y_IDX = 0;
 constexpr size_t ATTR_NORMALIZE_TYPE_IDX = 0; // attr 按索引访问：normalize_type=0，epsilon=1
 constexpr size_t ATTR_EPSILON_IDX = 1;
 
-constexpr int64_t FP32_BYTES = 4;        // fp32 单元素字节数（当前唯一支持 dtype）
+constexpr int64_t FP32_BYTES = 4; // fp32 单元素字节数（当前唯一支持 dtype）
 constexpr int64_t INT32_BYTES = 4;
-constexpr int64_t EXPECTED_RANK = 3;     // (n, c, d)
-constexpr int64_t MIN_D_DIM = 2;         // d>1（对齐 TIK check_params）
-constexpr int64_t SCALAR_BUF_BYTES = 64; // 标量槽（sum/sumsq 各 32B）
+constexpr int64_t EXPECTED_RANK = 3;           // (n, c, d)
+constexpr int64_t MIN_D_DIM = 2;               // d>1（对齐 TIK check_params）
+constexpr int64_t SCALAR_BUF_BYTES = 64;       // 标量槽（sum/sumsq 各 32B）
 constexpr int64_t RESERVE_UB_BYTES = 8 * 1024; // TPipe/框架保留预算
 constexpr int64_t DATA_QUEUE_DEPTH = 2;        // dataQue_ 双缓冲
 constexpr float DEFAULT_EPSILON = 1e-5f;       // attr 默认值（对齐 proto）
@@ -84,13 +84,13 @@ struct NormalizeBatchCtx {
     int64_t nDim = 0;
     int64_t cDim = 0;
     int64_t dDim = 0;
-    int64_t vlElems = 0;        // VL 元素数（fp32 256B/4 = 64）
-    int64_t rowStride = 0;      // CeilAlign(d, vlElems)
-    int64_t eachLoopDNum = 0;   // BigD 分段（VL 对齐）
-    int64_t dataBufElems = 0;   // 主数据 buffer 元素数
-    int64_t seqLenBufSize = 0;  // seq_len buffer 字节
+    int64_t vlElems = 0;       // VL 元素数（fp32 256B/4 = 64）
+    int64_t rowStride = 0;     // CeilAlign(d, vlElems)
+    int64_t eachLoopDNum = 0;  // BigD 分段（VL 对齐）
+    int64_t dataBufElems = 0;  // 主数据 buffer 元素数
+    int64_t seqLenBufSize = 0; // seq_len buffer 字节
     bool isBigD = false;
-    int64_t batch = 0;          // per_feature: n*c / all_features: n
+    int64_t batch = 0; // per_feature: n*c / all_features: n
     int64_t usedCoreNum = 0;
     int64_t normalCoreProcessNum = 0;
     int64_t tailCoreProcessNum = 0;
@@ -146,12 +146,12 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, NormalizeBatch
                                                       ge::TypeUtils::DataTypeToSerialString(ctx.xDtype).c_str(),
                                                       "only DT_FLOAT is supported"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(xDesc->GetStorageFormat() != ge::FORMAT_ND,
-                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x",
-                                                       std::to_string(static_cast<int64_t>(
-                                                           xDesc->GetStorageFormat())).c_str(),
-                                                       "only FORMAT_ND is supported"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDesc->GetStorageFormat() != ge::FORMAT_ND,
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x",
+                                               std::to_string(static_cast<int64_t>(xDesc->GetStorageFormat())).c_str(),
+                                               "only FORMAT_ND is supported"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(xS.GetDimNum() != EXPECTED_RANK,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
                                                          std::to_string(static_cast<int64_t>(xS.GetDimNum())).c_str(),
@@ -171,12 +171,12 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, NormalizeBatch
     OP_CHECK_IF(ctx.nDim < 1 || ctx.cDim < 1,
                 OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "x",
                                           ("[" + std::to_string(ctx.nDim) + ", " + std::to_string(ctx.cDim) + ", " +
-                                           std::to_string(ctx.dDim) + "]").c_str(),
+                                           std::to_string(ctx.dDim) + "]")
+                                              .c_str(),
                                           "n and c must be >= 1"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ctx.dDim < MIN_D_DIM,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "d",
-                                                      std::to_string(ctx.dDim).c_str(),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "d", std::to_string(ctx.dDim).c_str(),
                                                       "d must be > 1 (aligned with the TIK reference)"),
                 return ge::GRAPH_FAILED);
 
@@ -186,27 +186,28 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, NormalizeBatch
     const gert::Shape& seqS = seqShapePtr->GetStorageShape();
     const gert::CompileTimeTensorDesc* seqDesc = context->GetInputDesc(INPUT_SEQ_LEN_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, seqDesc);
-    OP_CHECK_IF(seqDesc->GetDataType() != ge::DT_INT32,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "seq_len",
-                                                      ge::TypeUtils::DataTypeToSerialString(
-                                                          seqDesc->GetDataType()).c_str(),
-                                                      "only DT_INT32 is supported"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(seqS.GetDimNum() != 1 || seqS.GetDim(0) != ctx.nDim,
-                OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "seq_len",
-                                          ("[" + std::to_string(seqS.GetDimNum() == 0 ? 0 : seqS.GetDim(0)) + "]").c_str(),
-                                          ("rank-1 shape (" + std::to_string(ctx.nDim) + ",) matching input_x n").c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        seqDesc->GetDataType() != ge::DT_INT32,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "seq_len",
+                                              ge::TypeUtils::DataTypeToSerialString(seqDesc->GetDataType()).c_str(),
+                                              "only DT_INT32 is supported"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        seqS.GetDimNum() != 1 || seqS.GetDim(0) != ctx.nDim,
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "seq_len",
+                                  ("[" + std::to_string(seqS.GetDimNum() == 0 ? 0 : seqS.GetDim(0)) + "]").c_str(),
+                                  ("rank-1 shape (" + std::to_string(ctx.nDim) + ",) matching input_x n").c_str()),
+        return ge::GRAPH_FAILED);
 
     // y: dtype/format/shape 与 x 一致
     const gert::CompileTimeTensorDesc* yDesc = context->GetOutputDesc(OUTPUT_Y_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
-    OP_CHECK_IF(yDesc->GetDataType() != ctx.xDtype,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "output_y",
-                                                      ge::TypeUtils::DataTypeToSerialString(
-                                                          yDesc->GetDataType()).c_str(),
-                                                      "output_y dtype must be the same as input_x dtype"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        yDesc->GetDataType() != ctx.xDtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "output_y",
+                                              ge::TypeUtils::DataTypeToSerialString(yDesc->GetDataType()).c_str(),
+                                              "output_y dtype must be the same as input_x dtype"),
+        return ge::GRAPH_FAILED);
     auto yShapePtr = context->GetOutputShape(OUTPUT_Y_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     const gert::Shape& yS = yShapePtr->GetStorageShape();
@@ -239,11 +240,11 @@ static ge::graphStatus ReadAndValidateAttrs(gert::TilingContext* context, Normal
     }
     const float* epsilonPtr = attrs->GetAttrPointer<float>(ATTR_EPSILON_IDX);
     ctx.epsilon = (epsilonPtr != nullptr) ? (*epsilonPtr) : DEFAULT_EPSILON;
-    OP_CHECK_IF(!(ctx.epsilon > 0.0f),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
-                                                      std::to_string(ctx.epsilon).c_str(),
-                                                      "epsilon must be a float greater than 0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !(ctx.epsilon > 0.0f),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", std::to_string(ctx.epsilon).c_str(),
+                                              "epsilon must be a float greater than 0"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -268,8 +269,7 @@ static ge::graphStatus ComputeSplit(gert::TilingContext* context, NormalizeBatch
     const int64_t budgetBytes = ctx.ubSize - ctx.seqLenBufSize - SCALAR_BUF_BYTES - RESERVE_UB_BYTES;
     OP_CHECK_IF(budgetBytes <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context->GetNodeName(), "ubSize",
-                    "UB budget is negative after seq_len/scalar/reserve deduction"),
+                    context->GetNodeName(), "ubSize", "UB budget is negative after seq_len/scalar/reserve deduction"),
                 return ge::GRAPH_FAILED);
 
     const int64_t budgetElems = budgetBytes / FP32_BYTES;

@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License in the root of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // =============================================================================
@@ -46,7 +46,7 @@ namespace NsNormalizeBatch {
 using namespace AscendC;
 
 // ─── 常量（fp32 路径）───
-constexpr uint32_t NB_VL_BYTES = 256;                      // VL = 256B（dav 3510）
+constexpr uint32_t NB_VL_BYTES = 256;                       // VL = 256B（dav 3510）
 constexpr uint32_t NB_VL_F32 = NB_VL_BYTES / sizeof(float); // 64 lane / rep
 constexpr uint32_t NB_UB_BLOCK_BYTES = 32;                  // UB datablock 32B
 
@@ -59,8 +59,8 @@ class NormalizeBatchKernel {
 public:
     __aicore__ inline NormalizeBatchKernel() = default;
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR seqLen, GM_ADDR y,
-                                const NormalizeBatchTilingData* tilingData, TPipe* pipe)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR seqLen, GM_ADDR y, const NormalizeBatchTilingData* tilingData,
+                                TPipe* pipe)
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
@@ -79,8 +79,7 @@ public:
         usedCoreNum_ = static_cast<int64_t>(tilingData->usedCoreNum);
         normalCoreProcessNum_ = tilingData->normalCoreProcessNum;
         // 末核承载尾块；usedCoreNum < 物理核数时多余核 batchCount_ = 0
-        batchCount_ = (blockIdx_ == usedCoreNum_ - 1) ? tilingData->tailCoreProcessNum :
-                                                        normalCoreProcessNum_;
+        batchCount_ = (blockIdx_ == usedCoreNum_ - 1) ? tilingData->tailCoreProcessNum : normalCoreProcessNum_;
         batchStart_ = blockIdx_ * normalCoreProcessNum_;
 
         // ─── UB buffer ───
@@ -91,8 +90,8 @@ public:
 
         // seq_len 整体拷入（GM 基址对齐；n*4B 单块），MTE2→S 后标量可读
         seqLenUb_ = seqLenBuf_.Get<int32_t>();
-        DataCopyExtParams seqParams = {static_cast<uint16_t>(1),
-                                       static_cast<uint32_t>(nDim_ * sizeof(int32_t)), 0, 0, 0};
+        DataCopyExtParams seqParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(nDim_ * sizeof(int32_t)), 0, 0,
+                                       0};
         DataCopyPadExtParams<int32_t> seqPad = {false, 0, 0, 0};
         DataCopyPad(seqLenUb_, seqLenGm_, seqParams, seqPad);
         PipeMte2S();
@@ -306,8 +305,7 @@ private:
         ComputeMeanRstd(sum, sumsq, len, neMean, rstd);
         // 归一化趟：[0, d) 分段变换并写回
         for (int64_t off = 0; off < dDim_; off += eachLoopDNum_) {
-            const uint32_t cnt = static_cast<uint32_t>((dDim_ - off) > eachLoopDNum_ ? eachLoopDNum_ :
-                                                                                      (dDim_ - off));
+            const uint32_t cnt = static_cast<uint32_t>((dDim_ - off) > eachLoopDNum_ ? eachLoopDNum_ : (dDim_ - off));
             LocalTensor<T> buf = dataQue_.AllocTensor<T>();
             CopyInRange(buf, 0, gmRow + off, cnt);
             dataQue_.EnQue(buf);
@@ -371,8 +369,7 @@ private:
         for (int64_t r = 0; r < cDim_; ++r) {
             const int64_t rowBase = planeBase + r * dDim_;
             for (int64_t off = 0; off < len; off += eachLoopDNum_) {
-                const uint32_t cnt = static_cast<uint32_t>((len - off) > eachLoopDNum_ ? eachLoopDNum_ :
-                                                                                            (len - off));
+                const uint32_t cnt = static_cast<uint32_t>((len - off) > eachLoopDNum_ ? eachLoopDNum_ : (len - off));
                 LocalTensor<T> buf = dataQue_.AllocTensor<T>();
                 CopyInRange(buf, 0, rowBase + off, cnt);
                 dataQue_.EnQue(buf);
@@ -393,7 +390,7 @@ private:
             const int64_t rowBase = planeBase + r * dDim_;
             for (int64_t off = 0; off < dDim_; off += eachLoopDNum_) {
                 const uint32_t cnt = static_cast<uint32_t>((dDim_ - off) > eachLoopDNum_ ? eachLoopDNum_ :
-                                                                                            (dDim_ - off));
+                                                                                           (dDim_ - off));
                 LocalTensor<T> buf = dataQue_.AllocTensor<T>();
                 CopyInRange(buf, 0, rowBase + off, cnt);
                 dataQue_.EnQue(buf);

@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License in the root of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 // =============================================================================
@@ -26,10 +26,10 @@
 //   - 无跨核归约（batch 维切核、核间零依赖），workspace 形参保留但未使用。
 // =============================================================================
 
-#include "kernel_operator.h"                       // Ascend C kernel framework (AscendC:: namespace)
-#include "arch35/normalize_batch_tiling_struct.h"  // NormalizeBatchTilingData
-#include "arch35/normalize_batch_struct.h"         // TPL 声明（isAllFeatures / isBigD 双 bool 轴）
-#include "arch35/normalize_batch_kernel.h"         // kernel 模板类（四实例合一）
+#include "kernel_operator.h"                      // Ascend C kernel framework (AscendC:: namespace)
+#include "arch35/normalize_batch_tiling_struct.h" // NormalizeBatchTilingData
+#include "arch35/normalize_batch_struct.h"        // TPL 声明（isAllFeatures / isBigD 双 bool 轴）
+#include "arch35/normalize_batch_kernel.h"        // kernel 模板类（四实例合一）
 
 // ===========================================================================
 // __global__ __aicore__ void normalize_batch(input_x, seq_len, output_y, workspace, tiling)
