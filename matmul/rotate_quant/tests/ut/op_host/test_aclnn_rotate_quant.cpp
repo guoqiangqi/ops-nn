@@ -823,6 +823,52 @@ TEST_F(l2_rotate_quant_test, ascend960dt_hif4_fp16_k128_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
+// hif4 success: V2接口(groupList为空)与V1同走hif4校验路径
+TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_v2_hif4_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnRotateQuantV2,
+        INPUT(x_desc, rot_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, 0, -1, (char*)nullptr, 0, 0.0, false),
+        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 success: 3D x, yOut与x逐维同shape, scale为(*, CeilDiv(N,64), 1)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_3d_x_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({2, 4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({2, 4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({2, 4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuant,
+                        INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 success: 空tensor(含0维)走快速返回
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_empty_tensor_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({0, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({0, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
 // hif4 fail: 3D rot not allowed (hif4 only supports 2D rotation, per-axis=-1 quant)
 TEST_F(l2_rotate_quant_test, ascend960dt_hif4_bf16_k64_3d_rot_fail)
 {
@@ -1009,6 +1055,52 @@ TEST_F(l2_rotate_quant_test, ascend960dt_hif4_scale_shape_fail)
     EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
+// hif4 fail: hif4场景(scale非E8M0)alpha必须为nullptr
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_alpha_not_null_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc alpha_desc = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha_desc, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// hif4 fail: HIFLOAT4输出仅支持DAV_9201/DAV_9202, 950平台拒绝
+TEST_F(l2_rotate_quant_test, ascend950_hif4_output_rejected_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// hif4 fail: rotation为2D但非方阵(dim0 != K)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_rot_not_square_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({128, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
 // ==================== ascend960dt (v121) hif4 yOut shape cases ====================
 
 // hif4输出: yOut的shape与x相同(仅dtype位宽不同), 正常路径成功
@@ -1072,6 +1164,21 @@ TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_v2_hif4_y_shape_not_equal_
         aclnnRotateQuantV2,
         INPUT(x_desc, rot_desc, (aclTensor*)nullptr, (aclTensor*)nullptr, 0, -1, (char*)nullptr, 0, 0.0, false),
         OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// hif4输出: 3D x时yOut需与x逐维同shape, 中间维不一致必须报参数错
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_3d_x_y_shape_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({2, 4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({2, 8, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({2, 4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuant,
+                        INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
@@ -1197,4 +1304,20 @@ TEST_F(l2_rotate_quant_test, ascend960dt_hif4_n_not_divisible_fail)
                         OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
     EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// v121 fail: groupList仅支持Ascend950, 960平台hif4下V2接口传入groupList必须拒绝
+TEST_F(l2_rotate_quant_test, ascend960dt_rotate_quant_v2_hif4_reject_groups_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({7, 96}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({3, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc groups_desc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({7, 96}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({7, 2, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuantV2,
+                        INPUT(x_desc, rot_desc, (aclTensor*)nullptr, groups_desc, 0, -1, (char*)nullptr, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
