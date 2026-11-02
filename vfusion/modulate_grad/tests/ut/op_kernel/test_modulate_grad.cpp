@@ -584,8 +584,9 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_fp16_8_4_512)
     tilingData->has_shift = 0;
 
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(modulate_grad, CORES, gradoutputGM, inputGM, nullptr, scaleGM, gradinputGM, gradscaleGM, nullptr,
-                workspace, (uint8_t*)(tilingData));
+    // Scale/Shift 槽位与 kernel 入参一致：Scale=scaleGM；has_shift=0 时 Shift 不会被读取，传占位指针
+    ICPU_RUN_KF(modulate_grad, CORES, gradoutputGM, inputGM, scaleGM, gradinputGM, gradinputGM, gradscaleGM,
+                gradinputGM, workspace, (uint8_t*)(tilingData));
 
     // 黄金断言（fp32 参考后量化到 half，允许 ±1 ulp）：
     //   grad_input = grad_output * (1 + scale)
@@ -663,8 +664,9 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_emptyL_8_0_512)
     tilingData->has_shift = 0;
 
     ICPU_SET_TILING_KEY(0);
-    ICPU_RUN_KF(modulate_grad, CORES, gradoutputGM, inputGM, nullptr, scaleGM, gradinputGM, gradscaleGM, nullptr,
-                workspace, (uint8_t*)(tilingData));
+    // Scale/Shift 槽位与 kernel 入参一致：Scale=scaleGM；Shift 不会被读取，传占位指针
+    ICPU_RUN_KF(modulate_grad, CORES, gradoutputGM, inputGM, scaleGM, gradinputGM, gradinputGM, gradscaleGM,
+                gradinputGM, workspace, (uint8_t*)(tilingData));
 
     // 黄金断言：L==0 的零长度 reduction 恒为 0，全部 grad_scale 必须被显式清零
     float* gs = reinterpret_cast<float*>(gradscaleGM);
