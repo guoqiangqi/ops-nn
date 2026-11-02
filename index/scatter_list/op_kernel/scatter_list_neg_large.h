@@ -44,6 +44,14 @@ private:
     __aicore__ inline void CopyOutOnceNoPad(copyOutParams& params, LocalTensor<T1>& updatesUb,
                                             LocalTensor<T2>& indiceUb);
     __aicore__ inline void CopyLargeNoPad(copyOutParams& params, LocalTensor<T1>& updatesUb, LocalTensor<T2>& indiceUb);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) // A5 专用路径, 非 A5 编译原路径
+    __aicore__ inline void CopyOutPipelined(uint64_t eachCoreBatchIdx, uint64_t allCoreBatchIdx, uint64_t dim0Idx,
+                                            int64_t totalLoopNum, LocalTensor<T1>& updatesUb,
+                                            LocalTensor<T2>& indiceUb);
+    // 子块软流水深度: chunk 拆 K 份轮转, 写 k 与读 k+1 交叠, 全排空同步(Mte3ToMte2)从
+    // 每 chunk 一次摊薄到每 K 子块一次。K=1 或子块数不足时自然退化为原行为。
+    constexpr static int64_t PIPE_DEPTH = 4;
+#endif
     constexpr static int32_t bufferNum = 1;
 
 private:
@@ -215,20 +223,34 @@ __aicore__ inline void ScatterListNegLarge<T1, T2>::CopyOut(const uint64_t& Core
         }
         copyOutParams params;
         if constexpr (IsDataCopyPadSupport()) {
-            for (int64_t inner_loop_idx = 0; inner_loop_idx < m_tilingData.eachLoopNum; inner_loop_idx++) {
-                params.inner_loop_idx = inner_loop_idx;
-                params.copyNum = m_tilingData.eachPreLoopEle;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) // A5: 整 chunk 子块软流水
+            if (m_tilingData.indiceDims == 1 && m_tilingData.eachLoopNum > 0) {
+                CopyOutPipelined(eachCoreBatchIdx, allCoreBatchIdx, dim0Idx, m_tilingData.eachLoopNum, updatesUb,
+                                 indiceUb);
+                params.inner_loop_idx = m_tilingData.eachLoopNum;
+                params.copyNum = m_tilingData.eachLastLoopEle;
+                params.eachCoreBatchIdx = eachCoreBatchIdx;
+                params.allCoreBatchIdx = allCoreBatchIdx;
+                params.dim0Idx = dim0Idx;
+                CopyOutOnce(params, updatesUb, indiceUb);
+            } else
+#endif // 非 A5 及 dims==2/空 chunk 走原逐 chunk 路径
+            {
+                for (int64_t inner_loop_idx = 0; inner_loop_idx < m_tilingData.eachLoopNum; inner_loop_idx++) {
+                    params.inner_loop_idx = inner_loop_idx;
+                    params.copyNum = m_tilingData.eachPreLoopEle;
+                    params.eachCoreBatchIdx = eachCoreBatchIdx;
+                    params.allCoreBatchIdx = allCoreBatchIdx;
+                    params.dim0Idx = dim0Idx;
+                    CopyOutOnce(params, updatesUb, indiceUb);
+                }
+                params.inner_loop_idx = m_tilingData.eachLoopNum;
+                params.copyNum = m_tilingData.eachLastLoopEle;
                 params.eachCoreBatchIdx = eachCoreBatchIdx;
                 params.allCoreBatchIdx = allCoreBatchIdx;
                 params.dim0Idx = dim0Idx;
                 CopyOutOnce(params, updatesUb, indiceUb);
             }
-            params.inner_loop_idx = m_tilingData.eachLoopNum;
-            params.copyNum = m_tilingData.eachLastLoopEle;
-            params.eachCoreBatchIdx = eachCoreBatchIdx;
-            params.allCoreBatchIdx = allCoreBatchIdx;
-            params.dim0Idx = dim0Idx;
-            CopyOutOnce(params, updatesUb, indiceUb);
         } else {
             params.eachCoreBatchIdx = eachCoreBatchIdx;
             params.allCoreBatchIdx = allCoreBatchIdx;
@@ -242,6 +264,62 @@ __aicore__ inline void ScatterListNegLarge<T1, T2>::CopyOut(const uint64_t& Core
         maskInQueue.FreeTensor(maskUb);
     }
 }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201) // A5 专用路径
+// 子块软流水版 chunk 序列搬运(indiceDims==1 专用; dims==2 的写参数结构不同, 调用方走原路径)。
+// 与 CopyOutOnce 逐字节同序(同 src/dst/块参数), 只把每 chunk 的
+// "全排空同步 -> 读 -> 同步 -> 写" 串行链改为 K 份子块轮转交叠 —— 原实现单缓冲复用逼出了
+// "写 k 必须排空才能读 k+1" 的假依赖, 每 chunk 付一次全管排空(数十 us 量级), L1_314 实测
+// 550ms 即 ~8500 chunk x 串行读写延迟。子块复用距离为 K, 排空同步每 K 子块一次; 读->写
+// 仍逐子块用 Mte2ToMte3 配对(数据真依赖, 不可省)。
+template <typename T1, typename T2>
+__aicore__ inline void ScatterListNegLarge<T1, T2>::CopyOutPipelined(uint64_t eachCoreBatchIdx,
+                                                                     uint64_t allCoreBatchIdx, uint64_t dim0Idx,
+                                                                     int64_t fullChunks, LocalTensor<T1>& updatesUb,
+                                                                     LocalTensor<T2>& indiceUb)
+{
+    const int64_t chunkBlocks = m_tilingData.eachPreLoopEle;               // 每 chunk 段数
+    const int64_t subBlocks = (chunkBlocks + PIPE_DEPTH - 1) / PIPE_DEPTH; // 每子块段数
+    const int64_t sliceElems = subBlocks * m_tilingData.dim3CountAlign;    // 子块切片元素跨度
+    varGm.SetGlobalBuffer(this->GetTensorAddr(varPtr, dim0Idx));           // 原 per-chunk 重设, 本处一次
+    const uint64_t dim1Idx = allCoreBatchIdx % m_tilingData.dim1Count;
+    const int64_t dim2OffsetIdx = indiceUb.GetValue(dim0Idx);
+    int64_t issued = 0;
+    for (int64_t inner = 0; inner < fullChunks; inner++) {
+        for (int64_t k = 0; k < PIPE_DEPTH; k++) {
+            const int64_t segBase = inner * chunkBlocks + k * subBlocks;
+            if (segBase >= (inner + 1) * chunkBlocks) {
+                break; // chunk 不足 K 份, 子块自然减少(行为等同整 chunk 一次发)
+            }
+            const int64_t blocks = ((inner + 1) * chunkBlocks - segBase < subBlocks) ?
+                                       ((inner + 1) * chunkBlocks - segBase) :
+                                       subBlocks;
+            const int64_t slice = issued % PIPE_DEPTH;
+            if (issued >= PIPE_DEPTH && slice == 0) {
+                this->Mte3ToMte2(); // 第 K 距离的切片即将复用: 排空此前的写(原实现每 chunk 都付)
+            }
+            DataCopyExtParams rd;
+            rd.blockCount = blocks;
+            rd.blockLen = m_tilingData.dim3CountSize;
+            DataCopyPadExtParams<T1> padRd{false, 0, 0, 0};
+            const int64_t srcGmOffset = (blockIdx * m_tilingData.preCoreBatchNum + eachCoreBatchIdx) *
+                                            m_tilingData.srcBatchStride +
+                                        segBase * m_tilingData.dim3Count;
+            DataCopyPad(updatesUb[slice * sliceElems], updatesGm[srcGmOffset], rd, padRd);
+            this->Mte2ToMte3(); // 读完成才可写(真依赖, 逐子块配对)
+            DataCopyExtParams wr;
+            wr.blockCount = blocks;
+            wr.blockLen = m_tilingData.dim3CountSize;
+            wr.dstStride = m_tilingData.varDim3Stride;
+            const int64_t dstGmOffset = dim1Idx * m_tilingData.dstBatchStride + dim2OffsetIdx +
+                                        segBase * m_tilingData.varDim3Count;
+            DataCopyPad(varGm[dstGmOffset], updatesUb[slice * sliceElems], wr);
+            issued++;
+        }
+    }
+    this->Mte3ToMte2(); // 收尾排空: 保证 FreeTensor 与后续批次复用安全(原语义在队列协议前隐含)
+}
+#endif // __NPU_ARCH__ 3510/9201
+
 } // namespace ScatterList
 
 #endif // SCATTER_LIST_NEG_LARGE_H_
