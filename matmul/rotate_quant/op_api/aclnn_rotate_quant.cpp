@@ -330,11 +330,16 @@ static bool CheckHif4RotMatrixShape(const op::Shape& rotShape, int64_t k)
 }
 
 static bool CheckHif4Shape(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
-                           const aclTensor* scaleOut, int64_t k)
+                           const aclTensor* scaleOut, int64_t n, int64_t k)
 {
     if (!CheckHif4RotKSize(k)) {
         return false;
     }
+    OP_CHECK(n % k == 0,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "N", FormatString("%ld", n).c_str(),
+                 FormatString("The value of %s must be divisible by %s", "N", "K").c_str()),
+             return false);
     return CheckHif4RotMatrixShape(rotation->GetViewShape(), k) &&
            CheckOutputShape(x, yOut, scaleOut, HIF4_SCALE_LAST_SIZE);
 }
@@ -437,8 +442,9 @@ static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclT
         return CheckMxShape(x, rotation, yOut, scaleOut);
     }
     if (scaleOut->GetDataType() == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4_SCALE)) {
+        int64_t n = x->GetViewShape().GetDim(x->GetViewShape().GetDimNum() - 1);
         int64_t k = rotation->GetViewShape().GetDim(rotation->GetViewShape().GetDimNum() - 1);
-        return CheckHif4Shape(x, rotation, yOut, scaleOut, k);
+        return CheckHif4Shape(x, rotation, yOut, scaleOut, n, k);
     }
     return CheckIntRotationShape(x, rotation) && CheckIntOutputShape(x, yOut, scaleOut);
 }
