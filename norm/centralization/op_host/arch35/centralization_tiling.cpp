@@ -180,7 +180,10 @@ static ge::graphStatus ConfigureBufferBytes(gert::TilingContext* context, Centra
     } else {
         tiling->numAccSlots = 1;
     }
-    const int64_t sumBufferElements = sumElements * tiling->numAccSlots;
+    // 连续路径 slot 同时保存 sum 与 correction，buffer 翻倍
+    // 连续 slot / largeContiguousSmallInner 需要 sum+correction 双区
+    const int64_t sumBufferElements =
+        sumElements * tiling->numAccSlots * ((useAccumulatorSlots || largeContiguousSmallInner) ? 2 : 1);
 
     if (SetBufferBytes(context, "generic input buffer bytes", inputElements, elementBytes,
                        tiling->genericInputBufferBytes) != GRAPH_SUCCESS ||
@@ -623,6 +626,13 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
     tiling->rowParallel = (coresPerRow <= 1) ? 1 : 0;
     if (tiling->rowParallel != 0) {
         blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, tiling->groupCount)));
+        // 行并行：先把每个 group 的 mean 落 workspace，再按 32B block 并行写输出。
+        if (CalcLargeWorkspaceBytes(context, tiling->groupCount, tiling->alignedCoresPerRow, workspace[0]) !=
+            GRAPH_SUCCESS) {
+            return GRAPH_FAILED;
+        }
+        // SyncAll requires every launched core to be co-resident.
+        context->SetScheduleMode(1);
     } else {
         int64_t reduceParallelBlockDim = 0;
         if (CheckedMul(context, "large reduce block dim", tiling->groupCount, coresPerRow, kMaxShapeElements,
