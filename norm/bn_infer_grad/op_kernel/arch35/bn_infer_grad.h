@@ -32,7 +32,7 @@
  *     ④ var_sqrt   = sqrt(var_abs)                  (Sqrt)
  *     ⑤ rsqrt      = 1.0 / var_sqrt                 (Duplicate(1.0) + Div)
  *     ⑥ 同 FP32 路径选择有限的等价乘法顺序
- *     ⑦ Cast x_backprop_fp32 → x_backprop           (Cast, CAST_ROUND)
+ *     ⑦ Cast x_backprop_fp32 → x_backprop           (Cast, CAST_RINT)
  *
  * 内存模型对齐 Broadcast 范式参考算子 adam_apply_one_assign：
  *   TBuf + 分 dtype NDDMA DataCopy + 多维坐标系统 (GetCoreRange / FlatToEffectiveCoord / CalcInputOffset)。
@@ -355,7 +355,7 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
                             buf_[UB4].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
 
             // ⑨ Cast x_backprop_fp32(UB0) → x_backprop(fp16/bf16, UB1)
-            AscendC::Cast(buf_[UB1].Get<T>(), buf_[UB0].Get<float>(), AscendC::RoundMode::CAST_ROUND, count);
+            AscendC::Cast(buf_[UB1].Get<T>(), buf_[UB0].Get<float>(), AscendC::RoundMode::CAST_RINT, count);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
