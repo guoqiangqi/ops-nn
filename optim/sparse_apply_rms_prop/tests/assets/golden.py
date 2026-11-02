@@ -67,6 +67,12 @@ def sparse_apply_rms_prop_golden(
     if indices.size == 0:
         return var, ms, mom
 
+    # Deduplicate indices (keep first occurrence; kernel requires unique indices)
+    _, first_idx = np.unique(indices, return_index=True)
+    order = np.sort(first_idx)
+    indices = indices[order]
+    grad = grad[order]
+
     def safe_cast(arr, target_dtype):
         if arr.dtype != target_dtype:
             return arr.astype(target_dtype)
