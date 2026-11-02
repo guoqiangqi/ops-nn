@@ -38,6 +38,23 @@
 - 交付件的《精度报告（三方）》走的是另一条路：`gpu_golden.py` 消费 NPU dump 输入、在 GPU 上用 PyTorch 计算并写 `.npy`＋manifest，再与 NPU 结果比对（产物路径 `tests/reports/new_precision/gpu_run/...`），属手工两段式流程，只覆盖 100 例 fp16/fp32，无 bf16。
 - 要复现真三方需同时具备 NPU 侧与 GPU/torch 远端（配置 `remote.endpoints`）；在此之前，三方结论只能引用交付件历史报告，本机不可复算。
 
+## 6. 换环境能不能跑三方：不能，缺三样（2026-10-31 复核）
+
+即使换到有 NPU 且配好远端的环境，这份交付 Golden 也跑不了三方，原因是三层独立的缺口：
+
+1. **kernel 路由没有三方通路**。TTK 的三方采集只在 `geir`、`aclnn`、`framework_api(e2e)` 三个 worker 里实现（`collect_third_party` 调用点：`core_modules/npu` 为 0，其余三处各 1），而本插件 `__golden__` 注册的恰恰是 `kernel` 键。也就是说 kernel 模式下 `--compare cross_check` 无对应实现，不是"没配远端"的问题。
+2. **插件没有 `__spec__` / `third_party` 声明**。用 TTK 自身的 spec 加载器实测（`TestSpecManager(search_paths=交付 Golden 目录).load(...)`）：
+   - `fused_bias_leaky_relu_grad` → `None`
+   - `aclnnFusedBiasLeakyReluGrad` → `None`
+   对照可跑三方的交付件（ForeachSigmoid `golden/thirdparty_golden/golden.py`）：`__spec__` 注册三个键，spec 类带 `third_party = {'torch': …}` 与 `tolerance = {…: {'standard': 'cross_check', 'level': 'L1'}}`。缺这套声明，aclnn/geir 模式也会按「no third_party declaration → case FAIL」处理（`aclnn/worker.py:768、805`）。
+3. **aclnn 通路本身起不来**：本机与全仓均无 `aclnnFusedBiasLeakyReluGrad` 公开 API（只有 ES 接口），所以唯一带三方实现的路由（aclnn/geir）当前不可用。
+
+要让三方真正可跑，需要同时补齐：算子侧公开 aclnn（或走 GEIR）→ 插件补 `__spec__`＋`third_party`（torch 侧实现）＋`tolerance: standard=cross_check` → 配置 `remote.endpoints` 的 GPU/torch 远端。
+
+**并且要先定口径**：`spec.yaml` 自己声明 `reference_oracle.absent=true`（无单一竞品 API），所以 torch 侧只能写 `y_grad * where(features>0,1,ns) * scale` 的组合式实现，与 CPU golden 同源同公式——这样的"三方"是另一种实现路径的交叉，不等于竞品对照，结论的解释力需要先由资料侧确认，否则不能宣称"竞品验证通过"。
+
+Golden 本身的判定不变（第 3 节）：kernel 路由的 CPU golden 公式、运算顺序、升精度策略与内核一致，实测 fp16 与内核 fp32 计算路径 0 偏差；问题仍是 fp64 被降精度、aclnn 未注册、bf16 分支零用例验证。
+
 ## 4. 检视意见里提了吗
 
 - **上一轮提过（部分）**：`issues/ALL_OPERATOR_ISSUE_PATTERN_FINDINGS.md` 登记 `G6-PROMOTE-FusedBiasLeakyReluGrad`（CONDITIONAL_GOLDEN_RISK，附 cpu_golden 行级证据）与 `DESIGN-FUSED-DTYPE`（spec dtype_set 与 OpDef 冲突）；资料清单 `materials-manifest.md` 二、3 也把两者列为「已登记风险」。
