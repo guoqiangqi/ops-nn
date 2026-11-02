@@ -41,6 +41,24 @@ constexpr static uint32_t FLOAT4E1M2SYMBOL = 41; // dstType:float4e1m2
 constexpr static int64_t SWI_FACTOR = 2;
 constexpr static int64_t FP4_WEIGHT = 2;
 
+// 搬运指令提前发射（Pre-Allocation）：使能后 MTE2 可提前发起搬入，提升与 Vector 计算的流水重叠度。
+// 目前仅 A6（__NPU_ARCH__ 9201/9202）支持该特性，其余架构保持原有同步语义，行为与改动前一致。
+// 使用约束（见《A6算子新特性开发》「搬运指令提前发射」章节）：
+//   1. 只能用于源地址由 tiling/索引静态确定、且与前面计算无数据依赖的 GM->UB 搬运；
+//   2. 同一 kernel 内"先写 GM、再读回"的场景（如 dequant_swiglu_quant_dynamic_not_full.h 中
+//      xTempGm_ 的写后回读）禁止开启，否则即使手工插入同步也可能搬运到非预期数据；
+//   3. 与 ND_DMA_OUT_TO_UB 混用时不应对 MOV_OUT_TO_UB_ALIGN_V2 开启，本算子为纯 ND 搬入，无此问题。
+template <typename T>
+__aicore__ inline void DataCopyPadPreRead(const LocalTensor<T>& dst, const GlobalTensor<T>& src,
+                                          const DataCopyExtParams& copyParams, const DataCopyPadExtParams<T>& padParams)
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    DataCopyPad(dst, src, copyParams, padParams, true);
+#else
+    DataCopyPad(dst, src, copyParams, padParams);
+#endif
+}
+
 static constexpr AscendC::Reg::CastTrait CAST_FP32_TO_FP8 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
                                                              AscendC::Reg::MaskMergeMode::ZEROING,
                                                              AscendC::RoundMode::CAST_RINT};
