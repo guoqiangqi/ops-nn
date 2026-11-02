@@ -13,18 +13,27 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_adam_w": "apply_adam_w_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_adam_w": "apply_adam_w_golden"}}
 
 
-def apply_adam_w_golden(var, m, v, beta1_power, beta2_power, lr, weight_decay, 
-                        beta1, beta2, epsilon, grad, max_grad_norm = None, # inputs
-                        amsgrad: bool=False, maximize: bool=False, # attributes
-                        **kwargs):
-    '''
+def apply_adam_w_golden(
+    var,
+    m,
+    v,
+    beta1_power,
+    beta2_power,
+    lr,
+    weight_decay,
+    beta1,
+    beta2,
+    epsilon,
+    grad,
+    max_grad_norm=None,  # inputs
+    amsgrad: bool = False,
+    maximize: bool = False,  # attributes
+    **kwargs,
+):
+    """
     Golden function for apply_adam_w.
     All the parameters (names and order) follow @apply_adam_w_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -35,7 +44,7 @@ def apply_adam_w_golden(var, m, v, beta1_power, beta2_power, lr, weight_decay,
 
     Returns:
         Output tensor
-    '''
+    """
 
     input_dtype = var.dtype
     if input_dtype.name in ("bfloat16", "float16"):
@@ -77,6 +86,6 @@ def apply_adam_w_golden(var, m, v, beta1_power, beta2_power, lr, weight_decay,
     var_out = var_t + m_t_mul_lr_div_denom
 
     var_out = var_out.astype(input_dtype, copy=False)
-    m_out = m_out.astype(input_dtype, copy=False) 
+    m_out = m_out.astype(input_dtype, copy=False)
     v_out = v_out.astype(input_dtype, copy=False)
     return var_out, m_out, v_out
