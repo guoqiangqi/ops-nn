@@ -73,6 +73,7 @@ private:
     static constexpr uint64_t C0_SIZE = GetC0Size<wType>();
     static constexpr uint64_t B8_IN_B16_NUM = 2;
     static constexpr uint64_t K_ALIGNMENT64 = 64UL;
+    static constexpr uint64_t SCALE_DN2NZ_MAX_ROWS = 64UL;
 
     static constexpr uint64_t EVENT_MTE1_MTE2_ID = 2;
     static constexpr uint64_t EVENT_SCALE_MTE1_MTE2_ID = 4;
@@ -189,21 +190,56 @@ __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::DataCopyScaleGmToL1(
     uint64_t scaleKGmGroupNum = Ops::Base::CeilDiv(kSizeAlign, MX_GROUPSIZE);
     uint64_t scaleKL1GroupNum = Ops::Base::CeilDiv(l0Params.scaleKL1Size, MX_GROUPSIZE);
 
-    Dn2NzParams aScaleDn2NzParams;
-    ConfigScaleDn2NzParams(l0Params.mL1Size, scaleKGmGroupNum, scaleKL1GroupNum, aScaleDn2NzParams);
+    // Dn2Nz拷贝的目标地址在每dstNzC0Stride(=CeilDiv(scaleKL1GroupNum, B8_IN_B16_NUM))行的边界会多跳一个
+    // dstNzC0Stride步长，导致实际占用超出scaleKL1GroupNum * dValue的紧凑区间而踩到相邻L1区域。
+    // 当每行字节数(scaleKL1GroupNum)为32B整数倍时，按min(dstNzC0Stride, 64)行分块拷贝，可保证L1上紧凑排布；
+    // 否则分块边界无法32B对齐会引入块级写竞争，保持单次拷贝
+    uint64_t scaleDn2NzStride = Ops::Base::CeilDiv(scaleKL1GroupNum, B8_IN_B16_NUM);
+    uint64_t scaleRowsPerCopy = scaleDn2NzStride < SCALE_DN2NZ_MAX_ROWS ? scaleDn2NzStride : SCALE_DN2NZ_MAX_ROWS;
+    bool scaleRowAligned = (scaleKL1GroupNum % ONE_BLK_SIZE == 0);
     uint64_t aScaleGmOffset = (blockParams.mGmOffset * scaleKGmGroupNum + blockParams.kGmOffset / MX_GROUPSIZE) /
                               B8_IN_B16_NUM;
-    DataCopy(aScaleL1_[(scaleMte2Idx_ % DOUBLE_BUFFER_NUM) * A_SCALE_B8_L1_BUFFER_OFFSET_ELEM]
-                 .template ReinterpretCast<half>(),
-             xScaleGm_[aScaleGmOffset], aScaleDn2NzParams);
+    if (scaleRowAligned) {
+        for (uint64_t rowOffset = 0; rowOffset < l0Params.mL1Size; rowOffset += scaleRowsPerCopy) {
+            uint64_t rows = rowOffset + scaleRowsPerCopy <= l0Params.mL1Size ? scaleRowsPerCopy :
+                                                                               l0Params.mL1Size - rowOffset;
+            Dn2NzParams chunkParams;
+            ConfigScaleDn2NzParams(rows, scaleKGmGroupNum, scaleKL1GroupNum, chunkParams);
+            DataCopy(aScaleL1_[(scaleMte2Idx_ % DOUBLE_BUFFER_NUM) * A_SCALE_B8_L1_BUFFER_OFFSET_ELEM +
+                               rowOffset * scaleKL1GroupNum]
+                         .template ReinterpretCast<half>(),
+                     xScaleGm_[aScaleGmOffset + rowOffset * Ops::Base::CeilDiv(scaleKGmGroupNum, B8_IN_B16_NUM)],
+                     chunkParams);
+        }
+    } else {
+        Dn2NzParams aScaleDn2NzParams;
+        ConfigScaleDn2NzParams(l0Params.mL1Size, scaleKGmGroupNum, scaleKL1GroupNum, aScaleDn2NzParams);
+        DataCopy(aScaleL1_[(scaleMte2Idx_ % DOUBLE_BUFFER_NUM) * A_SCALE_B8_L1_BUFFER_OFFSET_ELEM]
+                     .template ReinterpretCast<half>(),
+                 xScaleGm_[aScaleGmOffset], aScaleDn2NzParams);
+    }
 
-    Dn2NzParams bScaleDn2NzParams;
-    ConfigScaleDn2NzParams(l0Params.nL1Size, scaleKGmGroupNum, scaleKL1GroupNum, bScaleDn2NzParams);
     uint64_t bScaleGmOffset = (blockParams.nGmOffset * scaleKGmGroupNum + blockParams.kGmOffset / MX_GROUPSIZE) /
                               B8_IN_B16_NUM;
-    DataCopy(bScaleL1_[(scaleMte2Idx_ % DOUBLE_BUFFER_NUM) * B_SCALE_B8_L1_BUFFER_OFFSET_ELEM]
-                 .template ReinterpretCast<half>(),
-             wScaleGm_[bScaleGmOffset], bScaleDn2NzParams);
+    if (scaleRowAligned) {
+        for (uint64_t rowOffset = 0; rowOffset < l0Params.nL1Size; rowOffset += scaleRowsPerCopy) {
+            uint64_t rows = rowOffset + scaleRowsPerCopy <= l0Params.nL1Size ? scaleRowsPerCopy :
+                                                                               l0Params.nL1Size - rowOffset;
+            Dn2NzParams chunkParams;
+            ConfigScaleDn2NzParams(rows, scaleKGmGroupNum, scaleKL1GroupNum, chunkParams);
+            DataCopy(bScaleL1_[(scaleMte2Idx_ % DOUBLE_BUFFER_NUM) * B_SCALE_B8_L1_BUFFER_OFFSET_ELEM +
+                               rowOffset * scaleKL1GroupNum]
+                         .template ReinterpretCast<half>(),
+                     wScaleGm_[bScaleGmOffset + rowOffset * Ops::Base::CeilDiv(scaleKGmGroupNum, B8_IN_B16_NUM)],
+                     chunkParams);
+        }
+    } else {
+        Dn2NzParams bScaleDn2NzParams;
+        ConfigScaleDn2NzParams(l0Params.nL1Size, scaleKGmGroupNum, scaleKL1GroupNum, bScaleDn2NzParams);
+        DataCopy(bScaleL1_[(scaleMte2Idx_ % DOUBLE_BUFFER_NUM) * B_SCALE_B8_L1_BUFFER_OFFSET_ELEM]
+                     .template ReinterpretCast<half>(),
+                 wScaleGm_[bScaleGmOffset], bScaleDn2NzParams);
+    }
 }
 
 DLQBMM_CUBE_COMPUTE_TEMPLATE_PARAM
