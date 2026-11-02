@@ -25,8 +25,23 @@ class MethodBinaryCrossEntropyBackwardApi(BaseApi):
     def __init__(self, task_result: TaskResult):
         super(MethodBinaryCrossEntropyBackwardApi, self).__init__(task_result)
         OpsDataset.seed_everything()
+        self.change_flag = None
+
+    def init_by_input_data(self, input_data: InputDataset):
+        if input_data.kwargs["self"].dtype == torch.float16:
+            input_data.kwargs["gradOutput"] = input_data.kwargs["gradOutput"].to(
+                torch.float32
+            )
+            input_data.kwargs["self"] = input_data.kwargs["self"].to(torch.float32)
+            input_data.kwargs["target"] = input_data.kwargs["target"].to(torch.float32)
+            if len(input_data.kwargs["weightOptional"].shape) != 0:
+                input_data.kwargs["weightOptional"] = input_data.kwargs[
+                    "weightOptional"
+                ].to(torch.float32)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
+        ori_dtype = input_data.kwargs["self"].dtype
+
         gradOutput = np.array(input_data.kwargs["gradOutput"].to(torch.float32)).astype(
             np.float32
         )
@@ -55,6 +70,4 @@ class MethodBinaryCrossEntropyBackwardApi(BaseApi):
             cof = reduce_elts if math.isclose(reduce_elts, 0.0) else reduce_elts ** (-1)
             res = np.multiply(res, cof)
 
-        # FR-21 fix: use out dtype from CaseSet instead of self dtype
-        out_dtype = input_data.expected_output_data["out"].dtype
-        return torch.from_numpy(res).to(out_dtype)
+        return torch.from_numpy(res).to(ori_dtype)

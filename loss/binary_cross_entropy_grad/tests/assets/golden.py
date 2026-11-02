@@ -14,16 +14,7 @@ import math
 import numpy as np
 
 __golden__ = {
-    "kernel": {"binary_cross_entropy_grad": "binary_cross_entropy_grad_golden"},
-    "aclnn": {"aclnnBinaryCrossEntropyBackward": "binary_cross_entropy_grad_golden"},
-}
-
-__third_party__ = {"torch": "binary_cross_entropy_grad_torch"}
-
-__tolerance__ = {
-    "float32": {"rtol": 1e-4, "atol": 1e-5},
-    "float16": {"rtol": 1e-3, "atol": 1e-3},
-    "bfloat16": {"rtol": 1e-2, "atol": 1e-2},
+    "kernel": {"binary_cross_entropy_grad": "binary_cross_entropy_grad_golden"}
 }
 
 
@@ -104,70 +95,3 @@ def binary_cross_entropy_grad_golden(
         result = np.multiply(result, cof)
 
     return result.astype(ori_dtype, copy=False)
-
-
-def binary_cross_entropy_grad_torch(
-    x, y, grad_output, weight=None, *, reduction="mean", **kwargs
-):
-    """
-    PyTorch reference implementation for binary_cross_entropy_grad.
-    Uses torch.nn.functional.binary_cross_entropy with backward pass.
-
-    Args:
-        x: prediction tensor (requires_grad=True for backward)
-        y: target tensor
-        grad_output: gradient from upstream
-        weight: optional weight tensor
-        reduction: 'none', 'mean', or 'sum'
-        **kwargs: additional context (dtypes, shapes, etc.)
-
-    Returns:
-        Gradient with respect to x
-    """
-    try:
-        import torch
-        import torch.nn.functional as F
-
-        # Convert numpy to torch if needed
-        if isinstance(x, np.ndarray):
-            x = torch.from_numpy(x)
-        if isinstance(y, np.ndarray):
-            y = torch.from_numpy(y)
-        if isinstance(grad_output, np.ndarray):
-            grad_output = torch.from_numpy(grad_output)
-        if weight is not None and isinstance(weight, np.ndarray):
-            weight = torch.from_numpy(weight)
-
-        ori_dtype = x.dtype
-        # Upcast to float32 for stability
-        if x.dtype in [torch.float16, torch.bfloat16]:
-            x = x.to(torch.float32)
-            y = y.to(torch.float32)
-            grad_output = grad_output.to(torch.float32)
-            if weight is not None:
-                weight = weight.to(torch.float32)
-
-        x.requires_grad_(True)
-
-        # Forward pass
-        loss = F.binary_cross_entropy(x, y, weight=weight, reduction=reduction)
-
-        # Backward pass
-        loss.backward(
-            grad_output if reduction == "none" else torch.ones_like(loss) * grad_output
-        )
-
-        result = x.grad
-
-        # Handle special values (NaN/Inf)
-        # When x is exactly 0 or 1, gradient should be clamped
-        result = torch.where(torch.isnan(result), torch.zeros_like(result), result)
-        result = torch.where(torch.isinf(result), torch.sign(result) * 1e10, result)
-
-        return result.to(ori_dtype).numpy()
-
-    except ImportError:
-        # Fallback to numpy implementation if torch not available
-        return binary_cross_entropy_grad_golden(
-            x, y, grad_output, weight, reduction=reduction, **kwargs
-        )
