@@ -60,7 +60,6 @@ private:
 
     void DoStreamKTiling();
 
-    // 实际使用核数：streamk按尾轮分片收敛,非streamk按一核一块分发;供SetBlockDim使用,不随tilingData下发
     uint32_t CalcUsedCoreNum(uint64_t totalCnt) const;
 
     void DoStreamkByBatchDout();
