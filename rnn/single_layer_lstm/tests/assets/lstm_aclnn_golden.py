@@ -80,8 +80,6 @@ def prepare(input, hx, params, has_bias, num_layers, batch_first, *, promote=Tru
     convert = wide if promote else lambda value: value.detach()
     x = convert(input).transpose(0, 1) if batch_first else convert(input)
     t, b, width = x.shape
-    if t == 0:
-        raise NotImplementedError("T=0 is outside this reference's supported domain")
     stride = 4 if has_bias else 2
     if len(params) != stride * num_layers:
         raise ValueError("params length must be numLayers * (4 if hasBias else 2)")
@@ -115,6 +113,15 @@ def forward_reference(
     x, (h0, c0), weights = prepare(
         input, hx, params, has_bias, num_layers, batch_first, promote=promote
     )
+    # T=0（空序列）：y 与 saved-state 为空，hy/cy 取初始状态（与算子 A5 空输入语义一致）。
+    # 结构须与常规路径同构：7 个 saved 组，每组 num_layers 个 (T,B,h) 空张量。
+    if x.shape[0] == 0:
+        hidden = h0.shape[-1]
+        empty_y = x.new_empty((0, x.shape[1], hidden))
+        if batch_first:
+            empty_y = empty_y.transpose(0, 1).contiguous()
+        saved = [[x.new_empty((0, x.shape[1], hidden)) for _ in range(num_layers)] for _ in range(7)]
+        return (empty_y, h0, c0, *saved)
     stride = 4 if has_bias else 2
     # List order: i, candidate j, f, o, h, c, tanh(c); members are time-first.
     saved = [[] for _ in range(7)]
