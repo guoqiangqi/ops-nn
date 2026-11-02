@@ -144,6 +144,7 @@ class _ChunkPosition:
     head: object
     dv_index: object
     subblock: object
+    dense_u: object
 
 
 def _o_head_chunk_tile(gm_output, position, chunk_idx, dv_base, valid_rows=CHUNK_SIZE):
@@ -328,7 +329,7 @@ class Vector:
         self.u_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((u_row_block, dv_base)), depth=1, data_format='nz', physical_layout=make_layout(((dv_base + 15) // 16, (u_row_block + 15) // 16, 16, 16), stride=((u_row_block + 15) // 16 * 256 + 16, 256, 16, 1))).next_write()
         self.state_in = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((self.dv_base, self.half_dk)), depth=1).next_write()
         self.state_out = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((self.dv_base, self.half_dk)), depth=1).next_write()
-        self.u_in = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((u_row_block, dv_base)), depth=2)
+        self.u_in = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((u_row_block, SUPPORTED_HEAD_DIM)), depth=2)
 
     def load_gamma_row(self, gamma_ub, gamma_row, subblock_idx):
         """Load one row of ``decay[B,N,C,D]`` as the column consumed by VF."""
@@ -366,17 +367,48 @@ class Vector:
                 vstore(ub_state, base, state_next, mask)
 
     @jit
-    def issue_u_rows(self, gm_u_tile, subblock_idx, valid_rows):
-        row_start = subblock_idx * self.u_row_block
+    def issue_u_rows(self, gm_u_tile, position, valid_rows):
+        row_start = position.subblock * self.u_row_block
         if row_start < valid_rows:
-            rows = valid_rows - row_start
-            if rows > self.u_row_block:
-                rows = self.u_row_block
-            gm_u_rows = tile_slice(gm_u_tile, (self.u_row_block, self.dv_base), (subblock_idx, 0))
-            mem_copy(_valid_rows_view(reinterpret(self.u_in.next_write(), layout=make_layout((self.u_row_block, self.dv_base))), rows, self.dv_base), _valid_rows_view(gm_u_rows, rows, self.dv_base))
+            rows = min(valid_rows - row_start, self.u_row_block)
+            gm_rows = tile_slice(gm_u_tile, (self.u_row_block, SUPPORTED_HEAD_DIM), (position.subblock, 0))
+            if const_expr(self.dv_base == 32):
+                if position.dense_u:
+                    destination = self.u_in.next_write()
+                    mem_copy(destination, _valid_rows_view(gm_rows, rows, SUPPORTED_HEAD_DIM))
+                else:
+                    source = tile_slice(gm_rows, (self.u_row_block, self.dv_base), (0, position.dv_index))
+                    destination = reinterpret(self.u_in.next_write(), layout=make_layout((self.u_row_block, self.dv_base)))
+                    mem_copy(destination, _valid_rows_view(source, rows, self.dv_base))
+            else:
+                source = tile_slice(gm_rows, (self.u_row_block, self.dv_base), (0, position.dv_index))
+                destination = reinterpret(self.u_in.next_write(), layout=make_layout((self.u_row_block, self.dv_base)))
+                mem_copy(_valid_rows_view(destination, rows, self.dv_base), _valid_rows_view(source, rows, self.dv_base))
 
     @jit
-    def finish_u_delta_to_l1(self, u_l1, tmp_u_delta, subblock_idx, valid_rows):
+    def _read_u_rows(self, position, rows):
+        selected = self.u_in.next_read()
+        if const_expr(self.dv_base == 32):
+            if position.dense_u:
+                words = reinterpret(selected, dtype=dtypes.uint16)
+                with vf(mode="simd"):
+                    full_mask, _ = update_mask(128, elem_bits=16)
+                    lane = reg_ops.varange(0, dtypes.uint16)
+                    row = reg_ops.vshr(lane, self.dv_base.bit_length() - 1, mask=full_mask)
+                    column = reg_ops.vsub(lane, reg_ops.vshl(row, self.dv_base.bit_length() - 1, mask=full_mask), mask=full_mask)
+                    pattern = vadd(reg_ops.vshl(row, 7, mask=full_mask), column, mask=full_mask)
+                    for base in dsl_range(0, rows * self.dv_base, 128, unroll=2):
+                        mask, _ = update_mask(rows * self.dv_base - base, elem_bits=16)
+                        source_base = base // self.dv_base * SUPPORTED_HEAD_DIM + position.dv_index * self.dv_base
+                        index = reg_ops.vadds(pattern, source_base, mask=full_mask)
+                        packed = reg_ops.vgather(words, index, mask=mask)
+                        vstore(words, base, packed, mask)
+                    vmem_bar("vst_vld")
+        return reinterpret(selected, layout=make_layout((self.u_row_block, self.dv_base)))
+
+    @jit
+    def finish_u_delta_to_l1(self, u_l1, tmp_u_delta, position, valid_rows):
+        subblock_idx = position.subblock
         u_l1_rows = tile_slice(reinterpret(u_l1.next_write(), layout=make_layout((CHUNK_SIZE, self.dv_base)), data_format="nz"), (self.u_row_block, self.dv_base), (subblock_idx, 0))
 
         delta = tmp_u_delta
@@ -387,7 +419,7 @@ class Vector:
         if rows > self.u_row_block:
             rows = self.u_row_block
         if rows == self.u_row_block:
-            u_in_read = reinterpret(self.u_in.next_read(), layout=make_layout((self.u_row_block, self.dv_base)))
+            u_in_read = self._read_u_rows(position, self.u_row_block)
             with vf(mode="simd"):
                 mask, _ = update_mask(VL, elem_bits=32)
                 for base in range(0, self.u_row_block * self.dv_base, 2 * VL):
@@ -412,7 +444,7 @@ class Vector:
                     vstore(self.tmp_u_bf16, row * self.dv_base, zero, bf16_mask)
                 vmem_bar("vst_vld")
         if rows > 0 and rows < self.u_row_block:
-            u_tail_read = reinterpret(self.u_in.next_read(), layout=make_layout((self.u_row_block, self.dv_base)))
+            u_tail_read = self._read_u_rows(position, rows)
             with vf(mode="simd"):
                 for row in dsl_range(0, rows, 1, unroll=2):
                     for col in range(0, self.dv_base, VL):
@@ -545,7 +577,6 @@ def _initialize_recurrence(tensors, work, resources, position):
     first_u_tile_full = _sequence_head_chunk_tile(
         tensors.sequence.u, position.storage_batch, position.head, work.group_start
     )
-    first_u_tile = tile_slice(first_u_tile_full, (CHUNK_SIZE, resources.matmul.dv_base), (0, position.dv_index))
     resources.matmul.load_k_cumdecay(resources.w_l1, first_w_chunk, first_valid_rows)
     resources.matmul.load_q_decayed(resources.q_l1, first_q_chunk, first_valid_rows)
     resources.matmul.load_k_restored(resources.k_restored_l1, first_k_restored_chunk, first_valid_rows)
@@ -562,7 +593,7 @@ def _initialize_recurrence(tensors, work, resources, position):
         )
         resources.vector.load_initial_state_and_write_l1(first_state_rows, resources.state_l1, position.subblock)
     resources.vector.load_gamma_row(resources.gamma_ub, first_decay_row, position.subblock)
-    resources.vector.issue_u_rows(first_u_tile, position.subblock, first_valid_rows)
+    resources.vector.issue_u_rows(first_u_tile_full, position, first_valid_rows)
 
 
 @jit
@@ -593,11 +624,10 @@ def _run_chunks(tensors, work, resources, position):
             next_u_tile_full = _sequence_head_chunk_tile(
                 tensors.sequence.u, position.storage_batch, position.head, k + 1
             )
-            next_u_tile = tile_slice(next_u_tile_full, (CHUNK_SIZE, resources.matmul.dv_base), (0, position.dv_index))
-            resources.vector.issue_u_rows(next_u_tile, position.subblock, next_valid_rows)
+            resources.vector.issue_u_rows(next_u_tile_full, position, next_valid_rows)
         resources.matmul.store_u_delta(resources.tmp_u_delta)
 
-        resources.vector.finish_u_delta_to_l1(resources.u_l1, resources.tmp_u_delta, position.subblock, valid_rows)
+        resources.vector.finish_u_delta_to_l1(resources.u_l1, resources.tmp_u_delta, position, valid_rows)
 
         u_slot = resources.u_l1.next_read()
         resources.matmul.update_state(u_slot)
@@ -632,7 +662,8 @@ def _run_flash_kda_cp_body(tensors, work, partition, shared_resources):
     if block_idx < partition.logical_core_num:
         for item in range(partition.item_start, partition.item_end):
             head_id, dv_idx = idx2crd(item, [partition.head_count, num_dv_base])
-            position = _ChunkPosition(0, work.logical_batch, head_id, dv_idx, subblock_idx)
+            position = _ChunkPosition(0, work.logical_batch, head_id, dv_idx, subblock_idx,
+                                      tensors.sequence.u.physical_stride[2] == SUPPORTED_HEAD_DIM)
             _initialize_recurrence(tensors, work, resources, position)
             _run_chunks(tensors, work, resources, position)
 

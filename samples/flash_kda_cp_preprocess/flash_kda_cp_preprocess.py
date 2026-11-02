@@ -504,7 +504,7 @@ class StageOneMatmul:
         self.l0b_db = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, head_dim)), depth=2)
         self.l0c_db = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, head_dim)), depth=2)
         self.l1_shared_score_cache = RingBuffer(
-            MemLoc.L1, dtypes.bfloat16, make_layout((6 * NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1,
+            MemLoc.L1, dtypes.bfloat16, make_layout((11 * NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1,
         ).next_write()
         self.per_d_left_k_l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, head_dim)), depth=1).next_write()
         self.per_d_left_q_l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, head_dim)), depth=1).next_write()
@@ -1037,21 +1037,24 @@ class StageOneMatmul:
 
     @jit
     def compute_shared_per_d_scores(self, vector, k, q, gate):
-        for row_block in range_constexpr(4):
-            vector.pack_shared_score_row(q, k, gate, row_block)
-            rows = (row_block + 3) * NEUMANN_BLOCK_SIZE
+        for panel_idx in range_constexpr(2):
+            vector.pack_shared_score_panel(q, k, gate, panel_idx)
+            rows = (7 + 4 * panel_idx) * NEUMANN_BLOCK_SIZE
             destination = self.l1_shared_score_cache[:rows, :SUPPORTED_HEAD_DIM].partition(dim=1, part_id=vector.subblock_idx)
             mem_copy(destination, vector.ub_shared_score_nz[:rows, :D_HALF])
-            left_k = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (0, 0))
-            left_q = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (1, 0))
-            mem_copy(self.per_d_left_k_l0a, left_k)
-            mem_copy(self.per_d_left_q_l0a, left_q)
-            for col_block in range_constexpr(row_block + 1):
-                right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 + col_block, 0))
-                mem_copy(self.per_d_l0b_db.next_write(), right_source)
-                right = self.per_d_l0b_db.next_read()
-                self.mm_per_d_kkt(row_block, col_block, right)
-                self.mm_per_d_mqk(row_block, col_block, right)
+            for panel_half in range_constexpr(2):
+                row_block = 2 * panel_idx + panel_half
+                left_k = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 * panel_half, 0))
+                left_q = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 * panel_half + 1, 0))
+                mem_copy(self.per_d_left_k_l0a, left_k)
+                mem_copy(self.per_d_left_q_l0a, left_q)
+                for col_block in range_constexpr(row_block + 1):
+                    right_tile = 4 + panel_half * (2 * panel_idx + 1) + col_block
+                    right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (right_tile, 0))
+                    mem_copy(self.per_d_l0b_db.next_write(), right_source)
+                    right = self.per_d_l0b_db.next_read()
+                    self.mm_per_d_kkt(row_block, col_block, right)
+                    self.mm_per_d_mqk(row_block, col_block, right)
 
 
 class StageOneVector:
@@ -1086,8 +1089,8 @@ class StageOneVector:
         self.ub_kkt = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.ub_kkt_nz = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1, data_format='nz', physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1))).next_write()
         self.ub_shared_score_nz = RingBuffer(
-            MemLoc.UB, dtypes.bfloat16, make_layout((6 * NEUMANN_BLOCK_SIZE, D_HALF)), depth=1,
-            physical_layout=make_layout((4, 6, 16, 16), stride=(6 * 256 + 16, 256, 16, 1)), data_format="nz",
+            MemLoc.UB, dtypes.bfloat16, make_layout((11 * NEUMANN_BLOCK_SIZE, D_HALF)), depth=1,
+            physical_layout=make_layout((4, 11, 16, 16), stride=(11 * 256 + 16, 256, 16, 1)), data_format="nz",
         ).next_write()
         self.l1_v_beta = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, self.head_dim)), depth=1).next_write()
         self.l1_K_decayed_beta_for_W = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, self.head_dim)), depth=1).next_write()
@@ -1097,34 +1100,36 @@ class StageOneVector:
                        block_stride=self.ub_shared_score_nz.physical_stride[0] // 16)
 
     @jit
-    def pack_shared_score_row(self, q, k, gate, row_block: int):
+    def pack_shared_score_panel(self, q, k, gate, panel_idx: int):
         with vf(mode="simd"):
             mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
-            reference = vload(gate, row_block * NEUMANN_BLOCK_SIZE * D_HALF)
-            for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
-                offset = (row_block * NEUMANN_BLOCK_SIZE + row) * D_HALF
-                q_value = vcast(vload_unpack(q, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                k_value = vcast(vload_unpack(k, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                current_gate = vload(gate, offset)
-                delta = vsub(current_gate, reference, mask=mask)
-                factor = vexp(delta, mask=mask)
-                self.store_shared_score_operand16(_pack_score_bf16(vmul(k_value, factor, mask=mask), mask), 0, row, low_mask)
-                self.store_shared_score_operand16(
-                    _pack_score_bf16(vmuls(vmul(q_value, factor, mask=mask), self.scale_value, mask=mask), mask),
-                    1, row, low_mask,
-                )
-            for col_block in range_constexpr(row_block + 1):
+            for panel_half in range_constexpr(2):
+                row_block = 2 * panel_idx + panel_half
+                reference = vload(gate, row_block * NEUMANN_BLOCK_SIZE * D_HALF)
                 for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
-                    offset = (col_block * NEUMANN_BLOCK_SIZE + row) * D_HALF
+                    offset = (row_block * NEUMANN_BLOCK_SIZE + row) * D_HALF
+                    q_value = vcast(vload_unpack(q, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
                     k_value = vcast(vload_unpack(k, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
                     current_gate = vload(gate, offset)
-                    delta = vsub(reference, current_gate, mask=mask)
+                    delta = vsub(current_gate, reference, mask=mask)
                     factor = vexp(delta, mask=mask)
+                    self.store_shared_score_operand16(_pack_score_bf16(vmul(k_value, factor, mask=mask), mask), 2 * panel_half, row, low_mask)
                     self.store_shared_score_operand16(
-                        _pack_score_bf16(vmul(k_value, factor, mask=mask), mask),
-                        2 + col_block, row, low_mask,
+                        _pack_score_bf16(vmuls(vmul(q_value, factor, mask=mask), self.scale_value, mask=mask), mask),
+                        2 * panel_half + 1, row, low_mask,
                     )
+                for col_block in range_constexpr(row_block + 1):
+                    for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
+                        offset = (col_block * NEUMANN_BLOCK_SIZE + row) * D_HALF
+                        k_value = vcast(vload_unpack(k, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        current_gate = vload(gate, offset)
+                        delta = vsub(reference, current_gate, mask=mask)
+                        factor = vexp(delta, mask=mask)
+                        right_tile = 4 + panel_half * (2 * panel_idx + 1) + col_block
+                        self.store_shared_score_operand16(
+                            _pack_score_bf16(vmul(k_value, factor, mask=mask), mask), right_tile, row, low_mask,
+                        )
 
     @staticmethod
     @jit
