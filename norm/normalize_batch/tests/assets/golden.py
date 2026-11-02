@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-"""NormalizeBatch golden 参考实现（纯 numpy 真值核）。
+"""NormalizeBatch TTK TestSpec（golden / tolerance）。
 
 数学语义（对齐 canndev TIK 实现 ops/built-in/tbe/impl/normalize_batch.py）：
     L  = seq_len[n]                                统计长度（kernel 侧钳制到 [1, d]）
@@ -26,10 +26,36 @@
     3. eps 位置在 sqrt 之后：y = (x-mean)/(std+eps)；
     4. 无偏修正 N/(N-1)，N < 2 时 var 取 0（TIK 原实现 N=1 会 NaN，950 实现按 var=0 防御）。
 
-计算全程 float64，不提前舍入到输出 dtype。
+golden：独立 CPU 参考实现（纯 numpy 真值核），不 import / 复用被测 kernel 任何产物；
+计算全程 float64，不提前舍入到输出 dtype；TTK Promote 传入的 float64 不降精度。
+
+注册名（与 TTK 消费方式对齐，范式同 norm/l2_normalize golden.py）：
+    normalize_batch / NormalizeBatch -> Kernel / GEIR（CSV op_name；golden 收
+    numpy.ndarray，normalize_type/epsilon 按算子属性名关键字传入）
+本算子未交付 ACLNN 接口，不注册 ACLNN TestSpec。
 """
 
+__spec__ = {
+    "normalize_batch": "NormalizeBatchTestSpec",
+    "NormalizeBatch": "NormalizeBatchTestSpec",
+}
+
 import numpy as np
+
+
+class NormalizeBatchTestSpec:
+    """NormalizeBatch TestSpec：golden 真值核 + tolerance 声明。"""
+
+    @staticmethod
+    def golden(input_x, seq_len, normalize_type="per_feature", epsilon=1e-5, **kwargs):
+        """TTK golden 入口：输入/属性按算子原型名关键字传入，返回 float64 真值。"""
+        return normalize_batch_golden(input_x, seq_len, normalize_type, epsilon)
+
+    # Reduction 计算类算子浮点输出 -> stat_rel_err（官方枚举，
+    # 以 $TTK/ttk/test_spec/validator.py 为准，范式同 l2_normalize）
+    tolerance = {
+        "float32": {"standard": "stat_rel_err"},
+    }
 
 
 def normalize_batch_golden(x, seq_len, normalize_type="per_feature", epsilon=1e-5):
