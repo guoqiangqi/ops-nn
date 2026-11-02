@@ -658,6 +658,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(int
 
 template <typename T1, typename T2, int TILING_KEY>
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
                                                                              LocalTensor<T1>& xUbSize,
                                                                              LocalTensor<uint32_t>& maskUbSize,
                                                                              LocalTensor<uint32_t>& addUbSize)
@@ -698,6 +699,7 @@ template <typename T1, typename T2, int TILING_KEY>
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
 #else
+__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
                                                                              LocalTensor<T1>& xUbSize,
                                                                              LocalTensor<uint32_t>& maskUbSize,
                                                                              LocalTensor<uint32_t>& addUbSize)
