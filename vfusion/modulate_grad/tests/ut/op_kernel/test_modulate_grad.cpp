@@ -536,7 +536,7 @@ uint16_t FloatToHalf(float f)
 TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_fp16_8_4_512)
 {
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    constexpr uint32_t B = 1, L = 4, D = 512;   // 单核场景：splitB=0、tailLength=1
+    constexpr uint32_t B = 1, L = 4, D = 512; // 单核场景：splitB=0、tailLength=1
     constexpr uint32_t CORES = 1;
     size_t shape_3d = B * L * D * sizeof(half);
     size_t shape_2d = B * D * sizeof(half);
@@ -557,11 +557,11 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_fp16_8_4_512)
     uint16_t* in = reinterpret_cast<uint16_t*>(inputGM);
     uint16_t* sc = reinterpret_cast<uint16_t*>(scaleGM);
     for (uint32_t i = 0; i < B * L * D; ++i) {
-        go[i] = FloatToHalf(0.5f + 0.25f * (i % 3));   // 0.5 / 0.75 / 1.0
-        in[i] = FloatToHalf(1.0f + 0.5f * (i % 2));    // 1.0 / 1.5
+        go[i] = FloatToHalf(0.5f + 0.25f * (i % 3)); // 0.5 / 0.75 / 1.0
+        in[i] = FloatToHalf(1.0f + 0.5f * (i % 2));  // 1.0 / 1.5
     }
     for (uint32_t i = 0; i < B * D; ++i) {
-        sc[i] = FloatToHalf(0.25f);                    // scale = 0.25 → (1+scale) = 1.25
+        sc[i] = FloatToHalf(0.25f); // scale = 0.25 → (1+scale) = 1.25
     }
     memset(gradinputGM, 0, shape_3d);
     memset(gradscaleGM, 0, shape_2d);
@@ -608,8 +608,7 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_fp16_8_4_512)
         }
         float expectGS = acc;
         float actualGS = HalfToFloat(gs[d]);
-        ASSERT_NEAR(actualGS, expectGS, 2e-2f * std::max(1.0f, std::abs(expectGS)))
-            << "grad_scale mismatch at d=" << d;
+        ASSERT_NEAR(actualGS, expectGS, 2e-2f * std::max(1.0f, std::abs(expectGS))) << "grad_scale mismatch at d=" << d;
         // 修复前 grad_input = grad_output*scale = go*0.25，与正确值 go*1.25 差 5 倍，
         // 本断言对该回归必然失败。
         ASSERT_NE(HalfToFloat(gs[d]), 0.0f);
@@ -639,7 +638,7 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_emptyL_8_0_512)
     uint8_t* gradoutputGM = (uint8_t*)AscendC::GmAlloc(16);
     uint8_t* inputGM = (uint8_t*)AscendC::GmAlloc(16);
     uint8_t* scaleGM = (uint8_t*)AscendC::GmAlloc(shape_2d);
-    uint8_t* gradinputGM = (uint8_t*)AscendC::GmAlloc(16);   // [8,0,512] 为空
+    uint8_t* gradinputGM = (uint8_t*)AscendC::GmAlloc(16); // [8,0,512] 为空
     uint8_t* gradscaleGM = (uint8_t*)AscendC::GmAlloc(shape_2d);
 
     memset(scaleGM, 0, shape_2d);
@@ -707,7 +706,7 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_zeroBD_0_4_512)
     tilingData->usedCores = CORES;
     tilingData->formerNum = 0;
     tilingData->formerLength = 0;
-    tilingData->tailNum = 0;   // host 空张量分支下发的零工作量配置
+    tilingData->tailNum = 0; // host 空张量分支下发的零工作量配置
     tilingData->tailLength = 0;
     tilingData->has_scale = 0;
     tilingData->has_shift = 0;
@@ -715,8 +714,8 @@ TEST_F(modulate_grad_test, modulate_grad_kernel_test_TilingD_zeroBD_0_4_512)
     ICPU_SET_TILING_KEY(0);
     // 断言「不崩溃、不越界写」：GM 仅分配 16 字节，若 kernel 按 1 个 batch
     // 写 L*D = 2048 元素会立即踩坏 GmAlloc 的堆元数据（UT 下表现为崩溃/abort）。
-    ICPU_RUN_KF(modulate_grad, CORES, gradoutputGM, inputGM, nullptr, nullptr, gradinputGM, nullptr, nullptr,
-                workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(modulate_grad, CORES, gradoutputGM, inputGM, nullptr, nullptr, gradinputGM, nullptr, nullptr, workspace,
+                (uint8_t*)(tilingData));
     SUCCEED() << "B==0 kernel run must not touch GM";
 
     AscendC::GmFree((void*)workspace);

@@ -328,21 +328,21 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_fp16_dtype)
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     struct ModulateGradCompileInfo {
-      int32_t totalCoreNum = 48;
-      uint64_t ubSizePlatForm = 196608;
+        int32_t totalCoreNum = 48;
+        uint64_t ubSizePlatForm = 196608;
     } compileInfo;
-    auto kernelHolder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
-            .Outputs({&compileInfo})
-            .Build();
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+                                                                                           intrinsics);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -357,36 +357,35 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_fp16_dtype)
     gert::StorageShape gradscaleShape = {{32, 5120}, {32, 5120}};
     gert::StorageShape gradshiftShape = {{32, 5120}, {32, 5120}};
 
-    auto holder =
-        gert::TilingContextFaker()
-          .SetOpType("ModulateGrad")
-          .NodeIoNum(4, 3)
-          .IrInstanceNum({1, 1, 1, 1})
-          .InputShapes({&gradoutputShape, &inputShape, &scaleShape, &shiftShape})
-          .OutputShapes({&gradinputShape, &gradscaleShape, &gradshiftShape})
-          .CompileInfo(&compileInfo)
-          .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeAttrs({})
-          .NodeName("test_modulate_grad_fp16")
-          .IrInputNames({"grad_Output", "Input", "Scale", "Shift"})
-          .IrOutputNames({"grad_input", "grad_scale", "grad_shift"})
-          .TilingData(param.get())
-          .Workspace(wsSize)
-          .Build();
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("ModulateGrad")
+                      .NodeIoNum(4, 3)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&gradoutputShape, &inputShape, &scaleShape, &shiftShape})
+                      .OutputShapes({&gradinputShape, &gradscaleShape, &gradshiftShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({})
+                      .NodeName("test_modulate_grad_fp16")
+                      .IrInputNames({"grad_Output", "Input", "Scale", "Shift"})
+                      .IrOutputNames({"grad_input", "grad_scale", "grad_shift"})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
 
     ASSERT_EQ(tilingFunc(holder.GetContext<gert::TilingContext>()), ge::GRAPH_SUCCESS);
     auto tilingDataResult = holder.GetContext<gert::TilingContext>()->GetRawTilingData();
     const auto* td = reinterpret_cast<const uint32_t*>(tilingDataResult->GetData());
     // ModulateGradTiling 字段序：B(u64) L(u64) D(u64) dataType block_dim dataTypeSize …
     // 3×u64 占 6 个 u32 槽：td[6]=dataType、td[7]=block_dim、td[8]=dataTypeSize
-    EXPECT_EQ(td[6], 0u); // fp16 → dataType 0
+    EXPECT_EQ(td[6], 0u);  // fp16 → dataType 0
     EXPECT_EQ(td[7], 48u); // block_dim = CORE_NUM
-    EXPECT_EQ(td[8], 2u); // fp16 → dataTypeSize 2
+    EXPECT_EQ(td[8], 2u);  // fp16 → dataTypeSize 2
 }

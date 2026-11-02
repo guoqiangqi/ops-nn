@@ -44,10 +44,10 @@
 
 namespace AscendC {
 
-constexpr uint32_t MODULATE_GRAD_UB_CAPACITY = 192 * 1024;      // UB size in bytes
-constexpr uint32_t MODULATE_GRAD_MAX_TILE_ELEMS = 4 * 1024;     // max elements per D-row tile (see UB budget above)
-constexpr uint32_t MODULATE_GRAD_BLOCK_ALIGN = 32;              // DataCopyPad alignment in bytes
-constexpr uint32_t MODULATE_GRAD_MIN_BUFFER_BYTES = 32;         // minimal queue allocation
+constexpr uint32_t MODULATE_GRAD_UB_CAPACITY = 192 * 1024;  // UB size in bytes
+constexpr uint32_t MODULATE_GRAD_MAX_TILE_ELEMS = 4 * 1024; // max elements per D-row tile (see UB budget above)
+constexpr uint32_t MODULATE_GRAD_BLOCK_ALIGN = 32;          // DataCopyPad alignment in bytes
+constexpr uint32_t MODULATE_GRAD_MIN_BUFFER_BYTES = 32;     // minimal queue allocation
 
 template <typename T>
 class ModulateGradKernel {
@@ -305,11 +305,10 @@ private:
             // 为写零缓冲提供有效行宽（roundup 到 32B）；totalD_==0 时给最小分配。
             d_size = totalD_;
             uint32_t zeroRowBytes = totalD_ * sizeof(T);
-            alignedRowBytes = (zeroRowBytes > 0)
-                                  ? zeroRowBytes + (MODULATE_GRAD_BLOCK_ALIGN -
-                                                    (zeroRowBytes % MODULATE_GRAD_BLOCK_ALIGN)) %
-                                                       MODULATE_GRAD_BLOCK_ALIGN
-                                  : MODULATE_GRAD_MIN_BUFFER_BYTES;
+            alignedRowBytes = (zeroRowBytes > 0) ? zeroRowBytes + (MODULATE_GRAD_BLOCK_ALIGN -
+                                                                   (zeroRowBytes % MODULATE_GRAD_BLOCK_ALIGN)) %
+                                                                      MODULATE_GRAD_BLOCK_ALIGN :
+                                                   MODULATE_GRAD_MIN_BUFFER_BYTES;
             rowBytes = zeroRowBytes;
             currentD_ = alignedRowBytes / sizeof(T);
             len_ = alignedRowBytes;
@@ -321,7 +320,8 @@ private:
         if (isDOverflow) {
             totalcutD_ = MAX_TILE_LENGTH;
             uint32_t standard_rowBytes = totalcutD_ * sizeof(T);
-            uint32_t standard_rowPadBytes = (MODULATE_GRAD_BLOCK_ALIGN - (standard_rowBytes % MODULATE_GRAD_BLOCK_ALIGN)) %
+            uint32_t standard_rowPadBytes = (MODULATE_GRAD_BLOCK_ALIGN -
+                                             (standard_rowBytes % MODULATE_GRAD_BLOCK_ALIGN)) %
                                             MODULATE_GRAD_BLOCK_ALIGN;
             uint32_t standard_alignedRowBytes = standard_rowBytes + standard_rowPadBytes;
             uint32_t standard_currentD = standard_alignedRowBytes / sizeof(T);

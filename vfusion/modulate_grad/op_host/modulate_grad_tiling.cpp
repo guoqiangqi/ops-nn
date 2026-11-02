@@ -178,8 +178,7 @@ static bool ScaleShiftShapeOk(const gert::StorageShape* ssShape, uint64_t B, uin
     }
     if (dimNum == 3) {
         // [B, 1, D] 与 [B, D] 布局等价（广播语义下最常见的两种合法形态）
-        return static_cast<uint64_t>(s.GetDim(0)) == B && s.GetDim(1) == 1 &&
-               static_cast<uint64_t>(s.GetDim(2)) == D;
+        return static_cast<uint64_t>(s.GetDim(0)) == B && s.GetDim(1) == 1 && static_cast<uint64_t>(s.GetDim(2)) == D;
     }
     return false;
 }
@@ -207,9 +206,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     // 修复：原实现无条件 GetDim(0)/GetDim(1)/GetDim(2)，非 3 维输入会越界读 shape。
     const gert::Shape& inShape = input_shape->GetStorageShape();
     if (inShape.GetDimNum() != 3) {
-        return ReportTilingFailure(context->GetNodeName(),
-                                   "input must be a 3-D [B, L, D] tensor, got dimNum=" +
-                                       std::to_string(inShape.GetDimNum()));
+        return ReportTilingFailure(context->GetNodeName(), "input must be a 3-D [B, L, D] tensor, got dimNum=" +
+                                                               std::to_string(inShape.GetDimNum()));
     }
     const uint64_t B = inShape.GetDim(0);
     const uint64_t L = inShape.GetDim(1);
