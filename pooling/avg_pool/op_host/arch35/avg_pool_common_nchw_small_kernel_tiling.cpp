@@ -193,7 +193,6 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
         strideSize <= SIMT_STRIDE_SIZE_THREHOLD2 && inputData.batches >= SIMT_BATCHES_THREHOLD &&
         (inputData.kernelSize[H_DIM] / inputData.stride[H_DIM] >= OVERLEAP_THREHOULD ||
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
-        // dav-516r2 (Ascend5162A)：无SIMT单元，tiling不走SIMT让位条件（仍用本模板处理）
         auto davPlatformPtr = context_->GetPlatformInfo();
         if (davPlatformPtr != nullptr) {
             return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==

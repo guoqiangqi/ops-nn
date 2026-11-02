@@ -20,7 +20,6 @@ public:
     const std::vector<ge::DataType> maxPoolV3XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                           ge::DT_INT32,   ge::DT_INT64, ge::DT_UINT8,
                                                           ge::DT_INT16,   ge::DT_INT8,  ge::DT_UINT16};
-    // Ascend5162A向量寄存器宽度为32字节，Reg类二元运算不支持INT64，该芯片不支持INT64数据类型
     const std::vector<ge::DataType> maxPoolV3XDataType5162A = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                                ge::DT_INT32,   ge::DT_UINT8, ge::DT_INT16,
                                                                ge::DT_INT8,    ge::DT_UINT16};

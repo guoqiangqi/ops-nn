@@ -20,7 +20,6 @@
 #include "../inc/platform.h"
 
 namespace NonZero {
-// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
 // 统一改走已修好的 platform::GetVRegSize（!12173 口径）
 using platform::GetVRegSize;
 using namespace AscendC;
@@ -489,7 +488,6 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
                      static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    // dav_5162 等架构矢量算术(Add)不支持64位，累加器改为u32视图的交错布局:
     // u64[i]的[低32,高32]对应u32视图[2i,2i+1]，计数小于2^31时高32位恒为0(VfCleanUb已清零)
     auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
