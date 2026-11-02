@@ -1,0 +1,4 @@
+extern "C" __global__ [aicore] void modulate_grad(__gm__ uint8_t* __restrict__ arg0, __gm__ uint8_t* __restrict__ arg1, __gm__ uint8_t* __restrict__ arg2, __gm__ uint8_t* __restrict__ arg3, __gm__ uint8_t* __restrict__ arg4, __gm__ uint8_t* __restrict__ arg5, __gm__ uint8_t* __restrict__ arg6, __gm__ uint8_t* __restrict__ arg7, __gm__ uint8_t* __restrict__ arg8) {
+set_ffts_base_addr((uint64_t)0xffff983556a0);
+pipe_barrier((pipe_t)PIPE_ALL);
+}

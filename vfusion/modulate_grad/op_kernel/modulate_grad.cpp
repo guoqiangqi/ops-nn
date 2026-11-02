@@ -645,9 +645,29 @@ extern "C" __global__ __aicore__ void modulate_grad(GM_ADDR grad_Output, GM_ADDR
     // 按 DTYPE_GRAD_OUTPUT 编译期选择元素类型（op def 支持 fp16/bf16/fp32），
     // 消除旧实现半精度按 4 字节步长读写 GM 的数据错乱。
 #if (defined(DTYPE_GRAD_OUTPUT))
+    // 正式构建：编译期宏决定元素类型（单 dtype 单二进制）
     AscendC::ModulateGradKernel<DTYPE_GRAD_OUTPUT> kernel;
     kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
     PipeBarrier<PIPE_ALL>();
     kernel.Process();
+#else
+    // UT 构建（AddOpTestCase 不注入 DTYPE_* 宏）：按 tiling.dataType 运行期分发，
+    // 与 op def 的 FP16/BF16/FP32 支持一致。0=DT_FLOAT16、1=DT_BF16、2=DT_FLOAT。
+    if (tiling_data.dataType == 2) {
+        AscendC::ModulateGradKernel<float> kernel;
+        kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
+        PipeBarrier<PIPE_ALL>();
+        kernel.Process();
+    } else if (tiling_data.dataType == 1) {
+        AscendC::ModulateGradKernel<bfloat16_t> kernel;
+        kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
+        PipeBarrier<PIPE_ALL>();
+        kernel.Process();
+    } else {
+        AscendC::ModulateGradKernel<half> kernel;
+        kernel.Init(tiling_data, Input, grad_Output, grad_input, Scale, grad_scale, grad_shift);
+        PipeBarrier<PIPE_ALL>();
+        kernel.Process();
+    }
 #endif
 }
