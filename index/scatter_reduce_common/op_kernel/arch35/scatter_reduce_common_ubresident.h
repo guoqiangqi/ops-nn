@@ -65,14 +65,13 @@ public:
     // 域决定两件事: 单位元的取值(MUL 填 1 而非 ∓inf)与 slot 里数据的字节宽度。
     using ACC_T = typename Conditional<
         Mode == MODE_MUL,
-        typename Conditional<sizeof(PARAMS_T) == 4, PARAMS_T,
-                             typename Conditional<AscendC::IsSameType<PARAMS_T, half>::value, float,
-                                                 int32_t>::type>::type,
+        typename Conditional<
+            sizeof(PARAMS_T) == 4, PARAMS_T,
+            typename Conditional<AscendC::IsSameType<PARAMS_T, half>::value, float, int32_t>::type>::type,
         PARAMS_T>::type;
     // "本 dtype 有可用的硬件原子"必须同时看 Mode: IsAtomicMaxMinSupported 只判 dtype, MUL+fp32
     // 会误判为真而走进 SetAtomicMax 的合并(把乘积当 max 比, 结果全错)。MUL 恒走 workspace 合并。
-    static constexpr bool HAS_HW_ATOMIC =
-        (Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>();
+    static constexpr bool HAS_HW_ATOMIC = (Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>();
 
     __aicore__ inline UbResidentReducer(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm, GlobalTensor<PARAMS_T>& xGm,
                                         GlobalTensor<PARAMS_T>& outputGm, ADDR_T m, ADDR_T varFirstDim,
@@ -394,8 +393,9 @@ private:
             const ADDR_T ub = static_cast<ADDR_T>(j) * sliceSize_;
             for (ADDR_T c = 0; c < sliceSize_; c++) {
                 const uint32_t ao = static_cast<uint32_t>(ab + c);
-                accUb_.SetValue(ao, ScalarReduceFold<static_cast<uint64_t>(Mode), ACC_T>(
-                                        accUb_.GetValue(ao), static_cast<ACC_T>(updUb_.GetValue(static_cast<uint32_t>(ub + c)))));
+                accUb_.SetValue(
+                    ao, ScalarReduceFold<static_cast<uint64_t>(Mode), ACC_T>(
+                            accUb_.GetValue(ao), static_cast<ACC_T>(updUb_.GetValue(static_cast<uint32_t>(ub + c)))));
             }
         }
     }
