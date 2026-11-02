@@ -268,8 +268,8 @@ static bool RunOneCaseEpsilon(const std::vector<int64_t>& gradsShape, float epsi
 {
     return RunOneCase(gradsShape, ge::DT_FLOAT, expectStatus, info, /*scaleLen*/ -1, /*varLen*/ -1, /*scaleRank*/ 1,
                       /*varRank*/ 1, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {},
-                      ge::DT_UNDEFINED, ge::FORMAT_RESERVED, ge::FORMAT_NCHW, ge::FORMAT_RESERVED,
-                      ge::FORMAT_RESERVED, ge::FORMAT_RESERVED, epsilon);
+                      ge::DT_UNDEFINED, ge::FORMAT_RESERVED, ge::FORMAT_NCHW, ge::FORMAT_RESERVED, ge::FORMAT_RESERVED,
+                      ge::FORMAT_RESERVED, epsilon);
 }
 
 // ---------------------------------------------------------------------------
@@ -285,8 +285,7 @@ TEST_F(BNInferGradTilingTest, Reject_EpsilonNaN)
 TEST_F(BNInferGradTilingTest, Reject_EpsilonPositiveInf)
 {
     TilingInfo info;
-    ASSERT_FALSE(
-        RunOneCaseEpsilon({2, 8, 4, 4}, std::numeric_limits<float>::infinity(), ge::GRAPH_FAILED, info));
+    ASSERT_FALSE(RunOneCaseEpsilon({2, 8, 4, 4}, std::numeric_limits<float>::infinity(), ge::GRAPH_FAILED, info));
 }
 
 // 正例对照：合法 epsilon 仍通过

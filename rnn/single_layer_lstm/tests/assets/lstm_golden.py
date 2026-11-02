@@ -38,7 +38,9 @@ def _to_torch(value):
     if isinstance(value, np.ndarray):
         name = getattr(value.dtype, "name", str(value.dtype))
         if "bfloat16" in name:
-            return torch.from_numpy(np.ascontiguousarray(value).view(np.int16)).view(torch.bfloat16)
+            return torch.from_numpy(np.ascontiguousarray(value).view(np.int16)).view(
+                torch.bfloat16
+            )
         return torch.from_numpy(value)
     return value
 
@@ -191,7 +193,10 @@ def _aclnn_forward_reference(
         empty_y = x.new_empty((0, x.shape[1], hidden))
         if batch_first:
             empty_y = empty_y.transpose(0, 1).contiguous()
-        saved = [[x.new_empty((0, x.shape[1], hidden)) for _ in range(num_layers)] for _ in range(7)]
+        saved = [
+            [x.new_empty((0, x.shape[1], hidden)) for _ in range(num_layers)]
+            for _ in range(7)
+        ]
         return (empty_y, h0, c0, *saved)
     stride = 4 if has_bias else 2
     # List order: i, candidate j, f, o, h, c, tanh(c); members are time-first.
