@@ -52,11 +52,10 @@ ge::graphStatus WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckContext()
 
 /*
 The function is check the dtype limit:
-    1. Input x dtype should be fp16, weight should be int8
-    2. Output dtype should be same with x dtype without quant
-    3. antiquant scale dtype should be uint64
-    4. Bias dtype should be int32/fp16
-    5. other params should be null
+    1. A16W8 (weight ND int8): x fp16, weight int8, scale uint64/int64, y fp16/int8
+    2. A16W4 pergroup (weight FRACTAL_NZ int4): x fp16, weight int4, scale fp16, y fp16 only
+    3. Bias dtype should be int32/fp16
+    4. other params should be null
 */
 bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
 {
@@ -70,23 +69,39 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
                                                     ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
                     return false);
 
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT8,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input weight dtype must be INT8, but is [%s]",
-                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
-                    return false);
+    if (inputParams_.bDtype == ge::DT_INT4) {
+        // A16W4 pergroup 场景（weight FRACTAL_NZ）：scale 为 fp16，y 不支持 int8（对齐 aclnn 层约束）
+        OP_TILING_CHECK(inputParams_.antiQuantScaleDtype != ge::DT_FLOAT16,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName, "Input antiquant scale dtype must be FLOAT16, but is [%s]",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str()),
+                        return false);
+        OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName,
+                            "Output y dtype must be FLOAT16 when weight dtype is INT4, but is [%s]",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+                        return false);
+    } else {
+        OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT8,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                                        "Input weight dtype must be INT8/INT4, but is [%s]",
+                                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
+                        return false);
 
-    OP_TILING_CHECK(
-        inputParams_.antiQuantScaleDtype != ge::DT_UINT64 && inputParams_.antiQuantScaleDtype != ge::DT_INT64,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName, "Input antiquant scale dtype must be UINT64/INT64, but is [%s]",
-            ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str()),
-        return false);
+        OP_TILING_CHECK(inputParams_.antiQuantScaleDtype != ge::DT_UINT64 &&
+                            inputParams_.antiQuantScaleDtype != ge::DT_INT64,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName, "Input antiquant scale dtype must be UINT64/INT64, but is [%s]",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str()),
+                        return false);
 
-    OP_TILING_CHECK(
-        inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT8,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Output y dtype must be FLOAT16/INT8, but is [%s]",
-                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
-        return false);
+        OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT8,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                                        "Output y dtype must be FLOAT16/INT8, but is [%s]",
+                                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+                        return false);
+    }
 
     auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
     if (biasDesc != nullptr) {
@@ -102,8 +117,10 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
 
 /*
 The function is check the attr limit:
-    1. Group size should be 0
-    2. innerPrecise only support 0 or 1
+    1. A16W8 (weight ND int8): Group size should be 0
+    2. A16W4 pergroup (weight FRACTAL_NZ int4): Group size should be (0, kSize) and aligned to 32,
+       transposeX/transposeWeight should be false (对齐 aclnn 层约束)
+    3. innerPrecise only support 0 or 1
 */
 bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckAttr()
 {
@@ -125,11 +142,25 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckAttr()
     inputParams_.transB = transposeWeight != nullptr && *transposeWeight;
 
     if (groupSizePtr != nullptr) {
-        OP_TILING_CHECK(
-            *groupSizePtr != 0,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size should be 0, but is [%ld]", *groupSizePtr),
-            return false);
         inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
+    }
+    if (inputParams_.bDtype == ge::DT_INT4) {
+        OP_TILING_CHECK(inputParams_.transA || inputParams_.transB,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName,
+                            "When weight dtype is INT4 with per-group mode, x and weight should not be transposed"),
+                        return false);
+        OP_TILING_CHECK(
+            inputParams_.groupSize == 0,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size should be greater than 0, but is [%lu]",
+                                            inputParams_.groupSize),
+            return false);
+    } else {
+        OP_TILING_CHECK(
+            inputParams_.groupSize != 0,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size should be 0, but is [%lu]",
+                                            inputParams_.groupSize),
+            return false);
     }
     if (innerPrecisePtr != nullptr) {
         OP_TILING_CHECK((*innerPrecisePtr != 0) && (*innerPrecisePtr != 1),
@@ -218,10 +249,20 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckInputShape(const gert::Stora
                                           ge::TypeUtils::FormatToSerialString(inputParams_.aFormat).c_str()),
                     return false);
 
-    OP_TILING_CHECK(inputParams_.bFormat != ge::Format::FORMAT_ND && inputParams_.bFormat != ge::Format::FORMAT_NCHW,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input weight format should be ND , actual format is %s",
-                                          ge::TypeUtils::FormatToSerialString(inputParams_.bFormat).c_str()),
-                    return false);
+    // A16W4 pergroup 场景 weight 为 FRACTAL_NZ（storage 4D [N/16, K/16, 16, 16]，origin 仍为 (K, N)）
+    if (inputParams_.bDtype == ge::DT_INT4) {
+        OP_TILING_CHECK(inputParams_.bFormat != ge::Format::FORMAT_FRACTAL_NZ,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "Input weight format should be FRACTAL_NZ when dtype is INT4, "
+                                              "actual format is %s",
+                                              ge::TypeUtils::FormatToSerialString(inputParams_.bFormat).c_str()),
+                        return false);
+    } else {
+        OP_TILING_CHECK(inputParams_.bFormat != ge::Format::FORMAT_ND && inputParams_.bFormat != ge::Format::FORMAT_NCHW,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input weight format should be ND , actual format is %s",
+                                              ge::TypeUtils::FormatToSerialString(inputParams_.bFormat).c_str()),
+                        return false);
+    }
 
     size_t xOriDimNum = xShape->GetOriginShape().GetDimNum();
     size_t weightOriDimNum = weightShape->GetOriginShape().GetDimNum();
