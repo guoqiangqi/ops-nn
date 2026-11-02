@@ -217,13 +217,18 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
         DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            NormCommon::LoadRegForDtypeAddrRegCallee<T_X>(xAddr, xRegFp32, maskReg,
+                                                          AscendC::Reg::CreateAddrReg<T_X>(idx, V_LENGTH));
+            NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(gammaAddr, gammaRegFp32, maskReg,
+                                                              AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
             if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+                NormCommon::LoadRegForDtypeAddrRegCallee<T_SMOOTH_SCALE>(
+                    smoothScaleAddr, smoothScaleRegFp32, maskReg,
+                    AscendC::Reg::CreateAddrReg<T_SMOOTH_SCALE>(idx, V_LENGTH));
             }
             if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+                NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(betaAddr, betaRegFp32, maskReg,
+                                                                  AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
@@ -320,13 +325,18 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
         DataCopy<float>(scaleLastReg, scaleAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            NormCommon::LoadRegForDtypeAddrRegCallee<T_X>(xAddr, xRegFp32, maskReg,
+                                                          AscendC::Reg::CreateAddrReg<T_X>(idx, V_LENGTH));
+            NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(gammaAddr, gammaRegFp32, maskReg,
+                                                              AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
             if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+                NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(betaAddr, betaRegFp32, maskReg,
+                                                                  AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
             }
             if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
+                NormCommon::LoadRegForDtypeAddrRegCallee<T_SMOOTH_SCALE>(
+                    smoothScaleAddr, smoothScaleRegFp32, maskReg,
+                    AscendC::Reg::CreateAddrReg<T_SMOOTH_SCALE>(idx, V_LENGTH));
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
@@ -525,10 +535,12 @@ __aicore__ inline void ComputeYOut(LocalTensor<T_X>& yLocal, LocalTensor<float>&
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
             DataCopy<float>(xRegFp32, xAddr + idx * V_LENGTH);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            NormCommon::LoadRegForDtypeAddrRegCallee<T_GAMMA>(gammaAddr, gammaRegFp32, maskReg,
+                                                              AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-            StoreRegForDtype<T_X>(yAddr, xRegFp32, maskReg, idx * V_LENGTH);
+            NormCommon::StoreRegForDtypeAddrRegCallee<T_X>(yAddr, xRegFp32, maskReg,
+                                                           AscendC::Reg::CreateAddrReg<T_X>(idx, V_LENGTH));
         }
     }
 }
