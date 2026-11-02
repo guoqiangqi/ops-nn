@@ -175,7 +175,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入特征做非线性激活，用轻量化指数 /sigmoid近似替代原版GELU的复杂计算。</td>
+    <td>对输入特征做非线性激活，用裁剪+多项式近似替代原版GELU的复杂计算。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2730,6 +2730,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/inplace_cross_entropy_sum_exp_and_index_logit/README.md">inplace_cross_entropy_sum_exp_and_index_logit</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>面向vocab并行（Tensor Parallel）场景的CrossEntropy本地计算融合算子（原地更新版）。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/kl_div_loss_grad/README.md">kl_div_loss_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3020,6 +3030,16 @@
   </tr>
   <tr>
     <td>matmul</td>
+    <td><a href="../../matmul/confidence_head_fused/README.md">confidence_head_fused</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>融合特征拼接、矩阵向量乘、可选偏置、温度缩放、截断和Sigmoid，输出每行置信度。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
     <td><a href="../../matmul/convert_weight_to_int4_pack/README.md">convert_weight_to_int4_pack</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -3246,7 +3266,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对张量x进行旋转变换，然后执行可选的clamp操作，最后执行对称动态量化（目的数据类型为int8或者quint4x2）或者MX量化（目的数据类型为FLOAT4类、FLOAT8类）。</td>
+    <td>对张量x进行旋转变换，然后执行可选的clamp操作，最后执行对称动态量化（目的数据类型为int8或者quint4x2）或者MX量化（目的数据类型为FLOAT4类、FLOAT8类），支持对输入x进行分组量化操作。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -5923,7 +5943,7 @@
     <td><a href="../../optim/apply_ftrl_v2/README.md">apply_ftrl_v2</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>实现ftrl v2优化器功能（含l2_shrinkage正则化）。</td>
