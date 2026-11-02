@@ -73,6 +73,8 @@ IMPLEMT_VERIFIER(NormalizeBatch, VerifyNormalizeBatch)
     return GRAPH_SUCCESS;
 }
 
+VERIFY_FUNC_REG(NormalizeBatch, VerifyNormalizeBatch);
+
 IMPLEMT_COMMON_INFERFUNC(NormalizeBatchInferShape)
 {
     TensorDesc tensordescOutput = op.GetOutputDescByName("output_y");

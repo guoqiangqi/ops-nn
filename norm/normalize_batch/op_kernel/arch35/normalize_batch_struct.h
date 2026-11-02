@@ -17,7 +17,7 @@
 //   entry 的函数模板参数一一对应：
 //   - isAllFeatures：normalize_type == "all_features"（同一 n 的所有 c 共享统计量）
 //   - isBigD：单遍数据（行/平面）放不进 UB → d 分段两遍（统计趟 + 归一化趟）
-//   dtype（float32）由框架按 REG_OP 输入名经 DTYPE_X 编译期实例化，不进 TilingKey。
+//   dtype（float32）由框架按 REG_OP 输入名经 DTYPE_INPUT_X 编译期实例化，不进 TilingKey。
 //   tilingKey 数值由框架宏 GET_TPL_TILING_KEY(isAllFeatures, isBigD) 生成。
 //
 //   TPL_SEL_0 (0,0) per_feature + SmallD：行驻 UB 单遍（x 读 1 次）

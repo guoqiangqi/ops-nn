@@ -20,7 +20,7 @@
 //     - 非法拒绝（rank、dtype、format、seq_len 形状、normalize_type、epsilon、d=1、输出不一致）
 //   平台基准：UB_SIZE=253952 / CORE_NUM=56（与 l2_normalize UT 同款 Ascend950 编译信息）。
 //     BigD 判定预算 ≈ 253952 - 8192(RESERVE) - seqLen/scalar ≈ 245600B：
-//     per_feature BigD 需 rowStride*4 > 预算（d > ~61400）；
+//     per_feature BigD 需 rowStride > 预算/2（双缓冲折算，d > ~30700）；
 //     all_features BigD 需 c*rowStride*4 > 预算。
 // =============================================================================
 
@@ -196,7 +196,11 @@ TEST(NormalizeBatchTiling, SelectsAllFourTemplates)
 
 TEST(NormalizeBatchTiling, AcceptsContractDomains)
 {
-    EXPECT_EQ(RunTiling({3, 2, 60000}, {3}, "per_feature").status, ge::GRAPH_SUCCESS);
+    // 预算按双缓冲折算后（单份 ≤ 预算/2 ≈ 30708 elems），rowStride=60032 落 BigD：
+    // 双缓冲实占 2*60032*4 ≈ 480KB，若误判 SmallD 将运行期 UB 溢出（检视意见回归锚点）
+    const auto perBigBoundary = RunTiling({3, 2, 60000}, {3}, "per_feature");
+    ASSERT_EQ(perBigBoundary.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(perBigBoundary.key, GET_TPL_TILING_KEY(0, 1));
     EXPECT_EQ(RunTiling({3, 2, 60000}, {3}, "all_features").status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunTiling({8, 2, 1024}, {8}, "per_feature", 0.5f).status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunTiling({1, 1, 2}, {1}, "per_feature").status, ge::GRAPH_SUCCESS);

@@ -82,6 +82,12 @@ public:
         batchCount_ = (blockIdx_ == usedCoreNum_ - 1) ? tilingData->tailCoreProcessNum : normalCoreProcessNum_;
         batchStart_ = blockIdx_ * normalCoreProcessNum_;
 
+        // 防御性夹紧（host 侧 FloorDiv 已保证 tail ≥ normal ≥ 1；此夹紧兜底 tiling 回归）：
+        // 起始越界 → count=0；否则 count 不越过 batch 总量，杜绝 GM 越界读写
+        totalBatch_ = IS_ALL_FEATURES ? nDim_ : (nDim_ * cDim_);
+        const int64_t remain = totalBatch_ - batchStart_;
+        batchCount_ = (remain > 0) ? ((batchCount_ < remain) ? batchCount_ : remain) : 0;
+
         // ─── UB buffer ───
         pipe_->InitBuffer(dataQue_, 2, static_cast<uint32_t>(tilingData->dataBufElems * sizeof(T)));
         pipe_->InitBuffer(seqLenBuf_, static_cast<uint32_t>(tilingData->seqLenBufSize));
@@ -171,7 +177,8 @@ private:
     // ─── 统计：base[0:validCnt) 的 sum / sumsq（掩码累加 + Reduce，pad/L 外垃圾不入和）───
     __aicore__ inline void StatsFromUb(__ubuf__ T* base, uint32_t validCnt, float& sum, float& sumsq)
     {
-        const uint32_t chunkCnt = (validCnt + NB_VL_F32 - 1) / NB_VL_F32;
+        const uint16_t chunkCnt = static_cast<uint16_t>((validCnt + NB_VL_F32 - 1) /
+                                                        NB_VL_F32); // VF：循环变量/边界均 uint16_t
         __ubuf__ float* sumSlot = (__ubuf__ float*)scalarUb_.GetPhyAddr();
         __ubuf__ float* sumsqSlot = (__ubuf__ float*)scalarUb_.GetPhyAddr() + (NB_UB_BLOCK_BYTES / sizeof(float));
         __VEC_SCOPE__
@@ -182,14 +189,16 @@ private:
             AscendC::Reg::RegTensor<float> sqAcc;
             AscendC::Reg::RegTensor<float> dstReg;
             AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg oneMask = AscendC::Reg::UpdateMask<float>(1U);
+            // VF 约束：UpdateMask 形参为 uint32_t&（非 const 左值）；循环变量必须 uint16_t
+            uint32_t oneCnt = 1U;
+            AscendC::Reg::MaskReg oneMask = AscendC::Reg::UpdateMask<float>(oneCnt);
             AscendC::Reg::Duplicate(sumAcc, 0.0f);
             AscendC::Reg::Duplicate(sqAcc, 0.0f);
-            for (uint32_t i = 0; i < chunkCnt; ++i) {
-                const uint32_t remain = validCnt - i * NB_VL_F32;
-                const uint32_t cnt = (remain > NB_VL_F32) ? NB_VL_F32 : remain;
+            for (uint16_t i = 0; i < chunkCnt; ++i) {
+                uint32_t remain = validCnt - static_cast<uint32_t>(i) * NB_VL_F32;
+                uint32_t cnt = (remain > NB_VL_F32) ? NB_VL_F32 : remain;
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<float>(cnt);
-                AscendC::Reg::LoadAlign(xReg, base + i * NB_VL_F32);
+                AscendC::Reg::LoadAlign(xReg, base + static_cast<uint32_t>(i) * NB_VL_F32);
                 AscendC::Reg::Add(sumAcc, xReg, sumAcc, m); // 掩码外 lane 保持（累计器仅有效 lane 变化）
                 AscendC::Reg::Mul(sqReg, xReg, xReg, m);
                 AscendC::Reg::Add(sqAcc, sqReg, sqAcc, m);
@@ -207,18 +216,18 @@ private:
     // ─── 归一化：base[0:cnt) 原位 (x+neMean)*rstd（整行 d 都处理，含 [L, d) 段）───
     __aicore__ inline void NormalizeInUb(__ubuf__ T* base, uint32_t cnt, float neMean, float rstd)
     {
-        const uint32_t chunkCnt = (cnt + NB_VL_F32 - 1) / NB_VL_F32;
+        const uint16_t chunkCnt = static_cast<uint16_t>((cnt + NB_VL_F32 - 1) / NB_VL_F32);
         __VEC_SCOPE__
         {
             AscendC::Reg::RegTensor<float> xReg;
-            for (uint32_t i = 0; i < chunkCnt; ++i) {
-                const uint32_t remain = cnt - i * NB_VL_F32;
-                const uint32_t c = (remain > NB_VL_F32) ? NB_VL_F32 : remain;
+            for (uint16_t i = 0; i < chunkCnt; ++i) { // VF 约束：循环变量必须 uint16_t
+                uint32_t remain = cnt - static_cast<uint32_t>(i) * NB_VL_F32;
+                uint32_t c = (remain > NB_VL_F32) ? NB_VL_F32 : remain;
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<float>(c);
-                AscendC::Reg::LoadAlign(xReg, base + i * NB_VL_F32);
+                AscendC::Reg::LoadAlign(xReg, base + static_cast<uint32_t>(i) * NB_VL_F32);
                 AscendC::Reg::Adds(xReg, xReg, neMean, m);
                 AscendC::Reg::Muls(xReg, xReg, rstd, m);
-                AscendC::Reg::StoreAlign(base + i * NB_VL_F32, xReg, m);
+                AscendC::Reg::StoreAlign(base + static_cast<uint32_t>(i) * NB_VL_F32, xReg, m);
             }
         }
     }
@@ -428,6 +437,7 @@ private:
     int64_t normalCoreProcessNum_ = 0;
     int64_t batchStart_ = 0;
     int64_t batchCount_ = 0;
+    int64_t totalBatch_ = 0;
 };
 
 } // namespace NsNormalizeBatch

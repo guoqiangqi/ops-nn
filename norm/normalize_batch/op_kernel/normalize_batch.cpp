@@ -20,7 +20,7 @@
 //   - 形参顺序 = 算子原型 tensor 定义顺序（input_x, seq_len, output_y）+ 末尾固定
 //     workspace + tiling；normalize_type / epsilon 均为 attr，经 tiling data 下发。
 //   - 模板参数为 TilingKey 双 bool 轴（isAllFeatures / isBigD）；
-//     dtype 走编译期 DTYPE_X 实例化（当前仅 float32）。
+//     dtype 走编译期 DTYPE_INPUT_X 实例化（当前仅 float32，宏名按输入名 input_x 生成）。
 //   - isAllFeatures：normalize_type == "all_features"（同一 n 的所有 c 共享统计量）；
 //   - isBigD：单遍数据（行/平面）放不进 UB → d 分段两遍。
 //   - 无跨核归约（batch 维切核、核间零依赖），workspace 形参保留但未使用。
@@ -59,7 +59,8 @@ __global__ __aicore__ void normalize_batch(GM_ADDR input_x, GM_ADDR seq_len, GM_
     (void)workspace;
 
     GET_TILING_DATA_WITH_STRUCT(NormalizeBatchTilingData, tilingData, tiling);
-    NsNormalizeBatch::NormalizeBatchKernel<DTYPE_X, isAllFeatures, isBigD> op;
+    // dtype 宏名由框架按 REG_OP 输入名生成：输入名 input_x → DTYPE_INPUT_X
+    NsNormalizeBatch::NormalizeBatchKernel<DTYPE_INPUT_X, isAllFeatures, isBigD> op;
     op.Init(input_x, seq_len, output_y, &tilingData, &pipe);
     op.Process();
 }

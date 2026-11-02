@@ -277,12 +277,15 @@ static ge::graphStatus ComputeSplit(gert::TilingContext* context, NormalizeBatch
                 return ge::GRAPH_FAILED);
 
     const int64_t budgetElems = budgetBytes / FP32_BYTES;
+    // 统一按双缓冲队列折算预算：kernel 侧 InitBuffer(dataQue_, 2, ...) 实占 2 份，
+    // SmallD/BigD 两条路径的判定口径必须一致，否则单份过界时运行期 UB 溢出
+    const int64_t queueBudgetElems = budgetElems / DATA_QUEUE_DEPTH;
     if (ctx.isAllFeatures) {
         // all_features：平面（c 行）驻 UB 单遍
-        ctx.isBigD = (ctx.cDim * ctx.rowStride) > budgetElems;
+        ctx.isBigD = (ctx.cDim * ctx.rowStride) > queueBudgetElems;
     } else {
         // per_feature：单行驻 UB 单遍
-        ctx.isBigD = ctx.rowStride > budgetElems;
+        ctx.isBigD = ctx.rowStride > queueBudgetElems;
     }
 
     if (!ctx.isBigD) {
@@ -290,8 +293,7 @@ static ge::graphStatus ComputeSplit(gert::TilingContext* context, NormalizeBatch
         ctx.eachLoopDNum = ctx.vlElems; // SmallD 不消费，填合法值便于日志
     } else {
         // BigD：d 分段（双缓冲队列，单段 ≤ 预算一半）
-        const int64_t chunkBudgetElems = budgetElems / DATA_QUEUE_DEPTH;
-        ctx.eachLoopDNum = Ops::Base::FloorAlign(chunkBudgetElems, ctx.vlElems);
+        ctx.eachLoopDNum = Ops::Base::FloorAlign(queueBudgetElems, ctx.vlElems);
         OP_CHECK_IF(ctx.eachLoopDNum < ctx.vlElems,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
                         context->GetNodeName(), "ubSize",
@@ -301,10 +303,12 @@ static ge::graphStatus ComputeSplit(gert::TilingContext* context, NormalizeBatch
         ctx.dataBufElems = ctx.eachLoopDNum;
     }
 
-    // batch 切核（大小核均衡）
+    // batch 切核：FloorDiv + 尾核吸收余数（tail = q + r ∈ [q, q + used-1]）。
+    // ⛔ 禁用 CeilDiv：batch∈(used, 2*used) 时 CeilDiv*(used-1) ≥ batch 会使 tail ≤ 0，
+    // 非末核起始越界 → GM 越界读写（检视意见 #2，如 batch=64/used=56 → tail=-46）。
     ctx.batch = ctx.isAllFeatures ? ctx.nDim : (ctx.nDim * ctx.cDim);
     ctx.usedCoreNum = std::min(ctx.batch, ctx.coreNum);
-    ctx.normalCoreProcessNum = Ops::Base::CeilDiv(ctx.batch, ctx.usedCoreNum);
+    ctx.normalCoreProcessNum = ctx.batch / ctx.usedCoreNum; // FloorDiv（used ≤ batch 恒 ≥ 1）
     ctx.tailCoreProcessNum = ctx.batch - (ctx.usedCoreNum - 1) * ctx.normalCoreProcessNum;
     return ge::GRAPH_SUCCESS;
 }
