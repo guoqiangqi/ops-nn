@@ -81,7 +81,7 @@ IMPLEMT_COMMON_INFERFUNC(NormalizeBatchInferShape)
     TensorDesc tensordescInput = op.GetInputDescByName("input_x");
     auto inputShape = tensordescInput.GetShape();
     if (inputShape.GetDims() != UNKNOWN_RANK && inputShape.GetDimNum() != 3U) {
-        OP_LOGE(TbeGetName(op).c_str(), "input_x rank must be 3 (n, c, d).");
+        OP_LOGE(op.GetName().c_str(), "input_x rank must be 3 (n, c, d).");
         return GRAPH_FAILED;
     }
     tensordescOutput.SetShape(inputShape);
