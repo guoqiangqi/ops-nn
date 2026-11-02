@@ -60,16 +60,13 @@ inline static bool IsRegbasePlatform()
                kPassName.c_str(), "Get platform_info failed.");
     const std::string socVersion = info.str_info.short_soc_version;
     bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62" || socVersion == "Ascend960DT" ||
-                              socVersion == "Ascend350" || socVersion == "Ascend5162A");
+                              socVersion == "Ascend350");
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
     return isRegbasePlatform;
 }
 
-bool IsSupportedDtype(const DataType dtype, const std::string& socVersion)
+bool IsSupportedDtype(const DataType dtype)
 {
-    if (socVersion == "Ascend5162A" && dtype == DT_INT64) {
-        return false;
-    }
     static const std::initializer_list<DataType> kSupportedDtypes = {DT_FLOAT, DT_FLOAT16, DT_BF16,  DT_INT8,  DT_INT16,
                                                                      DT_INT32, DT_INT64,   DT_UINT8, DT_UINT16};
     return std::find(kSupportedDtypes.begin(), kSupportedDtypes.end(), dtype) != kSupportedDtypes.end();
@@ -142,12 +139,7 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
                "Get input desc failed.");
-    PlatformInfo dtypeSocInfo;
-    OptionalInfo dtypeOptInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(dtypeSocInfo, dtypeOptInfo) != SUCCESS) {
-        return false;
-    }
-    if (!IsSupportedDtype(inputDesc.GetDataType(), dtypeSocInfo.str_info.short_soc_version)) {
+    if (!IsSupportedDtype(inputDesc.GetDataType())) {
         return false;
     }
 
