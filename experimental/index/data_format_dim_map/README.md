@@ -37,21 +37,21 @@
   <tr>
     <td>x</td>
     <td>输入</td>
-    <td>维度索引张量，取值范围为 [-(格式长度), 格式长度)。</td>
+    <td>维度索引张量，取值范围为 [-N, N)，N 为 src_format 的维度数（4 维格式 N=4，5 维格式 N=5，即 x 取值范围为 [-4, 4) 或 [-5, 5)）。支持负数索引，-i 表示倒数第 i 维（如 -1 表示最后一维）。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>src_format</td>
     <td>可选属性</td>
-    <td><ul><li>源数据格式字符串，如 "NHWC"。</li><li>默认值为 "NHWC"。</li></ul></td>
+    <td><ul><li>源数据格式，枚举值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"。</li><li>默认值为 "NHWC"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>dst_format</td>
     <td>可选属性</td>
-    <td><ul><li>目标数据格式字符串，如 "NCHW"。</li><li>默认值为 "NCHW"。</li></ul></td>
+    <td><ul><li>目标数据格式，枚举值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"。</li><li>默认值为 "NCHW"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
@@ -66,8 +66,9 @@
 
 ## 约束说明
 
-- src_format 和 dst_format 必须包含相同的字符集（即相同的维度字母，顺序可不同）。
-- 格式字符串长度支持 1~5。
+- src_format 和 dst_format 仅支持枚举取值："NCHW"、"NHWC"（4 维）、"NCDHW"、"NDHWC"（5 维）。
+- src_format 和 dst_format 必须包含相同的字符集（即相同的维度字母，顺序可不同），即两者需同为 4 维格式或同为 5 维格式。
+- 输入 x 中元素的取值范围为 [-N, N)，N 为 src_format 的维度数（4 维格式 N=4，5 维格式 N=5），超出该范围的输入不保证得到正确的映射结果。
 - 输入 x 的 shape 维度数不超过 8。
 
 ## 调用说明
