@@ -272,9 +272,10 @@ class Matmul:
     def store_u_delta(self, ub):
         mem_copy(ub, self.l0c_u.partition(dim=0))
 
-    def store_output(self, gm_tile):
-        """FIXPIPE 按目的 GM Access.actual_rows 写入逻辑尾块。"""
-        mem_copy(gm_tile, self.l0c_o, options=copy_options(l2_cache_ctl=_L2_CACHE_DISABLE))
+    def store_output(self, gm_tile, valid_rows):
+        """Bound both FIXPIPE operands to the live sequence rows."""
+        source = _valid_rows_view(self.l0c_o, valid_rows, self.dv_base)
+        mem_copy(gm_tile, source, options=copy_options(l2_cache_ctl=_L2_CACHE_DISABLE))
 
     def store_state_delta(self, ub):
         mem_copy(ub, self.l0c_state.partition(dim=1))
@@ -605,7 +606,7 @@ def _run_chunks(tensors, work, resources, position):
             next_mqk_tile = _chunk_matrix_tile(tensors.state.mqk, position.logical_batch, position.head, k + 1)
             resources.matmul.load_k_restored(resources.k_restored_l1, next_k_restored_chunk, next_valid_rows)
             resources.matmul.load_mqk(resources.mqk_l1, next_mqk_tile, next_valid_rows)
-        resources.matmul.store_output(o_chunk)
+        resources.matmul.store_output(o_chunk, valid_rows)
 
         resources.vector.scale_and_add_delta(resources.tmp_delta, resources.gamma_ub)
         if chunk_id + 1 < work.group_count:

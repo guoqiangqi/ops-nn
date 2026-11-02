@@ -30,7 +30,7 @@ from cannbotdsl import (
 )
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang import vf
-from cannbotdsl.lang.constexpr import const_expr
+from cannbotdsl.lang.constexpr import const_expr, range_constexpr
 from cannbotdsl.lang.control_flow import range as dsl_range
 from cannbotdsl.lang.host import host
 from cannbotdsl.lang.jit import jit
@@ -56,6 +56,10 @@ from cannbotdsl.ops.reg import (
     vload_broadcast,
     vload_unpack,
     vmem_bar,
+    vpack,
+    vreinterpret,
+    vreinterpret_lanes,
+    vstore_strided,
     vmul,
     vmuls,
     vreduce_sum,
@@ -124,22 +128,6 @@ def cast_tile(dst, src):
             else:
                 _cast_vector_row(dst, src, row)
 
-
-@jit
-def prefix_sum_rows(dst, src):
-    """Inclusive f32 prefix along rows, with the original sequential add order."""
-    rows, cols = dst.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
-    with vf(mode="simd"):
-        for col in range(0, cols, 64):
-            mask, _ = reg_ops.update_mask(cols - col, elem_bits=32)
-            prefix = reg_ops.vload(src, col)
-            reg_ops.vstore(dst, col, prefix, mask)
-            for row in range(1, rows):
-                row_value = reg_ops.vload(src, row * src_stride + col)
-                prefix = reg_ops.vadd(prefix, row_value, mask=mask)
-                reg_ops.vstore(dst, row * dst_stride + col, prefix, mask)
 
 
 @jit
@@ -491,6 +479,12 @@ NEUMANN_DIAG_BLOCK_NUM = 4
 NEUMANN_FRACTAL_ELEMS = 256  # 一个 16x16 块的元素数。
 
 
+def _pack_score_bf16(value, mask):
+    converted = vcast(value, dtypes.bfloat16, mask=mask)
+    packed = vpack(vreinterpret_lanes(converted, dtypes.uint32), dtypes.uint16)
+    return vreinterpret(packed, dtypes.bfloat16)
+
+
 class StageOneMatmul:
     """StageOne Cube 侧矩阵乘计算。"""
 
@@ -509,6 +503,9 @@ class StageOneMatmul:
         self.l0a_db = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, head_dim)), depth=2)
         self.l0b_db = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, head_dim)), depth=2)
         self.l0c_db = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, head_dim)), depth=2)
+        self.l1_shared_score_cache = RingBuffer(
+            MemLoc.L1, dtypes.bfloat16, make_layout((6 * NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1,
+        ).next_write()
         self.per_d_left_k_l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, head_dim)), depth=1).next_write()
         self.per_d_left_q_l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, head_dim)), depth=1).next_write()
         self.per_d_l0b_db = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, head_dim)), depth=2)
@@ -557,15 +554,7 @@ class StageOneMatmul:
         """Mqk = Q_decayed @ K_inv^T，消费 mm_kkt 保留的 K_inv slot。"""
         matmul(self.l0c_db.next_write(), self.l0a_db.next_read(), k_inv_l0b, init=True)
 
-    def load_per_d_left_k(self, l1_channel):
-        mem_copy(self.per_d_left_k_l0a, l1_channel.next_read())
 
-    def load_per_d_left_q(self, l1_channel):
-        mem_copy(self.per_d_left_q_l0a, l1_channel.next_read())
-
-    def load_per_d_right_k(self, l1_channel):
-        mem_copy(self.per_d_l0b_db.next_write(), l1_channel.next_read())
-        return self.per_d_l0b_db.next_read()
 
     def mm_per_d_kkt(self, row_block: int, col_block: int, right_k):
         kkt_tile = tile_slice(self.raw_l0c_main, (NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE), (row_block, col_block))
@@ -1046,6 +1035,24 @@ class StageOneMatmul:
         l0c_write = self.l0c_db.next_write()
         matmul(l0c_write, l0a_resident[0:CHUNK_SIZE, 0:CHUNK_SIZE], l0b_beta, init=True)
 
+    @jit
+    def compute_shared_per_d_scores(self, vector, k, q, gate):
+        for row_block in range_constexpr(4):
+            vector.pack_shared_score_row(q, k, gate, row_block)
+            rows = (row_block + 3) * NEUMANN_BLOCK_SIZE
+            destination = self.l1_shared_score_cache[:rows, :SUPPORTED_HEAD_DIM].partition(dim=1, part_id=vector.subblock_idx)
+            mem_copy(destination, vector.ub_shared_score_nz[:rows, :D_HALF])
+            left_k = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (0, 0))
+            left_q = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (1, 0))
+            mem_copy(self.per_d_left_k_l0a, left_k)
+            mem_copy(self.per_d_left_q_l0a, left_q)
+            for col_block in range_constexpr(row_block + 1):
+                right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 + col_block, 0))
+                mem_copy(self.per_d_l0b_db.next_write(), right_source)
+                right = self.per_d_l0b_db.next_read()
+                self.mm_per_d_kkt(row_block, col_block, right)
+                self.mm_per_d_mqk(row_block, col_block, right)
+
 
 class StageOneVector:
     """Vector 侧标量、mask、搬运和状态更新封装。"""
@@ -1058,7 +1065,7 @@ class StageOneVector:
         self.ub_k = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1).next_write()
         self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
-        self.ub_gate_activated = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
+        self.ub_neg_exp_alpha = Buffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)))
         self.ub_dt_bias = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)), depth=1).next_write()
         self.ub_alpha = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1,)), depth=1).next_write()
         self.ub_beta_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, 1)), depth=1).next_write()
@@ -1078,14 +1085,46 @@ class StageOneVector:
         self.ub_raw_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
         self.ub_kkt = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.ub_kkt_nz = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1, data_format='nz', physical_layout=make_layout(((CHUNK_SIZE + 15) // 16, (HALF_CHUNK_SIZE + 15) // 16, 16, 16), stride=((HALF_CHUNK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1))).next_write()
-        self.ub_per_d_nd = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, D_HALF)), depth=2)
-        self.ub_per_d_nz = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, D_HALF)), depth=2, data_format='nz', physical_layout=make_layout(((D_HALF + 15) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16), stride=((NEUMANN_BLOCK_SIZE + 15) // 16 * 256 + 16, 256, 16, 1)))
-        # One FIFO carries target-scoped left K/Q and column-scoped right K.
-        # Its three original L1 slots let AIV prepare left Q while AIC consumes
-        # the first right K; Cube keeps left K/Q resident in distinct L0A roots.
-        self.l1_per_d_operand = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((NEUMANN_BLOCK_SIZE, self.head_dim)), depth=3)
+        self.ub_shared_score_nz = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((6 * NEUMANN_BLOCK_SIZE, D_HALF)), depth=1,
+            physical_layout=make_layout((4, 6, 16, 16), stride=(6 * 256 + 16, 256, 16, 1)), data_format="nz",
+        ).next_write()
         self.l1_v_beta = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, self.head_dim)), depth=1).next_write()
         self.l1_K_decayed_beta_for_W = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, self.head_dim)), depth=1).next_write()
+
+    def store_shared_score_operand16(self, value, tile, row, mask):
+        vstore_strided(self.ub_shared_score_nz, (tile * NEUMANN_BLOCK_SIZE + row) * 16, value, mask,
+                       block_stride=self.ub_shared_score_nz.physical_stride[0] // 16)
+
+    @jit
+    def pack_shared_score_row(self, q, k, gate, row_block: int):
+        with vf(mode="simd"):
+            mask, _ = update_mask(D_HALF, elem_bits=32)
+            low_mask, _ = update_mask(D_HALF, elem_bits=16)
+            reference = vload(gate, row_block * NEUMANN_BLOCK_SIZE * D_HALF)
+            for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
+                offset = (row_block * NEUMANN_BLOCK_SIZE + row) * D_HALF
+                q_value = vcast(vload_unpack(q, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                k_value = vcast(vload_unpack(k, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                current_gate = vload(gate, offset)
+                delta = vsub(current_gate, reference, mask=mask)
+                factor = vexp(delta, mask=mask)
+                self.store_shared_score_operand16(_pack_score_bf16(vmul(k_value, factor, mask=mask), mask), 0, row, low_mask)
+                self.store_shared_score_operand16(
+                    _pack_score_bf16(vmuls(vmul(q_value, factor, mask=mask), self.scale_value, mask=mask), mask),
+                    1, row, low_mask,
+                )
+            for col_block in range_constexpr(row_block + 1):
+                for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
+                    offset = (col_block * NEUMANN_BLOCK_SIZE + row) * D_HALF
+                    k_value = vcast(vload_unpack(k, offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                    current_gate = vload(gate, offset)
+                    delta = vsub(reference, current_gate, mask=mask)
+                    factor = vexp(delta, mask=mask)
+                    self.store_shared_score_operand16(
+                        _pack_score_bf16(vmul(k_value, factor, mask=mask), mask),
+                        2 + col_block, row, low_mask,
+                    )
 
     @staticmethod
     @jit
@@ -1227,49 +1266,64 @@ class StageOneVector:
         return self.ub_k_bf16, self.ub_q_bf16
 
     @jit
-    def activate_raw_gate(self, gm_g, gate, location):
-        """Apply the source gate formula to one D half, then take its cumsum."""
-        g_chunk = tile_slice(
-            gm_g[location.batch, location.head, None, None], (CHUNK_SIZE, D_HALF), (location.chunk, self.subblock_idx)
-        )
-        bias_half = tile_slice(gate.bias[location.head, None], (D_HALF,), (self.subblock_idx,))
-        alpha = tile_slice(gate.alpha, (1,), (location.head,))
-        mem_copy(self.ub_g_raw, g_chunk)
+    def load_gate_invariants(self, gate, head):
+        bias_half = tile_slice(gate.bias[head, None], (D_HALF,), (self.subblock_idx,))
+        alpha = tile_slice(gate.alpha, (1,), (head,))
         mem_copy(self.ub_dt_bias, bias_half)
         mem_copy(self.ub_alpha, alpha)
         vec_sync_notify(PIPE.MTE2, PIPE.V, MTE2_TO_V_EVENT_ID)
         vec_sync_wait(PIPE.MTE2, PIPE.V, MTE2_TO_V_EVENT_ID)
-        rows_to_activate = CHUNK_SIZE
-        if location.valid_rows < CHUNK_SIZE:
-            with vf(mode="simd"):
-                lane_mask, _ = update_mask(D_HALF, elem_bits=32)
-                zero = vdups(0.0, dtypes.float32, mask=lane_mask)
-                for row in dsl_range(location.valid_rows, CHUNK_SIZE, 1, unroll=4):
-                    vstore(self.ub_gate_activated, row * D_HALF, zero, lane_mask)
-                vmem_bar("vst_vld")
-            rows_to_activate = location.valid_rows
+        with vf(mode="simd"):
+            lane_mask, _ = update_mask(D_HALF, elem_bits=32)
+            alpha_value = vload_broadcast(self.ub_alpha, 0)
+            alpha_exp = vexp(alpha_value, mask=lane_mask)
+            neg_exp_a = vmuls(alpha_exp, -1.0, mask=lane_mask)
+            vstore(self.ub_neg_exp_alpha, 0, neg_exp_a, lane_mask)
+            vmem_bar("vst_vld")
+
+
+    @jit
+    def issue_raw_gate(self, gm_g, location):
+        g_chunk = tile_slice(
+            gm_g[location.batch, location.head, None, None], (CHUNK_SIZE, D_HALF), (location.chunk, self.subblock_idx)
+        )
+        mem_copy(self.ub_g_raw, g_chunk)
+        vec_sync_notify(PIPE.MTE2, PIPE.V, GATE_MTE2_TO_V_EVENT_ID)
+
+
+    @jit
+    def activate_issued_gate(self, gate, location):
+        """Activate and accumulate a prefetched gate using cached head constants."""
+        vec_sync_wait(PIPE.MTE2, PIPE.V, GATE_MTE2_TO_V_EVENT_ID)
         with vf(mode="simd"):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             bound = vdups(gate.lower_bound, dtypes.float32, mask=lane_mask)
             one = vdups(1.0, dtypes.float32, mask=lane_mask)
-            alpha = vload_broadcast(self.ub_alpha, 0)
-            alpha_exp = vexp(alpha, mask=lane_mask)
-            neg_exp_a = vmuls(alpha_exp, -1.0, mask=lane_mask)
-            for row in dsl_range(0, rows_to_activate, 1, unroll=4):
+            neg_exp_a = vload(self.ub_neg_exp_alpha, 0)
+            dt_bias = vload(self.ub_dt_bias, 0)
+            raw_first = vcast(vload_unpack(self.ub_g_raw, 0, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=lane_mask)
+            first_input = vadd(raw_first, dt_bias, mask=lane_mask)
+            first_logit = vmul(neg_exp_a, first_input, mask=lane_mask)
+            first_exp = vexp(first_logit, mask=lane_mask)
+            first_denominator = vadd(one, first_exp, mask=lane_mask)
+            prefix = vdiv(bound, first_denominator, mask=lane_mask)
+            vstore(self.ub_g_cumsum, 0, prefix, lane_mask)
+            for row in dsl_range(1, location.valid_rows, 1, unroll=4):
                 offset = row * D_HALF
                 raw_g_packed = vload_unpack(self.ub_g_raw, offset, unpack_mode=UnpackMode.B16_TO_B32)
                 raw_g = vcast(raw_g_packed, dtypes.float32, mask=lane_mask)
-                dt_bias = vload(self.ub_dt_bias, 0)
                 gate_input = vadd(raw_g, dt_bias, mask=lane_mask)
                 gate_logit = vmul(neg_exp_a, gate_input, mask=lane_mask)
                 gate_exp = vexp(gate_logit, mask=lane_mask)
                 denominator = vadd(one, gate_exp, mask=lane_mask)
-                gate = vdiv(bound, denominator, mask=lane_mask)
-                vstore(self.ub_gate_activated, offset, gate, lane_mask)
+                activated = vdiv(bound, denominator, mask=lane_mask)
+                prefix = vadd(prefix, activated, mask=lane_mask)
+                vstore(self.ub_g_cumsum, offset, prefix, lane_mask)
+            for row in dsl_range(location.valid_rows, CHUNK_SIZE, 1, unroll=4):
+                vstore(self.ub_g_cumsum, row * D_HALF, prefix, lane_mask)
             vmem_bar("vst_vld")
-        vec_sync_all()
-        prefix_sum_rows(self.ub_g_cumsum, self.ub_gate_activated)
         return self.ub_g_cumsum
+
 
     @jit
     def activate_raw_beta(self, gm_beta, location):
@@ -1413,76 +1467,7 @@ class StageOneVector:
         gamma_C_gm = tile_slice(decay_chunk, (1, D_HALF), (0, self.subblock_idx))
         mem_copy(gamma_C_gm, gamma_c_slot)
 
-    @jit
-    def build_per_d_left_k(self, normalized_k_dhalf, gate_cumsum_dhalf, row_block: int, left_k_l1_operand):
-        k_read = tile_slice(normalized_k_dhalf, (NEUMANN_BLOCK_SIZE, D_HALF), (row_block, 0))
-        ref_offset = row_block * NEUMANN_BLOCK_SIZE * D_HALF
 
-        nd_write = self.ub_per_d_nd.next_write()
-        with vf(mode="simd"):
-            mask, _ = update_mask(D_HALF, elem_bits=32)
-            ref = vload(gate_cumsum_dhalf, ref_offset)
-            for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
-                offset = row * D_HALF
-                g_offset = ((row_block * NEUMANN_BLOCK_SIZE) + row) * D_HALF
-                k_packed = vload_unpack(k_read, offset, unpack_mode=UnpackMode.B16_TO_B32)
-                k_value = vcast(k_packed, dtypes.float32, mask=mask)
-                gate_cumsum = vload(gate_cumsum_dhalf, g_offset)
-                gate_delta = vsub(gate_cumsum, ref, mask=mask)
-                gate_factor = vexp(gate_delta, mask=mask)
-                weighted_k = vmul(k_value, gate_factor, mask=mask)
-                weighted_k_bf16 = vcast(weighted_k, dtypes.bfloat16, mask=mask)
-                vstore_pack(nd_write, offset, weighted_k_bf16, mask, pack_mode="b32_to_b16")
-        nd_read = self.ub_per_d_nd.next_read()
-        self._write_per_d_full_d_handoff(left_k_l1_operand, nd_read)
-
-    @jit
-    def build_per_d_left_q(self, normalized_q_dhalf, gate_cumsum_dhalf, row_block: int, left_q_l1_operand):
-        q_read = tile_slice(normalized_q_dhalf, (NEUMANN_BLOCK_SIZE, D_HALF), (row_block, 0))
-        ref_offset = row_block * NEUMANN_BLOCK_SIZE * D_HALF
-        nd_write = self.ub_per_d_nd.next_write()
-        with vf(mode="simd"):
-            mask, _ = update_mask(D_HALF, elem_bits=32)
-            ref = vload(gate_cumsum_dhalf, ref_offset)
-            for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
-                offset = row * D_HALF
-                g_offset = ((row_block * NEUMANN_BLOCK_SIZE) + row) * D_HALF
-                q_packed = vload_unpack(q_read, offset, unpack_mode=UnpackMode.B16_TO_B32)
-                q_value = vcast(q_packed, dtypes.float32, mask=mask)
-                gate_cumsum = vload(gate_cumsum_dhalf, g_offset)
-                gate_delta = vsub(gate_cumsum, ref, mask=mask)
-                gate_factor = vexp(gate_delta, mask=mask)
-                gated_q = vmul(q_value, gate_factor, mask=mask)
-                scaled_q = vmuls(gated_q, self.scale_value, mask=mask)
-                scaled_q_bf16 = vcast(scaled_q, dtypes.bfloat16, mask=mask)
-                vstore_pack(nd_write, offset, scaled_q_bf16, mask, pack_mode="b32_to_b16")
-        nd_read = self.ub_per_d_nd.next_read()
-        self._write_per_d_full_d_handoff(left_q_l1_operand, nd_read)
-
-    @jit
-    def build_per_d_right(
-        self, normalized_k_dhalf, gate_cumsum_dhalf, row_block: int, col_block: int, right_k_l1_operand
-    ):
-        k_read = tile_slice(normalized_k_dhalf, (NEUMANN_BLOCK_SIZE, D_HALF), (col_block, 0))
-        ref_offset = row_block * NEUMANN_BLOCK_SIZE * D_HALF
-
-        nd_write = self.ub_per_d_nd.next_write()
-        with vf(mode="simd"):
-            mask, _ = update_mask(D_HALF, elem_bits=32)
-            ref = vload(gate_cumsum_dhalf, ref_offset)
-            for row in dsl_range(0, NEUMANN_BLOCK_SIZE, 1, unroll=2):
-                offset = row * D_HALF
-                g_offset = ((col_block * NEUMANN_BLOCK_SIZE) + row) * D_HALF
-                k_packed = vload_unpack(k_read, offset, unpack_mode=UnpackMode.B16_TO_B32)
-                k_value = vcast(k_packed, dtypes.float32, mask=mask)
-                gate_cumsum = vload(gate_cumsum_dhalf, g_offset)
-                gate_delta = vsub(ref, gate_cumsum, mask=mask)
-                gate_factor = vexp(gate_delta, mask=mask)
-                restored_k = vmul(k_value, gate_factor, mask=mask)
-                restored_k_bf16 = vcast(restored_k, dtypes.bfloat16, mask=mask)
-                vstore_pack(nd_write, offset, restored_k_bf16, mask, pack_mode="b32_to_b16")
-        nd_read = self.ub_per_d_nd.next_read()
-        self._write_per_d_full_d_handoff(right_k_l1_operand, nd_read)
 
     @jit
     def _normalize_and_publish_q(self, q_slot, q_to_k):
@@ -1564,10 +1549,6 @@ class StageOneVector:
                 vstore_pack(bf16_write, off, mqk_bf16, row_mask, pack_mode="b32_to_b16")
         mem_copy(gm_tile, self.ub_mqk_bf16)
 
-    @jit
-    def _write_per_d_full_d_handoff(self, full_channel, nd_slot):
-        nd2nz_tile(self.ub_per_d_nz.next_write(), nd_slot)
-        mem_copy(full_channel.next_write().partition(dim=1, part_id=self.subblock_idx), self.ub_per_d_nz.next_read())
 
     def _store_dhalf_nz_ub_to_full_l1(self, l1_dst, ub_nz_src):
         mem_copy(l1_dst.partition(dim=1, part_id=self.subblock_idx), ub_nz_src)
@@ -1600,76 +1581,12 @@ def _prepare_stage1_delayed(runtime, gm_V, location):
     runtime.matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
 
 
-@jit
-def _compute_stage1_products_first_half(matmul_ops, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
-    vector.build_per_d_left_k(normalized_k_dhalf, gate_cumsum_dhalf, 0, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_k(vector.l1_per_d_operand)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 0, 0, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(0, 0, right_k)
-    vector.build_per_d_left_q(normalized_q_dhalf, gate_cumsum_dhalf, 0, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_q(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_mqk(0, 0, right_k)
 
-    vector.build_per_d_left_k(normalized_k_dhalf, gate_cumsum_dhalf, 1, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_k(vector.l1_per_d_operand)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 0, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(1, 0, right_k)
-    vector.build_per_d_left_q(normalized_q_dhalf, gate_cumsum_dhalf, 1, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_q(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_mqk(1, 0, right_k)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 1, 1, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(1, 1, right_k)
-    matmul_ops.mm_per_d_mqk(1, 1, right_k)
-
-
-@jit
-def _compute_stage1_products_second_half(matmul_ops, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
-    vector.build_per_d_left_k(normalized_k_dhalf, gate_cumsum_dhalf, 2, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_k(vector.l1_per_d_operand)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 0, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(2, 0, right_k)
-    vector.build_per_d_left_q(normalized_q_dhalf, gate_cumsum_dhalf, 2, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_q(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_mqk(2, 0, right_k)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 1, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(2, 1, right_k)
-    matmul_ops.mm_per_d_mqk(2, 1, right_k)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 2, 2, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(2, 2, right_k)
-    matmul_ops.mm_per_d_mqk(2, 2, right_k)
-
-    vector.build_per_d_left_k(normalized_k_dhalf, gate_cumsum_dhalf, 3, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_k(vector.l1_per_d_operand)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 0, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(3, 0, right_k)
-    vector.build_per_d_left_q(normalized_q_dhalf, gate_cumsum_dhalf, 3, vector.l1_per_d_operand)
-    matmul_ops.load_per_d_left_q(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_mqk(3, 0, right_k)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 1, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(3, 1, right_k)
-    matmul_ops.mm_per_d_mqk(3, 1, right_k)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 2, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(3, 2, right_k)
-    matmul_ops.mm_per_d_mqk(3, 2, right_k)
-    vector.build_per_d_right(normalized_k_dhalf, gate_cumsum_dhalf, 3, 3, vector.l1_per_d_operand)
-    right_k = matmul_ops.load_per_d_right_k(vector.l1_per_d_operand)
-    matmul_ops.mm_per_d_kkt(3, 3, right_k)
-    matmul_ops.mm_per_d_mqk(3, 3, right_k)
 
 
 @jit
 def _compute_stage1_products(matmul_ops, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
-    _compute_stage1_products_first_half(matmul_ops, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf)
-    _compute_stage1_products_second_half(matmul_ops, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf)
+    matmul_ops.compute_shared_per_d_scores(vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf)
 
 
 @jit
@@ -2050,14 +1967,14 @@ def _publish_stage1_previous(runtime, inputs, outputs, schedule, task_indices, r
 
 @jit
 def _run_stage1_current(runtime, inputs, outputs, resources, location):
+    runtime.vector.issue_raw_gate(inputs.g, location)
     q_to_k_exchange, k_to_q_exchange = runtime.vector.prepare_normalized_qk_local_half(
         inputs,
         resources.exchange,
         location,
         runtime.block,
     )
-    gate_cumsum_dhalf = runtime.vector.activate_raw_gate(
-        inputs.g,
+    gate_cumsum_dhalf = runtime.vector.activate_issued_gate(
         resources.gate,
         location,
     )
@@ -2107,7 +2024,12 @@ def _run_stage1_tasks(runtime, inputs, outputs, resources, schedule):
     valid_row_counts = Array(dtypes.int64, 2)
     pipeline_tick = 0
     issued_task_count = 0
+    cached_gate_head = -1
     for task_index in range(schedule.tasks.start, schedule.tasks.end):
+        batch, head, chunk, parity = _stage1_task_coordinates(task_index, inputs, schedule)
+        if head != cached_gate_head:
+            runtime.vector.load_gate_invariants(resources.gate, head)
+            cached_gate_head = head
         if pipeline_tick >= 1 and pipeline_tick - 1 < issued_task_count:
             _prepare_stage1_previous(runtime, inputs, schedule, task_indices, valid_row_counts, (pipeline_tick - 1) % 2)
         _issue_stage1_task(runtime, inputs, outputs, resources, _StageOneTask(schedule, task_index, task_indices, valid_row_counts, pipeline_tick % 2))
@@ -2419,6 +2341,7 @@ _STAGE_BOUNDARY_AIC_AIV_FLAG_OFFSET = 8
 QK_PUBLISH_FLAG_ID = 10
 QK_CONSUME_FLAG_ID = 11
 MTE2_TO_V_EVENT_ID = 0
+GATE_MTE2_TO_V_EVENT_ID = 5
 TAIL_V_TO_MTE2_EVENT_ID = 0
 MTE2_TO_V_V_STAGING_EVENT_ID = 1
 MTE2_TO_V_SUBBLOCK1_EVENT_ID = 4
