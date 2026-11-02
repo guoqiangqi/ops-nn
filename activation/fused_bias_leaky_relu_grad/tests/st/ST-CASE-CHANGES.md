@@ -35,18 +35,25 @@ TTK 命令与逐用例回执见 `../../validation-report/ttk-validate/`（`--pla
 | structure:FBLRG-ST-3、PARAM.SCALAR_BOUNDS（属性未触及声明域边界） | aclnn FIX_006/007 与 kernel attr_001/002 声明 ±1e38 域内边界；L2 声明 ±1e39 与 inf/nan 域外 |
 | dtype:F1/F2（bfloat16、float64 资料冲突） | 不做判定性修复：kernel l2_002/003 与 aclnn L2_005/006 以“能力探测”记录，remark 标明 spec.yaml 与 REQUIREMENTS §4.3/OpDef 冲突，需资料侧裁决 |
 
-## 三、未修改即保留的缺口
+## 三、接口与平台口径（补充说明）
+
+- **aclnn 用例有设计依据**：REQUIREMENTS §1 需求背景写明「缺少 AscendC kernel、aclnn API、op-plugin 等交付件，需迁移至 AscendC 实现并补齐交付件」，§3 调用方式表勾选「ACLNN 调用」，§5「ACLNN API 接口定义」给出 `aclnnFusedBiasLeakyReluGradGetWorkspaceSize`／`aclnnFusedBiasLeakyReluGrad` 完整签名；TEST.md §1.2 同签名，§5.1 规划的 L0／L1／L2 三份文件名即 `aclnnFusedBiasLeakyReluGrad_l*.csv`。本次补齐 aclnn L0／L2 属按设计落地，非自造接口。
+- **实现侧缺 API，是算子交付缺口**：ops-nn 该算子目录只有 `op_graph`／`op_host`／`op_kernel`／`examples`，无 `op_api`；本机 CANN 9.2.0 仅存在 ES 接口 `EsFusedBiasLeakyReluGrad`（`aarch64-linux/include/es/es_nn/es_FusedBiasLeakyReluGrad_c.h`），全仓检索无 `aclnnFusedBiasLeakyReluGrad` 声明。657 条 aclnn 用例全部 `OP_API_NOT_FOUND`，需算子侧补 aclnn API 后才能执行；在此之前 aclnn 通路只能记为不可执行缺口，不得当作已覆盖或已验收。
+- **910B 不在支持范围**：`spec.yaml` `platform_constraints.supported_chips=[Ascend950PR, Ascend950DT]`；ops-nn 算子 README 产品支持表仅「Ascend 950PR&950DT系列产品 √」；`fused_bias_leaky_relu_grad_def.cpp` 的 `AICore().AddConfig` 为 `ascend950`（上游提交 `190b40c5` 追加 `ascend350`）。canndev 旧 TBE 该算子的 `binary_config` 只有 `ascend910` 与 `ascend310p` 两档，**没有 `ascend910b`**；本机 CANN 的 `ascend910b` kernel 目录与 `op_info_cfg` 中也检索不到该算子。结论：910B 不支持，用例不应在 910B 上执行，也不得据 910B 上的失败判定算子缺陷。
+- **平台筛选方式**：存量与新增行的 `soc_series` 列均为空（沿用交付件写法），当前依赖执行时 `--plat=Ascend950PR_9579` 约束。若需在 CSV 内显式钉住 950PR/950DT，需连同存量 606 行一并处理，属套件级一致性改动，本轮未做。
+
+## 四、未修改即保留的缺口
 
 - GEIR 伴随件与 -1/[-2] 动态 shape（geir:F-GEIR-DYN_SHAPE-GAP、F-GEIR-CAST_CHAIN-GAP、shape-layout:SL-003/004）：资料无 GEIR 用例与动态 shape 语义声明，本次不生成 companion。
 - int32 / 4G 元素 / 4GiB 字节容量边界与多核阈值（coreNum、ubSize）：arch35 平台参数未在冻结资料中给出，无法构造阈值两侧用例。
-- aclnn 公共 API 有效性：本机 CANN 9.2.0 仅有 `EsFusedBiasLeakyReluGrad`（`aarch64-linux/include/es/es_nn/es_FusedBiasLeakyReluGrad_c.h`），未安装 `aclnnFusedBiasLeakyReluGrad`，故 657 条 aclnn 用例全部 `OP_API_NOT_FOUND`，需在提供该公开 API 的环境重跑 `ttk aclnn`。
+- aclnn 公共 API 缺口（657 条用例 `OP_API_NOT_FOUND`）与设计依据、平台范围（950PR/950DT，910B 不支持）统一见第三节，不在此重复。
 
-## 四、TTK 表达限制（已按实际报错调整）
+## 五、TTK 表达限制（已按实际报错调整）
 
 - 缺少必选输入（null_input）无法在 TTK CSV 声明：首版 `fblrg_l2_007` 仅声明 1 个输入时 `ttk kernel --validate` 返回 `INPUT_COUNT_MISMATCH`（摘要见 `../../validation-report/ttk-validate/ttk_validate_summary.txt`，完整日志见 `validation-report/README.md` 标注的工作区路径）。该行改为“输出 shape 与广播结果冲突”用例，null_input 需由 Host/接口层验证。
 - aclnn `attributes` 列按严格 JSON 解析：`Infinity`/`NaN` 触发 `ValueError: Invalid value ... for dict`，故 aclnn L2 编号 011/012 保留不生成，属性特殊值由 kernel 通路 `fblrg_l2_010/011` 覆盖。
 
-## 五、验证范围声明
+## 六、验证范围声明
 
 已完成：CSV 字段解析、用例名唯一性、广播与 dtype 关系自检、Kernel 通路 `ttk kernel --validate`（181/181 VALID）。
 
