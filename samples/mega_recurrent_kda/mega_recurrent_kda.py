@@ -4359,8 +4359,17 @@ class MegaRecurrentKDAKernel:
         self.tp12 = TPStages(12)
         self.tp24 = TPStages(24)
 
-    @kernel
-    def kernel(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6, wb12, wb24, wbeta6,
+    @kernel(
+        profile=cannbotdsl.ProfileSpec(
+            name="mega_recurrent_kda", op_type="MegaRecurrentKDA",
+            inputs=("x", "wqkv6", "wqkv12", "wqkv24", "wa", "wb6", "wb12", "wb24", "wbeta6", "wbeta12", "wbeta24",
+                "wz6", "wz12", "wz24", "gamma", "wo6", "wo12", "wo24", "alog", "bias", "initial", "indices",
+                "accepted", "conv_indices", "conv_accepted", "wc",),
+            outputs=("out", "final",),
+            inouts=("conv",),
+        ),
+    )
+    def mega_recurrent_kda(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6, wb12, wb24, wbeta6,
         wbeta12, wbeta24, wz6, wz12, wz24, gamma, wo6, wo12, wo24, alog, bias, initial, final, indices, accepted, conv,
         conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy):
         n = alog.shape[0]
@@ -4381,7 +4390,7 @@ class MegaRecurrentKDAKernel:
     def run(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6, wb12, wb24, wbeta6,
         wbeta12, wbeta24, wz6, wz12, wz24, gamma, wo6, wo12, wo24, alog, bias, initial, final, indices, accepted, conv,
         conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, launch_cores):
-        self.kernel[launch_cores](out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6,
+        self.mega_recurrent_kda[launch_cores](out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6,
             wb12, wb24, wbeta6, wbeta12, wbeta24, wz6, wz12, wz24, gamma, wo6, wo12, wo24, alog, bias, initial,
             final, indices, accepted, conv, conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width,
             plan_policy)

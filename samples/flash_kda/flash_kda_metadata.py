@@ -57,18 +57,18 @@ import threading
 from collections.abc import Sequence
 from typing import Optional
 
-import torch
 from cannbotdsl import get_platform_info
 from cannbotdsl.aicpu import (
     I32,
     I64,
     U32,
-    aicpu_kernel,
-    current_raw_stream,
     gm_in,
     gm_out,
+    aicpu_kernel,
+    current_raw_stream,
 )
 from cannbotdsl.aicpu.toolchain import compile_aicpu_kernel
+import torch
 
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
@@ -227,6 +227,7 @@ class FlashKDAMetadataArgs:
     physical_batches: U32
     storage_length: U32
     value_heads: U32
+    query_heads: U32
     has_cu: U32
     is_packed: U32
     core_num: U32
@@ -352,62 +353,175 @@ def _chunk_heap_sift_down(cu_seqlens, metadata, heap_base, heap_num, root_idx):
         root_idx = child_idx
 
 
+def _route_add_cost(time, cost, quantity):
+    if time < 0 or cost < 0 or quantity < 0:
+        return -1
+    if quantity > 0 and cost > (9223372036854775807 - time) // quantity:
+        return -1
+    return time + cost * quantity
+
+
+def _route_rounds(schedule_args, max_group, remaining_chunks):
+    rounds = 0
+    batch_start = 0
+    batches_per_set = schedule_args.workspace_slots // schedule_args.value_heads
+    while batch_start < schedule_args.batch:
+        batch_count = min(batches_per_set, schedule_args.batch - batch_start)
+        longest = 0
+        for local_batch in range(batch_count):
+            batch = batch_start + local_batch
+            length = schedule_args.storage_length
+            if schedule_args.has_cu == 1:
+                length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
+            chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+            remaining_chunks[local_batch] = chunks
+            longest = max(longest, chunks)
+        while longest > 0:
+            low = 1
+            high = min(max_group, min(longest, batches_per_set))
+            while low < high:
+                middle = (low + high + 1) // 2
+                chunk_count = 0
+                for local_batch in range(batch_count):
+                    chunk_count += min(remaining_chunks[local_batch], middle)
+                if chunk_count <= schedule_args.workspace_slots // schedule_args.value_heads:
+                    low = middle
+                else:
+                    high = middle - 1
+            longest = 0
+            for local_batch in range(batch_count):
+                chunks = max(0, remaining_chunks[local_batch] - low)
+                remaining_chunks[local_batch] = chunks
+                longest = max(longest, chunks)
+            rounds += 1
+        batch_start += batch_count
+    return rounds
+
+
+def _route_persistent_loads(schedule_args, uniform_chunks, core_chunks, core_rows):
+    # Use the same heap and chunk-count LPT order as the execution schedule.
+    task_count = schedule_args.batch * schedule_args.value_heads
+    heap_base = HEADER_WORDS + MAX_AIC_CORES + CHUNK_TASK_WORDS * task_count
+    if heap_base + schedule_args.batch > schedule_args.metadata_word_capacity:
+        return -1
+    heap_count = schedule_args.batch
+    if uniform_chunks == 0:
+        for batch in range(schedule_args.batch):
+            schedule_args.metadata[heap_base + batch] = batch
+        root = heap_count // 2
+        while root > 0:
+            root -= 1
+            _chunk_heap_sift_down(
+                schedule_args.cu_seqlens, schedule_args.metadata, heap_base, heap_count, root
+            )
+    peak = 0
+    for scheduled_batch in range(schedule_args.batch):
+        batch = scheduled_batch
+        if uniform_chunks == 0:
+            batch = schedule_args.metadata[heap_base]
+            heap_count -= 1
+            if heap_count > 0:
+                schedule_args.metadata[heap_base] = schedule_args.metadata[heap_base + heap_count]
+                _chunk_heap_sift_down(
+                    schedule_args.cu_seqlens, schedule_args.metadata, heap_base, heap_count, 0
+                )
+        length = schedule_args.storage_length
+        if schedule_args.has_cu == 1:
+            length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
+        chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+        for head in range(schedule_args.value_heads):
+            selected_core = 0
+            for core in range(1, schedule_args.core_num):
+                if core_chunks[core] < core_chunks[selected_core]:
+                    selected_core = core
+            core_chunks[selected_core] += chunks
+            core_rows[selected_core] += length
+            peak = max(peak, core_chunks[selected_core])
+    return peak
+
+
 def _select_route_from_model(
-    route_coefficients,
-    layout_kind,
-    batch,
-    value_heads,
-    core_num,
-    max_chunk_num,
-    peak_chunk_num,
-    total_chunk_num,
+    schedule_args, staged_peak, total_chunks, total_rows, query_rows,
+    persistent_peak, core_rows, max_group, remaining_chunks,
 ):
-    # This arithmetic stays in the metadata source so its AICPU image manifest
-    # binds every instruction. Calibration bounds do not restrict the formula.
-    model_base = layout_kind * 16
-    if core_num < 1 or core_num > MAX_AIC_CORES or batch < 1:
+    # Nonnegative costs in fs; evaluate both times multiplied by 64.
+    if staged_peak < 1 or total_chunks < 1 or total_rows < 1 or query_rows < 1 or persistent_peak < 1:
         return TEMPLATE_STAGED
-    if value_heads < 1 or value_heads > WORKSPACE_SLOTS:
+    parallel_chunks = (total_chunks - 1) // schedule_args.core_num + 1
+    head_count = schedule_args.batch * schedule_args.value_heads
+    rounds = _route_rounds(schedule_args, max_group, remaining_chunks)
+    if (parallel_chunks > 144115188075855871 or staged_peak > 144115188075855871
+        or persistent_peak > 144115188075855871 or rounds > 144115188075855871
+        or head_count > 144115188075855871):
         return TEMPLATE_STAGED
-    if max_chunk_num < 1 or peak_chunk_num < 1 or total_chunk_num < 1:
+    base = schedule_args.layout_kind * 16
+    schema = schedule_args.route_coefficients[base + 13]
+    if schema != 6 and schema != 7:
         return TEMPLATE_STAGED
-    # Check the largest feature products before multiplying, then reserve the
-    # sum of absolute terms to bound every signed partial score below.
-    if max_chunk_num > 9223372036854775807 // core_num // core_num:
-        return TEMPLATE_STAGED
-    if peak_chunk_num > 9223372036854775807 // core_num // core_num:
-        return TEMPLATE_STAGED
-    if total_chunk_num > 9223372036854775807 // core_num:
-        return TEMPLATE_STAGED
-    score = 0
-    remaining_score_budget = 9223372036854775807
-    for feature_idx in range(0, 8):
-        feature = core_num * core_num
-        if feature_idx == 0:
-            feature = max_chunk_num * core_num
-        elif feature_idx == 1:
-            feature = max_chunk_num * core_num * core_num
-        elif feature_idx == 2:
-            feature = peak_chunk_num * core_num
-        elif feature_idx == 3:
-            feature = peak_chunk_num * core_num * core_num
-        elif feature_idx == 4:
-            feature = total_chunk_num
-        elif feature_idx == 5:
-            feature = total_chunk_num * core_num
-        elif feature_idx == 6:
-            feature = core_num
-        coefficient = route_coefficients[model_base + feature_idx]
-        if coefficient < -9223372036854775807:
+    for index in range(13):
+        if schedule_args.route_coefficients[base + index] < 0:
             return TEMPLATE_STAGED
-        coefficient_magnitude = abs(coefficient)
-        if coefficient_magnitude > remaining_score_budget // feature:
+    staged = 0
+    for index in range(5):
+        quantity = 64
+        if index == 1:
+            quantity = parallel_chunks * 64
+        elif index == 2:
+            quantity = staged_peak * 64
+        elif index == 3:
+            quantity = rounds * 64
+        elif index == 4:
+            quantity = query_rows
+        staged = _route_add_cost(staged, schedule_args.route_coefficients[base + index], quantity)
+        if staged < 0:
             return TEMPLATE_STAGED
-        score += coefficient * feature
-        remaining_score_budget -= coefficient_magnitude * feature
-    if score > 0:
+    compute = _route_add_cost(0, schedule_args.route_coefficients[base + 5], parallel_chunks * 64)
+    memory = _route_add_cost(0, schedule_args.route_coefficients[base + 6], total_rows)
+    if compute < 0 or memory < 0:
+        return TEMPLATE_STAGED
+    staged = _route_add_cost(staged, max(compute, memory), 1)
+    if staged < 0:
+        return TEMPLATE_STAGED
+    persistent = 0
+    for index in range(7, 11):
+        quantity = 64
+        if index == 8:
+            quantity = persistent_peak * 64
+        elif index == 9:
+            quantity = head_count * 64
+        elif index == 10:
+            quantity = query_rows
+        persistent = _route_add_cost(persistent, schedule_args.route_coefficients[base + index], quantity)
+        if persistent < 0:
+            return TEMPLATE_STAGED
+    previous_rows = 0
+    for phase in range(schedule_args.core_num):
+        next_rows = 0
+        active_cores = 0
+        for core in range(schedule_args.core_num):
+            rows = core_rows[core]
+            if rows > previous_rows:
+                active_cores += 1
+                if next_rows == 0 or rows < next_rows:
+                    next_rows = rows
+        if next_rows == 0:
+            break
+        memory = _route_add_cost(0, schedule_args.route_coefficients[base + 12], active_cores)
+        if memory < 0:
+            return TEMPLATE_STAGED
+        cost = max(schedule_args.route_coefficients[base + 11], memory)
+        persistent = _route_add_cost(persistent, cost, next_rows - previous_rows)
+        if persistent < 0:
+            return TEMPLATE_STAGED
+        previous_rows = next_rows
+    margin = schedule_args.route_coefficients[base + 14]
+    if margin < 0 or margin >= 1000000:
+        return TEMPLATE_STAGED
+    required_gain = (staged // 1000000) * margin + (staged % 1000000) * margin // 1000000
+    if persistent < staged - required_gain:
         return TEMPLATE_PERSISTENT
     return TEMPLATE_STAGED
+
 
 
 @aicpu_kernel
@@ -427,6 +541,8 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
     candidate_stage2_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
     selected_stage2_core_ranges = zeros(I64, MAX_AIC_CORES * 2)  # noqa: F821 - AICPU compiler intrinsic.
     route_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
+    route_lpt_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
+    route_valid_rows = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
     chunk_core_costs = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
     chunk_core_tails = zeros(I64, MAX_AIC_CORES)  # noqa: F821 - AICPU compiler intrinsic.
 
@@ -493,6 +609,8 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
     route_max_chunk_num = 0
     route_total_chunk_num = 0
     route_peak_chunk_num = 0
+    route_total_rows = 0
+    route_query_rows = 0
     evaluate_route = 0
     if a.template_kind == TEMPLATE_AUTO and a.calibration_enabled == 1:
         evaluate_route = 1
@@ -521,6 +639,10 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                         evaluate_route = 0
                     else:
                         route_total_chunk_num += batch_chunk_num
+                        route_total_rows = _route_add_cost(route_total_rows, a.value_heads, valid_seq_len)
+                        route_query_rows = _route_add_cost(route_query_rows, a.query_heads, valid_seq_len)
+                        if route_total_rows < 0 or route_query_rows < 0:
+                            evaluate_route = 0
                         # Each core cost is at most the checked total cost.
                         for value_head_idx in range(0, a.value_heads):
                             cyclic_core = (
@@ -540,9 +662,13 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
             for core_idx in range(0, a.core_num):
                 if route_core_costs[core_idx] > route_peak_chunk_num:
                     route_peak_chunk_num = route_core_costs[core_idx]
+            persistent_peak = _route_persistent_loads(
+                a, uniform_chunk_num, route_lpt_costs, route_valid_rows
+            )
             selected_template = _select_route_from_model(
-                a.route_coefficients, a.layout_kind, a.batch, a.value_heads, a.core_num, route_max_chunk_num,
-                route_peak_chunk_num, route_total_chunk_num,
+                a, route_peak_chunk_num, route_total_chunk_num, route_total_rows,
+                route_query_rows, persistent_peak, route_valid_rows,
+                512, remaining_chunk_num,
             )
     a.metadata[HEADER_TEMPLATE] = selected_template
     if selected_template == TEMPLATE_PERSISTENT:
@@ -1238,7 +1364,7 @@ def flash_kda_metadata(
                 calibration_enabled=calibration_enabled, layout_kind=0 if layout_qkv == "BNSD" else 1,
                 cu_seqlens=0 if cu_seqlens is None else cu_seqlens.data_ptr(), metadata=metadata.data_ptr(),
                 metadata_word_capacity=metadata.numel(), batch=batch, physical_batches=physical_batches,
-                storage_length=storage_length, value_heads=n_v, has_cu=int(cu_seqlens is not None), is_packed=int(is_packed),
+                storage_length=storage_length, value_heads=n_v, query_heads=n_qk, has_cu=int(cu_seqlens is not None), is_packed=int(is_packed),
                 core_num=core_num, workspace_slots=WORKSPACE_SLOTS, template_kind=template_id,
             )
         except Exception:
@@ -1263,40 +1389,14 @@ def clear_metadata_caches():
         _AICPU_COMPILED = None
 
 
-# BNSD and BSND/TND coefficients, followed by historical calibration coverage.
+# Nonnegative PR/DT overlap costs in fs, schema and switch margin (ppm).
 _ROUTE_PARAMETERS = (
-    423085,
-    38413,
-    -3296609,
-    -32705,
-    5909545,
-    33970,
-    807651,
-    36681,
-    8,
-    32,
-    1,
-    4,
-    3,
-    96,
-    1,
-    256,
-    -1057161,
-    63178,
-    -2467383,
-    -51441,
-    5132325,
-    70710,
-    2005962,
-    -43262,
-    8,
-    32,
-    1,
-    4,
-    3,
-    96,
-    1,
-    256,
+    9186814023, 3370564786, 626406153, 1128025498, 1373387, 23671856, 47343712, 9356401945, 2784094742, 90806944, 1389569, 0, 0, 6, 49308, 0,
+    11215843015, 3436210752, 639794481, 0, 3384284, 26886339, 54626213, 9689783166, 3494674921, 162687905, 0, 0, 0, 6, 9144, 0,
+)
+_DT_ROUTE_PARAMETERS = (
+    0, 841493061, 532419893, 11710626189, 1162927, 1209759570, 121657864, 10225836548, 2753011972, 0, 388072, 36292141, 3475842, 7, 0, 0,
+    10144697961, 4777475466, 700198041, 0, 4107235, 0, 0, 9689783166, 3494674921, 162687905, 0, 0, 0, 7, 0, 0,
 )
 _ROUTE_TENSORS = {}
 _ROUTE_PARAMETER_LOCK = threading.Lock()
@@ -1310,7 +1410,9 @@ def _get_route_parameters(device):
         with _ROUTE_PARAMETER_LOCK:
             tensor = _ROUTE_TENSORS.get(key)
             if tensor is None:
-                tensor = torch.tensor(_ROUTE_PARAMETERS, dtype=torch.int64).to(device=device, non_blocking=True)
+                device_name = torch.npu.get_device_properties(device).name.upper()
+                parameters = _DT_ROUTE_PARAMETERS if device_name.startswith("ASCEND950DT") else _ROUTE_PARAMETERS
+                tensor = torch.tensor(parameters, dtype=torch.int64).to(device=device, non_blocking=True)
                 _ROUTE_TENSORS[key] = tensor
         tensor.record_stream(stream)
     return tensor, 1

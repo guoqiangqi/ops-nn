@@ -135,13 +135,18 @@ def _reference_lower_matmul(
     diagonal: int,
     cast_operand=None,
     safe_diagonal: bool = False,
+    shared_score_reference: bool = False,
 ) -> torch.Tensor:
-    """Compute causal QK/KKT tiles with 16-token relative-decay references."""
+    """Compute causal QK/KKT tiles with the selected operand-rounding path."""
     result = torch.zeros(*left.shape[:-1], right.shape[-2], dtype=torch.float32, device=left.device)
     cast = (lambda x: x) if cast_operand is None else cast_operand
     for row_start in range(0, CHUNK_SIZE, REFERENCE_BLOCK_SIZE):
         row_end = row_start + REFERENCE_BLOCK_SIZE
-        reference_row = slice(row_start, row_start + 1)
+        # Staged's shared score panels center each 32-row group at row 16/48.
+        # Persistent and the staged fallback reference each 16-row block start.
+        # The reference cancels algebraically, but not after BF16 operand casts.
+        reference_index = (row_start // 32) * 32 + 16 if shared_score_reference else row_start
+        reference_row = slice(reference_index, reference_index + 1)
         reference = cumulative_decay[..., reference_row, :]
         left_rows = cast(
             left[..., row_start:row_end, :] * (cumulative_decay[..., row_start:row_end, :] - reference).exp(),
@@ -234,7 +239,7 @@ def _stage1_cpu(k, v, q, beta_brc, g, *, scale_value) -> _StageOneGolden:
     return _StageOneGolden(gamma, k_decayed_beta, k_decayed, q_decayed, t, u_pre, w, mqk, k_restored, chunk_decay)
 
 
-def _stage1_npu(k, v, q, beta_brc, g, *, scale_value) -> _StageOneGolden:
+def _stage1_npu(k, v, q, beta_brc, g, *, scale_value, shared_score_reference=False) -> _StageOneGolden:
     """Stage1 NPU-oriented golden：显式 batch/head/chunk 循环 + bf16/fp16 交接。"""
     if v.shape[1] != k.shape[1]:
         rep = v.shape[1] // k.shape[1]
@@ -273,12 +278,16 @@ def _stage1_npu(k, v, q, beta_brc, g, *, scale_value) -> _StageOneGolden:
                 q_decayed_c = _to_bf16_to_fp32(gamma_c * q_c * scale_value)
 
                 t = (
-                    _reference_lower_matmul(k_c, k_c, g_cumsum, diagonal=-1, cast_operand=_to_bf16_to_fp32)
+                    _reference_lower_matmul(
+                        k_c, k_c, g_cumsum, diagonal=-1, cast_operand=_to_bf16_to_fp32,
+                        shared_score_reference=shared_score_reference,
+                    )
                     * beta_c
                 )
                 mqk_c = _to_bf16_to_fp32(
                     _reference_lower_matmul(
                         q_c * scale_value, k_c, g_cumsum, diagonal=0, cast_operand=_to_bf16_to_fp32,
+                        shared_score_reference=shared_score_reference,
                     ),
                 )
 
@@ -623,7 +632,7 @@ def _l0c_cache_reference(stage1, u_pre_fp32, initial_state):
     return updated_values, state_history
 
 
-def _saved_matrix_golden(inputs, q_norm, k_norm, beta, g):
+def _saved_matrix_golden(inputs, q_norm, k_norm, beta, g, *, shared_score_reference=False):
     length = q_norm.shape[-2]
     repeat = inputs.v.shape[1] // q_norm.shape[1]
     scale_value = inputs.scale_value
@@ -638,9 +647,18 @@ def _saved_matrix_golden(inputs, q_norm, k_norm, beta, g):
         bc = _chunk_major(pad_to_chunk(beta))
         gc = _chunk_major(pad_to_chunk(g)).cumsum(-2)
         operand_cast = None if name == "cpu_chunk" else _to_bf16_to_fp32
-        mqk = _reference_lower_matmul(qc * scale_value, kc, gc, diagonal=0, cast_operand=operand_cast)
+        # Keep the independent FP32 formula unchanged; only the NPU reference
+        # models the implementation's choice of BF16 operand scaling.
+        shared_reference = name == "npu_chunk" and shared_score_reference
+        mqk = _reference_lower_matmul(
+            qc * scale_value, kc, gc, diagonal=0, cast_operand=operand_cast,
+            shared_score_reference=shared_reference,
+        )
         t = (
-            _reference_lower_matmul(kc, kc, gc, diagonal=-1, cast_operand=operand_cast)
+            _reference_lower_matmul(
+                kc, kc, gc, diagonal=-1, cast_operand=operand_cast,
+                shared_score_reference=shared_reference,
+            )
             * bc
         )
         identity = torch.eye(CHUNK_SIZE).expand_as(t)
@@ -656,7 +674,7 @@ def _saved_matrix_golden(inputs, q_norm, k_norm, beta, g):
     return matrices, inverse
 
 
-def _saved_golden(inputs, batch_idx, length, *, direct_u=False):
+def _saved_golden(inputs, batch_idx, length, *, direct_u=False, shared_score_reference=False):
     batch_slice = slice(batch_idx, batch_idx + 1)
     q = inputs.q[batch_slice, :, :length].float()
     k = inputs.k[batch_slice, :, :length].float()
@@ -673,13 +691,18 @@ def _saved_golden(inputs, batch_idx, length, *, direct_u=False):
         return F.pad(tensor, (0, 0, 0, (-length) % CHUNK_SIZE))
 
     repeat = inputs.v.shape[1] // q.shape[1]
-    matrices, inverse = _saved_matrix_golden(inputs, q_norm, k_norm, beta, g)
+    matrices, inverse = _saved_matrix_golden(
+        inputs, q_norm, k_norm, beta, g, shared_score_reference=shared_score_reference,
+    )
     padded_q = pad_to_chunk(q_norm.bfloat16())
     padded_k = pad_to_chunk(k_norm.bfloat16())
     padded_v = pad_to_chunk(inputs.v[batch_slice, :, :length])
     padded_beta = pad_to_chunk(beta)
     padded_g = pad_to_chunk(g)
-    npu_stage1 = _stage1_npu(padded_k, padded_v, padded_q, padded_beta, padded_g, scale_value=inputs.scale_value)
+    npu_stage1 = _stage1_npu(
+        padded_k, padded_v, padded_q, padded_beta, padded_g, scale_value=inputs.scale_value,
+        shared_score_reference=shared_score_reference,
+    )
     npu_stage2 = _stage2_npu(npu_stage1, inputs.initial_state[batch_slice])
     u_reference = npu_stage2.u
     h_reference = npu_stage2.state_history
@@ -775,12 +798,14 @@ def _saved_actual_tokens(saved, case):
     return actual
 
 
-def _assert_saved_precision(saved, inputs, case, *, direct_u=False):
+def _assert_saved_precision(saved, inputs, case, *, direct_u=False, shared_score_reference=False):
     _assert_saved_shapes(saved, inputs, case)
     actual = _saved_actual_tokens(saved, case)
     h = saved[-1]
     for batch_idx, length in enumerate(case.lengths):
-        token_golden, matrices, extras = _saved_golden(inputs, batch_idx, length, direct_u=direct_u)
+        token_golden, matrices, extras = _saved_golden(
+            inputs, batch_idx, length, direct_u=direct_u, shared_score_reference=shared_score_reference,
+        )
         for index, expected in enumerate(token_golden):
             tol = 1e-3 if index < 2 else 1e-6
             torch.testing.assert_close(actual[index][batch_idx].float(), expected.float(), atol=tol, rtol=tol)
@@ -919,8 +944,16 @@ def _assert_dynamic_precision_case(case, *, whitebox=False, compare_output_golde
     saved, metadata = result.saved, result.metadata
     initial_state_before = result.initial_state_before
     selected_template = int(metadata[_DYNAMIC_METADATA.HEADER_TEMPLATE].item())
+    # These cases enable bounded gates and sigmoid beta without negative
+    # eigenvalues. Within this range staged uses centered, shared score panels.
+    shared_score_reference = (
+        selected_template == _DYNAMIC_METADATA.TEMPLATE_STAGED
+        and -0.125 <= inputs.scale_value <= 0.125
+        and inputs.lower_bound >= -5.0
+    )
     _assert_saved_precision(
         saved, inputs, case, direct_u=selected_template == _DYNAMIC_METADATA.TEMPLATE_PERSISTENT,
+        shared_score_reference=shared_score_reference,
     )
     if case.layout == "TND":
         state_h = saved[-1].cpu()

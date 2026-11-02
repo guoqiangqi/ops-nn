@@ -18,12 +18,12 @@ from functools import lru_cache
 from typing import Optional, Tuple
 
 import cannbotdsl
-import torch
 from cannbotdsl import Tensor, aot, dtypes, get_platform_info
 from cannbotdsl.lang.host import host
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.ops.arch import get_block_num
 from cannbotdsl.ops.sync import onchip_rewind
+import torch
 
 from .flash_kda_metadata import (
     ABI_VERSION,

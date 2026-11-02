@@ -152,16 +152,16 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 python -m pytest -q test/flash_kda_fwd/test_
 
 ## 性能测试
 
-测量环境：Ascend 950 PR，cannbotdsl 0.7.1、PyTorch 2.10.0、CANN 9.2.0，32 个 AIC。
+测量环境：Ascend 950 PR，cannbotdsl 0.8.0、PyTorch 2.10.0、CANN 9.2.0，32 个 AIC / 64 个 AIV。
 
 `B=1`、`Nqk=Nv=96`、`S=16384`、`Dk=Dv=128`，BF16 输入、FP32 状态，`template="auto"`。
 
 训练前向开启 `disable_recompute=True`、`return_intermediate_state=True`、`output_final_state=True`；Q/K 归一化、gate 激活和 beta sigmoid 均在内核完成，`allow_neg_eigval=False`。
 
-每轮预热 50 次、采样 40 次，共 3 轮。下表为 120 次设备 kernel Task Duration 的中位数；未额外清理缓存，不包含 metadata 生成、编译和 host 分配时间。
+预热 5 次、采样 20 次，下表为设备 kernel Task Duration 的中位数。每次预热和计时前使用 1 GiB 数据进行 L2 软件驱逐并同步；清 L2、metadata 生成、编译和 host 分配时间不计入延迟。
 
 | 布局 | Q/K/V shape | 延迟（μs） |
 |:---|:---|---:|
-| BNSD | `[1, 96, 16384, 128]` | 6114.947 |
-| BSND | `[1, 16384, 96, 128]` | 6451.615 |
-| TND | `[16384, 96, 128]` | 6435.956 |
+| BNSD | `[1, 96, 16384, 128]` | 5754.416 |
+| BSND | `[1, 16384, 96, 128]` | 6653.787 |
+| TND | `[16384, 96, 128]` | 6643.432 |
