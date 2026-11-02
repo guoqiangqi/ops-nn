@@ -11,6 +11,7 @@
 __all__ = [
     "situ_glu",
     "situ_glu_grad",
+    "situ_glu_group",
     "swiglu_group",
     "swiglu_group_backward",
     "swiglu_group_grad",
@@ -21,6 +22,7 @@ __all__ = [
 from .situ_glu import situ_glu
 from .situ_glu_grad import situ_glu_grad
 from .swiglu_group import swiglu_group
+from .situ_glu_group import situ_glu_group
 from .swiglu_group_grad import swiglu_group_backward, swiglu_group_grad
 from .cla_gate_quant import cla_gate_quant
 from .swiglu_group_quant import swiglu_group_quant
