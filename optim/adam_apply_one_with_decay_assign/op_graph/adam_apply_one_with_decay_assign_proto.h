@@ -39,7 +39,7 @@ float16, float32, bfloat16.
 float16, float32, bfloat16.
 * @li mul4_x: A ND tensor specifying weight. Values must be greater than or equal to 0. Support float16, float32,
 bfloat16.
-* @li add2_y: A ND tensor ued for improving numerical stability. Values must be greater than 0. Support float16,
+* @li add2_y: A ND tensor used for improving numerical stability. Values must be greater than 0. Support float16,
 float32, bfloat16. \n
 
 *@par Outputs:
