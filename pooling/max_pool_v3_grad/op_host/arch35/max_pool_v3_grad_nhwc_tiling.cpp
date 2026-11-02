@@ -180,18 +180,21 @@ bool MaxPoolV3GradNHWCTilingImpl::TrySplitAlignC()
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
         int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.moveDataNumCacheLine);
-        int64_t bestSplit = 1;
+        // 入口 tmpCAligned 已通过校验; 二分无成功候选时必须保留该值, 不可无条件回写
+        // bestSplit(默认 1)*moveDataNumCacheLine, 否则 cX < moveDataNumCacheLine 时会下发
+        // 未通过校验的超额预留(cInner 被抬到超过 cX, 接近 UB 上限时越界)
+        int64_t bestCInner = tmpCAligned;
         while (left <= right) {
             int64_t mid = left + (right - left) / 2;
             splitData.cOutputInner = mid * baseData.moveDataNumCacheLine;
             if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-                bestSplit = mid;
+                bestCInner = splitData.cOutputInner;
                 left = mid + 1;
             } else {
                 right = mid - 1;
             }
         }
-        splitData.cOutputInner = bestSplit * baseData.moveDataNumCacheLine;
+        splitData.cOutputInner = bestCInner;
         if (splitData.cOutputInner > baseData.proDataNumInOneBeat) {
             splitData.cOutputInner = baseData.proDataNumInOneBeat;
         }
@@ -237,27 +240,46 @@ void MaxPoolV3GradNHWCTilingImpl::SplitUnalignHWC()
         }
     }
 
+    // C 轴收缩先于 W 收缩: C 档位在当前(较大) W 下校验通过, 后续 W 只减不增, 校验结果保持有效。
+    // 修复: 原实现先在残留 cInner(pad/overlap 分支为整轴 cX, 无 pad 分支为 moveDataNum 档)
+    // 上校验, 通过后直接置 proDataNumInOneBeat, 校验态与下发态不一致(64 档缓冲可能大于校验档,
+    // 接近 UB 上限时下发越界态); 二分全败时又无条件回写 64 档。改为对下发值本身校验:
+    // 64 档通过则向上二分取更大档位; 64 档超限则回退 moveDataNum 档。
     if (inputData->cX <= baseData.proDataNumInOneBeat) {
         splitData.cOutputInner = inputData->cX;
-        return;
-    } else if (IsMeetUBSize()) {
-        splitData.cOutputInner = baseData.proDataNumInOneBeat;
-        return;
     } else {
-        int64_t left = 1;
-        int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.proDataNumInOneBeat);
-        int64_t bestSplit = 1;
-        while (left <= right) {
-            int64_t mid = left + (right - left) / 2;
-            splitData.cOutputInner = mid * baseData.proDataNumInOneBeat;
-            if (IsMeetUBSize()) {
-                bestSplit = mid;
-                left = mid + 1;
-            } else {
-                right = mid - 1;
+        splitData.cOutputInner = baseData.proDataNumInOneBeat;
+        if (IsMeetUBSize()) {
+            int64_t left = 1;
+            int64_t right = Ops::Base::CeilDiv(inputData->cX / 2, baseData.proDataNumInOneBeat);
+            int64_t bestCInner = baseData.proDataNumInOneBeat;
+            while (left <= right) {
+                int64_t mid = left + (right - left) / 2;
+                splitData.cOutputInner = mid * baseData.proDataNumInOneBeat;
+                if (IsMeetUBSize()) {
+                    bestCInner = splitData.cOutputInner;
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+            }
+            splitData.cOutputInner = bestCInner;
+        } else {
+            splitData.cOutputInner = std::min(inputData->cX, baseData.moveDataNumCacheLine);
+            if (!IsMeetUBSize()) {
+                // 防御: 理论不可达(最小 tile 下该档不劣于 IsCapable 校验域), 恢复 64 档交 W 收缩兜底
+                splitData.cOutputInner = baseData.proDataNumInOneBeat;
             }
         }
-        splitData.cOutputInner = bestSplit * baseData.proDataNumInOneBeat;
+    }
+
+    // 修复: 原流程在 hInner==1 且 wInner<=proDataNumInOneBeat 时即结束, 不再校验 UB。
+    // 大 kernel(如 kH=127, sH=1)场景 hIn=CeilDiv(kH,sH) 很大, 即使 hInner 已缩到 1,
+    // argmax/grad 缓冲仍可能远超可用 UB 而被直接下发(板上 VEC_ERROR)。
+    // 此处继续缩 W 直到 UB 满足或 W 到最小 tile; 到最小 tile 仍不满足时,
+    // 最终态不劣于 IsCapable 已校验通过的最小 tile(cInner<=64 且 hInner/wInner 均已到 1)。
+    while (!IsMeetUBSize() && splitData.wOutputInner > 1) {
+        DynamicAdjustmentHW();
     }
 }
 
@@ -274,7 +296,10 @@ void MaxPoolV3GradNHWCTilingImpl::SearchBestTiling()
         if (TrySplitAlignW()) {
             return;
         }
-        if (TrySplitAlignC()) {
+        // bigK(窗口流式加载)与 TrySplitAlignC 的 H/W 双向 stride 网格切分组合,
+        // 板上存在 kernel 侧挂死(AIC Task TIMEOUT, 单核正常/多核挂死, 见验证报告);
+        // 收敛到 SplitUnalignHWC(checkRange=1, 板上已验证)兜底, 待 kernel 根因修复后放开
+        if (splitData.isBigKernel != 1 && TrySplitAlignC()) {
             return;
         }
     }
