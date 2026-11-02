@@ -322,8 +322,6 @@ __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t ch
         AscendC::Reg::Duplicate(v1, (U)wStride, p0);
         AscendC::Reg::Duplicate(v2, (U)channels, p0); // channels
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-        // dav-516r2 (Ascend5162A)：Reg::Div 对 uint/int32 结果错误（i/kW 返回错误商导致 gather 窗口索引偏移 → vgather2
-        // 读穿 UB），5162 走移位法 UintDivs
         UintDivs(vd0, v0, (U)channels, p0);
 #else
         AscendC::Reg::Div(vd0, v0, v2, p0); // i / channels
