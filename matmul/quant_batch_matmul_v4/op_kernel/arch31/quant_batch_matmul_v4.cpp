@@ -740,6 +740,7 @@ public:
         }
         WaitFlag<HardEvent::FIX_MTE2>(EVT_NV_L1);
         WaitFlag<HardEvent::V_MTE1>(EVT_NV_PVU);
+        WaitFlag<HardEvent::MTE1_FIX>(EVT_NV_MFX);
     }
 
 private:
