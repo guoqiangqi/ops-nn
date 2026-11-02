@@ -13,27 +13,128 @@
 
 ## 功能说明
 
-算子功能：进行[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) api的结果的反向计算。
+- 算子功能：计算[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md)的反向传播，即 KL 散度损失对输入`input`的梯度。
+- 计算公式：
+
+  前向损失的逐元素形式为 $l = target \times (\log target - input)$（`log_target=false`，此时`target`为概率值）或 $l = \exp(target) \times (target - input)$（`log_target=true`，此时`target`为对数概率值）。对`input`求偏导后，逐元素梯度为：
+
+  $$
+  y = \begin{cases}
+  -grad \times target, & log\_target = false \\
+  -grad \times \exp(target), & log\_target = true
+  \end{cases}
+  $$
+
+  再按`reduction`对梯度做缩放：
+
+  $$
+  y = \begin{cases}
+  y, & reduction = none \\
+  y, & reduction = sum \\
+  y / N_{total}, & reduction = mean \\
+  y / N_{batch}, & reduction = batchmean
+  \end{cases}
+  $$
+
+  其中 $N_{total}$ 为`input`的元素总数， $N_{batch}$ 为`input`的第 0 维大小（batch 数）。
 
 ## 参数说明
 
-- gradOutput(aclTensor*,计算输入)：Device侧的aclTensor，[数据格式](../../docs/zh/context/data_format.md)支持ND。shape需要与self满足[broadcast关系](../../docs/zh/context/broadcast_relationship.md)。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-- self(aclTensor*,计算输入)：Device侧的aclTensor。[数据格式](../../docs/zh/context/data_format.md)支持ND。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-- target(aclTensor*,计算输入)：Device侧的aclTensor，[数据格式](../../docs/zh/context/data_format.md)支持ND。shape需要与self满足[broadcast关系](../../docs/zh/context/broadcast_relationship.md)。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
-- reduction(int64_t,计算输入)：Host侧的int64_t，[数据格式](../../docs/zh/context/data_format.md)支持ND。指定要应用到输出的缩减。支持0（‘none’）| 1（‘mean’）| 2（‘sum’）|3（‘batchmean’）。‘none’表示不应用减少，‘mean’表示输出的总和将除以输出中的元素数，‘sum’表示输出将被求和，‘batchmean’表示输出的总和将除以batch的个数。
-- logTarget(bool,计算输入)：Host侧的BOOL类型，是否对target进行log空间转换。
-- out(aclTensor*,计算输出)：Device侧的aclTensor，shape与self相同。支持[非连续的Tensor](../../docs/zh/context/non_contiguous_tensor.md)。
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
+  <table style="table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 130px">
+  <col style="width: 130px">
+  <col style="width: 360px">
+  <col style="width: 250px">
+  <col style="width: 130px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>grad</td>
+      <td>输入</td>
+      <td>梯度反向输入，公式中的输入grad。shape需要能够广播到input与target的<a href="../../docs/zh/context/broadcast_relationship.md">broadcast</a>结果形状。维度不超过8维。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>input</td>
+      <td>输入</td>
+      <td>前向的输入张量，公式中的输入input。shape需要与target满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。维度不超过8维。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>target</td>
+      <td>输入</td>
+      <td>真实的标签，公式中的输入target。log_target为true时按对数概率解释。shape需要与input满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。维度不超过8维。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>reduction</td>
+      <td>可选属性</td>
+      <td><ul><li>指定要应用到输出的缩减方式，对应公式中的缩放分支。</li><li>取值支持"none" | "mean" | "sum" | "batchmean"。</li><li>默认值为"mean"。</li></ul></td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>log_target</td>
+      <td>可选属性</td>
+      <td><ul><li>是否对target进行log空间转换，对应公式中的分支选择。</li><li>默认值为false。</li></ul></td>
+      <td>BOOL</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>反向计算得到的梯度，公式中的输出y。shape与input相同。</td>
+      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>ND</td>
+    </tr>
+  </tbody>
+  </table>
+
+  上表为算子IR（`op_graph/kl_div_loss_grad_proto.h`）定义的参数。通过 aclnn API 调用时参数命名不同，对应关系如下：
+
+  | 算子IR参数 | aclnn API参数 | 说明 |
+  |:---|:---|:---|
+  | grad | gradOutput | 同一参数的不同命名 |
+  | input | self | 同一参数的不同命名 |
+  | target | target | 命名一致 |
+  | y | out | 同一参数的不同命名 |
+  | reduction（STRING） | reduction（int64_t） | aclnn API使用整型枚举 0（'none'）\| 1（'mean'）\| 2（'sum'）\| 3（'batchmean'） |
+  | log_target（BOOL） | logTarget（bool） | 同一属性的不同命名 |
+
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：数据类型支持FLOAT、FLOAT16、BFLOAT16。
 
 ## 约束说明
 
-- self的shape与out的shape必须相同。
+- 数据格式仅支持ND。
+- grad、input、target与y的数据类型必须一致，取值仅支持BFLOAT16、FLOAT16、FLOAT；不一致时算子tiling阶段报错。
+- input的shape与y的shape必须相同。
+- input与target的shape需满足broadcast关系；grad的shape必须与broadcast(input, target)的结果形状完全一致，否则通过 aclnn API 调用时返回ACLNN_ERR_PARAM_INVALID（161002）。仅满足"grad与input可broadcast"并不充分，例如input=[1,2]、target=[3,2]、grad=[1,2]会被拒绝。
+- grad、input、target与y的维度个数（rank）均不超过8。
+- reduction取值域：算子IR支持"none"、"mean"、"sum"、"batchmean"，tiling阶段对其余字符串报错；aclnn API支持整型0、1、2、3，其余取值返回ACLNN_ERR_PARAM_INVALID（161002）。
+- reduction为"mean"或"batchmean"时，input不可为空Tensor（存在元素数为0的维度），否则tiling阶段报错。
+- 空Tensor（存在零长度维、元素总数为0）的行为按调用通路区分，三者口径当前不一致，统一方案待裁定：
+    - aclnn API：self为空Tensor时第一段接口直接返回ACLNN_SUCCESS且workspaceSize为0，不下发设备计算。
+    - GE图模式：reduction为"mean"或"batchmean"时tiling阶段报错；reduction为"none"或"sum"时1维零尺寸输入在共享broadcast tiling中失败。
+    - InferShape阶段不对空Tensor做拦截，输出shape按input透传。
+- 动态shape：算子定义声明支持动态shape与动态rank（`op_host/kl_div_loss_grad_def.cpp`中DynamicShapeSupportFlag、DynamicRankSupportFlag、DynamicCompileStaticFlag均为true）。GE图模式下shape中的-1表示未知维、-2表示未知rank，未知维在编译期不参与元素数推导，reduction为"mean"或"batchmean"时需在执行期确定实际shape。通过 aclnn API 调用时所有输入shape必须已确定，不接受未知维。
+- log_target为true时计算包含exp(target)，target大于ln(dtype最大值)时结果溢出为inf：FLOAT约88.72、BFLOAT16约88.72、FLOAT16约11.09。超出该输入域时输出为inf或nan，属浮点表示范围限制。
+- 次正规数（subnormal）输入按IEEE 754语义参与计算，中间计算在FLOAT精度下进行；FLOAT16与BFLOAT16输入的次正规量级在转换为FLOAT后不再是次正规。
+- 确定性计算：KlDivLossGrad默认确定性实现。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | 通过[aclnnKlDivBackward](docs/aclnnKlDivBackward.md)接口方式调用KlDivLossGrad算子。 |
+| aclnn API  | [test_aclnn_kl_div_loss_grad.cpp](examples/test_aclnn_kl_div_loss_grad.cpp) | 通过[aclnnKlDivBackward](docs/aclnnKlDivBackward.md)接口方式调用KlDivLossGrad算子。 |
+| GE图模式  | - | 通过[算子IR](op_graph/kl_div_loss_grad_proto.h)构图方式调用KlDivLossGrad算子。 |
