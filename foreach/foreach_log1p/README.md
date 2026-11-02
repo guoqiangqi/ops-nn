@@ -49,14 +49,14 @@
       <td>x</td>
       <td>输入</td>
       <td>表示先加一再进行以e为底的对数函数运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示最终输出结果，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>表示最终输出结果，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`中对应位置的Tensor的shape一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -65,7 +65,14 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- x/y中单个Tensor列表的Tensor数量不能超过256。
+- x与y的Tensor数量必须一致。
+- y中对应位置的Tensor的shape必须与x一致。
+- x/y中单个Tensor的维度取值范围为0-8维，超过时报错。
+- 支持空Tensor（元素数为0）。
+- 非连续Tensor输入由框架自动转换为连续Tensor后执行。
+- 非连续Tensor输出由框架自动转换为连续Tensor后执行。
+- `-1`（动态维度）与`-2`（动态Rank）标记由Host推导阶段按框架约定处理；内核侧Tiling要求shape已具体化且元素数非负。
 
 ## 调用说明
 

@@ -55,6 +55,8 @@ TEST_F(foreach_log1p_test, test_case_float_1)
 
     ICPU_SET_TILING_KEY(2);
 
+    ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
+
     FreeTensorListForeachLog1p<float>(x2, shapeInfos, "float32");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
@@ -87,6 +89,8 @@ TEST_F(foreach_log1p_test, test_case_float16_2)
 
     ICPU_SET_TILING_KEY(1);
 
+    ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
+
     FreeTensorListForeachLog1p<half>(x2, shapeInfos, "float16");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
@@ -118,6 +122,8 @@ TEST_F(foreach_log1p_test, test_case_bfloat16_3)
     uint8_t* x2 = CreateTensorListForeachLog1p<bfloat16_t>(shapeInfos, "bfloat16_t");
 
     ICPU_SET_TILING_KEY(4); // bfloat16_t
+
+    ICPU_RUN_KF(foreach_log1p, blockDim, x1, x2, workspace, tiling);
 
     FreeTensorListForeachLog1p<bfloat16_t>(x2, shapeInfos, "bfloat16_t");
     AscendC::GmFree((void*)workspace);
