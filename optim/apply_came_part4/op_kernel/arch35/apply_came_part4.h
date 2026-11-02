@@ -635,7 +635,15 @@ __aicore__ inline void ApplyCamePart4<T>::CopyInSumuc(int64_t baseOffset, int64_
 {
     LocalTensor<float> sumucInput = sumurcQue_.AllocTensor<float>();
     constexpr int64_t FLOAT_PER_BLOCK = ONE_BLK / sizeof(float);
-    DataCopy(sumucInput, sumucGm_[baseOffset], CeilDiv(num, FLOAT_PER_BLOCK) * FLOAT_PER_BLOCK);
+    // Pad the tail block instead of reading past the end of sum_u_c GM
+    // (same pattern as CopyInSumur).
+    DataCopyExtParams scCopyParams{1, static_cast<uint32_t>(num * sizeof(float)), 0, 0, 0};
+    DataCopyPadExtParams<float> scPadParams{true, 0, static_cast<uint8_t>(FLOAT_PER_BLOCK - num % FLOAT_PER_BLOCK), 0};
+    if (num % FLOAT_PER_BLOCK == 0) {
+        DataCopy(sumucInput, sumucGm_[baseOffset], num);
+    } else {
+        DataCopyPad(sumucInput, sumucGm_[baseOffset], scCopyParams, scPadParams);
+    }
     sumurcQue_.EnQue(sumucInput);
 }
 
@@ -691,9 +699,10 @@ __aicore__ inline void ApplyCamePart4<T>::ProcessParam()
 
     // calc denominator once, not in cycle
     // A zero or negative denominator (e.g. beta3=0 with sum_u_rc=0, or beta3=1 with
-    // sum_r=0) would turn rcCoefficient_ into +/-Inf and poison every param_out with
-    // NaN through sqrt/div. Keep the neutral coefficient instead so the update
-    // degrades to the plain (1-lr*wd)*param - lr*m path.
+    // sum_r=0) would turn rcCoefficient_ into +/-Inf and poison every param_out.
+    // Keep a neutral coefficient instead; the sqrt guard below additionally keeps
+    // the (lr*m)/sqrt(r*c) term finite when the r*c product itself is zero
+    // (e.g. a first-step state where r_out/c_out are all zero).
     float denominator = beta3_ * sumR_ / N_ + (1.0f - beta3_) * sumURC_ / (M_ * N_);
     if (!(denominator > 0.0f)) {
         rcCoefficient_ = 1.0f;
@@ -983,6 +992,11 @@ __aicore__ inline void ApplyCamePart4<T>::ComputeParam(int64_t curRNum, int64_t 
     PipeBarrier<PIPE_V>();
     // ub2 = sqrt(1/S)
     Sqrt(ub2, ub1, dataCount);
+    PipeBarrier<PIPE_V>();
+    // A zero sqrt result (r*c == 0, e.g. first-step all-zero r/c state) would make
+    // the following Div produce +/-Inf and poison param_out; clamp those lanes to 1
+    // so the update degrades to the plain (1-lr*wd)*param path.
+    Maxs(ub2, ub2, 1.0f, dataCount);
     PipeBarrier<PIPE_V>();
     // lr*m
     Muls(mF, mF, lr_, dataCount);

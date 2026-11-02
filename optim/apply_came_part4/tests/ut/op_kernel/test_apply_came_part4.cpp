@@ -177,7 +177,8 @@ struct CamePart4HostBuffers {
     }
 };
 
-void RunKernel(CamePart4HostBuffers& b, bool withSumR, bool withGlobalShape, bool setGlobalShapeZero)
+void RunKernel(CamePart4HostBuffers& b, bool withSumR, bool withGlobalShape, bool setGlobalShapeZero,
+               bool useExplicitGs = false, int64_t explicitN = 0, int64_t explicitM = 0)
 {
     ApplyCamePart4TilingData* td = reinterpret_cast<ApplyCamePart4TilingData*>(b.tiling);
     FillTiling(td, b.n, b.m);
@@ -186,8 +187,16 @@ void RunKernel(CamePart4HostBuffers& b, bool withSumR, bool withGlobalShape, boo
     uint8_t* gsAddr = withGlobalShape ? b.globalShape : nullptr;
     if (withGlobalShape) {
         int64_t* gs = reinterpret_cast<int64_t*>(b.globalShape);
-        gs[0] = setGlobalShapeZero ? 0 : b.m; // N (used as c_out denominator / rows of r length in golden)
-        gs[1] = setGlobalShapeZero ? 0 : b.n; // M
+        if (useExplicitGs) {
+            // Explicit values (may be zero/negative) reach the kernel untouched so
+            // the N_/M_ <= 0 fallback inside CalcScalarInput is actually exercised.
+            gs[0] = explicitN;
+            gs[1] = explicitM;
+        } else {
+            // golden/README semantics: gs = (N, M) = (r length, c length)
+            gs[0] = setGlobalShapeZero ? 0 : b.n;
+            gs[1] = setGlobalShapeZero ? 0 : b.m;
+        }
     }
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -197,13 +206,11 @@ void RunKernel(CamePart4HostBuffers& b, bool withSumR, bool withGlobalShape, boo
 
 } // namespace
 
-// RunKernel variant with explicit global_shape values (N, M).
+// RunKernel variant with explicit global_shape values (N, M) that are passed
+// through to the kernel verbatim (no overwrite inside RunKernel).
 void RunKernelWithGlobalShape(CamePart4HostBuffers& b, int64_t gsN, int64_t gsM)
 {
-    int64_t* gs = reinterpret_cast<int64_t*>(b.globalShape);
-    gs[0] = gsN;
-    gs[1] = gsM;
-    RunKernel(b, true, true, false);
+    RunKernel(b, true, true, false, true, gsN, gsM);
 }
 
 class apply_came_part4_test : public testing::Test {
@@ -425,7 +432,6 @@ TEST_F(apply_came_part4_test, test_case_fp32_global_shape_negative_fallback)
     const int64_t n = 8;
     const int64_t m = 4;
     auto b = CamePart4HostBuffers::Alloc(n, m);
-    auto* td = reinterpret_cast<ApplyCamePart4TilingData*>(b.tiling);
 
     auto* param = reinterpret_cast<float*>(b.paramIn);
     auto* mm = reinterpret_cast<float*>(b.mIn);
@@ -438,6 +444,7 @@ TEST_F(apply_came_part4_test, test_case_fp32_global_shape_negative_fallback)
     float beta3Val = 0.9f;
     *reinterpret_cast<float*>(b.beta3) = beta3Val;
     *reinterpret_cast<float*>(b.sumURC) = 1.0f;
+    *reinterpret_cast<float*>(b.sumR) = static_cast<float>(n) * 0.5f; // sum_r, must be initialized (withSumR path)
     for (int64_t i = 0; i < n * m; i++) {
         param[i] = 0.01f * (i + 1);
         mm[i] = 0.01f * (i + 1);
@@ -457,20 +464,89 @@ TEST_F(apply_came_part4_test, test_case_fp32_global_shape_negative_fallback)
 
     auto* rOutV = reinterpret_cast<float*>(b.rOut);
     auto* cOutV = reinterpret_cast<float*>(b.cOut);
-    // gs[0]=-3 falls back to nShape_=8 (r_out denominator), gs[1]=-7 to mShape_=4.
+    // gs=(-3,-7): inside CalcScalarInput N_ -> nShape_=8, M_ -> mShape_=4.
+    // r_out denominator = M_ = 4, c_out denominator = N_ = 8.
     for (int64_t i = 0; i < n; i++) {
-        float expect = beta3Val * r[i] + (1.0f - beta3Val) / static_cast<float>(n) * sumURv[i];
+        float expect = beta3Val * r[i] + (1.0f - beta3Val) / static_cast<float>(m) * sumURv[i];
         EXPECT_NEAR(rOutV[i], expect, 1e-5) << "r_out[" << i << "] (negative global_shape)";
     }
     for (int64_t j = 0; j < m; j++) {
-        float expect = beta3Val * c[j] + (1.0f - beta3Val) / static_cast<float>(m) * sumUCv[j];
+        float expect = beta3Val * c[j] + (1.0f - beta3Val) / static_cast<float>(n) * sumUCv[j];
         EXPECT_NEAR(cOutV[j], expect, 1e-5) << "c_out[" << j << "] (negative global_shape)";
     }
     auto* paramOutV = reinterpret_cast<float*>(b.paramOut);
     for (int64_t i = 0; i < n * m; i++) {
         EXPECT_TRUE(std::isfinite(paramOutV[i])) << "param_out[" << i << "] not finite (negative global_shape)";
     }
-    (void)td;
+    AscendC::GmFree(b.workspace);
+    AscendC::GmFree(b.tiling);
+    AscendC::GmFree(b.paramIn);
+    AscendC::GmFree(b.mIn);
+    AscendC::GmFree(b.rIn);
+    AscendC::GmFree(b.cIn);
+    AscendC::GmFree(b.weightDecay);
+    AscendC::GmFree(b.lr);
+    AscendC::GmFree(b.beta3);
+    AscendC::GmFree(b.sumUR);
+    AscendC::GmFree(b.sumUC);
+    AscendC::GmFree(b.sumURC);
+    AscendC::GmFree(b.sumR);
+    AscendC::GmFree(b.globalShape);
+    AscendC::GmFree(b.paramOut);
+    AscendC::GmFree(b.rOut);
+    AscendC::GmFree(b.cOut);
+}
+
+// Case 6: unaligned c-side tail (m=5) covers the CopyInSumuc DataCopyPad fix
+// (same defect class as CopyInR/CopyInC/CopyInSumur, found in review).
+TEST_F(apply_came_part4_test, test_case_fp32_unaligned_tail_m5)
+{
+    const int64_t n = 8;
+    const int64_t m = 5; // 5 floats = 20B, not 32B aligned -> C-side tail block
+    auto b = CamePart4HostBuffers::Alloc(n, m);
+
+    auto* param = reinterpret_cast<float*>(b.paramIn);
+    auto* mm = reinterpret_cast<float*>(b.mIn);
+    auto* r = reinterpret_cast<float*>(b.rIn);
+    auto* c = reinterpret_cast<float*>(b.cIn);
+    auto* sumURv = reinterpret_cast<float*>(b.sumUR);
+    auto* sumUCv = reinterpret_cast<float*>(b.sumUC);
+    *reinterpret_cast<float*>(b.weightDecay) = 0.1f;
+    *reinterpret_cast<float*>(b.lr) = 0.005f;
+    float beta3Val = 0.9f;
+    *reinterpret_cast<float*>(b.beta3) = beta3Val;
+    *reinterpret_cast<float*>(b.sumURC) = 1.0f;
+    *reinterpret_cast<float*>(b.sumR) = static_cast<float>(n) * 0.5f;
+    for (int64_t i = 0; i < n * m; i++) {
+        param[i] = 0.01f * (i + 1);
+        mm[i] = 0.01f * (i + 1);
+    }
+    for (int64_t i = 0; i < n; i++) {
+        r[i] = 0.5f;
+        sumURv[i] = 1.0f;
+    }
+    for (int64_t j = 0; j < m; j++) {
+        c[j] = 0.1f * (j + 1);
+        sumUCv[j] = 1.0f;
+    }
+
+    RunKernel(b, true, true, false);
+
+    auto* rOutV = reinterpret_cast<float*>(b.rOut);
+    auto* cOutV = reinterpret_cast<float*>(b.cOut);
+    // gs = (n, m) per golden semantics: r_out denominator = m_g = m, c_out = n_g = n
+    for (int64_t i = 0; i < n; i++) {
+        float expect = beta3Val * r[i] + (1.0f - beta3Val) / static_cast<float>(m) * sumURv[i];
+        EXPECT_NEAR(rOutV[i], expect, 1e-5) << "r_out[" << i << "] (tail m=5)";
+    }
+    for (int64_t j = 0; j < m; j++) {
+        float expect = beta3Val * c[j] + (1.0f - beta3Val) / static_cast<float>(n) * sumUCv[j];
+        EXPECT_NEAR(cOutV[j], expect, 1e-5) << "c_out[" << j << "] (tail m=5)";
+    }
+    auto* paramOutV = reinterpret_cast<float*>(b.paramOut);
+    for (int64_t i = 0; i < n * m; i++) {
+        EXPECT_TRUE(std::isfinite(paramOutV[i])) << "param_out[" << i << "] not finite (tail m=5)";
+    }
     AscendC::GmFree(b.workspace);
     AscendC::GmFree(b.tiling);
     AscendC::GmFree(b.paramIn);
