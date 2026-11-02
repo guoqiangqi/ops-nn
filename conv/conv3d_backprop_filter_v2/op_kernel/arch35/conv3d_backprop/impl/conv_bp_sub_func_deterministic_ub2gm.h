@@ -513,8 +513,10 @@ static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf* self, const Globa
     ub2GmParams.srcStride = 0;
     ub2GmParams.blockLen = tailNSize * DST_DTYPE_BYTES;
     ub2GmParams.dstStride = (self->ctx.tiling_->cout - tailNSize) * DST_DTYPE_BYTES;
-    uint64_t tailN = cutMNSize.isNTail ? (self->ctx.singleShapeCin_ * srcStride - cutMNSize.usedNSize) / srcStride :
-                                         shapeCin;
+    uint64_t tailN = shapeCin;
+    if (cutMNSize.isNTail) {
+        tailN = (self->ctx.singleShapeCin_ * srcStride - cutMNSize.usedNSize) / srcStride;
+    }
     ub2GmParams.blockCount = tailN;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(output[dstOffset], self->ctx.vecOutBuf_[srcSize],
@@ -535,9 +537,10 @@ static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(Intf* self, const Globa
                          static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +
                          static_cast<uint64_t>(cutMNSize.usedNSize) / self->ctx.hwK_;
     uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
-    uint64_t tailN = cutMNSize.isNTail ?
-                         (self->ctx.singleShapeCin_ * self->ctx.hwK_ - cutMNSize.usedNSize) / self->ctx.hwK_ :
-                         shapeCin;
+    uint64_t tailN = shapeCin;
+    if (cutMNSize.isNTail) {
+        tailN = (self->ctx.singleShapeCin_ * self->ctx.hwK_ - cutMNSize.usedNSize) / self->ctx.hwK_;
+    }
 
     ub2GmParams.srcStride = ((baseCin - tailN) * DST_DTYPE_BYTES) >> ONE_BLK_SHIFT_SIZE;
     ub2GmParams.blockLen = tailN * DST_DTYPE_BYTES;
