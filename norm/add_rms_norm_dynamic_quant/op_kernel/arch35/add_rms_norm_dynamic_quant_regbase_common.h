@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -15,13 +17,13 @@
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_COMMON_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_COMMON_H_
 
-#include <cmath>
-#include "kernel_operator.h"
-#include "op_kernel/platform_util.h"
-#include "add_rms_norm_dynamic_quant_tiling_data.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
+#include "add_rms_norm_dynamic_quant_tiling_data.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "op_kernel/platform_util.h"
+#include <cmath>
 
 #ifndef FLOAT_OVERFLOW_MODE_CTRL
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -54,8 +56,9 @@ constexpr uint32_t SUM_COUNT = 2;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t NUM_ONE = 1;
-// NormCommon 的 reduce 以 2 个 fp32 vreg 为一个 repeat（见 norm_common/op_kernel/
-// reduce_common_regbase.h 中 remainRepeats / masterRepeats 的算法），reduceBuf 定长须同口径
+// NormCommon 的 reduce 以 2 个 fp32 vreg 为一个 repeat（见
+// norm_common/op_kernel/ reduce_common_regbase.h 中 remainRepeats /
+// masterRepeats 的算法），reduceBuf 定长须同口径
 constexpr uint64_t REDUCE_VREG_PER_REPEAT = 2;
 
 constexpr int32_t VL_SIZE = GetVRegSize();
@@ -206,26 +209,28 @@ __aicore__ inline void InitOptionalGmBuffers(
 }
 
 template <typename T_GAMMA, bool Y3_MODE, bool Y4_MODE, bool HAS_BETA, bool HAS_SMOOTH_SCALE>
-__aicore__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegTensor<float>& yRegFp32,
-                                           RegTensor<float>& rstdReg, RegTensor<float>& gammaRegFp32,
-                                           RegTensor<float>& betaRegFp32, RegTensor<float>& smoothScaleRegFp32,
-                                           RegTensor<float>& scaleReg, MaskReg& maskReg, MaskReg& maskRegFull,
-                                           __ubuf__ float* yTmpAddr, __ubuf__ float* y3Addr, __ubuf__ T_GAMMA* y4Addr,
-                                           uint16_t idx)
+__simd_callee__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegTensor<float>& yRegFp32,
+                                                RegTensor<float>& rstdReg, RegTensor<float>& gammaRegFp32,
+                                                RegTensor<float>& betaRegFp32, RegTensor<float>& smoothScaleRegFp32,
+                                                RegTensor<float>& scaleReg, MaskReg& maskReg, MaskReg& maskRegFull,
+                                                __ubuf__ float* yTmpAddr, __ubuf__ float* y3Addr,
+                                                __ubuf__ T_GAMMA* y4Addr, uint16_t idx)
 {
     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
-        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+        MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
     } else
 #endif
     {
         Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
         if constexpr (Y3_MODE) {
-            StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
+            NormCommon::StoreRegForDtypeAddrRegCallee<float>(y3Addr, xRegFp32, maskReg,
+                                                             AscendC::Reg::CreateAddrReg<float>(idx, V_LENGTH));
         }
         if constexpr (Y4_MODE) {
-            StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
+            NormCommon::StoreRegForDtypeAddrRegCallee<T_GAMMA>(y4Addr, xRegFp32, maskReg,
+                                                               AscendC::Reg::CreateAddrReg<T_GAMMA>(idx, V_LENGTH));
         }
         if constexpr (HAS_BETA) {
             Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
@@ -233,13 +238,133 @@ __aicore__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegTensor
     }
     if constexpr (HAS_SMOOTH_SCALE) {
         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
-        StoreAlign<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
+        StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(idx * V_LENGTH), yRegFp32, maskReg);
         Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
         Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
     } else {
-        StoreAlign<float>(yTmpAddr + idx * V_LENGTH, xRegFp32, maskReg);
+        StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(idx * V_LENGTH), xRegFp32, maskReg);
         Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
         Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
+    }
+}
+
+} // namespace AddRmsNormDynamicQuant
+
+#include "vf/add_rms_norm_dynamic_quant_vf.h"
+
+namespace AddRmsNormDynamicQuant {
+
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantScaleVF(__ubuf__ float* scaleAddr, uint32_t rstdScaleOffset)
+{
+    RegTensor<float> scaleReg;
+    MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+    if constexpr (IsSameType<T_Y, int8_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E4M3FN, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E5M2, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_INT4, maskRegOne);
+    }
+    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
+}
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantYQuantVF(__ubuf__ YCopyDtype<T_Y>* yAddr, __ubuf__ float* scaleAddr,
+                                                   __ubuf__ float* yTmpAddr, uint32_t rstdScaleOffset,
+                                                   uint32_t calCount, uint16_t repeatTimes2)
+{
+    using TyCopy = YCopyDtype<T_Y>;
+    // VF1. Calc y
+    RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
+    RegTensor<half> yRegHalf;
+    RegTensor<TyCopy> yReg;
+    MaskReg maskReg;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+    for (uint16_t idx = 0; idx < (uint16_t)repeatTimes2; idx++) {
+        maskReg = UpdateMask<float>(calCount);
+        AscendC::Reg::AddrReg arOff0 = AscendC::Reg::CreateAddrReg<float>(idx, V_LENGTH);
+        LoadAlign<float>(yRegFp32, yTmpAddr, arOff0);
+        Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+            Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
+            Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
+            AscendC::Reg::AddrReg arOff1 = AscendC::Reg::CreateAddrReg<TyCopy>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff1, maskReg);
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+            Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+            AscendC::Reg::AddrReg arOff2 = AscendC::Reg::CreateAddrReg<TyCopy>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff2, maskReg);
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+            AscendC::Reg::AddrReg arOff3 = AscendC::Reg::CreateAddrReg<TyCopy>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff3, maskReg);
+        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+            RegTensor<int16_t> vregInt16Y;
+            RegTensor<uint16_t> vregTmp1Y;
+            RegTensor<uint8_t> vregTmp2Y;
+            MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
+            Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
+            Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
+            Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
+            Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
+                                                  maskReg);
+            StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + static_cast<uint32_t>(idx * V_LENGTH / 2), vregTmp2Y,
+                                                           mask4Int4);
+        }
+    }
+}
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantYVF(__ubuf__ YCopyDtype<T_Y>* yAddr, __ubuf__ float* scaleAddr,
+                                              __ubuf__ float* xAddr, uint32_t rstdScaleOffset, uint32_t calCount,
+                                              uint16_t repeatTimes)
+{
+    using TyCopy = YCopyDtype<T_Y>;
+    RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
+    RegTensor<half> yRegHalf;
+    RegTensor<TyCopy> yReg;
+    MaskReg maskReg;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+    for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
+        maskReg = UpdateMask<float>(calCount);
+        AscendC::Reg::AddrReg arOff4 = AscendC::Reg::CreateAddrReg<float>(idx, V_LENGTH);
+        LoadAlign<float>(yRegFp32, xAddr, arOff4);
+        Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+            Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
+            Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
+            AscendC::Reg::AddrReg arOff5 = AscendC::Reg::CreateAddrReg<TyCopy>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff5, maskReg);
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+            Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+            AscendC::Reg::AddrReg arOff6 = AscendC::Reg::CreateAddrReg<TyCopy>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff6, maskReg);
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+            AscendC::Reg::AddrReg arOff7 = AscendC::Reg::CreateAddrReg<TyCopy>(idx, V_LENGTH);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr, yReg, arOff7, maskReg);
+        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+            RegTensor<int16_t> vregInt16Y;
+            RegTensor<uint16_t> vregTmp1Y;
+            RegTensor<uint8_t> vregTmp2Y;
+            MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
+            Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
+            Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
+            Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
+            Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
+                                                  maskReg);
+            StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + static_cast<uint32_t>(idx * V_LENGTH / 2), vregTmp2Y,
+                                                           mask4Int4);
+        }
     }
 }
 
@@ -278,86 +403,14 @@ __aicore__ inline void ComputeYScale(LocalTensor<YCopyDtype<T_Y>>& yLocal, Local
         y4Addr = (__ubuf__ T_GAMMA*)y4Local.GetPhyAddr();
     }
 
-    __VEC_SCOPE__
-    {
-        // VF0. Calc scale
-        RegTensor<float> rstdReg, scaleReg;
-        RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
-        MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
-        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
-        MaskReg maskReg;
-
-        Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
-        for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
-            maskReg = UpdateMask<float>(calCount);
-            NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
-            }
-            if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
-            }
-            ComputeYAndAbsMaxVF<T_GAMMA, Y3_MODE, Y4_MODE, HAS_BETA, HAS_SMOOTH_SCALE>(
-                xRegFp32, yRegFp32, rstdReg, gammaRegFp32, betaRegFp32, smoothScaleRegFp32, scaleReg, maskReg,
-                maskRegFull, yTmpAddr, y3Addr, y4Addr, idx);
-        }
-        Reduce<AscendC::Reg::ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
-        if constexpr (IsSameType<T_Y, int8_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E4M3FN, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E5M2, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_INT4, maskRegOne);
-        }
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
-    }
+    asc_vf_call<
+        AddRmsNormDynQuantYScaleVF<T_X, T_GAMMA, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE, HAS_BETA, T_Y, Y3_MODE, Y4_MODE>>(
+        xAddr, rstdAddr, gammaAddr, smoothScaleAddr, betaAddr, scaleAddr, yTmpAddr, y3Addr, y4Addr, rstdScaleOffset,
+        calCount, repeatTimes);
     PipeBarrier<PIPE_V>();
 
     uint16_t repeatTimes2 = (uint16_t)CeilDivision(calCount, V_LENGTH);
-    __VEC_SCOPE__
-    {
-        // VF1. Calc y
-        RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
-        RegTensor<half> yRegHalf;
-        RegTensor<TyCopy> yReg;
-        MaskReg maskReg;
-
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
-        for (uint16_t idx = 0; idx < (uint16_t)repeatTimes2; idx++) {
-            maskReg = UpdateMask<float>(calCount);
-            LoadAlign<float>(yRegFp32, yTmpAddr + idx * V_LENGTH);
-            Div(yRegFp32, yRegFp32, scaleReg, maskReg);
-            if constexpr (IsSameType<T_Y, int8_t>::value) {
-                Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
-                Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
-                Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
-            } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
-                Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
-            } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
-                Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
-            } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
-                RegTensor<int16_t> vregInt16Y;
-                RegTensor<uint16_t> vregTmp1Y;
-                RegTensor<uint8_t> vregTmp2Y;
-                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
-                Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
-                Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
-                Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
-                Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
-                                                      maskReg);
-                StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH / 2, vregTmp2Y, mask4Int4);
-            }
-        }
-    }
+    asc_vf_call<AddRmsNormDynQuantYQuantVF<T_Y>>(yAddr, scaleAddr, yTmpAddr, rstdScaleOffset, calCount, repeatTimes2);
 }
 
 template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true,
@@ -393,35 +446,10 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
         y4Addr = (__ubuf__ T_GAMMA*)y4Local.GetPhyAddr();
     }
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> rstdReg, scaleReg, scaleLastReg;
-        RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
-        MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
-        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
-        MaskReg maskReg;
-
-        Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
-        LoadAlign<float>(scaleLastReg, scaleAddr + rstdScaleOffset);
-        for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
-            maskReg = UpdateMask<float>(calCount);
-            NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
-            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
-            if constexpr (HAS_BETA) {
-                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
-            }
-            if constexpr (HAS_SMOOTH_SCALE) {
-                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
-            }
-            ComputeYAndAbsMaxVF<T_GAMMA, Y3_MODE, Y4_MODE, HAS_BETA, HAS_SMOOTH_SCALE>(
-                xRegFp32, yRegFp32, rstdReg, gammaRegFp32, betaRegFp32, smoothScaleRegFp32, scaleReg, maskReg,
-                maskRegFull, yTmpAddr, y3Addr, y4Addr, idx);
-        }
-        Reduce<AscendC::Reg::ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
-        Max(scaleReg, scaleReg, scaleLastReg, maskRegOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
-    }
+    asc_vf_call<
+        AddRmsNormDynQuantReduceMaxVF<T_X, T_GAMMA, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE, HAS_BETA, Y3_MODE, Y4_MODE>>(
+        xAddr, rstdAddr, gammaAddr, betaAddr, smoothScaleAddr, scaleAddr, yTmpAddr, y3Addr, y4Addr, rstdScaleOffset,
+        calCount, repeatTimes);
 }
 
 template <typename T_Y>
@@ -429,25 +457,7 @@ __aicore__ inline void ComputeScale(LocalTensor<float>& scaleLocal, uint32_t rst
 {
     __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> scaleReg;
-        MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
-
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
-        if constexpr (IsSameType<T_Y, int8_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E4M3FN, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E5M2, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
-        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
-            Muls(scaleReg, scaleReg, DIV_FACTOR_INT4, maskRegOne);
-        }
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
-    }
+    asc_vf_call<AddRmsNormDynQuantScaleVF<T_Y>>(scaleAddr, rstdScaleOffset);
 }
 
 template <typename T_Y>
@@ -461,43 +471,7 @@ __aicore__ inline void ComputeY(LocalTensor<YCopyDtype<T_Y>>& yLocal, LocalTenso
     __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
     __ubuf__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
-        RegTensor<half> yRegHalf;
-        RegTensor<TyCopy> yReg;
-        MaskReg maskReg;
-
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
-        for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
-            maskReg = UpdateMask<float>(calCount);
-            LoadAlign<float>(yRegFp32, xAddr + idx * V_LENGTH);
-            Div(yRegFp32, yRegFp32, scaleReg, maskReg);
-            if constexpr (IsSameType<T_Y, int8_t>::value) {
-                Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
-                Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
-                Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
-            } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
-                Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
-            } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
-                Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
-            } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
-                RegTensor<int16_t> vregInt16Y;
-                RegTensor<uint16_t> vregTmp1Y;
-                RegTensor<uint8_t> vregTmp2Y;
-                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
-                Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
-                Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
-                Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
-                Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
-                                                      maskReg);
-                StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH / 2, vregTmp2Y, mask4Int4);
-            }
-        }
-    }
+    asc_vf_call<AddRmsNormDynQuantYVF<T_Y>>(yAddr, scaleAddr, xAddr, rstdScaleOffset, calCount, repeatTimes);
 }
 
 } // namespace AddRmsNormDynamicQuant

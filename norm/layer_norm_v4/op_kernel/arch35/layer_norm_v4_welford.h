@@ -1,11 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under
+ * the terms and conditions of CANN Open Software License Agreement Version 2.0
+ * (the "License"). Please refer to the License for details. You may not use
+ * this file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON
+ * AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
+ * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
+ * for the full text of the License.
  */
 
 /*!
@@ -16,10 +18,10 @@
 #ifndef LAYER_NORM_V4_WELFORD_H
 #define LAYER_NORM_V4_WELFORD_H
 
-#include "layer_norm_v4_regbase_common.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "kernel_operator.h"
 #include "../../inc/platform.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "layer_norm_v4_regbase_common.h"
 
 namespace LayerNormV4 {
 using namespace AscendC;
@@ -124,7 +126,13 @@ public:
 
         for (int64_t i = 0; i < currentBlockFactor; ++i) {
             // Welford Algorithm
-            WelfordInitialize(mean_, variance_, td_->tileLength);
+            welfordCount = 0;
+            constexpr static uint32_t VL_B32 = LayerNormV4Regbase::GetVRegSize() / sizeof(float);
+            uint16_t loopTimes = (td_->tileLength + VL_B32 - 1) / VL_B32;
+            __ubuf__ float* meamPtr = (__ubuf__ float*)mean_.GetPhyAddr();
+            __ubuf__ float* variancePtr = (__ubuf__ float*)variance_.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(td_->tileLength);
+            asc_vf_call<LayerNormV4WelfordInitializeVF>(meamPtr, variancePtr, count, loopTimes, VL_B32);
             for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
                 int64_t offset = i * td_->N + welfordUpdateCount * td_->tileLength;
                 ProcessWelfordUpdate(offset, td_->tileLength);
@@ -183,7 +191,8 @@ private:
     __aicore__ inline void RefreshCache()
     {
         if constexpr (!IsSameType<M, float>::value) {
-            // float to bfloat16 or float16, input continue and output each repeat have only half value
+            // float to bfloat16 or float16, input continue and output each repeat
+            // have only half value
             CastBatchMeanRstdToDtype<M>((__ubuf__ float*)meanTensor.GetPhyAddr(),
                                         (__ubuf__ float*)rstdTensor.GetPhyAddr(), (__ubuf__ M*)meanTensor.GetPhyAddr(),
                                         (__ubuf__ M*)rstdTensor.GetPhyAddr(), cacheCount);
@@ -233,29 +242,6 @@ private:
             outQueueRstd.FreeTensor(rstdTensor);
         }
         paramAddr += cacheCount;
-    }
-
-    __aicore__ inline void WelfordInitialize(const LocalTensor<float>& mean, const LocalTensor<float>& variance,
-                                             const int64_t elemCnt)
-    {
-        // WelfordInitialize
-        welfordCount = 0;
-        constexpr static uint32_t VL_B32 = LayerNormV4Regbase::GetVRegSize() / sizeof(float);
-        uint16_t loopTimes = (elemCnt + VL_B32 - 1) / VL_B32;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* meamPtr = (__ubuf__ float*)mean.GetPhyAddr();
-            __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
-            uint32_t count = static_cast<uint32_t>(elemCnt);
-            AscendC::Reg::RegTensor<float> xReg;
-            AscendC::Reg::MaskReg pMask;
-            Duplicate(xReg, 0.0f);
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
-                StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
-            }
-        }
     }
 
     __aicore__ inline void ProcessWelfordUpdate(const int64_t offset, const int64_t elemCnt)
@@ -391,6 +377,23 @@ private:
     int64_t cacheCount = 0;
     int64_t paramAddr = 0;
     int64_t welfordCount = 0;
+
+private:
+    // LayerNormV4Regbase::GetVRegSize() / sizeof(float), following the
+    // "GetVRegSize is evaluated in the wrapper" rule).
+    static __simd_vf__ inline void LayerNormV4WelfordInitializeVF(__ubuf__ float* meamPtr, __ubuf__ float* variancePtr,
+                                                                  uint32_t count, uint16_t loopTimes, uint32_t vlB32)
+    {
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::MaskReg pMask;
+        Duplicate(xReg, 0.0f);
+        for (uint16_t i = 0; i < loopTimes; ++i) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            AscendC::Reg::AddrReg outOff = AscendC::Reg::CreateAddrReg<float>(i, vlB32);
+            StoreAlign(meamPtr, xReg, outOff, pMask);
+            StoreAlign(variancePtr, xReg, outOff, pMask);
+        }
+    }
 };
 
 } // namespace LayerNormV4

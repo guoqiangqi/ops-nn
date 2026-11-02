@@ -204,7 +204,7 @@ private:
                 LoadOneTensor<T2>(varLocal, runningVar, pregMaskFp32, offset);
                 AscendC::MicroAPI::MaskReg
                     pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll1, epsilonTmp);
+                NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVar, invstd, pregRstdAll1, epsilonTmp);
 
                 LoadOneTensor<T2>(gammaLocal, gamma, pregMaskFp32, offset);
 

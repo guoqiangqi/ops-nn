@@ -20,6 +20,10 @@
 #include "multi_add_rms_norm_dynamic_quant_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
 namespace MultiAddRmsNormDynamicQuant {
+using AscendC::Reg::Cast;
+using AscendC::Reg::Truncate;
+using AscendC::Reg::UpdateMask;
+
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr int32_t ROW_FACTOR = 128;
 constexpr uint32_t ELEM_PER_REP_FP32 = 64;
