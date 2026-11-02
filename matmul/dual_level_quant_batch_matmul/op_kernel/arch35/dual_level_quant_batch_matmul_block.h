@@ -210,8 +210,9 @@ __aicore__ inline void DualLevelQuantBatchMatmulBaseBlock::UpdateBlockParams(uin
         params_.mSplitAddrOffset = mSplitIdx * singleCoreMSplit;
         params_.nSplitAddrOffset = nSplitIdx * singleCoreNSplit;
         // 偏移量已经超出了tile总大小或多余的尾核，不需要参与计算
+        // lastRoundTiles为0时最后一轮是整轮，不存在多余尾核，不能与上面守卫一样直接比较，否则会把整轮核全部清零
         if (params_.mSplitAddrOffset >= offset_.singleCoreM || params_.nSplitAddrOffset >= offset_.singleCoreN ||
-            blockIdx_ >= (params_.totalTailTile * (params_.totalCnt % tiling_->usedCoreNum))) {
+            (lastRoundTiles != 0 && blockIdx_ >= params_.totalTailTile * lastRoundTiles)) {
             offset_.singleCoreM = 0;
             offset_.singleCoreN = 0;
             return;

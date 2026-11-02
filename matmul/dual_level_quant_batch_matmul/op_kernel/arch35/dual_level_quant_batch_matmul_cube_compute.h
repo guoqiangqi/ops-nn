@@ -190,16 +190,20 @@ __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::DataCopyScaleGmToL1(
     uint64_t scaleKGmGroupNum = Ops::Base::CeilDiv(kSizeAlign, MX_GROUPSIZE);
     uint64_t scaleKL1GroupNum = Ops::Base::CeilDiv(l0Params.scaleKL1Size, MX_GROUPSIZE);
 
-    // Dn2Nz拷贝的目标地址在每dstNzC0Stride(=CeilDiv(scaleKL1GroupNum, B8_IN_B16_NUM))行的边界会多跳一个
+    // Dn2Nz拷贝的目标地址按16行分形向上取整：行数非16倍数时尾部分形会被补齐写满，
+    // 且每dstNzC0Stride(=CeilDiv(scaleKL1GroupNum, B8_IN_B16_NUM))行的边界会多跳一个
     // dstNzC0Stride步长，导致实际占用超出scaleKL1GroupNum * dValue的紧凑区间而踩到相邻L1区域。
-    // 当每行字节数(scaleKL1GroupNum)为32B整数倍时，按min(dstNzC0Stride, 64)行分块拷贝，可保证L1上紧凑排布；
-    // 否则分块边界无法32B对齐会引入块级写竞争，保持单次拷贝
+    // 分块拷贝可保证L1上紧凑排布：块行数取16的倍数(消除分形补齐)且不超过dstNzC0Stride(消除跳步)。
+    // 块行数为16的倍数、scaleKL1GroupNum/scaleKGmGroupNum均为偶数(scaleKL1Size/kSizeAlign为64B对齐)，
+    // 故块基址(L1侧rowOffset*scaleKL1GroupNum字节、GM侧rowOffset*scaleKGmGroupNum字节)必为32B对齐。
+    // 行宽太小(scaleKL1GroupNum<32，凑不出16行块)时保持单次拷贝：此时footprint有界
+    // (dValue<=256时最大256*30+256*32=15872B < 32KB槽位)，不会发生越界。
     uint64_t scaleDn2NzStride = Ops::Base::CeilDiv(scaleKL1GroupNum, B8_IN_B16_NUM);
-    uint64_t scaleRowsPerCopy = scaleDn2NzStride < SCALE_DN2NZ_MAX_ROWS ? scaleDn2NzStride : SCALE_DN2NZ_MAX_ROWS;
-    bool scaleRowAligned = (scaleKL1GroupNum % ONE_BLK_SIZE == 0);
+    uint64_t scaleMaxRows = scaleDn2NzStride < SCALE_DN2NZ_MAX_ROWS ? scaleDn2NzStride : SCALE_DN2NZ_MAX_ROWS;
+    uint64_t scaleRowsPerCopy = scaleMaxRows / BLOCK_CUBE * BLOCK_CUBE;
     uint64_t aScaleGmOffset = (blockParams.mGmOffset * scaleKGmGroupNum + blockParams.kGmOffset / MX_GROUPSIZE) /
                               B8_IN_B16_NUM;
-    if (scaleRowAligned) {
+    if (scaleRowsPerCopy != 0) {
         for (uint64_t rowOffset = 0; rowOffset < l0Params.mL1Size; rowOffset += scaleRowsPerCopy) {
             uint64_t rows = rowOffset + scaleRowsPerCopy <= l0Params.mL1Size ? scaleRowsPerCopy :
                                                                                l0Params.mL1Size - rowOffset;
@@ -221,7 +225,7 @@ __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::DataCopyScaleGmToL1(
 
     uint64_t bScaleGmOffset = (blockParams.nGmOffset * scaleKGmGroupNum + blockParams.kGmOffset / MX_GROUPSIZE) /
                               B8_IN_B16_NUM;
-    if (scaleRowAligned) {
+    if (scaleRowsPerCopy != 0) {
         for (uint64_t rowOffset = 0; rowOffset < l0Params.nL1Size; rowOffset += scaleRowsPerCopy) {
             uint64_t rows = rowOffset + scaleRowsPerCopy <= l0Params.nL1Size ? scaleRowsPerCopy :
                                                                                l0Params.nL1Size - rowOffset;
