@@ -1,0 +1,122 @@
+[
+  {
+    "testcase_name": "foreach_sigmoid_f32_01",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 2,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_02",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 3,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_03",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 4,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_04",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 5,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_05",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 6,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_06",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 7,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_07",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 8,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_08",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 9,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_09",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 10,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f32_10",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 11,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f16_01",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 12,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f16_02",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 13,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f16_03",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 14,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f16_04",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 15,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_f16_05",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 16,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_bf16_01",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 17,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_bf16_02",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 18,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_bf16_03",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 19,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_bf16_04",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 20,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  },
+  {
+    "testcase_name": "foreach_sigmoid_bf16_05",
+    "path": "runtime-evidence/st-review-inputs/aclnn/L0/0.csv",
+    "csv_record": 21,
+    "source": "/mnt/workspace/gitCode/cann/code repo/operator-artifacts/cannbot-simt/ForeachSigmoid/deliverables/testcase/aclnn_foreach_sigmoid_fix.csv"
+  }
+]
