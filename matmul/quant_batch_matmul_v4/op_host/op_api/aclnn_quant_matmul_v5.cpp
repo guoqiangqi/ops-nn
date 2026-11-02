@@ -280,7 +280,6 @@ static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& qua
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
@@ -292,7 +291,6 @@ static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& qua
     OP_CHECK_NULL(x2Scale, return false);
     OP_CHECK_NULL(out, return false);
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
-
     // 不支持参数
     if (!isA8W4 && yScale != nullptr && !yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "not empty/null",
@@ -704,10 +702,10 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // scaleLastDimSize: x2Scale Shape: (n, groupDim / scaleLastDimSize, scaleLastDimSize)
-        size_t scaleLastDimSize = x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE ? MXHIF4_SCALE_LAST_DIM_SIZE :
-                                                                                         MX_SCALE_LAST_DIM_SIZE;
+        int64_t scaleLastDimSize = x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE ? MXHIF4_SCALE_LAST_DIM_SIZE :
+                                                                                          MX_SCALE_LAST_DIM_SIZE;
         if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(scaleLastDimSize)) ||
-            x2Scale->GetViewShape().GetDim(2) != scaleLastDimSize) {
+            x2Scale->GetViewShape().GetDim(2) != scaleLastDimSize) { // 2 ：获取第三维度参数
             OP_LOGE_FOR_INVALID_SHAPE(kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
                                       "[" + std::to_string(x2NDim) + ", " +
                                           std::to_string(CeilDiv(groupDim, static_cast<int64_t>(scaleLastDimSize))) +
