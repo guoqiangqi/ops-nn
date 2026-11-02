@@ -217,13 +217,13 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     // Account for all TBufs, compiler/private state and two output tiles. Input
     // windows and output tiles shrink before any legal public shape is rejected.
 #ifndef UNION_SPARSE_META_SIMD_INPUT_WINDOW
-#define UNION_SPARSE_META_SIMD_INPUT_WINDOW 128
+#define UNION_SPARSE_META_SIMD_INPUT_WINDOW 512
 #endif
 #ifndef UNION_SPARSE_META_SIMD_OUTPUT_KIB
-#define UNION_SPARSE_META_SIMD_OUTPUT_KIB 32
+#define UNION_SPARSE_META_SIMD_OUTPUT_KIB 16
 #endif
 #ifndef UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT
-#define UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT 0
+#define UNION_SPARSE_META_SIMD_ADAPTIVE_OUTPUT 1
 #endif
 #ifndef UNION_SPARSE_META_SIMD_LEGACY_FALLBACK
 #define UNION_SPARSE_META_SIMD_LEGACY_FALLBACK 1

@@ -2,13 +2,13 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software under CANN Open Software License Agreement Version2.0.
  */
-// Included in UnionSparseMeta's private class scope. The production selector
-// stays disabled until complete-output and board A/B acceptance has passed.
+// Included in UnionSparseMeta's private class scope. Production eligibility
+// includes full UB budgeting and a conservative request-local cost model.
 #ifndef UNION_SPARSE_META_SIMD_VECTOR_LANES
-#define UNION_SPARSE_META_SIMD_VECTOR_LANES 128
+#define UNION_SPARSE_META_SIMD_VECTOR_LANES 512
 #endif
 #ifndef UNION_SPARSE_META_SIMD_VECTOR_PREFETCH
-#define UNION_SPARSE_META_SIMD_VECTOR_PREFETCH 0
+#define UNION_SPARSE_META_SIMD_VECTOR_PREFETCH 1
 #endif
 static constexpr int32_t kDefaultVectorLanes = GroupWidth != 8 && UNION_SPARSE_META_SIMD_VECTOR_LANES > 256 ?
     256 : UNION_SPARSE_META_SIMD_VECTOR_LANES;
