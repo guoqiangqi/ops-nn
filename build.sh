@@ -1620,7 +1620,7 @@ build_example() {
     IFS=';' read -ra COMPUTE_UNITS <<<"$COMPUTE_UNIT_SHORT"
     unit=${COMPUTE_UNITS[0]}
   fi
-  if [[ "$unit" == "ascend950" || "$unit" == "ascend350" || "$unit" == "ascend960dt" || "$unit" == "ascend960pr" || "$unit" == "ascend5162a" ]]; then
+  if [[ "$unit" == "ascend950" || "$unit" == "ascend350" || "$unit" == "ascend960dt" || "$unit" == "ascend960pr" ]]; then
     files+=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
   fi
   if [[ "$unit" == "ascend910b" ]]; then
