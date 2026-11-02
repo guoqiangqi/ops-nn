@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file nn_norm_ops.h
+ * \file mse_loss_proto.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_NN_NORM_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_NN_NORM_OPS_H_
+#ifndef OPS_BUILT_IN_OP_PROTO_INC_MSE_LOSS_PROTO_H_
+#define OPS_BUILT_IN_OP_PROTO_INC_MSE_LOSS_PROTO_H_
 
 #include "graph/operator_reg.h"
 namespace ge {
@@ -40,4 +40,4 @@ REG_OP(MseLoss)
     .OP_END_FACTORY_REG(MseLoss)
 
 } // namespace ge
-#endif // OPS_BUILT_IN_OP_PROTO_INC_NN_NORM_OPS_H_
+#endif // OPS_BUILT_IN_OP_PROTO_INC_MSE_LOSS_PROTO_H_
