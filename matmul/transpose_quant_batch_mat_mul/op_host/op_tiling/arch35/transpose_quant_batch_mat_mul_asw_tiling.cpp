@@ -637,8 +637,10 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
         }
     }
     if (isMxScale) {
-        const uint64_t fallbackKL1 = runInfo_.baseK * std::min(runInfo_.stepKa, runInfo_.stepKb);
-        tilingData.scaleKL1 = isMxL1Tiled_ ? scaleKL1_ : static_cast<uint32_t>(fallbackKL1);
+        // 950/960 共用 Blaze MX kernel，两架构都消费 scaleKL1，不可按 npuArch 隔离写入；
+        // 未走 qbmm L1 tiling 时兜底值必须等于 kL1（scaleFactor=1），直接引用基类写入的
+        // tilingData.kL1，避免重复推导公式与基类 kL1 的 min+钳4 定义产生偏差。
+        tilingData.scaleKL1 = isMxL1Tiled_ ? scaleKL1_ : tilingData.kL1;
     }
     if (isMxTailWindowed_) {
         tilingData.matMulTilingData.mTailCnt = mTailTile_;
