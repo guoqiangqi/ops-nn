@@ -296,7 +296,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     } else if (IsAddMulOpType(opType)) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
-    }theirs
+    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
