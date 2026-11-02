@@ -30,7 +30,7 @@
 
 ## 约束说明
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   - 输入和输出支持FLOAT、FLOAT16数据类型和ND格式，且shape与dtype必须相同。
   - 输入rank为1至8。支持动态shape/rank建图，执行时各维度必须已经确定。
   - 每个执行时维度和输入总元素数均不超过 9223372036854775807（int64 上限；实际受设备内存约束）。
@@ -44,4 +44,4 @@
 | 图模式调用 | [test_geir_centralization](examples/test_geir_centralization.cpp) | 通过算子IR构图方式调用Centralization算子，IR定义见 [centralization_proto.h](op_graph/centralization_proto.h)。 |
 | TensorFlow 解析通路 | - | 通过 TensorFlow 自定义算子 `Centralization`（OriginOpType=Centralization）经 GE 解析执行，参数与算子IR一致（x 输入、axes 可选属性、y 输出）。 |
 
-当前支持GE图模式和TensorFlow解析通路，不提供aclnn、PyTorch或ONNX专用接口。ascend950 仅支持 ND 格式，不支持 FRACTAL_NZ、FRACTAL_Z 等格式。
+当前支持GE图模式和TensorFlow解析通路，不提供aclnn、PyTorch或ONNX专用接口。本算子仅支持 ND 格式，不支持 FRACTAL_NZ、FRACTAL_Z 等格式。
