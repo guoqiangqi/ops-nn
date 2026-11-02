@@ -11,5 +11,6 @@
 #include "../../../kth_value/op_host/arch35/kth_value_tiling_arch35.h"
 
 namespace optiling {
+// Median shares the KthValue tiling implementation and compile metadata.
 IMPL_OP_OPTILING(Median).Tiling(Tiling4Median).TilingParse<KthValueCompileInfo>(TilingPrepare4Median);
 } // namespace optiling
