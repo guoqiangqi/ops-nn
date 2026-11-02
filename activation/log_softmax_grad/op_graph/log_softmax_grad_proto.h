@@ -27,7 +27,8 @@ namespace ge {
 
 *@par Attributes:
 * axis: An optional list of ints. Multi-axis reduction is supported. Defaults to "{-1}".
-* For Ascend 950PR&950DT and Ascend350 products (arch35), only single-axis reduction is supported. \n
+* Only single-axis reduction is supported on Ascend 950PR&950DT products and arch35 targets (Ascend350, Ascend960DT, and
+Ascend960PR). \n
 
 *@par Outputs:
 * y: An ND tensor. Has the same data type and shape as "grad". \n
