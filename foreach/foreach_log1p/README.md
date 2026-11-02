@@ -49,14 +49,14 @@
       <td>x</td>
       <td>输入</td>
       <td>表示先加一再进行以e为底的对数函数运算的输入张量列表，对应公式中的`x`。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示最终输出结果，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>表示最终输出结果，对应公式中的`y`。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`中对应位置的Tensor的shape一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -65,7 +65,14 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- x/y中单个Tensor列表的Tensor数量不能超过256。
+- x与y的Tensor数量必须一致。
+- y中对应位置的Tensor的shape必须与x一致。
+- 支持空Tensor（元素数为0）。
+- 支持空TensorList（列表内无Tensor），此时y也须为空TensorList，接口直接返回成功且不执行计算。
+- 非连续Tensor输入由算子接口内部自动转换为连续Tensor后执行。
+- 非连续Tensor输出由算子接口内部自动转换：先在连续Tensor上完成计算，再将结果写回非连续的输出Tensor。
+- x≤-1时遵循IEEE 754数值边界行为：x=-1时结果为-inf，x<-1时结果为NaN。
 
 ## 调用说明
 
