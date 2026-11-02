@@ -18,12 +18,14 @@
 namespace NormCommon {
 using namespace AscendC;
 using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MaskPattern;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::MemType;
 using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
@@ -318,6 +320,7 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
  */
 #include "reduce_common_regbase_part1.h"
 #include "reduce_common_regbase_part2.h"
+#include "reduce_common_regbase_callee.h"
 
 } // namespace NormCommon
 

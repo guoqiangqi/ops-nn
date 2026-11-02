@@ -30,9 +30,13 @@ using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::Cast;
+using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::Reduce;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::UpdateMask;
 
 template <typename T1, typename T2>
 class BatchNormExt2RARBlockSplitR {
