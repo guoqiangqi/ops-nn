@@ -344,7 +344,7 @@ __aicore__ inline void WelfordFinalizeAlignVarReducePart(__ubuf__ float* dichoto
 
         NormCommon::DichotomyAdd(var, dichotomyAddAddr, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
         Muls(var, var, reduceScaleCorrection, pregMerge);
-        NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee<false>(var, rstd, pregMerge, eps);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstd, pregMerge);
     }
 }
