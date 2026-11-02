@@ -425,9 +425,15 @@ private:
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
         // y = cast((x * rstd * gamma) */ scales + zeropints)
-        asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>>(
-            xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr, y1Addr,
-            y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32, divMode);
+        if (divMode) {
+            asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, true>>(
+                xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr,
+                y1Addr, y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32);
+        } else {
+            asc_vf_call<AddRmsNormQuantCalculateQuantVF<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, false>>(
+                xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr,
+                y1Addr, y2Addr, resOutAddr, loopsA, loopsR, baseN, sregxGammaAlign, sregyAlign, vectorLenB32);
+        }
     }
 
 private:
