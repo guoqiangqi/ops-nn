@@ -91,6 +91,7 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
                 return GRAPH_FAILED);
 
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*self_shape), OP_LOGD("GLUGrad", "input self is unknown rank, no need check."),
+                *out_shape = *self_shape;
                 return GRAPH_SUCCESS);
 
     auto split_dim = *split_dim_ptr;
@@ -113,7 +114,8 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
                      std::to_string(split_dim) + "]) must be even; self rank [" + std::to_string(self_dim_num) + "].")),
                 return GRAPH_FAILED);
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*grad_shape),
-                OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), return GRAPH_SUCCESS);
+                OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), *out_shape = *self_shape;
+                return GRAPH_SUCCESS);
 
     OP_CHECK_IF(grad_shape->GetDimNum() != self_dim_num,
                 OP_LOGE("GLUGrad",
