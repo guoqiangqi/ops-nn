@@ -56,29 +56,12 @@ static ge::graphStatus InferShape4DequantBias(gert::InferShapeContext* context)
     };
 
     size_t xDimNum = xShape->GetDimNum();
-    // spec: x must be exactly rank-2 [M, N]. rank-0 previously read out-of-rank dims
-    // (undefined y), rank>2 silently dropped the extra dims; both must be rejected.
     if (xDimNum != DIM_TWO) {
         const std::string msgOpName = std::string(
             ((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_bias" : (context)->GetNodeName()));
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(msgOpName.c_str(), "x", std::to_string(xDimNum),
                                                  "Dims of input x should be 2.");
         return ge::GRAPH_FAILED;
-    }
-    // M/N must be positive when concrete (spec: M, N are positive integers); the empty
-    // x=[M,0]/[0,N] case previously reached tiling and divided by zero.
-    {
-        const int64_t dimM = xShape->GetDim(0);
-        const int64_t dimN = xShape->GetDim(1);
-        if ((dimM >= 0 && dimM < 1) || (dimN >= 0 && dimN < 1)) {
-            const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
-                                                           "dequant_bias" :
-                                                           (context)->GetNodeName()));
-            OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(msgOpName.c_str(), "x",
-                                                       std::to_string(dimM) + "," + std::to_string(dimN),
-                                                       "M and N of input x must be positive integers.");
-            return ge::GRAPH_FAILED;
-        }
     }
     yShape->SetDimNum(DIM_TWO);
     for (size_t i = 0; i < DIM_TWO; i++) {
@@ -114,8 +97,6 @@ static graphStatus InferDataType4DequantBias(gert::InferDataTypeContext* context
     } else if (outdtype == SIZE_27) {
         context->SetOutputDataType(0, DT_BF16);
     } else {
-        // Invalid outputDtype previously fell through without setting the output dtype
-        // and silently succeeded; reject per spec (legal values are only 1 and 27).
         const std::string msgOpName = std::string(
             ((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_bias" : (context)->GetNodeName()));
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(msgOpName.c_str(), "output_dtype", std::to_string(outdtype),

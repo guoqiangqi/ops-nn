@@ -55,8 +55,6 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
         return ge::GRAPH_FAILED);
 
     *vectorLength = Ops::Base::GetVRegSize(context);
-    // Ops::Base::FloorAlign has no zero protection (a/b*b), and alignVL below divides by
-    // SIZE_FLOAT; a vector length of 1~3 would make alignVL=0 and crash the division.
     OP_CHECK_IF((*vectorLength < SIZE_FLOAT),
                 OP_LOGE(context->GetNodeName(), "Get vector Length failed, vector Length: %u",
                         static_cast<uint32_t>(*vectorLength)),
@@ -121,8 +119,6 @@ static void CalcUbCut(DequantBiasArch35TilingData* td, int64_t N, int64_t ubSize
         baseLenTail = N;
     }
 
-    // Size the per-row UB budget by the largest tile: the merged tail can be
-    // baseLen+1~7, and Align16 rounds it up to baseLen+16.
     int64_t alignLenVal = ((baseLen > baseLenTail ? baseLen : baseLenTail) + ALIGN_ELEM - 1) / ALIGN_ELEM * ALIGN_ELEM;
     int64_t maxElemsPerRow = alignLenVal * bytesPerElem;
     int64_t baseN = (maxElemsPerRow > 0) ? (availableUB / maxElemsPerRow) : 1;
@@ -180,16 +176,10 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
     int64_t M = xShape.GetDim(0);
     int64_t N = xShape.GetDim(1);
     OP_TILING_CHECK(
-        M < 1 || N < 1,
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "M and N of input x must be positive integers, got M=%ld, N=%ld.", M, N),
-        return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
         N > INT32_MAX,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "N of input x exceeds the supported range, N=%ld.", N),
         return ge::GRAPH_FAILED);
 
-    // weight_scale is a required input whose length must match N.
     auto wsShapePtr = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, wsShapePtr);
     auto wsShape = wsShapePtr->GetStorageShape();
@@ -199,9 +189,6 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
                         wsShape.GetShapeSize(), N),
                     return ge::GRAPH_FAILED);
 
-    // Optional inputs: an empty tensor (numel=0) is treated as absent, aligned with
-    // spec/aclnn docs and the generic (910b/910_93/kirin) path; when present, their
-    // lengths must match M/N respectively.
     auto asShapePtr = context->GetOptionalInputShape(2);
     bool hasActivate = (asShapePtr != nullptr) && (asShapePtr->GetStorageShape().GetShapeSize() > 0);
     OP_TILING_CHECK(hasActivate && asShapePtr->GetStorageShape().GetShapeSize() != M,

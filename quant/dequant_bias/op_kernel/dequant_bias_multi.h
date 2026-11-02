@@ -360,8 +360,6 @@ __aicore__ inline void DequantBiasMultiImpl<XTYPE, WSTYPE, BIASTYPE, YTYPE, IFBI
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
         Cast(wsLocal_, tmpBuf, RoundMode::CAST_NONE, nProcess);
         PipeBarrier<PIPE_V>();
-        // Return the borrowed event id: the multi path borrows per column block
-        // and unbounded N would exhaust the event pool.
         GetTPipePtr()->ReleaseEventID(HardEvent::MTE2_V, eventMTE2V);
     } else {
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};

@@ -117,9 +117,6 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
         return;
     }
 
-    // Size every queue block by the largest tile: the merged tail (baseLenTail) can be
-    // baseLen+1~7 and its per-row stride Align16(baseLenTail)=baseLen+16 exceeds
-    // Align16(baseLen) — undersized blocks would overflow into adjacent UB buffers.
     int64_t maxTileLen = (tiling_.baseLen > tiling_.baseLenTail) ? tiling_.baseLen : tiling_.baseLenTail;
     int64_t alignLen = Align16(maxTileLen);
     int64_t tb = tiling_.baseN * alignLen;
@@ -202,8 +199,6 @@ DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HAS_BIAS, HAS_ACTIVATE>::
     int64_t alignLen = (paramLen + 15) / 16 * 16;
     mc.loopDstStride[1] = alignLen;
     mc.loopSize[0] = alignLen;
-    // Copy only the actual rows of this batch: the last batch may hold fewer rows
-    // than baseN, and a fixed baseN reads past the [M] boundary of activate_scale.
     mc.loopSize[1] = nRows;
     dtypeCopyIn constValue = 0;
     AscendC::MultiCopyParams<dtypeCopyIn, MULTI_COPY_DIM> params = {mc, constValue};
@@ -216,9 +211,6 @@ template <typename DTYPE_X, typename DTYPE_WS, typename DTYPE_B, typename DTYPE_
 __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HAS_BIAS, HAS_ACTIVATE>::CopyInAS(
     int64_t rowOff, int64_t nRows, int64_t curLen)
 {
-    // Replicate each row's scale with the SAME per-row stride the Compute loop uses
-    // (Align16(curLen)); a fixed Align16(baseLen) stride under-fills the merged tail
-    // tile (baseLenTail = baseLen+1~7), leaving the extra columns with garbage scales.
     CopyInNddmaReplicateCols<float>(inQueueAS_, asGm_, rowOff, Align16(curLen), nRows);
 }
 

@@ -118,6 +118,7 @@ private:
 
     const char* opName = "";
     DequantBiasTilingData dequantBiasTilingData;
+    bool emptyTensor_ = false;
 };
 
 void DequantBiasTiling::Reset()
@@ -363,19 +364,22 @@ ge::graphStatus DequantBiasTiling::GetShapeAttrsInfo()
     }
 
     // 设置tilingData基本参数
-    // M/N are uint32_t members; validate the int64 dims BEFORE truncating —
-    // N=2^32 truncates to 0 (division by zero below), N=2^32+k silently tiles k
-    // columns, and M=2^32+5 bypasses the M<=25000 rejection.
     const int64_t mVal = xShape.GetDim(0);
     const int64_t nVal = xShape.GetDim(1);
-    OP_CHECK_IF(mVal < 1 || nVal < 1 || mVal > INT32_MAX || nVal > INT32_MAX,
+    OP_CHECK_IF(mVal > INT32_MAX || nVal > INT32_MAX,
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context_->GetNodeName(), "x",
                                                            std::to_string(mVal) + "," + std::to_string(nVal),
-                                                           "M and N must be positive integers within [1, 2147483647]"),
+                                                           "M and N of x must not exceed 2147483647"),
                 return ge::GRAPH_FAILED);
     M = static_cast<uint32_t>(mVal);
     N = static_cast<uint32_t>(nVal);
     nAlign = (N * sizeof(float) + 63) / 64 * 64 / sizeof(float); // 63, 64 , align with 64 bytes
+
+    if (M == 0 || N == 0) {
+        emptyTensor_ = true;
+        OP_LOGI(opName, "DequantBias empty tensor fast path: M=%u, N=%u, output is empty.", M, N);
+        return ge::GRAPH_SUCCESS;
+    }
 
     asExist = (activateScaleShape == nullptr || activateScaleShape->GetStorageShape().GetShapeSize() == 0) ? 0 : 1;
     biasExist = (biasShape == nullptr || biasShape->GetStorageShape().GetShapeSize() == 0) ? 0 : 1;
@@ -430,6 +434,26 @@ void DequantBiasTiling::ShowTilingData()
 
 ge::graphStatus DequantBiasTiling::DoOpTiling()
 {
+    if (emptyTensor_) {
+        dequantBiasTilingData.set_M(M);
+        dequantBiasTilingData.set_N(N);
+        dequantBiasTilingData.set_nAlign(1);
+        dequantBiasTilingData.set_asExist(asExist);
+        dequantBiasTilingData.set_needCoreNum(0);
+        dequantBiasTilingData.set_perCoreRow(0);
+        dequantBiasTilingData.set_tailCoreRow(0);
+        dequantBiasTilingData.set_inBufferSize(1);
+        dequantBiasTilingData.set_wsBufferSize(1);
+        dequantBiasTilingData.set_asBufferSize(1);
+        dequantBiasTilingData.set_biasBufferSize(1);
+        dequantBiasTilingData.set_perCoreLoopRow(1);
+        dequantBiasTilingData.set_perCoreTailLoopRow(1);
+        dequantBiasTilingData.set_perCoreLoops(0);
+        dequantBiasTilingData.set_tailCoreLoopRow(1);
+        dequantBiasTilingData.set_tailCoreTailLoopRow(1);
+        dequantBiasTilingData.set_tailCoreLoops(0);
+        return ge::GRAPH_SUCCESS;
+    }
     TilingSplitCore();
     auto ret = TilingGradCompute();
     if (ret != ge::GRAPH_SUCCESS) {
@@ -472,7 +496,7 @@ ge::graphStatus DequantBiasTiling::GetWorkspaceSize()
 
 ge::graphStatus DequantBiasTiling::PostTiling()
 {
-    context_->SetBlockDim(aivNum);
+    context_->SetBlockDim(emptyTensor_ ? 1 : aivNum);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
     auto tilingData = context_->GetRawTilingData();
@@ -553,10 +577,6 @@ ge::graphStatus DequantBiasTiling::TilingGradCompute()
     }
 
     uint32_t releaseUbSizeForX = aicoreParams_.ubSize - (weightScaleBuffSize + asBuffSize + biasBuffSize);
-    // Batch multiple rows per loop only for the N<=8192 single-block path. The
-    // N>8192 multi path keeps 1 row per loop: its ping/pong kernel processes one
-    // row per iteration, and a larger perCoreLoopRow would make perCoreLoops <
-    // perCoreRow, leaving rows unprocessed.
     if (N <= PART_LEN) {
         perCoreLoopRow = std::min(releaseUbSizeForX / inBuffSize, perCoreRow);
         tailCoreLoopRow = std::min(releaseUbSizeForX / inBuffSize, tailCoreRow);
