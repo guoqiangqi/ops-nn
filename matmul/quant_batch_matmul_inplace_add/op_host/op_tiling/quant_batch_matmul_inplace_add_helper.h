@@ -107,8 +107,13 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::InitMatmulSize(const gert::Shape& 
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
     auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+    auto kSize = this->inputParams_.transA ? x1Outer : x1Inner;
+    OP_CHECK_IF(kSize <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "K", std::to_string(kSize).c_str(),
+                                                      "the K dimension of x1 and x2 must be positive"),
+                return false);
     this->inputParams_.mSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Inner : x1Outer);
-    this->inputParams_.kSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Outer : x1Inner);
+    this->inputParams_.kSize = static_cast<uint64_t>(kSize);
     this->inputParams_.nSize = static_cast<uint64_t>(this->inputParams_.transB ? x2Outer : x2Inner);
     return true;
 }

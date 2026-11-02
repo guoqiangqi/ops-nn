@@ -118,10 +118,9 @@
   - 输入和输出还支持以下数据类型组合：x1、x2均为FLOAT4_E2M1，x1Scale、x2Scale均为FLOAT8_E8M0，yRef为FLOAT32。不支持FLOAT4_E1M2输入，不支持FP4与FP8混合输入。
   - x1 shape为(k, m)，x2 shape为(k, n)，x1Scale shape为(ceil(k/64), m, 2)，x2Scale shape为(ceil(k/64), n, 2)，yRef shape为(m, n)，[gsM, gsN, gsK] 为 [1, 1, 32]，groupSize为32。
   - MXFP4量化场景额外约束：
-    - m、n、k均须为非负整数，m、n必须为偶数。
+    - m、n必须为非负偶数。
     - 上述shape以逻辑元素数表示。x1、x2采用4-bit打包存储，一个字节保存两个FLOAT4_E2M1编码。连续输入x1、x2的逻辑shape分别为(k, m)、(k, n)，对应的字节存储shape分别为(k, m/2)、(k, n/2)。
     - 当m、n、k均大于0时，必须同时满足m × k > 2、n × k > 2。
-    - 在满足其他参数约束的前提下，m或n为0时，输出为空Tensor；k为0时，yRef保持原值。
 - HIFLOAT8 T-T场景约束：
   - 输入和输出支持以下数据类型组合：x1、x2为HIFLOAT8，x1Scale、x2Scale为FLOAT32，yRef为FLOAT32。
   - x1 shape为(k, m)，x2 shape为(k, n)，yRef shape为(m, n)。

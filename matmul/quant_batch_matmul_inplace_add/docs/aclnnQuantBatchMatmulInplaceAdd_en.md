@@ -241,7 +241,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>The shapes of x1, x2, x1Scale, x2Scale, or yRef do not meet the validation conditions.</td>
     </tr>
     <tr>
-      <td>The K dimension of x1 or x2 is 0, except in the MXFP4 scenario.</td>
+      <td>The K dimension of x1 or x2 is 0.</td>
     </tr>
     <tr>
       <td>When the data types of x1 and x2 are FLOAT4_E2M1, M or N is odd; or when M, N, and K are all greater than 0, M × K ≤ 2 or N × K ≤ 2.</td>
@@ -297,7 +297,6 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
   - Additional constraints for FLOAT4_E2M1:
     - The M dimension of x1 and the N dimension of x2 must be even.
     - When M, N, and K are all greater than 0, both M × K > 2 and N × K > 2 must hold.
-    - Provided that all other parameter constraints are satisfied, the output is an empty tensor when M or N is 0. When K is 0, the output is yRef and its values remain unchanged.
 
 - HIFLOAT8 T-T use case constraints:
   - The input and output support the following data type combinations:

@@ -243,7 +243,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       <td>x1、x2、x1ScaleOptional、x2Scale、yRef的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>x1、x2的K维度为0（mxfp4场景除外）。</td>
+      <td>x1、x2的K维度为0。</td>
     </tr>
     <tr>
       <td>x1、x2数据类型为FLOAT4_E2M1时，M或N维度为奇数；或M、N、K均大于0时，M × K ≤ 2或N × K ≤ 2。</td>
@@ -300,7 +300,6 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
   - FLOAT4_E2M1场景额外约束：
     - x1的M维度、x2的N维度必须为偶数。
     - 当M、N、K均大于0时，必须同时满足M × K > 2、N × K > 2。
-    - 在满足其他参数约束的前提下，M或N为0时，输出为空Tensor；K为0时，输出为yRef，保持原值。
 
 - HIFLOAT8 T-T场景约束：
   - 输入和输出支持以下数据类型组合：

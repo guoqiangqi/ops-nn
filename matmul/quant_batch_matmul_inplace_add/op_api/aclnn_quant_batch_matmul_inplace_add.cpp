@@ -209,14 +209,14 @@ static inline bool IsMx4Input(const aclTensor* x1, const aclTensor* x2)
     return x1->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
 }
 
-static bool CheckMKN(int64_t m, int64_t k, int64_t n, bool allowEmptyK = false)
+static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
     if (m < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1 M",
                                               std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
         return false;
     }
-    if (k < 0 || (k == 0 && !allowEmptyK)) {
+    if (k <= 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "K",
                                               std::to_string(k).c_str(),
                                               "the K dimension of x1 and x2 must be positive");
@@ -501,8 +501,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
         }
     }
 
-    bool allowEmptyK = IsMx4Input(params.x1, params.x2);
-    if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim, allowEmptyK)) {
+    if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -881,28 +880,12 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     CHECK_RET(x1ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     params.x2Scale = x2ScaleNd;
     params.x1ScaleOptional = x1ScaleNd;
-    const bool isMx4EmptyK = IsMx4Input(params.x1, params.x2) && !params.transposeX2 &&
-                             params.x1->GetViewShape().GetDim(params.transposeX1 ? 0 : 1) == 0 &&
-                             params.x2->GetViewShape().GetDim(0) == 0;
-    if (isMx4EmptyK) {
-        CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-        if (!params.transposeX1) {
-            params.x1 = executor->CreateView(params.x1, SwapLastTwoDimValue(params.x1->GetViewShape()),
-                                             params.x1->GetViewOffset());
-            CHECK_RET(params.x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            params.transposeX1 = true;
-        }
-    } else {
-        CHECK_RET(TensorContiguousProcess(params.x1, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(TensorContiguousProcess(params.x2, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
-    }
+    CHECK_RET(TensorContiguousProcess(params.x1, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TensorContiguousProcess(params.x2, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(MxScaleContiguousProcess(params.x1ScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(MxScaleContiguousProcess(params.x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    if (isMx4EmptyK && (static_cast<uint64_t>(params.groupSize) & GROUP_MNK_BIT_SIZE) == 0UL) {
-        params.groupSize |= PERGROUP_GROUP_SIZE;
-    }
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
     OP_CHECK(CheckGroupSize(params), OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed."),
@@ -910,12 +893,6 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
     if (shapeInfo.mDim == 0 || shapeInfo.nDim == 0) {
         OP_LOGD("aclnnQuantBatchMatmulInplaceAdd empty tensor m/n=0");
-        return ACLNN_SUCCESS;
-    }
-    // MXFP4 k=0 is a valid empty reduction: preserve original yRef without
-    // launching the kernel (which does not support empty k).
-    if (IsMx4Input(params.x1, params.x2) && shapeInfo.kDim == 0) {
-        OP_LOGD("aclnnQuantBatchMatmulInplaceAdd MXFP4 empty reduction k=0, preserve yRef");
         return ACLNN_SUCCESS;
     }
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
