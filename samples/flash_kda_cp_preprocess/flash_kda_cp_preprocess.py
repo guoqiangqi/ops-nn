@@ -1692,20 +1692,14 @@ def _compose_summary_chunk(workspace, chunk):
     if chunk.group_start > 0 or not chunk.first:
         workspace.matmul.load_rank_phi(workspace.phi)
     if chunk.group_start > 0 and chunk.first:
-        workspace.matmul.compute_rank_product(workspace.loaded_phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index)
-        workspace.matmul.compute_rank_product(workspace.loaded_psi, workspace.matmul.l0c_psi, init=False, row_index=chunk.row_index)
+        workspace.matmul.compute_rank_pair(workspace.loaded_phi, workspace.loaded_psi, row_index=chunk.row_index)
     elif chunk.group_start > 0 or not chunk.first:
         if chunk.group_start == 0 and chunk.index == chunk.group_start + 1:
             if const_expr(not chunk.cached_phi):
                 cube_sync_block_wait(PIPE.S, SUMMARY_RANK_PHI_READY_FLAG_ID, mode=2)
-            workspace.matmul.compute_rank_product(
-                workspace.initial_phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index
-            )
+            workspace.matmul.compute_rank_pair(workspace.initial_phi, workspace.psi, row_index=chunk.row_index)
         else:
-            workspace.matmul.compute_rank_product(
-                workspace.recurrent_phi, workspace.matmul.l0c_rank_phi, init=True, row_index=chunk.row_index
-            )
-        workspace.matmul.compute_rank_product(workspace.psi, workspace.matmul.l0c_psi, init=False, row_index=chunk.row_index)
+            workspace.matmul.compute_rank_pair(workspace.recurrent_phi, workspace.psi, row_index=chunk.row_index)
 
 
 @jit
@@ -2129,6 +2123,21 @@ class StageTwoMatmul:
         left = reinterpret(self.l0a, layout=make_layout((self.row_count, self.head_dim)), data_format="nz")
         mem_copy(left, source)
         matmul(l0c_dst, left, self.l0b, init=init)
+
+    def compute_rank_pair(self, phi_l1, psi_l1, *, row_index):
+        if self.row_count <= self.head_dim // 2:
+            phi_source = tile_slice(phi_l1, (self.row_count, self.head_dim), (row_index, 0))
+            psi_source = tile_slice(psi_l1, (self.row_count, self.head_dim), (row_index, 0))
+            phi_left = reinterpret(self.l0a, layout=make_layout((self.row_count, self.head_dim)), data_format="nz")
+            psi_left = reinterpret(self.l0a, offset=self.head_dim * self.head_dim * 4 // 2,
+                                   layout=make_layout((self.row_count, self.head_dim)), data_format="nz")
+            mem_copy(phi_left, phi_source)
+            mem_copy(psi_left, psi_source)
+            matmul(self.l0c_rank_phi, phi_left, self.l0b, init=True)
+            matmul(self.l0c_psi, psi_left, self.l0b, init=False)
+        else:
+            self.compute_rank_product(phi_l1, self.l0c_rank_phi, init=True, row_index=row_index)
+            self.compute_rank_product(psi_l1, self.l0c_psi, init=False, row_index=row_index)
 
     def store_summary_to_gm(self, gm_dst, l0c_src, row_index):
         dst = tile_slice(gm_dst, (self.row_count, self.head_dim), (row_index, 0))
