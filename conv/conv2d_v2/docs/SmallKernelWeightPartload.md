@@ -164,25 +164,51 @@ A16W8 多 batch 由 `IsSmallKernelBlocked` 现有规则拦截，仅单 batch 进
 
 共 2×2×2 = 8 个 key 实例。
 
-### 4.2 `SetTilingKey()`
+### 4.2 `SetTilingKey()`：pin 未消费维度
 
-`ReSetTilingKeyPara()` 会把 `weightTiling==ONLY_N` 回落成 `OTHER`，且发生在 `smallKernel` 赋值之后，
-因此在其后追加专用调整：
+新 kernel 自管 L1 双缓冲与循环编排，不消费下列 key 维度；在
+`ReSetTilingKeyPara()`（会把 `weightTiling==ONLY_N` 回落成 `OTHER`、并可能改写
+`fmpTiling`）**之后**统一 pin，保证 key 一定落在专用 SEL：
 
 ```cpp
-if (tilingKeyPara_.smallKernel != CONV_NOT_SMALL_KERNEL && flagInfo_.smallKernelWeightPartload) {
-    // 以下维度在 weight-partload kernel 内均不使用，固定取值以压缩 key 空间
+if (tilingKeyPara_.smallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
     tilingKeyPara_.fmpTiling    = smallKernelAl1Full_ ? CONV_FMAP_TILING_FULLLOAD_AL1 : CONV_FMAP_TILING_OTHER;
     tilingKeyPara_.weightTiling = CONV_WEIGHT_TILING_OTHER;
-    tilingKeyPara_.l1PingPong   = CONV_L1_PINGPONG_ALL_CLOSE;   // kernel 自带单缓冲
+    tilingKeyPara_.l1PingPong   = CONV_L1_PINGPONG_ALL_CLOSE;
     tilingKeyPara_.l0PingPong   = CONV_L0_PINGPONG_ALL_CLOSE;
-    tilingKeyPara_.batchOne     = CONV_MULTI_BATCH;              // 0
-    tilingKeyPara_.noPad        = CONV_HAS_PAD;                  // 0
-    tilingKeyPara_.smallWeight  = CONV_NOT_SMALL_WEIGHT;         // 0
+    tilingKeyPara_.batchOne     = CONV_MULTI_BATCH;       // 0
+    tilingKeyPara_.noPad        = CONV_HAS_PAD;           // 0
+    tilingKeyPara_.smallWeight  = CONV_NOT_SMALL_WEIGHT;  // 0
+    tilingKeyPara_.isAswt       = CONV_ASWT_DISABLE;      // ASWT 与 small kernel 互斥
 }
 ```
 
-这样 key 只保留 `FmapTiling(2) × OutputOrder(2) × IterOrder(2) × SmallKernel(2) = 16` 个组合。
+| pin 维度 | 值 | kernel 内的实际语义 |
+|---|---|---|
+| `FmapTiling` | 保留真实值（`FULLLOAD_AL1` / `OTHER`） | 仅表达 FM 是否全载，供观测；FmMode 由 dispatch 按 tiling 数据运行期判定 |
+| `WeightTiling` | `OTHER` | 不消费 |
+| `L1PingPong` | `ALL_CLOSE` | weight/FM 双缓冲由 `pBufferFlag` 位推导，不读 key |
+| `L0PingPong` | `ALL_CLOSE` | L0A/L0B 乒乓由 `l0Pingpong_` 计数器管理 |
+| `BatchOne` / `NoPad` / `SmallWeight` | `0` | 不消费 |
+| `IsASWT` | `DISABLE` | `CalcASWTStrategy()` 本就要求 `GetSmallKernelVal()==NOT_SMALL`，二者互斥 |
+
+自由维度只剩 `FmapTiling(2) × OutputOrder(2) × IterOrder(2) = 8` 个 key。
+
+### 4.3 tiling 字段消费映射（kernel 侧）
+
+| tiling 字段 | kernel 内用途 |
+|---|---|
+| `kBL1` | weight K 块长：`k1Blk_ = kBL1/GK0`、`kBlkCnt_ = CeilDiv(fullK, kBL1)`；CHUNK 模式粒度输入 `min(kAL1, kBL1)` |
+| `nBL1` | weight N 块长：`nBlk_`、`nBlkCnt_ = CeilDiv(actualCo_, nBL1)`、`nTileStep_ = min(nL0, nBL1)` |
+| `kL0` | kl0 段长（run 内 K 细分；gate 保证整除 kBL1/kStep） |
+| `nL0` | N tile 长上限（`nTileStep_`） |
+| `kAL1` | CHUNK 粒度输入；dispatch 侧 FmMode 判定（`kAL1 < fullK` → CHUNK） |
+| `pBufferFlag` bit4 | tiling 预留的 BL1 ping-pong → `wtBufCnt_`（1 或 2） |
+| `singleCoreCi`、`kh*kw` | K 总量：`kTotalFmap_ = AlignB(singleCoreCi, GK0Fmap)*khkw`、`kTotal_ = AlignB(singleCoreCi, GK0)*khkw` |
+| `cout / groups / groupDim` | GM 权重行宽 `n1Total = AlignB((cout/groups)*(groups/groupDim), GN0)/GN0` |
+| `singleCoreCo` | `n1Start = (nIdx_*singleCoreCo + nOff)/GN0` 的核 N 分片基准 |
+| `cin`（`singleCoreCi`） | `CalcFmChunk` 的 FM 分块通道数（FM 侧，继承） |
+| bias / quant / relu 系数 | 整通道加载到 L1（gate 要求 `biasFullLoadFlag`/`fixpParamsFullLoadFlag`） |
 
 ## 5. kernel 侧改动
 
@@ -223,75 +249,280 @@ CONV_SMALL_KERNEL_WEIGHT_PARTLOAD)` + `if constexpr (weightFormat == FRACTAL_Z)`
 为此 `Conv2dSmallKernelParallelism` 增加了 `ConvFormat WeightFmt = ConvFormat::FRACTAL_Z`
 模板参数并透传基类（默认值不变，既有调用行为不变）。
 
-### 5.2 粒度与双缓冲状态
+### 5.2 `Init()`：粒度计算、缓冲数与 L1 布局
 
-```text
-kBlkCnt_   = CeilDiv(kTotalFmap_, kBL1_)                     // weight K 块数
-k1Blk_     = kBL1_ / GK0
-kStep_     = FULL: kTotalFmap_                                // FM L1 块覆盖的 K 长度
-           | CHUNK: min(kAL1, kBL1)（cinL1_ 向上对齐 GK0Fmap 后回乘）
-           | SPLIT: (cinFullFmap/2 向下对齐 GK0Fmap) * kernelHxW
-nBlk_      = tiling.nBL1                        // weight N 块（元素）
-nTileStep_ = min(nL0, nBlk_)                    // 单次 Mmad 的 N
-fmBufCnt_  = FULL ? 1 : 2
-wtBufCnt_  = (pBufferFlag >> 4) & 1 ? 2 : 1    // tiling 预留的 BL1 ping-pong
+入口守卫（不满足直接 `coreActive_=false`，不产出错误结果）：
+`fullK/kernelHxW/kBL1/nBL1/nL0/kL0 != 0`；CHUNK/SPLIT 粒度非 0 且
+`kStep_ < fullK`（SPLIT 半量 `*kernelHxW < fullK`）；`k1Blk_/kBlkCnt_/nTileStep_ != 0`。
+
+粒度计算（三种 FmMode 的 FM 块覆盖长度 `kStep_` 与通道数 `cinL1_`）：
+
+```cpp
+// FULL：kAL1 覆盖全 K，FM 单缓冲整块驻留
+kStep_  = fullK;                                        // fullK = kTotalFmap_
+cinL1_  = AlignB(singleCoreCi, GK0Fmap);                // FM 整窗口通道数
+
+// CHUNK：tiling 自身分块（kAL1 < fullK），块长取 weight 块/FM 块的较小者，
+//        对齐 GK0Fmap 后回乘（对齐造成的增量 <= GK0Fmap-1，不影响 gate 的 kL0 整除）
+kStepRaw = min(kAL1, kBL1);
+cinL1_    = AlignB(kStepRaw / kernelHxW, GK0Fmap);
+kStep_    = cinL1_ * kernelHxW;
+
+// SPLIT：名义全载（kAL1 >= fullK），主动对半切分；半量按 fmap 口径向下对齐，
+//        保证 2*kStep_ <= fullK 不超 tiling 的全载预留
+cinFullFmap = AlignB(singleCoreCi, GK0Fmap);
+halfCin     = cinFullFmap / 2 / GK0Fmap * GK0Fmap;       // floor 对齐
+cinL1_      = halfCin;
+kStep_      = cinL1_ * kernelHxW;
 ```
 
-K 循环的最小单元是 **weight K 块与 FM 块的交集**（`K run`）：
+weight 块粒度（与 FmMode 无关）：
 
-```text
-kCur = kBlkStart
-while (kCur < kBlkEnd) {
-    fmChunk = kCur / kStep_;
-    runEnd  = min(kBlkEnd, (fmChunk + 1) * kStep_);
-    // 命中则跳过加载；未命中则 Wait 释放 → 异步加载 FM 块 → 置 pending
-    // 预取本 tile K 范围内的下一个 FM chunk 到另一 buffer
-    RunKRange(relKOff = kCur - fmChunk * kStep_, kLen = runEnd - kCur, ...);
-    // run 末按需释放：runEnd==chunkEnd 释放 FM buffer，runEnd==kEnd 释放 weight buffer
-    kCur = runEnd;
-}
+```cpp
+k1Blk_     = kBL1 / GK0;                       // 单块 k1 行数（kBL1 恒为 GK0 倍数）
+kBlkCnt_   = CeilDiv(fullK, kBL1);              // K 块数
+nBlk_      = nBL1;                              // N 块长（元素）
+nBlkCnt_   = CeilDiv(actualCo_, nBl1);          // N 块数（actualCo_ 为尾核实际 N）
+nTileStep_ = min(nL0, nBlk_);                   // 单次 Mmad 的 N（N 尾块只搬实际通道）
+n1Tile_    = AlignB(nTileStep_, GN0) / GN0;
 ```
 
-`kAL1/kBL1` 不要求互相整除（`kAL1<kBL1`、`kAL1>kBL1` 均由交集 run 覆盖）；
-gate 保证 `kL0` 同时整除两者，L0 tile 不跨块。weight 块按 `(K 块, N tile)` 加载，
-`n1Tile = AlignB(min(nL0, nBL1), GN0)/GN0`，尾块只搬实际通道数。
-
-L1 布局：
+缓冲数与 L1 布局（`SetupLayout()`）：
 
 ```text
 [FM buf × fmBufCnt_][weight buf × wtBufCnt_][bias][scale0][reluW0][scale1][reluW1]
+fmBufCnt_  = FULL ? 1 : 2                         // CHUNK/SPLIT 双缓冲
+wtBufCnt_  = (pBufferFlag >> 4) & 1 ? 2 : 1        // 尊重 tiling 的 BL1 ping-pong 预留
+FM 单缓冲大小 = FULL: 本空间块整窗口（curHi×curWi×cinL1_）
+              | CHUNK/SPLIT: maxHiL1×orgWin_×cinL1_（一个 chunk 窗口）
+weight 单缓冲  = bl1ElemCount_ = k1Blk_ × n1Tile_ × GN0 × GK0（按最大 N tile 预留）
+bias/scale 偏移在 weight 区后逐项 32B 对齐排布（沿用基类公式）
 ```
 
-- FM：CHUNK/SPLIT 双缓冲（各 `maxHiL1*orgWin_*cinL1_`），`2*kStep_` 不超 tiling 为
-  `kAL1`（CHUNK）或全载窗口（SPLIT）预留的预算；FULL 单缓冲、每空间块重载，
-  覆写安全性由 run 内 `Wait<MTE1_M>` 的顺序保证（不占 release flag）。
-- weight：尊重 tiling 的 BL1 ping-pong 预留；若布局超 `TOTAL_L1_SIZE` 先降级单缓冲再失效。
-- 命中缓存跨 `(N tile)` 不复用 weight（N 范围变化），跨空间块不复用 FM（窗口变化）；
-  tile 内对 weight 块 `kBlk+1` 预取、run 内对下一 FM chunk 预取，GM→L1 与 MMAD 重叠。
+布局超 `TOTAL_L1_SIZE` 时的降级链：`wtBufCnt_ 2→1`（放弃 weight 预取）重算一次；
+仍超则 `coreActive_=false`。FM 双缓冲不降级（`2*kStep_` 由粒度公式保证不超预留）。
 
-### 5.3 循环结构
+### 5.3 循环结构与双缓冲状态机
 
 ```text
 for batch:
-  for 空间块（M 模式 mOff；HW 模式 hoOff × woOff）:
-      CalcChunkFmap / CalcChunkFmapW 得到本块窗口
-      if (FULL) 异步加载整块 FM（首个 tile 的首个 run 消费）
-      else     失效两个 FM buffer 的缓存状态
-      for nBlk in [0, CeilDiv(actualCo_, nBL1)):
-        for nTile in [0, curNBlk) step nTileStep:
-            cl0 / MmadParams(curMAlign, AlignB(curN, GN0))
-            if (needLoadBias) LoadBiasScaleL1 + MTE2_FIX 同步
-            失效 weight 双缓冲缓存
+  for 空间块（M 模式 mOff step hoL0_；HW 模式 hoOff × woOff）:
+      CalcChunkFmap / CalcChunkFmapW 得到本块 FM 窗口（curHi/hiLoadOff/curWi/wiLoadOff/…）
+      if (FULL)  LoadFmChunk(0)：异步发整块 FM 装载（Set<MTE2_MTE1>(id2)，置 pending）
+      else       fmChunkLoaded_[0/1] = INVALID（空间块切换，FM 缓存失效）
+      for nBlk in [0, nBlkCnt_):
+        for nTile in [0, curNBlk) step nTileStep_:
+            cl0 / MmadParams(curMAlign, n1Tile*GN0)
+            if (needLoadBias) LoadBiasScaleL1 + Set/Wait<MTE2_FIX>(0)     // 仅首个 tile
+            wBlkLoaded_[0/1] = INVALID                                     // N tile 切换，weight 缓存失效
             for kBlk in [0, kBlkCnt_):
-                未命中则加载 weight 块 kBlk；双缓冲时预取 kBlk+1
-                while (K run):
-                    未命中则加载 FM chunk；预取下一 chunk
-                    消费 pending（加载完成 → 可读）
-                    RunKRange(...)          // 末次 kl0 后由调用方释放 buffer
-            CopyOutResult(...)
+                wbuf = kBlk % wtBufCnt_
+                if (wBlkLoaded_[wbuf] != kBlk):                            // 未命中：装载
+                    Wait<MTE1_MTE2>(WEv(wbuf));  LoadWeightBlock(kBlk, wbuf)
+                    Set<MTE2_MTE1>(WEv(wbuf));   wBlkLoaded_[wbuf]=kBlk; wPending_[wbuf]=true
+                if (wtBufCnt_==2 && kBlk+1<kBlkCnt_ && wBlkLoaded_[(kBlk+1)&1]!=kBlk+1):
+                    Wait<MTE1_MTE2>(WEv((kBlk+1)&1));  LoadWeightBlock(kBlk+1, (kBlk+1)&1)
+                    Set<MTE2_MTE1>(WEv((kBlk+1)&1));   …                   // 预取下一 weight 块
+                while (kCur < kEnd):                                       // K run = 块 ∩ chunk
+                    fmChunk = kCur / kStep_;  runEnd = min(kEnd, (fmChunk+1)*kStep_)
+                    if (!FULL && fmChunkLoaded_[fbuf]!=fmChunk):           // 未命中：装载 + 预取下一 chunk
+                        Wait<MTE1_MTE2>(FmEv(fbuf)); LoadFmChunk(fmChunk); …
+                    if (fmPending_[fbuf]) { Wait<MTE2_MTE1>(FmEv(fbuf)); fmPending_[fbuf]=false; }  // 消费
+                    if (wPending_[wbuf])  { Wait<MTE2_MTE1>(WEv(wbuf));  wPending_[wbuf]=false;  }
+                    RunKRange(al1[fbuf], bl1[wbuf], …, relKOff, runEnd-kCur, …)
+                    if (runEnd==chunkEnd) { Set<MTE1_MTE2>(FmEv(fbuf)); fmChunkLoaded_[fbuf]=INVALID; }
+                    if (runEnd==kEnd)     { Set<MTE1_MTE2>(WEv(wbuf));  wBlkLoaded_[wbuf]=INVALID;  }
+                    kCur = runEnd
+            CopyOutResult(cl0, …)
 ```
 
-### 5.4 事件 id（全部 ≤ 7；不同 pipe 对的同 id 是独立 flag）
+双缓冲状态变量（每类缓冲两个，id 即缓冲下标）：
+
+- `wBlkLoaded_[2] / fmChunkLoaded_[2]`：该 buffer 当前驻留的 weight 块号 / FM chunk 号，
+  `WP_INVALID_IDX` 表示空闲或过期；
+- `wPending_[2] / fmPending_[2]`：装载已发出（`Set<MTE2_MTE1>` 已做）但尚未被
+  `Wait<MTE2_MTE1>` 消费过——保证每次装载的完成标志只被消费一次。
+
+单个缓冲的生命周期（事件严格配对）：
+
+```text
+空闲 --Wait<MTE1_MTE2>--> 装载(DataCopy/L1搬运) --Set<MTE2_MTE1>--> 已装载[pending]
+已装载 --Wait<MTE2_MTE1>(首次消费)--> 计算中（RunKRange 的 Mmad 读 BL1/AL1）
+计算中 --最后一个 kl0 的 Wait<MTE1_M> 确认 L0 装载完成后--> Set<MTE1_MTE2> --> 空闲
+```
+
+失效规则（防止错误复用）：
+
+- weight：**每个 N tile 开始时整体失效**（weight 切片依赖 `(kBlk, nOff, curN)`，
+  N tile 变化即失效）；跨 kBlk 由 `wBlkLoaded_` 命中判断自然衔接；
+- FM：**每个空间块开始时失效**（窗口变化）；CHUNK/SPLIT 下同空间块内跨 N tile、
+  跨 kBlk 复用（chunk 序号在 K 上单调，`fmChunkLoaded_` 命中即免搬）；
+  FULL 模式 `fbuf` 恒 0，每个空间块装载一次、首个 tile 首个 run 消费。
+
+释放时机（`Set<MTE1_MTE2>`）：`RunKRange` 返回后由调用方发出——此时该 run 最后一个
+kl0 已 `Wait<MTE1_M>(ev)`（Mmad 已排队，A1/B1→A2/B2 的 MTE1 搬运已完成），覆写安全。
+FM 在 `runEnd == chunkEnd`（chunk 用尽）、weight 在 `runEnd == kEnd`（块用尽）时释放。
+
+`Process` 开头对每个用到的 flag `Set<MTE1_MTE2>`（初始空闲），结尾各 `Wait` 一次
+（结束时所有缓冲均处于已释放态：初始 set + 末次 release set 各余一次计数）。
+FULL 模式 FM 只用 id2 的装载方向（每空间块 1 set / 首 tile 1 wait），不占释放方向。
+
+### 5.4 weight 分块搬运指令配置详解
+
+weight 每次只搬「一个 K 块 × 当前 Mmad 的 N tile」的切片，两级搬运：
+
+```text
+GM --DataCopy(MTE2)--> BL1 --LoadData(LTE, MTE1)--> BL0/L0B --Mmad--> L0C
+```
+
+#### 5.4.1 GM 权重布局（FRACTAL_Z）与切片坐标
+
+FRACTAL_Z 权重在 GM 上按 `[k1][n1][n0][k0]` 分形排布：
+
+- `n0 = GN0 = 16`（Mmad 的 N 单元）；`k0 = GK0 = C0_SIZE / sizeof(weightType)`
+  （fp16/bf16=16、int8=32、fp32=8）；
+- 一个分形 tile（`(k1, n1)`）= `GN0 × GK0` 个元素 = **恒 512B**（`tileBytes`），
+  即 16 个 32B 拷贝块——`GK0` 与 dtype 无关地满足 `GK0 × sizeof(T) = C0_SIZE/16`；
+- 一个 k1「行」= `n1Total` 个连续 tile；`(k1, n1)` 的元素偏移 =
+  `(k1 × n1Total + n1) × GN0 × GK0`。
+
+`LoadWeightBlock()` 内的坐标计算（逐项与代码对应）：
+
+```cpp
+groupCout     = cout / groups;                                  // NORMAL_CONV：= cout
+groupsPerCore = groups / groupDim;                              // = 1
+n1Total       = AlignB(groupsPerCore * groupCout, GN0) / GN0;   // 本 group 权重块的 n1 行宽
+k1Start       = kOff / GK0;          // 本 K 块起始 k1 行号（kOff = kBlk*kBL1，恒 GK0 对齐）
+n1Start       = (nIdx_ * singleCoreCo + nOff) / GN0;   // 本 N tile 的 GM n1 起点
+groupWtOff    = groupIdx_ * k1Total_ * n1Total * GN0 * GK0;      // NORMAL_CONV 恒 0
+srcGmOff      = groupWtOff + (k1Start * n1Total + n1Start) * GN0 * GK0;
+```
+
+其中 `k1Total_ = CeilDiv(kTotal_, GK0)`（weight 口径的全 K 行数，
+`kTotal_ = AlignB(singleCoreCi, GK0) * kh * kw`）；`nOff` 是 N tile 在核内的全局偏移
+（`nBlkStart + nTileOff`，恒为 GN0 倍数，故 `n1Start` 恒整数）。
+
+#### 5.4.2 GM→L1：`DataCopy`（`DataCopyParams`）
+
+```cpp
+k1Block = CeilDiv(curK, GK0);                       // 本块要搬的 k1 行数（尾块向上取整）
+blkLen  = n1Tile * tileBytes / 32;                  // = n1Tile * 16 个 32B 块
+srcGap  = (n1Total - n1Tile) * tileBytes / 32;       // = (n1Total - n1Tile) * 16
+DataCopyParams cp(k1Block, blkLen, srcGap, /*dstGap=*/0);
+DataCopy(bl1, filterGm[srcGmOff], cp);
+```
+
+| 字段 | 取值 | 说明 |
+|---|---|---|
+| `blockCount` | `k1Block = CeilDiv(curK, GK0)` | 中间块 = `k1Blk_`（整块）；尾块向上取整，**整行搬入含 padding**（A16W8 见 5.4.4） |
+| `blockLen` | `n1Tile × 16`（32B 块） | 每行搬本 N tile 的 `n1Tile` 个连续分形；`n1Tile = AlignB(curN, GN0)/GN0`，N 尾块只搬实际通道 |
+| `srcGap` | `(n1Total − n1Tile) × 16` | 行与行之间跳过本核 N 分片之外的 tile |
+| `dstGap` | `0` | BL1 目标按 `[k1Block][n1Tile][GN0][GK0]` 连续紧凑排布 |
+
+目标侧：`bl1` 取 `TPosition::B1` 上 `bl1OffBytes_ + wbuf × bl1BufBytes_` 处，
+容量 `bl1ElemCount_ = k1Blk_ × n1Tile_ × GN0 × GK0`（按**最大** N tile 预留）；
+单次实际搬入量 `k1Block × n1Tile ≤ k1Blk_ × n1Tile_` 恒成立（`curK ≤ kBL1`、
+`curN ≤ nTileStep_`），不会越界。
+
+与基类 `Conv2dSmallKernel::LoadWeightL1`（整块驻留版）的差异：
+
+| | 基类（BL1 驻留整核全量 weight） | 本实现（BL1 只驻留单块单 tile 切片） |
+|---|---|---|
+| `blockCount` | `k1Total_`（全 K） | `k1Block`（单 K 块） |
+| `blockLen` | `n1PerCore_ × 16`（整核 N） | `n1Tile × 16`（本 N tile） |
+| `srcGap` | `(n1Total − n1PerCore_) × 16` | `(n1Total − n1Tile) × 16` |
+| 调用频次 | 每次 group 迭代 1 次 | 每个 `(N tile, K 块)` 1 次（tile 内预取 +1） |
+
+`nDim == 1` 且 `n1Tile == n1Total` 时 `srcGap = 0`，退化为一段连续拷贝。
+
+#### 5.4.3 L1→L0B：`LoadData`（`Load2DBitModeParam`）
+
+`DoLoadBL0Block()`（`RunKRange` 的 kl0 循环内每 `kL0` 段调用一次）：
+
+```cpp
+kStep = CeilDiv(curK, GK0);    // 本 kL0 段覆盖的 k1 行数
+mStep = n1Tile;                // 装载 n1Tile 个 n1 分形
+SetMStartPosition(0);           // N 索引在切片内从 0 起
+SetKStartPosition(kOff / GK0); // 本段在 K 块内的 k1 行号（kOff = kl0Iter × kL0）
+SetMStep(mStep);               // = n1Tile
+SetKStep(kStep);
+SetSrcStride(n1Tile);          // BL1 内 k1 行距 = 切片行宽（个分形）
+SetDstStride(mStep);           // BL0 内行距（紧凑 [KStep][n1Tile] 布局）
+SetIfTranspose(false);         // NZ 布局无需转置
+```
+
+与基类 `Conv2dSmallKernel::DoLoadBL0` 的差异**只有两个字段**，均源于
+BL1 布局从 `[k1][整核 N]` 收窄为 `[k1][本 tile N]`：
+
+| 字段 | 基类（BL1 驻留整核 N） | 本实现（BL1 只驻留本 N tile） |
+|---|---|---|
+| `MStartPosition` | `nOff / GN0`（核内绝对 n1 索引） | `0`（切片内相对索引） |
+| `SrcStride` | `n1PerCore_`（整核行宽） | `n1Tile`（切片行宽） |
+
+其余字段语义与基类完全一致：`KStartPosition` 同为本段 k1 行号
+（`kOff = kl0Iter × kL0`；`kL0` 为 `k0` 倍数是 tiling 生成规则保证、且基类
+`DoLoadBL0` 同样依赖的前提，`kOff / GK0` 恒整数）；
+`KStep = CeilDiv(curK, GK0)` 对尾段向上取整（`curK = AlignB(curKAL0, GK0)`，见 5.4.4）。
+
+fmap 侧 A1→A2 的 `DoLoadAL0`（`Load3DBitModeParam`）**完全继承不动**：
+K 偏移传块内相对 `relKOff + kl0Iter × kL0`（FULL 模式即绝对偏移），通道宽度等由
+`SetupLoad3DForChunk(…, AlignB(curCinOri, GK0Fmap))` 配置（`SetChannelSize` 等），
+与 weight 切片互不干扰。
+
+#### 5.4.4 A16W8 尾块对齐（fmap 16 / weight 32）
+
+tiling 的 `k0` 取自 **weight dtype**（int8 → 32），fmap 侧 `GK0Fmap = 16`，
+B 侧粒度是 A 侧 2 倍。K 循环由 `kTotalFmap_`（fmap 口径）驱动，B 侧三级全部向上取整到 32：
+
+```cpp
+// RunKRange：最后一个 run 的最后一段
+curKAL0   = kTotalFmap_ % kL0;         // A 侧：fmap 对齐尾长（16 的倍数）
+curKInner = AlignB(curKAL0, GK0);      // B 侧：向上补齐到 32
+DoLoadAL0(al1, al0, relKOff + kOff, curKAL0);        // Load3D 读 16 对齐尾长
+DoLoadBL0Block(bl0, bl1, kOff, curKInner, n1Tile);   // KStep = CeilDiv(对齐值, GK0)
+Mmad(cl0, al0, bl0, /*k=*/curKAL0);                  // Mmad.k 用 fmap 口径
+```
+
+数值例（`ci=48, 1x1, fp16 fmap × int8 weight`）：
+`kTotalFmap_ = 48`、`kTotal_ = 64`、`kBL1 = 32`（`k1Blk_ = 1`、`kBlkCnt_ = 2`）：
+
+- 块 0：`kOff=0, curK=32` → `k1Block = 1`，GM 搬 k1 行 0（K[0,32)）；
+- 块 1：`kOff=32, curK=16` → `k1Block = CeilDiv(16,32) = 1`，**仍整行搬入**
+  （K[32,64)，其中 K[48,64) 是 int8 NZ 的 32 对齐 padding）；
+- 块 1 的 kl0 段：`curKAL0 = 48 % 32 = 16`（A 侧 Load3D 只读 16 个 K），
+  `curKInner = AlignB(16,32) = 32`（B 侧 `KStep=1` 整行装载、`KStartPosition=0`），
+  `Mmad.k = 16`——padding 不参与累加，结果正确。
+
+#### 5.4.5 完整数值 walkthrough（fp16×fp16, 3x3）
+
+设 `cin=128, kh×kw=9, cout=256, nDim=1, kBL1=384, kAL1<fullK（CHUNK）, kL0=64,
+nBL1=64, nL0=32`：
+
+```text
+量纲：
+  GK0 = 16（fp16），tileBytes = 16×16×2 = 512B
+  fullK = kTotalFmap_ = AlignB(128,16)×9 = 1152
+  kBlkCnt_ = CeilDiv(1152,384) = 3；k1Blk_ = 384/16 = 24
+  n1Total = AlignB(256,16)/16 = 16
+  nTileStep_ = min(32,64) = 32；n1Tile_ = 2；nBlkCnt_ = CeilDiv(256,64) = 4
+  bl1ElemCount_ = 24×2×16×16 = 12288 元素（24KB/块）
+
+取 kBlk=1、N tile（nBlk=1, nTileOff=32，即核内第 2 个 N 块的第 2 个 tile）：
+  kOff = 1×384 = 384；curK = 384；k1Start = 384/16 = 24；k1Block = CeilDiv(384,16) = 24
+  nOff = 1×64 + 32 = 96；curN = 32；n1Tile = AlignB(32,16)/16 = 2
+  n1Start = (0×256 + 96)/16 = 6
+  srcGmOff = (24×16 + 6) × 256 = 390 × 256 = 99840（元素）
+  blkLen = 2×512/32 = 32；srcGap = (16−2)×512/32 = 224
+  → DataCopy：24 行，每行 32 个 32B（1KB），行间跳 224 个 32B（7KB）
+  → BL1 布局：[24][2][16][16]，共 24KB
+
+该 tile 的 kl0 段（kL0=64，每 kL0 段 4 个 k1 行，kStep=CeilDiv(64,16)=4）：
+  kl0Iter=0: kOff=0 → KStartPosition=0, KStep=4, SrcStride=2, MStep=2
+  kl0Iter=1..5: KStartPosition=4/8/…，其余同
+  （384 是 64 的倍数，本块无尾段差异）
+```
+
+### 5.5 事件 id（全部 ≤ 7；不同 pipe 对的同 id 是独立 flag）
 
 | id | pipe 对 | 用途 |
 |---|---|---|
@@ -308,7 +539,7 @@ for batch:
 结束时所有 buffer 均处于已释放状态。FULL 模式 FM 只用 id2 的装载方向
 （每空间块 1 set、首 tile 1 wait），不占用释放方向。
 
-### 5.5 分派
+### 5.6 分派
 
 `conv2d_v2.cpp` 入口（`CONV2D_V2_ASWT_FULL_MN_DISPATCH()` 之后）：
 
