@@ -519,6 +519,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNum(LocalTensor<int32_t>& 
 
 template <typename T1, typename T2>
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+__aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNumB64(LocalTensor<int64_t>& addUbSize)
 {
     auto addUbPtr = (__ubuf__ int32_t*)addUbSize.GetPhyAddr();
     uint32_t realCoreNum = tiling_->realCoreNum;
@@ -556,6 +557,7 @@ template <typename T1, typename T2>
         AscendC::Reg::StoreAlign(addUbPtr + 2, offsetReg, oneMaskReg);
     }
 #else
+__aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNumB64(LocalTensor<int64_t>& addUbSize)
 {
     auto addUbPtr = (__ubuf__ int64_t*)addUbSize.GetPhyAddr();
     uint32_t realCoreNum = tiling_->realCoreNum;
