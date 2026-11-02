@@ -73,11 +73,14 @@ public:
     }
 
     // kd信息随调用传入(不设独立set接口): kd为基本块维度, 当前基本块的kdIdx/kdTotal由上层解算
+    // segmentHasValidK: 本段是否存在合法k步进; 整段均为D轴pad区时本段无任何MmadCompute,
+    // Fixpipe搬出的是上一段残留L0C, 将输入槽清零后照常逆变换(逆变换线性, 零输入输出零),
+    // 本段对y/tailGm写零/加零, 与AIC/AIV间l0c2ubSync等队列同步配对保持不变
     template <bool WriteToTailGM = false, typename QueConfig>
     __aicore__ inline void TransformOutput(CVSyncQue<QueConfig>& l0c2ubSync, const CoutCinRange& localBlock,
                                            const uint32_t cinSrc, const LocalTensor<float>& vBuf,
                                            uint32_t tailKGroupIdx, uint32_t tailKGroups, uint16_t tailBlockId,
-                                           bool atomicAdd, uint32_t kdIdx, uint32_t kdTotal)
+                                           bool atomicAdd, uint32_t kdIdx, uint32_t kdTotal, bool segmentHasValidK)
     {
         constexpr uint16_t aivNums = AivNumInBlock();
         constexpr uint16_t singleBlockCout = BlockConfig::SingleShapeInvTransformCout<TilingT>() * aivNums;
@@ -103,6 +106,10 @@ public:
                 const uint32_t coutCin = processCoutLength * alignedCin;
 
                 LocalTensor<float> buf = vBuf[bufIdx_ * INV_TRANS_BUF_SIZE];
+                if (unlikely(!segmentHasValidK)) {
+                    Duplicate(buf, 0.0f,
+                              static_cast<int32_t>(F23_TRANSFORM_TILE_ELEMENTS_16 * INV_TRANS_SINGLE_POINT_BUF_SIZE));
+                }
                 ProcessInvTransform(reinterpret_cast<__ubuf__ float*>(buf.GetPhyAddr()), coutCin,
                                     Ops::Base::CeilDiv(coutCin, VL<float>()));
 

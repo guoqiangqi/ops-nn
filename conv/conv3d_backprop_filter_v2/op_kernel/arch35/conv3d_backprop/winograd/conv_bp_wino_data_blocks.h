@@ -38,10 +38,11 @@ using BpUtils::SwizzleTopology2D;
 template <typename TilingT>
 class BatchTileKIterator {
 public:
-    // 支持切K,K的维度为[dCount,batch,CeilDiv(tileH,SingleShapeTileH)] //当前简单点不切tileW
+    // 支持切K,K的维度为[dout,batch,CeilDiv(tileH,SingleShapeTileH)] //当前简单点不切tileW
     // d放在k的最外层: 单个d内的batch*tileH全部耗尽后才切下一个d, 保证输入D切片的读取局部性
-    __aicore__ inline explicit BatchTileKIterator(uint32_t dCnt, uint32_t batch, uint32_t tilesH, uint32_t tilesW,
-                                                  uint32_t kBegin, uint32_t kLength)
+    // (d轴上界由kBegin+kLength隐含约束, k轴总量即dout*batch*hSteps, 无需单独传入dCnt)
+    __aicore__ inline explicit BatchTileKIterator(uint32_t batch, uint32_t tilesH, uint32_t tilesW, uint32_t kBegin,
+                                                  uint32_t kLength)
         : batch_(batch),
           tilesH_(tilesH),
           tilesW_(tilesW),

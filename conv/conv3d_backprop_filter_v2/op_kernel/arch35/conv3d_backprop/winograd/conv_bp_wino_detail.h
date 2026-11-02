@@ -88,7 +88,9 @@ public:
     }
 
     // kd随IterateK参数传入: kd视为基本块维度由上层BlockIterator解算, 本类无D轴配置状态
-    __aicore__ inline void IterateK(const CoutCinRange& localBlock, SegmentTileKIterator<TilingT>& kIter,
+    // 返回值: 本段是否存在合法(非D轴pad区)k步进, 供上层跳过/清零本段逆变换输出;
+    // AIC侧RunMmad用同一WinoIsValidD谓词对同一segment迭代, 结论与AIV侧逐段一致
+    __aicore__ inline bool IterateK(const CoutCinRange& localBlock, SegmentTileKIterator<TilingT>& kIter,
                                     FwdTransformGM2L1Queue<T>& gm2l1Que, FwdTransformUB2L1Queue<T>& ub2l1Que,
                                     uint32_t watermarkResidentC, uint32_t residentCBound,
                                     uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum, uint32_t kdIdx,
@@ -107,6 +109,7 @@ public:
         ComputeT1TaskInfo<TensorT1>(localBlock, residentCBound, watermarkResidentC, streamT1, residentT1);
 
         uint32_t residentTaskOffset = 0;
+        bool segmentHasValidK = false;
         while (kIter.More()) {
             HWBox tile = kIter.TileBox();
 
@@ -114,6 +117,7 @@ public:
             // 跳过数据生产(驻留/流式均不产出), 与AIC侧MMAD的跳过判定保持一致;
             // 驻留轮内仍需空转握手保持gm2l1全核barrier计数一致(见AIC侧NullGm2L1Handshake)
             if (WinoIsValidD(kIter.DIdx(), kdIdx, di, padF)) {
+                segmentHasValidK = true;
                 // 合并n索引: 3D下正变换处理NDC1HWC0数据, batch与D轴合轴;
                 // fmap切片索引随kdIdx偏移(FmapNIdx), dy切片索引即NIdx, staging统一按NIdx布局
                 const uint32_t nIdxT1 = TensorNIdx<TensorT1>(kIter, kdIdx, padF);
@@ -151,6 +155,7 @@ public:
 
             kIter.Next();
         }
+        return segmentHasValidK;
     }
 
     __aicore__ inline void End()
@@ -489,16 +494,17 @@ public:
 
     inline void __aicore__ End() { winoMmad_.End(); }
 
-    __aicore__ inline void IterateK(const CoutCinRange& blockRange, SegmentTileKIterator<TilingT>& kIter,
+    // 返回值: 本段是否存在合法(非D轴pad区)k步进, 供上层对本段无有效步进时将逆变换输入清零,
+    // 避免无MmadCompute时Fixpipe搬出上一段残留L0C(与AIV侧AivFwdTransformer::IterateK结论一致)
+    __aicore__ inline bool IterateK(const CoutCinRange& blockRange, SegmentTileKIterator<TilingT>& kIter,
                                     FwdTransformGM2L1Queue<T>& gm2l1, FwdTransformUB2L1Queue<T>& ub2l1,
                                     bool waitResidentTransform, uint32_t kdIdx, uint32_t di, uint32_t padF)
     {
         if (blockRange.NotEmpty()) {
-            RunMmad<true>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform, kdIdx, di, padF);
-        } else {
-            // 闲置核仅参与 Queue 信号同步，维持集群流水线运转，不进行实际 Compute
-            RunMmad<false>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform, kdIdx, di, padF);
+            return RunMmad<true>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform, kdIdx, di, padF);
         }
+        // 闲置核仅参与 Queue 信号同步，维持集群流水线运转，不进行实际 Compute
+        return RunMmad<false>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform, kdIdx, di, padF);
     }
 
     __aicore__ inline void Fixpipe2UB(InvTransformL0C2UBSyncQueue<TilingT>& syncQue, const CoutCinRange& localBlock,
@@ -509,7 +515,7 @@ public:
 
 private:
     template <bool NotIdle>
-    __aicore__ inline void RunMmad(const CoutCinRange& cRange, SegmentTileKIterator<TilingT>& iter,
+    __aicore__ inline bool RunMmad(const CoutCinRange& cRange, SegmentTileKIterator<TilingT>& iter,
                                    FwdTransformGM2L1Queue<T>& gm2l1, FwdTransformUB2L1Queue<T>& ub2l1,
                                    bool waitResidentTransform, uint32_t kdIdx, uint32_t di, uint32_t padF)
     {
@@ -518,6 +524,7 @@ private:
         uint32_t cinC1Length = 0;
         uint32_t residentC1Idx = 0;
         uint32_t residentC1Length = 0;
+        bool segmentHasValidK = false;
 
         if constexpr (NotIdle) {
             coutC1Length = Ops::Base::CeilDiv(cRange.coutLength, C0<T>());
@@ -534,6 +541,7 @@ private:
             // gm2l1.WaitData内嵌全核barrier, 调用次数必须逐核相等(kLength*wSteps),
             // 不能随kdIdx相关的pad跳过模式变化, 否则尾轮各kGroup的kRange跨pad区时死锁
             bool tilesValid = WinoIsValidD(iter.DIdx(), kdIdx, di, padF);
+            segmentHasValidK = tilesValid;
             // 记录各k步进载入所用的L1 pingpong位, 保证跳过后Compute仍与自身载入的buffer配对
             bool curLoadBuf = loadPingPong_;
 
@@ -557,6 +565,7 @@ private:
                 // 所以这里用预取下一轮的数据的方式来解决
                 HWBox nextTiles = iter.TileBox();
                 bool nextValid = WinoIsValidD(iter.DIdx(), kdIdx, di, padF);
+                segmentHasValidK = segmentHasValidK || nextValid;
                 bool nextLoadBuf = loadPingPong_;
 
                 if (nextValid) {
@@ -585,6 +594,7 @@ private:
                                      firstK, curLoadBuf);
             }
         }
+        return segmentHasValidK;
     }
 
     // pad区k步进的gm2l1空转握手: 不载L1仅同步, 与AIV侧跳过步进的WaitSlot/EnQue配对,

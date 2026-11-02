@@ -107,7 +107,7 @@ public:
             blockIter.GetClusterBlockUpperBound(clusterCoutBound, clusterCinBound);
             uint32_t residentCBound = ResidentFmap ? clusterCinBound : clusterCoutBound;
 
-            BatchTileKIterator<TilingT> kIter(dout_, batch_, tilesH_, tilesW_, 0, cuttableK);
+            BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
             // 主轮不切K，cout整个轴在搬出时不做交织切分
             IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false, kdIdx);
 
@@ -135,7 +135,7 @@ public:
             tailIter.GetLocalBlock(localBlock, splitKState);
             uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
-            BatchTileKIterator<TilingT> kIter(dout_, batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
+            BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
 
             IterateK<true>(localBlock, kIter, residentCBound, tailWatermark, splitKState,
                            // 切k不均衡时要补一轮同步
@@ -169,8 +169,13 @@ private:
         }
 
         while (!segmentKIter.AllSegmentsHasDone()) {
+            // 本段是否存在合法(非D轴pad区)k步进: AIC/AIV用同一WinoIsValidD谓词对同一segment
+            // 迭代得到一致结论; 整段均为pad区时本段无任何MmadCompute, 需将逆变换输入清零,
+            // 避免Fixpipe搬出上一段残留L0C脏写y/重复累加(尾轮则写脏tailGm槽位)
+            bool segmentHasValidK = false;
             if ASCEND_IS_AIC {
-                dwMmad_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, shouldResidentTransform, kdIdx, di_, padF_);
+                segmentHasValidK = dwMmad_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, shouldResidentTransform,
+                                                    kdIdx, di_, padF_);
 
                 if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
                     // 尾轮处理时切k不均衡需要额外补一次全核同步
@@ -183,9 +188,10 @@ private:
             }
 
             if ASCEND_IS_AIV {
-                dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC, residentCBound,
-                                IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
-                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), kdIdx, di_, padF_);
+                segmentHasValidK = dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC,
+                                                   residentCBound, IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
+                                                   IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), kdIdx, di_,
+                                                   padF_);
 
                 if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
                     for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
@@ -195,7 +201,7 @@ private:
                 }
             }
 
-            TransformOutput<IsTailSplitK>(localBlock, splitKState, !firstIter, kdIdx);
+            TransformOutput<IsTailSplitK>(localBlock, splitKState, !firstIter, kdIdx, segmentHasValidK);
 
             segmentKIter.ResetSegmentsLimit();
             firstIter = false;
@@ -204,7 +210,7 @@ private:
 
     template <bool IsTailSplitK>
     __aicore__ inline void TransformOutput(const CoutCinRange& localBlock, const WinoDetail::SplitKState& splitKState,
-                                           bool atomicAdd, uint32_t kdIdx)
+                                           bool atomicAdd, uint32_t kdIdx, bool segmentHasValidK)
     {
         // 当前ub很难同时放下正变换和逆变换的速率，所以逆变换需要停掉整个正变换，并空出整个ub来逆变换，
         constexpr uint32_t invBufSize = WinoInvBufUtil::GetInvBufTotalSizeInBytes<TilingT>();
@@ -213,12 +219,13 @@ private:
 
         if (likely(localBlock.NotEmpty())) {
             if ASCEND_IS_AIC {
+                // 整段pad区时AIC仍照常Fixpipe(维持l0c2ubSync配对), 残留内容由AIV侧清零输入覆盖
                 dwMmad_.Fixpipe2UB(l0c2ubSync_, localBlock, invBuf);
             }
             if ASCEND_IS_AIV {
-                dwInv_.template TransformOutput<IsTailSplitK>(l0c2ubSync_, localBlock, cin_, invBuf,
-                                                              splitKState.kGroupIdx, splitKState.kGroups,
-                                                              splitKState.tailBlockId, atomicAdd, kdIdx, kd_);
+                dwInv_.template TransformOutput<IsTailSplitK>(
+                    l0c2ubSync_, localBlock, cin_, invBuf, splitKState.kGroupIdx, splitKState.kGroups,
+                    splitKState.tailBlockId, atomicAdd, kdIdx, kd_, segmentHasValidK);
                 dwInv_.BlockMTE2ByMTE3();
             }
         }
