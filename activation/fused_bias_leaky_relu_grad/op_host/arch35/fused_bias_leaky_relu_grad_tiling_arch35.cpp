@@ -20,6 +20,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include <cmath>
 #include "../../op_kernel/arch35/fused_bias_leaky_relu_grad_tiling_struct.h"
 #include "../../op_kernel/arch35/fused_bias_leaky_relu_grad_struct.h"
 
@@ -319,6 +320,23 @@ static ge::graphStatus ReadContextShapes(gert::TilingContext* context, std::vect
         return ge::GRAPH_FAILED;
     }
 
+    auto outDesc0 = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outDesc0);
+    OP_CHECK_IF(
+        inputDesc0->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y_grad",
+                                   Ops::Base::ToString(inputDesc0->GetFormat().GetStorageFormat()).c_str(), "ND"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputDesc1->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "features",
+                                   Ops::Base::ToString(inputDesc1->GetFormat().GetStorageFormat()).c_str(), "ND"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outDesc0->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x_grad",
+                                           Ops::Base::ToString(outDesc0->GetFormat().GetStorageFormat()).c_str(), "ND"),
+                return ge::GRAPH_FAILED);
+
     auto toVec = [](const gert::Shape& shape) {
         std::vector<int64_t> v;
         size_t n = shape.GetDimNum();
@@ -409,6 +427,13 @@ static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* con
     float negativeSlope = (negSlopePtr != nullptr) ? *negSlopePtr : kDefaultNegativeSlope;
     const float* scalePtr = attrs->GetAttrPointer<float>(1);
     float scale = (scalePtr != nullptr) ? *scalePtr : kDefaultScale;
+
+    constexpr float kAttrValueLimit = 1.0e38f;
+    OP_CHECK_IF(std::isnan(negativeSlope) || std::isinf(negativeSlope) || std::fabs(negativeSlope) > kAttrValueLimit,
+                OP_LOGE(context, "negative_slope %f out of range [-1e38, 1e38]", negativeSlope),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(std::isnan(scale) || std::isinf(scale) || std::fabs(scale) > kAttrValueLimit,
+                OP_LOGE(context, "scale %f out of range [-1e38, 1e38]", scale), return ge::GRAPH_FAILED);
 
     std::vector<int64_t> maximum_bro_shape;
     std::vector<std::vector<int64_t>> normal_input_shapes, normal_output_shapes;
