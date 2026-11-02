@@ -20,6 +20,9 @@ using namespace ConvFusionUtils;
 using namespace ge;
 
 namespace {
+const std::string FUSION_NAME = "Conv3DQuantProcessFusionPass";
+const ge::AscendString PAD = "Pad";
+
 bool IsNodeType(const ge::GNodePtr& node, const ge::AscendString& expectType)
 {
     if (node == nullptr) {
@@ -38,7 +41,7 @@ ge::Status Conv3DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContext&
     }
     passContext.SetPassName(FUSION_NAME.c_str());
 
-    // [匹配-第1步] 等价旧 pattern 的 PATTERN_CUBE{Conv3D}：锚点类型匹配
+    // 锚点类型匹配，等价旧 pattern 的 PATTERN_CUBE{Conv3D} 等价旧 pattern 的 PATTERN_CUBE{Conv3D}：锚点类型匹配
     std::vector<GNode> cubeNodes;
     if (!ConvFusionUtilsPass::GetMatchedNodes(graph, cubeNodes, {CONV3D})) {
         return FAILED;
@@ -50,7 +53,7 @@ ge::Status Conv3DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContext&
     int32_t effectTimes = 0;
     for (auto& cubeNode : cubeNodes) {
         InitMember();
-        // [匹配-第2步] 等价旧 pattern/pattern1 的 Quant→(Pad)→Conv3D→Dequant 拓扑
+        // 拓扑检查，等价旧 pattern/pattern1 的 Quant→(Pad)→Conv3D→Dequant 结构
         if (!CheckQuantChain(cubeNode)) {
             continue;
         }
@@ -71,10 +74,9 @@ ge::Status Conv3DQuantProcessFusionPass::Run(GraphPtr& graph, CustomPassContext&
             continue;
         }
 
-        // [主流程] 功能基类主干（同事版契约）：SetGroupInfo → GetQuantProcessMode → BiasOptimize/QuantRollback
-        // 参数序 quant/dequant/cube；QUANT_UNDEFINED 返回 SUCCESS 且 fusionNodes 为空 → 跳过该节点
-        ge::GNodePtr cubeNodePtr = ConvFusionUtilsPass::GetNodePtr(cubeNode, convDescInfo);
-        FUSION_PASS_CHECK(cubeNodePtr == nullptr, OP_LOGE(FUSION_NAME, "Get cube node ptr failed."), return FAILED);
+        // 主干复用功能基类 OptimizeMainProc：SetGroupInfo → GetQuantProcessMode → BiasOptimize/QuantRollback；
+        // QUANT_UNDEFINED 返回 SUCCESS 且 fusionNodes 为空 → 跳过该节点
+        ge::GNodePtr cubeNodePtr = std::make_shared<ge::GNode>(cubeNode);
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
         auto status = OptimizeMainProc(graph, quantNode_, dequantNode_, cubeNodePtr, fusionNodes, nodesToRemove);
@@ -153,7 +155,9 @@ ge::Status Conv3DQuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode
     ge::TensorDesc filterDesc;
     FUSION_PASS_CHECK(cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), filterDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get filter desc failed."), return FAILED);
-    ge::Format filterFormat = filterDesc.GetFormat();
+    // 对齐老码：fractal 等复合格式先取 primary format 再判定
+    ge::Format filterFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(static_cast<int32_t>(filterDesc.GetFormat())));
     if (filterFormat == FORMAT_ND) {
         return SUCCESS;
     }
@@ -200,9 +204,7 @@ ge::Status Conv3DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode) 
     FUSION_PASS_CHECK(padNode.GetInputDesc(INPUT_FMAP_INDEX, padInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get pad input desc failed."), return FAILED);
     padInDesc.SetDataType(ge::DT_FLOAT16);
-#if GE_COMPILER_VERSION_NUM >= 90300000U
-    padInDesc.SetOriginDataType(ge::DT_FLOAT16);
-#endif
+    ConvFusionUtilsPass::SetTensorDescOriginDataType(padInDesc, ge::DT_FLOAT16);
     FUSION_PASS_CHECK(padNode.UpdateInputDesc(INPUT_FMAP_INDEX, padInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Fail to update input desc of pad node."), return FAILED);
 
@@ -210,9 +212,7 @@ ge::Status Conv3DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode) 
     FUSION_PASS_CHECK(padNode.GetOutputDesc(OUTPUT_INDEX, padOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get pad output desc failed."), return FAILED);
     padOutDesc.SetDataType(ge::DT_FLOAT16);
-#if GE_COMPILER_VERSION_NUM >= 90300000U
-    padOutDesc.SetOriginDataType(ge::DT_FLOAT16);
-#endif
+    ConvFusionUtilsPass::SetTensorDescOriginDataType(padOutDesc, ge::DT_FLOAT16);
     FUSION_PASS_CHECK(padNode.UpdateOutputDesc(OUTPUT_INDEX, padOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Fail to update output desc of pad node."), return FAILED);
 
@@ -230,7 +230,7 @@ std::set<ge::AscendString> Conv3DQuantProcessFusionPass::GetNodeTypes() const { 
 
 void Conv3DQuantProcessFusionPass::PrintGraphStructure() const
 {
-    OP_LOGI(FUSION_NAME, "%s Conv3DQuantProcessFusionPass done.", convDescInfo.nodeNameStr.c_str());
+    OP_LOGI(FUSION_NAME, "%s %s done.", convDescInfo.nodeNameStr.c_str(), FUSION_NAME.c_str());
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90300000U

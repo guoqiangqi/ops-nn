@@ -574,6 +574,18 @@ bool ConvFusionUtilsPass::FindNewNodeOfType(const GraphPtr& graph, const AscendS
     return false;
 }
 
+bool ConvFusionUtilsPass::SetTensorDescOriginDataType(ge::TensorDesc& desc, ge::DataType dtype)
+{
+#if GE_COMPILER_VERSION_NUM >= 90300000U
+    if (ge_weak_SetOriginDataType == nullptr) {          // 9.2.0 运行库：符号缺失
+        OP_LOGD("ConvFusionUtilsPass", "SetOriginDataType not available in runtime, skip origin dtype update.");
+        return true;                                      // 降级：仅刷主 dtype（= 9.2 编译版行为）
+    }
+    ge_weak_SetOriginDataType(&desc, dtype);              // 9.3.0 运行库：真实实现
+#endif
+    return true;
+}
+
 } // namespace ConvFusionUtils
 } // namespace Conv
 } // namespace NN

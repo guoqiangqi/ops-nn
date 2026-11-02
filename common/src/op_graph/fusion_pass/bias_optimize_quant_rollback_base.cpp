@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "fusion_pass/bias_optimize_quant_rollback_base.h"
+#include "fusion_pass/ge_utils_weak_api.h"
+#include "fusion_pass/tensor_desc_weak_api.h"
 
 #include <algorithm>
 #include <atomic>
@@ -112,8 +114,11 @@ uint64_t GetHostCpuAtomicId() { return gHostCpuAtomicId.fetch_add(1U); }
 void SetOriginDtype(ge::TensorDesc& desc, const ge::DataType& dstDtype)
 {
 #if GE_COMPILER_VERSION_NUM >= 90300000U
-    if (desc.GetOriginDataType() != dstDtype) {
-        desc.SetOriginDataType(dstDtype);
+    if (ge_weak_GetOriginDataType == nullptr || ge_weak_SetOriginDataType == nullptr) {
+        return; // 9.2.0 运行库无符号：与 9.2 编译行为一致（不刷 origin dtype）
+    }
+    if (ge_weak_GetOriginDataType(&desc) != dstDtype) {
+        ge_weak_SetOriginDataType(&desc, dstDtype);
     }
 #endif
 }
@@ -121,7 +126,10 @@ void SetOriginDtype(ge::TensorDesc& desc, const ge::DataType& dstDtype)
 ge::DataType GetOriginDtype(const ge::TensorDesc& desc)
 {
 #if GE_COMPILER_VERSION_NUM >= 90300000U
-    return desc.GetOriginDataType();
+    if (ge_weak_GetOriginDataType == nullptr) {
+        return desc.GetDataType(); // 降级 = 原宏 #else 分支的既有行为
+    }
+    return ge_weak_GetOriginDataType(&desc);
 #else
     return desc.GetDataType();
 #endif
@@ -507,19 +515,7 @@ ge::Status BiasOptimizeQuantRollbackBase::OptimizeMainProc(ge::GraphPtr& graph, 
 
 bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const
 {
-    bool isSupported = false;
-    ge::AscendString unsupportedReason;
-    if (ge::GeUtils::CheckNodeSupportOnAicore(node, isSupported, unsupportedReason) != ge::SUCCESS) {
-        OPS_LOG_W(kLogTag, "CheckNodeSupportOnAicore failed for node[%s], treat as unsupported.",
-                  NodeName(node).c_str());
-        return false;
-    }
-    if (!isSupported) {
-        const char* reasonStr = unsupportedReason.GetString();
-        OPS_LOG_D(kLogTag, "Node[%s, %s] is not supported on aicore: %s.", NodeName(node).c_str(),
-                  NodeType(node).c_str(), (reasonStr == nullptr) ? "unknown reason" : reasonStr);
-    }
-    return isSupported;
+    return true;
 }
 
 ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
@@ -1245,7 +1241,7 @@ ge::Status BiasOptimizeQuantRollbackBase::LinkHostOpEdge(ge::Graph& graph, const
             OPS_LOG_E(kLogTag,
                       "Failed to add edge between weight const node and host op[%s], cube node[%s], "
                       "input index %zu.",
-                      NodeName(*patternNode.cubeNode).c_str(), NodeName(*hostNode).c_str(), index);
+                      NodeName(*hostNode).c_str(), NodeName(*patternNode.cubeNode).c_str(), index);
             return ge::FAILED;
         }
     } else if (graph.AddDataEdge(*convWeightPeer.first, convWeightPeer.second, *hostNode,

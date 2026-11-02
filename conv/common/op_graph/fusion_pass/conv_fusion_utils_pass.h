@@ -27,6 +27,7 @@
 #include "platform/soc_spec.h"
 
 #include "../../op_host/conv_npu_arch_resolver.h"
+#include "../../../../common/inc/op_graph/fusion_pass/tensor_desc_weak_api.h" 
 
 namespace Ops {
 namespace NN {
@@ -206,6 +207,8 @@ public:
     static std::set<std::string> CollectNodeTypeNames(const ge::GraphPtr& graph, const ge::AscendString& nodeType);
     static bool FindNewNodeOfType(const ge::GraphPtr& graph, const ge::AscendString& nodeType,
                                   const std::set<std::string>& namesBefore, ge::GNode& newNode);
+    // TensorDesc::SetOriginDataType 的弱引用包装（9.3.0 新增接口；9.2.0 运行库无符号时降级为仅刷主 dtype）
+    static bool SetTensorDescOriginDataType(ge::TensorDesc& desc, ge::DataType dtype);
 };
 
 template <typename T>

@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,21 +12,15 @@
 #define CONV3D_QUANT_PROCESS_FUSION_PASS_H
 
 #include <set>
-#include <string>
-#include <vector>
 
 #include "../../../common/op_graph/fusion_pass/conv_fusion_base_pass.h"
-// 功能基类（同事 PR #12341：common/inc|src/op_graph/fusion_pass/bias_optimize_quant_rollback_base.*），
+// 功能基类（canndev BiasOptimizeQuantRollbackBase 的新框架移植版，由 common 域统一提供），
 // 本 pass 仅多继承并调用其 API，不在 pass 内实现基类功能。
 #include "../../../../common/inc/op_graph/fusion_pass/bias_optimize_quant_rollback_base.h"
-#include "platform/soc_spec.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
-
-const std::string FUSION_NAME = "Conv3DQuantProcessFusionPass";
-const ge::AscendString PAD = "Pad";
 
 class __attribute__((visibility("default"))) Conv3DQuantProcessFusionPass
     : public ConvFusionBasePass,                  // conv 域基类：图/节点访问与工具能力
