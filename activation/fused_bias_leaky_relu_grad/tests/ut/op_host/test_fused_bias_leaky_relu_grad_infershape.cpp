@@ -14,9 +14,7 @@
 #include <vector>
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-
 #include "log/log.h"
-
 #include "../../../op_graph/fused_bias_leaky_relu_grad_proto.h"
 #include "platform/platform_info.h"
 
