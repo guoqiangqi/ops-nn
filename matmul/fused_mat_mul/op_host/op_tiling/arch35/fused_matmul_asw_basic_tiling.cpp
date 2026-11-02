@@ -261,7 +261,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
-    // 16cast32 "" 等支持基础API全载模板
+    // 16cast32等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
@@ -293,7 +293,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     std::string opType = opTypePtr == nullptr ? "" : opTypePtr;
     // relu/empty(主线)与add/mul(本分支)同切TENSOR_LEVEL; add/mul无需平台判断.
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
-    if ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+    if ((opType == "relu" || opType.empty() || opType == "sigmoid") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     } else if (IsAddMulOpType(opType) && !isSplitK_) {
         // splitK的add/mul保持BASIC(remap也排除了splitK; TENSOR侧无splitK处理).
