@@ -66,6 +66,19 @@ static inline int64_t ConditionalIncreaseOne(int64_t value, bool cond)
     }
 }
 
+// 与 V1 AddLayerNormQuantRegbaseTiling::HasZeroDim 同实现
+static inline bool HasZeroDim(const gert::StorageShape* s)
+{
+    if (nullptr == s) {
+        return false;
+    }
+    gert::Shape shape = s->GetStorageShape();
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        OP_CHECK_IF((shape.GetDim(i) == 0), OP_LOGW("HasZeroDim", "Got 0 dim in shape."), return true);
+    }
+    return (shape.GetShapeSize() <= 0);
+}
+
 void AddLayerNormQuantV2RegbaseTiling::ComputeBinaryAddVars()
 {
     int64_t vcaddNum = this->binaryAddNum_ / this->vlFp32_;
@@ -322,17 +335,14 @@ bool AddLayerNormQuantV2RegbaseTiling::GetShapeInfo()
         this->biasType_ = biasSameSizeAsX1 ? BIAS_TYPE::ELEWISE_BIAS : BIAS_TYPE::BROADCAST_BIAS;
     }
 
-    // 非 perTensor 时 gamma 占 x1 的最后 gammaDimNum 维，gamma 的维数不能超过 x1 的维数；
-    // perTensor 时 gamma 恒为 [1, N]，首维 1 是广播占位、不参与归一化，有效归一化维数只有 1 维，
-    // x1 至少 1 维由 CheckTensorAndAttr 已保证，无需再做维数检查。
-    if (!this->isPerTensor_) {
-        OP_CHECK_IF((xDimNum < gammaDimNum),
-                    OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                        context_->GetNodeName(), "x1 and gamma",
-                        (std::to_string(xDimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
-                        "The shape dim of x1 should be greater than or equal to the shape dim of gamma"),
-                    return false);
-    }
+    // gamma 占 x1 的最后 gammaDimNum 维，gamma 的维数不能超过 x1 的维数；
+    // 该约束对 perTensor 同样成立（perTensor 只豁免尾维逐维相等，不豁免维数关系）。
+    OP_CHECK_IF((xDimNum < gammaDimNum),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "x1 and gamma",
+                    (std::to_string(xDimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+                    "The shape dim of x1 should be greater than or equal to the shape dim of gamma"),
+                return false);
     size_t normDimNum = this->isPerTensor_ ? (gammaDimNum - 1) : gammaDimNum;
     uint64_t numRow = 1;
     for (size_t i = 0; i < xDimNum - normDimNum; i++) {
@@ -647,6 +657,13 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckTensorAndAttr()
                 OP_LOGW(this->context_->GetNodeName(),
                         "Got x1/x2/y1/x shape not equal OR gamma/beta Shape not equal, tiling FAILED."),
                 return false);
+
+    // 含 0 维的空 tensor 在 tiling 侧拒绝（位置与 V1 一致）：归一化轴为 0 的场景已由分发器
+    // 提前分流到 empty-input kernel，能走到这里的空 tensor 都没有兜底路径。
+    OP_CHECK_IF(HasZeroDim(x1Shape),
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x1", "0", "greater than 0"), return false);
+    OP_CHECK_IF(HasZeroDim(gammaShape),
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "gamma", "0", "greater than 0"), return false);
     return true;
 }
 
@@ -707,14 +724,15 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckOptionalTensor()
     this->offset1Exist_ = (nullptr != offset1Shape);
     this->offset2Exist_ = (nullptr != offset2Shape);
 
-    // static per-tensor 判据与 aclnn L2 一致：gamma 为 [1, x1 的最后一维]，且 scales1 元素数为 1。
+    // static per-tensor 判据与 aclnn L2 一致：gamma 为 [1, x1 的最后一维]，
+    // 且 scales1 为 1 维、元素数为 1。
     if ((!this->isDynamicQuant_) && this->scale1Exist_) {
         const gert::Shape& gammaStorage = gammaShape->GetStorageShape();
         const gert::Shape& scale1Storage = scale1Shape->GetStorageShape();
         const gert::Shape& x1Storage = x1Shape->GetStorageShape();
         this->isPerTensor_ = (gammaStorage.GetDimNum() == 2) && (gammaStorage.GetDim(0) == 1) &&
                              (gammaStorage.GetDim(1) == x1Storage.GetDim(elewiseDimNum - 1)) &&
-                             (scale1Storage.GetShapeSize() == 1);
+                             (scale1Storage.GetDimNum() == 1) && (scale1Storage.GetShapeSize() == 1);
     }
     OP_LOGW("CheckOptionalTensor", "isPerTensor=%d", this->isPerTensor_);
 

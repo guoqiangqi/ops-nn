@@ -132,17 +132,13 @@ static bool CheckDtypeValidV2(const aclTensor* x1, const aclTensor* x2, const ac
     return true;
 }
 
-static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const aclTensor* beta,
-                            const aclTensor* scales1Optional, const aclTensor* outScales1Out, bool isDynQuant)
+// regbase(A5) 专用形状校验：在原有逻辑基础上补充维数检查与 gamma 尾维逐维检查，
+// 并把 dynamic 的 outScales 口径改为「x1 去掉 gamma 所占尾维后的前缀」。
+static bool CheckShapeRelV2Regbase(const aclTensor* x1, const aclTensor* gamma, const aclTensor* scales1Optional,
+                                   const aclTensor* outScales1Out, bool isDynQuant)
 {
-    OP_CHECK_MAX_DIM(x1, MAX_SUPPORT_DIMS_NUMS, return false);
-    OP_CHECK_MAX_DIM(gamma, MAX_SUPPORT_DIMS_NUMS, return false);
-
     size_t x1DimNums = x1->GetViewShape().GetDimNum();
     size_t gammaDimNums = gamma->GetViewShape().GetDimNum();
-
-    OP_CHECK((gamma->GetViewShape() == beta->GetViewShape()),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta shape must be same as gamma"), return false);
 
     // per-tensor 判定需读取 x1 的最后一维，先保证 x1 至少 1 维
     OP_CHECK((x1DimNums >= 1), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of x1 should be greater than 0"), return false);
@@ -156,12 +152,13 @@ static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const a
                        scales1Optional->GetViewShape().GetShapeSize() == 1);
     }
 
-    // 除了static per-tensor, gamma 必须等于 x1 的后 gammaDimNums 维
+    // gamma 占 x1 的最后 gammaDimNums 维，因此 gamma 的维数不能超过 x1 的维数；
+    // 该约束对 per-tensor 同样成立（per-tensor 只豁免尾维逐维相等，不豁免维数关系）。
+    OP_CHECK((x1DimNums >= gammaDimNums),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of gamma should not be greater than DimNum of x1"), return false);
+
+    // 除了 static per-tensor，gamma 必须等于 x1 的后 gammaDimNums 维
     if (!isPerTensor) {
-        // gamma 占 x1 的最后 gammaDimNums 维，因此 gamma 的维数不能超过 x1 的维数
-        OP_CHECK((x1DimNums >= gammaDimNums),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of gamma should not be greater than DimNum of x1"),
-                 return false);
         for (size_t i = 0; i < gammaDimNums; i++) {
             OP_CHECK((x1->GetViewShape().GetDim(i + x1DimNums - gammaDimNums) == gamma->GetViewShape().GetDim(i)),
                      OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of gamma should be equal to the last %zu dims of x1",
@@ -194,6 +191,56 @@ static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const a
         }
     }
     return true;
+}
+
+// 非 regbase(A2/A3)：沿用原有行为，不做任何新增校验
+static bool CheckShapeRelV2Default(const aclTensor* x1, const aclTensor* gamma, const aclTensor* scales1Optional,
+                                   const aclTensor* outScales1Out, bool isDynQuant)
+{
+    size_t x1DimNums = x1->GetViewShape().GetDimNum();
+    size_t gammaDimNums = gamma->GetViewShape().GetDimNum();
+
+    if (!isDynQuant) {
+        bool isPerTensor = (nullptr != scales1Optional) &&
+                           (gammaDimNums == 2 && gamma->GetViewShape().GetDim(0) == 1 &&
+                            gamma->GetViewShape().GetDim(1) == x1->GetViewShape().GetDim(x1DimNums - 1) &&
+                            scales1Optional->GetViewShape().GetDimNum() == 1 &&
+                            scales1Optional->GetViewShape().GetShapeSize() == 1);
+        bool isPerChannel = (nullptr != scales1Optional) && (scales1Optional->GetViewShape() == gamma->GetViewShape());
+        OP_CHECK((isPerTensor || isPerChannel),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid gamma/scales1 shape combination for static quantization"),
+                 return false);
+    } else {
+        size_t reduceDimNum = outScales1Out->GetViewShape().GetDimNum();
+        OP_CHECK((x1DimNums >= 2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In dyn quant, x1.dims() >= 2 should be followed"),
+                 return false);
+
+        OP_CHECK((x1DimNums == (1 + reduceDimNum)),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DimNum of outScales1Out should equals to (x1DimNum - 1)"),
+                 return false);
+        for (size_t i = 0; i < reduceDimNum; i++) {
+            OP_CHECK((x1->GetViewShape().GetDim(i) == outScales1Out->GetViewShape().GetDim(i)),
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of outScales should equals to x1 without last dim"),
+                     return false);
+        }
+    }
+    return true;
+}
+
+static bool CheckShapeRelV2(const aclTensor* x1, const aclTensor* gamma, const aclTensor* beta,
+                            const aclTensor* scales1Optional, const aclTensor* outScales1Out, bool isDynQuant)
+{
+    OP_CHECK_MAX_DIM(x1, MAX_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MAX_DIM(gamma, MAX_SUPPORT_DIMS_NUMS, return false);
+
+    OP_CHECK((gamma->GetViewShape() == beta->GetViewShape()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta shape must be same as gamma"), return false);
+
+    // regbase(A5) 与其它产品支持面不同，分支处理，避免改动 A2/A3 依赖的原有校验
+    if (Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch())) {
+        return CheckShapeRelV2Regbase(x1, gamma, scales1Optional, outScales1Out, isDynQuant);
+    }
+    return CheckShapeRelV2Default(x1, gamma, scales1Optional, outScales1Out, isDynQuant);
 }
 
 static bool CheckOptCombValidV2(const aclTensor* scales1Optional, const aclTensor* scales2Optional,

@@ -165,7 +165,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>x1（aclTensor*）</td>
       <td>输入</td>
-      <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`x1`。</td>
+      <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的x1。</td>
       <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -175,8 +175,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>x2（aclTensor*）</td>
       <td>输入</td>
-      <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`x2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`x1`保持一致。</li></ul></td>
+      <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的x2。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与x1保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -185,8 +185,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>数据维度需要和`x1`的最后几维相同或者为[1, x1的最后一维]，perTensor模式下shape为[1, x1的最后一维]。</li></ul></td>
+      <td>表示层归一化中的gamma参数。对应公式中的gamma。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与x1保持一致。</li><li>数据维度需要和x1的最后几维相同或者为[1, x1的最后一维]，perTensor模式下shape为[1, x1的最后一维]；gamma的维度数不能超过x1的维度数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -195,8 +195,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>beta（aclTensor*）</td>
       <td>输入</td>
-      <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape需要与`gamma`保持一致。</li></ul></td>
+      <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的beta。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与x1保持一致。</li><li>shape需要与gamma保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -205,8 +205,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占位表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape可以和`gamma`或`x1`一致，perTensor模式下shape与`x1`一致。</li></ul></td>
+      <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占位表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的biasOptional。</td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与x1保持一致。</li><li>shape可以和gamma或x1一致，perTensor模式下shape与x1一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -215,8 +215,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>scales1Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales1Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape可以与`gamma`保持一致或为[1]，perTensor模式下shape为[1]。</li><li>可选输入参数传入时，数据类型以及取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入。对应公式中的scales1Optional。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape可以与gamma保持一致或为[1]，perTensor模式下shape为[1]。</li><li>可选输入参数传入时，数据类型以及取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -225,8 +225,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>scales2Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第二个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales2Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scales1Optional`保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>可选输入参数，表示第二个被融合的量化计算子中的scale/smooth输入。对应公式中的scales2Optional。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与scales1Optional保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -235,8 +235,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>zeroPoints1Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints1Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scales1Optional`保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的zeroPoints1Optional。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与scales1Optional保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -245,8 +245,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>zeroPoints2Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第二个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints2Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scales1Optional`保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td>可选输入参数，表示第二个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的zeroPoints2Optional。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与scales1Optional保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -255,7 +255,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>quantMode（char*）</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是"static"或"dynamic"。</td>
+      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的quantMode。取值可以是"static"或"dynamic"。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -265,7 +265,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。不做大于0的校验，传入小于等于0时算子照常执行（方差为0时可能产生inf/NaN），仅打印告警。</td>
+      <td>表示对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定。对应公式中的epsilon。不做大于0的校验，传入小于等于0时算子照常执行（方差为0时可能产生inf/NaN），仅打印告警。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -285,7 +285,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>divMode（bool）</td>
       <td>输入</td>
-      <td>仅在quantMode = "static"时有效。表示静态量化处理scale的方法是乘法或除法，当传入true时，算子量化计算中会对scale作除法计算。对应公式描述中的`divMode`。</td>
+      <td>仅在quantMode = "static"时有效。表示静态量化处理scale的方法是乘法或除法，当传入true时，算子量化计算中会对scale作除法计算。对应公式描述中的divMode。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -295,7 +295,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
-      <td>表示LayerNorm的结果输出y被第一路量化算子量化后的结果。对应公式中的`y1Out`。</td>
+      <td>表示LayerNorm的结果输出y被第一路量化算子量化后的结果。对应公式中的y1Out。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入x1/x2一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
@@ -305,7 +305,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
-      <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的`y2Out`。</td>
+      <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的y2Out。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与输入x1/x2一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
@@ -315,8 +315,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>xOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示Add的结果输出x。对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与输入`x1`/`x2`保持一致。</li></ul></td>
+      <td>表示Add的结果输出x。对应公式中的x。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与输入x1/x2保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -325,8 +325,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>layernormRes（aclTensor*）</td>
       <td>输出</td>
-      <td>表示layernorm的结果输出layernormRes。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与输入`x1`/`x2`保持一致。</li></ul></td>
+      <td>表示layernorm的结果输出layernormRes。对应公式中的y。</td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与输入x1/x2保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -335,8 +335,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>outScales1Out（aclTensor*）</td>
       <td>输出</td>
-      <td>表示第一路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的`outScales1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为输入`x1`的shape剔除gamma所占尾维后的前缀（维度数 = x1维度数 − gamma维度数）。</li></ul></td>
+      <td>表示第一路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的outScales1Out。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape为输入x1的shape剔除gamma所占尾维后的前缀（维度数 = x1维度数 − gamma维度数）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-7</td>
@@ -345,8 +345,8 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>outScales2Out（aclTensor*）</td>
       <td>输出</td>
-      <td>表示第二路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的`outScales2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为输入`x1`的shape剔除gamma所占尾维后的前缀（维度数 = x1维度数 − gamma维度数）。</li></ul></td>
+      <td>表示第二路动态量化计算的outScale结果输出，仅在quantMode="dynamic"时有效。对应公式中的outScales2Out。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape为输入x1的shape剔除gamma所占尾维后的前缀（维度数 = x1维度数 − gamma维度数）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-7</td>

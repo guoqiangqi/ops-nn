@@ -109,77 +109,77 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示AddLayerNorm中加法计算的输入，对应公式中的`x1`。</td>
+      <td>表示AddLayerNorm中加法计算的输入，对应公式中的x1。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示AddLayerNorm中加法计算的输入，对应公式中的`x2`。</td>
+      <td>表示AddLayerNorm中加法计算的输入，对应公式中的x2。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示层归一化中的gamma参数，对应公式中的`gamma`。</td>
+      <td>表示层归一化中的gamma参数，对应公式中的gamma。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>表示层归一化中的beta参数，对应公式中的`beta`。</td>
+      <td>表示层归一化中的beta参数，对应公式中的beta。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>bias</td>
       <td>可选输入</td>
-      <td>表示AddLayerNormQuantV2中加法计算的输入，对应公式中的`bias`。</td>
+      <td>表示AddLayerNormQuantV2中加法计算的输入，对应公式中的bias。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales1</td>
       <td>可选输入</td>
-      <td>表示第一个被融合的量化计算子中的scale/smooth输入，对应公式中的`scales1`。</td>
+      <td>表示第一个被融合的量化计算子中的scale/smooth输入，对应公式中的scales1。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
-      <td>表示第二个被融合的量化计算子中的scale/smooth输入，对应公式中的`scales2`。</td>
+      <td>表示第二个被融合的量化计算子中的scale/smooth输入，对应公式中的scales2。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points1</td>
       <td>可选输入</td>
-      <td>表示第一个被融合的量化计算子中的zeroPoints输入，对应公式中的`zero_points1`。</td>
+      <td>表示第一个被融合的量化计算子中的zeroPoints输入，对应公式中的zero_points1。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
-      <td>表示第二个被融合的量化计算子中的zeroPoints输入，对应公式中的`zero_points2`。</td>
+      <td>表示第二个被融合的量化计算子中的zeroPoints输入，对应公式中的zero_points2。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>quant_mode</td>
       <td>可选属性</td>
-      <td><ul><li>用于确定融合算子融合的是静态还是动态量化算子，对应公式中的`quant_mode`。取值可以是"static"或"dynamic"。</li><li>默认值为"dynamic"。</li></ul></td>
+      <td><ul><li>用于确定融合算子融合的是静态还是动态量化算子，对应公式中的quant_mode。取值可以是"static"或"dynamic"。</li><li>默认值为"dynamic"。</li></ul></td>
       <td>String</td>
       <td>-</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的`epsilon`。</li><li>默认值为1e-5。</li><li>应当大于0；传入小于等于0时算子照常执行（方差为0时可能产生inf/NaN），仅打印告警。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的epsilon。</li><li>默认值为1e-5。</li><li>应当大于0；传入小于等于0时算子照常执行（方差为0时可能产生inf/NaN），仅打印告警。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -193,49 +193,49 @@
     <tr>
       <td>div_mode</td>
       <td>可选属性</td>
-      <td><ul><li>表示静态量化处理scale的方法是乘法或除法，对应公式中的`div_mode`。</li><li>默认值为true。</li></ul></td>
+      <td><ul><li>表示静态量化处理scale的方法是乘法或除法，对应公式中的div_mode。</li><li>默认值为true。</li></ul></td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y1</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的y1Out。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
+      <td>表示量化输出Tensor，对应公式中的y2Out。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x</td>
       <td>输出</td>
-      <td>表示x1+x2+bias，对应公式中的`x`。</td>
+      <td>表示x1+x2+bias，对应公式中的x。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>layernormRes</td>
       <td>输出</td>
-      <td>表示layernorm的结果输出，对应公式中的`y`。</td>
+      <td>表示layernorm的结果输出，对应公式中的y。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>out_scales1</td>
       <td>输出</td>
-      <td>表示通过scales1计算的动态量化缩放结果，对应公式中的`out_scales1`。</td>
+      <td>表示通过scales1计算的动态量化缩放结果，对应公式中的out_scales1。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>out_scales2</td>
       <td>输出</td>
-      <td>表示通过scales2计算的动态量化缩放结果，对应公式中的`out_scales2`。</td>
+      <td>表示通过scales2计算的动态量化缩放结果，对应公式中的out_scales2。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -268,7 +268,7 @@
 
   - `beta`的shape需与`gamma`一致。
   - `bias`存在时，其shape需与`x1`或`gamma`一致。
-  - perTensor模式时，`gamma`的shape应为`[1, x1的最后一维]`；其他情况时，`gamma`的维度数应小于`x`的维度数，且shape需等于`x1`的后`gammaDimNum`维的shape。
+  - 所有情况下`gamma`的维度数都不能超过`x1`的维度数。perTensor模式时，`gamma`的shape应为`[1, x1的最后一维]`（维度数与`x1`相同）；其他情况时，`gamma`的shape需等于`x1`的后`gammaDimNum`维。
   - `quant_mode="dynamic"`时，`x1`的维数需不小于2，`out_scales1`、`out_scales2`为`x1`去掉`gamma`所占尾维后的前缀。
 
 - 功能维度：
