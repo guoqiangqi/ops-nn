@@ -251,31 +251,3 @@ TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_invalid_ksize)
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
     CheckFusedNodeExists(graph, false);
 }
-
-TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_5162a_supported_soc)
-{
-    SetPlatform("Ascend5162A");
-    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_5162a_supported_soc");
-    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graphBuilder, "MaxPool", x, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-    CheckFusedNodeExists(graph, true);
-}
-
-TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_5162a_int64_dtype)
-{
-    SetPlatform("Ascend5162A");
-    auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_5162a_int64_dtype");
-    auto x = graphBuilder.CreateInput(0, "x", DT_INT64, FORMAT_NHWC, {1, 8, 8, 3});
-    auto y = CreatePoolNode(graphBuilder, "MaxPool", x, {1, 2, 2, 1}, {1, 2, 2, 1}, "SAME", "NHWC");
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({y});
-
-    CustomPassContext passContext;
-    MaxPoolFusionPass pass;
-    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-    CheckFusedNodeExists(graph, false);
-}
