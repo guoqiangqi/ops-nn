@@ -94,6 +94,7 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
 #include "scatter_reduce_common_atomic_common.h" // 共用件: 判据/单位元/翻转/命中压缩/UbBufSpec
 #include "scatter_reduce_common_atomic.h"        // AtomicReduceRow1D (ss==1)
 #include "scatter_reduce_common_ubresident.h"    // UbResidentReduceRow1D (ss==1 与 ss>=2)
+#include "scatter_reduce_common_bucket.h"        // BucketReduceWideSpan (宽 span MUL)
 #include "scatter_reduce_common_atomic_slicen.h" // AtomicReduceSliceN (ss>=2)
 
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
@@ -112,6 +113,7 @@ public:
     __aicore__ inline bool ProcessDivMode(ADDR_T sliceSize, ADDR_T varFirstDim);
     __aicore__ inline bool TryScalarReduce1D(ADDR_T sliceSize, ADDR_T varFirstDim);
     __aicore__ inline bool TryUbResident(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
+    __aicore__ inline bool TryBucketReduce(ADDR_T sliceSize, ADDR_T varFirstDim);
     __aicore__ inline bool TryAtomicSliceN(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
     __aicore__ inline bool TryAtomicRow1D(ADDR_T sliceSize, ADDR_T varFirstDim, const UbBufSpec& ubSpec);
     __aicore__ inline bool TrySortSliceN(ADDR_T sliceSize, ADDR_T varFirstDim);

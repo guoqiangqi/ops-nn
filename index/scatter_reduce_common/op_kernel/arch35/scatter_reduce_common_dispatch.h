@@ -79,6 +79,26 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Try
     }
 }
 
+// 宽 span 且命中近似均匀的 MUL: 分桶归约(scatter_reduce_common_bucket.h)。排在 UB 驻留之后:
+// 触达区间装得下的负载早已被前者截走, 到这里的都是 span 远超 UB 的档(L1_650/662: 索引全
+// int32 值域均匀, 有效命中 ~2%)。均衡门控(单桶命中 > 8x 均值)整体回落排序 —— 对抗性热点分布
+// 在数据上与被否决版遇到的同构, 仍归排序的按命中数均衡分段。入口纯容量/shape 判定。
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::TryBucketReduce(ADDR_T sliceSize,
+                                                                                             ADDR_T varFirstDim)
+{
+    if constexpr (Mode == MODE_MUL) {
+        if (!(totalIdxn_ > 0 && varFirstDim > 0 && sliceSize > 0)) {
+            return false;
+        }
+        return BucketReduceWideSpan<Mode, PARAMS_T, INDICES_T, ADDR_T>(
+            pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim, sliceSize, static_cast<ADDR_T>(blockIdx_),
+            static_cast<ADDR_T>(tiling_.blockNum), static_cast<ADDR_T>(tiling_.ubUsable), userWsBase_, wsUserBytes_);
+    } else {
+        return false;
+    }
+}
+
 // sliceSize>=2 + MAX/MIN + dtype 有硬件原子: 先试原子切片写回(每命中搬 sliceSize 个连续元素,
 // DMA 粒度比 ss==1 更大更划算)。切片过宽装不下槽缓冲时返回 false, 回落排序路径, 不拒收。
 // uint8 经 x^0x80 借 int8 原子, XFORM 现已在 SliceN 里接完整, 故 ss>=2 同样用 UsableRow1D 判据。
@@ -186,6 +206,9 @@ __aicore__ inline bool ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
         return true;
     }
     if (TryUbResident(sliceSize, varFirstDim, ubSpec)) {
+        return true;
+    }
+    if (TryBucketReduce(sliceSize, varFirstDim)) {
         return true;
     }
     if (TryAtomicSliceN(sliceSize, varFirstDim, ubSpec)) {
