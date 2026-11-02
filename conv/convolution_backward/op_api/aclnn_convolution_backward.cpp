@@ -2633,8 +2633,8 @@ static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, 
                 OP_LOGD("fp32 with mid spatial dim([%ld, %ld)), large batch(>=%ld), small K(Cout<=%ld) and large "
                         "M(Cin>%ld), m/k imbalance, bmm degrade, fallback to conv, D*H*W = %ld, batch = %ld, "
                         "Cout = %ld, Cin = %ld.",
-                        BMM_FP32_MIN_DHW, BMM_FP32_MAX_DHW, BMM_FP32_MIN_BATCH, BMM_FP32_MAX_K, BMM_FP32_MIN_M,
-                        dhwDim, batchDim, cOutDim, cInDim);
+                        BMM_FP32_MIN_DHW, BMM_FP32_MAX_DHW, BMM_FP32_MIN_BATCH, BMM_FP32_MAX_K, BMM_FP32_MIN_M, dhwDim,
+                        batchDim, cOutDim, cInDim);
                 return false;
             }
         }
