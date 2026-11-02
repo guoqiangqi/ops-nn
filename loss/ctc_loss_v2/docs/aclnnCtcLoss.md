@@ -106,7 +106,7 @@ aclnnStatus aclnnCtcLoss(
         <td>logProbs（aclTensor*）</td>
         <td>输入</td>
         <td>表示输出的对数概率，公式中的y。</td>
-        <td>-</td>
+        <td>FLOAT16、FLOAT、BFLOAT16由CTCLossV2/CTCLossV3的AI Core实现承载；DOUBLE不在AI Core支持范围内，接口校验虽接受该类型，但经本接口调用时会分发到AICPU实现执行，详见<a href="#约束说明">约束说明</a>。</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
@@ -299,11 +299,32 @@ aclnnStatus aclnnCtcLoss(
   - `inputLengths`的值域要求为$[1, T]$，其中$T$代表`logProbs`中的第0维，代表输入长度。
   - `targetlengths`的值域要求为大于等于1。
   - `targetlengths`中的元素要求小于等于`inputLengths`中对应的元素。
+  - `blank`的值域要求为$[0, C)$。
+  - `inputLengths`与`targetlengths`的数组长度均要求等于$N$。
 
   若不满足前三条值域约束，CPU/GPU可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
 
+- **数据类型与分发路径说明：**
+  - `logProbs`为FLOAT16、FLOAT、BFLOAT16时，由AI Core实现（CTCLossV2或CTCLossV3）承载计算。
+  - `logProbs`为DOUBLE时，接口入参校验接受该类型，但AI Core分发判定不包含DOUBLE，实际会分发到AICPU实现执行。依据为`op_api/ctc_loss_v2.cpp`中的分发判定（DOUBLE不满足任一AI Core判定分支，落到`CtcLossAiCpu`），该结论仅适用于本文档描述的aclnn直调通路；GE图模式下DOUBLE的落图行为由GE侧选择决定，本目录代码未提供依据，故不在此作出承诺。CTCLossV2算子注册（`op_host/ctc_loss_v2_def.cpp`）的`log_probs`类型仅为FLOAT16、FLOAT、BFLOAT16，不含DOUBLE。
+  - `targets`为BOOL、FLOAT、FLOAT16时，接口内部会先Cast为INT64再参与计算；算子注册的`targets`类型仅为INT32、INT64。
+
+- **空Tensor与非连续输入支持度说明**（依据`op_api/aclnn_ctc_loss.cpp`现有实现，未经上板验证的部分已注明）：
+  - 非连续输入：`logProbs`与`targets`均支持非连续Tensor。接口内部分别经`l0op::Contiguous`转连续后再下发（`logProbs`见`logProbsReshapeAndContiguous`，`targets`在非空时转连续），因此调用方传入非连续Tensor不会被拒绝。
+  - `logProbs`第0维（$T$）为0：被显式拒绝，返回`ACLNN_ERR_PARAM_INVALID`。
+  - `logProbs`第1维（$N$）为0：入参校验通过后短路返回`ACLNN_SUCCESS`，`workspaceSize`置0且不执行实际计算，输出内容不作承诺。
+  - `targets`为空Tensor：接口跳过其转连续步骤，但仍需满足上述shape一致性校验（1维时要求`targets`的长度等于`targetlengths`之和）。
+  - 上述结论来自接口实现的静态核对，尚未配套上板用例验证；当前ST资产（`tests/st/aclnnCtcLoss/atk_aclnnCtcLoss.json`）的schema不含连续性/步长字段，也无0维shape用例，无法在该资产内表达这两类场景。
+
+- **`reduction`属性说明：**
+  - CTCLossV2算子注册了`reduction`属性，但当前Host与Kernel实现均未读取它，`negLogLikelihoodOut`始终按batch逐条输出，等价于`reduction='none'`的行为。
+  - 本接口未向调用方开放`reduction`入参，内部固定按`"mean"`传入算子属性。
+  - 算子侧默认值在各注册面上尚未统一（**存在冲突，待裁定**）：`op_host/ctc_loss_v2_def.cpp`声明为`"none"`，`op_graph/ctc_loss_v2_proto.h`的`.ATTR(reduction, String, "mean")`为`"mean"`，`op_host/config/ascend*/ctc_loss_v2_binary.json`未固化取值。因此省略该属性时的实际取值取决于调用通路，不是单一确定值；统一注册默认值属于对外行为变更，需与该属性"声明未实现"问题一并评审裁定，当前版本未作变更。图模式调用方应显式指定该属性。详见算子[README](../README.md)的“约束说明”。
+
+- 交付通路说明：本算子目录交付两条调用通路——**aclnn单算子直调**（本文档描述的`aclnnCtcLossGetWorkspaceSize`/`aclnnCtcLoss`两段式接口）与**GE图模式**（`op_graph/ctc_loss_v2_proto.h`的`REG_OP(CTCLossV2)`注册IR原型，`op_host/ctc_loss_v2_infershape.cpp`的`IMPL_OP_INFERSHAPE(CTCLossV2)`注册InferShape/InferDataType，`op_graph/CMakeLists.txt`经`add_graph_plugin_sources()`构建图插件）。未交付的是PyTorch/TensorFlow适配层（目录下无`torch_extension/`、`tf_plugin/`等适配层源码），相关框架通路不在当前交付范围内。
+
 - 确定性计算：
-  - aclnnCtcLoss默认确定性实现。
+  - aclnnCtcLoss默认确定性实现。已验证在相同输入下重复执行结果位级一致（位级可重复性已建立）；该结论仅覆盖可重复性，不包含数值精度的正确性结论——数值精度尚未建立，需以独立参考实现比对后才能给出。
 
 ## 调用示例
 
