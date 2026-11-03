@@ -285,7 +285,7 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
 
     OP_CHECK_IF(isSimtUnsupported_ && (indiceShapeSize >= UINT32_MAX || updateShapeSize >= UINT32_MAX ||
                                        outputStorageShapeSize_ >= INT32_MAX),
-                OP_LOGE(opName, "Ascend5162A does not support var/updates/indices exceeding int32 address range."),
+                OP_LOGE(opName, "Ascend5162 does not support var/updates/indices exceeding int32 address range."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
