@@ -69,7 +69,8 @@ int main(int argc, char* argv[])
 {
     Graph graph("test_lamb_next_right");
     std::vector<ge::Tensor> input;
-    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    const char* deviceId = argc > 1 ? argv[1] : "0";
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", deviceId}, {"ge.graphRunMode", "1"}};
     if (ge::GEInitialize(global_options) != SUCCESS) {
         return FAILED;
     }

@@ -46,9 +46,30 @@ static ge::graphStatus TilingPrepareForLambNextRight(gert::TilingParseContext* c
 
 ge::graphStatus LambNextRightTiling::GetShapeAttrsInfo()
 {
+    // Reject FRACTAL_NZ when it reaches the kernel without a layout conversion.
+    for (int32_t i = 0; i < INPUT_NUM; ++i) {
+        auto desc = context_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
+        OP_CHECK_IF(desc->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ,
+                    OP_LOGE(context_->GetNodeName(), "input %d storage format FRACTAL_NZ is unsupported", i),
+                    return ge::GRAPH_FAILED);
+    }
+    for (int32_t i = 0; i < OUTPUT_NUM; ++i) {
+        auto desc = context_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
+        OP_CHECK_IF(desc->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ,
+                    OP_LOGE(context_->GetNodeName(), "output %d storage format FRACTAL_NZ is unsupported", i),
+                    return ge::GRAPH_FAILED);
+    }
+
     auto input0Desc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, input0Desc);
     ge::DataType input0DType = input0Desc->GetDataType();
+    if (input0DType != ge::DT_FLOAT16 && input0DType != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input_square", Ops::Base::ToString(input0DType).c_str(),
+                                  "fp16 or fp32");
+        return ge::GRAPH_FAILED;
+    }
     static const char* kInputNames[] = {"input_square", "input_mul2", "mul2_x", "mul3_x", "truediv1_recip", "add2_y"};
     static const char* kOutputNames[] = {"y1", "y2"};
     for (int32_t inputIdx = 1; inputIdx < INPUT_NUM; inputIdx++) {
@@ -57,7 +78,7 @@ ge::graphStatus LambNextRightTiling::GetShapeAttrsInfo()
 
         auto curDtype = inputDesc->GetDataType();
         if (curDtype != input0DType) {
-            std::string paramNames = std::string(kInputNames[inputIdx]) + " and input0";
+            std::string paramNames = std::string(kInputNames[inputIdx]) + " and " + kInputNames[0];
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context_->GetNodeName(), paramNames.c_str(),
                 (Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType)).c_str(),
@@ -71,7 +92,7 @@ ge::graphStatus LambNextRightTiling::GetShapeAttrsInfo()
 
         auto curDtype = outputDesc->GetDataType();
         if (curDtype != input0DType) {
-            std::string paramNames = std::string(kOutputNames[outputIdx]) + " and input0";
+            std::string paramNames = std::string(kOutputNames[outputIdx]) + " and " + kInputNames[0];
             std::string incorrectDtypes = Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType);
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
                                                    "Their dtypes should be the same");

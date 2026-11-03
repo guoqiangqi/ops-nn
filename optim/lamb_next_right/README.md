@@ -25,7 +25,7 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+<table style="table-layout: fixed; width: 1005px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
   <col style="width: 352px">
@@ -109,4 +109,6 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
-| 图模式调用 | [test_geir_lamb_next_right](./examples/test_geir_lamb_next_right.cpp) | 通过算子IR构图方式调用LambNextRight算子。 |
+| 图模式调用 | [test_geir_lamb_next_right](./examples/test_geir_lamb_next_right.cpp) | 通过[算子IR](./op_graph/lamb_next_right_proto.h)构图方式调用LambNextRight算子。 |
+
+Ascend 950PR&950DT系列产品的图模式支持动态shape（未知维用`-1`表示）和动态rank（未知秩用`[-2]`表示）。输入描述方式及执行时的具体化条件见[算子IR](./op_graph/lamb_next_right_proto.h)。

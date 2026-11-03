@@ -13,20 +13,18 @@
  * \brief lamb_next_right_tiling_arch35 head file
  */
 
-#ifndef OPS_OPTIM_ADAM_APPLY_ONE_OP_HOST_ADAM_APPLY_ONE_TILING_ARCH35_H
-#define OPS_OPTIM_ADAM_APPLY_ONE_OP_HOST_ADAM_APPLY_ONE_TILING_ARCH35_H
+#ifndef OPS_OPTIM_LAMB_NEXT_RIGHT_OP_HOST_LAMB_NEXT_RIGHT_TILING_ARCH35_H
+#define OPS_OPTIM_LAMB_NEXT_RIGHT_OP_HOST_LAMB_NEXT_RIGHT_TILING_ARCH35_H
 
 #include "../../op_kernel/arch35/lamb_next_right_tiling_key.h"
+#include "atvoss/broadcast/broadcast_tiling_base.h"
 #include "op_host/tiling_base.h"
 
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
 
-struct LambNextRightCompileInfo {
-    uint64_t coreNum = 0;
-    uint64_t ubSize = 0;
-};
+using LambNextRightCompileInfo = Ops::Base::BroadcastCompileInfo;
 
 class LambNextRightTiling : public TilingBaseClass {
 public:
@@ -48,4 +46,4 @@ private:
 
 } // namespace optiling
 
-#endif // OPS_OPTIM_ADAM_APPLY_ONE_OP_HOST_ADAM_APPLY_ONE_TILING_ARCH35_H
+#endif // OPS_OPTIM_LAMB_NEXT_RIGHT_OP_HOST_LAMB_NEXT_RIGHT_TILING_ARCH35_H
