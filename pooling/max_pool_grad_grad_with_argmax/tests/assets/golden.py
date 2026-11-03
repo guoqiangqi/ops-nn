@@ -8,106 +8,275 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""TensorFlow competitor Golden for the Kernel and GEIR test paths.
 
-The Kernel and GEIR paths pass ``numpy.ndarray`` inputs to ``golden`` and share
-the ``max_pool_grad_grad_with_argmax`` registration key.  ``MaxPoolGradGradWithArgmax``
-only collects ``grad`` values by ``argmax`` indices, so the reference keeps the
-exact TensorFlow semantics of ``tf.raw_ops.MaxPoolGradGradWithArgmax`` without any
-forward pooling step.
-"""
+"""MaxPoolGradGradWithArgmax Kernel/GEIR/TF TestSpec。"""
 
-import numpy as np
+__spec__ = {
+    "max_pool_grad_grad_with_argmax": "MaxPoolGradGradWithArgmaxKernelSpec",
+    "tf.raw_ops.MaxPoolGradGradWithArgmax": "TfMaxPoolGradGradWithArgmaxSpec",
+    "tf.compat.v1.raw_ops.MaxPoolGradGradWithArgmax": "TfMaxPoolGradGradWithArgmaxSpec",
+}
+
 import tensorflow as tf
 
-__spec__ = {"max_pool_grad_grad_with_argmax": "MaxPoolGradGradWithArgmaxTestSpec"}
 
-
-def _canonical_pool_window(values, name):
-    """Convert a scalar/2D/4D pooling attribute to TensorFlow NHWC form."""
-    values = tuple(int(value) for value in values)
-    if len(values) == 2:
-        spatial_h, spatial_w = values
-    elif len(values) == 4:
-        if values[0] != 1 or values[3] != 1:
-            raise ValueError(f"{name} must not pool N/C axes")
-        spatial_h, spatial_w = values[1], values[2]
-    else:
-        raise ValueError(f"{name} length must be 2 or 4")
-    if spatial_h <= 0 or spatial_w <= 0:
-        raise ValueError(f"{name} spatial values must be positive")
-    return [1, spatial_h, spatial_w, 1]
-
-
-def _tensorflow_max_pool_grad_grad_with_argmax(
-    x, grad, argmax, *, ksize, strides, padding
+def _gather_grad_by_argmax(
+    grad,
+    argmax,
+    include_batch_in_index=False,
 ):
-    """Run the same-name TensorFlow RawOp on CPU and preserve input dtype."""
-    x_tensor = tf.convert_to_tensor(x)
-    grad_tensor = tf.convert_to_tensor(grad)
-    argmax_tensor = tf.convert_to_tensor(argmax, dtype=tf.int64)
-    if x_tensor.dtype != grad_tensor.dtype:
-        raise TypeError("x and grad must have the same dtype")
-    if (
-        x_tensor.shape.rank != 4
-        or grad_tensor.shape.rank != 4
-        or argmax_tensor.shape.rank != 4
-    ):
-        raise ValueError("x, grad and argmax must be rank 4")
-    output = tf.raw_ops.MaxPoolGradGradWithArgmax(
-        input=tf.cast(x_tensor, tf.float32),
-        grad=tf.cast(grad_tensor, tf.float32),
-        argmax=argmax_tensor,
-        ksize=_canonical_pool_window(ksize, "ksize"),
-        strides=_canonical_pool_window(strides, "strides"),
-        padding=padding,
-        include_batch_in_index=False,
+    """根据argmax索引搬运grad数据。"""
+    if include_batch_in_index:
+        grad_flat = tf.reshape(grad, [-1])
+        argmax_flat = tf.reshape(argmax, [-1])
+
+        output = tf.raw_ops.GatherV2(
+            params=grad_flat,
+            indices=argmax_flat,
+            axis=tf.constant(0, dtype=tf.int32),
+            batch_dims=0,
+        )
+
+        return tf.reshape(output, tf.shape(argmax))
+
+    batch_size = tf.shape(grad)[0]
+    grad_flat = tf.reshape(grad, [batch_size, -1])
+    argmax_flat = tf.reshape(argmax, [batch_size, -1])
+
+    output = tf.raw_ops.GatherV2(
+        params=grad_flat,
+        indices=argmax_flat,
+        axis=tf.constant(1, dtype=tf.int32),
+        batch_dims=1,
     )
-    return tf.cast(output, x_tensor.dtype)
+
+    return tf.reshape(output, tf.shape(argmax))
 
 
-class MaxPoolGradGradWithArgmaxTestSpec:
-    """Kernel/GEIR TestSpec using TensorFlow MaxPoolGradGradWithArgmax on CPU."""
+def _tf_max_pool_grad_grad_with_argmax_tensor(
+    input,
+    grad,
+    argmax,
+    ksize,
+    strides,
+    padding,
+    include_batch_in_index=False,
+):
+    """优先调用TensorFlow竞品接口，无可用GPU Kernel时使用等价语义兜底。"""
+    ksize = [int(value) for value in ksize]
+    strides = [int(value) for value in strides]
+    padding = str(padding).upper()
 
-    @staticmethod
-    def golden(x, grad, argmax, *, ksize, strides, padding, **kwargs):
-        """Return a one-slot list containing the NumPy Golden output."""
-        del kwargs
-        result = _tensorflow_max_pool_grad_grad_with_argmax(
+    native_dtypes = {
+        tf.float16,
+        tf.float32,
+        tf.float64,
+    }
+
+    has_gpu = bool(tf.config.list_physical_devices("GPU"))
+    use_native = has_gpu and grad.dtype in native_dtypes and argmax.dtype == tf.int64
+
+    if use_native:
+        with tf.device("/GPU:0"):
+            return tf.raw_ops.MaxPoolGradGradWithArgmax(
+                input=input,
+                grad=grad,
+                argmax=argmax,
+                ksize=ksize,
+                strides=strides,
+                padding=padding,
+                include_batch_in_index=include_batch_in_index,
+            )
+
+    return _gather_grad_by_argmax(
+        grad,
+        argmax,
+        include_batch_in_index=include_batch_in_index,
+    )
+
+
+def _tf_max_pool_grad_grad_with_argmax(
+    input,
+    grad,
+    argmax,
+    ksize,
+    strides,
+    padding,
+    include_batch_in_index=False,
+):
+    """同_tf_max_pool_grad_grad_with_argmax_tensor，输出numpy。"""
+    return _tf_max_pool_grad_grad_with_argmax_tensor(
+        input,
+        grad,
+        argmax,
+        ksize,
+        strides,
+        padding,
+        include_batch_in_index,
+    ).numpy()
+
+
+class MaxPoolGradGradWithArgmaxKernelSpec:
+    """MaxPoolGradGradWithArgmax Kernel/GEIR TestSpec。"""
+
+    def golden(
+        x,
+        grad,
+        argmax,
+        ksize,
+        strides,
+        padding,
+        **kwargs,
+    ):
+        """使用TensorFlow小算子计算CPU Golden。"""
+        grad_tensor = tf.convert_to_tensor(grad)
+        argmax_tensor = tf.convert_to_tensor(argmax)
+
+        output = _gather_grad_by_argmax(
+            grad_tensor,
+            argmax_tensor,
+        )
+
+        return [output.numpy()]
+
+    class ThirdPartyImpl:
+        """TensorFlow竞品实现。"""
+
+        def __init__(
+            self,
             x,
             grad,
             argmax,
-            ksize=ksize,
-            strides=strides,
-            padding=padding,
-        )
-        return [np.ascontiguousarray(result.numpy())]
+            *,
+            ksize,
+            strides,
+            padding,
+            **kwargs,
+        ):
+            self.ksize = [int(value) for value in ksize]
+            self.strides = [int(value) for value in strides]
+            self.padding = str(padding).upper()
 
-    class ThirdPartyImpl:
-        """TensorFlow provider implementation used by optional cross-checks."""
+        def __call__(
+            self,
+            x,
+            grad,
+            argmax,
+            **kwargs,
+        ):
+            output = _tf_max_pool_grad_grad_with_argmax_tensor(
+                x,
+                grad,
+                argmax,
+                self.ksize,
+                self.strides,
+                self.padding,
+                False,
+            )
 
-        def __init__(self, *, ksize, strides, padding, **kwargs):
-            del kwargs
-            self.ksize = ksize
-            self.strides = strides
-            self.padding = padding
+            return [output]
 
-        def __call__(self, x, grad, argmax, **kwargs):
-            del kwargs
-            return [
-                _tensorflow_max_pool_grad_grad_with_argmax(
-                    x,
-                    grad,
-                    argmax,
-                    ksize=self.ksize,
-                    strides=self.strides,
-                    padding=self.padding,
-                )
-            ]
+    third_party = {
+        "tf": ThirdPartyImpl,
+    }
 
-    third_party = {"tf": ThirdPartyImpl}
     tolerance = {
         "float16": {"standard": "binary_equal"},
         "float32": {"standard": "binary_equal"},
+        "float64": {"standard": "binary_equal"},
         "bfloat16": {"standard": "binary_equal"},
+        "int8": {"standard": "binary_equal"},
+        "uint8": {"standard": "binary_equal"},
+        "int16": {"standard": "binary_equal"},
+        "uint16": {"standard": "binary_equal"},
+        "int32": {"standard": "binary_equal"},
+        "uint32": {"standard": "binary_equal"},
+        "int64": {"standard": "binary_equal"},
+        "uint64": {"standard": "binary_equal"},
+    }
+
+
+class TfMaxPoolGradGradWithArgmaxSpec:
+    """tf.raw_ops.MaxPoolGradGradWithArgmax E2E TestSpec。"""
+
+    def golden(
+        input,
+        grad,
+        argmax,
+        ksize,
+        strides,
+        padding,
+        include_batch_in_index=False,
+        name=None,
+        **kwargs,
+    ):
+        """E2E TF Golden。"""
+        return [
+            _tf_max_pool_grad_grad_with_argmax(
+                input,
+                grad,
+                argmax,
+                ksize,
+                strides,
+                padding,
+                include_batch_in_index,
+            )
+        ]
+
+    class ThirdPartyImpl:
+        """TensorFlow竞品实现。"""
+
+        def __init__(
+            self,
+            input,
+            grad,
+            argmax,
+            ksize,
+            strides,
+            padding,
+            include_batch_in_index=False,
+            name=None,
+            **kwargs,
+        ):
+            self.ksize = [int(value) for value in ksize]
+            self.strides = [int(value) for value in strides]
+            self.padding = str(padding).upper()
+            self.include_batch_in_index = bool(include_batch_in_index)
+
+        def __call__(
+            self,
+            input,
+            grad,
+            argmax,
+            **kwargs,
+        ):
+            output = _tf_max_pool_grad_grad_with_argmax_tensor(
+                input,
+                grad,
+                argmax,
+                self.ksize,
+                self.strides,
+                self.padding,
+                self.include_batch_in_index,
+            )
+
+            return [output]
+
+    third_party = {
+        "tf": ThirdPartyImpl,
+    }
+
+    tolerance = {
+        "float16": {"standard": "binary_equal"},
+        "float32": {"standard": "binary_equal"},
+        "float64": {"standard": "binary_equal"},
+        "bfloat16": {"standard": "binary_equal"},
+        "int8": {"standard": "binary_equal"},
+        "uint8": {"standard": "binary_equal"},
+        "int16": {"standard": "binary_equal"},
+        "uint16": {"standard": "binary_equal"},
+        "int32": {"standard": "binary_equal"},
+        "uint32": {"standard": "binary_equal"},
+        "int64": {"standard": "binary_equal"},
+        "uint64": {"standard": "binary_equal"},
     }
