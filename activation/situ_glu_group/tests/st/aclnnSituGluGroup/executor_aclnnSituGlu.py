@@ -82,8 +82,22 @@ class AclnnSituGluGroupApi(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
         input_args, output_packages = super().init_by_input_data(input_data)
         kw = dict(input_data.kwargs) if input_data.kwargs else {}
-        input_args[2] = ctypes.c_double(float(kw.get("beta", 1.0)))
-        input_args[3] = ctypes.c_double(float(kw.get("linearBeta", 0.0)))
+        input_args = list(input_args)
+        # The generated aclnn signature is
+        #   (x, weightOptional, groupIndexOptional, dim, beta, linearBeta, activateLeft, out, ...)
+        # but this op's atk cases only carry x + attributes (5 args), so insert null pointers for
+        # the two optional tensors. weight / group_index coverage lives in the TTK cases instead.
+        if len(input_args) == 5:
+            from atk.tasks.backends.lib_interface.acl_wrapper import AclTensor
+
+            null_tensor_ptr = ctypes.cast(
+                ctypes.c_void_p(None), ctypes.POINTER(AclTensor)
+            )
+            input_args.insert(1, null_tensor_ptr)
+            input_args.insert(2, null_tensor_ptr)
+        # Attribute positions after the optional tensors: dim=3, beta=4, linearBeta=5.
+        input_args[4] = ctypes.c_double(float(kw.get("beta", 1.0)))
+        input_args[5] = ctypes.c_double(float(kw.get("linearBeta", 0.0)))
         return input_args, output_packages
 
     @classmethod
@@ -91,6 +105,8 @@ class AclnnSituGluGroupApi(AclnnBaseApi):
         return (
             "aclnnStatus aclnnSituGluGroupGetWorkspaceSize("
             "const aclTensor* x, "
+            "const aclTensor* weightOptional, "
+            "const aclTensor* groupIndexOptional, "
             "int64_t dim, "
             "double beta, "
             "double linearBeta, "

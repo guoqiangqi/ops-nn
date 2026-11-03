@@ -260,4 +260,14 @@ TEST_F(SituGluGroupTilingTest, tiling_error_invalid_y_shape)
     tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
+
+TEST_F(SituGluGroupTilingTest, tiling_error_zero_beta)
+{
+    // beta is a divisor in the SiTU formula, so 0 must be rejected by tiling.
+    SituGluGroupTilingCase tc;
+    tc.beta = 0.0f;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
 } // namespace

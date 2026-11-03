@@ -12,13 +12,13 @@
 
 <!-- npu="A3" id2 -->
 
-- <term>Atlas A3系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：不支持
 
 <!-- end id2 -->
 
 <!-- npu="910b" id3 -->
 
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：不支持
 
 <!-- end id3 -->
 
@@ -166,8 +166,8 @@ aclnnStatus aclnnSituGluGroup(
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>公式中的可选输入group_index，count模式的分组token数。传入时仅前min(sum(group_index), 行数)行参与计算并写出。不传时置nullptr。</td>
-      <td><ul><li>必须为1维非空Tensor，元素值大于等于0。</li><li>仅Ascend 950PR/950DT系列产品支持传入。</li></ul></td>
+      <td>公式中的可选输入group_index，count模式的分组token数。传入时仅前min(sum(group_index), 行数)行参与计算并写出，其余行不写出（内容未定义）。不传时置nullptr。</td>
+      <td><ul><li>必须为1维非空Tensor，元素值必须大于等于0，且sum(group_index)必须大于0。</li><li>仅Ascend 950PR/950DT系列产品支持传入。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>beta（double）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>建议为非零值。</td>
+      <td>必须为非零值，传入0会返回参数校验失败。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -270,8 +270,8 @@ aclnnStatus aclnnSituGluGroup(
       <td>x、out存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -285,6 +285,15 @@ aclnnStatus aclnnSituGluGroup(
     </tr>
     <tr>
       <td>out的数据类型与x不匹配。</td>
+    </tr>
+    <tr>
+      <td>beta的取值为0（公式中会除以beta）。</td>
+    </tr>
+    <tr>
+      <td>weight的数据类型不为FLOAT，或weight元素个数不等于x在dim轴之前各维的乘积。</td>
+    </tr>
+    <tr>
+      <td>group_index的数据类型不为INT64、维度不为1或为空Tensor。</td>
     </tr>
   </tbody></table>
 
@@ -334,6 +343,9 @@ aclnnStatus aclnnSituGluGroup(
 ## 约束说明
 
 - 确定性说明：aclnnSituGluGroup默认确定性实现。
+- 本接口当前仅在Ascend 950PR/950DT系列产品上实现，其他产品不支持。
+- beta必须为非零值，传入0会返回参数校验失败；weightOptional、groupIndexOptional为可选输入，不传时置nullptr。
+- groupIndexOptional传入时，元素值必须大于等于0且sum必须大于0；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
 
 ## 调用示例
 
@@ -439,7 +451,8 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnSituGluGroup第一段接口
-    ret = aclnnSituGluGroupGetWorkspaceSize(x, weight, group_index, dim, beta, linear_beta, activate_left, out, &workspaceSize, &executor);
+    ret = aclnnSituGluGroupGetWorkspaceSize(x, nullptr, nullptr, dim, beta, linear_beta, activate_left, out,
+                                            &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGroupGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;

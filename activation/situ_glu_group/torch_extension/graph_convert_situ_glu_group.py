@@ -53,14 +53,14 @@ if _TORCHAIR_AVAILABLE:
             },
             outputs=["y"],
             ir=IrDef("SituGluGroup")
-            .input("x", "DT_FLOAT")
+            .input("x", "DT_FLOAT16, DT_BF16, DT_FLOAT")
             .optional_input("weight", "DT_FLOAT")
             .optional_input("group_index", "DT_INT64")
             .attr("dim", attr.Int(-1))
             .attr("beta", attr.Float(1.0))
             .attr("linear_beta", attr.Float(0.0))
             .attr("activate_left", attr.Bool(True))
-            .output("y", "DT_FLOAT"),
+            .output("y", "DT_FLOAT16, DT_BF16, DT_FLOAT"),
         )
 else:
 

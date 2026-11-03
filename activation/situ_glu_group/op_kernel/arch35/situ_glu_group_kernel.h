@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_kernel.h
- * \brief SituGluGroup Arch35 (Ascend 950) regbase VF kernel.
+ * \brief SituGluGroup Arch35 (Ascend 950) kernel (VF activation + VF group-index reduce).
  *
  * y = beta * tanh(gate / beta) * sigmoid(gate) * up'  (up' = linear_beta * tanh(up / linear_beta)
  * when linear_beta > 0, else up), optionally scaled per row by weight and truncated to the first
@@ -40,6 +40,16 @@ __aicore__ inline int32_t CeilDiv(int32_t a, int b)
     return (a + b - 1) / b;
 }
 
+// int64 overload: row counts / d extents are int64_t on the host side; using the int32 version
+// silently truncates very large shapes.
+__aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
+{
+    if (b == 0) {
+        return a;
+    }
+    return (a + b - 1) / b;
+}
+
 __aicore__ inline int32_t CeilAlign(int32_t a, int b) { return CeilDiv(a, b) * b; }
 
 template <typename T>
@@ -47,6 +57,193 @@ __aicore__ inline int32_t RoundUp(int32_t num)
 {
     int32_t elemNum = BLOCK_SIZE / sizeof(T);
     return CeilAlign(num, elemNum);
+}
+
+template <typename T>
+__aicore__ inline int64_t RoundUp(int64_t num)
+{
+    int64_t elemNum = BLOCK_SIZE / static_cast<int64_t>(sizeof(T));
+    return (num + elemNum - 1) / elemNum * elemNum;
+}
+
+// ---------------------------------------------------------------------------
+// VF (RegBase) activation path, modeled on swiglu_group (arch35).
+// The whole row stays in vector registers: half/bf16 are unpacked/packed in
+// registers, weight is broadcast with DIST_BRC_B32, so there is no per-row
+// scalar GetValue and no fp32 UB scratch buffer.
+// ---------------------------------------------------------------------------
+constexpr int32_t VL_FP32 = 64;
+constexpr float TANH_CLAMP = 8.8f;
+constexpr float TANH_TWO = 2.0f;
+
+constexpr AscendC::Reg::CastTrait castTraitB162B32Even = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::UNKNOWN};
+
+constexpr AscendC::Reg::CastTrait castTraitB322B16Even = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                          AscendC::Reg::MaskMergeMode::ZEROING,
+                                                          AscendC::RoundMode::CAST_RINT};
+
+template <typename T>
+__simd_callee__ inline void LoadInputData(RegTensor<float>& dst, __ubuf__ T* src, MaskReg preg, uint32_t srcOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::LoadAlign(dst, src + srcOffset);
+    } else {
+        RegTensor<T> tmp;
+        AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmp, src + srcOffset);
+        AscendC::Reg::Cast<float, T, castTraitB162B32Even>(dst, tmp, preg);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreOutputData(__ubuf__ T* dst, RegTensor<float>& src, MaskReg preg, uint32_t dstOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::StoreAlign(dst + dstOffset, src, preg);
+    } else {
+        RegTensor<T> tmp;
+        AscendC::Reg::Cast<T, float, castTraitB322B16Even>(tmp, src, preg);
+        AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + dstOffset, tmp, preg);
+    }
+}
+
+// tanh(x) = (exp(2x) - 1) / (exp(2x) + 1); clamp to [-8.8, 8.8] keeps exp finite.
+__simd_callee__ inline void VFTanhVf(RegTensor<float>& dst, RegTensor<float>& src, RegTensor<float>& tmp, MaskReg preg)
+{
+    AscendC::Reg::Mins(dst, src, TANH_CLAMP, preg);
+    AscendC::Reg::Maxs(dst, dst, -TANH_CLAMP, preg);
+    AscendC::Reg::Muls(tmp, dst, TANH_TWO, preg);
+    AscendC::Reg::Exp(dst, tmp, preg);
+    AscendC::Reg::Adds(tmp, dst, -1.0f, preg);
+    AscendC::Reg::Adds(dst, dst, 1.0f, preg);
+    AscendC::Reg::Div(dst, tmp, dst, preg);
+}
+
+// sigmoid(x) = 1 / (1 + exp(-x))
+__simd_callee__ inline void VFSigmoidVf(RegTensor<float>& dst, RegTensor<float>& src, RegTensor<float>& tmp,
+                                        MaskReg preg)
+{
+    AscendC::Reg::Muls(dst, src, -1.0f, preg);
+    AscendC::Reg::Exp(dst, dst, preg);
+    AscendC::Reg::Adds(dst, dst, 1.0f, preg);
+    AscendC::Reg::Duplicate(tmp, 1.0f, preg);
+    AscendC::Reg::Div(dst, tmp, dst, preg);
+}
+
+template <typename T, bool hasWeight, bool hasLinearBeta>
+__simd_callee__ inline void VFSituRowVf(__ubuf__ T* yAddr, __ubuf__ T* gateAddr, __ubuf__ T* upAddr,
+                                        RegTensor<float>& weight, uint32_t srcOffset, MaskReg preg, float beta,
+                                        float invBeta, float linearBeta, float invLinearBeta)
+{
+    RegTensor<float> gate;
+    RegTensor<float> up;
+    RegTensor<float> y;
+    RegTensor<float> tanhGate;
+    RegTensor<float> sigGate;
+    RegTensor<float> tmp;
+    RegTensor<float> upOut;
+
+    LoadInputData<T>(gate, gateAddr, preg, srcOffset);
+    LoadInputData<T>(up, upAddr, preg, srcOffset);
+
+    // situ_a = beta * tanh(gate / beta) * sigmoid(gate)
+    AscendC::Reg::Muls(tmp, gate, invBeta, preg);
+    VFTanhVf(tanhGate, tmp, sigGate, preg);
+    VFSigmoidVf(sigGate, gate, tmp, preg);
+    AscendC::Reg::Mul(y, tanhGate, sigGate, preg);
+    AscendC::Reg::Muls(y, y, beta, preg);
+
+    // up' = linearBeta * tanh(up / linearBeta) when linearBeta > 0, else up
+    if constexpr (hasLinearBeta) {
+        AscendC::Reg::Muls(tmp, up, invLinearBeta, preg);
+        VFTanhVf(upOut, tmp, sigGate, preg);
+        AscendC::Reg::Muls(upOut, upOut, linearBeta, preg);
+        AscendC::Reg::Mul(y, y, upOut, preg);
+    } else {
+        AscendC::Reg::Mul(y, y, up, preg);
+    }
+
+    if constexpr (hasWeight) {
+        AscendC::Reg::Mul(y, y, weight, preg);
+    }
+    StoreOutputData<T>(yAddr, y, preg, srcOffset);
+}
+
+template <typename T, bool hasWeight, bool hasLinearBeta, bool singleLoop>
+__simd_vf__ inline void VFSituVf(__ubuf__ T* yAddr, __ubuf__ T* gateAddr, __ubuf__ T* upAddr,
+                                 __ubuf__ float* weightAddr, uint16_t loopCount, uint32_t sregNum, uint32_t curColAlign,
+                                 uint16_t curRowNum, float beta, float invBeta, float linearBeta, float invLinearBeta)
+{
+    MaskReg preg;
+    RegTensor<float> weight;
+    if constexpr (singleLoop) {
+        uint32_t sreg = sregNum;
+        preg = AscendC::Reg::UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < curRowNum; i++) {
+            // Load the per-row weight once; it is reused for every d-chunk of this row.
+            if constexpr (hasWeight) {
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightAddr + i);
+            }
+            VFSituRowVf<T, hasWeight, hasLinearBeta>(yAddr, gateAddr, upAddr, weight, i * curColAlign, preg, beta,
+                                                     invBeta, linearBeta, invLinearBeta);
+        }
+    } else {
+        for (uint16_t i = 0; i < curRowNum; i++) {
+            // Load the per-row weight once; it is reused for every d-chunk of this row.
+            if constexpr (hasWeight) {
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightAddr + i);
+            }
+            uint32_t sreg = sregNum;
+            for (uint16_t j = 0; j < loopCount; j++) {
+                preg = AscendC::Reg::UpdateMask<float>(sreg);
+                VFSituRowVf<T, hasWeight, hasLinearBeta>(yAddr, gateAddr, upAddr, weight, j * VL_FP32 + i * curColAlign,
+                                                         preg, beta, invBeta, linearBeta, invLinearBeta);
+            }
+        }
+    }
+}
+
+template <typename T, bool hasWeight, bool hasLinearBeta>
+__aicore__ inline void VFSitu(const LocalTensor<T>& yLocal, const LocalTensor<T>& gateLocal,
+                              const LocalTensor<T>& upLocal, const LocalTensor<float>& weightLocal, uint16_t curRowNum,
+                              uint32_t curColNum, float beta, float linearBeta)
+{
+    __ubuf__ T* yAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
+    __ubuf__ T* gateAddr = (__ubuf__ T*)gateLocal.GetPhyAddr();
+    __ubuf__ T* upAddr = (__ubuf__ T*)upLocal.GetPhyAddr();
+    __ubuf__ float* weightAddr = hasWeight ? (__ubuf__ float*)weightLocal.GetPhyAddr() : nullptr;
+    uint16_t loopCount = static_cast<uint16_t>(CeilDiv(curColNum, VL_FP32));
+    uint32_t sregNum = curColNum;
+    uint32_t curColAlign = static_cast<uint32_t>(RoundUp<T>(static_cast<int64_t>(curColNum)));
+    float invBeta = 1.0f / beta;
+    float invLinearBeta = hasLinearBeta ? (1.0f / linearBeta) : 0.0f;
+    if (loopCount == 1) {
+        AscendC::VF_CALL<VFSituVf<T, hasWeight, hasLinearBeta, true>>(yAddr, gateAddr, upAddr, weightAddr, loopCount,
+                                                                      sregNum, curColAlign, curRowNum, beta, invBeta,
+                                                                      linearBeta, invLinearBeta);
+    } else {
+        AscendC::VF_CALL<VFSituVf<T, hasWeight, hasLinearBeta, false>>(yAddr, gateAddr, upAddr, weightAddr, loopCount,
+                                                                       sregNum, curColAlign, curRowNum, beta, invBeta,
+                                                                       linearBeta, invLinearBeta);
+    }
+}
+
+template <typename T>
+__aicore__ inline void SituGluGroupDispatcher(const LocalTensor<T>& yLocal, const LocalTensor<T>& gateLocal,
+                                              const LocalTensor<T>& upLocal, const LocalTensor<float>& weightLocal,
+                                              uint16_t curRowNum, uint32_t curColNum, float beta, float linearBeta,
+                                              int32_t maskBit)
+{
+    if (maskBit == 0b00) {
+        VFSitu<T, false, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
+    } else if (maskBit == 0b01) {
+        VFSitu<T, true, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
+    } else if (maskBit == 0b10) {
+        VFSitu<T, false, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
+    } else {
+        VFSitu<T, true, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
+    }
 }
 
 // group_index (count mode) helpers, mirrored from swiglu_group_base.h: realBs = min(sum(group_index), bs).
@@ -155,12 +352,12 @@ __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<
     dataCopyPadExtParams.rightPadding = 0;
     dataCopyPadExtParams.paddingValue = 0;
 
-    DataCopyExtParams dataCoptExtParams;
-    dataCoptExtParams.blockCount = nBurst;
-    dataCoptExtParams.blockLen = copyLen * sizeof(T);
-    dataCoptExtParams.srcStride = srcStride * sizeof(T);
-    dataCoptExtParams.dstStride = 0;
-    DataCopyPad(inputTensor, inputGm, dataCoptExtParams, dataCopyPadExtParams);
+    DataCopyExtParams dataCopyExtParams;
+    dataCopyExtParams.blockCount = nBurst;
+    dataCopyExtParams.blockLen = copyLen * sizeof(T);
+    dataCopyExtParams.srcStride = srcStride * sizeof(T);
+    dataCopyExtParams.dstStride = 0;
+    DataCopyPad(inputTensor, inputGm, dataCopyExtParams, dataCopyPadExtParams);
 }
 
 __aicore__ inline void SetDefaultBlockTiling(const SituGluGroupTilingData* tilingData, int64_t& usedCoreNums,
@@ -207,18 +404,20 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
                                                TBufPoolType& tBufPool, TQue<QuePosition::VECIN, 1>& groupIndexQue,
                                                TBuf<QuePosition::VECCALC>& groupIndexSumBuf,
                                                GlobalTensor<int64_t>& groupIndexGm, LocalTensor<int64_t>& groupSumLocal,
-                                               bool& hasGroupIndex, int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
+                                               int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
                                                int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
                                                int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
                                                int64_t& tailRowFactorOfTailBlock)
 {
-    if (groupIndex == nullptr) {
+    // Follow the host-side presence decision: a non-null pointer with a null shape is treated as
+    // absent by Tiling (no gLoop/gFactor), so the kernel must take the default path instead of
+    // reading an uninitialized group sum.
+    if (tilingData->hasGroupIndex == 0 || groupIndex == nullptr) {
         SetDefaultBlockTiling(tilingData, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
                               rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
         return;
     }
 
-    hasGroupIndex = true;
     groupIndexGm.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
     tBufPool.InitBuffer(groupIndexQue, DOUBLE_BUFFER_NUM, RoundUp<int64_t>(tilingData->gFactor) * sizeof(int64_t));
     tBufPool.InitBuffer(groupIndexSumBuf, BLOCK_SIZE);
@@ -274,11 +473,13 @@ public:
 
         pipe->InitBufPool(tBufPool, tilingData->ubSize);
         ProcessGroupIndexTiling(groupIndex, tilingData, tBufPool, groupIndexQue, groupIndexSumBuf, groupIndexGm,
-                                groupSumLocal, hasGroupIndex_, usedCoreNums, rowOfFormerBlock, rowOfTailBlock,
-                                rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock,
-                                tailRowFactorOfTailBlock);
+                                groupSumLocal, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
+                                rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
 
-        if (weight != nullptr) {
+        // Follow the Tiling decision strictly: Tiling sets hasWeight only when the weight shape is
+        // present and included in the UB budget. Do not additionally gate on the pointer, otherwise
+        // a present-but-null pointer would silently drop the per-row scaling instead of failing loudly.
+        if (tilingData->hasWeight != 0) {
             hasWeight_ = true;
             weightGm.SetGlobalBuffer((__gm__ float*)weight);
             tBufPool.InitBuffer(weightQue, DOUBLE_BUFFER_NUM, RoundUp<float>(tilingData->rowFactor) * sizeof(float));
@@ -294,16 +495,6 @@ public:
         // activateLeft == 1: gate is the front half [0, splitD); otherwise gate is the back half.
         gateHalfOffset_ = (tilingData->activateLeft == 1) ? 0 : tilingData->splitD;
         upHalfOffset_ = (tilingData->activateLeft == 1) ? tilingData->splitD : 0;
-
-        // fp32 scratch for the classic adv_api activation (per-row extent = aligned dFactor).
-        int64_t scratchElems = RoundUp<T>(tilingData->dFactor) * static_cast<int64_t>(sizeof(float));
-        if constexpr (!IsSameType<T, float>::value) {
-            tBufPool.InitBuffer(gateFBuf, scratchElems);
-            tBufPool.InitBuffer(upFBuf, scratchElems);
-            tBufPool.InitBuffer(yFBuf, scratchElems);
-        }
-        tBufPool.InitBuffer(tmp1Buf, scratchElems);
-        tBufPool.InitBuffer(tmp2Buf, scratchElems);
     }
 
     __aicore__ inline void Process()
@@ -353,7 +544,7 @@ public:
 
                 yLocal = yQue.template AllocTensor<T>();
 
-                ComputeClassic(yLocal, gateLocal, upLocal, weightLocal, curRowFactor, curDFactor);
+                ComputeVf(yLocal, gateLocal, upLocal, weightLocal, curRowFactor, curDFactor);
 
                 gateQue.template FreeTensor(gateLocal);
                 upQue.template FreeTensor(upLocal);
@@ -372,86 +563,12 @@ public:
         }
     }
 
-    // Classic adv_api activation path (the same library Tanh/Sigmoid the A2 situ_glu kernel uses).
-    // situ_a = beta * tanh(gate / beta) * sigmoid(gate); y = situ_a * up' where
-    // up' = alpha * tanh(up / alpha) when linear_beta > 0, else up. Computed in fp32.
-    __aicore__ inline void SituCoreClassic(const LocalTensor<float>& gate, const LocalTensor<float>& up,
-                                           const LocalTensor<float>& t1, const LocalTensor<float>& t2,
-                                           const LocalTensor<float>& y, uint32_t n, float invBeta, float beta,
-                                           float invAlpha, float alpha)
+    __aicore__ inline void ComputeVf(LocalTensor<T>& yLocal, LocalTensor<T>& gateLocal, LocalTensor<T>& upLocal,
+                                     LocalTensor<float>& weightLocal, int64_t curRowFactor, int64_t curDFactor)
     {
-        AscendC::Muls(t1, gate, invBeta, n);
-        AscendC::Tanh(t1, t1, n);
-        AscendC::Muls(t1, t1, beta, n);
-        AscendC::Sigmoid(t2, gate, n);
-        AscendC::Mul(y, t1, t2, n);
-        AscendC::PipeBarrier<PIPE_V>();
-        if (hasLinearBeta_) {
-            AscendC::Muls(t1, up, invAlpha, n);
-            AscendC::Tanh(t1, t1, n);
-            AscendC::Muls(t1, t1, alpha, n);
-            AscendC::Mul(y, y, t1, n);
-        } else {
-            AscendC::Mul(y, y, up, n);
-        }
-        AscendC::PipeBarrier<PIPE_V>();
-    }
-
-    __aicore__ inline void ComputeClassic(LocalTensor<T>& yLocal, LocalTensor<T>& gateLocal, LocalTensor<T>& upLocal,
-                                          LocalTensor<float>& weightLocal, int64_t curRowFactor, int64_t curDFactor)
-    {
-        uint32_t n = static_cast<uint32_t>(curDFactor);
-        int64_t rowStride = RoundUp<T>(curDFactor);
-        float beta = tilingData->beta;
-        float alpha = tilingData->linearBeta;
-        float invBeta = 1.0f / beta;
-        float invAlpha = hasLinearBeta_ ? (1.0f / alpha) : 0.0f;
-        LocalTensor<float> t1 = tmp1Buf.template Get<float>();
-        LocalTensor<float> t2 = tmp2Buf.template Get<float>();
-        if (hasWeight_) {
-            // weight is a per-row scalar read via GetValue (scalar pipe); barrier so the
-            // DataCopyPad (MTE) write is visible to scalar reads (same as gelu_quant per-tensor).
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-        if constexpr (IsSameType<T, float>::value) {
-            for (int64_t r = 0; r < curRowFactor; r++) {
-                int64_t off = r * rowStride;
-                LocalTensor<float> gateRow = gateLocal[off];
-                LocalTensor<float> upRow = upLocal[off];
-                LocalTensor<float> yRow = yLocal[off];
-                SituCoreClassic(gateRow, upRow, t1, t2, yRow, n, invBeta, beta, invAlpha, alpha);
-                if (hasWeight_) {
-                    float w = weightLocal.GetValue(r);
-                    AscendC::Muls(yRow, yRow, w, n);
-                    AscendC::PipeBarrier<PIPE_V>();
-                }
-            }
-        } else {
-            LocalTensor<float> gateF = gateFBuf.template Get<float>();
-            LocalTensor<float> upF = upFBuf.template Get<float>();
-            LocalTensor<float> yF = yFBuf.template Get<float>();
-            for (int64_t r = 0; r < curRowFactor; r++) {
-                int64_t off = r * rowStride;
-                LocalTensor<T> gateRow = gateLocal[off];
-                LocalTensor<T> upRow = upLocal[off];
-                LocalTensor<T> yRow = yLocal[off];
-                AscendC::Cast(gateF, gateRow, AscendC::RoundMode::CAST_NONE, n);
-                AscendC::Cast(upF, upRow, AscendC::RoundMode::CAST_NONE, n);
-                AscendC::PipeBarrier<PIPE_V>();
-                SituCoreClassic(gateF, upF, t1, t2, yF, n, invBeta, beta, invAlpha, alpha);
-                if (hasWeight_) {
-                    float w = weightLocal.GetValue(r);
-                    AscendC::Muls(yF, yF, w, n);
-                    AscendC::PipeBarrier<PIPE_V>();
-                }
-                if constexpr (IsSameType<T, bfloat16_t>::value) {
-                    AscendC::Cast(yRow, yF, AscendC::RoundMode::CAST_RINT, n);
-                } else {
-                    AscendC::Cast(yRow, yF, AscendC::RoundMode::CAST_NONE, n);
-                }
-                AscendC::PipeBarrier<PIPE_V>();
-            }
-        }
+        int32_t maskBit = (hasLinearBeta_ ? 0b10 : 0b00) | (hasWeight_ ? 0b01 : 0b00);
+        SituGluGroupDispatcher<T>(yLocal, gateLocal, upLocal, weightLocal, static_cast<uint16_t>(curRowFactor),
+                                  static_cast<uint32_t>(curDFactor), tilingData->beta, tilingData->linearBeta, maskBit);
     }
 
 private:
@@ -469,12 +586,6 @@ private:
 
     TQue<QuePosition::VECIN, 1> groupIndexQue;
     TBuf<QuePosition::VECCALC> groupIndexSumBuf;
-    // fp32 scratch for the classic adv_api activation path (per-row, no double buffer).
-    TBuf<QuePosition::VECCALC> gateFBuf;
-    TBuf<QuePosition::VECCALC> upFBuf;
-    TBuf<QuePosition::VECCALC> yFBuf;
-    TBuf<QuePosition::VECCALC> tmp1Buf;
-    TBuf<QuePosition::VECCALC> tmp2Buf;
     TBufPool<QuePosition::VECCALC, 16> tBufPool;
 
     LocalTensor<T> gateLocal;
@@ -482,7 +593,6 @@ private:
     LocalTensor<T> yLocal;
     LocalTensor<float> weightLocal;
 
-    LocalTensor<int64_t> groupIndexLocal;
     LocalTensor<int64_t> groupSumLocal;
 
     bool hasWeight_ = false;
@@ -490,7 +600,6 @@ private:
     int64_t gateHalfOffset_ = 0;
     int64_t upHalfOffset_ = 0;
 
-    bool hasGroupIndex_ = false;
     int64_t tailRowFactorOfTailBlock = 0;
     int64_t tailRowFactorOfFormerBlock = 0;
     int64_t rowLoopOfTailBlock = 0;

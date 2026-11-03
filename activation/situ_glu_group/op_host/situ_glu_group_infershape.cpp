@@ -72,14 +72,6 @@ static ge::graphStatus InferShapeForSituGluGroup(gert::InferShapeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForSituGluGroup(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForSituGluGroup");
-    const ge::DataType dtype = context->GetInputDataType(0);
-    ge::graphStatus ret = context->SetOutputDataType(0, dtype);
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForSituGluGroup");
-    return ret;
-}
-
-IMPL_OP_INFERSHAPE(SituGluGroup).InferShape(InferShapeForSituGluGroup).InferDataType(InferDataTypeForSituGluGroup);
+// InferDataType is implemented in op_graph/situ_glu_group_graph_infer.cpp (HOST-1).
+IMPL_OP_INFERSHAPE(SituGluGroup).InferShape(InferShapeForSituGluGroup);
 } // namespace ops

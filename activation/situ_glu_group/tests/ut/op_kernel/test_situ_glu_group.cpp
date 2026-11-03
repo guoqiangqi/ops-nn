@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include "gtest/gtest.h"
@@ -45,11 +46,15 @@ void FillSituGluGroupTiling(SituGluGroupTilingData* tilingData, int64_t bs, int6
     tilingData->linearBeta = linearBeta;
     tilingData->activateLeft = activateLeft;
     tilingData->g = 0;
-    tilingData->ubSize = 253952;
+    // Match the host tiling: the kernel pool gets total UB (253952) minus the 8K reserve that
+    // absorbs the full-VL tail over-read of the VF loader / any framework stack usage.
+    tilingData->ubSize = 253952 - 8192;
     tilingData->gLoop = 0;
     tilingData->gFactor = 0;
     tilingData->tailGFactor = 0;
     tilingData->coreNumAll = coreNum;
+    tilingData->hasWeight = 0;
+    tilingData->hasGroupIndex = 0;
 }
 
 // Run situ_glu_group (arch35) with optional weight / group_index, one row per core.
@@ -77,11 +82,13 @@ void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta,
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
     FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft);
+    tilingData->hasWeight = withWeight ? 1 : 0;
     if (groupIndex != nullptr) {
         tilingData->g = gLen;
         tilingData->gLoop = 1;
         tilingData->gFactor = gLen;
         tilingData->tailGFactor = gLen;
+        tilingData->hasGroupIndex = 1;
     }
 
     ICPU_SET_TILING_KEY(1000);
@@ -98,6 +105,133 @@ void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta,
     AscendC::GmFree(tiling);
 }
 
+float RefSituGroup(float gate, float up, float beta, float linearBeta, float rowWeight)
+{
+    const float sig = 1.0f / (1.0f + std::exp(-gate));
+    float y = beta * std::tanh(gate / beta) * sig;
+    y *= (linearBeta > 0.0f) ? (linearBeta * std::tanh(up / linearBeta)) : up;
+    return y * rowWeight;
+}
+
+// Numeric check of the VF activation against a CPU golden (fp16 inputs are quantized first).
+void RunKernelNumeric(int64_t bs, int64_t d, bool withWeight, bool hasLinearBeta, int64_t activateLeft)
+{
+    const int64_t splitD = d / 2;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = hasLinearBeta ? 3.0f : 0.0f;
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* weight = withWeight ? reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * sizeof(float))) : nullptr;
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* w = reinterpret_cast<float*>(weight);
+    if (withWeight) {
+        for (int64_t r = 0; r < bs; r++) {
+            w[r] = 0.5f + 0.25f * static_cast<float>(r);
+        }
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft);
+    tilingData->hasWeight = withWeight ? 1 : 0;
+
+    ICPU_SET_TILING_KEY(1000);
+    ICPU_RUN_KF(situ_glu_group, blockDim, x, weight, nullptr, y, workspace, tiling);
+
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t r = 0; r < bs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const int64_t gateIdx = (activateLeft == 1) ? r * d + c : r * d + splitD + c;
+            const int64_t upIdx = (activateLeft == 1) ? r * d + splitD + c : r * d + c;
+            const float gate = static_cast<float>(xH[gateIdx]);
+            const float up = static_cast<float>(xH[upIdx]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, withWeight ? w[r] : 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2) << "row " << r << " col " << c;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    if (weight != nullptr) {
+        AscendC::GmFree(weight);
+    }
+    AscendC::GmFree(tiling);
+}
+
+// group_index truncation: only the first realBs rows are computed/written. The tail rows are
+// intentionally left undefined, so only rows [0, realBs) are compared against the golden.
+void RunKernelPartialGroup(int64_t bs, int64_t d, bool withWeight, bool hasLinearBeta, int64_t activateLeft,
+                           int64_t realBs)
+{
+    const int64_t splitD = d / 2;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = hasLinearBeta ? 3.0f : 0.0f;
+    const int64_t gLen = 2;
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* weight = withWeight ? reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * sizeof(float))) : nullptr;
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* w = reinterpret_cast<float*>(weight);
+    if (withWeight) {
+        for (int64_t r = 0; r < bs; r++) {
+            w[r] = 0.5f + 0.25f * static_cast<float>(r);
+        }
+    }
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    gi[0] = realBs;
+    gi[1] = 0;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft);
+    tilingData->hasWeight = withWeight ? 1 : 0;
+    tilingData->g = gLen;
+    tilingData->gLoop = 1;
+    tilingData->gFactor = gLen;
+    tilingData->tailGFactor = gLen;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(1000);
+    ICPU_RUN_KF(situ_glu_group, blockDim, x, weight, groupIndex, y, workspace, tiling);
+
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t r = 0; r < realBs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const int64_t gateIdx = (activateLeft == 1) ? r * d + c : r * d + splitD + c;
+            const int64_t upIdx = (activateLeft == 1) ? r * d + splitD + c : r * d + c;
+            const float gate = static_cast<float>(xH[gateIdx]);
+            const float up = static_cast<float>(xH[upIdx]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, withWeight ? w[r] : 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2) << "row " << r << " col " << c;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    if (weight != nullptr) {
+        AscendC::GmFree(weight);
+    }
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
 TEST_F(SituGluGroupKernelTest, basic_fp16) { RunKernel(2, 256, false, 0, 1.0f, 0.0f, 1); }
 
 TEST_F(SituGluGroupKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1); }
@@ -106,4 +240,19 @@ TEST_F(SituGluGroupKernelTest, activate_right_fp16) { RunKernel(2, 256, true, 0,
 
 // g >= 97 exercises VFProcessGroupIndexLargeVf (four-unfold int64 reduce).
 TEST_F(SituGluGroupKernelTest, group_index_large) { RunKernel(4, 256, false, 97, 1.0f, 0.0f, 1); }
+
+TEST_F(SituGluGroupKernelTest, numeric_activate_left) { RunKernelNumeric(2, 256, false, false, 1); }
+
+TEST_F(SituGluGroupKernelTest, numeric_weight_linear_beta) { RunKernelNumeric(2, 256, true, true, 1); }
+
+// d = 250 -> splitD = 125 (not 32B aligned), exercises the masked VF tail path.
+TEST_F(SituGluGroupKernelTest, numeric_activate_right_unaligned) { RunKernelNumeric(2, 250, true, true, 0); }
+
+// group_index sum = 3 < rows = 4: only rows 0..2 are written and compared.
+TEST_F(SituGluGroupKernelTest, numeric_group_truncation) { RunKernelPartialGroup(4, 256, true, true, 1, 3); }
+
+TEST_F(SituGluGroupKernelTest, numeric_group_truncation_no_weight)
+{
+    RunKernelPartialGroup(2, 256, false, false, 0, 1);
+}
 } // namespace

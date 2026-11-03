@@ -42,6 +42,10 @@ constexpr int64_t B32_ALIGN_NUM = BLOCK_SIZE / B32_BYTES;
 // aligned; the element count per cacheline depends on the x dtype size.
 constexpr int64_t ASCEND950_CACHE_LINE_BYTES = 512;
 constexpr int64_t CACHE_LINE_SIZE = 128;
+// The VF tail chunk is loaded with a full vector-length LoadAlign (not masked), which may read up
+// to (VL - 1) elements past the aligned row end. Keep a small reserve so the last buffer can never
+// over-read past UB, and leave headroom for any framework/stack usage.
+constexpr uint64_t UB_RESERVE_BYTES = 8 * 1024;
 constexpr int64_t SITU_GLU_GROUP_TILING_KEY = 1000;
 constexpr size_t MAX_DIM_NUM = 8;
 
@@ -141,25 +145,25 @@ ge::graphStatus SituGluGroupArch35Tiling::Init() { return GetPlatformInfo(); }
 
 ge::graphStatus SituGluGroupArch35Tiling::GetPlatformInfo()
 {
+    // HOST-4: platform parameters are queried directly in Tiling, never passed through
+    // TilingParse -> CompileInfo (compile-time values can drift from the runtime environment).
     auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        // Binary-compile path: platform info comes from TilingPrepareForSituGluGroup's compile info.
-        auto compileInfoPtr = context_->GetCompileInfo<SituGluGroupCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "compile info is null"),
-                    return ge::GRAPH_FAILED);
-        coreNum_ = compileInfoPtr->coreNum;
-        ubSize_ = compileInfoPtr->ubSize;
-        workspaceSize_ = 0;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        coreNum_ = ascendcPlatform.GetCoreNumAiv();
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
-        workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
-    }
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "platform info is null"),
+                return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    coreNum_ = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
+    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // HOST-3: reject illegal platform values before they are used as divisors / buffer sizes.
     OP_CHECK_IF((coreNum_ <= 0), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "core num must > 0"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((ubSize_ == 0), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ubSize must > 0"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize_ <= UB_RESERVE_BYTES),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ubSize is too small: %lu", ubSize_),
+                return ge::GRAPH_FAILED);
+    // Downstream tiling and the kernel buffer pool use only the usable UB (total minus reserve).
+    ubSize_ -= UB_RESERVE_BYTES;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -167,7 +171,7 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
 {
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto* attrDim = attrs->GetAttrPointer<int>(DIM_ATTR_INDEX);
+    auto* attrDim = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrBeta = attrs->GetAttrPointer<float>(BETA_ATTR_INDEX);
     beta_ = attrBeta == nullptr ? BETA_DEFAULT : *attrBeta;
@@ -175,6 +179,12 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
     linearBeta_ = attrLinearBeta == nullptr ? LINEAR_BETA_DEFAULT : *attrLinearBeta;
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
     activateLeft_ = (attrActivateLeft == nullptr || *attrActivateLeft) ? 1 : 0;
+    // beta is a divisor in the SiTU formula (beta * tanh(gate / beta)); 0 would divide by zero
+    // and produce inf/NaN, so reject it explicitly instead of silently degrading the output.
+    OP_CHECK_IF(beta_ == 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "beta", std::to_string(beta_),
+                                                      "attr beta must be non-zero"),
+                return ge::GRAPH_FAILED);
 
     auto shapeX = context_->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
@@ -204,8 +214,8 @@ ge::graphStatus SituGluGroupArch35Tiling::GetShapeAttrsInfo()
                                           "non-negative shape dims"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((cutDimSize_ % NUM_TWO != 0),
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(cutDimSize_),
-                                                         "size of x at dim should be divisible by 2"),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(cutDimSize_),
+                                                          "size of x at dim should be divisible by 2"),
                 return ge::GRAPH_FAILED);
 
     auto xDesc = context_->GetInputDesc(X_INDEX);
@@ -394,15 +404,10 @@ int64_t SituGluGroupArch35Tiling::AddWeightSize(int64_t totalSize, int64_t rowFa
 int64_t SituGluGroupArch35Tiling::CalcTotalSize(int64_t rowFactor, int64_t dFactor) const
 {
     // gate, up and y share the x dtype (2 bytes for fp16/bf16, 4 bytes for float32).
+    // The activation is computed by the VF (RegBase) path, so no fp32 UB scratch is needed.
     int64_t alignNum = BLOCK_SIZE / xElemBytes_;
     int64_t bufBytes = rowFactor * RoundUp(dFactor, alignNum) * xElemBytes_ * DOUBLE_BUFFER;
     int64_t totalSize = bufBytes + bufBytes + bufBytes; // gate + up + y
-    // Classic adv_api activation computes in fp32. Per-row fp32 scratch (no double buffer):
-    // fp32 input computes in place on the gate/up/y tiles (needs 2 tmp), half/bf16 needs
-    // gate/up/y fp32 scratch plus 2 tmp (5 total).
-    int64_t scratchBufs = (xDtype_ == ge::DT_FLOAT) ? 2 : 5;
-    int64_t scratch = scratchBufs * RoundUp(dFactor, B32_ALIGN_NUM) * B32_BYTES;
-    totalSize += scratch;
     return AddWeightSize(totalSize, rowFactor);
 }
 
@@ -480,7 +485,8 @@ ge::graphStatus SituGluGroupArch35Tiling::CalcOpTiling()
         return ge::GRAPH_SUCCESS;
     }
     InitCoreTiling();
-    int64_t rowOnceLoop = std::min(rowOfFormerBlock_, static_cast<int64_t>(1));
+    // Start from one row per tile; CalcDAndRowFactorTiling grows rowFactor afterwards if it fits.
+    int64_t rowOnceLoop = 1;
     int64_t dChunk = ASCEND950_CACHE_LINE_BYTES / xElemBytes_; // elements per cacheline
     CalcDAndRowFactorTiling(rowOnceLoop, dChunk);
     return ge::GRAPH_SUCCESS;
@@ -510,6 +516,8 @@ void SituGluGroupArch35Tiling::FillTilingData()
     tilingData_.set_gFactor(gFactor_);
     tilingData_.set_tailGFactor(tailGFactor_);
     tilingData_.set_coreNumAll(coreNum_);
+    tilingData_.set_hasWeight(hasWeight_ ? 1 : 0);
+    tilingData_.set_hasGroupIndex(hasGroupIndex_ ? 1 : 0);
 }
 
 void SituGluGroupArch35Tiling::PrintTilingInfo()
@@ -522,6 +530,12 @@ void SituGluGroupArch35Tiling::PrintTilingInfo()
             "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
             rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
             tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+    OP_LOGD(context_->GetNodeName(), "SituGluGroupArch35Tiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld.",
+            dLoop_, dFactor_, tailDFactor_);
+    OP_LOGD(context_->GetNodeName(),
+            "SituGluGroupArch35Tiling groupIndexTiling: gLoop:%ld, gFactor:%ld, tailGFactor:%ld, coreNum:%lu, "
+            "ubSize:%luB.",
+            gLoop_, gFactor_, tailGFactor_, coreNum_, ubSize_);
     OP_LOGD(context_->GetNodeName(), "SituGluGroupArch35Tiling attrs: beta:%f, linearBeta:%f, activateLeft:%ld.", beta_,
             linearBeta_, activateLeft_);
 }
@@ -568,27 +582,8 @@ ge::graphStatus Tiling4SituGluGroupArch35(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepareForSituGluGroup(gert::TilingParseContext* context)
 {
-    OP_LOGD(context, "TilingPrepareForSituGluGroup enter.");
-    auto compileInfo = context->GetCompiledInfo<SituGluGroupCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Get core num failed, core num: %u",
-                                       static_cast<uint32_t>(compileInfo->coreNum)),
-                return ge::GRAPH_FAILED);
-
-    uint64_t ubSize;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfo->ubSize = ubSize;
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Get ub size failed, ub size: %u",
-                                       static_cast<uint32_t>(compileInfo->ubSize)),
-                return ge::GRAPH_FAILED);
-
-    OP_LOGD(context, "TilingPrepareForSituGluGroup exit.");
+    // No compile-info carries platform parameters (see HOST-4); Tiling queries them directly.
+    (void)context;
     return ge::GRAPH_SUCCESS;
 }
 

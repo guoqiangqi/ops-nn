@@ -46,14 +46,18 @@ TILING_DATA_FIELD_DEF(int64_t, ubSize);
 TILING_DATA_FIELD_DEF(int64_t, gLoop);
 TILING_DATA_FIELD_DEF(int64_t, gFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailGFactor);
+// Presence flags decided by Tiling. The kernel must follow these instead of only testing the
+// input pointers: if an optional descriptor exists but its shape is null, Tiling treats it as
+// absent and excludes it from the UB budget, so the kernel must not enter that path either.
+TILING_DATA_FIELD_DEF(int64_t, hasWeight);
+TILING_DATA_FIELD_DEF(int64_t, hasGroupIndex);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SituGluGroup, SituGluGroupTilingData)
 
-struct SituGluGroupCompileInfo {
-    uint64_t coreNum = 0;
-    uint64_t ubSize = 0;
-};
+// Intentionally empty: platform parameters (coreNum/ubSize) are queried directly in Tiling
+// instead of being passed through CompileInfo (HOST-4).
+struct SituGluGroupCompileInfo {};
 
 ge::graphStatus Tiling4SituGluGroupArch35(gert::TilingContext* context);
 ge::graphStatus TilingPrepareForSituGluGroup(gert::TilingParseContext* context);

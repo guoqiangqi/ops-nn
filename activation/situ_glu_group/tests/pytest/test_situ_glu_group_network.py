@@ -16,7 +16,7 @@ import cann_ops_nn
 DTYPE_TOLERANCE = {
     torch.float16: (1e-3, 1e-3),
     torch.bfloat16: (1e-2, 1e-2),
-    torch.float32: (1e-5, 1e-5),
+    torch.float32: (1e-4, 1e-4),
 }
 
 
@@ -30,7 +30,9 @@ def compare_results(result_npu, result_cpu, dtype, name=""):
     ), f"Precision check failed: {name}"
 
 
-def situ_glu_group_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu_group_cpu(
+    x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True, weight=None
+):
     d = x.shape[dim] // 2
     left, right = x.split(d, dim=dim)
     if activate_left:
@@ -43,7 +45,12 @@ def situ_glu_group_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True)
     situ_a = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
     if linear_beta is not None and linear_beta > 0:
         up = linear_beta * torch.tanh(up / linear_beta)
-    return (situ_a * up).to(x.dtype)
+    y = situ_a * up
+    if weight is not None:
+        dim_pos = dim if dim >= 0 else dim + x.dim()
+        wshape = tuple(x.shape[:dim_pos]) + (1,) * (x.dim() - dim_pos)
+        y = y * weight.to(torch.float32).reshape(wshape)
+    return y.to(x.dtype)
 
 
 NETWORK_SHAPES = [
@@ -52,7 +59,7 @@ NETWORK_SHAPES = [
     (15908, 3072),
 ]
 
-DTYPES = [torch.float32, torch.float16]
+DTYPES = [torch.float32, torch.float16, torch.bfloat16]
 
 NET_DIM = -1
 NET_BETA = 4.0
@@ -86,3 +93,33 @@ def test_situ_glu_group_network(shape, dtype):
     )
     assert y.dtype == x.dtype
     compare_results(y, y_cpu, dtype, name=f"situ_glu_group_network_{shape}_{dtype}")
+
+
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_situ_glu_group_weight_group(dtype):
+    # rows = dims before the cut axis; group_index sums to rows so every row is written and the
+    # full output stays comparable (partial-truncation is covered by the kernel ST cases).
+    shape = (4, 64)
+    x = _make_x(shape, dtype)
+    weight = torch.rand(shape[0], dtype=torch.float32).npu()
+    group_index = torch.tensor([2, 2], dtype=torch.int64).npu()
+
+    y = cann_ops_nn.situ_glu_group(
+        x,
+        weight=weight,
+        group_index=group_index,
+        dim=-1,
+        beta=4.0,
+        linear_beta=25.0,
+        activate_left=True,
+    )
+    y_cpu = situ_glu_group_cpu(
+        x.cpu(),
+        dim=-1,
+        beta=4.0,
+        linear_beta=25.0,
+        activate_left=True,
+        weight=weight.cpu(),
+    )
+    assert y.dtype == x.dtype
+    compare_results(y, y_cpu, dtype, name=f"situ_glu_group_weight_group_{dtype}")

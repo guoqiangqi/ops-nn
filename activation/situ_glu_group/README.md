@@ -5,8 +5,8 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------- | ------|
 | <term>Ascend 950PR&950DT系列产品</term>                             |    √     |
-| <term>Atlas A3系列产品</term>     |    √     |
-| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas A3系列产品</term>     |    ×     |
+| <term>Atlas A2系列产品</term> |    ×     |
 | <term>Atlas 200I/500 A2推理产品</term>                      |    ×    |
 | <term>Atlas推理系列产品</term>                             |    ×     |
 | <term>Atlas训练系列产品</term>                              |    ×    |
@@ -98,7 +98,7 @@
     <tr>
       <td>beta</td>
       <td>属性</td>
-      <td><ul><li>SiTU门控部分的缩放系数，控制tanh非线性强度。</li><li>默认值为1.0。</li></ul></td>
+      <td><ul><li>SiTU门控部分的缩放系数，控制tanh非线性强度。</li><li>必须为非零值，传入0会返回参数校验失败。</li><li>默认值为1.0。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -126,7 +126,7 @@
     <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td><ul><li>count模式的分组token数。1维非空Tensor，元素值大于等于0。</li><li>传入时仅前min(sum(group_index), 行数)行参与计算并写出。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td><ul><li>count模式的分组token数。1维非空Tensor，元素值必须大于等于0，且sum(group_index)必须大于0。</li><li>传入时仅前min(sum(group_index), 行数)行参与计算并写出，其余行不写出（内容未定义），调用方需自行掩码。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -142,7 +142,10 @@
 ## 约束说明
 
 - 支持非连续Tensor。
-- weight与group_index仅在Ascend 950PR/950DT系列产品上支持传入；在其他产品上传入会报错。
+- 本算子当前仅在Ascend 950PR/950DT系列产品上实现，其他产品不支持。
+- weight与group_index为可选输入，仅Ascend 950PR/950DT系列产品支持传入。
+- group_index传入时，元素值必须大于等于0且sum(group_index)必须大于0；仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
+- beta必须为非零值，传入0会返回参数校验失败。
 
 ## 调用说明
 

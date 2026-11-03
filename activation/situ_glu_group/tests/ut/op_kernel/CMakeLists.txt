@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(situ_glu "ascend950pr_9599" "-DDTYPE_X=half")
+    AddOpTestCase(situ_glu_group "ascend950pr_9599" "-DDTYPE_X=half")
 endif()
