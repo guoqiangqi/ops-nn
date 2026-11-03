@@ -13,7 +13,7 @@
  * \brief fake_quant_with_min_max_args kernel (regbase / arch35)
  *
  * Self-check (per design §5):
- *  1) round = round-half-to-even(scaled) - quantZero（CAST_RINT，对齐 TF Eigen）
+ *  1) round = floor(scaled + roundBias), roundBias = 0.5 - quantZero
  *  2) scheme A: shifted=clamped+(-nudgedMin); scaled=shifted*scaleInv (no merge)
  *  3) dequant y = q_offset * scale (no large-add)
  *  4) NaN: x!=x mask + final Select(vX,vY,nanMask) passthrough
@@ -36,9 +36,6 @@ constexpr uint32_t FAKEQUANT_BUFFER_NUM = 2;
 constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_S32_FLOOR = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_FLOOR};
-constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_S32_RINT = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT}; // CAST_RINT = round-half-to-even（TF Eigen 语义）
 constexpr static AscendC::Reg::CastTrait CAST_TRAIT_S32_TO_FP32 = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT};

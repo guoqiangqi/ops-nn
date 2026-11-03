@@ -15,7 +15,7 @@
  * Host-side Nudge (per design §1.1 & §5):
  *   H1) scaleInv = (qMax-qMin)/(fMax-fMin)  [re-divide, NOT 1/scale]
  *   H2) zeroPointFromMin = qMin - fMin/scale  [division, NOT * scaleInv]
- *   H3) nudgedZeroPoint = std::nearbyint(zeroPointFromMin)  [round-half-to-even, TF 语义]
+ *   H3) nudgedZeroPoint = std::round(zeroPointFromMin)  [round-half-away]
  *   H4) clip: <= qMin / >= qMax  [closed intervals]
  *   H5) quantZero = floor(-nudgedMin * scaleInv + 0.5f)  [based on nudgedMin, NOT reusing nudgedZeroPoint]
  */
@@ -129,14 +129,14 @@ ge::graphStatus FakeQuantWithMinMaxArgsTiling::CalcNudge()
     // H2: zeroPointFromMin uses division (qMin - fMin / scale), NOT (qMin - fMin * scaleInv).
     const float zeroPointFromMin = qMinF - fMin_ / scale;
 
-    // H3 & H4: closed-interval clip + std::nearbyint (round-half-to-even，对齐 TF Eigen)。
+    // H3 & H4: closed-interval clip + std::round (round-half-away).
     float nudgedZeroPoint = 0.0f;
     if (zeroPointFromMin <= qMinF) {
         nudgedZeroPoint = qMinF;
     } else if (zeroPointFromMin >= qMaxF) {
         nudgedZeroPoint = qMaxF;
     } else {
-        nudgedZeroPoint = std::nearbyint(zeroPointFromMin);
+        nudgedZeroPoint = std::round(zeroPointFromMin);
     }
 
     const float nudgedMin = (qMinF - nudgedZeroPoint) * scale;

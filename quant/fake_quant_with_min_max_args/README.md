@@ -23,7 +23,7 @@
   - $qMax = 2^{num\_bits} - 1$
   - $scale = (max - min) / (qMax - qMin)$
   - $scaleInv = (qMax - qMin) / (max - min)$（必须独立除法计算，不能用 $1/scale$，精度保障）
-  - $nudgedZeroPoint = roundHalfToEven(qMin - min / scale)$，裁剪至 $[qMin, qMax]$（舍入对齐 TF Eigen 的 round-half-to-even）
+  - $nudgedZeroPoint = round(qMin - min / scale)$，裁剪至 $[qMin, qMax]$
   - $nudgedMin = (qMin - nudgedZeroPoint) \times scale$
   - $nudgedMax = (qMax - nudgedZeroPoint) \times scale$
   - $quantZero = floor(-nudgedMin \times scaleInv + 0.5)$（必须基于nudgedMin重算，不能复用nudgedZeroPoint，精度保障）
@@ -35,7 +35,7 @@
   $$
 
   $$
-  q\_offset = roundHalfToEven((clamped - nudgedMin) \times scaleInv) - quantZero
+  q\_offset = floor((clamped - nudgedMin) \times scaleInv + (0.5 - quantZero))
   $$
 
   $$
@@ -110,7 +110,6 @@
 ## 约束说明
 
 - 输入`x`与输出`y`的数据类型仅支持FLOAT32，shape必须完全一致。
-- 输入`x`的秩必须 ≥ 1。
 - `min`、`max`必须为有限值（非NaN/Inf），且`min`必须小于`max`；`max-min`不得在FLOAT32下溢出为Inf。
 - `num_bits`取值范围为[2, 16]。
 
