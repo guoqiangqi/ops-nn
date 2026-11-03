@@ -101,6 +101,68 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
     }
 
     uint32_t count = dataCount;
+    if constexpr (ComputeMax && !WriteY && IsSameType<T, float>::value) {
+        // N-3: fp32 pass1 abs-max — 4-way unrolled accumulator chains to break
+        // the serial Max dependency, maskFull hoisted out of the loop (only
+        // the tail needs a partial mask). Same pattern as Bf16TileMaxVf.
+        uint32_t fullCount = vectorLength;
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+        const uint16_t fullLoops = static_cast<uint16_t>(dataCount / vectorLength);
+        uint32_t tailCount = dataCount % vectorLength;
+        AscendC::Reg::RegTensor<float> vregAcc1;
+        AscendC::Reg::RegTensor<float> vregAcc2;
+        AscendC::Reg::RegTensor<float> vregAcc3;
+        // Seed all four chains from the broadcast group max.
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc1, maxAddr + groupIndex);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc2, maxAddr + groupIndex);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregAcc3, maxAddr + groupIndex);
+
+        const uint16_t unroll4 = (fullLoops / 4) * 4;
+        for (uint16_t block = 0; block < unroll4; block += 4) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                              xAddr + block * vectorLength);
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, maskFull);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                              xAddr + (block + 1) * vectorLength);
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc1, vregAcc1, vregFloatAbsT,
+                                                                          maskFull);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                              xAddr + (block + 2) * vectorLength);
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregFloatAbsT,
+                                                                          maskFull);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                              xAddr + (block + 3) * vectorLength);
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc3, vregAcc3, vregFloatAbsT,
+                                                                          maskFull);
+        }
+        // Remainder full blocks: single chain.
+        for (uint16_t i = unroll4; i < fullLoops; ++i) {
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xAddr + i * vectorLength);
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, maskFull);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, maskFull);
+        }
+        // Tail block with exact mask.
+        if (tailCount != 0) {
+            mask = AscendC::Reg::UpdateMask<float>(tailCount);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX,
+                                                                              xAddr + fullLoops * vectorLength);
+            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                           vregFloatAbsT, mask);
+        }
+        // Merge the four chains and fall through to the common Reduce+Store.
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc1,
+                                                                      maskAll);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregAcc2, vregAcc2, vregAcc3, maskAll);
+        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32, vregAcc2,
+                                                                      maskAll);
+    } else {
     for (uint16_t i = 0; i < vfLoopNum; i++) {
         mask = AscendC::Reg::UpdateMask<float>(count);
 
@@ -139,6 +201,7 @@ __simd_vf__ inline void GroupedQuantComputeVf(__ubuf__ T* xAddr, __ubuf__ U* out
             }
         }
     }
+    } // else (non-N3 path)
 
     if constexpr (ComputeMax) {
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
