@@ -57,14 +57,6 @@ def _to_compute(x):
     return torch.as_tensor(arr)
 
 
-def _to_numpy_for_golden(x):
-    if torch.is_tensor(x):
-        if x.dtype == torch.bfloat16:
-            return x.detach().cpu().to(torch.float32).numpy().astype(ml_dtypes.bfloat16)
-        return x.detach().cpu().numpy()
-    return x
-
-
 def _dtype_of(x):
     if torch.is_tensor(x):
         return x.dtype
@@ -179,17 +171,49 @@ class _ApplyCamePart4Compose:
     """Third-party reference executed on the remote GPU server."""
 
     def __init__(self, **kwargs):
-        self.kwargs = kwargs
+        # TTK may pass the input pool to both construction and invocation.
+        # Bind tensors only in __call__, using the registered GE input names.
+        pass
 
-    def __call__(self, *inputs, **kwargs):
-        merged = dict(self.kwargs)
-        merged.update(kwargs)
-        outputs = apply_came_part4_golden(
-            *[_to_numpy_for_golden(value) for value in inputs],
-            **merged,
-        )
-        device = inputs[0].device if inputs and torch.is_tensor(inputs[0]) else "cpu"
-        return [torch.as_tensor(np.asarray(out), device=device) for out in outputs]
+    def __call__(
+        self,
+        param,
+        m,
+        r,
+        c,
+        weight_decay,
+        lr,
+        beta3,
+        sum_u_r,
+        sum_u_c,
+        sum_u_rc,
+        sum_r=None,
+        global_shape=None,
+        **kwargs,
+    ):
+        out_dtype = param.dtype
+        param_f = param.to(torch.float32)
+        m_f = m.to(torch.float32)
+        r_f = r.to(torch.float32).reshape(-1)
+        c_f = c.to(torch.float32).reshape(-1)
+        wd = weight_decay.to(torch.float32).reshape(-1)[0]
+        lr_v = lr.to(torch.float32).reshape(-1)[0]
+        beta3_v = beta3.to(torch.float32).reshape(-1)[0]
+        sum_u_rc_v = sum_u_rc.to(torch.float32).reshape(-1)[0]
+        sum_r_v = r_f.sum() if sum_r is None else sum_r.to(torch.float32).reshape(-1)[0]
+
+        if global_shape is None:
+            n_g, m_g = float(r_f.numel()), float(c_f.numel())
+        else:
+            n_g, m_g = global_shape.to(torch.float32).reshape(-1).unbind()
+
+        r_out = (beta3_v * r_f + (1.0 - beta3_v) / m_g * sum_u_r.to(torch.float32).reshape(-1)).to(out_dtype)
+        c_out = (beta3_v * c_f + (1.0 - beta3_v) / n_g * sum_u_c.to(torch.float32).reshape(-1)).to(out_dtype)
+        denom = beta3_v * sum_r_v / n_g + (1.0 - beta3_v) * sum_u_rc_v / (m_g * n_g)
+        # The parameter update consumes the rounded low-precision r/c outputs.
+        rc = r_out.to(torch.float32).unsqueeze(1) * c_out.to(torch.float32).unsqueeze(0)
+        param_out = ((1.0 - lr_v * wd) * param_f - lr_v * m_f / torch.sqrt(rc / denom)).to(out_dtype)
+        return [param_out, r_out, c_out]
 
 
 class ApplyCamePart4KernelSpec:
