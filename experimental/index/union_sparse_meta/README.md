@@ -19,6 +19,8 @@ performance windows, reproducible commands and remaining gaps are recorded in
 The subsequent A2 optimization, exact binary identities, performance windows,
 rejected candidates and validation limits are recorded in
 [a2_optimization_results_20261102.md](docs/a2_optimization_results_20261102.md).
+The bounded Y128/K16 table specialization and its focused validation are in
+[a2_small_k_table_20261103.md](docs/a2_small_k_table_20261103.md).
 
 ## Interface
 

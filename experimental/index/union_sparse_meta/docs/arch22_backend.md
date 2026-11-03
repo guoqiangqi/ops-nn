@@ -1,8 +1,9 @@
 # A2/A3 SIMD backend
 
 This backend preserves the existing public UnionSparseMeta interface and A5
-SIMT implementation. The independent branch is
-`feature/union-sparse-meta-a2a3-simd`; the A5 merge request is unchanged.
+SIMT implementation. The A2 backend and accepted optimizations are included
+in the existing UnionSparseMeta merge request through its source branch
+`feature/union-sparse-meta-a5`.
 Exact candidate history and evidence boundaries are recorded in
 [EXPERIMENT_LEDGER_A2A3.md](EXPERIMENT_LEDGER_A2A3.md). Acceptance measurements
 must identify their source snapshot, installed vendor and kernel/tiling SHA256.
