@@ -184,7 +184,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
     <tr>
-      <td>The shapes of x and out do not meet the constraints (the number of elements of each out tensor must be greater than or equal to that of the corresponding x tensor).</td>
+      <td>The number of elements of x and out does not meet the constraint (each tensor in out must have at least as many elements as the tensor at the same position in x).</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>

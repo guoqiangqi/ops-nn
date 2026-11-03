@@ -182,7 +182,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x与out的shape不满足约束（out中每个Tensor的元素个数需大于等于x中对应位置Tensor的元素个数）。</td>
+      <td>x与out的元素个数不满足约束（out中每个Tensor的元素个数需大于等于x中对应位置Tensor的元素个数）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
