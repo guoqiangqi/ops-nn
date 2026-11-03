@@ -10,6 +10,7 @@
 # Keep the AICPU metadata helper beside the attention module in the wheel.
 # Operator names must match the `@export("...")` name in the source exactly.
 [operators]
+qsfa = ["kv_quant_sparse_flash_attention.py"]
 mqsmla = ["mixed_quant_sparse_flash_mla.py", "mixed_quant_sparse_flash_mla_metadata.py"]
 qli = ["quant_lightning_indexer.py", "quant_lightning_indexer_metadata.py"]
 qsli = ["quant_sparse_lightning_indexer.py", "quant_sparse_lightning_indexer_metadata.py"]
@@ -34,6 +35,7 @@ ds41 = ["mqsmla", "qli", "qsli", "indexer_prologue_qw", "indexer_prologue_k", "e
 # The K3 network's operator set. FlashKDA's AICPU metadata ships as source and
 # is JIT-compiled at runtime, mirroring the arena packaging behavior.
 k3 = [
+  "qsfa",
   "block_attn_res_update_rms_norm",
   "flash_kda",
   "flash_kda_fwd",

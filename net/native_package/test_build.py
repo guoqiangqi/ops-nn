@@ -450,3 +450,42 @@ def test_list_without_frameworks(runner):
     records = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(records) == 1
     assert records[0][0] == [str(project / "build.py"), "--list"]
+
+
+def test_qsfa_export_profiles(monkeypatch):
+    """Check all 36 public QSFA static profiles without compiling kernels."""
+    from itertools import product
+
+    operators, groups = builder.load_catalog()
+    assert operators["qsfa"] == ["kv_quant_sparse_flash_attention.py"]
+    assert "qsfa" in groups["k3"]
+    source, collector = _extract_export_collector("qsfa")
+    calls = []
+    namespace = {
+        "os": os,
+        "_ADDR_VEC_MODES": ("off", "pipe", "local"),
+        "clear_caches": lambda: None,
+        "_get_compiled_variant": lambda *args, **kwargs: calls.append((args, kwargs)),
+    }
+    monkeypatch.delenv("CANNBOTDSL_DS41_PROFILES", raising=False)
+    exec(
+        compile(ast.Module(body=[collector], type_ignores=[]), str(source), "exec"),
+        namespace,
+    )
+    namespace["export_qsfa"]()
+    assert len(calls) == 36
+    assert {
+        (args[3], kwargs["q_dtype"], kwargs["kv_dtype"], args[2])
+        for args, kwargs in calls
+    } == set(
+        product(
+            (64, 96, 128),
+            ("bfloat16", "float16"),
+            ("fp8", "int8"),
+            ("off", "pipe", "local"),
+        )
+    )
+    assert all(
+        args[:2] == (False, False) and kwargs["q_layout"] == "TND"
+        for args, kwargs in calls
+    )
