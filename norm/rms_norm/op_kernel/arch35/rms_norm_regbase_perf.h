@@ -81,6 +81,10 @@ public:
         }
         // branch 4 need 512B tmpBuffer
         pipe.InitBuffer(xReduceTmpBuf, rstdUbSizeAlign);
+        if constexpr (SAVE_X_FP32 && !IsSameType<DG, float>::value) {
+            const uint64_t gammaFp32Size = (numColAlign + VectorLenB32 - 1) / VectorLenB32 * VectorLenB32;
+            pipe.InitBuffer(gammaFp32Buf, gammaFp32Size * sizeof(float));
+        }
     }
 
     __aicore__ inline void Process()
@@ -102,6 +106,16 @@ public:
 
         inQueueGamma.EnQue(gammaLocal);
         inQueueGamma.DeQue<DG>();
+
+        LocalTensor<float> gammaFp32Local;
+        if constexpr (SAVE_X_FP32) {
+            if constexpr (IsSameType<DG, float>::value) {
+                gammaFp32Local = gammaLocal;
+            } else {
+                gammaFp32Local = gammaFp32Buf.Get<float>();
+                CacheGamma(gammaLocal, gammaFp32Local);
+            }
+        }
 
         for (uint64_t i = 0; i < curBlockLoops; i++) {
             curUbFactor = (i == (curBlockLoops - 1)) ? curUbTails : ubFactor;
@@ -148,7 +162,7 @@ public:
             DataCopyPad(rstdGm[i * ubFactor], rstdLocal, copyInParamsRstd);
 
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
-            ComputeY(xLocal, gammaLocal, rstdLocal, yLocal, xFp32Local, curUbFactor);
+            ComputeY(xLocal, gammaLocal, rstdLocal, yLocal, xFp32Local, gammaFp32Local, curUbFactor);
             inQueueX.FreeTensor(xLocal);
             outQueueRstd.FreeTensor(rstdLocal);
             outQueueY.EnQue(yLocal);
@@ -166,6 +180,25 @@ public:
     }
 
 private:
+    __aicore__ inline void CacheGamma(LocalTensor<DG> gammaLocal, LocalTensor<float> gammaFp32Local)
+    {
+        __ubuf__ DG* gammaAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+        __ubuf__ float* gammaFp32Addr = (__ubuf__ float*)gammaFp32Local.GetPhyAddr();
+        uint32_t colCount = static_cast<uint32_t>(numCol);
+        uint16_t colLoops = static_cast<uint16_t>((numCol + VectorLenB32 - 1) / VectorLenB32);
+        // Convert once per core; all rows and tiles reuse the FP32 UB buffer.
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> gammaReg;
+            for (uint16_t j = 0; j < colLoops; j++) {
+                AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(colCount);
+                LoadRegForDtype(gammaAddr, gammaReg, mask, j * VectorLenB32);
+                AscendC::Reg::DataCopy(gammaFp32Addr + j * VectorLenB32, gammaReg, mask);
+            }
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+        }
+    }
+
     __aicore__ inline void ComputeSquareReduceSum(LocalTensor<DX> xLocal, LocalTensor<float> xTmpLocal,
                                                   LocalTensor<float> xReduceTmpLocal, LocalTensor<float> xFp32Local,
                                                   uint64_t curUbFactor)
@@ -372,7 +405,8 @@ private:
     }
 
     __aicore__ inline void ComputeY(LocalTensor<DX> xLocal, LocalTensor<DG> gammaLocal, LocalTensor<float> rstdLocal,
-                                    LocalTensor<DX> yLocal, LocalTensor<float> xFp32Local, uint64_t curUbFactor)
+                                    LocalTensor<DX> yLocal, LocalTensor<float> xFp32Local,
+                                    LocalTensor<float> gammaFp32Local, uint64_t curUbFactor)
     {
         __ubuf__ DX* xLocalAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
         __ubuf__ float* xFp32LocalUbAddr = nullptr;
@@ -380,6 +414,10 @@ private:
             xFp32LocalUbAddr = (__ubuf__ float*)xFp32Local.GetPhyAddr();
         }
         __ubuf__ DG* gammaLocalUbAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+        __ubuf__ float* gammaFp32LocalUbAddr = nullptr;
+        if constexpr (SAVE_X_FP32) {
+            gammaFp32LocalUbAddr = (__ubuf__ float*)gammaFp32Local.GetPhyAddr();
+        }
         __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
 
@@ -387,14 +425,6 @@ private:
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
         uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        if constexpr (SAVE_X_FP32 && !IS_GEMMA) {
-            // Reuse gamma across rows without changing the row-major traversal.
-            if (numCol == GAMMA_REG_COUNT * VectorLenB32 && numColAlign == numCol && curAloops > 1) {
-                ComputeYWithGammaRegCache(xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, curAloops,
-                                          colNumAlign);
-                return;
-            }
-        }
         __VEC_SCOPE__
         {
             RegTensor<float> RstdReg;
@@ -416,7 +446,12 @@ private:
                         LoadRegForDtype(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                     }
                     Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
-                    LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
+                    if constexpr (SAVE_X_FP32) {
+                        AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                            gammaReg, gammaFp32LocalUbAddr + j * VectorLenB32);
+                    } else {
+                        LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
+                    }
                     if constexpr (IS_GEMMA) {
                         RegTensor<float> gammaAddReg;
                         Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
@@ -426,91 +461,6 @@ private:
                     }
                     StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                 }
-            }
-        }
-    }
-
-    __aicore__ inline void ComputeYWithGammaRegCache(__ubuf__ float* xFp32LocalUbAddr, __ubuf__ DG* gammaLocalUbAddr,
-                                                     __ubuf__ float* rstdLocalUbAddr, __ubuf__ DX* yLocalUbAddr,
-                                                     uint16_t curAloops, uint32_t colNumAlign)
-    {
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::RegTensor<float> gammaReg0;
-            AscendC::Reg::RegTensor<float> gammaReg1;
-            AscendC::Reg::RegTensor<float> gammaReg2;
-            AscendC::Reg::RegTensor<float> gammaReg3;
-            AscendC::Reg::RegTensor<float> gammaReg4;
-            AscendC::Reg::RegTensor<float> gammaReg5;
-            AscendC::Reg::RegTensor<float> gammaReg6;
-            AscendC::Reg::RegTensor<float> gammaReg7;
-            AscendC::Reg::RegTensor<float> rstdReg;
-            AscendC::Reg::RegTensor<float> xReg;
-            AscendC::Reg::RegTensor<float> mul1Reg;
-            AscendC::Reg::RegTensor<float> mul2Reg;
-
-            // Keep all gamma vectors in registers for this tile's rows.
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg0, mask, 0 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg1, mask, 1 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg2, mask, 2 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg3, mask, 3 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg4, mask, 4 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg5, mask, 5 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg6, mask, 6 * VectorLenB32);
-            LoadRegForDtype(gammaLocalUbAddr, gammaReg7, mask, 7 * VectorLenB32);
-
-            for (uint16_t i = 0; i < curAloops; i++) {
-                uint32_t rowOffset = static_cast<uint32_t>(i) * colNumAlign;
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdLocalUbAddr + i);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 0 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg0, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 0 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 1 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg1, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 1 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 2 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg2, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 2 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 3 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg3, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 3 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 4 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg4, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 4 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 5 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg5, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 5 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 6 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg6, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 6 * VectorLenB32);
-
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    xReg, xFp32LocalUbAddr + rowOffset + 7 * VectorLenB32);
-                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
-                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg7, mask);
-                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 7 * VectorLenB32);
             }
         }
     }
@@ -525,6 +475,7 @@ private:
     TBuf<TPosition::VECCALC> xTmpBuf;
     TBuf<TPosition::VECCALC> xReduceTmpBuf;
     TBuf<TPosition::VECCALC> xFp32Buf;
+    TBuf<TPosition::VECCALC> gammaFp32Buf;
 
     // GM tensor
     GlobalTensor<DX> xGm;
@@ -550,7 +501,6 @@ private:
     uint32_t blockSize = GetUbBlockSize();
     uint32_t blockSizeB32 = GetUbBlockSize() / sizeof(float);
     static constexpr uint32_t VectorLenB32 = GetVRegSize() / sizeof(float);
-    static constexpr uint32_t GAMMA_REG_COUNT = 8;
     static constexpr float RMS_POS_INF = 3.40282366920938E+38;
     static constexpr float RMS_ZERO = 0.0f;
     static constexpr int32_t NUM_ONE = 1;

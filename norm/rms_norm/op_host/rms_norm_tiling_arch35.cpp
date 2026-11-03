@@ -326,8 +326,13 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
         const uint64_t firstVcaddLength = RegbaseCeilDiv(RegbaseCeilDiv(powerFactor, vectorLength), blockSize) *
                                           blockSize;
         const uint64_t gammaRowBytes = numColAlignFullLoad * curElementByteGamma;
-        if (ubSize > RETAINED_SIZE_1K + gammaRowBytes) {
-            const uint64_t availableBytes = ubSize - RETAINED_SIZE_1K - gammaRowBytes;
+        // FP32 gamma aliases the input buffer; BF16 gamma needs a vector-aligned FP32 copy.
+        const uint64_t gammaFp32Bytes = enableXFp32Cache && gammaDataType != ge::DT_FLOAT ?
+                                            RegbaseCeilDiv(numColAlignFullLoad, vectorLength) * vectorLength *
+                                                FLOAT_BYTE_SIZE :
+                                            0;
+        if (ubSize > RETAINED_SIZE_1K + gammaRowBytes + gammaFp32Bytes) {
+            const uint64_t availableBytes = ubSize - RETAINED_SIZE_1K - gammaRowBytes - gammaFp32Bytes;
             const uint64_t rowBytes = numColAlignFullLoad * curElementByteX * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM +
                                       FLOAT_BYTE_SIZE * (DOUBLE_BUFFER_NUM + X_REDUCE_TMP_NUM) + firstVcaddLength;
             // Reserve the entire FP32 X tile for reuse by ComputeY.

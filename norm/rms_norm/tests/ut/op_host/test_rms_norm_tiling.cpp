@@ -1623,9 +1623,12 @@ uint64_t FullLoadAllocatedBytes(const FullLoadPacket& data, uint64_t gammaBytes,
     // Sum the actual kernel InitBuffer allocations, including each aligned rstd buffer.
     const uint64_t rstdBytes = (data.ubFactor + 7) / 8 * 32;
     const uint64_t partialSumsPerRow = ((data.foldPoint + 63) / 64 + 7) / 8 * 8;
+    const uint64_t gammaFp32Bytes = saveXFp32 && gammaBytes != sizeof(float) ?
+                                        (data.numColAlign + 63) / 64 * 64 * sizeof(float) :
+                                        0;
     return data.numColAlign * gammaBytes + 4 * data.ubFactor * data.numColAlign * sizeof(uint16_t) + 3 * rstdBytes +
            data.ubFactor * partialSumsPerRow * sizeof(float) +
-           (saveXFp32 ? data.ubFactor * data.numColAlign * sizeof(float) : 0);
+           (saveXFp32 ? data.ubFactor * data.numColAlign * sizeof(float) : 0) + gammaFp32Bytes;
 }
 
 TEST(RmsNormTemplatesTiling, XFp32CacheAdmissionAndBufferBudget)
@@ -1701,8 +1704,8 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
     constexpr int64_t r = 16384;
     for (const auto& [soc, arch] : A6_PLATFORMS) {
         for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
-            // Includes the outer 1 KiB reserve, the full-load reserve and one cached row.
-            const uint64_t firstCachedRowUb = dg == ge::DT_BF16 ? 232588 : 265356;
+            // Includes both reserves, one cached X row and the optional fixed FP32 gamma cache.
+            const uint64_t firstCachedRowUb = dg == ge::DT_BF16 ? 298124 : 265356;
             for (uint64_t ubSize : {firstCachedRowUb - 1, firstCachedRowUb, firstCachedRowUb + 1}) {
                 SCOPED_TRACE(::testing::Message() << soc << " gamma=" << dg << " UB=" << ubSize);
                 auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
@@ -1724,7 +1727,8 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
                     ASSERT_EQ(original.status, ge::GRAPH_SUCCESS);
                     ASSERT_EQ(original.key, optiling::RMSNORM_REGBASE_NORMAL);
                     const auto data = Decode<FullLoadPacket>(original);
-                    EXPECT_EQ(data.ubFactor, 1);
+                    EXPECT_GT(data.ubFactor, 0);
+                    EXPECT_LE(data.ubFactor, data.blockFactor);
                     EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, false), ubSize - 1024);
                 }
             }
@@ -1732,6 +1736,103 @@ TEST(RmsNormTemplatesTiling, XFp32CacheFallsBackToSplitWhenCacheDoesNotFit)
                                         0, "RmsNorm", 64, 393216, soc, arch);
             ASSERT_EQ(split.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(split.key, optiling::RMSNORM_REGBASE_SPLIT);
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, XFp32CacheGammaVectorAlignment)
+{
+    struct GammaBudgetBoundary {
+        int64_t numCol;
+        uint64_t bf16GammaUb;
+        uint64_t fp32GammaUb;
+    };
+    // BF16 gamma needs a whole FP32 vector, then a second vector at R=65.
+    // FP32 gamma aliases its input queue and therefore has no additional cache allocation.
+    const std::array<GammaBudgetBoundary, 4> boundaries = {
+        {{1, 3596, 3372}, {64, 4268, 4140}, {65, 4748, 4396}, {129, 5900, 5420}}};
+    constexpr int64_t a = 128;
+    for (const auto& [soc, arch] : A6_PLATFORMS) {
+        for (const auto& boundary : boundaries) {
+            const int64_t r = boundary.numCol;
+            for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
+                const uint64_t firstCachedRowUb = dg == ge::DT_BF16 ? boundary.bf16GammaUb : boundary.fp32GammaUb;
+                for (uint64_t ubSize : {firstCachedRowUb - 1, firstCachedRowUb, firstCachedRowUb + 1}) {
+                    SCOPED_TRACE(::testing::Message() << soc << " R=" << r << " gamma=" << dg << " UB=" << ubSize);
+                    auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
+                                                 "RmsNorm", 64, ubSize, soc, arch);
+                    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                    const bool cached = ubSize >= firstCachedRowUb;
+                    ASSERT_EQ(result.key,
+                              cached ? optiling::RMSNORM_REGBASE_XFP32_CACHE : optiling::RMSNORM_REGBASE_SPLIT);
+                    EXPECT_EQ(result.workspace, 0);
+                    if (cached) {
+                        const auto data = Decode<FullLoadPacket>(result);
+                        EXPECT_EQ(data.ubFactor, 1);
+                        EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, true), ubSize - 1024);
+                    } else {
+                        auto original = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg,
+                                                       0, "RmsNorm", 64, ubSize, "Ascend950", "3510");
+                        ASSERT_EQ(original.status, ge::GRAPH_SUCCESS);
+                        ASSERT_EQ(original.key, optiling::RMSNORM_REGBASE_NORMAL);
+                        const auto data = Decode<FullLoadPacket>(original);
+                        EXPECT_GT(data.ubFactor, 0);
+                        EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, false), ubSize - 1024);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, XFp32CacheGammaUsesFixedSpaceAcrossRows)
+{
+    constexpr int64_t r = 65;
+    constexpr uint64_t ubSize = 7760;
+    for (const auto& [soc, arch] : A6_PLATFORMS) {
+        for (ge::DataType dg : {ge::DT_BF16, ge::DT_FLOAT}) {
+            for (const auto& [a, expectedUbFactor] : {std::pair<int64_t, uint64_t>{65, 2}, {257, 4}, {39936, 4}}) {
+                SCOPED_TRACE(::testing::Message() << soc << " A=" << a << " gamma=" << dg);
+                auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, dg, 0,
+                                             "RmsNorm", 64, ubSize, soc, arch);
+                ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_XFP32_CACHE);
+                const auto data = Decode<FullLoadPacket>(result);
+                // Charging BF16 gamma per row, or allocating an FP32 gamma copy, would shrink the four-row tile.
+                EXPECT_EQ(data.ubFactor, expectedUbFactor);
+                EXPECT_LE(FullLoadAllocatedBytes(data, dg == ge::DT_FLOAT ? 4 : 2, true), ubSize - 1024);
+            }
+        }
+    }
+}
+
+TEST(RmsNormTemplatesTiling, XFp32CacheGammaBudgetDoesNotUnderflow)
+{
+    constexpr int64_t a = 128;
+    constexpr int64_t r = 1;
+    for (const auto& [soc, arch] : A6_PLATFORMS) {
+        // After the reserves and BF16 gamma queue, 255/256/257 bytes remain.
+        // Gamma alone requires 256 bytes; none of these can also hold one cached X row.
+        for (uint64_t ubSize : {3359UL, 3360UL, 3361UL}) {
+            SCOPED_TRACE(::testing::Message() << soc << " UB=" << ubSize);
+            auto result = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, ge::DT_BF16, 0,
+                                         "RmsNorm", 64, ubSize, soc, arch);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.key, optiling::RMSNORM_REGBASE_SPLIT);
+            EXPECT_EQ(result.workspace, 0);
+            auto original = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, ge::DT_BF16, 0,
+                                           "RmsNorm", 64, ubSize, "Ascend950", "3510");
+            ASSERT_EQ(original.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(original.key, optiling::RMSNORM_REGBASE_NORMAL);
+            const auto data = Decode<FullLoadPacket>(original);
+            EXPECT_EQ(data.ubFactor, 1);
+            EXPECT_LE(FullLoadAllocatedBytes(data, 2, false), ubSize - 1024);
+            auto gemma = RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, ge::DT_BF16, ge::DT_BF16, 0,
+                                        "GemmaRmsNorm", 64, ubSize, soc, arch);
+            ASSERT_EQ(gemma.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(gemma.key, optiling::RMSNORM_REGBASE_NORMAL);
+            EXPECT_EQ(gemma.workspaceCount, 0);
+            EXPECT_EQ(std::memcmp(gemma.data.data(), original.data.data(), sizeof(FullLoadPacket)), 0);
         }
     }
 }
