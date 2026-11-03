@@ -81,6 +81,8 @@ CHUNK_SIZE, SUPPORTED_HEAD_DIM, D_HALF = C, D, HALF
 K_RESTORED_OPERAND_INDEX = 1
 K_DECAYED_BETA_OPERAND_INDEX = 2
 V_BETA_OPERAND_INDEX = 3
+# qg/kg plus three BF16 components of weighted K and V.
+RECOMPUTE_OPERAND_PLANES = 8
 
 
 def cast_and_pack_bf16(value, lane_mask):
@@ -178,18 +180,31 @@ class _Preprocess:
         self.ub_recurrent_operands_nz = Buffer(
             MemLoc.UB,
             dtypes.bfloat16,
-            make_layout((6 * C, HALF)),
+            make_layout((RECOMPUTE_OPERAND_PLANES * C, HALF)),
             data_format="nz",
             physical_layout=make_layout(
-                (((6 * C, HALF)[1] + 15) // 16, ((6 * C, HALF)[0] + 15) // 16, 16, 16),
-                stride=(((6 * C, HALF)[0] + 15) // 16 * 256 + 16, 256, 16, 1),
+                (
+                    ((RECOMPUTE_OPERAND_PLANES * C, HALF)[1] + 15) // 16,
+                    ((RECOMPUTE_OPERAND_PLANES * C, HALF)[0] + 15) // 16,
+                    16,
+                    16,
+                ),
+                stride=(
+                    ((RECOMPUTE_OPERAND_PLANES * C, HALF)[0] + 15) // 16 * 256 + 16,
+                    256,
+                    16,
+                    1,
+                ),
             ),
         )
         self.l1_recurrent_operands = (
             operands
             if operands is not None
             else RingBuffer(
-                MemLoc.L1, dtypes.bfloat16, make_layout((6 * C, D)), depth=1
+                MemLoc.L1,
+                dtypes.bfloat16,
+                make_layout((RECOMPUTE_OPERAND_PLANES * C, D)),
+                depth=1,
             )
         )
         self.operand_tiles = None
@@ -395,7 +410,7 @@ class _Preprocess:
             tile_slice(
                 operands_l1_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (operand_idx, 0)
             )
-            for operand_idx in range(6)
+            for operand_idx in range(RECOMPUTE_OPERAND_PLANES)
         ]
 
     @jit
@@ -486,13 +501,28 @@ class _Preprocess:
                         dtypes.float32,
                         mask=lane_mask,
                     )
-                    residual = cast_and_pack_bf16(
-                        vsub(value, high, mask=lane_mask), lane_mask
-                    )
+                    # Two BF16 components retain about 16 mantissa bits. Keep
+                    # the remaining FP32 bits until the W/U cache is rounded.
+                    residual_value = vsub(value, high, mask=lane_mask)
+                    low = vcast(residual_value, dtypes.bfloat16, mask=lane_mask)
+                    residual = cast_and_pack_bf16(residual_value, lane_mask)
                     vstore_strided(
                         self.ub_recurrent_operands_nz,
                         ((operand_idx + 2) * CHUNK_SIZE + row) * 16,
                         residual,
+                        low_mask,
+                        block_stride=self.ub_recurrent_operands_nz.physical_stride[0]
+                        // 16,
+                    )
+                    remainder = vsub(
+                        residual_value,
+                        vcast(low, dtypes.float32, mask=lane_mask),
+                        mask=lane_mask,
+                    )
+                    vstore_strided(
+                        self.ub_recurrent_operands_nz,
+                        ((operand_idx + 4) * CHUNK_SIZE + row) * 16,
+                        cast_and_pack_bf16(remainder, lane_mask),
                         low_mask,
                         block_stride=self.ub_recurrent_operands_nz.physical_stride[0]
                         // 16,
@@ -594,7 +624,14 @@ class _Matmul:
             k_beta_low,
             init=False,
         )
-        # Round W once at the cache boundary, after both operand products.
+        k_beta_remainder = self._load_beta_to_l0b(preprocessing.operand_tiles[6])
+        matmul(
+            self.l0c_w_product,
+            reinterpret(inverse_l0a, layout=make_layout((C, C))),
+            k_beta_remainder,
+            init=False,
+        )
+        # Round W once at the cache boundary, after all three operand products.
         mem_copy(self.w_l1, convert(self.l0c_w_product, self.w_l1.dtype, scale=-1.0))
         v_beta_l0b = self._load_beta_to_l0b(
             preprocessing.operand_tiles[V_BETA_OPERAND_INDEX]
@@ -614,6 +651,13 @@ class _Matmul:
                 inverse_l0a, offset=0, layout=make_layout((CHUNK_SIZE, CHUNK_SIZE))
             ),
             v_beta_low,
+            init=False,
+        )
+        v_beta_remainder = self._load_beta_to_l0b(preprocessing.operand_tiles[7])
+        matmul(
+            self.l0c_w,
+            reinterpret(inverse_l0a, layout=make_layout((C, C))),
+            v_beta_remainder,
             init=False,
         )
         if self.save_backward_inputs != 0:
@@ -1403,7 +1447,10 @@ def recompute_staged_tracks(
         # Chunk operands live only until the first phase handoff. Recurrence
         # allocates fresh channels after these local buffers have been retired.
         operands = RingBuffer(
-            MemLoc.L1, dtypes.bfloat16, make_layout((6 * C, D)), depth=1
+            MemLoc.L1,
+            dtypes.bfloat16,
+            make_layout((RECOMPUTE_OPERAND_PLANES * C, D)),
+            depth=1,
         )
         prep = _Preprocess(part, g.dtype, beta.dtype, operands)
         cube = _Matmul()
