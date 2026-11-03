@@ -1205,7 +1205,6 @@ class GateWeightedScoresAndDiagonalInverse:
     @jit
     def prepare_score_panel_shared(self, preprocessing, panel_idx):
         """Pack every causal score block using centered references shared by 32 rows."""
-        q_panel, k_panel = (preprocessing.ub_q[panel_idx], preprocessing.ub_k[panel_idx])
         with vf(mode="simd"):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
@@ -1265,7 +1264,6 @@ class GateWeightedScoresAndDiagonalInverse:
     @jit
     def prepare_score_panel_original(self, preprocessing, panel_idx):
         """Keep the original 16-row references for scales outside the shared-reference range."""
-        q_panel, k_panel = (preprocessing.ub_q[panel_idx], preprocessing.ub_k[panel_idx])
         with vf(mode="simd"):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             low_mask, _ = update_mask(D_HALF, elem_bits=16)
