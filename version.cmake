@@ -11,7 +11,9 @@
 set_cann_package(ops-nn VERSION "9.2.0")
 
 set_cann_build_dependencies(runtime ">=8.5")
-set_cann_build_dependencies(opbase ">=8.5")
+if(NOT ENABLE_OP_KERNEL)
+    set_cann_build_dependencies(opbase ">=8.5")
+endif()
 set_cann_build_dependencies(bisheng-compiler ">=8.5")
 set_cann_build_dependencies(asc-devkit ">=8.5")
 set_cann_build_dependencies(metadef ">=8.5")
