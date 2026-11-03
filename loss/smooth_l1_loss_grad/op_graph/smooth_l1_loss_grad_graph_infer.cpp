@@ -22,11 +22,29 @@ using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
+static constexpr int64_t IDX_2 = 2;
 
-static ge::graphStatus InferDataType4SmoothL1LossGrad(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataType4SmoothL1LossGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4SmoothL1LossGrad");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
+    // 三输入 dtype 一致性：label/dout 须与 predict 同 dtype，不一致即拒绝（集合合法性由算子信息库匹配层校验）
+    const ge::DataType predictDtype = context->GetInputDataType(IDX_0);
+    const ge::DataType labelDtype = context->GetInputDataType(IDX_1);
+    const ge::DataType doutDtype = context->GetInputDataType(IDX_2);
+    OP_CHECK_IF(labelDtype != predictDtype,
+                OP_LOGE(context->GetNodeName(),
+                        "SmoothL1LossGrad: dtype mismatch between predict and label; actual predict dtype=%d, actual "
+                        "label dtype=%d, legal relation=label dtype must equal predict dtype",
+                        static_cast<int>(predictDtype), static_cast<int>(labelDtype)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(doutDtype != predictDtype,
+                OP_LOGE(context->GetNodeName(),
+                        "SmoothL1LossGrad: dtype mismatch between predict and dout; actual predict dtype=%d, actual "
+                        "dout dtype=%d, legal relation=dout dtype must equal predict dtype",
+                        static_cast<int>(predictDtype), static_cast<int>(doutDtype)),
+                return ge::GRAPH_FAILED);
+    context->SetOutputDataType(IDX_0, predictDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4SmoothL1LossGrad");
     return ge::GRAPH_SUCCESS;
 }
