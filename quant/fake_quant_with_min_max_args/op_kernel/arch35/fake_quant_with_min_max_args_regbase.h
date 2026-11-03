@@ -13,7 +13,7 @@
  * \brief fake_quant_with_min_max_args kernel (regbase / arch35)
  *
  * Self-check (per design §5):
- *  1) round = floor(scaled + roundBias), roundBias = 0.5 - quantZero
+ *  1) round = floor((scaled - quantZero) + 0.5)  [TF Eigen 前向求值顺序，分步减再加]
  *  2) scheme A: shifted=clamped+(-nudgedMin); scaled=shifted*scaleInv (no merge)
  *  3) dequant y = q_offset * scale (no large-add)
  *  4) NaN: x!=x mask + final Select(vX,vY,nanMask) passthrough
@@ -166,9 +166,8 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
     const float nudgedMax = tilingData_->nudgedMax;
     const float scaleInv = tilingData_->scaleInv;
     const float scale = tilingData_->scale;
+    const float quantZero = tilingData_->quantZero;
     const float negNudgedMin = -nudgedMin;
-    // 与 golden/TF 一致：q_offset = floor(product + (0.5 - quantZero))，float32 两步乘加
-    const float roundBias = 0.5f - tilingData_->quantZero;
 
     __VEC_SCOPE__
     {
@@ -208,12 +207,14 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
             AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(ltMask, vClamped, nudgedMin, mask);
             AscendC::Reg::Select<float>(vClamped, vNMin, vClamped, ltMask);
 
-            // Step 3: q_offset = floor((clamped - nudgedMin) * scaleInv + (0.5 - quantZero))
-            // 严格按资料公式做 float32 两步乘加，不做乘法补偿：补偿会在 a*scaleInv 恰为 n+0.5
-            // 的边界上把取整方向翻到 n，而 golden/TF 用同样两步运算得到 n+1（差一个量子）。
+            // Step 3: q_offset = floor((clamped - nudgedMin) * scaleInv - quantZero + 0.5)
+            // 严格按 TF Eigen 前向公式 (clamped_shifted * inv_scale - quant_zero + 0.5f).floor()
+            // 的 float32 求值顺序（先乘、再减 quantZero、再加 0.5），不做乘法补偿：
+            // 补偿会在 a*scaleInv 恰为 n+0.5 的边界上把取整方向翻到 n，而 TF 同样两步运算得到 n+1。
             AscendC::Reg::Adds(vAhi, vClamped, negNudgedMin, mask);
             AscendC::Reg::Muls(vWh, vAhi, scaleInv, mask);
-            AscendC::Reg::Adds(vWh, vWh, roundBias, mask);
+            AscendC::Reg::Adds(vWh, vWh, -quantZero, mask);
+            AscendC::Reg::Adds(vWh, vWh, 0.5f, mask);
             AscendC::Reg::Cast<int32_t, float, CAST_TRAIT_FP32_TO_S32_FLOOR>(vPInt, vWh, mask);
             AscendC::Reg::Cast<float, int32_t, CAST_TRAIT_S32_TO_FP32>(vP, vPInt, mask);
 

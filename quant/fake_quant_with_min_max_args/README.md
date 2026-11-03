@@ -23,7 +23,7 @@
   - $qMax = 2^{num\_bits} - 1$
   - $scale = (max - min) / (qMax - qMin)$
   - $scaleInv = (qMax - qMin) / (max - min)$（必须独立除法计算，不能用 $1/scale$，精度保障）
-  - $nudgedZeroPoint = round(qMin - min / scale)$，裁剪至 $[qMin, qMax]$
+  - $nudgedZeroPoint = round(qMin - min / scale)$，裁剪至 $[qMin, qMax]$（round 为 round-half-away，与 TF Eigen 的 `std::round` 一致）
   - $nudgedMin = (qMin - nudgedZeroPoint) \times scale$
   - $nudgedMax = (qMax - nudgedZeroPoint) \times scale$
   - $quantZero = floor(-nudgedMin \times scaleInv + 0.5)$（必须基于nudgedMin重算，不能复用nudgedZeroPoint，精度保障）

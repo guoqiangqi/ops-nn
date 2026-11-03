@@ -49,10 +49,10 @@ static void FillTiling(FakeQuantWithMinMaxArgsTilingData* tilingDatafromBin, int
     tilingDatafromBin->quantZero = 128.0f;
 }
 
-// CPU golden matching kernel formula exactly:
+// CPU golden matching kernel formula exactly (aligned with TF Eigen forward):
 //   if (isnan(x)) y = x;
 //   else: c = clamp(x, nMin, nMax)
-//         q = floor((c - nMin) * scaleInv + 0.5 - quantZero)
+//         q = floor((c - nMin) * scaleInv - quantZero + 0.5)
 //         y = q * scale
 static float ForwardGolden(float x, const FakeQuantWithMinMaxArgsTilingData& t)
 {
@@ -64,7 +64,7 @@ static float ForwardGolden(float x, const FakeQuantWithMinMaxArgsTilingData& t)
         c = t.nudgedMax;
     if (c < t.nudgedMin)
         c = t.nudgedMin;
-    float scaled = (c - t.nudgedMin) * t.scaleInv + (0.5f - t.quantZero);
+    float scaled = (c - t.nudgedMin) * t.scaleInv - t.quantZero + 0.5f;
     float q = std::floor(scaled);
     return q * t.scale;
 }

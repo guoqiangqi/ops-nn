@@ -15,8 +15,8 @@
  * Host-side Nudge (per design §1.1 & §5):
  *   H1) scaleInv = (qMax-qMin)/(fMax-fMin)  [re-divide, NOT 1/scale]
  *   H2) zeroPointFromMin = qMin - fMin/scale  [division, NOT * scaleInv]
- *   H3) nudgedZeroPoint = std::round(zeroPointFromMin)  [round-half-away]
- *   H4) clip: <= qMin / >= qMax  [closed intervals]
+ *   H3) nudgedZeroPoint = std::round(zeroPointFromMin)  [round-half-away，TF StdRound 同义]
+ *   H4) clip: TF 严格 < qMin / > qMax 走边界，边界点走 round（整数自映射）
  *   H5) quantZero = floor(-nudgedMin * scaleInv + 0.5f)  [based on nudgedMin, NOT reusing nudgedZeroPoint]
  */
 
@@ -129,11 +129,12 @@ ge::graphStatus FakeQuantWithMinMaxArgsTiling::CalcNudge()
     // H2: zeroPointFromMin uses division (qMin - fMin / scale), NOT (qMin - fMin * scaleInv).
     const float zeroPointFromMin = qMinF - fMin_ / scale;
 
-    // H3 & H4: closed-interval clip + std::round (round-half-away).
+    // H3 & H4: TF 源码为严格开区间比较（zero_point_from_min < qMin / > qMax 才 clip），
+    // 边界点（== qMin/== qMax）走 StdRound（round-half-away，整数取整返回自身，结果等价）。
     float nudgedZeroPoint = 0.0f;
-    if (zeroPointFromMin <= qMinF) {
+    if (zeroPointFromMin < qMinF) {
         nudgedZeroPoint = qMinF;
-    } else if (zeroPointFromMin >= qMaxF) {
+    } else if (zeroPointFromMin > qMaxF) {
         nudgedZeroPoint = qMaxF;
     } else {
         nudgedZeroPoint = std::round(zeroPointFromMin);
