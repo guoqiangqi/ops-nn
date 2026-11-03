@@ -86,7 +86,7 @@ aclnnStatus aclnnForeachZeroInplace(
       <td>x (aclTensorList*)</td>
       <td>Input/Output</td>
       <td>Input and output tensor list for the zeroing operation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The number of tensors in the TensorList ranges from 0 to 256. If the number is 0 (empty list), the API returns success without performing computation.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16, INT16, INT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -145,12 +145,15 @@ aclnnStatus aclnnForeachZeroInplace(
       <td>The data type of x is not supported.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="2">561002</td>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>The data types of tensors in x are inconsistent.</td>
     </tr>
     <tr>
       <td>The number of dimensions of a tensor in x exceeds 8.</td>
+    </tr>
+    <tr>
+      <td>The number of tensors in x exceeds 256.</td>
     </tr>
   </tbody></table>
 
@@ -200,6 +203,7 @@ aclnnStatus aclnnForeachZeroInplace(
 ## Constraints
 
 - All tensors in the TensorList must use the same data type.
+- If x is an empty TensorList or all tensors in x are empty, the API returns success without performing computation.
 - Deterministic computation:
   - aclnnForeachZeroInplace defaults to a deterministic implementation.
 
