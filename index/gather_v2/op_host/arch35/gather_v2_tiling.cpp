@@ -20,6 +20,7 @@
 #include "op_host/tiling_key.h"
 #include "util/const_util.h"
 #include "op_common/op_host/util/math_util.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 
@@ -749,16 +750,6 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
     return isTwoDim;
 }
 
-static bool IsSimtUnsupportedSoc(const gert::TilingContext* context)
-{
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return false;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    return ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
-}
-
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -791,12 +782,16 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
         tilingMode_ = TILING_GA_ALL_LOAD;
         return GaAllLoadTiling();
     }
-    const bool simtDisabled = IsSimtUnsupportedSoc(context_);
-    if (!simtDisabled && IsSimtTwoDim()) {
+    if (!Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch())) {
+        tilingMode_ = TILING_SIMD;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
+    }
+    if (IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;
         return SimtTwoDimTiling();
     }
-    if (!simtDisabled && IsAfterGdimFullLoad()) {
+    if (IsAfterGdimFullLoad()) {
         tilingMode_ = TILING_AFTER_GDIM;
         return CalFullLoadTiling();
     }
@@ -805,9 +800,6 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
          (improveDtypeSize_ == INPUT_DTYPE_B32 && innerSize_ * improveDtypeSize_ >= SIMD_B32_THRES) ||
          innerSize_ * improveDtypeSize_ >= SIMD_THRES) &&
         ubSize_ >= NUM_TWO * INDICES_SIZE && batchSize_ * outerSize_ * gatherSize_ >= aivNum_ / NUM_TWO) {
-        tilingMode_ = TILING_SIMD;
-        CalcSimdTiling();
-    } else if (simtDisabled) {
         tilingMode_ = TILING_SIMD;
         CalcSimdTiling();
     } else {

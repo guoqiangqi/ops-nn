@@ -79,8 +79,7 @@
 #define SIMD_GA_ALL_LOAD_TILING_KEY 3000UL
 #define SIMD_GA_ALL_LOAD_SUPPORT_NEG_INDICE_TILING_KEY 3100UL
 
-#if defined(__NPU_ARCH__) && \
-    ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
 #define GATHER_ND_SIMT_ENABLED 1
 #else
 #define GATHER_ND_SIMT_ENABLED 0
