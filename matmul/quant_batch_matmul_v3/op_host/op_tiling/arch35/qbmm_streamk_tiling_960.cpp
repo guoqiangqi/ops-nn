@@ -197,7 +197,8 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
         return false;
     }
 
-    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
+    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo(),
+                                             IsPostDequantBiasInput());
     bool isLoadBalanceValid = baseBlockDatabalance.Compute(BaseBlockMode::LOAD_BALANCE);
     if (!isLoadBalanceValid) {
         return true;
