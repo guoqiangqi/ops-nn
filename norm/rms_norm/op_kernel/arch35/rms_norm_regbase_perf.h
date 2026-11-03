@@ -387,6 +387,14 @@ private:
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
         uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        if constexpr (SAVE_X_FP32 && !IS_GEMMA) {
+            // Reuse gamma across rows without changing the row-major traversal.
+            if (numCol == GAMMA_REG_COUNT * VectorLenB32 && numColAlign == numCol && curAloops > 1) {
+                ComputeYWithGammaRegCache(xFp32LocalUbAddr, gammaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, curAloops,
+                                          colNumAlign);
+                return;
+            }
+        }
         __VEC_SCOPE__
         {
             RegTensor<float> RstdReg;
@@ -418,6 +426,91 @@ private:
                     }
                     StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                 }
+            }
+        }
+    }
+
+    __aicore__ inline void ComputeYWithGammaRegCache(__ubuf__ float* xFp32LocalUbAddr, __ubuf__ DG* gammaLocalUbAddr,
+                                                     __ubuf__ float* rstdLocalUbAddr, __ubuf__ DX* yLocalUbAddr,
+                                                     uint16_t curAloops, uint32_t colNumAlign)
+    {
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::RegTensor<float> gammaReg0;
+            AscendC::Reg::RegTensor<float> gammaReg1;
+            AscendC::Reg::RegTensor<float> gammaReg2;
+            AscendC::Reg::RegTensor<float> gammaReg3;
+            AscendC::Reg::RegTensor<float> gammaReg4;
+            AscendC::Reg::RegTensor<float> gammaReg5;
+            AscendC::Reg::RegTensor<float> gammaReg6;
+            AscendC::Reg::RegTensor<float> gammaReg7;
+            AscendC::Reg::RegTensor<float> rstdReg;
+            AscendC::Reg::RegTensor<float> xReg;
+            AscendC::Reg::RegTensor<float> mul1Reg;
+            AscendC::Reg::RegTensor<float> mul2Reg;
+
+            // Keep all gamma vectors in registers for this tile's rows.
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg0, mask, 0 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg1, mask, 1 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg2, mask, 2 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg3, mask, 3 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg4, mask, 4 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg5, mask, 5 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg6, mask, 6 * VectorLenB32);
+            LoadRegForDtype(gammaLocalUbAddr, gammaReg7, mask, 7 * VectorLenB32);
+
+            for (uint16_t i = 0; i < curAloops; i++) {
+                uint32_t rowOffset = static_cast<uint32_t>(i) * colNumAlign;
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdLocalUbAddr + i);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 0 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg0, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 0 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 1 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg1, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 1 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 2 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg2, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 2 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 3 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg3, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 3 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 4 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg4, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 4 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 5 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg5, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 5 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 6 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg6, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 6 * VectorLenB32);
+
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    xReg, xFp32LocalUbAddr + rowOffset + 7 * VectorLenB32);
+                AscendC::Reg::Mul(mul1Reg, xReg, rstdReg, mask);
+                AscendC::Reg::Mul(mul2Reg, mul1Reg, gammaReg7, mask);
+                StoreRegForDtype(yLocalUbAddr, mul2Reg, mask, rowOffset + 7 * VectorLenB32);
             }
         }
     }
@@ -457,6 +550,7 @@ private:
     uint32_t blockSize = GetUbBlockSize();
     uint32_t blockSizeB32 = GetUbBlockSize() / sizeof(float);
     static constexpr uint32_t VectorLenB32 = GetVRegSize() / sizeof(float);
+    static constexpr uint32_t GAMMA_REG_COUNT = 8;
     static constexpr float RMS_POS_INF = 3.40282366920938E+38;
     static constexpr float RMS_ZERO = 0.0f;
     static constexpr int32_t NUM_ONE = 1;
