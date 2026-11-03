@@ -576,9 +576,18 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
 
-    // NDDMA 直读: 满足条件时跳过 Contiguous 物化, view 直达 kernel
+    // NDDMA 直读: 满足条件时跳过 Contiguous 物化, view 直达 kernel。
+    // 必须用 CreateView 显式声明视图: 直传原 tensor 会被框架按 storage shape 语义处理
+    // (tiling 拿到的 shape 为 storage 且无 stride 元数据, 导致 NC 模板拒绝、
+    //  存量模板 CheckShape 以 x=storage/y=view 语义错位而失败)。
     const bool ncDirect = IsNcDirectReadSupported(self, dim);
-    auto selfContiguous = ncDirect ? self : InitializeTensor(self, uniqueExecutor.get());
+    const aclTensor* selfContiguous = nullptr;
+    if (ncDirect) {
+        selfContiguous = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                                    self->GetViewStrides(), self->GetViewOffset());
+    } else {
+        selfContiguous = InitializeTensor(self, uniqueExecutor.get());
+    }
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto repeatsContiguous = InitializeTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
