@@ -40,6 +40,10 @@ protected:
     void EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
     void LadderMatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
 
+    // 当 nValue 或 mValue < 256 时，无法切出 256×256 的标准基本块，
+    // blockSizeLimit_ 限制小维度到其实际大小，放大另一维度到 min(实际值, MAX_BASE_MN)
+    uint64_t blockSizeLimit_ = 256 * 256;
+
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     ge::graphStatus CalcAndValidateTiling(L0TilingParams& l0Params, L1TilingParams& l1Params,
