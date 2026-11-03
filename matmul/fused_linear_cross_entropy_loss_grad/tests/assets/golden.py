@@ -90,7 +90,7 @@ def aclnn_fused_linear_cross_entropy_loss_grad_golden(
     maskedTarget,
     labelSmoothing=0.0,
     logitsMaxOptional=None,
-    sum_exp_logitsOptional=None,
+    sumExpLogitsOptional=None,
     softmaxOptional=None,
     inputGradOut=None,
     weightGradOut=None,
@@ -126,10 +126,10 @@ def aclnn_fused_linear_cross_entropy_loss_grad_golden(
             else logits.max(dim=1, keepdim=True)[0]
         )
         se = (
-            sum_exp_logitsOptional.float().unsqueeze(1)
-            if sum_exp_logitsOptional is not None
-            and hasattr(sum_exp_logitsOptional, "dim")
-            and sum_exp_logitsOptional.dim() >= 1
+            sumExpLogitsOptional.float().unsqueeze(1)
+            if sumExpLogitsOptional is not None
+            and hasattr(sumExpLogitsOptional, "dim")
+            and sumExpLogitsOptional.dim() >= 1
             else torch.exp(logits - lm).sum(dim=1, keepdim=True)
         )
         grad_logits = torch.exp(logits - lm) / se
@@ -277,10 +277,7 @@ def _fused_grad_torch(
 class FusedLinearCrossEntropyLossGradKernelSpec:
     """kernel spec → cross_check L1 (三方深度验证, 需 GPU xpu_server)"""
 
-    def __call__(self, *args, **kwargs):
-        # aclnn 模式 golden 生成路由到本类时，代理到 aclnn golden
-        return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
-
+    @staticmethod
     def golden(*args, **kwargs):
         # kernel模式传5-8个位置参数(snake_case约定)，aclnn模式传11个(camelCase约定含输出)
         if len(args) >= 9 or "labelSmoothing" in kwargs or "targetMask" in kwargs:
@@ -298,9 +295,7 @@ class FusedLinearCrossEntropyLossGradKernelSpec:
 class FusedLinearCrossEntropyLossGradAclnnSpec:
     """aclnn spec → stat_rel_err (快速验证, 无需 GPU)"""
 
-    def __call__(self, *args, **kwargs):
-        return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
-
+    @staticmethod
     def golden(*args, **kwargs):
         if len(args) >= 9 or "labelSmoothing" in kwargs or "targetMask" in kwargs:
             return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
@@ -315,20 +310,15 @@ class FusedLinearCrossEntropyLossGradAclnnSpec:
 
 
 class FusedLinearCrossEntropyLossGradE2eSpec:
-    """e2e spec (torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward).
+    """e2e spec: torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward,
+    默认 stat_rel_err 快速验证; 更严格对比通过 --compare 显式指定."""
 
-    Default comparison follows the spec tolerance (cross_check L1, requires GPU third-party server).
-    In environments without GPU, explicitly specify --compare stat_rel_err or --compare close.
-    """
-
+    @staticmethod
     def golden(grad, input, weight, target_mask, masked_target,
                label_smoothing=0.0, logits_max=None, sum_exp_logits=None, softmax=None, **kwargs):
         return e2e_fused_linear_cross_entropy_loss_grad_golden(
             grad, input, weight, target_mask, masked_target,
             label_smoothing, logits_max, sum_exp_logits, softmax, **kwargs)
-
-    def __call__(self, *args, **kwargs):
-        return self.golden(*args, **kwargs)
 
     third_party = {"torch": _fused_grad_torch}
     tolerance = {
