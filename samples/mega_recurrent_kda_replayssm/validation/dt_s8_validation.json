@@ -1,0 +1,236 @@
+{
+  "date": "2026-11-03",
+  "operator": "mega_recurrent_kda_replayssm",
+  "source_sha256": "69636b9c308b3738936fa4ea62799112387333fcc1a76d4bafe05e9751036499",
+  "device": {
+    "name": "Ascend950DT_9584",
+    "cube": 32,
+    "vector": 64,
+    "sdk": "0.8.0",
+    "torch": "2.12.0+cpu",
+    "torch_npu": "2.12.0"
+  },
+  "cann": "9.2.0-beta.2",
+  "scope": {
+    "tp": [
+      4,
+      8,
+      16
+    ],
+    "model_batch": [
+      1,
+      32
+    ],
+    "aic": [
+      8,
+      16,
+      24,
+      28,
+      32
+    ],
+    "sequence": 8,
+    "hidden": 7168,
+    "head_dim": 128,
+    "actual_batch": "tp * model_batch",
+    "points": 480
+  },
+  "precision": {
+    "atol": 0.005,
+    "rtol": 0.005,
+    "immutable_pool_slots_atol": 0,
+    "checkpoint_atol": 0,
+    "cpu_reference_checks": 960,
+    "cross_version_bitwise_comparisons": 480,
+    "output_fields": [
+      "output",
+      "conv_state",
+      "replay_u",
+      "replay_k",
+      "replay_decay"
+    ],
+    "note": "The960CPU checks cover2providers at480points; only the480candidate checks are cross-version bitwise comparisons. No general bitwise-determinism guarantee is added."
+  },
+  "native": {
+    "cpu_reference_points": 480,
+    "require_native": true,
+    "runtime_jit_cache_empty": true,
+    "compiled_callables_per_device": 1,
+    "replay_native_providers": 1,
+    "mixed_kernel_calls_per_invocation": 1,
+    "content_key": "e9719e532aa7d3e8657720f6b3b789775c40b758286bb9e1b0aea2ea73f7c77a",
+    "provider_sha256": "8c6d77cca33c4cce6fa5f3b6ab121d43c43996e97b9da0013dbe58c88a43b301",
+    "note": "Native480 separately validates CPU precision and provider selection. Its single-provider bitwise field is self-comparison and is not cross-version evidence."
+  },
+  "repository_tests": {
+    "passed": 24,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "torch_compile_fullgraph_cases": 3,
+    "torch_compile_backend": "eager",
+    "test_source_sha256": "f7271d3561ddc44e3d3a97b2e8918693c0a4b494c146c33abccc562548c010bc",
+    "normalized_lf_test_source_sha256": "11294e9f3393942cba0474535abc289244162f45202aeed2ce5c2afa828481b5"
+  },
+  "compilation_seconds": 608.0706299250014,
+  "measurement": {
+    "eviction_bytes": 234881024,
+    "per_call_protocol": "restore -> evict 224MiB -> synchronize -> single mixed kernel -> synchronize",
+    "blocks_per_provider": 6,
+    "timed_calls_per_block": 10,
+    "cold_warmups_per_block": 8,
+    "timed_calls_per_provider_per_point": 60,
+    "order": "balanced constant-provider blocks",
+    "timing": "Device TaskDuration; restore and L2 eviction excluded. All warmups also restore and evict.",
+    "binding": "OwnHost/source for each provider; explicit SO handle. Current performance SO exactly matches exported Native provider SHA256.",
+    "reduction": "100*(reference-current)/reference; positive is faster. Group means are unweighted means over32modelbatches.",
+    "uncertainty": "Pointwise percentile bootstrap of6pairedblock means,3000resamples; no multiple-testing correction."
+  },
+  "comparison_reference": {
+    "source_sha256": "8cd8bf2a070d165cbd0e7fd3f14281036332c6032d9c4c0200b4201134110db9",
+    "provider_sha256": "87e229d709b2002c57d6150151446c83eb71ef282ee780c64e57339e542886b6"
+  },
+  "grouped_performance": [
+    {
+      "tp": 4,
+      "aic": 8,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.08903908750274486,
+      "positive_mean_points": 30,
+      "negative_mean_points": 2,
+      "worst_latency_reduction_percent": -0.11770481135068973
+    },
+    {
+      "tp": 4,
+      "aic": 16,
+      "points": 32,
+      "mean_latency_reduction_percent": -0.09855732739284626,
+      "positive_mean_points": 9,
+      "negative_mean_points": 23,
+      "worst_latency_reduction_percent": -0.5483660293091794
+    },
+    {
+      "tp": 4,
+      "aic": 24,
+      "points": 32,
+      "mean_latency_reduction_percent": -0.2827662351419574,
+      "positive_mean_points": 3,
+      "negative_mean_points": 29,
+      "worst_latency_reduction_percent": -0.663001818935694
+    },
+    {
+      "tp": 4,
+      "aic": 28,
+      "points": 32,
+      "mean_latency_reduction_percent": -0.2986188554745703,
+      "positive_mean_points": 6,
+      "negative_mean_points": 26,
+      "worst_latency_reduction_percent": -1.0170704994026865
+    },
+    {
+      "tp": 4,
+      "aic": 32,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.36020543393950494,
+      "positive_mean_points": 26,
+      "negative_mean_points": 6,
+      "worst_latency_reduction_percent": -0.36977996798435864
+    },
+    {
+      "tp": 8,
+      "aic": 8,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.07861570173220235,
+      "positive_mean_points": 29,
+      "negative_mean_points": 3,
+      "worst_latency_reduction_percent": -0.0851124708659002
+    },
+    {
+      "tp": 8,
+      "aic": 16,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.06476578497787036,
+      "positive_mean_points": 23,
+      "negative_mean_points": 9,
+      "worst_latency_reduction_percent": -0.2427857754828257
+    },
+    {
+      "tp": 8,
+      "aic": 24,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.07657635614418776,
+      "positive_mean_points": 25,
+      "negative_mean_points": 7,
+      "worst_latency_reduction_percent": -0.5028496378559036
+    },
+    {
+      "tp": 8,
+      "aic": 28,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.03278488989813309,
+      "positive_mean_points": 20,
+      "negative_mean_points": 12,
+      "worst_latency_reduction_percent": -0.37661258275164267
+    },
+    {
+      "tp": 8,
+      "aic": 32,
+      "points": 32,
+      "mean_latency_reduction_percent": 5.6766545002374205,
+      "positive_mean_points": 32,
+      "negative_mean_points": 0,
+      "worst_latency_reduction_percent": 0.08927467134729274
+    },
+    {
+      "tp": 16,
+      "aic": 8,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.132619780300078,
+      "positive_mean_points": 32,
+      "negative_mean_points": 0,
+      "worst_latency_reduction_percent": 0.026096355014800898
+    },
+    {
+      "tp": 16,
+      "aic": 16,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.3290266393620336,
+      "positive_mean_points": 32,
+      "negative_mean_points": 0,
+      "worst_latency_reduction_percent": 0.042979378055389254
+    },
+    {
+      "tp": 16,
+      "aic": 24,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.2808420707295646,
+      "positive_mean_points": 32,
+      "negative_mean_points": 0,
+      "worst_latency_reduction_percent": 0.06607009736674757
+    },
+    {
+      "tp": 16,
+      "aic": 28,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.2988735303121039,
+      "positive_mean_points": 30,
+      "negative_mean_points": 2,
+      "worst_latency_reduction_percent": -0.42659885432811523
+    },
+    {
+      "tp": 16,
+      "aic": 32,
+      "points": 32,
+      "mean_latency_reduction_percent": 0.6121200778928289,
+      "positive_mean_points": 31,
+      "negative_mean_points": 1,
+      "worst_latency_reduction_percent": -0.030003852091375405
+    }
+  ],
+  "limits": "Not every point improves. Negative points are retained in CSV; inspect all rows before adopting a latency target. Measurements apply to this DT/software setup.",
+  "evidence_sha256": {
+    "stream-balanced-performance-all480.json": "799ff2b04a8fdcd3419f84b1a724c4379bc4b5d3c704e18e548b006a6494b9b5",
+    "stream-balanced-native-all480.json": "19ca58bd2aaecfe7f0d1fb9a83d8fa7f5a3f9e984d65a7af61422f275f1228ab",
+    "stream-balanced-native-pytest-junit.xml": "1908f29026f8e0c7dafa815fd989a7ab33ea7df65429781c39e42f29366ec521",
+    "stream-balanced-performance-all480-vs-original-block10-summary.json": "4dbd88e7e5c464d99854985931ab3834d941c658c724bb92203e854eb1da9db2"
+  }
+}

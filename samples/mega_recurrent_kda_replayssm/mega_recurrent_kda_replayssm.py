@@ -571,12 +571,15 @@ class RecurrentKDAStage:
         row_block: int,
         num_heads: int,
         state_key_unroll: int = KDA_STATE_KEY_UNROLL,
-        state_update_unroll: int = KDA_STATE_UPDATE_UNROLL):
+        state_update_unroll: int = KDA_STATE_UPDATE_UNROLL,
+        state_buffer_depth: int = 1):
         self.row_block = row_block
         self.num_heads = int(num_heads)
         self.state_key_unroll = int(state_key_unroll)
         self.state_update_unroll = int(state_update_unroll)
-        self.state = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((self.row_block, TILE)), depth=1).next_write()
+        self.state_ring = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((self.row_block, TILE)), depth=state_buffer_depth)
+        self.state = self.state_ring.next_write()
         self.key = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)))
         self.query = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)))
         self.decay_exp = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)))
@@ -894,7 +897,7 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
     replay_decay_gm, item_start, item_end, batch_size: int, seq_len: int, num_heads: int, row_block: int,
     scale_value: float, lower_bound: float, rms_norm_eps: float, defer_final_snapshot: bool = False,
     first_inputs_prefetched: bool = False, first_state_prefetched: bool = False, next_item_stride: int = 0,
-    nb_group_batch: int = 1):
+    nb_group_batch: int = 1, checkpoint_prefetched: bool = False):
     """Run NB tasks and carry the same order into token/state prefetch."""
     for item in range(item_start, item_end):
         batch_index, value_head = idx2crd(
@@ -904,7 +907,9 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
             prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, k_workspace_gm, v_workspace_gm,
                 decay_workspace_gm, output_gate_workspace_gm, beta_workspace_gm, item, batch_size, seq_len, num_heads,
                 row_block, nb_group_batch=nb_group_batch)
-        if not const_expr(first_state_prefetched):
+        if const_expr(checkpoint_prefetched):
+            recurrent_stage.state = recurrent_stage.state_ring.next_read()
+        elif not const_expr(first_state_prefetched):
             recurrent_stage.load_state(
                 tile_slice(initial_state_gm[batch_index, value_head, None, None], (row_block, TILE), (0, 0)))
         for token in range(seq_len):
@@ -923,6 +928,18 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
                     tile_slice(beta_workspace_gm, (1, 1), (next_row, value_head)))
                 output_gate_stage.issue_gate(
                     tile_slice(output_gate_workspace_gm, (1, row_block), (next_row, value_head)))
+            if const_expr(checkpoint_prefetched):
+                if token == seq_len - 2 and next_item_stride > 0:
+                    next_item = item + next_item_stride
+                    if next_item < batch_size * num_heads:
+                        next_batch, next_head = idx2crd(
+                            _recurrent_item_index(next_item, batch_size, num_heads, nb_group_batch),
+                            [batch_size, num_heads])
+                        next_state = recurrent_stage.state_ring.next_write()
+                        mem_copy(next_state,
+                            tile_slice(initial_state_gm[next_batch, next_head, None, None],
+                                (row_block, TILE), (0, 0)),
+                            options=copy_options(l2_cache_ctl=recurrent_stage.load_policy))
             recurrent_stage.compute_delta()
             recurrent_stage.publish_replay_u(tile_slice(
                 replay_u_gm[batch_index, token, None, None], (1, row_block), (value_head, 0)))
@@ -936,8 +953,9 @@ def run_recurrent_wave(recurrent_stage, output_gate_stage, q_workspace_gm, k_wor
                         prefetch_recurrent_item(recurrent_stage, output_gate_stage, q_workspace_gm, k_workspace_gm,
                             v_workspace_gm, decay_workspace_gm, output_gate_workspace_gm, beta_workspace_gm, next_item,
                             batch_size, seq_len, num_heads, row_block, nb_group_batch=nb_group_batch)
-                        prefetch_recurrent_state(recurrent_stage, initial_state_gm, replay_k_gm, replay_decay_gm,
-                            next_item, batch_size, seq_len, num_heads, row_block, nb_group_batch=nb_group_batch)
+                        if not const_expr(checkpoint_prefetched):
+                            prefetch_recurrent_state(recurrent_stage, initial_state_gm, replay_k_gm, replay_decay_gm,
+                                next_item, batch_size, seq_len, num_heads, row_block, nb_group_batch=nb_group_batch)
 
 class _TiledOutputProjectionStage:
     """Shared output projection with compile-time tile mapping and buffer sizes."""
@@ -2379,6 +2397,8 @@ class Schedule:
     state_store_l2_cache_ctl: int = 4
     state_load_l2_cache_ctl: int = 2
     fa_width: int = 128
+    auxiliary_weight_l2_cache_ctl: int = 4
+    output_kc: int = 0
 
     def __post_init__(self):
         if self.fa_width not in (32, 64, 128):
@@ -2387,6 +2407,10 @@ class Schedule:
             raise ValueError("partitioned Fa requires split_fb")
         if self.main_weight_l2_cache_ctl not in (0, 4):
             raise ValueError("main_weight_l2_cache_ctl must be 0 or 4")
+        if self.auxiliary_weight_l2_cache_ctl not in (0, 4):
+            raise ValueError("auxiliary_weight_l2_cache_ctl must be 0 or 4")
+        if self.output_kc not in (0, 128, 256, 384):
+            raise ValueError("output_kc must be 0,128,256 or384")
         if self.state_store_l2_cache_ctl not in (0, 4):
             raise ValueError("state_store_l2_cache_ctl must be 0 or 4")
         if self.state_load_l2_cache_ctl not in (0, 2, 4):
@@ -2474,8 +2498,10 @@ class RecurrentStage(RecurrentKDAStage):
         self,
         row_block,
         num_heads,
-        config):
-        super().__init__(row_block, num_heads, state_key_unroll=4, state_update_unroll=config.state_update_unroll)
+        config,
+        state_buffer_depth: int = 1):
+        super().__init__(row_block, num_heads, state_key_unroll=4,
+            state_update_unroll=config.state_update_unroll, state_buffer_depth=state_buffer_depth)
         self.store_policy = config.state_store_l2_cache_ctl
         self.load_policy = config.state_load_l2_cache_ctl
 
@@ -2684,13 +2710,15 @@ class TPSchedule(_GridSchedule):
                 group = task % groups
                 hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
                 if task < groups:
-                    stage = BetaProjectionStage(self.auxiliary_rows, 0, 4, tile_width=(self.num_heads + 15) // 16 * 16,
+                    stage = BetaProjectionStage(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl,
+                        tile_width=(self.num_heads + 15) // 16 * 16,
                         row_capacity=self.auxiliary_rows)
                     stage.project_to_gm(hidden, wbeta,
                         tile_slice(beta, (self.auxiliary_rows, (self.num_heads + 15) // 16 * 16), (group, 0)), 0, 56)
                     vec_sync_all()
                 else:
-                    stage = ProjectionStage(self.auxiliary_rows, 0, 4, row_capacity=self.auxiliary_rows)
+                    stage = ProjectionStage(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl,
+                        row_capacity=self.auxiliary_rows)
                     if const_expr(self.config.split_fb):
                         stage.project_to_gm(hidden, wa, tile_slice(fa, (self.auxiliary_rows, TILE), (group, 0)), 0, 56)
                         vec_sync_all()
@@ -2708,7 +2736,8 @@ class TPSchedule(_GridSchedule):
             subblock = get_subblock_id()
             for group in range(get_block_idx(), groups, CORE_NUM):
                 onchip_rewind(reset_sync_id=True)
-                stage = BetaProjectionStage(self.auxiliary_rows, 0, 4, tile_width=(self.num_heads + 15) // 16 * 16,
+                stage = BetaProjectionStage(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl,
+                    tile_width=(self.num_heads + 15) // 16 * 16,
                     row_capacity=self.auxiliary_rows)
                 hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
                 stage.project_to_gm(hidden, wbeta,
@@ -2718,7 +2747,8 @@ class TPSchedule(_GridSchedule):
             onchip_rewind(reset_sync_id=True)
             for group in range(get_block_idx(), groups, CORE_NUM):
                 onchip_rewind(reset_sync_id=True)
-                stage = ProjectionStage(self.auxiliary_rows, 0, 4, row_capacity=self.auxiliary_rows)
+                stage = ProjectionStage(self.auxiliary_rows, 0, self.config.auxiliary_weight_l2_cache_ctl,
+                    row_capacity=self.auxiliary_rows)
                 hidden = tile_slice(x, (self.auxiliary_rows, HIDDEN_SIZE), (group, 0))
                 if const_expr(self.config.split_fb):
                     stage.project_to_gm(hidden, wa, tile_slice(fa, (self.auxiliary_rows, TILE), (group, 0)), 0, 56)
@@ -2754,11 +2784,12 @@ class TPSchedule(_GridSchedule):
         lower, eps):
         total = replay_decay.shape[0] * self.num_heads
         slots = ceil_div(total, 64)
-        recurrent = RecurrentStage(128, self.num_heads, self.config)
+        recurrent = RecurrentStage(128, self.num_heads, self.config,
+            state_buffer_depth=2 if self.num_heads == 12 else 1)
         self._configure_recurrent(recurrent)
         output_gate = OutputGateStage()
         resident = self.config.resident_output_weight and self.num_heads == 6
-        kc = 384 if self.publish_rows <= 64 else 256
+        kc = self.config.output_kc or (384 if self.publish_rows <= 64 else 256)
         if self.publish_rows == 256 and resident:
             kc = 128
         output = OutputProjectionStage(256, self.publish_rows, kc=kc, tiles_per_core=1, resident_weight=resident,
@@ -2780,7 +2811,8 @@ class TPSchedule(_GridSchedule):
                 run_recurrent_wave(recurrent, output_gate, q, k, v, decay, gate, beta, initial, replay_u, replay_k,
                     replay_decay, item, item + 1, replay_decay.shape[0], 8, self.num_heads, 128, scale, lower, eps,
                     defer_final_snapshot=True, first_inputs_prefetched=True, first_state_prefetched=True,
-                    next_item_stride=64, nb_group_batch=self.publish_rows // 8)
+                    next_item_stride=64, nb_group_batch=self.publish_rows // 8,
+                    checkpoint_prefetched=self.num_heads == 12)
             before = slot * 64
             after = (slot + 1) * 64 if (slot + 1) * 64 < total else total
             jobs = self.publish_rows // 8 * self.num_heads
@@ -3423,13 +3455,14 @@ class _TP12Logic:
         self.main384 = _Core32ProjectionSchedule(12, 128, 384)
         self.main256 = _Core32ProjectionSchedule(12, 256, 256)
         self.aux0 = TPSchedule(12, 128, 32, 64, Schedule(fa_width=32))
-        self.aux1 = TPSchedule(12, 128, 64, 64, Schedule(fa_width=128))
+        self.aux1 = TPSchedule(12, 128, 64, 64, Schedule(fa_width=128, auxiliary_weight_l2_cache_ctl=0))
+        self.aux64 = TPSchedule(12, 128, 64, 64, Schedule(fa_width=64))
         self.back0 = _PhaseSchedule(
             12, 128, 64, 64, Schedule(publish_rows=64, ragged_output=False))
         self.back1 = _PhaseSchedule(
             12, 128, 64, 256, Schedule(publish_rows=256, ragged_output=True))
         self.back2 = _PhaseSchedule(
-            12, 128, 64, 128, Schedule(publish_rows=128, ragged_output=True))
+            12, 128, 64, 64, Schedule(publish_rows=64, ragged_output=True, output_kc=256))
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
@@ -3437,7 +3470,7 @@ class _TP12Logic:
         mb = replay_decay.shape[0] // 8
         main_policy = dtypes.int32(4)
         if mb > 4:
-            main_policy = dtypes.int32(0)
+            main_policy = dtypes.int32(1)
         store_policy = dtypes.int32(0)
         if mb >= 4:
             store_policy = dtypes.int32(4)
@@ -3462,12 +3495,17 @@ class _TP12Logic:
         onchip_rewind(reset_sync_id=True)
         if mb == 1:
             self.aux0.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        elif x.shape[0] // 64 * 3 <= get_block_num():
+            # Each core keeps one Beta/Fa geometry; N64 fills more of this wave.
+            self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
         else:
             self.aux1.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
         if mb == 1:
             self.aux0.frontend_fb(decay, fa, wb)
+        elif x.shape[0] // 64 * 3 <= get_block_num():
+            self.aux64.frontend_fb(decay, fa, wb)
         else:
             self.aux1.frontend_fb(decay, fa, wb)
         global_sync_all()
@@ -4098,11 +4136,15 @@ class _RawRecurrentContext(NamedTuple):
 
 
 @jit
-def _run_raw_recurrent_item(recurrent, context, batch, head, raw, item):
+def _run_raw_recurrent_item(recurrent, context, batch, head, raw, item, *,
+    checkpoint_prefetched: bool = False, next_batch=0, next_head=0, next_valid=False):
     (q, k, v, decay, beta, initial, replay_u, replay_k,
         replay_decay, scale, lower) = context
     base = batch * 8
-    recurrent.load_state(tile_slice(initial[batch, head, None, None], (128, 128), (0, 0)))
+    if const_expr(checkpoint_prefetched):
+        recurrent.state = recurrent.state_ring.next_read()
+    else:
+        recurrent.load_state(tile_slice(initial[batch, head, None, None], (128, 128), (0, 0)))
     recurrent.prefetch_inputs(tile_slice(k, (1, 128), (base, head)),
         tile_slice(q, (1, 128), (base, head)),
         tile_slice(decay, (1, 128), (base, head)),
@@ -4119,6 +4161,14 @@ def _run_raw_recurrent_item(recurrent, context, batch, head, raw, item):
                 tile_slice(decay, (1, 128), (base + token + 1, head)),
                 tile_slice(v, (1, 128), (base + token + 1, head)),
                 tile_slice(beta, (1, 1), (base + token + 1, head)))
+        if const_expr(checkpoint_prefetched):
+            # Token7 inputs are ahead of this transfer in MTE2. The alternate
+            # checkpoint slot can fill while the last two tokens use this slot.
+            if token == 6 and next_valid:
+                next_state = recurrent.state_ring.next_write()
+                mem_copy(next_state,
+                    tile_slice(initial[next_batch, next_head, None, None], (128, 128), (0, 0)),
+                    options=copy_options(l2_cache_ctl=recurrent.load_policy))
         recurrent.compute_delta()
         recurrent.publish_replay_u(tile_slice(replay_u[batch, token, None, None], (1, 128), (head, 0)))
         recurrent.update_state()
@@ -4190,25 +4240,45 @@ class _DelayedProjectionSchedule:
         self.main = _Core32ProjectionSchedule(heads, 128, 384)
         self.main.projection_groups = heads
         self.aux = TPSchedule(heads, 128, 32 if heads == 24 else 64, 128, Schedule(publish_rows=128))
+        if heads == 12:
+            self.aux64 = TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, fa_width=64))
+            self.aux128 = TPSchedule(heads, 128, 128, 128,
+                Schedule(publish_rows=128, auxiliary_weight_l2_cache_ctl=0))
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale, lower, eps,
         plan_rows, plan_width, plan_policy):
-        self.main.main_policy = dtypes.int32(0)
+        self.main.main_policy = dtypes.int32(1 if self.heads == 12 else 0)
         self.main.main(q, k, v, gate, x, wqkv, wz, conv, conv_indices, conv_accepted, wc, self.heads, 128)
+        # Fa/Beta read X and publish with Fixpipe, without reusing Conv's UB.
+        # Drain Cube storage here; the grid barrier after the auxiliary work
+        # also completes Conv before any backend consumes Q/K/V.
+        cube_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        if const_expr(self.heads == 12):
+            if x.shape[0] // 128 * 3 <= get_block_num():
+                self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+            else:
+                self.aux128.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        else:
+            self.aux.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
-        self.aux.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
-        global_sync_all()
-        onchip_rewind(reset_sync_id=True)
-        self.aux.frontend_fb(decay, fa, wb)
+        if const_expr(self.heads == 12):
+            if x.shape[0] // 128 * 3 <= get_block_num():
+                self.aux64.frontend_fb(decay, fa, wb)
+            else:
+                self.aux128.frontend_fb(decay, fa, wb)
+        else:
+            self.aux.frontend_fb(decay, fa, wb)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
         context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
         for chunk in range(x.shape[0] // self.publish_rows):
             config = Schedule(state_load_l2_cache_ctl=4 if self.heads == 12 else 2)
-            recurrent = RecurrentStage(128, self.heads, config)
+            recurrent = RecurrentStage(128, self.heads, config,
+                state_buffer_depth=2 if self.heads == 12 else 1)
             output_gate = OutputGateStage()
             raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((ceil_div(self.publish_rows // 8 * self.heads, 64) * 8, 128)))
             gate_context = _RawGateContext(q, gate, raw, eps)
@@ -4223,10 +4293,24 @@ class _DelayedProjectionSchedule:
                     tile_slice(gate, (self.zrows, 128), (chunk * (self.publish_rows // self.zrows) + rowpart, head)),
                         head, 56)
             first = get_block_idx() * 2 + get_subblock_id()
+            if const_expr(self.heads == 12):
+                if first < self.publish_rows // 8 * self.heads:
+                    first_batch = chunk * (self.publish_rows // 8) + first % (self.publish_rows // 8)
+                    first_head = first // (self.publish_rows // 8)
+                    recurrent.load_state(
+                        tile_slice(initial[first_batch, first_head, None, None], (128, 128), (0, 0)))
             for item in range(first, self.publish_rows // 8 * self.heads, 64):
                 batch = chunk * (self.publish_rows // 8) + item % (self.publish_rows // 8)
                 head = item // (self.publish_rows // 8)
-                _run_raw_recurrent_item(recurrent, context, batch, head, raw, item)
+                if const_expr(self.heads == 12):
+                    next_item = item + 64
+                    next_batch = chunk * (self.publish_rows // 8) + next_item % (self.publish_rows // 8)
+                    next_head = next_item // (self.publish_rows // 8)
+                    _run_raw_recurrent_item(recurrent, context, batch, head, raw, item,
+                        checkpoint_prefetched=True, next_batch=next_batch, next_head=next_head,
+                        next_valid=next_item < self.publish_rows // 8 * self.heads)
+                else:
+                    _run_raw_recurrent_item(recurrent, context, batch, head, raw, item)
             cube_sync_block_arrive(PIPE.FIXPIPE, 0, mode=0)
             cube_sync_block_wait(PIPE.S, 0, mode=0)
             cube_sync_block_arrive(PIPE.FIXPIPE, 1, mode=2)
@@ -4237,7 +4321,8 @@ class _DelayedProjectionSchedule:
                 _store_raw_gated_item(output_gate, gate_context, batch, head, item)
             publish_vector_grid_to_cube(3, 4, ack_flag=5)
             onchip_rewind(reset_sync_id=True)
-            output = OutputProjectionStage(256, self.publish_rows, kc=256, tiles_per_core=1, resident_weight=False,
+            output = OutputProjectionStage(224 if self.heads == 12 else 256, self.publish_rows, kc=256,
+                tiles_per_core=1, resident_weight=False,
                 row_capacity=self.publish_rows, num_heads=self.heads)
             output.project(out, q, wo, self.heads, chunk)
             cube_sync_all()
@@ -4335,6 +4420,178 @@ class _ResidentDelayedZSchedule(_GridSchedule):
 
 
 
+class _TailMaskedProjection384(_Core32Projection384):
+    def __init__(self, rows, input_l2_cache_ctl=0, weight_l2_cache_ctl=0):
+        super().__init__(rows, input_l2_cache_ctl, weight_l2_cache_ctl)
+        self.allow_tail = True
+
+    @jit
+    def matmul_hidden3(self, hidden_gm, weight_gm, m_group, n_macro, k_tiles):
+        for kc_idx in range(k_tiles * TILE // PROJECTION_KC):
+            a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+            valid_rows = hidden_gm.shape[0] - m_group * self.rows
+            if valid_rows > self.rows:
+                valid_rows = self.rows
+            mem_copy(a_l1_slot[0:valid_rows, None],
+                hidden_gm[m_group * self.rows: m_group * self.rows + valid_rows,
+                    kc_idx * PROJECTION_KC: (kc_idx + 1) * PROJECTION_KC],
+                options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+            b_l1_slot = self.b_l1.next_write()
+            self._copy_projection_weight(b_l1_slot,
+                tile_slice(weight_gm, (3 * TILE, PROJECTION_KC), (n_macro, kc_idx)))
+            for ks_idx in range(PROJECTION_KC // PROJECTION_KS):
+                l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                l0a_slot_source_4 = tile_slice(a_l1_slot, (128, 128), (0, ks_idx * PROJECTION_KS // 128))[0:self.rows, None]
+                l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_4.shape))]
+                mem_copy(l0a_slot, l0a_slot_source_4)
+                l0b_slot = self.l0b.next_write()
+                l0b_slot_source_11 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (0, ks_idx))
+                l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_11.shape))]
+                mem_copy(l0b_slot, l0b_slot_source_11)
+                matmul(self.l0c0, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
+                if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
+                    mem_copy(self.projection_half0, self.l0c0.partition(dim=0))
+                l0b_slot = self.l0b.next_write()
+                l0b_slot_source_12 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (1, ks_idx))
+                l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_12.shape))]
+                mem_copy(l0b_slot, l0b_slot_source_12)
+                matmul(self.l0c1, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
+                if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
+                    mem_copy(self.projection_half1, self.l0c1.partition(dim=0))
+                l0b_slot = self.l0b.next_write()
+                l0b_slot_source_13 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (2, ks_idx))
+                l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_13.shape))]
+                mem_copy(l0b_slot, l0b_slot_source_13)
+                matmul(self.l0c2, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
+                if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
+                    mem_copy(self.projection_half2, self.l0c2.partition(dim=0))
+
+
+
+class _TailMaskedMain384(_Core32ProjectionSchedule):
+    """Existing N384 projection/Conv sequence with explicit valid-row guards."""
+
+    @jit
+    def _prefetch_n384_panel(self, conv_stage: ConvSiluStage, selected_history, conv_state_gm: Tensor,
+        conv_state_indices_gm: Tensor, conv_accepted_gm: Tensor, conv_weight_gm: Tensor, n_macro, batch_base,
+        batches_per_subblock, panel):
+        """Fetch one panel's Conv metadata while its projection is in flight."""
+        logical_n = n_macro * 3 + panel
+        if logical_n < 3 * self.num_heads:
+            projection = logical_n // self.num_heads
+            value_head = logical_n - projection * self.num_heads
+            mem_copy(
+                tile_slice(conv_stage.weight, (CONV_KERNEL, TILE), (panel, 0)),
+                tile_slice(conv_weight_gm[projection, value_head, None, None], (CONV_KERNEL, TILE), (0, 0)))
+            for local_batch in range(batches_per_subblock):
+                batch_index = batch_base + local_batch
+                if batch_index < conv_state_indices_gm.shape[0]:
+                    cache_index = dtypes.int64(conv_state_indices_gm[batch_index])
+                    conv_accepted = dtypes.int64(conv_accepted_gm[batch_index])
+                    history_offset = conv_accepted - 1 if conv_accepted > 0 else 0
+                    if cache_index != 0:
+                        state_view = conv_state_gm[cache_index, None, None]
+                        mem_copy(
+                            tile_slice(selected_history, (CONV_KERNEL - 1, TILE), (local_batch, 0)),
+                            tile_slice(
+                                state_view[
+                                    None,
+                                    history_offset: history_offset + CONV_KERNEL - 1,
+                                    None,],
+                                (CONV_KERNEL - 1, TILE),
+                                (0, logical_n)))
+
+
+    @jit
+    def frontend_main(self, q, k, v, gate, x, wqkv, wz, conv, conv_indices, conv_accepted, wc):
+        groups = ceil_div(x.shape[0], self.main_rows)
+        subblock = get_subblock_id()
+        task_count = groups * self.projection_groups
+        if not self.enabled:
+            task_count = 0
+        for task in range(get_block_idx(), task_count, get_block_num()):
+            macro = task // groups
+            group = task % groups
+            onchip_rewind(reset_sync_id=True)
+            projection = _TailMaskedProjection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl)
+            projection.weight_l2_cache_ctl = self.main_policy
+            convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2)
+            batches = self.main_rows // 16
+            history = Buffer(
+                MemLoc.UB,
+                dtypes.bfloat16,
+                make_layout((3 * (self.row_capacity // 16) * 3 * TILE,)),
+            ).view(3 * batches * 3, TILE)
+            if macro < self.num_heads:
+                projection.matmul_hidden3(x, wqkv, group, macro, 56)
+            else:
+                projection.matmul_hidden3(x, wz, group, macro - self.num_heads, 56)
+            self._consume_n384_triplet(projection, convolution, history, q, k, v, gate, conv, conv_indices,
+                conv_accepted, wc, group, macro, group * (self.main_rows // 8) + subblock * batches, batches,
+                subblock)
+
+
+
+class _TailBalancedTP12Logic(_TP12Logic):
+    def __init__(self):
+        super().__init__()
+        self.heads = 12
+        self.main384 = _TailMaskedMain384(12, 128, 384)
+
+    @jit
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
+        initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale, lower, eps):
+        mb = replay_decay.shape[0] // 8
+        store_policy = dtypes.int32(0)
+        load_policy = dtypes.int32(2)
+        # N384 has 16 column tasks at TP8. Two M groups fill a 32-Cube wave;
+        # round each group's valid rows to 64.
+        target_m_groups = 32 // (4 * self.heads // 3)
+        main_rows = ceil_div(x.shape[0], target_m_groups * 64) * 64
+        self.main384.main_policy = dtypes.int32(4)
+        self.main384.main(q, k, v, gate, x, wqkv, wz, conv, conv_indices, conv_accepted, wc,
+            12, main_rows)
+        cube_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        if mb == 1:
+            self.aux0.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        elif x.shape[0] // 64 * 3 <= get_block_num():
+            # Each core keeps one Beta/Fa geometry; N64 fills more of this wave.
+            self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        else:
+            self.aux1.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        if mb == 1:
+            self.aux0.frontend_fb(decay, fa, wb)
+        elif x.shape[0] // 64 * 3 <= get_block_num():
+            self.aux64.frontend_fb(decay, fa, wb)
+        else:
+            self.aux1.frontend_fb(decay, fa, wb)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        if mb == 1:
+            self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+                replay_u, replay_k, replay_decay, scale, lower, eps)
+        elif mb == 2 or mb == 5:
+            self.back0.store_policy = store_policy
+            self.back0.load_policy = load_policy
+            self.back0.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
+                replay_decay, scale, lower, eps)
+        # The preceding branch handles 1, 2 and 5; this leaves 3, 4, 6 and 7.
+        elif mb < 8:
+            self.back1.store_policy = store_policy
+            self.back1.load_policy = load_policy
+            self.back1.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
+                replay_decay, scale, lower, eps)
+        else:
+            self.back2.store_policy = store_policy
+            self.back2.load_policy = load_policy
+            self.back2.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
+                replay_decay, scale, lower, eps)
+
+
+
 class _DefaultTPStages:
     def __init__(
         self,
@@ -4418,24 +4675,235 @@ class _DefaultTPStages:
             global_sync_all()
 
 
-class TPStages(_DefaultTPStages):
-    def __init__(
-        self,
-        heads):
-        super().__init__(heads)
-        self.delayed = (_ResidentDelayedZSchedule(32, HIDDEN_SIZE, 6)
-            if heads == 6 else _DelayedProjectionSchedule(heads))
+class _HeadStreamOutput(OutputProjectionStage):
+    def __init__(self):
+        super().__init__(224, 256, kc=256, tiles_per_core=1, resident_weight=False,
+            row_capacity=256, num_heads=12)
+        self.accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
+
+    @jit
+    def prefetch_panel(self, weight, panel):
+        mem_copy(self.b_l1.next_write(), tile_slice(weight, (224, 256), (get_block_idx(), panel)),
+            options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+
+    @jit
+    def accumulate_panel(self, q, panel, chunk):
+        a = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+        mem_copy(a, tile_slice(q, (256, 256), (chunk, panel)),
+            options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+        b = self.b_l1.next_read()
+        for ks in range(4):
+            la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            src_a = tile_slice(a, (256, 64), (0, ks))
+            la = la[tuple(map(slice, src_a.shape))]
+            mem_copy(la, src_a)
+            lb = self.l0b.next_write()
+            src_b = tile_slice(b, (224, 64), (0, ks))
+            lb = lb[tuple(map(slice, src_b.shape))]
+            mem_copy(lb, src_b)
+            matmul(self.accumulator, la, lb, init=panel == 0 and ks == 0)
+
+    @jit
+    def finish(self, out, chunk):
+        mem_copy(tile_slice(out, (256, 224), (chunk, get_block_idx())), self.accumulator,
+            options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))
+
+
+@jit
+def _head_stream_raw_round(recurrent, context, raw, first, row, chunk):
+    item = first + row * 64
+    batch = chunk * 32 + item % 32
+    head = item // 32
+    next_item = item + 64
+    _run_raw_recurrent_item(recurrent, context, batch, head, raw, item,
+        checkpoint_prefetched=True, next_batch=chunk * 32 + next_item % 32,
+        next_head=next_item // 32, next_valid=next_item < 384)
+
+
+@jit
+def _head_stream_persistent_raw_round(recurrent, context, raw, first, row, chunk):
+    item = first + row * 64
+    batch = chunk * 32 + item % 32
+    head = item // 32
+    next_item = item + 64
+    next_batch = chunk * 32 + next_item % 32
+    next_head = next_item // 32
+    next_valid = next_item < 384
+    if next_item >= 384:
+        # Each complete window consumes six state slots per AIV. Publishing
+        # the next first slot during the last item preserves both ring phases.
+        next_batch = (chunk + 1) * 32 + first % 32
+        next_head = first // 32
+        next_valid = next_batch < context.initial.shape[0]
+    _run_raw_recurrent_item(recurrent, context, batch, head, raw, item,
+        checkpoint_prefetched=True, next_batch=next_batch,
+        next_head=next_head, next_valid=next_valid)
+
+
+
+class _HeadStreamSchedule(_DelayedProjectionSchedule):
+    def __init__(self, warmup):
+        super().__init__(12)
+        self.warmup = warmup
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale, lower, eps,
         plan_rows, plan_width, plan_policy):
-        if (get_block_num() == 32 and x.shape[0] >= self.delayed.minimum_rows
-            and x.shape[0] % self.delayed.window_rows == 0):
+        self.main.main_policy = dtypes.int32(1 if self.heads == 12 else 0)
+        self.main.main(q, k, v, gate, x, wqkv, wz, conv, conv_indices, conv_accepted, wc, self.heads, 128)
+        # Fa/Beta read X and publish with Fixpipe, without reusing Conv's UB.
+        # Drain Cube storage here; the grid barrier after the auxiliary work
+        # also completes Conv before any backend consumes Q/K/V.
+        cube_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        if const_expr(self.heads == 12):
+            if x.shape[0] // 128 * 3 <= get_block_num():
+                self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+            else:
+                self.aux128.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        else:
+            self.aux.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        if const_expr(self.heads == 12):
+            if x.shape[0] // 128 * 3 <= get_block_num():
+                self.aux64.frontend_fb(decay, fa, wb)
+            else:
+                self.aux128.frontend_fb(decay, fa, wb)
+        else:
+            self.aux.frontend_fb(decay, fa, wb)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        context = _RawRecurrentContext(q, k, v, decay, beta, initial, replay_u, replay_k, replay_decay, scale, lower)
+        recurrent = RecurrentStage(128, 12, Schedule(state_load_l2_cache_ctl=4), state_buffer_depth=2)
+        output_gate = OutputGateStage()
+        raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((48, 128)))
+        gate_context = _RawGateContext(q, gate, raw, eps)
+        recurrent.load_gate_params(alog, bias)
+        output_gate.load_gamma(gamma)
+        first = get_block_idx() * 2 + get_subblock_id()
+        recurrent.load_state(tile_slice(initial[first % 32, first // 32, None, None], (128, 128), (0, 0)))
+        for chunk in range(x.shape[0] // 256):
+            # Persistent UB objects remain live. Z and OProj only reuse Cube
+            # storage, with the existing explicit drains before each rewind.
+            zstage = _DelayedGateProjection(128, 0, 0, row_capacity=128)
+            for ztask in range(get_block_idx(), 24, 32):
+                head = ztask // 2
+                rowpart = ztask % 2
+                zstage.project_to_gm(tile_slice(x, (128, HIDDEN_SIZE), (chunk * 2 + rowpart, 0)), wz,
+                    tile_slice(gate, (128, 128), (chunk * 2 + rowpart, head)), head, 56)
+            for row in range(self.warmup):
+                _head_stream_persistent_raw_round(recurrent, context, raw, first, row, chunk)
+            # Z storage is dead before the output buffers acquire its Cube addresses.
+            cube_sync_block_arrive(PIPE.FIXPIPE, 0, mode=0)
+            cube_sync_block_wait(PIPE.S, 0, mode=0)
+            cube_sync_all()
+            onchip_rewind(reset_sync_id=True)
+            output = _HeadStreamOutput()
+            output.prefetch_panel(wo, 0)
+            cube_sync_block_arrive(PIPE.FIXPIPE, 15, mode=2)
+            vec_sync_block_wait(PIPE.S, 15, mode=2)
+            for row in range(6):
+                if row >= self.warmup:
+                    _head_stream_persistent_raw_round(recurrent, context, raw, first, row, chunk)
+                item = first + row * 64
+                batch = chunk * 32 + item % 32
+                head = item // 32
+                _store_raw_gated_item(output_gate, gate_context, batch, head, item)
+                # Unique flags avoid return acknowledgements within a chunk.
+                vec_sync_block_arrive(PIPE.MTE3, 2 + row, mode=2)
+                cube_sync_block_wait(PIPE.S, 2 + row, mode=2)
+                cube_sync_block_arrive(PIPE.FIXPIPE, 8 + row, mode=0)
+                cube_sync_block_wait(PIPE.S, 8 + row, mode=0)
+                output.accumulate_panel(q, row, chunk)
+                if row + 1 < 6:
+                    output.prefetch_panel(wo, row + 1)
+            output.finish(out, chunk)
+            cube_sync_all()
+            vec_sync_all()
+            onchip_rewind(reset_sync_id=True)
+
+
+@jit
+def _execute_stream_prefix_tail(stages, out, q, k, v, decay, gate, beta, fa, norm, x,
+    wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
+    conv, conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy):
+    prefix_rows = x.shape[0] // 256 * 256
+    prefix_batch = prefix_rows // 8
+    total_rows = x.shape[0]
+    total_batch = initial.shape[0]
+    stages.delayed.execute(out[0:prefix_rows, None], q[0:prefix_rows, None], k[0:prefix_rows, None],
+        v[0:prefix_rows, None], decay[0:prefix_rows, None], gate[0:prefix_rows, None],
+        beta[0:prefix_rows, None], fa[0:prefix_rows, None], norm, x[0:prefix_rows, None],
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial[0:prefix_batch, None, None, None],
+        replay_u[0:prefix_batch, None, None, None], replay_k[0:prefix_batch, None, None, None],
+        replay_decay[0:prefix_batch, None, None, None], conv, conv_indices[0:prefix_batch,],
+        conv_accepted[0:prefix_batch,], wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+    # Finish every prefix publication and consumer before tail storage or
+    # synchronization identifiers can reuse any on-chip address/channel.
+    global_sync_all(flag_ids=(1, 14, 0))
+    cube_sync_all()
+    vec_sync_all()
+    onchip_rewind(reset_sync_id=True)
+    # Conv pool coordinates remain global. Only batch index vectors and
+    # disjoint state/replay/row views are offset to the tail.
+    stages.tail32.execute(out[prefix_rows:total_rows, None], q[prefix_rows:total_rows, None],
+        k[prefix_rows:total_rows, None], v[prefix_rows:total_rows, None], decay[prefix_rows:total_rows, None],
+        gate[prefix_rows:total_rows, None], beta[prefix_rows:total_rows, None], fa[prefix_rows:total_rows, None],
+        norm, x[prefix_rows:total_rows, None], wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
+        initial[prefix_batch:total_batch, None, None, None], replay_u[prefix_batch:total_batch, None, None, None],
+        replay_k[prefix_batch:total_batch, None, None, None], replay_decay[prefix_batch:total_batch, None, None, None],
+        conv, conv_indices[prefix_batch:total_batch,], conv_accepted[prefix_batch:total_batch,], wc,
+        scale, lower, eps)
+    global_sync_all()
+
+
+class TPStages(_DefaultTPStages):
+    def __init__(
+        self,
+        heads):
+        super().__init__(heads)
+        self.delayed = (_ResidentDelayedZSchedule(32, HIDDEN_SIZE, 6) if heads == 6
+            else _HeadStreamSchedule(5) if heads == 12 else _DelayedProjectionSchedule(heads))
+
+        if heads == 12:
+            self.tail32 = _TailBalancedTP12Logic()
+
+    @jit
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
+        initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale, lower, eps,
+        plan_rows, plan_width, plan_policy, prefer_stream):
+        # The selected TP fixes packed head strides; batch and pool extents stay runtime.
+        # Host contracts and scratch allocation guarantee contiguous ND storage.
+        q = q.view((q.shape[0], self.heads * TILE))
+        k = k.view((k.shape[0], self.heads * TILE))
+        v = v.view((v.shape[0], self.heads * TILE))
+        decay = decay.view((decay.shape[0], self.heads * TILE))
+        gate = gate.view((gate.shape[0], self.heads * TILE))
+        beta = beta.view((beta.shape[0], (self.heads + 15) // 16 * 16))
+        alog = alog.view((self.heads,))
+        bias = bias.view((self.heads, TILE))
+        initial = initial.view((initial.shape[0], self.heads, TILE, TILE))
+        replay_u = replay_u.view((replay_u.shape[0], 8, self.heads, TILE))
+        replay_k = replay_k.view((replay_k.shape[0], 8, self.heads, TILE))
+        replay_decay = replay_decay.view((replay_decay.shape[0], 8, self.heads, TILE))
+        conv = conv.view((conv.shape[0], conv.shape[1], 3 * self.heads * TILE))
+        wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
+        if (get_block_num() == 32 and x.shape[0] % self.delayed.window_rows == 0
+            and (x.shape[0] >= self.delayed.minimum_rows or (self.heads == 12 and prefer_stream != 0))):
             self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo,
                 alog, bias, initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc,
                 scale, lower, eps, plan_rows, plan_width, plan_policy)
-            global_sync_all()
+            if const_expr(self.heads == 12):
+                global_sync_all(flag_ids=(1, 14, 0))
+            else:
+                global_sync_all()
+        elif (self.heads == 12 and get_block_num() == 32
+            and x.shape[0] >= self.delayed.minimum_rows and x.shape[0] % 256 != 0):
+            _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+                wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
+                conv, conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
         else:
             _DefaultTPStages.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz,
                 gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted,
@@ -4461,29 +4929,29 @@ class MegaRecurrentKDAReplaySSMKernel:
     )
     def mega_recurrent_kda_replayssm(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6, wb12, wb24, wbeta6,
         wbeta12, wbeta24, wz6, wz12, wz24, gamma, wo6, wo12, wo24, alog, bias, initial, replay_u, replay_k, replay_decay, conv,
-        conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy):
+        conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream):
         n = alog.shape[0]
         if n == 6:
             self.tp6.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wa, wb6, wbeta6, wz6, gamma, wo6,
                 alog, bias, initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale, lower,
-                eps, plan_rows, plan_width, plan_policy)
+                eps, plan_rows, plan_width, plan_policy, prefer_stream)
         elif n == 12:
             self.tp12.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv12, wa, wb12, wbeta12, wz12, gamma,
                 wo12, alog, bias, initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale,
-                lower, eps, plan_rows, plan_width, plan_policy)
+                lower, eps, plan_rows, plan_width, plan_policy, prefer_stream)
         else:
             self.tp24.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv24, wa, wb24, wbeta24, wz24, gamma,
                 wo24, alog, bias, initial, replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale,
-                lower, eps, plan_rows, plan_width, plan_policy)
+                lower, eps, plan_rows, plan_width, plan_policy, prefer_stream)
 
     @host
     def run(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6, wb12, wb24, wbeta6,
         wbeta12, wbeta24, wz6, wz12, wz24, gamma, wo6, wo12, wo24, alog, bias, initial, replay_u, replay_k, replay_decay, conv,
-        conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, launch_cores):
+        conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream, launch_cores):
         self.mega_recurrent_kda_replayssm[launch_cores](out, q, k, v, decay, gate, beta, fa, norm, x, wqkv6, wqkv12, wqkv24, wa, wb6,
             wb12, wb24, wbeta6, wbeta12, wbeta24, wz6, wz12, wz24, gamma, wo6, wo12, wo24, alog, bias, initial,
             replay_u, replay_k, replay_decay, conv, conv_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width,
-            plan_policy)
+            plan_policy, prefer_stream)
 
 
 def specification():
@@ -4523,6 +4991,7 @@ def specification():
         fp,
         fp,
         fp,
+        dtypes.int64,
         dtypes.int64,
         dtypes.int64,
         dtypes.int64,
@@ -4580,6 +5049,17 @@ def _weight_slots(weight, n, role):
     return tuple(weight if heads == n else _unused_weight_slot(weight, heads, role) for heads in (6, 12, 24))
 
 
+def _prefer_streamed_main(rows, heads, cores, normal_m, normal_n):
+    """Compare complete main waves; this is a runtime preference, not a compile key."""
+    if heads != 12 or cores != 32 or rows % 256:
+        return 0
+    normal_jobs = ((rows + normal_m - 1) // normal_m) * (4 * heads * TILE // normal_n)
+    delayed_jobs = rows // 128 * heads
+    normal_work = ((normal_jobs + cores - 1) // cores) * normal_m * normal_n
+    delayed_work = ((delayed_jobs + cores - 1) // cores) * 128 * 384
+    return int(delayed_work < normal_work)
+
+
 def _invoke_multicore_launch(launch, output, call, scalars, geometry):
     b, s, h = map(int, call.hidden_states.shape)
     n = int(call.beta_weight.shape[0])
@@ -4594,9 +5074,10 @@ def _invoke_multicore_launch(launch, output, call, scalars, geometry):
         call.a_log,
         call.dt_bias,)
     scale, lower, eps, cores = scalars
+    prefer_stream = _prefer_streamed_main(b * s, n, cores, geometry[0], geometry[1])
     launch.fn(output, *launch.workspace_views, launch.norm_exchange, call.hidden_states.view(b * s, h), *weights,
         call.recurrent_state, call.replay_u, call.replay_k, call.replay_decay, call.conv_state, call.conv_indices,
-        call.conv_accepted, _pack_conv_weights(call.conv_weight, n), scale, lower, eps, *geometry, cores)
+        call.conv_accepted, _pack_conv_weights(call.conv_weight, n), scale, lower, eps, *geometry, prefer_stream, cores)
 
 
 def _prepare_mega_launch(hidden_states, b, s, n):
