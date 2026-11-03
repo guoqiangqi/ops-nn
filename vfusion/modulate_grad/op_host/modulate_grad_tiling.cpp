@@ -99,7 +99,9 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
         tiling->usedCores = 1;
         tiling->formerNum = 0;
         tiling->formerLength = 0;
-        tiling->tailNum = 1;
+        // tailNum=0 (not 1): kernel loops on tailNum; tailNum=1 with tailLength=0 would
+        // still schedule one batch write of L*D elements and overflow GM on empty inputs.
+        tiling->tailNum = 0;
         tiling->tailLength = 0;
         return;
     }
@@ -189,9 +191,13 @@ static ge::graphStatus ValidateModulateGradTilingInputs(gert::TilingContext* con
             OP_LOGE(context, "modulate_grad requires non-negative %s dims at tiling.", name);
             return ge::GRAPH_FAILED;
         }
-        if (static_cast<int64_t>(s.GetDim(0)) != B || static_cast<int64_t>(s.GetDim(1)) != D) {
-            OP_LOGE(context, "modulate_grad requires %s shape [%ld, %ld], got [%ld, %ld].", name, B, D, s.GetDim(0),
-                    s.GetDim(1));
+        // [B, D] and [B, 1, D] are layout-equivalent broadcast forms; accept both.
+        const bool shapeOk = (static_cast<int64_t>(s.GetDim(0)) == B && static_cast<int64_t>(s.GetDim(1)) == D) ||
+                             (s.GetDimNum() == 3 && static_cast<int64_t>(s.GetDim(0)) == B && s.GetDim(1) == 1 &&
+                              static_cast<int64_t>(s.GetDim(2)) == D);
+        if (!shapeOk) {
+            OP_LOGE(context, "modulate_grad requires %s shape [%ld, %ld] or [%ld, 1, %ld], got rank %zu.", name, B, D,
+                    B, D, s.GetDimNum());
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
