@@ -96,7 +96,7 @@ private:
         selectTemp = selectBuf.Get<yType>();
         maskTemp = maskBuf.Get<uint8_t>();
 
-        Muls(curTemp, xLocal, static_cast<yType>(1.0f / scaleValue), calCount);
+        Div(curTemp, xLocal, static_cast<yType>(scaleValue), calCount);
         if constexpr (IsSameType<DTYPE_ZERO_POINT, int32_t>::value) {
             // tmp = x / scale + zero_point
             Cast(curInt32Temp, curTemp, RoundMode::CAST_RINT, calCount);
