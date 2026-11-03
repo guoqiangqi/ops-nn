@@ -102,6 +102,15 @@ ge::graphStatus SquaredReluTiling::RunBigKernelTiling()
     inputShape = srcShape->GetOriginShape();
     inputShapeSize = inputShape.GetShapeSize();
 
+    // 接口资料约束输入shape为1-8维：aclnn路径由L1检查（超限返回161002），此处对齐约束覆盖graph路径
+    OP_CHECK_IF(
+        inputShape.GetDimNum() > 8,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            (tilingContext->GetNodeName() == nullptr) ? "squared_relu" : tilingContext->GetNodeName(), "input",
+            std::to_string(inputShape.GetDimNum()) + "D",
+            ("the dim num of input should not exceed 8, but got " + std::to_string(inputShape.GetDimNum()) + ".")),
+        return ge::GRAPH_FAILED);
+
     // kernel 按 input 的元素数对 out 线性写，此处兜底校验 out 的元素容量不小于写入量，防止越界写坏相邻内存。
     // 注意：aclnn 直写路径下 tiling 看到的 out shape 是底层存储声明（storageDims），可能大于逻辑视图，
     // 精确的 shape 一致性（view 语义）由 aclnn L1 的参数检查保证，此处只做容量兜底。
