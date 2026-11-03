@@ -128,6 +128,35 @@ ge::Status Conv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNodeRe
     return ge::SUCCESS;
 }
 
+// 老 GetCoValue（conv2d 版）：按 filter format 的 N 轴取 Co 总数。基类默认实现在 N 轴之上再乘
+// groups，而 NCHW filter [Co总, Cin每组, H, W] 的 N 维已是总输出通道（ExtendConv2D tiling 校验
+// bias[0]==filter[0]），groups>1 无 bias 造零 bias 时会放大 groups 倍致 tiling 失败（EZ0010）。
+// 老 pass 即覆写本实现不走基类默认，与之对齐。
+ge::Status Conv2DQuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
+{
+    ge::TensorDesc filterDesc;
+    if (cubeNode->GetInputDesc(static_cast<int32_t>(INPUT_FILTER_INDEX), filterDesc) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Get conv filter desc failed.");
+        return ge::FAILED;
+    }
+    static const std::map<ge::Format, int32_t> axisOfCo = {
+        {ge::Format::FORMAT_NCHW, 0}, {ge::Format::FORMAT_NHWC, 3}, {ge::Format::FORMAT_HWCN, 3}};
+    const ge::Format filterFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(static_cast<int32_t>(filterDesc.GetFormat())));
+    auto iter = axisOfCo.find(filterFormat);
+    if (iter == axisOfCo.end()) {
+        co = 1;
+        return ge::SUCCESS;
+    }
+    const auto& filterDims = filterDesc.GetShape().GetDims();
+    if (static_cast<size_t>(iter->second) >= filterDims.size()) {
+        OP_LOGE(convDescInfo.nodeNameStr, "Filter dim num is less than Co axis index.");
+        return ge::FAILED;
+    }
+    co = filterDims[static_cast<size_t>(iter->second)];
+    return ge::SUCCESS;
+}
+
 // 老 SetDataTypeOfNodes（conv2d 版）：基类 cube 全 desc 改 fp16 + conv2d 特化的 Pad 修正
 ge::Status Conv2DQuantProcessFusionPass::SetDataTypeOfNodes(const ge::GNodePtr& cubeNode)
 {

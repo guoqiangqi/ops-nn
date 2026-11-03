@@ -72,6 +72,7 @@ protected:
                                    ops::QuantProcessMode& quantProcessMode) override;
     ge::GNodePtr GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const override;
     ge::Status SetDataTypeOfNodes(const ge::GNodePtr& cubeNode) override;
+    ge::Status GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co) override;
 
 private:
     // 老 SetPadNodeDataType：rollback 时 Pad 双向 desc 改 fp16
