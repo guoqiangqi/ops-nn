@@ -1762,6 +1762,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     // weight rides along into its fresh half (never occupied before). ====
     if (validGroups > 0) {
         curBatchIdx_ = batchStart_;
+        // Bias first: the tiny copy posts the BT-ready signal before the big
+        // fmap/weight copies, so the first MMAD never tails on the bias.
+        LoadBiasL1ForGroup(bias, 0);
         {
             LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf_);
             LoadFmapL1MModeForGroup(al1Buf0, x, 0);
@@ -1769,7 +1772,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         SetFlag<HardEvent::MTE2_MTE1>(EVT_L1_BUF0);
         LoadWeightL1ForGroup(filter, 0, 0);
         SetFlag<HardEvent::MTE2_MTE1>(EVT_WL1_BUF0);
-        LoadBiasScaleL1ForGroup(bias, extendParams, 0);
+        LoadScaleL1ForGroup(extendParams, 0);
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         if (totalUnits > 1) {
             // Unit +1: (g0, b1) multi-batch, else (g1, b0).
@@ -1796,9 +1799,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                            static_cast<uint64_t>(groupCoutStep_);
         if (groupIter > 0) {
-            // Group-head bias/scale update (single region, GBD/FIX gated);
-            // group 0's came from the prologue.
-            LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+            // Group-head update, bias first (single region, GBD gated) and then
+            // the FIX-drain-gated scale/relu tables; group 0's came from the
+            // prologue.
+            LoadBiasL1ForGroup(bias, groupIter);
+            LoadScaleL1ForGroup(extendParams, groupIter);
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         }
         SetupLoad3DBase();
