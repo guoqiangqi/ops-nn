@@ -140,7 +140,7 @@ aclnnStatus aclnnSituGlu(
       <td><ul><li>Supports empty tensors (the output is the corresponding empty tensor).</li><li>shape must be even along the dimension corresponding to input parameter dim.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-25</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -190,7 +190,7 @@ aclnnStatus aclnnSituGlu(
       <td><ul><li>Empty tensors are supported.</li><li>The shape is half of that of x on the dimension corresponding to input parameter dim, and the same as x on other dimensions.</li><li>The data type is the same as that of x.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-25</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -240,13 +240,14 @@ aclnnStatus aclnnSituGlu(
       <td>x or out is a null pointer.</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of x or out is not within the supported range.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>The shape dimension of x or out is not within the supported range.</td>
+    </tr>
+    <tr>
       <td>dim is not within the specified value range, or x is not divisible by 2 on the dimension corresponding to dim.</td>
     </tr>
     <tr>
@@ -303,8 +304,6 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 ## Constraints
 
 - Deterministic computation: aclnnSituGlu defaults to a deterministic implementation.
-- The number of dimensions of x supports the range of 1 to 25. The API behavior is undefined if the range is exceeded.
-- Due to the shape capacity limit of the framework (a tensor supports up to 25 dimensions), when the number of dimensions of x exceeds 25, the two-stage APIs return success but the computation is not executed (workspaceSize is 0 and the output is not written). Avoid passing tensors with more than 25 dimensions.
 
 ## Example
 
