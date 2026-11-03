@@ -543,7 +543,10 @@ ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNod
         return ge::FAILED;
     }
 
-    const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "N");
+    // 按 "C" 轴索引（canndev 基类默认行为，取 filter 的 C 维；各 pass 按需覆写，
+    // 如 Conv2D 系 pass 覆写为按 "N" 轴取 Co 总数——NCHW filter [Co总, Cin每组, H, W]
+    // 的 N 维才是输出通道，C 维为每组输入通道）
+    const int32_t indexCo = GetAxisIndexByFormat(filterFormat, "C");
     if (indexCo < 0) {
         OPS_LOG_E(kLogTag, "Node[%s] index_co is negative, check filter format.", NodeName(*cubeNode).c_str());
         return ge::FAILED;
@@ -703,11 +706,16 @@ ge::Status BiasOptimizeQuantRollbackBase::RemoveEnter(ge::Graph& graph, const ge
             continue;
         }
         const ge::GNodePtr preNode = peer.first;
+        // Enter 判型前置短路：Const/Initializer 等非 Enter 节点天生无 input anchor，
+        // 先行查询其 input[0] 会触发 GE 级 "the anchor does not exist" ERROR 日志
+        if (NodeType(*preNode) != kEnterOpType) {
+            continue;
+        }
         const size_t outDataNum = preNode->GetOutDataNodesAndPortIndexs(0).size() +
                                   preNode->GetOutControlNodes().size();
         const bool hasSingleInput = (preNode->GetInDataNodesAndPortIndexs(0).first != nullptr) &&
                                     preNode->GetInControlNodes().empty();
-        if (NodeType(*preNode) != kEnterOpType || outDataNum != 1U || !hasSingleInput) {
+        if (outDataNum != 1U || !hasSingleInput) {
             continue;
         }
         const ge::GNodePtr srcNode = IsPeerOutConst(preNode, graph);
