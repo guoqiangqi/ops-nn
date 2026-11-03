@@ -14,6 +14,7 @@ from typing import Optional
 import cannbotdsl
 import torch
 
+from cannbotdsl.aot import export
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
 from cannbotdsl.ops.arch import get_subblock_id, get_block_idx
@@ -876,11 +877,21 @@ class Vector:
                     else:
                         rr.vstore(accumulator, offset, value, mask)
 
-    def finalize_o(self, o_tile_gm, half, sum_idx: int, lse_gm=None, lse_base=None):
+    @jit
+    def finalize_o(
+        self,
+        o_tile_gm,
+        half,
+        sum_idx: int,
+        lse_gm=None,
+        lse_base=None,
+        enable_lse: dtypes.int32 = 0,
+    ):
         # Copy each completed half immediately. The output RingBuffer owns the
         # V-to-MTE3 dependency and protects this alias from the next PV write.
         if const_expr(half == 0 and lse_gm is not None):
-            self._finalize_lse_vf(lse_gm, lse_base, sum_idx)
+            if enable_lse != 0:
+                self._finalize_lse_vf(lse_gm, lse_base, sum_idx)
         heads = tile_slice(
             o_tile_gm, (self.tile_vec_m, self.tile_d), (self.subblock_idx, 0)
         )
@@ -891,7 +902,9 @@ class Vector:
         )
 
     @jit
-    def finalize_empty(self, o_tile_gm, lse_gm=None, lse_base=None):
+    def finalize_empty(
+        self, o_tile_gm, lse_gm=None, lse_base=None, enable_lse: dtypes.int32 = 0
+    ):
         # Match ASC empty rows: O=0, softmax_max=-inf and softmax_sum=0, with or without sinks.
         half = tile_slice(
             o_tile_gm, (self.tile_vec_m, self.tile_d), (self.subblock_idx, 0)
@@ -904,7 +917,7 @@ class Vector:
                 rr.vstore(empty_out, col, zero, full)
         for row in range(self.tile_vec_m):
             mem_copy(tile_slice(half, (1, self.tile_d), (row, 0)), empty_out)
-        if const_expr(lse_gm is not None):
+        if enable_lse != 0:
             for statistic in range_constexpr(2):
                 with vf(mode="simd"):
                     mask, _ = rr.update_mask(self.tile_vec_m, elem_bits=32)
@@ -1042,6 +1055,7 @@ class QsfaKernel:
         sparse_mode: dtypes.int32 = 0,
         q_s1: dtypes.int32 = 0,
         q_actual_provided: dtypes.int32 = 1,
+        dynamic_flags: dtypes.int32 = 0,
         addr_ws_gm: Tensor = None,
     ):
         # Scalar GM reads are cached. Reused allocations may contain old input
@@ -1062,6 +1076,7 @@ class QsfaKernel:
         self._cu_q = cu_seqlens_q
         self._q_s1 = q_s1
         self._q_actual_provided = q_actual_provided
+        self._dynamic_flags = dynamic_flags
         self._actual_kv = actual_kv_gm
         self._sparse_mode = sparse_mode
 
@@ -1127,7 +1142,8 @@ class QsfaKernel:
         # ASC arch35 InitCalcParamsEach: each query is one basic task (S2 is
         # not a scheduling weight). Split-G pairs share the same query interval.
         # Fixed ceil-sized chunks differ from metadata's quotient/remainder plan.
-        if const_expr(_query_layout_kind() == "BSND"):
+        total_rows = dtypes.int64(0)
+        if (self._dynamic_flags % 2) != 0:
             total_rows = dtypes.int64(self._ori_idx.shape[0])
         else:
             total_rows = _i64(self._cu_q, 0, self._b_rt - 1)
@@ -1210,7 +1226,9 @@ class QsfaKernel:
                     if const_expr(self._lse is not None)
                     else None
                 )
-                self.vector.finalize_empty(o_tile, self._lse, lse_base)
+                self.vector.finalize_empty(
+                    o_tile, self._lse, lse_base, (self._dynamic_flags // 2) % 2
+                )
 
     @jit
     def _setup_main_ub(self):
@@ -1298,28 +1316,27 @@ class QsfaKernel:
 
     @jit
     def _batch_of(self, m_idx: int):
-        if const_expr(_query_layout_kind() == "BSND"):
-            return m_idx // dtypes.int64(self._q_s1)
-        # Dynamic upper-bound search over the B query spans.
-        lo, hi = 0, self._b_rt
-        while lo < hi:
-            mid = (lo + hi) // 2
-            take = _i64(self._cu_q, 0, mid) <= m_idx
-            lo = mid + 1 if take else lo
-            hi = hi if take else mid
-        return lo
+        result = dtypes.int64(0)
+        if (self._dynamic_flags % 2) != 0:
+            result = m_idx // dtypes.int64(self._q_s1)
+        else:
+            lo, hi = dtypes.int64(0), dtypes.int64(self._b_rt)
+            while lo < hi:
+                mid = (lo + hi) // 2
+                take = _i64(self._cu_q, 0, mid) <= m_idx
+                lo = mid + 1 if take else lo
+                hi = hi if take else mid
+            result = lo
+        return result
 
     @jit
     def _bound_after(self, batch: int, b_last: int):
-        if const_expr(_query_layout_kind() == "BSND"):
-            bound = dtypes.int64(_ADDR_M_INF)
-            if batch < b_last:
-                bound = (batch + 1) * dtypes.int64(self._q_s1)
-            return bound
-        # Raw cumulative ends have B entries; idle batch B must not read GM[B].
         bound = dtypes.int64(_ADDR_M_INF)
         if batch < b_last:
-            bound = _i64(self._cu_q, 0, batch)
+            if (self._dynamic_flags % 2) != 0:
+                bound = (batch + 1) * dtypes.int64(self._q_s1)
+            else:
+                bound = _i64(self._cu_q, 0, batch)
         return bound
 
     @jit
@@ -1333,7 +1350,7 @@ class QsfaKernel:
         # are zeroed after the original pipeline drains.
         limit = dtypes.int64(self._ori_idx.shape[1])
         visible = _i64(self._actual_kv, batch)
-        if const_expr(_query_layout_kind() == "BSND"):
+        if (self._dynamic_flags % 2) != 0:
             q_position = m_idx - batch * dtypes.int64(self._q_s1)
             q_length = self._bsnd_query_length(batch)
             if self._sparse_mode == 3:
@@ -1511,7 +1528,8 @@ class QsfaKernel:
             elif dtypes.int64(self._ori_idx.shape[0]) <= dtypes.int64(self._b_rt):
                 longest_q = dtypes.int64(0)
                 for batch in range(self._b_rt):
-                    if const_expr(_query_layout_kind() == "BSND"):
+                    q_span = dtypes.int64(0)
+                    if (self._dynamic_flags % 2) != 0:
                         q_span = self._bsnd_query_length(batch)
                     else:
                         q_begin = dtypes.int64(0)
@@ -1932,7 +1950,8 @@ class QsfaKernel:
         target = self._m_idx(start)
         while batch < upper:
             mid = (batch + upper) // 2
-            if const_expr(_query_layout_kind() == "BSND"):
+            take = dtypes.int32(0) != 0
+            if (self._dynamic_flags % 2) != 0:
                 take = (mid + 1) * dtypes.int64(self._q_s1) <= target
             else:
                 take = _i64(self._cu_q, 0, mid) <= target
@@ -2332,7 +2351,12 @@ class QsfaKernel:
                 self._out, (self.tile_cube_m, self.tile_d), (o_row_tile, 0)
             )
             self.vector.finalize_o(
-                o_tile_gm, half, sum_idx, lse_gm=self._lse, lse_base=lse_tile_base
+                o_tile_gm,
+                half,
+                sum_idx,
+                lse_gm=self._lse,
+                lse_base=lse_tile_base,
+                enable_lse=(self._dynamic_flags // 2) % 2,
             )
         else:
             if is_first == 1:
@@ -2466,6 +2490,7 @@ def _run_qsfa(
     sparse_mode: dtypes.int32 = 0,
     q_s1: dtypes.int32 = 0,
     q_actual_provided: dtypes.int32 = 1,
+    dynamic_flags: dtypes.int32 = 0,
     addr_ws_gm: Tensor = None,
 ):
     """Adapt dynamic tensor views and launch the device kernel from a JIT entry."""
@@ -2515,6 +2540,7 @@ def _run_qsfa(
         sparse_mode,
         q_s1,
         q_actual_provided,
+        dynamic_flags,
         addr_ws_gm,
     )
 
@@ -2564,6 +2590,8 @@ def _get_compiled_variant(
         raise ValueError(f"Unsupported KV dtype: {kv_dtype}")
     if q_layout not in ("TND", "BSND"):
         raise ValueError(f"Unsupported Q layout: {q_layout}")
+    q_layout = "TND"
+    has_lse = True
     key = (has_ori_length, has_lse, addr_mode, num_heads_q, q_dtype, kv_dtype, q_layout)
     with _COMPILED_KERNEL_LOCK:
         compiled = _COMPILED_KERNELS.get(key)
@@ -2635,8 +2663,9 @@ def _compile_qsfa(
         TensorSpec((batch,), i32),
         TensorSpec((batch,), i32),
         TensorSpec((workspace_bytes,), dtypes.uint8),
-        TensorSpec((2, rows, num_heads_q), dtypes.float32) if has_lse else None,
+        TensorSpec((2, Dim("LSE_ROWS", min=1), num_heads_q), dtypes.float32),
         dtypes.float32,
+        i32,
         i32,
         i32,
         i32,
@@ -3013,7 +3042,11 @@ def _kv_quant_sparse_flash_attention_impl(
         cu_q,
         actual_seq_lengths_kv,
         workspace,
-        stats,
+        stats
+        if stats is not None
+        else workspace_full[: 2 * num_heads_q * 4]
+        .view(torch.float32)
+        .view(2, 1, num_heads_q),
         float(scale_value),
         int(_batch_consistency_enabled()),
         int(sparse_mode),
@@ -3024,6 +3057,7 @@ def _kv_quant_sparse_flash_attention_impl(
     compiled(
         *(item for item in tensors[:11] if item is not None),
         *tensors[11:16],
+        (1 if layout_query == "BSND" else 0) | (2 if return_softmax_lse else 0),
         *([addr_ws] if addr_ws is not None else []),
     )
     if stats is None:
@@ -3035,3 +3069,61 @@ def _kv_quant_sparse_flash_attention_impl(
         else (N2, rows, num_heads_q)
     )
     return out, stats[0].view(lse_shape), stats[1].view(lse_shape)
+
+
+@export("qsfa")
+def export_qsfa():
+    """Collect 36 public profiles; query layout and LSE remain runtime inputs."""
+    import json
+
+    defaults = {
+        "num_heads_q": 64,
+        "q_dtype": "bfloat16",
+        "kv_dtype": "fp8",
+        "addr_mode": "local",
+    }
+    profiles = [
+        dict(num_heads_q=n, q_dtype=q, kv_dtype=kv, addr_mode=mode)
+        for n in (64, 96, 128)
+        for q in ("bfloat16", "float16")
+        for kv in ("fp8", "int8")
+        for mode in _ADDR_VEC_MODES
+    ]
+    profile_path = os.environ.get("CANNBOTDSL_DS41_PROFILES")
+    if profile_path:
+        with open(profile_path, encoding="utf-8") as stream:
+            profiles = json.load(stream).get("qsfa", profiles)
+    if not isinstance(profiles, list) or not profiles:
+        raise ValueError("QSFA export profiles must be a nonempty list")
+    clear_caches()
+    try:
+        seen = set()
+        for profile in profiles:
+            if not isinstance(profile, dict):
+                raise ValueError("Each QSFA export profile must be a dictionary")
+            unknown = set(profile) - set(defaults)
+            if unknown:
+                raise ValueError(
+                    f"Unknown QSFA export profile fields: {sorted(unknown)}"
+                )
+            config = dict(defaults, **profile)
+            n = config["num_heads_q"]
+            if type(n) is not int or n not in (64, 96, 128):
+                raise ValueError("QSFA num_heads_q must be 64, 96 or 128")
+            identity = tuple(config[key] for key in defaults)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            # Public QSFA has no topk-length tensor. Both LSE states and query
+            # layouts use this one dynamic signature for each static profile.
+            _get_compiled_variant(
+                False,
+                False,
+                config["addr_mode"],
+                n,
+                q_dtype=config["q_dtype"],
+                kv_dtype=config["kv_dtype"],
+                q_layout="TND",
+            )
+    finally:
+        clear_caches()

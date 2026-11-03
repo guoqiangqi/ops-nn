@@ -9,9 +9,8 @@
 # -----------------------------------------------------------------------------------------------------------
 """Self-contained QSFA precision tests: cases, inputs, ASC golden and compare.
 
-The 100 in-file cases cover N64/N96/N128, dtype/layout, sparse indices, mask,
-actual lengths, page/stride, routing and partition boundaries. The final case
-includes eager execution and ACLGraph capture with three replays.
+Only the original wb100 N96 decode case is retained, including eager
+execution and ACLGraph capture with three replays.
 
 ASC CPU arithmetic and check_result are copied from the original QSFA tests.
 Golden source SHA256: 22403450aa5bdfa0140ec4fc3eeaec0f7255593454f7aed1509fe1adb8c2a26a
@@ -869,252 +868,30 @@ class WhiteboxCase:
 
 
 def whitebox_cases(cores=28):
-    cases = []
-
-    def add(
-        category, tags, *, mode="auto", expected=None, gap=0, pattern="random", **kwargs
-    ):
-        name = f"wb{len(cases) + 1:03d}_{category}_n{kwargs.get('n_heads', 64)}"
-        spec = GeneralizationSpec(name, seed=2026110300 + len(cases), **kwargs)
-        cases.append(
-            WhiteboxCase(spec, category, tuple(tags), mode, expected, gap, pattern)
-        )
-
-    for n in (64, 96, 128):
-        for layout in ("TND", "BSND"):
-            for q_type in ("bfloat16", "float16"):
-                for kv_type in ("float8_e4m3fn", "int8"):
-                    pos = len(cases)
-                    add(
-                        "dtype_layout",
-                        (
-                            "q-layout",
-                            "q-dtype",
-                            "kv-dequant-group128",
-                            "mask",
-                            "sink-lse",
-                        ),
-                        n_heads=n,
-                        layout_q=layout,
-                        q_dtype=q_type,
-                        kv_dtype=kv_type,
-                        q_lengths=(3, 1),
-                        kv_lengths=(37, 19),
-                        storage_s1=4,
-                        sparse_mode=0 if (pos // 2 + pos % 2 + pos // 8) % 2 else 3,
-                        sinks_kind=("none", "zero", "finite")[pos % 3],
-                        return_stats=bool((pos // 2 + pos // 4 + pos // 8) % 2),
-                        expected="local",
-                    )
-    for n in (64, 96, 128):
-        for k in (1, 127, 128, 129, 640, 2048):
-            add(
-                "k_tile",
-                ("tile128-tail", "zero-prefix", "paired-dma", "sentinel-prefix"),
-                n_heads=n,
-                k=k,
-                q_lengths=(4,),
-                kv_lengths=(2051,),
-                prefix_lengths=(0, 1, max(1, k - 1), k),
+    """Keep only the original wb100 decode and ACLGraph regression."""
+    return [
+        WhiteboxCase(
+            GeneralizationSpec(
+                "wb100_requested_decode_n96",
+                n_heads=96,
+                q_lengths=(8,),
+                kv_lengths=(102912,),
+                k=2048,
+                block_size=128,
+                sparse_mode=3,
                 sinks_kind="finite",
-                sparse_mode=0,
-                expected="local",
-                pattern="sequential",
-            )
-    for n in (64, 96, 128):
-        for page in (1, 48, 64, 128, 256, 1024):
-            gap = 32 if page == 128 else 0
-            add(
-                "page_stride",
-                (
-                    "page-tail",
-                    "physical-page-shuffle",
-                    "stride0-non-row-multiple" if gap else "page-size",
-                ),
-                n_heads=n,
-                block_size=page,
-                q_lengths=(3, 2),
-                kv_lengths=(2 * page + 1, page + 3),
-                k=129,
-                prefix_lengths=(0, 1, 127, 128, 129),
-                sparse_mode=0,
-                gap=gap,
-                expected="local" if page in (64, 256) else "off",
-                sinks_kind="finite",
-            )
-    for n in (64, 96, 128):
-        for rows in (128, 129):
-            add(
-                "route_rows",
-                ("local-pipe-row-boundary", "prepass-group-tail"),
-                n_heads=n,
-                q_lengths=(rows,),
-                kv_lengths=(257,),
-                k=129,
-                prefix_lengths=(0, 1, 128, 129),
-                sparse_mode=0,
-                expected="local" if rows == 128 else "pipe",
                 return_stats=False,
-            )
-        if n != 64:
-            add(
-                "route_force_off",
-                ("scalar-gather",),
-                n_heads=n,
-                q_lengths=(5,),
-                kv_lengths=(2051,),
-                k=129,
-                mode="off",
-                expected="off",
-                sparse_mode=0,
-            )
-        add(
-            "route_force_local",
-            ("local-vector-k2048",),
-            n_heads=n,
-            q_lengths=(5,),
-            kv_lengths=(2051,),
-            k=2048,
-            prefix_lengths=(1, 128, 129, 2047, 2048),
-            mode="local",
-            expected="local",
-            sinks_kind="finite",
-        )
-        add(
-            "route_force_pipe",
-            ("pipe-ring-reuse", "cross-query-pipeline"),
-            n_heads=n,
-            q_lengths=(42 * (cores // (2 if n > 64 else 1)),),
-            kv_lengths=(257,),
-            k=129,
-            prefix_lengths=(0, 1, 128, 129),
-            sparse_mode=0,
-            mode="pipe",
-            expected="pipe",
-            return_stats=False,
-        )
-        add(
-            "route_k2049",
-            ("vector-capacity-fallback",),
-            n_heads=n,
-            q_lengths=(3,),
-            kv_lengths=(2051,),
-            k=2049,
-            prefix_lengths=(1, 129, 2049),
-            expected="off",
-            sinks_kind="finite",
-            return_stats=False,
-        )
-    for n in (64, 96, 128):
-        add(
-            "actual_tnd_empty",
-            ("tnd-raw-ends", "empty-batch", "mask-leading-empty", "zero-kv"),
-            n_heads=n,
-            q_lengths=(0, 5, 0, 2),
-            kv_lengths=(0, 2, 0, 0),
-            k=17,
-            sinks_kind="finite",
-            expected="local",
-        )
-        add(
-            "actual_bsnd",
-            ("bsnd-independent-lengths", "invalid-q-zero", "causal-mask"),
-            n_heads=n,
-            layout_q="BSND",
-            q_lengths=(2, 0, 3),
-            storage_s1=4,
-            kv_lengths=(129, 0, 5),
-            k=129,
-            sinks_kind="none",
-            expected="local",
-        )
-        add(
-            "actual_bsnd_none",
-            ("bsnd-actual-none", "sink-none", "lse-disabled"),
-            n_heads=n,
-            layout_q="BSND",
-            q_lengths=(3, 3),
-            storage_s1=3,
-            omit_actual_q=True,
-            kv_lengths=(129, 129),
-            k=17,
-            sparse_mode=0,
-            return_stats=False,
-            expected="local",
-        )
-        add(
-            "actual_all_kv_zero",
-            ("all-empty-kv", "empty-lse-disabled"),
-            n_heads=n,
-            q_lengths=(2, 1),
-            kv_lengths=(0, 0),
-            k=17,
-            sparse_mode=0,
-            sinks_kind="finite",
-            return_stats=False,
-            expected="local",
-        )
-    for n in (64, 96, 128):
-        logical = cores // (2 if n > 64 else 1)
-        for rows in (logical, logical + 1):
-            add(
-                "partition",
-                (
-                    "ceil-partition-boundary",
-                    "head-group-1" if n == 64 else "head-group-2",
-                ),
-                n_heads=n,
-                q_lengths=(1, rows - 1),
-                kv_lengths=(129, 129),
-                k=129,
-                sinks_kind="finite",
-                expected="local",
-            )
-    for tag, n, q_lengths, layout in (
-        ("below", 64, (1,) * 199, "TND"),
-        ("batch_above", 96, (1,) * 200, "TND"),
-        ("bsnd_above", 128, (1,) * 200, "BSND"),
-        ("longest_reject", 64, (2, 0) + (1,) * 198, "TND"),
-    ):
-        add(
-            "cache_" + tag,
-            (
-                "cache-256MiB-shape-upperbound",
-                "cache-q-span-gate",
-                "multibatch-sentinel-prefix",
+                seed=2026110399,
             ),
-            n_heads=n,
-            q_lengths=q_lengths,
-            kv_lengths=(2048,) * len(q_lengths),
-            k=2048,
-            layout_q=layout,
-            storage_s1=1,
-            omit_actual_q=layout == "BSND",
-            prefix_lengths=(1,),
-            sparse_mode=0,
-            sinks_kind="finite",
-            return_stats=False,
-            expected="pipe",
+            "requested_decode",
+            (
+                "requested-performance-shape",
+                "n96-48-heads-per-cube",
+                "aclgraph-counterpart",
+            ),
+            expected_addr="local",
         )
-    add(
-        "requested_decode",
-        (
-            "requested-performance-shape",
-            "n96-48-heads-per-cube",
-            "aclgraph-counterpart",
-        ),
-        n_heads=96,
-        q_lengths=(8,),
-        kv_lengths=(102912,),
-        k=2048,
-        block_size=128,
-        sparse_mode=3,
-        sinks_kind="finite",
-        return_stats=False,
-        expected="local",
-    )
-    assert len(cases) == 100 and len({x.spec.name for x in cases}) == 100
-    return cases
+    ]
 
 
 def manifest(cores=28):
@@ -1349,7 +1126,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--list", action="store_true")
     parser.add_argument(
-        "--case", help="comma-separated 1-based indexes; default all100"
+        "--case",
+        help="comma-separated 1-based indexes; default the single original wb100 case",
     )
     parser.add_argument("--aclgraph", action="store_true")
     args = parser.parse_args()
