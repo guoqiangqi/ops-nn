@@ -48,28 +48,6 @@ gating 和输出投影融合为一次 mixed AIC/AIV kernel 调用。实现位于
 3. 从 `recurrent_state` 计算 8 个候选 token，写出 U/K/decay replay record。
 4. 对 KDA 输出执行 RMSNorm、sigmoid gating 和输出投影。
 
-## 调度与验证记录
-
-TP8 的 32 核路径按 head 分组衔接递推输出与输出投影，使用有限的快照与输出槽位，
-并按尾部行数分配投影任务。checkpoint 预取与当前 head 的计算重叠；
-主投影、Conv 及辅助投影按各自片上缓冲的生命周期安排。
-KDA 数学计算和 replay dtype 保持不变。
-
-TP、batch 和控核配额通过运行时参数选择已有基本块，共用一个 compiled callable
-和一个 Replay Native provider；每次调用只启动一次 mixed kernel。
-
-在 Ascend950DT_9584、CANN 9.2.0-beta.2、DSL 0.8.0、PyTorch/torch_npu 2.12.0
-上，TP4/8/16 × 模型 batch 1～32 × 8/16/24/28/32 AIC 共 480 组均通过 CPU 精度检查。
-Native require、空 JIT 缓存下另测 480 组通过；仓库 NPU 测试 24 项通过、无跳过，
-其中 3 项执行 `torch.compile(fullgraph=True, backend="eager")`。
-
-性能测量在每次调用及每次预热前恢复状态、驱逐 224 MiB L2；这些准备工作不计入
-设备 TaskDuration。采用 6 个配对测量块，每个 provider 每块预热 8 次、计时 10 次。
-同轮 32 核 TP8 模型 batch 8 / 16 的平均耗时分别为 **265.382 / 433.430 µs**。
-并非所有点都有收益，完整对照及负向结果保存在
-[`validation/dt_s8_all480.csv`](validation/dt_s8_all480.csv)，验证范围、来源校验值和
-统计口径见 [`validation/dt_s8_validation.json`](validation/dt_s8_validation.json)。
-
 ## 函数原型
 
 ```python
