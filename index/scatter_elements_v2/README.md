@@ -34,9 +34,10 @@
 
 在 Ascend 950（arch35）上，非 scalar updates、非确定性 `none` 模式在有效 rank 为 1～8、
 `0 < indices.numel <= 8192` 且 self/src 元素数均不超过 INT32_MAX 时使用小更新量路径。
-一维、二维保留 32B tiling 和原有地址计算；三至八维使用 128B tiling，分别保留三个输入的 stride，
+所有维度统一使用 128B tiling、`3xxxxxx` key 和同一启动入口，分别保留三个输入的 stride，
 将 scatter 轴的目标 stride 置零后统一计算地址，不要求前几维为 1。
-多维路径每核最多 512 线程，按更新量分核，通过步进循环覆盖剩余元素，无需参数 UB buffer 或全核同步。
+kernel 内部按 rank 做编译期地址计算特化；一维、二维每核最多 1024 线程，三至八维最多 512 线程。
+按更新量分核，通过步进循环覆盖剩余元素，无需参数 UB buffer 或全核同步。
 超出门限、确定性、scalar updates 和其他 reduction 使用原路径；重复索引仍不保证最后一次写入生效。
 
 ## 参数说明

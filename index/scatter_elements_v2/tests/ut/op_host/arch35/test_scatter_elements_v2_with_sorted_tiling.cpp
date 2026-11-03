@@ -51,7 +51,6 @@ struct WithSortedTilingResult {
     size_t workspaceSize = 0;
     size_t rawTilingSize = 0;
     ScatterElements::ScatterElementsV2SmallShapeTiling smallShape{};
-    ScatterElements::ScatterElementsV2SmallShapeNDTiling smallND{};
     uint64_t indicesTotalNum = 0;
     int64_t baseS = 0;
     int64_t baseA = 0;
@@ -177,13 +176,9 @@ static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indice
     auto raw = tiling_context->GetRawTilingData();
     if (raw != nullptr && raw->GetData() != nullptr) {
         result.rawTilingSize = raw->GetDataSize();
-        if (result.tilingKey / 1000000 == 3 || result.tilingKey / 1000000 == 4) {
-            const bool nd = result.tilingKey / 1000000 == 4;
-            ASSERT_EQ(result.rawTilingSize, nd ? sizeof(result.smallND) : sizeof(result.smallShape));
+        if (result.tilingKey / 1000000 == 3) {
+            ASSERT_EQ(result.rawTilingSize, sizeof(result.smallShape));
             std::memcpy(&result.smallShape, raw->GetData(), sizeof(result.smallShape));
-            if (nd) {
-                std::memcpy(&result.smallND, raw->GetData(), sizeof(result.smallND));
-            }
             return;
         }
         const int64_t* p64 = reinterpret_cast<const int64_t*>(raw->GetData());
@@ -748,13 +743,13 @@ TEST_F(ScatterElementsV2WithSortedTiling, small_none_last_axis_preserves_source_
     RunWithSortedTilingCase(DT_FLOAT, DT_INT32, DT_FLOAT, data, index, updates, -1, "none", 0, result);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, 3000004UL);
-    EXPECT_EQ(result.rawTilingSize, 32UL);
+    EXPECT_EQ(result.rawTilingSize, 128UL);
     EXPECT_EQ(result.blockDim, 6U);
     EXPECT_EQ(result.smallShape.allAxis, 1713U);
     EXPECT_EQ(result.smallShape.dim, 1U);
-    EXPECT_EQ(result.smallShape.dataStride, 1718U);
-    EXPECT_EQ(result.smallShape.indicesStride, 1713U);
-    EXPECT_EQ(result.smallShape.updatesStride, 1723U);
+    EXPECT_EQ(result.smallShape.targetStrides[0], 1718U);
+    EXPECT_EQ(result.smallShape.indicesStrides[0], 1713U);
+    EXPECT_EQ(result.smallShape.updatesStrides[0], 1723U);
     EXPECT_EQ(result.smallShape.threads, 320U);
 }
 
@@ -769,7 +764,7 @@ TEST_F(ScatterElementsV2WithSortedTiling, small_none_first_axis_preserves_source
     EXPECT_EQ(result.tilingKey, 3001008UL);
     EXPECT_EQ(result.blockDim, 32U);
     EXPECT_EQ(result.smallShape.dim, 0U);
-    EXPECT_EQ(result.smallShape.updatesStride, 2757U);
+    EXPECT_EQ(result.smallShape.updatesStrides[0], 2757U);
     EXPECT_EQ(result.smallShape.threads, 64U);
 }
 
@@ -886,19 +881,19 @@ TEST_F(ScatterElementsV2WithSortedTiling, small_none_general_3d_all_axes_preserv
         WithSortedTilingResult result;
         RunWithSortedTilingCase(DT_FLOAT, DT_INT64, DT_FLOAT, data, index, updates, axis, "none", 0, result);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-        ASSERT_EQ(result.tilingKey, 4001004UL);
+        ASSERT_EQ(result.tilingKey, 3001004UL);
         EXPECT_EQ(result.rawTilingSize, 128UL);
         EXPECT_EQ(result.smallShape.rank, 3U);
         EXPECT_EQ(result.smallShape.dim, dim);
         EXPECT_EQ(result.smallShape.allAxis, 24U);
-        EXPECT_EQ(result.smallND.axisStride, dataStrides[dim]);
+        EXPECT_EQ(result.smallShape.axisStride, dataStrides[dim]);
         for (uint32_t d = 0; d < 3; ++d) {
-            EXPECT_EQ(result.smallND.targetStrides[d], d == dim ? 0U : dataStrides[d]);
+            EXPECT_EQ(result.smallShape.targetStrides[d], d == dim ? 0U : dataStrides[d]);
         }
-        EXPECT_EQ(result.smallND.indicesStrides[0], 12U);
-        EXPECT_EQ(result.smallND.indicesStrides[1], 4U);
-        EXPECT_EQ(result.smallND.updatesStrides[0], 30U);
-        EXPECT_EQ(result.smallND.updatesStrides[1], 6U);
+        EXPECT_EQ(result.smallShape.indicesStrides[0], 12U);
+        EXPECT_EQ(result.smallShape.indicesStrides[1], 4U);
+        EXPECT_EQ(result.smallShape.updatesStrides[0], 30U);
+        EXPECT_EQ(result.smallShape.updatesStrides[1], 6U);
     }
 }
 
@@ -911,13 +906,13 @@ TEST_F(ScatterElementsV2WithSortedTiling, small_none_rank8_limits_threads_and_ke
         WithSortedTilingResult result;
         RunWithSortedTilingCase(DT_INT64, DT_INT32, DT_INT64, data, index, updates, axis, "none", 0, result, 1);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-        ASSERT_EQ(result.tilingKey, 4000008UL);
+        ASSERT_EQ(result.tilingKey, 3000008UL);
         EXPECT_EQ(result.smallShape.rank, 8U);
         EXPECT_EQ(result.smallShape.threads, 512U);
         EXPECT_EQ(result.blockDim, 1U);
-        EXPECT_EQ(result.smallND.targetStrides[7], axis == 7 ? 0U : 1U);
-        EXPECT_EQ(result.smallND.indicesStrides[6], 4U);
-        EXPECT_EQ(result.smallND.updatesStrides[6], 6U);
+        EXPECT_EQ(result.smallShape.targetStrides[7], axis == 7 ? 0U : 1U);
+        EXPECT_EQ(result.smallShape.indicesStrides[6], 4U);
+        EXPECT_EQ(result.smallShape.updatesStrides[6], 6U);
     }
 }
 
@@ -930,7 +925,7 @@ TEST_F(ScatterElementsV2WithSortedTiling, small_none_nd_limit_and_fallbacks)
     WithSortedTilingResult result;
     RunWithSortedTilingCase(DT_FLOAT, DT_INT32, DT_FLOAT, data, admitted, updates, 1, "none", 0, result);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, 4000004UL);
+    EXPECT_EQ(result.tilingKey, 3000004UL);
     EXPECT_EQ(result.smallShape.allAxis, 8192U);
     EXPECT_LE(result.smallShape.threads, 512U);
     RunWithSortedTilingCase(DT_FLOAT, DT_INT32, DT_FLOAT, data, aboveLimit, updates, 1, "none", 0, result);

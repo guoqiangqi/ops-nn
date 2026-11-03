@@ -190,45 +190,32 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
 #if ORIG_DTYPE_INDICES == DT_INT32
 #if ORIG_DTYPE_VAR == DT_BOOL || ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8
     TILING_KEY_IS(3000001);
-    TILING_KEY_IS(4000001);
 #elif ORIG_DTYPE_VAR == DT_INT16 || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16
     TILING_KEY_IS(3000002);
-    TILING_KEY_IS(4000002);
 #elif ORIG_DTYPE_VAR == DT_INT32 || ORIG_DTYPE_VAR == DT_FLOAT
     TILING_KEY_IS(3000004);
-    TILING_KEY_IS(4000004);
 #elif ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE
     TILING_KEY_IS(3000008);
-    TILING_KEY_IS(4000008);
 #endif
 #else
 #if ORIG_DTYPE_VAR == DT_BOOL || ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8
     TILING_KEY_IS(3001001);
-    TILING_KEY_IS(4001001);
 #elif ORIG_DTYPE_VAR == DT_INT16 || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16
     TILING_KEY_IS(3001002);
-    TILING_KEY_IS(4001002);
 #elif ORIG_DTYPE_VAR == DT_INT32 || ORIG_DTYPE_VAR == DT_FLOAT
     TILING_KEY_IS(3001004);
-    TILING_KEY_IS(4001004);
 #elif ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE
     TILING_KEY_IS(3001008);
-    TILING_KEY_IS(4001008);
 #endif
 #endif
-#if (TILING_KEY_VAR >= 3000000 && TILING_KEY_VAR < 3010000) || \
-    (TILING_KEY_VAR >= 4000000 && TILING_KEY_VAR < 4010000)
+#if TILING_KEY_VAR >= 3000000 && TILING_KEY_VAR < 3010000
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     using FastDataT = typename std::conditional<
         sizeof(DTYPE_VAR) == 1, uint8_t,
         typename std::conditional<sizeof(DTYPE_VAR) == 2, uint16_t,
                                   typename std::conditional<sizeof(DTYPE_VAR) == 4, uint32_t, uint64_t>::type>::type>::
         type;
-#if TILING_KEY_VAR >= 4000000
-    LaunchScatterSmallShapeNoneND<FastDataT, DTYPE_INDICES>(var, indices, updates, tiling);
-#else
     LaunchScatterSmallShapeNone<FastDataT, DTYPE_INDICES>(var, indices, updates, tiling);
-#endif
     return;
 #endif
     if (workspace == nullptr) {

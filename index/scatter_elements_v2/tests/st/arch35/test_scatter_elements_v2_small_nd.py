@@ -118,7 +118,7 @@ def main():
         torch.int32,
         torch.int64,
     )
-    for rank in range(3, 9):
+    for rank in range(1, 9):
         shape = [2] * rank
         shape[-1] = 4
         for axis in range(rank):
@@ -135,6 +135,15 @@ def main():
                             20261103 + count,
                         )
                         count += 1
+    # Exercise both single-row rank-2 address specializations in the unified entry.
+    for axis in (0, 1):
+        for dtype in dtypes:
+            for index_dtype in (torch.int32, torch.int64):
+                for pattern in ("unique", "random", "zero"):
+                    check_case(
+                        [1, 9], axis, dtype, index_dtype, pattern, 20261103 + count
+                    )
+                    count += 1
     # Expanded admission limit, the first excluded size, empty indices, and
     # degenerate shapes all use the same independent output validation.
     for shape in ([4, 32, 64], [3, 1, 2731], [0, 3, 4], [1, 1, 403], [2, 1, 3, 1, 4]):
@@ -146,7 +155,7 @@ def main():
         "cases": count,
         "executions": count * 2,
         "exact": True,
-        "rank_range": [3, 8],
+        "rank_range": [1, 8],
     }
     if args.output:
         args.output.write_text(json.dumps(result, indent=2) + "\n")
