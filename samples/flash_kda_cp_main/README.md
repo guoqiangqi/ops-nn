@@ -1,7 +1,5 @@
 # flash_kda_cp_main
 
-依赖版本：PyPI 正式发布的 `cannbot-dsl==0.8.0`。
-
 ## 产品支持情况
 
 - Ascend 950：支持。
@@ -103,7 +101,6 @@ BSND 最终 `out` 的逻辑形状为 `[B, S, Nv, D]`，通过内部 BNSD 存储�
 - 所有输入张量（包括 `metadata`）必须连续、位于同一 NPU，且满足参数表中的 dtype 和 shape。
 - metadata 和主算子必须使用相同的当前 stream 有效核数；内核的全栅栏同步依赖此约定。
 - 外部 CP prefix scan 负责把预处理的 `(transition, state_ext)` 与全局初始状态合成为 `local_initial_state`。
-- 完整 chunk 使用双行 BF16 向量快路径；不足 64 行的尾块执行有效行清零和掩码拷贝。
 
 ## 调用示例
 
@@ -141,36 +138,13 @@ python -m pytest -q test/flash_kda_cp_main/test_flash_kda_cp_main.py
 
 ## 性能
 
-测量环境：Ascend 950 PR、CANN 9.2.0、PyPI 正式发布的 `cannbot-dsl==0.8.0` 独立 conda 环境，32 AIC / 64 AIV。
-main 冷编译约 34.8 秒，preprocess 使用同环境已验证的 AOT。
-下表为 main AICore kernel 的独立测量中位数，每场景预热 3 次、采样 8 次。
-每次校验、预热和计时调用前均完成 1 GiB 软件 L2 驱逐与同步；驱逐、metadata、Host、编译和外部 prefix scan 不计入耗时。
+测量环境：Ascend 950 PR、CANN 9.2.0，32 AIC / 64 AIV。
+下表为独立 kernel 的 Task Duration 中位数，单位为 μs。
+每次预热和采样前完成 1 GiB 软件 L2 驱逐并同步；驱逐、metadata、Host 和外部 prefix scan 不计入耗时。
 
-| 布局 | B | S | Nv | D | 当前 main（μs） |
+| 布局 | B | S | Nv | D | 耗时（μs） |
 |:---|--:|--:|--:|--:|--:|
 | BSND | 1 | 16384 | 6 | 128 | 283.369 |
 | BSND | 1 | 16384 | 12 | 128 | 345.142 |
 | BSND | 1 | 1024 | 96 | 128 | 187.986 |
 | BNSD | 1 | 577 | 5 | 128 | 14.517 |
-
-DV32 分片且 U 的 token 行连续时，读取完整 128 列并在原 UB 槽内按 BF16 位模式取出列片；其他分片宽度及布局沿用窄列搬运。
-W 与 Qg 在现有两个 L0A 槽中预装，再执行原来的两次矩阵乘，计算顺序、BF16 操作数和 FP32 累加不变。
-相邻 metadata 轮次在所有核的任务归属、序列映射、DV 分片和前缀一致且 chunk 连续时合并，复用片内递推状态，减少中间状态写回、重新初始化和轮间同步；不满足条件时保留原边界。
-metadata 生成器及布局、公开接口、显式 buffer 和 workspace 容量保持不变。
-
-对照上一版 U 整行搬运实现，固定相同 preprocess，四轮交错 ABBA，每组预热 3 次、采样 8 次，逐次驱逐 L2：
-
-| 场景 | 上一版→当前 main（μs） | 延迟下降 |
-|:---|--:|--:|
-| BSND S16384 N6 | 288.527→287.251 | 0.44% |
-| BSND S16384 N12 | 347.833→344.876 | 0.85% |
-| BSND S1024 N96 | 190.936→188.755 | 1.14% |
-| BNSD S577 N5 | 16.396→16.106 | 1.77% |
-
-配对列取各组中位数再取中位数，与上表独立测量分开统计；这是 main kernel 的小幅增益，不能作为完整 CP 的同等加速比例。
-
-四个代表 shape、非零长程历史、28 AIC / 56 AIV 配额、S1025/N96 的一行尾块，以及 TND 长度 `[13184,16384]` 和 BNSD B2/S4097/N12 多序列场景，
-均复用同一对 AOT，十项有效输出有限且与原始参考严格逐字节一致，包含零符号；不要求未使用的 chunk 容量槽具有定义值。
-Arena 原有 13 个、私仓原有 10 个 NPU 用例全部通过，无跳过，独立 golden 和容差不变，没有新增生产测试。
-不足 64 行的 chunk 仍先清零完整 L1 槽，再覆盖有效行，避免尾行污染状态归约。
-两个独立 kernel 的时间不相加作为包含跨 rank prefix scan 的完整 CP 端到端耗时。
