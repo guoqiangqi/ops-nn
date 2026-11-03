@@ -99,6 +99,12 @@ __aicore__ inline void HingeEmbeddingLossV2ND<T>::Process()
     int32_t fullTiles = myTotal / PPMaxCalNum;
     int32_t remain = myTotal % PPMaxCalNum;
 
+    // Single-buffer pipeline: the output UB range is rewritten by every Compute
+    // round, so the MTE3_V handshake uses one fixed event id (not the ping-pong
+    // ids). Preset the flag so the first Compute()'s WaitFlag pairs with a
+    // completed (no-op) MTE3.
+    SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
+
     for (int32_t i = 0; i < fullTiles; i++) {
         int64_t offset = static_cast<int64_t>(myStart) + static_cast<int64_t>(i) * PPMaxCalNum;
         eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
@@ -141,6 +147,11 @@ __aicore__ inline void HingeEmbeddingLossV2ND<T>::Compute(int64_t dataCount)
     (void)tileNum;
     (void)tileTail;
     (void)param;
+    // Pair with the MTE3_V flag set in CopyOut(): wait until the previous round's
+    // DataCopyPad has finished reading the output range before any V write
+    // touches it. Fixed EVENT_ID0: the buffer is single-buffered, ping-pong event
+    // ids would make this Wait target the round-before-last copy.
+    WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
     Cast(xf, xbuf0, RoundMode::CAST_NONE, dataCount);
     PipeBarrier<PIPE_V>();
     Cast(yf2, xbuf1, RoundMode::CAST_NONE, dataCount);
@@ -170,15 +181,21 @@ template <typename T>
 __aicore__ inline void HingeEmbeddingLossV2ND<T>::CopyOut(int64_t offset, DataCopyExtParams dataCopyParams,
                                                           int64_t dataCount)
 {
+    // yf lives at slot 2. For fp16/bf16 the cast destination must not alias the
+    // float source (in-place Cast overlaps dst with src and the vector unit does
+    // not guarantee ascending read-before-write), so cast into the free slot 7.
     constexpr int kYOff = 2;
-    LocalTensor<T> yOut = tmpTensor[kYOff * PPMaxCalNum * sizeof(float)].ReinterpretCast<T>();
+    constexpr int kOutOff = 7;
+    LocalTensor<T> yOut = tmpTensor[kOutOff * PPMaxCalNum * sizeof(float)].ReinterpretCast<T>();
     if constexpr (!std::is_same_v<T, float>) {
         Cast(yOut, tmpTensor[kYOff * PPMaxCalNum * sizeof(float)].ReinterpretCast<float>(), RoundMode::CAST_RINT,
              dataCount);
         PipeBarrier<PIPE_V>();
+    } else {
+        yOut = tmpTensor[kYOff * PPMaxCalNum * sizeof(float)].ReinterpretCast<T>();
     }
     DataCopyPad(outputGm[offset], yOut, dataCopyParams);
-    SetFlag<HardEvent::MTE3_MTE2>(eventId);
+    SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
 }
 
 } // namespace HingeEmbeddingLossV2
