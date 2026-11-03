@@ -19,6 +19,7 @@
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 #include "kernel_operator.h"
+#include "lib/reduce/reduce.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../../inc/platform.h"
 #include "../../inc/kernel_utils.h"
@@ -732,11 +733,9 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
                                  yOriginAddr + token * gradWeightTileH_, productAddr,
                                  static_cast<uint32_t>(count));
         PipeBarrier<PIPE_V>();
-        // Counter-mode reduction avoids the count overload's Scalar result read.
-        SetMaskCount();
-        ReduceSum<float>(reducedLocal, productLocal, partialLocal, static_cast<int32_t>(count), 1,
-                         static_cast<int32_t>(VF_LEN_FP32 * sizeof(float) / UB_BLOCK_SIZE));
-        SetMaskNorm();
+        const uint32_t reduceShape[] = {1, static_cast<uint32_t>(count)};
+        ReduceSum<float, Pattern::Reduce::AR, true>(
+            reducedLocal, productLocal, partialLocal.template ReinterpretCast<uint8_t>(), reduceShape, true);
         PipeBarrier<PIPE_V>();
         if (chunks == 1) {
             StoreGradWeight((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr + token * outputStride);
