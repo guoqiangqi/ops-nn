@@ -128,11 +128,11 @@ static void DoReluGradTilingCase(std::initializer_list<int64_t>& inputShape1,
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    // EXPECT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
 
+    EXPECT_GT(tiling_context->GetTilingKey(), 0);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    // EXPECT_EQ(tiling_data_result, expectStr);
+    EXPECT_EQ(tiling_data_result, expectStr);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling_failed_0)
@@ -247,8 +247,8 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling1)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 30720 1 256 1 1 1 30720 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 "
-                            "256 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_UINT8 /*inputdtype*/, expectStr);
 }
 
@@ -258,8 +258,8 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling3)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 30720 1 256 1 1 1 30720 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 "
-                            "256 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT8 /*inputdtype*/, expectStr);
 }
 
@@ -269,8 +269,8 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling4)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 15360 1 256 1 1 1 15360 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 "
-                            "256 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_BF16 /*inputdtype*/, expectStr);
 }
 
@@ -280,8 +280,8 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling5)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 15360 1 256 1 1 1 15360 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 "
-                            "256 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16 /*inputdtype*/, expectStr);
 }
 
@@ -291,8 +291,8 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling6)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 7680 1 256 1 1 1 7680 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 256 "
-                            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT /*inputdtype*/, expectStr);
 }
 
@@ -302,8 +302,8 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling9)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 7680 1 256 1 1 1 7680 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 256 "
-                            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT32 /*inputdtype*/, expectStr);
 }
 
@@ -313,7 +313,7 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling_int64)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "0 1 7680 1 256 1 1 1 7680 1 256 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 256 "
-                            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 ";
+    std::string expectStr = "256 562954248389120 ";
+
     DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT64 /*inputdtype*/, expectStr);
 }
