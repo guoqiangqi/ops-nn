@@ -12,13 +12,13 @@
  * \brief
  */
 #include "kernel_operator.h"
+#include "arch35/dynamic_quant_struct.h"
+#include "arch35/dynamic_quant_arch35_tilingdata.h"
 #include "arch35/dynamic_quant_regbase_full_load.h"
 #include "arch35/dynamic_quant_regbase_moe_full_load.h"
 #include "arch35/dynamic_quant_regbase_large_shape_db.h"
 #include "arch35/dynamic_quant_regbase_moe_large_shape.h"
 #include "arch35/dynamic_quant_regbase_pertoken_large_multicore.h"
-#include "arch35/dynamic_quant_struct.h"
-#include "arch35/dynamic_quant_arch35_tilingdata.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
