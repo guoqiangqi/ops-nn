@@ -17,7 +17,7 @@ from cannbotdsl import get_platform_info
 from _samples_path import load_sample
 
 SAMPLE = "fused_recurrent_kda_replayssm/fused_recurrent_kda_replayssm.py"
-COMMIT_SAMPLE = "commit_recurrent_kda_replayssm/commit_recurrent_kda_replayssm.py"
+COMMIT_SAMPLE = "commit_recurrent_kda/commit_recurrent_kda.py"
 DIM = 128
 SENTINEL = -7.0
 
@@ -133,12 +133,17 @@ def _check_records(records, references, lengths):
 
 
 def _check_commit(commit, state, records, snapshots, control):
-    # Commit consumes exactly the FP16 U/K and FP32 decay records from verify.
+    # Adapt the legacy Fused record layout to the shared PA Commit ABI.
+    # Casting FP16 U to FP32 preserves every stored value exactly.
     accepted, cores = control
     checkpoint = state.cpu()
     committed = state.clone()
-    commit.commit_recurrent_kda_replayssm(
-        committed, *records, torch.tensor(accepted, dtype=torch.int32, device="npu"), block_num=cores
+    u, k, decay = (record.permute(0, 2, 1, 3).contiguous() for record in records)
+    commit.commit_recurrent_kda(
+        committed, u.float(), k, decay,
+        torch.tensor(accepted, dtype=torch.int32, device="npu"),
+        torch.arange(committed.shape[0], dtype=torch.int32, device=committed.device),
+        block_num=cores, max_batch=committed.shape[0]
     )
     torch.npu.synchronize()
     expected_state = torch.stack([snapshots[batch][count] for batch, count in enumerate(accepted)])

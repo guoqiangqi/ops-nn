@@ -8,7 +8,7 @@
 
 # fmt: off
 
-"""Standalone accepted-prefix checkpoint replay for Mega KDA ReplaySSM."""
+"""Standalone accepted-prefix checkpoint replay for Mega KDA."""
 
 # Tensor operands are explicit to preserve the kernel ABI and DSL lexical order.
 # Hardware stages and synchronization/movement order are fixed expansions;
@@ -18,8 +18,18 @@ from __future__ import annotations
 
 import cannbotdsl
 import torch
+from importlib import import_module
+from typing import NamedTuple
+
+if __package__ and __package__.endswith("commit_recurrent_kda"):
+    _root = __package__.rpartition(".")[0]
+    _guards = import_module(".".join(filter(None, (_root, "mega_recurrent_kda", "_kda_guards"))))
+elif __package__:
+    _guards = import_module(__package__ + "._kda_guards")
+else:
+    import _kda_guards as _guards
+from cannbotdsl import make_layout, MemLoc, Tensor, TensorSpec, dtypes
 import torch._dynamo as torch_dynamo
-from cannbotdsl import MemLoc, Tensor, TensorSpec, dtypes, make_layout
 from cannbotdsl.aot import export
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang.control_flow import range as dsl_range
@@ -57,7 +67,7 @@ _COMPILED_COMMIT_KERNEL = None
 def _device_block_num(ref: torch.Tensor) -> int:
     """Return the current stream's effective AIC count, capped at 32."""
     if ref.device.type not in {"npu", "privateuseone"}:
-        raise ValueError("commit_recurrent_kda_replayssm requires NPU inputs")
+        raise ValueError("commit_recurrent_kda requires NPU inputs")
     device_index = ref.device.index
     if device_index is None:
         device_index = torch.npu.current_device()
@@ -106,7 +116,7 @@ def _resolve_block_num(ref: torch.Tensor | None, block_num: int | None) -> int:
 
 
 def _commit_launch_blocks(batch_size: int, num_heads: int, aic_blocks: int) -> int:
-    """Use Snapshot row blocks to expose enough work to both AIV subblocks."""
+    """Use disjoint checkpoint row blocks to expose enough work to both AIV subblocks."""
     batch_heads = batch_size * num_heads
     if batch_heads <= SMALL_BATCH_HEAD_LIMIT:
         row_block = SMALL_BATCH_ROW_BLOCK
@@ -157,7 +167,20 @@ def _commit_row_schedule(batch_size: int, num_heads: int, aic_blocks: int):
     return tuple(tuple(lane) for lane in schedule)
 
 
-class CommitRecurrentKDAReplaySSMStage:
+class _CheckpointPool(NamedTuple):
+    data: Tensor
+    indices: Tensor
+    stride0: int
+
+
+@jit
+def _checkpoint_head(pool, batch, head):
+    slot = dtypes.int64(pool.indices[batch])
+    begin = slot * pool.stride0 + head * TILE * TILE
+    return pool.data[begin:begin + TILE * TILE,].view(TILE, TILE)
+
+
+class CommitRecurrentKDAStage:
     """Replay one accepted token stream for each batch/head checkpoint."""
 
     def __init__(self):
@@ -166,7 +189,7 @@ class CommitRecurrentKDAReplaySSMStage:
         # current head drains its accepted-token stream.  The tile shape is
         # independent of B, N and S; only the scheduler is runtime-shaped.
         self.state_next = Buffer(MemLoc.UB, dtypes.float32, make_layout((TILE, TILE)))
-        self.replay_u = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((1, TILE)), depth=2)
+        self.replay_u = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)), depth=2)
         self.replay_k = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((1, TILE)), depth=2)
         self.replay_decay = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)), depth=2)
         self.u_fp32 = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, TILE)))
@@ -189,32 +212,27 @@ class CommitRecurrentKDAReplaySSMStage:
         mem_copy(
             replay_u,
             tile_slice(
-                replay_u_gm[batch_index, token, None, None],
+                replay_u_gm[batch_index, value_head, None, None],
                 (1, active_rows),
-                (value_head, row_index),
+                (token, row_index),
             ),
         )
-        mem_copy(self.replay_k.next_write(), tile_slice(replay_k_gm[batch_index, token, None, None], (1, TILE), (value_head, 0)))
-        mem_copy(self.replay_decay.next_write(), tile_slice(replay_decay_gm[batch_index, token, None, None], (1, TILE), (value_head, 0)))
+        mem_copy(self.replay_k.next_write(), tile_slice(replay_k_gm[batch_index, value_head, None, None], (1, TILE), (token, 0)))
+        mem_copy(self.replay_decay.next_write(), tile_slice(replay_decay_gm[batch_index, value_head, None, None], (1, TILE), (token, 0)))
 
     @jit
     def apply_current_record(self, state, active_rows: int):
         replay_u = self.replay_u.next_read()
         replay_k = self.replay_k.next_read()
         replay_decay = self.replay_decay.next_read()
-        # Keep U conversion separate: on current CANN 9.2 this is faster than
-        # one VF region with an explicit vst_vld barrier.
+        # Preserve the separate U staging phase and depth-two record pipeline.
+        # U is already FP32 under the PA ABI, so this phase copies without quantization.
         with vf(mode="simd"):
             for segment in range((active_rows + VL - 1) // VL):
                 offset = segment * VL
                 segment_rows = active_rows - offset
                 segment_mask, _ = update_mask(segment_rows, elem_bits=32)
-                update_packed = vload_unpack(
-                    replay_u,
-                    offset,
-                    unpack_mode=UnpackMode.B16_TO_B32,
-                )
-                update = vcast(update_packed, dtypes.float32, mask=segment_mask)
+                update = vload(replay_u, offset)
                 vstore(self.u_fp32, offset, update, segment_mask)
 
         with vf(mode="simd"):
@@ -244,7 +262,7 @@ class CommitRecurrentKDAReplaySSMStage:
     @jit
     def execute_item(
         self,
-        state_gm: Tensor,
+        state_gm,
         replay_u_gm: Tensor,
         replay_k_gm: Tensor,
         replay_decay_gm: Tensor,
@@ -263,7 +281,7 @@ class CommitRecurrentKDAReplaySSMStage:
             if active_rows < TILE:
                 state = reinterpret(self.state_current, offset=0, layout=make_layout((active_rows, TILE)))
             state_tile = tile_slice(
-                state_gm[batch_index, value_head, None, None],
+                _checkpoint_head(state_gm, batch_index, value_head),
                 (active_rows, TILE),
                 (row_index, 0),
             )
@@ -297,7 +315,7 @@ class CommitRecurrentKDAReplaySSMStage:
     @jit
     def execute_pair(
         self,
-        state_gm: Tensor,
+        state_gm,
         replay_u_gm: Tensor,
         replay_k_gm: Tensor,
         replay_decay_gm: Tensor,
@@ -316,12 +334,12 @@ class CommitRecurrentKDAReplaySSMStage:
         current_accepted = dtypes.int64(accepted_gm[current_batch])
         next_accepted = dtypes.int64(accepted_gm[next_batch])
         current_state_tile = tile_slice(
-            state_gm[current_batch, current_head, None, None],
+            _checkpoint_head(state_gm, current_batch, current_head),
             (TILE, TILE),
             (0, 0),
         )
         next_state_tile = tile_slice(
-            state_gm[next_batch, next_head, None, None],
+            _checkpoint_head(state_gm, next_batch, next_head),
             (next_active_rows, TILE),
             (next_row_index, 0),
         )
@@ -401,16 +419,16 @@ class CommitRecurrentKDAReplaySSMStage:
     @jit
     def execute_row_blocks(
         self,
-        state_gm: Tensor,
+        state_gm,
         replay_u_gm: Tensor,
         replay_k_gm: Tensor,
         replay_decay_gm: Tensor,
         accepted_gm: Tensor,
         row_block: int,
     ):
-        batch_size = state_gm.shape[0]
-        num_heads = state_gm.shape[1]
-        sequence_length = replay_u_gm.shape[1]
+        batch_size = accepted_gm.shape[0]
+        num_heads = replay_u_gm.shape[1]
+        sequence_length = replay_u_gm.shape[2]
         row_blocks = TILE // row_block
         total_items = batch_size * num_heads * row_blocks
         block_idx = get_block_idx()
@@ -435,15 +453,15 @@ class CommitRecurrentKDAReplaySSMStage:
     @jit
     def execute_minimal_split(
         self,
-        state_gm: Tensor,
+        state_gm,
         replay_u_gm: Tensor,
         replay_k_gm: Tensor,
         replay_decay_gm: Tensor,
         accepted_gm: Tensor,
     ):
-        batch_size = state_gm.shape[0]
-        num_heads = state_gm.shape[1]
-        sequence_length = replay_u_gm.shape[1]
+        batch_size = accepted_gm.shape[0]
+        num_heads = replay_u_gm.shape[1]
+        sequence_length = replay_u_gm.shape[2]
         block_idx = get_block_idx()
         aiv_block_count = get_block_num()
         batch_heads = batch_size * num_heads
@@ -508,7 +526,7 @@ class CommitRecurrentKDAReplaySSMStage:
     @jit
     def execute_paired(
         self,
-        state_gm: Tensor,
+        state_gm,
         replay_u_gm: Tensor,
         replay_k_gm: Tensor,
         replay_decay_gm: Tensor,
@@ -520,9 +538,9 @@ class CommitRecurrentKDAReplaySSMStage:
         low AIV grids process several full-head pairs, while larger grids use
         a full head plus one half of a second head per lane.
         """
-        batch_size = state_gm.shape[0]
-        num_heads = state_gm.shape[1]
-        sequence_length = replay_u_gm.shape[1]
+        batch_size = accepted_gm.shape[0]
+        num_heads = replay_u_gm.shape[1]
+        sequence_length = replay_u_gm.shape[2]
         batch_heads = batch_size * num_heads
         block_idx = get_block_idx()
         aiv_block_count = get_block_num()
@@ -562,7 +580,7 @@ class CommitRecurrentKDAReplaySSMStage:
                     TILE,
                 )
         elif 3 * aiv_block_count <= 2 * batch_heads:
-            # This is the Snapshot-style split schedule.  `pair_lanes`
+            # This is the Disjoint full/half-row split schedule.  `pair_lanes`
             # process two full heads; the remaining lanes process one full
             # head plus one half of the remaining head through state_next.
             pair_lanes = 2 * batch_heads - 3 * aiv_block_count
@@ -637,13 +655,13 @@ class CommitRecurrentKDAReplaySSMStage:
     @jit
     def execute(
         self,
-        state_gm: Tensor,
+        state_gm,
         replay_u_gm: Tensor,
         replay_k_gm: Tensor,
         replay_decay_gm: Tensor,
         accepted_gm: Tensor,
     ):
-        batch_heads = state_gm.shape[0] * state_gm.shape[1]
+        batch_heads = accepted_gm.shape[0] * replay_u_gm.shape[1]
         onchip_rewind(reset_sync_id=True)
         if batch_heads <= SMALL_BATCH_HEAD_LIMIT:
             self.execute_row_blocks(
@@ -677,251 +695,97 @@ class CommitRecurrentKDAReplaySSMStage:
                 )
 
 
-class CommitRecurrentKDAReplaySSMKernel:
-    """Launch wrapper for the standalone AIV commit kernel."""
+class CommitRecurrentKDAKernel:
+    """Original optimized AIV schedule with direct PA checkpoint addressing."""
 
     @kernel
-    def kernel(
-        self,
-        state_gm: Tensor,
-        replay_u_gm: Tensor,
-        replay_k_gm: Tensor,
-        replay_decay_gm: Tensor,
-        accepted_gm: Tensor,
-    ):
-        CommitRecurrentKDAReplaySSMStage().execute(
-            state_gm,
-            replay_u_gm,
-            replay_k_gm,
-            replay_decay_gm,
-            accepted_gm,
-        )
+    def kernel(self, checkpoint_state, replay_u, replay_k, replay_decay,
+        num_accepted_tokens, state_indices, checkpoint_stride0):
+        pool = _CheckpointPool(checkpoint_state, state_indices, checkpoint_stride0)
+        CommitRecurrentKDAStage().execute(
+            pool, replay_u, replay_k, replay_decay, num_accepted_tokens)
 
     @host
-    def run(
-        self,
-        state_gm: Tensor,
-        replay_u_gm: Tensor,
-        replay_k_gm: Tensor,
-        replay_decay_gm: Tensor,
-        accepted_gm: Tensor,
-        launch_blocks: int,
-    ):
-        self.kernel[launch_blocks](
-            state_gm,
-            replay_u_gm,
-            replay_k_gm,
-            replay_decay_gm,
-            accepted_gm,
-        )
+    def run(self, checkpoint_state, replay_u, replay_k, replay_decay,
+        num_accepted_tokens, state_indices, checkpoint_stride0, launch_blocks):
+        self.kernel[launch_blocks](checkpoint_state, replay_u, replay_k,
+            replay_decay, num_accepted_tokens, state_indices, checkpoint_stride0)
+
+
+def _commit_specification():
+    span=cannbotdsl.Dim('physical_span',min=1);mb=cannbotdsl.Dim('max_batch',min=1)
+    n=cannbotdsl.Dim('heads',min=1);s=cannbotdsl.Dim('sequence',min=1);b=cannbotdsl.Dim('batch',min=1)
+    return (TensorSpec((span,),dtypes.float32),TensorSpec((mb,n,s,128),dtypes.float32),
+        TensorSpec((mb,n,s,128),dtypes.float16),TensorSpec((mb,n,s,128),dtypes.float32),
+        TensorSpec((b,),dtypes.int32),TensorSpec((b,),dtypes.int32),dtypes.int64,dtypes.int64)
 
 
 def _compile_commit_kernel():
-    batch_dim = cannbotdsl.Dim("commit_batch", min=1)
-    sequence_dim = cannbotdsl.Dim("commit_sequence", min=1)
-    heads_dim = cannbotdsl.Dim("commit_heads", min=1)
-    return cannbotdsl.compile(
-        CommitRecurrentKDAReplaySSMKernel().run,
-        TensorSpec((batch_dim, heads_dim, TILE, TILE), dtypes.float32),
-        TensorSpec(
-            (batch_dim, sequence_dim, heads_dim, TILE),
-            dtypes.float16,
-        ),
-        TensorSpec(
-            (batch_dim, sequence_dim, heads_dim, TILE),
-            dtypes.float16,
-        ),
-        TensorSpec(
-            (batch_dim, sequence_dim, heads_dim, TILE),
-            dtypes.float32,
-        ),
-        TensorSpec((batch_dim,), dtypes.int32),
-        dtypes.int64,
-    )
+    return cannbotdsl.compile(CommitRecurrentKDAKernel().run, *_commit_specification())
 
 
 def _get_compiled_commit_kernel():
     global _COMPILED_COMMIT_KERNEL
     if _COMPILED_COMMIT_KERNEL is None:
-        _COMPILED_COMMIT_KERNEL = _compile_commit_kernel()
+        _COMPILED_COMMIT_KERNEL=_compile_commit_kernel()
     return _COMPILED_COMMIT_KERNEL
 
 
-def _validate_commit_state(recurrent_state, replay_u):
-    if recurrent_state.ndim != 4 or tuple(recurrent_state.shape[2:]) != (TILE, TILE):
-        raise ValueError(f"recurrent_state must be [B,N,{TILE},{TILE}]")
-    batch_size, num_heads = map(int, recurrent_state.shape[:2])
-    if batch_size <= 0 or num_heads <= 0:
-        raise ValueError("recurrent_state B and N must be positive")
-    if recurrent_state.dtype != torch.float32 or not recurrent_state.is_contiguous():
-        raise ValueError("recurrent_state must be contiguous FP32")
-    if replay_u.ndim != 4:
-        raise ValueError("replay_u must be [B,S,N,128]")
-    sequence_length = int(replay_u.shape[1])
-    if sequence_length <= 0:
-        raise ValueError("replay_u S must be positive")
-    return batch_size, num_heads, sequence_length
-
-
-def _validate_commit_records(replay_u, replay_k, replay_decay, replay_shape):
-    for name, tensor in (("replay_u", replay_u), ("replay_k", replay_k)):
-        if tuple(tensor.shape) != replay_shape:
-            raise ValueError(f"{name} must be [B,S,N,{TILE}]")
-        if tensor.dtype != torch.float16 or not tensor.is_contiguous():
-            raise ValueError(f"{name} must be contiguous FP16")
-    if tuple(replay_decay.shape) != replay_shape:
-        raise ValueError(f"replay_decay must be [B,S,N,{TILE}]")
-    if replay_decay.dtype != torch.float32 or not replay_decay.is_contiguous():
-        raise ValueError("replay_decay must be contiguous FP32")
-
-
-def _validate_commit_control(num_accepted_tokens, batch_size, device, records):
-    if tuple(num_accepted_tokens.shape) != (batch_size,):
-        raise ValueError("num_accepted_tokens must be [B]")
-    if (
-        num_accepted_tokens.dtype != torch.int32
-        or not num_accepted_tokens.is_contiguous()
-    ):
-        raise ValueError("num_accepted_tokens must be contiguous int32")
-    for name, tensor in records:
-        if tensor.device != device:
-            raise ValueError(f"{name} must share the recurrent_state device")
-
-
-def commit_recurrent_kda_replayssm(
-    recurrent_state: torch.Tensor,
-    replay_u: torch.Tensor,
-    replay_k: torch.Tensor,
-    replay_decay: torch.Tensor,
-    num_accepted_tokens: torch.Tensor,
-    block_num: int | None = None,
-) -> None:
-    """Replay each accepted candidate prefix into its FP32 KDA checkpoint.
+@_guards.serialized
+def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
+    replay_decay:torch.Tensor,num_accepted_tokens:torch.Tensor,state_indices:torch.Tensor,
+    block_num:int|None=None,max_batch:int=512)->None:
+    """Apply each logical batch's accepted prefix to its selected PA checkpoint.
 
     Args:
-        recurrent_state (torch.Tensor): FP32, contiguous, shape ``[B,N,D,D]``
-            in batch, head, value-row, key-column order; updated in place.
-        replay_u (torch.Tensor): FP16, contiguous, shape ``[B,S,N,D]``; U
-            records produced by ``mega_recurrent_kda_replayssm`` and read
-            without modification.
-        replay_k (torch.Tensor): FP16, contiguous, shape ``[B,S,N,D]``;
-            normalized K records produced by ``mega_recurrent_kda_replayssm``
-            and read without modification.
-        replay_decay (torch.Tensor): FP32, contiguous, shape ``[B,S,N,D]``;
-            activated decay records produced by ``mega_recurrent_kda_replayssm``
-            and read without modification.
-        num_accepted_tokens (torch.Tensor): INT32, contiguous, shape ``[B]``;
-            each value is in ``[0,S]`` and selects the prefix length committed
-            for that batch item.
-        block_num (int | None): Runtime AIC-equivalent quota, one of ``8``,
-            ``24``, ``28``, or ``32``. ``None`` selects the largest supported
-            count within the current stream quota; the AIV kernel may launch
-            up to ``2*block_num`` blocks.
+        checkpoint_state (Tensor): Writable FP32 [block_num,N,128,128] PA pool;
+            only axis zero may be non-contiguous. Its actual stride is passed to the kernel.
+        replay_u (Tensor): Read-only FP32 [max_batch,N,S,128].
+        replay_k (Tensor): Read-only FP16 [max_batch,N,S,128].
+        replay_decay (Tensor): Read-only FP32 [max_batch,N,S,128].
+        num_accepted_tokens (Tensor): INT32 [B], every value in [0,S].
+        state_indices (Tensor): INT32 [B], distinct PA slots; slot zero is valid.
+        block_num (int|None): AIC quota 8/24/28/32; None selects current-stream maximum.
+        max_batch (int): Record capacity, default 512.
     Returns:
-        None: Results are written to ``recurrent_state`` in place. Replay records
-            and ``num_accepted_tokens`` remain unchanged.
-
+        None; selected checkpoints are changed in place. Zero-accepted slots,
+        unselected slots, PA gaps and all replay records remain unchanged.
     Notes:
-        * ``B``, ``S`` and ``N`` are positive runtime dimensions; ``D = 128`` is fixed.
-        * All tensors must be contiguous and on the same NPU, with the shapes and dtypes above.
-        * For each batch and token ``t < num_accepted_tokens[b]``, the recurrence
-          is ``state = state * replay_decay[:,t] + outer(replay_u[:,t],
-          replay_k[:,t])``. A zero accepted count leaves that batch checkpoint
-          unchanged.
-        * Accepted-count values must satisfy the bounds above and are not copied to the host for validation.
-        * One compiled callable handles dynamic B/S/N and runtime core control.
-          Changing dimensions or the core quota reuses the same binary.
-        * Eager calls use this host wrapper. ``torch.compile`` substitutes the
-          registered dispatcher op, and the module also registers a native
-          binary entry named ``commit_recurrent_kda_replayssm``.
+        checkpoint = checkpoint * decay + outer(U,K), in original FP32 arithmetic.
+        No fixed S=8 restriction and no CPU mathematical fallback.
+        Original 32/64/128-row schedules, paired state prefetch and depth-two
+        record queues are preserved; PA indices affect addressing only.
     """
-    batch_size, num_heads, sequence_length = _validate_commit_state(
-        recurrent_state, replay_u
-    )
-    replay_shape = (batch_size, sequence_length, num_heads, TILE)
-    _validate_commit_records(replay_u, replay_k, replay_decay, replay_shape)
-    records = (
-        ("replay_u", replay_u),
-        ("replay_k", replay_k),
-        ("replay_decay", replay_decay),
-        ("num_accepted_tokens", num_accepted_tokens),
-    )
-    _validate_commit_control(
-        num_accepted_tokens, batch_size, recurrent_state.device, records
-    )
-
-    aic_blocks = _resolve_block_num(recurrent_state, block_num)
-    launch_blocks = _commit_launch_blocks(batch_size, num_heads, aic_blocks)
-    _get_compiled_commit_kernel()(
-        recurrent_state,
-        replay_u,
-        replay_k,
-        replay_decay,
-        num_accepted_tokens,
-        launch_blocks,
-    )
+    a=locals().copy();tensors=_guards.commit_metadata(a)
+    _guards.real_boundary(tensors,('checkpoint_state',));_guards.validate_commit_values(a)
+    batch=state_indices.shape[0];heads=checkpoint_state.shape[1]
+    cores=_resolve_block_num(checkpoint_state,block_num)
+    lanes=_commit_launch_blocks(batch,heads,cores)
+    span=(checkpoint_state.shape[0]-1)*checkpoint_state.stride(0)+checkpoint_state[0].numel()
+    _get_compiled_commit_kernel()(checkpoint_state.as_strided((span,),(1,)),replay_u,replay_k,replay_decay,
+        num_accepted_tokens,state_indices,checkpoint_state.stride(0),lanes)
 
 
-@export("commit_recurrent_kda_replayssm")
-def export_commit_recurrent_kda_replayssm():
-    """Export one dynamic-B/S/N commit binary for positive runtime dimensions."""
-    handle = _compile_commit_kernel()
-    handle.close()
+@export('commit_recurrent_kda')
+def export_commit_recurrent_kda():
+    handle=_compile_commit_kernel();handle.close()
 
 
-_GRAPH_LIBRARY = torch.library.Library(
-    "cannbotdsl_commit_recurrent_kda_replayssm", "DEF"
-)
-_GRAPH_LIBRARY.define(
-    "commit_recurrent_kda_replayssm("
-    "Tensor(a!) recurrent_state, "
-    "Tensor replay_u, "
-    "Tensor replay_k, "
-    "Tensor replay_decay, "
-    "Tensor num_accepted_tokens, "
-    "int? block_num=None"
-    ") -> ()"
-)
+_GRAPH_LIBRARY=torch.library.Library('cannbotdsl_commit_recurrent_kda','DEF')
+_GRAPH_LIBRARY.define('commit_recurrent_kda(Tensor(a!) checkpoint_state, Tensor replay_u, Tensor replay_k, '
+    'Tensor replay_decay, Tensor num_accepted_tokens, Tensor state_indices, int? block_num=None, int max_batch=512) -> ()')
 
 
-@torch.library.impl(_GRAPH_LIBRARY, "commit_recurrent_kda_replayssm", "Meta")
-def _commit_recurrent_kda_replayssm_meta(
-    recurrent_state,
-    replay_u,
-    replay_k,
-    replay_decay,
-    num_accepted_tokens,
-    block_num=None,
-):
-    del recurrent_state, replay_u, replay_k, replay_decay
-    del num_accepted_tokens, block_num
-    return None
+@torch.library.impl(_GRAPH_LIBRARY,'commit_recurrent_kda','Meta')
+def _commit_recurrent_kda_meta(checkpoint_state,replay_u,replay_k,replay_decay,num_accepted_tokens,
+    state_indices,block_num=None,max_batch=512):
+    _guards.commit_metadata(locals());return None
 
 
-@torch.library.impl(_GRAPH_LIBRARY, "commit_recurrent_kda_replayssm", "PrivateUse1")
-def _commit_recurrent_kda_replayssm_privateuse1(
-    recurrent_state,
-    replay_u,
-    replay_k,
-    replay_decay,
-    num_accepted_tokens,
-    block_num=None,
-):
-    commit_recurrent_kda_replayssm(
-        recurrent_state,
-        replay_u,
-        replay_k,
-        replay_decay,
-        num_accepted_tokens,
-        block_num,
-    )
+@torch.library.impl(_GRAPH_LIBRARY,'commit_recurrent_kda','PrivateUse1')
+def _commit_recurrent_kda_privateuse1(*args,**kwargs):return commit_recurrent_kda(*args,**kwargs)
 
 
-commit_recurrent_kda_replayssm_op = (
-    torch.ops.cannbotdsl_commit_recurrent_kda_replayssm.commit_recurrent_kda_replayssm
-)
-
-# Register the public wrapper without accessing Torch's protected module attribute.
-torch_dynamo.substitute_in_graph(
-    commit_recurrent_kda_replayssm, can_constant_fold_through=False
-)(lambda *args, **kwargs: commit_recurrent_kda_replayssm_op(*args, **kwargs))
+commit_recurrent_kda_op=torch.ops.cannbotdsl_commit_recurrent_kda.commit_recurrent_kda
+torch_dynamo.substitute_in_graph(commit_recurrent_kda,can_constant_fold_through=False)(
+    lambda *args,**kwargs:commit_recurrent_kda_op(*args,**kwargs))

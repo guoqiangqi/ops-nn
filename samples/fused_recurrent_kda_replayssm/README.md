@@ -41,7 +41,7 @@ $$
 
 ### Verify 与 Commit
 
-Verify 不修改 `recurrent_state`，也不接收 accepted 参数。接受候选后，调用独立的 [`commit_recurrent_kda_replayssm`](../commit_recurrent_kda_replayssm/README.md)，从同一个 checkpoint 按顺序提交接受前缀。对每个 batch 的前 $a_b$ 个 token，Commit 使用保存的记录执行
+Verify 不修改 `recurrent_state`，也不接收 accepted 参数。接受候选后，调用独立的 [`commit_recurrent_kda`](../commit_recurrent_kda/README.md)，从同一个 checkpoint 按顺序提交接受前缀。对每个 batch 的前 $a_b$ 个 token，Commit 使用保存的记录执行
 
 $$
 S\leftarrow S\operatorname{diag}(\operatorname{replay\_decay}_t)
@@ -66,8 +66,8 @@ import torch_npu
 from fused_recurrent_kda_replayssm.fused_recurrent_kda_replayssm import (
     fused_recurrent_kda_replayssm,
 )
-from commit_recurrent_kda_replayssm.commit_recurrent_kda_replayssm import (
-    commit_recurrent_kda_replayssm,
+from commit_recurrent_kda.commit_recurrent_kda import (
+    commit_recurrent_kda,
 )
 
 B, S, N, D = 2, 8, 6, 128
@@ -91,8 +91,13 @@ out = fused_recurrent_kda_replayssm(
 )
 # Verify 后 checkpoint 不变；out 的 shape 为 [B, S, N, D]。
 accepted_tokens = torch.tensor([4, 0], device="npu", dtype=torch.int32)
-commit_recurrent_kda_replayssm(
-    checkpoint, replay_u, replay_k, replay_decay, accepted_tokens,
+# Fused uses legacy [B,S,N,D] records; adapt to the shared PA Commit ABI.
+state_indices = torch.arange(B, device="npu", dtype=torch.int32)
+commit_recurrent_kda(
+    checkpoint, replay_u.permute(0, 2, 1, 3).contiguous().float(),
+    replay_k.permute(0, 2, 1, 3).contiguous(),
+    replay_decay.permute(0, 2, 1, 3).contiguous(), accepted_tokens,
+    state_indices, max_batch=B,
 )
 # Commit 原地更新 checkpoint：第一个 batch 提交 4 个 token，第二个保持不变。
 ```
