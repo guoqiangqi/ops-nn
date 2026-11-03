@@ -2266,6 +2266,32 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     uint64_t bestKAxisCompute = std::min(bestKTaskCnt * bestBaseK, tilingRunInfo_.kValue);
     uint64_t candWorkload = candTasksPerCore * CalcBlockCompute(cand.schemeM, cand.schemeN) * candKAxisCompute;
     uint64_t bestWorkload = bestTasksPerCore * CalcBlockCompute(best.schemeM, best.schemeN) * bestKAxisCompute;
+    // 引擎代价融合(NO_SPLIT): 计算槽位量与 MTE2 装载量统一折算成引擎周期后求和。
+    //   MTE2 装载量 = 任务数 × (A1 原生切片 + B 片):
+    //     A1 原生切片 = hoSpan×dedy_w×cout×dtypeA(hoSpan = baseM 跨越的 dedy 行数, 原生直搬无 im2col);
+    //     B 片 = baseN×kValue×dtypeB(B 装载总量 ∝ 1/baseM, baseM 缩小使 B 流量放大);
+    //   MTE2 有效带宽按引擎规格(64B/cycle)一半保守取值, 装载总量按核数摊到每核。
+    // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)不叠加该项, 退化为原有 workload 比较。
+    uint64_t candCost = candWorkload;
+    uint64_t bestCost = bestWorkload;
+    if (kernelSplitMode_ == 0) {
+        constexpr uint64_t MTE2_EFFECTIVE_BYTES_PER_CYCLE = 32; // MTE2 有效带宽, 规格一半保守取值
+        const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
+        const uint64_t candASlice = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
+                                                       static_cast<uint64_t>(runInfo_.dedy_w)) *
+                                    runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_;
+        const uint64_t bestASlice = Ops::Base::CeilDiv(static_cast<uint64_t>(best.schemeM),
+                                                       static_cast<uint64_t>(runInfo_.dedy_w)) *
+                                    runInfo_.dedy_w * runInfo_.dedy_cout_g * dtypeByteL0a_;
+        const uint64_t candBSlice = static_cast<uint64_t>(cand.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_;
+        const uint64_t bestBSlice = static_cast<uint64_t>(best.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_;
+        const uint64_t candMte2Cycles = cand.schemeTotalIter * (candASlice + candBSlice) /
+                                        MTE2_EFFECTIVE_BYTES_PER_CYCLE / coreNum_;
+        const uint64_t bestMte2Cycles = best.schemeTotalIter * (bestASlice + bestBSlice) /
+                                        MTE2_EFFECTIVE_BYTES_PER_CYCLE / coreNum_;
+        candCost = candWorkload / cubeMacsPerCycle + candMte2Cycles;
+        bestCost = bestWorkload / cubeMacsPerCycle + bestMte2Cycles;
+    }
     bool isFp32NoHf32 = static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT) &&
                         !runInfo_.hf32_flag;
 
@@ -2292,8 +2318,8 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
         if (candTiny != bestTiny && candBaseK != bestBaseK && !isFp32NoHf32) {
             return !candTiny;
         }
-        if (candWorkload != bestWorkload) {
-            return candWorkload < bestWorkload;
+        if (candCost != bestCost) {
+            return candCost < bestCost;
         }
         if (candKTaskCnt != bestKTaskCnt) {
             if (candKTaskCnt * candTasksPerCore < bestKTaskCnt * bestTasksPerCore) {
@@ -2324,8 +2350,8 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     // (2) 轮次不同：workload → waste → KTaskCnt → 轮次
     // waste(空闲核槽数)优先于 KTaskCnt: 多轮方案若尾轮利用率更差, 不应仅凭 K 迭代次数少而胜出
     // (sw_0020: 2轮尾轮50%方案曾凭 KTaskCnt 优势击败 1轮75%方案, CI 实测劣化)
-    if (candWorkload != bestWorkload) {
-        return candWorkload < bestWorkload;
+    if (candCost != bestCost) {
+        return candCost < bestCost;
     }
     if (candWaste != bestWaste) {
         return candWaste < bestWaste;
