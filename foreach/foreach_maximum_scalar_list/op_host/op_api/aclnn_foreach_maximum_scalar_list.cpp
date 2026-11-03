@@ -82,6 +82,11 @@ static inline bool CheckDtypeValid(const aclTensorList* x, const aclScalarList* 
         return true;
     }
 
+    if (scalars->Size() != x->Size()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The number of scalars must be the same as the number of tensors");
+        return false;
+    }
+
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
