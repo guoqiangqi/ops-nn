@@ -15,6 +15,7 @@
 #include "platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "../../op_kernel/union_sparse_meta_tiling_data.h"
+#include "../../op_kernel/arch22/union_sparse_meta_tiling_key.h"
 
 namespace optiling {
 namespace {
@@ -228,7 +229,7 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
 #ifndef UNION_SPARSE_META_SIMD_LEGACY_FALLBACK
 #define UNION_SPARSE_META_SIMD_LEGACY_FALLBACK 1
 #endif
-    const bool smallK = *unionSize == 8 && *blockY == 128 && topK == 16 && maxLogicalBlocks <= 128;
+    const bool useCompactDomain = *unionSize == 8 && *blockY == 128 && topK == 16 && maxLogicalBlocks <= 128;
     const bool legacyScalar = UNION_SPARSE_META_SIMD_LEGACY_FALLBACK &&
         (*unionSize > 8 || topK < 64 || (*blockY == 128 && topK < 256));
     uint64_t window = UNION_SPARSE_META_SIMD_INPUT_WINDOW;
@@ -269,8 +270,11 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     // No GM bitset or high-level API scratch is used by the SIMD backend.
     workspaces[0] = 0;
     context->SetBlockDim(static_cast<uint32_t>(usedCore));
-    context->SetTilingKey(static_cast<uint64_t>(smallK ? 216 : legacyScalar ? 0 :
-        (*unionSize == 8 && *blockY == 8 ? 108 : *unionSize)));
+    // Other keys intentionally match unionSize: adaptive W8, or experimental
+    // W16/W32 when legacy fallback is disabled. Preserve this dispatch order.
+    context->SetTilingKey(static_cast<uint64_t>(useCompactDomain ? UNION_SPARSE_META_KEY_COMPACT_DOMAIN :
+        legacyScalar ? UNION_SPARSE_META_KEY_LEGACY_FALLBACK :
+        (*unionSize == 8 && *blockY == 8 ? UNION_SPARSE_META_KEY_ADAPTIVE_VECTOR512 : *unionSize)));
     return ge::GRAPH_SUCCESS;
 }
 

@@ -5,6 +5,7 @@
  */
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 300
+#include "arch22/union_sparse_meta_tiling_key.h"
 #include "arch22/union_sparse_meta_scalar_baseline.h"
 #include "arch22/union_sparse_meta_simd.h"
 #else
@@ -31,35 +32,35 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     GET_TILING_DATA_WITH_STRUCT(UnionSparseMetaTilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 300
-    if (TILING_KEY_IS(0)) {
+    if (TILING_KEY_IS(UNION_SPARSE_META_KEY_LEGACY_FALLBACK)) {
         UnionSparseMetaArch22Baseline::UnionSparseMeta op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(216)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_META_KEY_COMPACT_DOMAIN)) {
         UnionSparseMetaArch22::UnionSparseMeta<8,256,true,true> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(108)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_META_KEY_ADAPTIVE_VECTOR512)) {
         // W8/Y8 gets the calibrated large-batch specialization. Other Y
         // values keep the smaller scratch budget and resident eligibility.
         UnionSparseMetaArch22::UnionSparseMeta<8> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(8)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_META_KEY_ADAPTIVE_VECTOR256)) {
         UnionSparseMetaArch22::UnionSparseMeta<8,
             (UNION_SPARSE_META_SIMD_VECTOR_LANES > 256 ? 256 : UNION_SPARSE_META_SIMD_VECTOR_LANES)> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(16)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_META_KEY_EXPERIMENTAL_W16)) {
         UnionSparseMetaArch22::UnionSparseMeta<16,0,(UNION_SPARSE_META_SIMD_VECTOR_PATH != 3)> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(32)) {
+    } else if (TILING_KEY_IS(UNION_SPARSE_META_KEY_EXPERIMENTAL_W32)) {
         UnionSparseMetaArch22::UnionSparseMeta<32,0,(UNION_SPARSE_META_SIMD_VECTOR_PATH != 3)> op;
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
