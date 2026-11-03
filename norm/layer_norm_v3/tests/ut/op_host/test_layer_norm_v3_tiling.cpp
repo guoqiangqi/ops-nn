@@ -1,0 +1,219 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <gtest/gtest.h>
+#include <array>
+#include <map>
+#include <string>
+#include <vector>
+#include "kernel_run_context_facker.h"
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
+#include "../../../op_host/arch35/layer_norm_v3_tiling_arch35.h"
+#include "norm/layer_norm/op_host/arch35/layer_norm_tiling_arch35.h"
+
+namespace {
+constexpr uint32_t CORE_COUNT = 56;
+constexpr uint64_t UB_BYTES = 253952;
+struct RouteResult {
+    ge::graphStatus status;
+    uint64_t key;
+    uint32_t blocks;
+};
+
+RouteResult RunTiling(const char* op, const std::vector<int64_t>& dims, int64_t normAxis, int64_t paramsAxis,
+                      ge::DataType xType = ge::DT_FLOAT, ge::DataType paramType = ge::DT_FLOAT, bool regbase = true)
+{
+    const int64_t rank = dims.size();
+    const int64_t norm = normAxis < 0 ? rank + normAxis : normAxis;
+    const int64_t params = paramsAxis < 0 ? rank + paramsAxis : paramsAxis;
+    gert::Shape xDims, paramDims, statsDims;
+    for (int64_t idx = 0; idx < rank; ++idx) {
+        xDims.AppendDim(dims[idx]);
+        statsDims.AppendDim(idx < norm ? dims[idx] : 1);
+        if (idx >= params) {
+            paramDims.AppendDim(dims[idx]);
+        }
+    }
+    gert::StorageShape x, parameters, stats;
+    x.MutableOriginShape() = xDims;
+    x.MutableStorageShape() = xDims;
+    parameters.MutableOriginShape() = paramDims;
+    parameters.MutableStorageShape() = paramDims;
+    stats.MutableOriginShape() = statsDims;
+    stats.MutableStorageShape() = statsDims;
+    optiling::LayerNormOpInfo v1{};
+    optiling::LayerNormV3OpInfo v3{};
+    const bool isV1 = std::string(op) == "LayerNorm";
+    auto& info = isV1 ? v1.regbaseCompileInfo : v3.regbaseCompileInfo;
+    info.coreNum = CORE_COUNT;
+    info.ubSizePlatForm = UB_BYTES;
+    info.vectorLength = 256;
+    info.blockSize = 32;
+    info.isRegBase = regbase;
+    fe::PlatFormInfos platform;
+    platform.Init();
+    std::map<std::string, std::string> arch{{"NpuArch", regbase ? "3510" : "2201"}};
+    platform.SetPlatformRes("SoCInfo", arch);
+    auto data = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(16);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op)
+                      .NodeIoNum(3, 3)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x, &parameters, &parameters})
+                      .OutputShapes({&x, &stats, &stats})
+                      .CompileInfo(isV1 ? static_cast<void*>(&v1) : static_cast<void*>(&v3))
+                      .PlatformInfo(reinterpret_cast<char*>(&platform))
+                      .NodeInputTd(0, xType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, paramType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, paramType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, xType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, paramType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, paramType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"begin_norm_axis", Ops::NN::AnyValue::CreateFrom<int64_t>(normAxis)},
+                                  {"begin_params_axis", Ops::NN::AnyValue::CreateFrom<int64_t>(paramsAxis)},
+                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
+                      .TilingData(data.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op);
+    EXPECT_NE(impl, nullptr);
+    if (impl == nullptr) {
+        return {ge::GRAPH_FAILED, 0, 0};
+    }
+    const auto status = impl->tiling(context);
+    return {status, context->GetTilingKey(), context->GetBlockDim()};
+}
+
+struct TypeCase {
+    ge::DataType x;
+    ge::DataType params;
+    uint64_t key;
+};
+const std::array<TypeCase, 5> TYPES = {{{ge::DT_FLOAT, ge::DT_FLOAT, 1000},
+                                        {ge::DT_FLOAT16, ge::DT_FLOAT, 1010},
+                                        {ge::DT_FLOAT16, ge::DT_FLOAT16, 1011},
+                                        {ge::DT_BF16, ge::DT_FLOAT, 1020},
+                                        {ge::DT_BF16, ge::DT_BF16, 1022}}};
+std::vector<const char*> TestOperators()
+{
+    std::vector<const char*> operators{"LayerNormV3"};
+    // A V3-only UT build does not link the V1 tiling registration.
+    if (gert::OpImplRegistry::GetInstance().GetOpImpl("LayerNorm") != nullptr) {
+        operators.push_back("LayerNorm");
+    }
+    return operators;
+}
+
+class LayerNormV3Tiling : public testing::Test {};
+
+TEST_F(LayerNormV3Tiling, TransposeAllDtypesAtBoundary)
+{
+    for (const char* op : TestOperators()) {
+        for (const auto& type : TYPES) {
+            SCOPED_TRACE(std::string(op) + std::to_string(type.key));
+            auto result = RunTiling(op, {505, 16}, -1, -1, type.x, type.params);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.key, type.key);
+            EXPECT_GT(result.blocks, 0U);
+            EXPECT_LE(result.blocks, CORE_COUNT);
+        }
+    }
+}
+
+TEST_F(LayerNormV3Tiling, TransposeMultiDimensionalAxes)
+{
+    for (const char* op : TestOperators()) {
+        auto result = RunTiling(op, {7, 9, 2, 3}, 2, -2);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.key, 1000U);
+    }
+}
+
+TEST_F(LayerNormV3Tiling, TransposeLargeA)
+{
+    for (const char* op : TestOperators()) {
+        auto result = RunTiling(op, {131073, 3}, 1, 1);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.key, 1000U);
+        EXPECT_EQ(result.blocks, CORE_COUNT);
+    }
+}
+
+TEST_F(LayerNormV3Tiling, RAboveBoundaryKeepsExistingTemplate)
+{
+    for (const char* op : TestOperators()) {
+        auto result = RunTiling(op, {127, 17}, 1, 1);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_LT(result.key, 1000U);
+    }
+}
+
+TEST_F(LayerNormV3Tiling, ROneKeepsNoReduceTemplate)
+{
+    for (const char* op : TestOperators()) {
+        auto result = RunTiling(op, {127, 1}, -1, -1);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.key, 600U);
+    }
+}
+
+TEST_F(LayerNormV3Tiling, DifferentParameterAxesKeepExistingTemplates)
+{
+    for (const char* op : TestOperators()) {
+        for (const auto& axes : {std::pair<int64_t, int64_t>{1, 2}, {2, 1}}) {
+            auto result = RunTiling(op, {7, 2, 3}, axes.first, axes.second);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_LT(result.key, 1000U);
+        }
+    }
+}
+
+TEST_F(LayerNormV3Tiling, EmptyReductionAllDtypes)
+{
+    for (const char* op : TestOperators()) {
+        for (const auto& type : TYPES) {
+            auto result = RunTiling(op, {17, 0}, 1, 1, type.x, type.params);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.key, 1100U);
+            EXPECT_GT(result.blocks, 0U);
+        }
+    }
+}
+
+TEST_F(LayerNormV3Tiling, EmptyReductionLargeAAndDifferentAxes)
+{
+    for (const char* op : TestOperators()) {
+        for (const auto& axes : {std::pair<int64_t, int64_t>{1, 2}, {2, 1}}) {
+            auto result = RunTiling(op, {4000001, 1, 0}, axes.first, axes.second);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.key, 1100U);
+            EXPECT_EQ(result.blocks, CORE_COUNT);
+        }
+    }
+}
+
+TEST_F(LayerNormV3Tiling, EmptyOuterAxisIsRejected)
+{
+    for (const char* op : TestOperators()) {
+        EXPECT_NE(RunTiling(op, {0, 8}, 1, 1).status, ge::GRAPH_SUCCESS);
+        EXPECT_NE(RunTiling(op, {0, 0}, 1, 1).status, ge::GRAPH_SUCCESS);
+    }
+}
+
+TEST_F(LayerNormV3Tiling, EmptyReductionNonRegbaseIsRejected)
+{
+    for (const char* op : TestOperators()) {
+        EXPECT_NE(RunTiling(op, {3, 0}, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT, false).status, ge::GRAPH_SUCCESS);
+    }
+}
+} // namespace
