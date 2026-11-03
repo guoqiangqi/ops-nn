@@ -268,7 +268,7 @@
 
   - `beta`的shape需与`gamma`一致。
   - `bias`存在时，其shape需与`x1`或`gamma`一致。
-  - 所有情况下`gamma`的维度数都不能超过`x1`的维度数。perTensor模式时，`gamma`的shape应为`[1, x1的最后一维]`（维度数与`x1`相同）；其他情况时，`gamma`的shape需等于`x1`的后`gammaDimNum`维。
+  - `gamma`的维度数不能超过`x1`的维度数。perTensor模式时，`gamma`的shape为`[1, x1的最后一维]`；其他情况时，`gamma`的shape需等于`x1`的后`gammaDimNum`维所构成的shape。
   - `quant_mode="dynamic"`时，`x1`的维数需不小于2，`out_scales1`、`out_scales2`为`x1`去掉`gamma`所占尾维后的前缀。
 
 - 功能维度：
