@@ -23,6 +23,7 @@
 #include "op_cache_tiling.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "tiling_cost_evaluator.h"
@@ -210,8 +211,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
     uint64_t awstKl1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * baseBlockAwst.baseK;
 
     SocSpecifyParams socParams;
-    bool isValidInfo = baseBlockDatabalance.GetSocSpecAdjustBalanceInfo(socParams);
-    if (!isValidInfo) {
+    if (!GetSocSpecAdjustBalanceInfo(inputParams_, compileInfo_, context_->GetPlatformInfo(), socParams)) {
         return false;
     }
 

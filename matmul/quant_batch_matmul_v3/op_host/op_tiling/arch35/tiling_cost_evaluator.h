@@ -17,8 +17,8 @@
 
 #include <cstdint>
 #include <string>
-#include "base_block_calculator.h"
 #include "platform/platform_infos_def.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {

@@ -29,6 +29,10 @@
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
+namespace fe {
+class PlatFormInfos;
+}
+
 namespace optiling {
 
 namespace qmmv3_tiling_const {
@@ -265,7 +269,32 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return inputParams.isHif4PerGroup && inputParams.bFormat == ge::FORMAT_ND;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
+constexpr uint64_t GHZ_TO_MHZ = 1000UL;
+
+// DAV_9201/9202(960DT/960PR) 负载均衡基块搜索所需的SoC规格参数（缺失项用默认值）
+struct SocSpecifyParams {
+    double hbmBw = 0;                  // HBM带宽 TB/s
+    double l2Bw = 0;                   // L2带宽  TB/s
+    double freq = 0;                   // GHz
+    double singleCoreComputePower = 0; // 单核算力
+    double l0Bw = 256;                 // B/c
+    double l0BwB4KoutterAxis = 128;    // B/c
+    double l0mxBw = 64;                // B/c
+    uint64_t mmadFracM = 16;           // 元素数
+    uint64_t mmadFracN = 16;           // 元素数
+    uint64_t mmadFracK = 32;           // 32B
+    void CalSingleCoreComputePower()
+    {
+        singleCoreComputePower = mmadFracM * mmadFracN * mmadFracK * freq / 1024; // 1024: KB to B
+    }
+};
+
+// 读取平台规格（带宽/频率/核数），用于负载均衡基块搜索；查询失败返回 false。
+bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                                 fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
+
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                     fe::PlatFormInfos* platformInfo);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
