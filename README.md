@@ -46,12 +46,12 @@ CANNBot 是 [CANN](https://hiascend.com/software/cann) 社区的 Infra 智能体
 
 ### 1. 安装 CANN
 
-版本要求见[软硬件配套说明](docs/zh/guide/hardware-model.md)。CANN 软件包为 Linux 版本，分 `x86_64` 与 `aarch64` 两种架构。请从 [CANN 安装部署](https://www.hiascend.com/zh/cann/download?versionId=813&ids=d806%2Ch0501%2Ch0601%2Ch0703&currentTab=0)页面选择所需 CANN 版本以及与目标产品、操作系统架构匹配的 Toolkit 和算子包。
+版本要求见[软硬件配套说明](docs/zh/guide/hardware-model.md)。CANN 软件包为 Linux 版本，分 `x86_64` 与 `aarch64` 两种架构。请从 [CANN 安装部署](https://www.hiascend.com/zh/cann/download?versionId=813&ids=d806%2Ch0501%2Ch0601%2Ch0703&currentTab=0)页面选择 CANN 9.2.1 以及与目标产品、操作系统架构匹配的 Toolkit 和算子包。
 
 `${install_path}` 为安装路径，默认 `/usr/local/Ascend`：
 
 ```bash
-bash "${cann_installer}" --install --force --install-path=${install_path}
+bash ./Ascend-cann_9.2.1_linux-x86_64.run --install --force --install-path=${install_path}
 bash ./Ascend-cann-950-ops_9.2.1_linux-x86_64.run --install --force --install-path=${install_path}
 
 source ${install_path}/ascend-toolkit/set_env.sh

@@ -385,7 +385,7 @@ def _mix_join(wait_vectors: bool = True):
 def _publish_kva_and_qr():
     _sync_ops.cube_sync_all()
     cube_sync_block_arrive(_sync_ops.PIPE.FIXPIPE, KVA_READY_GRID_EVENT, mode=0)
-    # The CANN runtime omits AIC MTE3 waits; use S to retain the FIXPIPE dependency.
+    # CANN 9.2.1 omits AIC MTE3 waits; use S to retain the FIXPIPE dependency.
     _sync_ops.cube_sync_block_wait(_sync_ops.PIPE.S, KVA_READY_GRID_EVENT, mode=0)
     cube_sync_block_arrive(_sync_ops.PIPE.MTE3, KVA_READY_VECTOR_EVENT, mode=2)
     vec_sync_all()
