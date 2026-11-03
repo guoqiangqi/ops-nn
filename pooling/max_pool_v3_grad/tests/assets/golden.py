@@ -134,7 +134,8 @@ def _tf_max_pool_grad(orig_input, orig_output, grad, pool_params, exact=False):
     )
     batch, input_h, input_w, channels = orig_input.shape.as_list()
     if 0 in (batch, input_h, input_w, channels, output_h, output_w):
-        return tf.zeros_like(orig_input)
+        dtype = tf.float64 if exact and orig_input.dtype.is_floating else orig_input.dtype
+        return tf.zeros_like(orig_input, dtype=dtype)
 
     input_data = orig_input.numpy()
     grad_data = grad.numpy()
@@ -196,7 +197,8 @@ def _golden(orig_input, orig_output, grad, params, exact=False):
     else:
         input_nhwc, output_nhwc, grad_nhwc = input_tensor, output_tensor, grad_tensor
     if 0 in input_nhwc.shape.as_list():
-        return tf.zeros_like(input_tensor).numpy()
+        dtype = tf.float64 if exact and input_tensor.dtype.is_floating else input_tensor.dtype
+        return tf.zeros_like(input_tensor, dtype=dtype).numpy()
 
     pool_params = _pool_params(input_nhwc, output_nhwc, params, data_format)
     result = _tf_max_pool_grad(input_nhwc, output_nhwc, grad_nhwc, pool_params, exact=exact)
@@ -219,7 +221,10 @@ class MaxPoolV3GradKernelSpec:
             self.params = kwargs
 
         def __call__(self, orig_input, orig_output, grad, **kwargs):
-            return [_golden(orig_input, orig_output, grad, self.params, exact=False)]
+            # Preserve attributes supplied at call time as well as construction.
+            params = dict(self.params)
+            params.update(kwargs)
+            return [_golden(orig_input, orig_output, grad, params, exact=False)]
 
     third_party = {"tf": ThirdPartyImpl}
     tolerance = {
