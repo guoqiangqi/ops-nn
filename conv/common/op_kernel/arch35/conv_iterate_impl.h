@@ -62,7 +62,13 @@ struct Iterate {
             } else if constexpr (Intf::c04NDFlag) {
                 return self->ctx.c04ProcessTools.C04VecImpl(self);
             } else if constexpr (Intf::weightUbTrans) {
-                return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
+                if constexpr (Intf::weight5HDFlag) {
+                    // Weight 5HD 模式（NCHW/NCDHW weight）：AIV 把 weight 转 5HD 落 GM，AIC 再 Nd2Nz 读回 L1。
+                    // 走独立主循环（R 次 chunk，见 Weight5HDVecImpl），不复用 WeightUbTrans 的 vgather 骨架。
+                    return self->ctx.weight5HDProcessTools.Weight5HDVecImpl(self);
+                } else {
+                    return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
+                }
             } else if constexpr (Intf::isDmaFlag) {
                 return self->ctx.dmaProcessTools.DmaVecImpl(self);
             } else if constexpr (Intf::isDeQuantFlag) {
@@ -922,7 +928,7 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf* self)
     } else if constexpr (Intf::kl0FullLoadFlag) {
         ReduceOneK(self, mmadParams);
     } else if constexpr (Intf::kPreLoadFlag) {
-        if constexpr (Intf::weightUbTrans) {
+        if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
             ReduceKFmapPreload(self, mmadParams);
         } else {
             ReduceKPreload(self, mmadParams);

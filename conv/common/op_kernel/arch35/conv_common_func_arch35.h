@@ -455,8 +455,22 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf* self)
         self->ctx.pipe.InitBuffer(self->ctx.queueBL1, 1, self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
     } else {
         if constexpr (Intf::weightUbTrans || Intf::groupOptPreloadFlag) {
-            self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
-            self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
+            if constexpr (Intf::weightUbTrans) {
+                if constexpr (Intf::weight5HDFlag) {
+                    // Weight 5HD 模式：BL1 只由 AIC 写（Nd2Nz GM->L1），无 AIV 直写 BL1 的 ping-pong，
+                    // 故改走 queueBL1 TQue（depth=DOUBLE_BUF）管理 slot，与 BL1SyncLoadQueued 的
+                    // AllocTensor/EnQue 配对，slot 由 TQue 自动分配释放。
+                    self->ctx.pipe.InitBuffer(self->ctx.queueBL1, DOUBLE_BUF,
+                                              self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
+                } else {
+                    self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf,
+                                              self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
+                    self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
+                }
+            } else {
+                self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
+                self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
+            }
         } else {
             self->ctx.pipe.InitBuffer(self->ctx.queueBL1, DOUBLE_BUF, self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
         }

@@ -217,6 +217,8 @@ struct Conv3DV2TilingDataV2 {
     uint32_t kBL1 = 0;
     uint32_t kBL1Tail = 0;
     uint32_t nBL1 = 0;
+    uint32_t bUbKStep = 0;  // Weight 5HD 模式：AIV UB 搬入的 K 方向 cin 切分（每次最多搬多少 cin 通道）
+    uint32_t bUbNStep = 0;  // Weight 5HD 模式：AIV UB 搬入的 N 方向 cout 切分
     uint32_t mAL1 = 0;
     uint32_t woL1 = 0;
     uint32_t hoL0 = 0;
