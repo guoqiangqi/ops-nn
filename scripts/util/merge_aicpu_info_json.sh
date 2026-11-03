@@ -9,21 +9,27 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-echo $@
+echo "$@"
 top_dir=$1
 output_json=$2
 first_json=$3
 shift 3
 
 merge_json_tool="${top_dir}/scripts/util/insert_op_info.py"
->$output_json
-
 if [[ -f "$first_json" ]]
 then
-    cp -f $first_json $output_json
+    if [[ "$first_json" -ef "$output_json" ]]; then
+        echo "[ERROR] input and output refer to the same file: ${first_json}"
+        exit 1
+    fi
+    if ! cp -f -- "$first_json" "$output_json"; then
+        echo "[ERROR] failed to copy ${first_json} to ${output_json}"
+        rm -f -- "$output_json"
+        exit 1
+    fi
 else
     echo "[ERROR] ${first_json} is not a file"
-    rm -f ${output_json}
+    rm -f -- "$output_json"
     exit 1
 fi
 
@@ -31,14 +37,14 @@ for single_json in "$@"
 do
     if [[ -f "${single_json}" ]]
     then
-        if ! python3 ${top_dir}/scripts/util/insert_op_info.py ${single_json} ${output_json}; then
+        if ! python3 "$merge_json_tool" "$single_json" "$output_json"; then
             echo "[ERROR] insert_op_info.py failed for ${single_json}"
-            rm -f ${output_json}
+            rm -f -- "$output_json"
             exit 1
         fi
     else
         echo "[ERROR] ${single_json} is not a file"
-        rm -f ${output_json}
+        rm -f -- "$output_json"
         exit 1
     fi
 done
