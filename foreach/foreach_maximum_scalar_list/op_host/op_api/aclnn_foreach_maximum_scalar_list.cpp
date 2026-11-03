@@ -127,23 +127,11 @@ static inline bool CheckShape(const aclTensorList* x, const aclScalarList* scala
         return false;
     }
 
-    // tensor 维度检查（out 可与 x shape 不同，需单独校验维度）
+    // tensor 维度检查，且 out 的 view shape 必须与 x 完全一致
     for (uint64_t i = 0; i < x->Size(); i++) {
         OP_CHECK_MAX_DIM((*x)[i], MAX_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_MAX_DIM((*out)[i], MAX_SUPPORT_DIMS_NUMS, return false);
-    }
-
-    // out的元素个数需大于等于x，kernel按x的numel写out
-    for (uint64_t i = 0; i < x->Size(); i++) {
-        int64_t xShapeSize = (*x)[i]->GetViewShape().GetShapeSize();
-        int64_t outShapeSize = (*out)[i]->GetViewShape().GetShapeSize();
-        if (outShapeSize < xShapeSize) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The shape size of the %lu th tensor in tensor list out should be greater than or equal to that "
-                    "of the tensor in the same position of x, x is %ld, out is %ld.",
-                    i, xShapeSize, outShapeSize);
-            return false;
-        }
+        OP_CHECK_SHAPE_NOT_EQUAL((*out)[i], (*x)[i], return false);
     }
     return true;
 }

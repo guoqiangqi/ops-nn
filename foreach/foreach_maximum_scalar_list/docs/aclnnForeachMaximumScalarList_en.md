@@ -110,7 +110,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Represents the output tensor list for the maximum operation, corresponding to <code>y</code> in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256, and the tensor list length must be the same as that of <code>x</code>.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter <code>x</code>, and the number of elements (shape size) of each tensor must be greater than or equal to that of the tensor at the corresponding position in <code>x</code>.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256, and the tensor list length must be the same as that of <code>x</code>.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter <code>x</code>, and the shape size is greater than or equal to that of input parameter <code>x</code>.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
     <tr>
-      <td>The number of elements of x and out does not meet the constraint (each tensor in out must have at least as many elements as the tensor at the same position in x).</td>
+      <td>The shapes of x and out do not meet the constraints.</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -241,7 +241,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 - Deterministic computation:
   - aclnnForeachMaximumScalarList defaults to a deterministic implementation.
 - The number of tensors in input `x` and output `out` must be less than or equal to 256, and the tensor list length of `out` must be the same as that of `x`.
-- The number of elements (shape size) of each tensor in `out` must be greater than or equal to that of the corresponding tensor in `x`; `out` may have a different shape from `x` when this constraint is met.
+- The shape size of each tensor in `out` must be greater than or equal to that of the corresponding tensor in `x`.
 - The scalar list length of input `scalars` must be the same as the tensor list length of `x`, and the maximum number of elements is 256.
 - Input `x` and output `out` support non-contiguous tensors; non-contiguous inputs are converted to contiguous tensors before computation, and non-contiguous outputs are written back from the contiguous result.
 

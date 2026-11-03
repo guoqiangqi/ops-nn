@@ -110,8 +110,8 @@ TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_for
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 正向：out 元素个数大于 x（8 vs 12），shape 不同，应校验成功
-TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_numel_larger_than_x)
+// 反向：out 的 view shape（{3,4}）与 x（{2,4}）不一致，应返回参数错误
+TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_view_shape_larger_than_x)
 {
     auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto out = TensorDesc({3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -121,10 +121,10 @@ TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out
     uint64_t workspaceSize = 0;
     auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
                                                    &workspaceSize);
-    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 正向：out 与 x 元素个数相同（8）但 shape 不同，应校验成功
+// 反向：out 与 x 元素个数相同（8）但 view shape 不同（{4,2} vs {2,4}），应返回参数错误
 TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_same_numel_diff_shape)
 {
     auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -135,10 +135,10 @@ TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out
     uint64_t workspaceSize = 0;
     auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
                                                    &workspaceSize);
-    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 反向：out 元素个数小于 x（8 vs 6），应返回参数错误
+// 反向：out 的 view shape（{3,2}）与 x（{2,4}）不一致，应返回参数错误
 TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_numel_smaller_than_x)
 {
     auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
