@@ -278,7 +278,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>roundMode(char*)</td>
       <td>输入</td>
       <td>表示数据转换的模式</td>
-      <td>支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。A2/A3的round_mode当前仅支持rint。</td>
+      <td>支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -471,7 +471,9 @@ aclnnStatus aclnnRotateQuantV2(
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
   - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
-  - A2/A3的round_mode当前仅支持rint。
+  <!-- npu="A3,910b" id11 -->
+  - Atlas A3系列产品、Atlas A2系列产品的round_mode当前仅支持rint。
+  <!-- end id11 -->
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。

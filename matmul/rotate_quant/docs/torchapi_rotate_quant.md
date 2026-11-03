@@ -58,7 +58,7 @@ x, rotation, *, alpha=None, dst_dtype=None, axis=-1, round_mode="rint", scale_al
 | alpha | Tensor | 可选 | 裁剪系数，用于控制旋转结果的clamp范围。默认值None，表示不执行clamp。 | torch.bfloat16 | (1,) |
 | dst_dtype | int | 可选 | 指定量化目标类型。支持torch.int8、torch.quint4x2、torch_npu.float4_e2m1fn_x2、torch.float8_e5m2和torch.float8_e4m3fn；FP8也支持对应的torch_npu类型。默认值None，按torch.int8处理，MX量化需显式指定目标类型。 | - | - |
 | axis | int | 可选 | 量化轴，只支持-1或x.dim()-1。默认值-1。 | - | - |
-| round_mode | str | 可选 | 量化结果的取整方式，支持rint、round、floor；MXFP8仅支持rint。A2/A3的round_mode当前仅支持rint。默认值rint。 | - | - |
+| round_mode | str | 可选 | 量化结果的取整方式，支持rint、round、floor；MXFP8仅支持rint。默认值rint。 | - | - |
 | scale_alg | int | 可选 | 缩放因子计算方法。MXFP4支持0、2，MXFP8支持0、1，INT8/INT4仅支持0。默认值0。 | - | - |
 | dst_type_max | float | 可选 | 量化目标类型的最大值。scale_alg为2时取值范围为[6, 12]，其他情况仅支持0.0。默认值0.0。 | - | - |
 | transpose_y | bool | 可选 | 是否对输出y进行转置，当前仅支持False。默认值False。 | - | - |
@@ -111,7 +111,9 @@ x, rotation, *, alpha=None, dst_dtype=None, axis=-1, round_mode="rint", scale_al
   - scale的shape为(M,)，返回的Tensor数据类型为torch.float32，对应底层ACL的FLOAT类型，表示pertoken缩放因子。
   - alpha为可选输入，当前版本仅支持传入None。
   - axis目前只支持-1或者1。
-  - A2/A3的round_mode当前仅支持rint。
+  <!-- npu="A3,910b" id7 -->
+  - Atlas A3系列产品、Atlas A2系列产品的round_mode当前仅支持rint。
+  <!-- end id7 -->
   - scale_alg目前只支持0。
   - dst_type_max目前只支持0.0。
   - transpose_y目前只支持False。

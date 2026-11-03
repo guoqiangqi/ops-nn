@@ -212,7 +212,7 @@
     <tr>
       <td>round_mode</td>
       <td>属性</td>
-      <td>指定量化时的取整模式，支持rint、floor、round。A2/A3的round_mode当前仅支持rint。</td>
+      <td>指定量化时的取整模式，支持rint、floor、round。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -280,7 +280,7 @@
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
   - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
-  - A2/A3的round_mode当前仅支持rint。
+  - Atlas A3系列产品、Atlas A2系列产品的round_mode当前仅支持rint。
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。

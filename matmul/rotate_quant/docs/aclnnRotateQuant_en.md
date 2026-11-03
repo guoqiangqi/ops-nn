@@ -252,7 +252,7 @@ aclnnStatus aclnnRotateQuant(
       <td>roundMode(char*)</td>
       <td>Input</td>
       <td>Represents the mode of data conversion.</td>
-      <td>Supported values: "rint", "round", and "floor". If a null pointer is passed in, the "rint" mode is used. On Atlas A2 and Atlas A3 products, round_mode currently supports only rint.</td>
+      <td>Supported values: "rint", "round", and "floor". If a null pointer is passed in, the "rint" mode is used.</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -435,7 +435,9 @@ aclnnStatus aclnnRotateQuant(
   - The shape of scaleOut must be (M), and the data type must be FLOAT.
   - alpha is an optional input. In the current version, only a null pointer can be passed.
   - axis currently supports only -1 or 1.
-  - On Atlas A2 and Atlas A3 products, round_mode currently supports only rint.
+  <!-- npu="A3,910b" id11 -->
+  - On Atlas A2 products and Atlas A3 products, round_mode currently supports only rint.
+  <!-- end id11 -->
   - scaleAlg supports only 0.
   - dstTypeMax supports only 0.0.
   - trans supports only false.
