@@ -8,8 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#if defined(__NPU_ARCH__) && \
-    ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
 #define GATHER_V2_SIMT_ENABLED 1
 #else
 #define GATHER_V2_SIMT_ENABLED 0

@@ -49,7 +49,7 @@ void MaxPoolV3NHWCBigKernelTiling::DoUBTiling()
     }
     isSigOut_ = (inputData.outShape[H_DIM] == 1 && inputData.outShape[W_DIM] == 1) ? 1 : 0;
 
-    int64_t vRegSize = GetVecRegWidthByPlatform(context_) / dtypeSize;
+    int64_t vRegSize = Ops::Base::GetVRegSize(context_) / dtypeSize;
     int64_t blockSize = Ops::Base::GetUbBlockSize(context_) / dtypeSize;
     int64_t ubAvailable = static_cast<int64_t>(ubSize) / dtypeSize / BUFFER_NUM - vRegSize;
     int64_t oneOutChannel = std::min(MIN_OUT_BUFFER_LEN / dtypeSize, ubAvailable / DIGIT_TWO);
