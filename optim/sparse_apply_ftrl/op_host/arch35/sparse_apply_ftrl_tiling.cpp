@@ -75,6 +75,9 @@ static ge::graphStatus CheckSparseApplyFtrlShapeAndType(gert::TilingContext* con
     auto varDesc = context->GetInputDesc(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     auto varDtype = varDesc->GetDataType();
+    OP_CHECK_IF(varDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(nodeName, "var", Ops::Base::ToString(varDtype).c_str(), "float32"),
+                return ge::GRAPH_FAILED);
 
     // R-07: var must be >= 2-D
     OP_CHECK_IF(varDimNum < MIN_VAR_DIM_NUM,
@@ -88,6 +91,14 @@ static ge::graphStatus CheckSparseApplyFtrlShapeAndType(gert::TilingContext* con
     OP_CHECK_IF(
         indicesStorage.GetDimNum() != 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "indices", std::to_string(indicesStorage.GetDimNum()).c_str(), "1"),
+        return ge::GRAPH_FAILED);
+
+    auto indicesDesc = context->GetInputDesc(INDICES_INPUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    auto indicesDtype = indicesDesc->GetDataType();
+    OP_CHECK_IF(
+        indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64,
+        OP_LOGE_FOR_INVALID_DTYPE(nodeName, "indices", Ops::Base::ToString(indicesDtype).c_str(), "int32 or int64"),
         return ge::GRAPH_FAILED);
 
     // R-01: var/accum/linear must have the same shape and dtype
@@ -196,6 +207,7 @@ static ge::graphStatus SetupSparseApplyFtrlTilingData(gert::TilingContext* conte
     tilingPtr->varDim0 = firstDim;
 
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
+    context->SetScheduleMode(1);
 
     auto indicesDesc = context->GetInputDesc(INDICES_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);

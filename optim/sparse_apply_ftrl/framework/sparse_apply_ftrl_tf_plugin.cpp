@@ -15,10 +15,9 @@
 #include "register/register.h"
 
 namespace domi {
-// SparseApplyFtrl maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
 REGISTER_CUSTOM_OP("SparseApplyFtrl")
     .FrameworkType(TENSORFLOW)
-    .OriginOpType("SparseApplyFtrl")
-    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .OriginOpType({"SparseApplyFtrl", "ResourceSparseApplyFtrl"})
+    .ParseParamsFn(AutoMappingFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

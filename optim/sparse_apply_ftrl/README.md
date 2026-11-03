@@ -159,7 +159,7 @@ $$
 3. indices必须为1-D tensor。
 4. lr/l1/l2/lr\_power为标量tensor（0-D）。
 5. **lr为学习率，作为输入时不能为0**。
-6. **indices必须唯一**（不可有重复值）。TensorFlow和Ascend官方均声明：indices重复时行为未定义。
+6. **indices必须唯一**（不可有重复值）。当前实现按(i,j)元素并行更新，重复indices会对同一行产生并发写，结果不可预测；TensorFlow CPU 对重复indices按顺序处理，本实现的重复indices行为不等同于TF语义，重复indices不属于当前实现的支持范围。
 7. **indices取值范围必须满足0 <= indices[i] < var.shape[0]**。kernel不做运行时越界检查，越界将导致内存越界读写。
 8. **输入tensor必须为连续内存布局**。kernel使用扁平寻址假设连续内存；`AutoContiguous()`仅在aclnn通路生效，geir/tf通路需调用方保证输入连续。
 
