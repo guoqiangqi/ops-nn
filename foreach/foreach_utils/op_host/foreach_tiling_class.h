@@ -790,6 +790,8 @@ private:
                 tensorStartList[coreIdx] = static_cast<uint16_t>(cursor);
                 tensorEndList[coreIdx] = static_cast<uint16_t>(coreTensorEnd);
                 tensorStartOffsetList[coreIdx] = 0;
+                // 尾张量为空（元素数 0）时此处写 -1：kernel 侧按 tensorEndOffset + 1 - cursorStart 归零得 0
+                // （本分支 tensorStartOffset 恒 0，cursorStart 必为 0）；勿改为 0，否则空尾张量被按 1 元素处理越界
                 tensorEndOffsetList[coreIdx] = (coreTensorCount > 0) ? (tensorDataCountList[coreTensorEnd] - 1) : 0;
                 cursor += coreTensorCount;
             }
