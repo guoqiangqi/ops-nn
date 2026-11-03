@@ -243,17 +243,17 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_view_s
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_pos_y_storage_larger_view_shape_same)
 {
     ForeachLerpListCompileInfo compileInfo{48, 196608};
-    gert::TilingContextPara para("ForeachLerpList",
-                                 {
-                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
-                                 },
-                                 {
-                                     {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // view {2,3}, storage size 8 >= 6
-                                 },
-                                 std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608,
-                                 4096);
+    gert::TilingContextPara para(
+        "ForeachLerpList",
+        {
+            {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // view {2,3}, storage size 8 >= 6
+        },
+        std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608, 4096);
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, 0, EMPTY_EXPECT_TILING_DATA, {0});
 }
 
@@ -262,17 +262,17 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_pos_y_storag
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_storage_smaller_view_shape_same)
 {
     ForeachLerpListCompileInfo compileInfo{48, 196608};
-    gert::TilingContextPara para("ForeachLerpList",
-                                 {
-                                     {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // origin {2,3}, storage size 8
-                                     {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // origin {2,3}, storage size 8
-                                     {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // origin {2,3}, storage size 8
-                                 },
-                                 {
-                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // view {2,3}, storage size 6 < 8
-                                 },
-                                 std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608,
-                                 4096);
+    gert::TilingContextPara para(
+        "ForeachLerpList",
+        {
+            {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // origin {2,3}, storage size 8
+            {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // origin {2,3}, storage size 8
+            {{{2, 3}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // origin {2,3}, storage size 8
+        },
+        {
+            {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // view {2,3}, storage size 6 < 8
+        },
+        std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608, 4096);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
 }
 
