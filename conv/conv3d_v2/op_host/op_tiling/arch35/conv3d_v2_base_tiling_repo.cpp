@@ -105,6 +105,8 @@ bool Conv3dBaseTilingV2::TranslateRepoTiling(tuningtiling::TuningTilingDefPtr& t
         return false;
     }
 
+    SetWeight5HDUbTiling(convRepoTiling);
+
     return true;
 }
 
@@ -181,6 +183,45 @@ void Conv3dBaseTilingV2::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2
     tilingData_.cinOpt = optGroupInfo_.cinOpt;
     tilingData_.coutOpt = optGroupInfo_.coutOpt;
     tilingData_.groupOpt = optGroupInfo_.groupOpt;
+}
+
+void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
+{
+    tilingData_.bUbKStep = 0;
+    tilingData_.bUbNStep = 0;
+    // 5HD 仅在 M 模式（mMode==1，对应 api tiling 的 outputOrder==M）下有效
+    if (convRepoTiling->mMode != 1) {
+        return;
+    }
+    uint64_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
+    uint64_t weightKSize = conv_tiling::AlignB(convRepoTiling->orgCi, convOpsConstParams_.k0) *
+                           convRepoTiling->kernelD * kernelHxkernelW;
+    // pBufferFlag 的 BL1 乒乓位（bit4，PB_BL1_OFFSET）编码 pbBL1：0→单缓冲(1)、1→双缓冲(2)
+    uint64_t pbBL1 = ((convRepoTiling->pBufferFlag >> PB_BL1_OFFSET) & 1U) + 1U;
+    bool is5HD = conv_tiling::IsWeight5HDMode3D(apiInputPlatformInfo_.npuArch, convRepoTiling->groups,
+                                                formatMap[descInfo_.weightFormat], dtypeMap[descInfo_.weightDtype],
+                                                kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
+                                                convRepoTiling->kBL1, weightKSize, pbBL1,
+                                                apiInputPlatformInfo_.ubSize);
+    OP_LOGI(paramInfo_.nodeType.c_str(),
+            "conv3d weight 5hd mode check(repo): selected=%d, kBL1=%lu, weightKSize=%lu, pbBL1=%lu, khkw=%lu, "
+            "orgCi=%lu, orgCo=%lu.",
+            static_cast<int>(is5HD), convRepoTiling->kBL1, weightKSize, pbBL1, kernelHxkernelW,
+            convRepoTiling->orgCi, convRepoTiling->orgCo);
+    if (!is5HD) {
+        return;
+    }
+    uint32_t bUbKStep = 0;
+    uint32_t bUbNStep = 0;
+    if (conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, convRepoTiling->orgCi, convRepoTiling->orgCo,
+                                           convOpsConstParams_.k0, convRepoTiling->kBL1,
+                                           dtypeMap[descInfo_.weightDtype], apiInputPlatformInfo_.ubSize, bUbKStep,
+                                           bUbNStep)) {
+        tilingData_.bUbKStep = bUbKStep;
+        tilingData_.bUbNStep = bUbNStep;
+        OP_LOGI(paramInfo_.nodeType.c_str(), "conv3d weight 5hd(repo): bUbKStep=%u, bUbNStep=%u, kBL1=%lu.",
+                bUbKStep, bUbNStep, convRepoTiling->kBL1);
+    }
 }
 
 uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)

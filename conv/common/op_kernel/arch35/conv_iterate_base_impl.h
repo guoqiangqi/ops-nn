@@ -205,9 +205,18 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
         self->ctx.pingPongFlag ^= 1;
         self->ctx.loadUB2L1Iter++;
     } else if constexpr (Intf::weightUbTrans) {
-        self->ctx.bl1 = self->ctx.bL1Tensor[self->ctx.pingPongFlag * self->ctx.bL1SpaceSize];
-        CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
-        self->ctx.loadUB2L1Iter++;
+        if constexpr (Intf::weight5HDFlag) {
+            // Weight 5HD 模式（NCHW/NCDHW weight）：BL1 走 TQue，等本 block AIV 的 READY 通知
+            // （AIV 全核 barrier 落盘后发出，保证本 chunk 全 cout 已转完）→ Nd2Nz 从 GM 5HD 搬本 block
+            // 的 n 窗口到 BL1 → 同 id 回执（credit=2 流控）。前 R 次装载做 CV 同步、之后 5HD 已全量落盘
+            // 直接读 GM，无需再等 AIV。详见 conv3d_v2_weight_5hd_impl.h。
+            self->ctx.weight5HDProcessTools.BL1SyncLoadQueued(self, self->ctx.kBL1Iter, self->ctx.nBL1Iter);
+        } else {
+            self->ctx.bl1 = self->ctx.bL1Tensor[self->ctx.pingPongFlag * self->ctx.bL1SpaceSize];
+            CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX +
+                                                          CV_SYNC_ID_MTE3_MTE1);
+            self->ctx.loadUB2L1Iter++;
+        }
     } else {
         self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
         if constexpr (Intf::groupOptNDFlag) {
@@ -239,7 +248,17 @@ template <class Intf>
 __aicore__ inline void LoadBL1BaseModule(Intf* self, TempIters& tempIters)
 {
     self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
-    if constexpr (!Intf::c04NDFlag) {
+    if constexpr (Intf::weightUbTrans) {
+        if constexpr (Intf::weight5HDFlag) {
+            // Weight 5HD 模式：等 AIV READY → Nd2Nz 把 GM 5HD 搬进当前 slot（AllocTensor 已选好）
+            // → 同 id 回执。三步与 V 侧 Weight5HDVecImpl 的 barrier/READY/RECEIPT 严格 1:1 配对。
+            self->ctx.weight5HDProcessTools.BL1WaitReady(self);
+            self->ctx.loadBL1Ins.LoadBL1From5HD(tempIters.kBL1Iter, tempIters.nBL1Iter);
+            self->ctx.weight5HDProcessTools.BL1ReadDone(self);
+        } else {
+            self->ctx.loadBL1Ins.LoadBL1(tempIters.kBL1Iter, tempIters.nBL1Iter);
+        }
+    } else if constexpr (!Intf::c04NDFlag) {
         self->ctx.loadBL1Ins.LoadBL1(tempIters.kBL1Iter, tempIters.nBL1Iter);
     } else {
         if constexpr (Intf::bL1DBFlag) {
@@ -317,7 +336,11 @@ __aicore__ inline void ReduceKCloseL0PingPong(Intf* self, const uint64_t& kIter,
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
     } else if constexpr (Intf::weightUbTrans) {
-        self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        if constexpr (Intf::weight5HDFlag) {
+            // Weight 5HD 模式：回执由 weight5HDProcessTools.BL1ReadDone 负责，无需旧 vgather 释放逻辑
+        } else {
+            self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        }
     }
 
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
@@ -367,7 +390,11 @@ __aicore__ inline void ReduceKOpenL0APingPong(Intf* self, const uint64_t& kIter,
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
     } else if constexpr (Intf::weightUbTrans) {
-        self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        if constexpr (Intf::weight5HDFlag) {
+            // Weight 5HD 模式：回执由 weight5HDProcessTools.BL1ReadDone 负责，无需旧 vgather 释放逻辑
+        } else {
+            self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        }
     }
 
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
@@ -402,7 +429,11 @@ __aicore__ inline void ReduceKOpenL0BPingPong(Intf* self, const uint64_t& kIter,
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
     } else if constexpr (Intf::weightUbTrans) {
-        self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        if constexpr (Intf::weight5HDFlag) {
+            // Weight 5HD 模式：回执由 weight5HDProcessTools.BL1ReadDone 负责，无需旧 vgather 释放逻辑
+        } else {
+            self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        }
     }
 
     if (self->ctx.convTilingData->kAL1 != self->ctx.convTilingData->kL0 || self->ctx.loadAL0Flag) {
@@ -454,7 +485,11 @@ __aicore__ inline void ReduceKOpenL0AL0BPingPong(Intf* self, const uint64_t& kIt
     } else if constexpr (Intf::c04NDFlag) {
         self->ctx.c04ProcessTools.C04SyncSet(self, kIter);
     } else if constexpr (Intf::weightUbTrans) {
-        self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        if constexpr (Intf::weight5HDFlag) {
+            // Weight 5HD 模式：回执由 weight5HDProcessTools.BL1ReadDone 负责，无需旧 vgather 释放逻辑
+        } else {
+            self->ctx.weightUbProcessTools.WeightUbTransSyncSet(self, kIter);
+        }
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(eventID);
     AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(eventID);
@@ -549,7 +584,7 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         }
     }
 
-    if constexpr (!Intf::weightUbTrans) {
+    if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
         if (!self->ctx.kBL1fullload) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }
