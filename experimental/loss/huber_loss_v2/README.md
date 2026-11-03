@@ -18,6 +18,8 @@
 | 参数名 | 输入/输出 | 类型 | 说明 |
 |:------|:--------:|:----:|:-----|
 | x     | 输入     | tensor | 输入张量，支持 float16 / float / bfloat16，ND 格式 |
+| y     | 输入     | tensor | 目标张量，shape/dtype 与 x 相同，ND 格式 |
+| param | 输入     | float  | 标量计算参数 delta，含义见计算公式 |
 | out   | 输出     | tensor | 输出张量，shape/dtype 与 x 相同 |
 
 ## 约束说明

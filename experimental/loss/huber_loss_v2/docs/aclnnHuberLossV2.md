@@ -26,6 +26,8 @@
 ```Cpp
 aclnnStatus aclnnHuberLossV2GetWorkspaceSize(
   const aclTensor *x,
+  const aclTensor *y,
+  float            param,
   aclTensor       *out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
@@ -40,6 +42,9 @@ aclnnStatus aclnnHuberLossV2(
 ```
 
 ## aclnnHuberLossV2GetWorkspaceSize
+- **y：**
+  目标张量，shape/dtype 与 x 相同。
+
 - **param：**
   float 类型标量参数（huber_loss_v2 的计算参数，含义见计算公式）。
 

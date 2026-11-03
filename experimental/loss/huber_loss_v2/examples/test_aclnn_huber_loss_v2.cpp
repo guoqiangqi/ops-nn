@@ -113,7 +113,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    ret = aclnnHuberLossV2GetWorkspaceSize(input0, input1, out, paramValue, &workspaceSize, &executor);
+    ret = aclnnHuberLossV2GetWorkspaceSize(input0, input1, paramValue, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnHuberLossV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
