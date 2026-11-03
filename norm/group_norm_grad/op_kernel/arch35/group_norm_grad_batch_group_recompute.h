@@ -83,8 +83,9 @@ private:
     __aicore__ inline void BatchGroupRecomputeStage1Process();
     // 单个HW分块搬入：dy/x [ncOff起curNC行]x[hwOff起curHw列]（按行pitch=HwAlign对齐搬入，
     // GM行距整行HxW），主块/折叠块共用
-    __aicore__ inline void BatchGroupRecomputeStage1LoadBlock(int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHw,
-                                                LocalTensor<T>& dyBlock, LocalTensor<T>& xBlock);
+    __aicore__ inline void BatchGroupRecomputeStage1LoadBlock(int64_t ncOff, int64_t hwOff, int64_t curNC,
+                                                              int64_t curHw, LocalTensor<T>& dyBlock,
+                                                              LocalTensor<T>& xBlock);
     // 主块乘法物化：ds=x*dy、db=dy物化到fp32数据块（b16在寄存器内cast；不reduce，
     // reduce统一在折叠块加到主块之后进行）
     __aicore__ inline void Stage1ComputeMainBlock(const LocalTensor<T>& dyBlock, const LocalTensor<T>& xBlock,
@@ -97,8 +98,8 @@ private:
                                                      const LocalTensor<float>& dbBlock, int64_t curNC, int64_t foldHw);
     // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
     __aicore__ inline void BatchGroupRecomputeStage1CopyOutResult(TQue<QuePosition::VECOUT, 2>& outQueue,
-                                                    const GlobalTensor<float>& dstGM,
-                                                    const LocalTensor<float>& cacheRow, int64_t curNC);
+                                                                  const GlobalTensor<float>& dstGM,
+                                                                  const LocalTensor<float>& cacheRow, int64_t curNC);
     // ==================== HW=1高速分支：stage1 flat直出（[NC,1]元素连续） ====================
     // stage1整体flat化：dy/x按[curNC]1D直搬→ds=x*dy/db=dy双流elementwise VF直写outQue→1D搬出
     // wsDs/wsDb；N=1时db流值即dbeta直接cast写出dbetaOut；dbeta-only（N=1且无stage2消费者）时
@@ -107,8 +108,7 @@ private:
     // N=1 dbeta直出（通用stage1路径共用）：db二分树结果行cast到U经outQueueDb（fp32口径buffer，
     // U半量富余）1D搬出dbetaOut（db行和即最终输出，NC reduce恒等；原wsDb落GM+stage4读回退化）
     __aicore__ inline void BatchGroupRecomputeStage1CopyOutDbetaDirect(const LocalTensor<float>& dbCacheRow,
-                                                         int64_t ncOff,
-                                                         int64_t curNC);
+                                                                       int64_t ncOff, int64_t curNC);
     // HW=1 flat双流elementwise VF：ds=x*dy、db=dy（装载即cast，HW=1行和=元素本身）直写dsOut/dbOut
     // 两个fp32 outQue tensor（段masked全VL向量化）
     __aicore__ inline void Stage1Hw1FlatDualVF(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
@@ -119,26 +119,25 @@ private:
     __aicore__ inline void Stage1CastRowToUVF(const LocalTensor<float>& srcRow, const LocalTensor<U>& dstU,
                                               int64_t curNC);
     // HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
-    __aicore__ inline void Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU,
-                                            int64_t curNC);
+    __aicore__ inline void Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU, int64_t curNC);
     // ==================== stage2：NC reduce成NG + dgamma中间量 + c2/c3（NGLoop分核） ====================
     __aicore__ inline void BatchGroupRecomputeStage2Init();
     __aicore__ inline void BatchGroupRecomputeStage2Process();
     // 单个NGLoop数据块处理：mean/rstd整行搬入 -> Cpg方向二分折叠分块=轮（dgamma分支+乘gamma+
     // 折叠Add+AR reduce+UpdataCache）-> 块末二分树结果行vector计算c2/c3搬出workspace
-    __aicore__ inline void BatchGroupRecomputeStage2ComputeBlock(int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG,
-                                                   const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
-                                                   const LocalTensor<float>& dsSumCache,
-                                                   const LocalTensor<float>& dbSumCache,
-                                                   const LocalTensor<float>& sumPart,
-                                                   const LocalTensor<float>& reduceSumTmp);
+    __aicore__ inline void BatchGroupRecomputeStage2ComputeBlock(
+        int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG, const LocalTensor<float>& meanF32,
+        const LocalTensor<float>& rstdF32, const LocalTensor<float>& dsSumCache, const LocalTensor<float>& dbSumCache,
+        const LocalTensor<float>& sumPart, const LocalTensor<float>& reduceSumTmp);
     // mean/rstd整行搬入（ngOffset，长度curG）并落到fp32行（块内dgamma/c2c3共用，vector方式）
-    __aicore__ inline void BatchGroupRecomputeStage2LoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
-                                                int64_t curG, const LocalTensor<float>& f32Row);
+    __aicore__ inline void BatchGroupRecomputeStage2LoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue,
+                                                              const GlobalTensor<U>& srcGM, int64_t curG,
+                                                              const LocalTensor<float>& f32Row);
     // [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactorAlign），主块/折叠块共用
     template <typename V>
     __aicore__ inline LocalTensor<V> BatchGroupRecomputeStage2LoadBlock(TQue<QuePosition::VECIN, 2>& inQueue,
-                                                          const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg);
+                                                                        const GlobalTensor<V>& srcGM, int64_t curG,
+                                                                        int64_t curCpg);
     // dgamma中间量：dgamma[g][c] = (ds[g][c] - db[g][c]*mean[g]) * rstd[g]（mean/rstd按行取单元素
     // BRC广播；Neg + MulAddDst构成FMA结构，括号次序与标量版逐序一致；先于乘gamma用原始
     // ds/db计算）并搬出GM
@@ -150,44 +149,44 @@ private:
     // 直接StoreOneTensorForDtypeT落U经outQueueDgamma（fp32口径buffer，U半量富余）搬出dgammaOut
     // （cStart行基址、GM行距CPerG与wsDgamma逐字同构——N=1时NC偏移即C偏移）；cast与stage4的
     // VFCastFloat2T同castTrait位级等价，wsDgamma不再落GM
-    __aicore__ inline void BatchGroupRecomputeStage2DgammaN1Direct(int64_t cStart,
-                                                      const LocalTensor<float>& dsBlock,
-                                                      const LocalTensor<float>& dbBlock,
-                                                      const LocalTensor<float>& meanF32,
-                                                      const LocalTensor<float>& rstdF32, int64_t curG,
-                                                      int64_t curCpg);
+    __aicore__ inline void BatchGroupRecomputeStage2DgammaN1Direct(int64_t cStart, const LocalTensor<float>& dsBlock,
+                                                                   const LocalTensor<float>& dbBlock,
+                                                                   const LocalTensor<float>& meanF32,
+                                                                   const LocalTensor<float>& rstdF32, int64_t curG,
+                                                                   int64_t curCpg);
     // 数据块乘gamma（逐行物化乘积，reduce阶段纯求和）：block[g][:] *= gammaBlock[g][:]
-    __aicore__ inline void BatchGroupRecomputeStage2MulBlockByGamma(const LocalTensor<float>& block, const LocalTensor<U>& gammaBlock,
-                                                      int64_t curG, int64_t curCpg);
+    __aicore__ inline void BatchGroupRecomputeStage2MulBlockByGamma(const LocalTensor<float>& block,
+                                                                    const LocalTensor<U>& gammaBlock, int64_t curG,
+                                                                    int64_t curCpg);
     // c2/c3行计算（块末二分树结果行sum1/sum2 + mean/rstd行）：显式使用vector的Neg + MulAddDst
     // 构成FMA结构，括号与标量版逐序一致（用户已做诱导fma的括号，不得改写结合方式）：
     //   c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
     //   c3 = (0 - c2) * mean + (0 - sum2*rstd*s)
-    __aicore__ inline void BatchGroupRecomputeComputeC2C3Rows(const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res,
-                                                const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
-                                                const LocalTensor<float>& c2Res, const LocalTensor<float>& c3Res,
-                                                const int64_t ngCount, const float s);
+    __aicore__ inline void BatchGroupRecomputeComputeC2C3Rows(
+        const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res, const LocalTensor<float>& meanF32,
+        const LocalTensor<float>& rstdF32, const LocalTensor<float>& c2Res, const LocalTensor<float>& c3Res,
+        const int64_t ngCount, const float s);
     // ==================== stage3：计算dx（NGCpgLoop分核、cpg切UB） ====================
     __aicore__ inline void BatchGroupRecomputeStage3Init();
     __aicore__ inline void BatchGroupRecomputeStage3Process();
     // 单个NGCpg数据块处理：gamma搬入+rstd*gamma行驻留UB -> HW方向分块内循环（dy/x搬入+
     // VF计算dx+搬出）；c2/c3/rstd标量按ngIdx取一次（块内共享）
-    __aicore__ inline void BatchGroupRecomputeStage3ComputeBlock(int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar,
-                                                   float c2, float c3, const LocalTensor<float>& rstdMulGamma);
+    __aicore__ inline void BatchGroupRecomputeStage3ComputeBlock(int64_t nIdx, int64_t cpgOffset, int64_t curCpg,
+                                                                 float rstdScalar, float c2, float c3,
+                                                                 const LocalTensor<float>& rstdMulGamma);
     // ==================== HW=1高速分支：stage3 flat dx（[Cpg,1]元素连续） ====================
     // stage3单块整体flat化：gamma搬入+rstd*gamma行（与通用路径共用RstdMulGammaRow，已是cpg轴
     // 向量化）→dy/x按[curCpg]1D直搬→flat dx VF→dx按[curCpg]1D直搬（GM的[Cpg,HW=1]块即连续
     // [curCpg]元素；通用路径逐行BRC+逐行1/64掩码替代为全VL向量化）
-    __aicore__ inline void BatchGroupRecomputeStage3ComputeBlockHw1(int64_t nIdx, int64_t cpgOffset,
-                                                       int64_t curCpg,
-                                                      float rstdScalar, float c2, float c3,
-                                                      const LocalTensor<float>& rstdMulGamma);
+    __aicore__ inline void BatchGroupRecomputeStage3ComputeBlockHw1(int64_t nIdx, int64_t cpgOffset, int64_t curCpg,
+                                                                    float rstdScalar, float c2, float c3,
+                                                                    const LocalTensor<float>& rstdMulGamma);
     // HW=1 flat dx VF：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，FMA结构与通用路径
     // Stage3ComputeDxBlock逐序一致）——rstd*gamma行改为向量装载（通用路径按行BRC广播），
     // c2/c3标量brc到vl（块内共用），段masked全VL向量化
     __aicore__ inline void Stage3Hw1FlatDxVF(const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor,
-                                             const LocalTensor<T>& xTensor, const LocalTensor<float>& prodRow,
-                                             float c2, float c3, int64_t curCpg);
+                                             const LocalTensor<T>& xTensor, const LocalTensor<float>& prodRow, float c2,
+                                             float c3, int64_t curCpg);
     // rstd*gamma行：rstd标量brc到一个VL，乘gamma（b16在寄存器内cast）后将中间结果写到UB
     __aicore__ inline void Stage3ComputeRstdMulGammaRow(const LocalTensor<float>& prodRow,
                                                         const LocalTensor<U>& gammaRow, float rstdScalar,
@@ -364,9 +363,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
-                                                                      GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,
-                                                                      GM_ADDR dbeta, GM_ADDR workspace,
-                                                                      GM_ADDR tilingData, TPipe* pipeIn)
+                                                                    GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,
+                                                                    GM_ADDR dbeta, GM_ADDR workspace,
+                                                                    GM_ADDR tilingData, TPipe* pipeIn)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     pipe_ = pipeIn;
@@ -567,9 +566,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         // 单核持有完整HW，无需多核同步：直接取二分树结果cache层搬出到GM
         if (wsWriteNeeded) {
             BatchGroupRecomputeStage1CopyOutResult(outQueueDs, dsWorkspaceGMStage1[ncOff],
-                                     dsCache[stage1ResultCacheId * stage1RowsAlign], curNC);
+                                                   dsCache[stage1ResultCacheId * stage1RowsAlign], curNC);
             BatchGroupRecomputeStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff],
-                                     dbCache[stage1ResultCacheId * stage1RowsAlign], curNC);
+                                                   dbCache[stage1ResultCacheId * stage1RowsAlign], curNC);
         }
         if (N == 1 && dbetaIsRequire) {
             // N=1高速分支：db结果行即dbeta（NC reduce恒等），直接cast写出dbetaOut
@@ -581,10 +580,8 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 // 单个HW分块搬入：dy/x [ncOff起curNC行]x[hwOff起curHw列]（按行pitch=HwAlign对齐搬入，GM行距
 // 整行HxW），主块/折叠块共用
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1LoadBlock(int64_t ncOff, int64_t hwOff,
-                                                                                      int64_t curNC, int64_t curHw,
-                                                                                      LocalTensor<T>& dyBlock,
-                                                                                      LocalTensor<T>& xBlock)
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1LoadBlock(
+    int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHw, LocalTensor<T>& dyBlock, LocalTensor<T>& xBlock)
 {
     int64_t gmOffset = ncOff * HxW + hwOff;
     dyBlock = inQueueDy.AllocTensor<T>();
@@ -600,9 +597,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 // 主块乘法物化：ds=x*dy、db=dy物化到fp32数据块（b16在寄存器内cast到fp32；不reduce，
 // reduce统一在折叠块加到主块之后进行）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeMainBlock(
-    const LocalTensor<T>& dyBlock, const LocalTensor<T>& xBlock, const LocalTensor<float>& dsBlock,
-    const LocalTensor<float>& dbBlock, int64_t curNC, int64_t curHw)
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeMainBlock(const LocalTensor<T>& dyBlock,
+                                                                                      const LocalTensor<T>& xBlock,
+                                                                                      const LocalTensor<float>& dsBlock,
+                                                                                      const LocalTensor<float>& dbBlock,
+                                                                                      int64_t curNC, int64_t curHw)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyBlock.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xBlock.GetPhyAddr();
@@ -772,9 +771,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 // HW=1 flat双流elementwise VF：ds=x*dy、db=dy（装载即cast，HW=1行和=元素本身）直写dsOut/dbOut
 // 两个fp32 outQue tensor（段masked，全VL向量化）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1FlatDualVF(
-    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsOut,
-    const LocalTensor<float>& dbOut, int64_t curNC)
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1FlatDualVF(const LocalTensor<T>& dyTile,
+                                                                                   const LocalTensor<T>& xTile,
+                                                                                   const LocalTensor<float>& dsOut,
+                                                                                   const LocalTensor<float>& dbOut,
+                                                                                   int64_t curNC)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
@@ -800,8 +801,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1FlatDual
 // fp32结果行cast到U的flat VF（N=1 dbeta直出共用）：读fp32源行，StoreOneTensorForDtypeT落U
 // （与stage4的VFCastFloat2T同castTrait位级等价）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1CastRowToUVF(
-    const LocalTensor<float>& srcRow, const LocalTensor<U>& dstU, int64_t curNC)
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1CastRowToUVF(const LocalTensor<float>& srcRow,
+                                                                                  const LocalTensor<U>& dstU,
+                                                                                  int64_t curNC)
 {
     __ubuf__ float* ubSrc = (__ubuf__ float*)srcRow.GetPhyAddr();
     __ubuf__ U* ubDst = (__ubuf__ U*)dstU.GetPhyAddr();
@@ -820,8 +822,9 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1CastRowToUV
 
 // HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1DyToUVF(
-    const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU, int64_t curNC)
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile,
+                                                                                const LocalTensor<U>& dstU,
+                                                                                int64_t curNC)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
     __ubuf__ U* ubDst = (__ubuf__ U*)dstU.GetPhyAddr();
@@ -927,8 +930,8 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         int64_t curG = (gIdx == stage2GLoopCnt - 1 && stage2GTailBlockLen != 0) ? stage2GTailBlockLen : stage2GFactor;
         int64_t gOffset = gIdx * stage2GFactor;
         int64_t ngOffset = nIdx * G + gOffset;
-        BatchGroupRecomputeStage2ComputeBlock(nIdx, gOffset, ngOffset, curG, meanF32, rstdF32, dsSumCache, dbSumCache, sumPart,
-                                reduceSumTmp);
+        BatchGroupRecomputeStage2ComputeBlock(nIdx, gOffset, ngOffset, curG, meanF32, rstdF32, dsSumCache, dbSumCache,
+                                              sumPart, reduceSumTmp);
     }
 }
 
@@ -962,8 +965,8 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）；
         // N=1高速分支内部直出dgammaOut（直出行基址cStart一并下发）
         if (dgammaIsRequire) {
-            BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain, meanF32, rstdF32, curG,
-                                          curCpg);
+            BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain, meanF32,
+                                                        rstdF32, curG, curCpg);
         }
         // 3. 主块乘gamma（物化乘积到数据块本体，reduce阶段纯求和）
         if (dxIsRequire) {
@@ -980,15 +983,18 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
             int64_t foldCOff = (cpgLoopIdx + stage2CpgBasicBlockLoopCnt) * stage2CpgFactor;
             int64_t foldCStart = gOffset * CPerG + foldCOff;
             int64_t foldNcStart = nIdx * C + foldCStart;
-            LocalTensor<float> dsFold = BatchGroupRecomputeStage2LoadBlock(inQueueDs, dsWorkspaceGM[foldNcStart], curG, foldCpg);
-            LocalTensor<float> dbFold = BatchGroupRecomputeStage2LoadBlock(inQueueDb, dbWorkspaceGM[foldNcStart], curG, foldCpg);
+            LocalTensor<float> dsFold = BatchGroupRecomputeStage2LoadBlock(inQueueDs, dsWorkspaceGM[foldNcStart], curG,
+                                                                           foldCpg);
+            LocalTensor<float> dbFold = BatchGroupRecomputeStage2LoadBlock(inQueueDb, dbWorkspaceGM[foldNcStart], curG,
+                                                                           foldCpg);
             LocalTensor<U> gammaFold;
             if (dxIsRequire) {
-                gammaFold = BatchGroupRecomputeStage2LoadBlock(inQueueGamma, gammaInTensorGM[foldCStart], curG, foldCpg);
+                gammaFold = BatchGroupRecomputeStage2LoadBlock(inQueueGamma, gammaInTensorGM[foldCStart], curG,
+                                                               foldCpg);
             }
             if (dgammaIsRequire) {
-                BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold, dbFold, meanF32,
-                                              rstdF32, curG, foldCpg);
+                BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold, dbFold,
+                                                            meanF32, rstdF32, curG, foldCpg);
             }
             if (dxIsRequire) {
                 BatchGroupRecomputeStage2MulBlockByGamma(dsFold, gammaFold, curG, foldCpg);
@@ -1021,8 +1027,8 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
         LocalTensor<float> c2Row = outQueueNgRow.AllocTensor<float>();
         LocalTensor<float> c3Row = outQueueNgRow.AllocTensor<float>();
         BatchGroupRecomputeComputeC2C3Rows(dsSumCache[stage2ResultCacheId * stage2GFactorAlign],
-                             dbSumCache[stage2ResultCacheId * stage2GFactorAlign], meanF32, rstdF32, c2Row, c3Row, curG,
-                             s);
+                                           dbSumCache[stage2ResultCacheId * stage2GFactorAlign], meanF32, rstdF32,
+                                           c2Row, c3Row, curG, s);
         outQueueNgRow.EnQue(c2Row);
         outQueueNgRow.EnQue(c3Row);
         c2Row = outQueueNgRow.DeQue<float>();
@@ -1404,9 +1410,11 @@ __aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecompu
 // Stage3ComputeDxBlock逐序一致）——rstd*gamma行改为向量装载（通用路径按行BRC广播），
 // c2/c3标量brc到vl（块内共用），段masked全VL向量化
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage3Hw1FlatDxVF(
-    const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
-    const LocalTensor<float>& prodRow, float c2, float c3, int64_t curCpg)
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage3Hw1FlatDxVF(const LocalTensor<T>& dxTensor,
+                                                                                 const LocalTensor<T>& dyTensor,
+                                                                                 const LocalTensor<T>& xTensor,
+                                                                                 const LocalTensor<float>& prodRow,
+                                                                                 float c2, float c3, int64_t curCpg)
 {
     __ubuf__ T* ubDx = (__ubuf__ T*)dxTensor.GetPhyAddr();
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();

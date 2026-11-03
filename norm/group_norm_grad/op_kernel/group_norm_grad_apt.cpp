@@ -158,57 +158,62 @@ extern "C" __global__ __aicore__ void group_norm_grad(GM_ADDR dy, GM_ADDR mean, 
     } else if (TILING_KEY_IS(BIG_NG_RECOMPUTE_FLOAT_FLOAT)) {
         TPipe pipeBatchGroupRecompute;
         GroupNormGrad::GroupNormGradBatchGroupRecompute<float, float> opBatchGroupRecomputeFp32;
-        opBatchGroupRecomputeFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeBatchGroupRecompute);
+        opBatchGroupRecomputeFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
+                                       &pipeBatchGroupRecompute);
         opBatchGroupRecomputeFp32.Process();
     } else if (TILING_KEY_IS(BIG_NG_RECOMPUTE_HALF_HALF)) {
         TPipe pipeBatchGroupRecompute;
         GroupNormGrad::GroupNormGradBatchGroupRecompute<half, half> opBatchGroupRecomputeFp16;
-        opBatchGroupRecomputeFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeBatchGroupRecompute);
+        opBatchGroupRecomputeFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
+                                       &pipeBatchGroupRecompute);
         opBatchGroupRecomputeFp16.Process();
     } else if (TILING_KEY_IS(BIG_NG_RECOMPUTE_BF16_BF16)) {
         TPipe pipeBatchGroupRecompute;
         GroupNormGrad::GroupNormGradBatchGroupRecompute<bfloat16_t, bfloat16_t> opBatchGroupRecomputeBf16;
-        opBatchGroupRecomputeBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeBatchGroupRecompute);
+        opBatchGroupRecomputeBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
+                                       &pipeBatchGroupRecompute);
         opBatchGroupRecomputeBf16.Process();
     } else if (TILING_KEY_IS(BIG_NG_RECOMPUTE_HALF_FLOAT)) {
         TPipe pipeBatchGroupRecompute;
         GroupNormGrad::GroupNormGradBatchGroupRecompute<half, float> opBatchGroupRecomputeF16Fp32;
-        opBatchGroupRecomputeF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeBatchGroupRecompute);
+        opBatchGroupRecomputeF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
+                                          &pipeBatchGroupRecompute);
         opBatchGroupRecomputeF16Fp32.Process();
     } else if (TILING_KEY_IS(BIG_NG_RECOMPUTE_BF16_FLOAT)) {
         TPipe pipeBatchGroupRecompute;
         GroupNormGrad::GroupNormGradBatchGroupRecompute<bfloat16_t, float> opBatchGroupRecomputeBf16Fp32;
-        opBatchGroupRecomputeBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeBatchGroupRecompute);
+        opBatchGroupRecomputeBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
+                                           &pipeBatchGroupRecompute);
         opBatchGroupRecomputeBf16Fp32.Process();
     } else if (TILING_KEY_IS(G_FULL_LOAD_PERF_FLOAT_FLOAT)) {
         TPipe pipeBatchGroupFullLoad;
         GroupNormGrad::GroupNormGradBatchGroupFullLoad<float, float> opBatchGroupFullLoadFp32;
         opBatchGroupFullLoadFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
-                                 &pipeBatchGroupFullLoad);
+                                      &pipeBatchGroupFullLoad);
         opBatchGroupFullLoadFp32.Process();
     } else if (TILING_KEY_IS(G_FULL_LOAD_PERF_HALF_HALF)) {
         TPipe pipeBatchGroupFullLoad;
         GroupNormGrad::GroupNormGradBatchGroupFullLoad<half, half> opBatchGroupFullLoadFp16;
         opBatchGroupFullLoadFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
-                                 &pipeBatchGroupFullLoad);
+                                      &pipeBatchGroupFullLoad);
         opBatchGroupFullLoadFp16.Process();
     } else if (TILING_KEY_IS(G_FULL_LOAD_PERF_BF16_BF16)) {
         TPipe pipeBatchGroupFullLoad;
         GroupNormGrad::GroupNormGradBatchGroupFullLoad<bfloat16_t, bfloat16_t> opBatchGroupFullLoadBf16;
         opBatchGroupFullLoadBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
-                                 &pipeBatchGroupFullLoad);
+                                      &pipeBatchGroupFullLoad);
         opBatchGroupFullLoadBf16.Process();
     } else if (TILING_KEY_IS(G_FULL_LOAD_PERF_HALF_FLOAT)) {
         TPipe pipeBatchGroupFullLoad;
         GroupNormGrad::GroupNormGradBatchGroupFullLoad<half, float> opBatchGroupFullLoadF16Fp32;
         opBatchGroupFullLoadF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
-                                    &pipeBatchGroupFullLoad);
+                                         &pipeBatchGroupFullLoad);
         opBatchGroupFullLoadF16Fp32.Process();
     } else if (TILING_KEY_IS(G_FULL_LOAD_PERF_BF16_FLOAT)) {
         TPipe pipeBatchGroupFullLoad;
         GroupNormGrad::GroupNormGradBatchGroupFullLoad<bfloat16_t, float> opBatchGroupFullLoadBf16Fp32;
         opBatchGroupFullLoadBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata,
-                                     &pipeBatchGroupFullLoad);
+                                          &pipeBatchGroupFullLoad);
         opBatchGroupFullLoadBf16Fp32.Process();
     }
 }

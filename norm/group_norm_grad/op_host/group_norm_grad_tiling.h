@@ -175,7 +175,8 @@ TILING_DATA_FIELD_DEF(uint32_t, workspaceSize);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
 
-// ==================== batchGroupFullLoad（g_full_load性能版：G方向批量整载，FuseStage123架构）模板 tilingdata（完全独立） ====================
+// ==================== batchGroupFullLoad（g_full_load性能版：G方向批量整载，FuseStage123架构）模板
+// tilingdata（完全独立） ====================
 // 注：承接名义门限CPerG<=128且HxW<=128（两轴各自判定）且NG<=2M的场景（优先级110：empty=100
 // 空tensor兜底之后、batch_group_recompute=120之前）；真正准入为DoOpTiling的UB精确口径校验自然拒绝（g批
 // 全加载各块放不下则gFactor收缩到1，仍放不下返回失败，框架按优先级自动回落batch_group_recompute/mix兜底）。
@@ -197,17 +198,19 @@ TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);      // dbeta是否需要计算
 TILING_DATA_FIELD_DEF(uint32_t, fusedUsedCoreNum);   // FuseStage使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, fusedGFactor);       // FuseStage的G方向标准块长度（组数/块）
 TILING_DATA_FIELD_DEF(uint32_t, fusedNGLoopPerCore); // FuseStage主核处理的NGLoop块数
-TILING_DATA_FIELD_DEF(uint32_t, fusedCpgChunk);      // tile分块行数（Cpg=1且HW>1切G轴g批；HW=1且Cpg>1且g行32B对齐切(gF,Cpg)flat批；UB预算下发）
+TILING_DATA_FIELD_DEF(
+    uint32_t,
+    fusedCpgChunk); // tile分块行数（Cpg=1且HW>1切G轴g批；HW=1且Cpg>1且g行32B对齐切(gF,Cpg)flat批；UB预算下发）
 TILING_DATA_FIELD_DEF(uint32_t, fusedGFactorAlignBlock); // G方向行距（mean/rstd U行与fp32行统一块对齐）
 TILING_DATA_FIELD_DEF(uint32_t, fusedGLoopCnt);          // G方向可切块数（块序号取余定位gIdx）
 TILING_DATA_FIELD_DEF(uint32_t, fusedGTailBlockLen);     // G尾块实际组数（0=整除无尾块）
 TILING_DATA_FIELD_DEF(uint32_t, fusedCpgAlignBlock);     // Cpg方向块行pitch（[gF,Cpg]块统一块对齐）
 TILING_DATA_FIELD_DEF(uint32_t, fusedHwAlign);           // HW方向行距（dy/x/dx tile的UB行pitch）
-TILING_DATA_FIELD_DEF(uint32_t, fusedReduceTmpElems);    // LastReduceSum折叠临时元素数（CPerG>2*VL走折叠路径时
-                                                        // 为gFAlignBlock×Aligned(foldPoint,8)；否则恒[VecLen]占位）
-TILING_DATA_FIELD_DEF(uint32_t, fusedFoldTmpElems);      // stage1折叠双流暂存元素数/每流（HxW>2*VL走折叠双流VF时
-                                                        // 为fusedCpgChunk×Aligned(foldPoint,8)；否则0不分配）
-TILING_DATA_FIELD_DEF(float, sInv);                     // 1/(CPerG*HxW)（c2/c3系数）
+TILING_DATA_FIELD_DEF(uint32_t, fusedReduceTmpElems); // LastReduceSum折叠临时元素数（CPerG>2*VL走折叠路径时
+                                                      // 为gFAlignBlock×Aligned(foldPoint,8)；否则恒[VecLen]占位）
+TILING_DATA_FIELD_DEF(uint32_t, fusedFoldTmpElems); // stage1折叠双流暂存元素数/每流（HxW>2*VL走折叠双流VF时
+                                                    // 为fusedCpgChunk×Aligned(foldPoint,8)；否则0不分配）
+TILING_DATA_FIELD_DEF(float, sInv); // 1/(CPerG*HxW)（c2/c3系数）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(batch_group_full_load_baseOp, batch_group_full_load_base)
 
@@ -223,7 +226,8 @@ REGISTER_TILING_DATA_CLASS(GroupNormGrad_643, GroupNormGradBatchGroupFullLoadTil
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_644, GroupNormGradBatchGroupFullLoadTilingData)
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_645, GroupNormGradBatchGroupFullLoadTilingData)
 
-// ==================== batch_group_recompute重计算（BatchGroupRecompute）模板 tilingdata（完全独立） ====================
+// ==================== batch_group_recompute重计算（BatchGroupRecompute）模板 tilingdata（完全独立）
+// ====================
 // 注：batch_group_recompute模板承接CperG>BIG_NG_CPERG_MIN(8000)且g_full_load不可行的场景（mix让位，优先级300，
 // NG分核重计算路径），与small_hw/big_hw不共用任何tilingdata结构（用户决策：先完全隔开重复实现，
 // 后续再考虑收敛）；stage4复用既有公共件ra_reduce_common（group_norm_grad_ra_reduce_common_tiling.h）

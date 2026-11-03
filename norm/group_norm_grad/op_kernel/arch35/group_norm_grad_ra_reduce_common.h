@@ -140,14 +140,14 @@ private:
                                static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
             bufPool.InitBuffer(outQueueReduceM2Dg, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
             bufPool.InitBuffer(cacheBufM2Dg, static_cast<uint32_t>(cacheBufferCount + 1) *
-                                                     static_cast<uint32_t>(cFactor) * sizeof(float));
+                                                 static_cast<uint32_t>(cFactor) * sizeof(float));
         }
         if (dbetaRequired_) {
             bufPool.InitBuffer(inQueueChannelM2Db, TRIPLE_BUFFER,
                                static_cast<uint32_t>(nFactor) * static_cast<uint32_t>(cFactor) * sizeof(float));
             bufPool.InitBuffer(outQueueReduceM2Db, DOUBLE_BUFFER, static_cast<uint32_t>(cFactor) * sizeof(U));
             bufPool.InitBuffer(cacheBufM2Db, static_cast<uint32_t>(cacheBufferCount + 1) *
-                                                    static_cast<uint32_t>(cFactor) * sizeof(float));
+                                                 static_cast<uint32_t>(cFactor) * sizeof(float));
         }
     }
 
@@ -191,8 +191,8 @@ private:
     // 到castTmp再VFCastFloat2T——两dtype路径统一于此；N档位选择与原B32/B16Compute逐字一致）
     __aicore__ inline void Mode1ComputeOnce(TQue<QuePosition::VECIN, 2>& inQueue,
                                             TQue<QuePosition::VECOUT, 2>& outQueue,
-                                            TBuf<TPosition::VECCALC>& castTmpBuf,
-                                            TBuf<TPosition::VECCALC>& foldTmpBuf, uint32_t currentCNum)
+                                            TBuf<TPosition::VECCALC>& castTmpBuf, TBuf<TPosition::VECCALC>& foldTmpBuf,
+                                            uint32_t currentCNum)
     {
         LocalTensor<float> inUb = inQueue.template DeQue<float>();
         LocalTensor<U> outUb = outQueue.AllocTensor<U>();
@@ -238,12 +238,12 @@ private:
     {
         for (int64_t i = 0; i < cBlockLoop - 1; i++) {
             if (dgammaRequired_) {
-                Stage4Mode2ComputeOnce(i, cFactor, dgWorkspace, dgammaOut, inQueueChannelM2Dg,
-                                       outQueueReduceM2Dg, cacheBufM2Dg);
+                Stage4Mode2ComputeOnce(i, cFactor, dgWorkspace, dgammaOut, inQueueChannelM2Dg, outQueueReduceM2Dg,
+                                       cacheBufM2Dg);
             }
             if (dbetaRequired_) {
-                Stage4Mode2ComputeOnce(i, cFactor, dbWorkspace, dbetaOut, inQueueChannelM2Db,
-                                       outQueueReduceM2Db, cacheBufM2Db);
+                Stage4Mode2ComputeOnce(i, cFactor, dbWorkspace, dbetaOut, inQueueChannelM2Db, outQueueReduceM2Db,
+                                       cacheBufM2Db);
             }
         }
         if (dgammaRequired_) {
@@ -251,8 +251,8 @@ private:
                                    outQueueReduceM2Dg, cacheBufM2Dg);
         }
         if (dbetaRequired_) {
-            Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, dbWorkspace, dbetaOut, inQueueChannelM2Db,
-                                   outQueueReduceM2Db, cacheBufM2Db);
+            Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, dbWorkspace, dbetaOut, inQueueChannelM2Db, outQueueReduceM2Db,
+                                   cacheBufM2Db);
         }
     }
     // mode2：解析专属tiling字段，其余loop/tail参考stage2在init内直接计算

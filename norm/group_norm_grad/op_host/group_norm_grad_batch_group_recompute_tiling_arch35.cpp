@@ -91,8 +91,7 @@ constexpr int64_t CONST_SIXTY_FOUR = 64;
 // [CpgFactor,HW]数据块，cpg切UB，rstd*gamma行驻留UB）；stage4 NC reduce成C（复用ra_reduce_common）
 class GroupNormGradBatchGroupRecomputeTiling : public GroupNormGradTilingBase {
 public:
-    explicit GroupNormGradBatchGroupRecomputeTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context)
-    {}
+    explicit GroupNormGradBatchGroupRecomputeTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
 
 protected:
     // 1、获取INPUT/OUTPUT/ATTR信息（含HxW/require开关解析与dtype合法性校验）
@@ -230,10 +229,9 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::GetShapeAttrsInfo()
             quickHw *= dyQuick.GetDim(dimIdx);
         }
         const int64_t quickCoreNum = static_cast<int64_t>(quickInfo->totalCoreNum);
-        const bool quickInDomain =
-            quickCpg > RECOMPUTE_BIG_CPERG ||
-            (quickN * (*quickG) <= quickCoreNum / 4 && quickCpg >= 2 * quickCoreNum &&
-             quickCpg * quickHw >= RECOMPUTE_MIN_PER_G_ELEMS);
+        const bool quickInDomain = quickCpg > RECOMPUTE_BIG_CPERG ||
+                                   (quickN * (*quickG) <= quickCoreNum / 4 && quickCpg >= 2 * quickCoreNum &&
+                                    quickCpg * quickHw >= RECOMPUTE_MIN_PER_G_ELEMS);
         if (!quickInDomain) {
             return ge::GRAPH_PARAM_INVALID; // 域外早退：跳过本模板，框架按优先级回落mix
         }
@@ -403,9 +401,9 @@ int64_t GroupNormGradBatchGroupRecomputeTiling::CalBasicBlockLoopCnt(const int64
 // LastReduceSum折叠临时[factor x 对齐foldPoint] + ds/db搬出Que双buffer[rowsAlign] +
 // ds/db二分树cache [层数][rowsAlign]两份
 int64_t GroupNormGradBatchGroupRecomputeTiling::Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign,
-                                                                      const int64_t tTypeBytes,
-                                                                      const int64_t cacheBufferCount,
-                                                                      const int64_t reduceTmpStrideElems) const
+                                                                    const int64_t tTypeBytes,
+                                                                    const int64_t cacheBufferCount,
+                                                                    const int64_t reduceTmpStrideElems) const
 {
     constexpr int64_t OUT_BUF_COUNT = 4;   // ds/db搬出Que（双buffer）
     constexpr int64_t CACHE_BUF_COUNT = 2; // ds/db二分树cache
@@ -479,7 +477,7 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage1Tiling()
 // + dgamma搬出Que双buffer[GF,CpgAlign] + gamma搬入Que双buffer[GF,CpgAlign]（U类型）+
 // ds/db二分树cache [层数][GFAlign]两份 + 轮内reduce结果行 + c2/c3搬出Que双buffer[GFAlign]
 int64_t GroupNormGradBatchGroupRecomputeTiling::Stage2GFactorUbBytes(const int64_t gFactor,
-                                                                       const int64_t cpgFactor) const
+                                                                     const int64_t cpgFactor) const
 {
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
     int64_t gfAlign = Ops::Base::CeilAlign(gFactor, STAGE2_GF_ALIGN);
@@ -599,7 +597,7 @@ ge::graphStatus GroupNormGradBatchGroupRecomputeTiling::Stage2Tiling()
 // gamma搬入Que双buffer[CpgFAlign]（U类型）+ rstd*gamma行[CpgFAlign]（cpg切UB，块内一次计算
 // 块间复用，单buffer）
 int64_t GroupNormGradBatchGroupRecomputeTiling::Stage3CpgFactorUbBytes(const int64_t cpgFactor,
-                                                                         const int64_t hwAlign) const
+                                                                       const int64_t hwAlign) const
 {
     constexpr int64_t UB_COPIES_3 = 3; // x/dy/dx三份
     constexpr int64_t UB_COPIES_2 = 2; // 双buffer
