@@ -25,6 +25,7 @@
 #include "max_pool_grad_struct.h"
 #include "max_pool_grad_nchw_backward_base.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
+#include "pool_utils/arch35/compute/pool_grad_scatter_compute.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/data_move/pool_calc_buffer_data_move.h"
 #include "../pool_3d_common/arch35/pool_big_kernel_utils.h"
@@ -33,7 +34,6 @@
 
 namespace MaxPoolV3GradNCHWSmallKernelNameSpace {
 using namespace AscendC;
-using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
@@ -84,10 +84,6 @@ public:
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void Process();
     __aicore__ inline void ForwardScalarCompute();
-    __aicore__ inline void ConvertIndexWithoutPadAlignInt32(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
-                                                            int32_t left, int32_t wInput, int32_t hIndexBase,
-                                                            Reg::RegTensor<int32_t>& dstReg, int32_t ncInputOffset,
-                                                            uint32_t magic, uint32_t shift);
     __simd_callee__ inline void ConvertIndexWithoutPadAlignInt32VF(Reg::RegTensor<int32_t>& srcReg,
                                                                    uint32_t wStrideOffset, int32_t left, int32_t wInput,
                                                                    int32_t hIndexBase, Reg::RegTensor<int32_t>& dstReg,
@@ -141,8 +137,6 @@ public:
                                                          uint32_t srcRowStride, uint32_t dstBatchStride,
                                                          uint32_t dstRowStride, uint32_t wInputPadActualAlign,
                                                          uint16_t downOffset);
-    __simd_callee__ inline void FilterIntMask32(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& hLoc,
-                                                Reg::RegTensor<int32_t>& wLoc, int32_t hMax, int32_t wMax);
     __simd_vf__ inline void ProcessSingleNcBatch(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr,
                                                  uint32_t ncInputOffset, int32_t hOffset, uint16_t repeatsElem,
                                                  uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad,
@@ -163,8 +157,6 @@ public:
     __aicore__ inline void BackwardInt();
     __aicore__ inline void BackwardIntCompute(__local_mem__ TYPE_ORIG_X* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                               __local_mem__ int32_t* argmaxAddr);
-    __simd_callee__ inline void FilterIntMask16(Reg::MaskReg& preg, Reg::RegTensor<int16_t>& hLoc,
-                                                Reg::RegTensor<int16_t>& wLoc, int32_t hMax, int32_t wMax);
     __aicore__ inline void IdentityCopyGradToOutput();
 
     TPipe& pipe_;
@@ -397,8 +389,9 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
                             Reg::RegTensor<uint16_t> wLocU16;
                             Reg::Pack(hLocU16, hLocal);
                             Reg::Pack(wLocU16, wLocalIn);
-                            FilterIntMask16(mask16, (Reg::RegTensor<int16_t>&)hLocU16,
-                                            (Reg::RegTensor<int16_t>&)wLocU16, hOutActual, wOutActual);
+                            PoolUtils::Compute::FilterMaskVF<int16_t>(
+                                mask16, (Reg::RegTensor<int16_t>&)hLocU16, (Reg::RegTensor<int16_t>&)wLocU16,
+                                static_cast<int16_t>(hOutActual), static_cast<int16_t>(wOutActual));
                         }
                         Reg::RegTensor<int16_t> yReg;
                         Reg::RegTensor<int16_t> gradReg;
@@ -421,8 +414,9 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
                             Reg::RegTensor<uint16_t> wLocU16;
                             Reg::Pack(hLocU16, hLocal);
                             Reg::Pack(wLocU16, wLocalIn);
-                            FilterIntMask16(mask16, (Reg::RegTensor<int16_t>&)hLocU16,
-                                            (Reg::RegTensor<int16_t>&)wLocU16, hOutActual, wOutActual);
+                            PoolUtils::Compute::FilterMaskVF<int16_t>(
+                                mask16, (Reg::RegTensor<int16_t>&)hLocU16, (Reg::RegTensor<int16_t>&)wLocU16,
+                                static_cast<int16_t>(hOutActual), static_cast<int16_t>(wOutActual));
                         }
                         Reg::RegTensor<TYPE_ORIG_X> yReg;
                         Reg::RegTensor<TYPE_ORIG_X> gradReg;
@@ -432,7 +426,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
                         Reg::DataCopyScatter(yAddr, yReg, yOffU16, mask16);
                     } else if constexpr (sizeof(TYPE_ORIG_X) == 4) {
                         if constexpr (IS_CHECK_RANGE == 1) {
-                            FilterIntMask32(mask32, hLocal, wLocalIn, hOutActual, wOutActual);
+                            PoolUtils::Compute::FilterMaskVF<int32_t>(mask32, hLocal, wLocalIn, hOutActual, wOutActual);
                         }
                         Reg::RegTensor<TYPE_ORIG_X> yReg;
                         Reg::RegTensor<TYPE_ORIG_X> gradReg;
@@ -444,7 +438,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
                         uint32_t count64 = count;
                         Reg::MaskReg mask64 = Reg::UpdateMask<TYPE_ORIG_X, Reg::RegTraitNumTwo>(count64);
                         if constexpr (IS_CHECK_RANGE == 1) {
-                            FilterIntMask32(mask64, hLocal, wLocalIn, hOutActual, wOutActual);
+                            PoolUtils::Compute::FilterMaskVF<int32_t>(mask64, hLocal, wLocalIn, hOutActual, wOutActual);
                         }
                         Reg::RegTensor<TYPE_ORIG_X, Reg::RegTraitNumTwo> yReg;
                         Reg::RegTensor<TYPE_ORIG_X, Reg::RegTraitNumTwo> gradReg;
@@ -457,44 +451,6 @@ __simd_vf__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::
             }
         }
     }
-}
-
-template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__simd_callee__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::FilterIntMask16(
-    Reg::MaskReg& preg, Reg::RegTensor<int16_t>& hLoc, Reg::RegTensor<int16_t>& wLoc, int32_t hMax, int32_t wMax)
-{
-    Reg::RegTensor<int16_t> zeroReg;
-    Reg::RegTensor<int16_t> hMaxReg;
-    Reg::RegTensor<int16_t> wMaxReg;
-    Reg::MaskReg gtMask = Reg::CreateMask<int16_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg allMask = Reg::CreateMask<int16_t, Reg::MaskPattern::ALL>();
-    Reg::Duplicate(zeroReg, int16_t(0));
-    Reg::Duplicate(hMaxReg, static_cast<int16_t>(hMax));
-    Reg::Duplicate(wMaxReg, static_cast<int16_t>(wMax));
-    Reg::Compare<int16_t, CMPMODE::GE>(gtMask, hLoc, zeroReg, preg);
-    Reg::Compare<int16_t, CMPMODE::GT>(gtMask, hMaxReg, hLoc, gtMask);
-    Reg::Compare<int16_t, CMPMODE::GE>(gtMask, wLoc, zeroReg, gtMask);
-    Reg::Compare<int16_t, CMPMODE::GT>(gtMask, wMaxReg, wLoc, gtMask);
-    Reg::MaskAnd(preg, preg, gtMask, allMask);
-}
-
-template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__simd_callee__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::FilterIntMask32(
-    Reg::MaskReg& preg, Reg::RegTensor<int32_t>& hLoc, Reg::RegTensor<int32_t>& wLoc, int32_t hMax, int32_t wMax)
-{
-    Reg::RegTensor<int32_t> zeroReg;
-    Reg::RegTensor<int32_t> hMaxReg;
-    Reg::RegTensor<int32_t> wMaxReg;
-    Reg::MaskReg gtMask = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg allMask = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-    Reg::Duplicate(zeroReg, int32_t(0));
-    Reg::Duplicate(hMaxReg, hMax);
-    Reg::Duplicate(wMaxReg, wMax);
-    Reg::Compare<int32_t, CMPMODE::GE>(gtMask, hLoc, zeroReg, preg);
-    Reg::Compare<int32_t, CMPMODE::GT>(gtMask, hMaxReg, hLoc, gtMask);
-    Reg::Compare<int32_t, CMPMODE::GE>(gtMask, wLoc, zeroReg, gtMask);
-    Reg::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wLoc, gtMask);
-    Reg::MaskAnd(preg, preg, gtMask, allMask);
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
@@ -779,20 +735,6 @@ __simd_callee__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANG
             }
             Reg::Max(maxReg, maxReg, calcReg, gatherMask);
         }
-    }
-}
-
-template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignInt32(
-    Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
-    Reg::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
-{
-    if (isPad_) {
-        ConvertIndexInt32FastDiv<1>(srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, magic,
-                                    shift);
-    } else {
-        ConvertIndexInt32FastDiv<0>(srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, magic,
-                                    shift);
     }
 }
 
