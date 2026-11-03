@@ -76,22 +76,52 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
     auto outShape = EnsureNotScalar(output->GetStorageShape());
 
-    // shape 校验
-    OP_CHECK_IF(inputShapeGrad.GetShapeSize() != inputShapeSelf.GetShapeSize() ||
-                    inputShapeGrad.GetShapeSize() != outShape.GetShapeSize(),
-                OP_LOGE(context, "HardShrinkGrad: shape size mismatch: gradients=%ld, features=%ld, backprops=%ld",
-                        inputShapeGrad.GetShapeSize(), inputShapeSelf.GetShapeSize(), outShape.GetShapeSize()),
-                return ge::GRAPH_FAILED);
+    // shape 校验：三张量 rank 与逐维长度一致（图执行通路 same-shape 契约；
+    // broadcast 组合显式拒绝，broadcast 能力由 aclnn 通路承载）
+    OP_CHECK_IF(
+        inputShapeGrad.GetDimNum() != inputShapeSelf.GetDimNum() || inputShapeGrad.GetDimNum() != outShape.GetDimNum(),
+        OP_LOGE(context, "HardShrinkGrad: rank mismatch: gradients=%zu, features=%zu, backprops=%zu",
+                inputShapeGrad.GetDimNum(), inputShapeSelf.GetDimNum(), outShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < inputShapeGrad.GetDimNum(); ++i) {
+        OP_CHECK_IF(
+            inputShapeGrad.GetDim(i) != inputShapeSelf.GetDim(i) || inputShapeGrad.GetDim(i) != outShape.GetDim(i),
+            OP_LOGE(context, "HardShrinkGrad: shape mismatch at dim %zu: gradients=%ld, features=%ld, backprops=%ld", i,
+                    inputShapeGrad.GetDim(i), inputShapeSelf.GetDim(i), outShape.GetDim(i)),
+            return ge::GRAPH_FAILED);
+    }
 
     totalIdx = inputShapeGrad.GetShapeSize();
 
-    // dtype 校验
+    // dtype 校验：两张量均在支持列表内且一致（图执行通路同 dtype 契约）
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    dataType = inputDesc->GetDataType();
+    auto inputDescGrad = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDescGrad);
+    dataType = inputDescGrad->GetDataType();
+    auto inputDescSelf = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDescSelf);
     if (supportedDtype.count(dataType) == 0) {
         OP_LOGE(context, "HardShrinkGrad: invalid dtype %d", static_cast<int>(dataType));
+        return ge::GRAPH_FAILED;
+    }
+    if (inputDescSelf->GetDataType() != dataType) {
+        OP_LOGE(context, "HardShrinkGrad: gradients dtype %d and features dtype %d must be the same",
+                static_cast<int>(dataType), static_cast<int>(inputDescSelf->GetDataType()));
+        return ge::GRAPH_FAILED;
+    }
+
+    // 输出 dtype 校验：backprops 须在支持列表内且与输入同型（proto 声明 backprops 与
+    // features 同 type；输出 buffer 按输出 desc 分配，错型组合曾致设备阶段 VEC_ERROR/
+    // 静默错算，图编译链域由 InferDataType 推导同型，此处为 tiling 门禁独立拦截）
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    if (supportedDtype.count(outputDesc->GetDataType()) == 0) {
+        OP_LOGE(context, "HardShrinkGrad: invalid backprops dtype %d", static_cast<int>(outputDesc->GetDataType()));
+        return ge::GRAPH_FAILED;
+    }
+    if (outputDesc->GetDataType() != dataType) {
+        OP_LOGE(context, "HardShrinkGrad: backprops dtype %d must be the same as gradients dtype %d",
+                static_cast<int>(outputDesc->GetDataType()), static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
     }
 
@@ -139,6 +169,15 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(HardShrinkGradTilingData), 0, sizeof(HardShrinkGradTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    // 空 Tensor：totalIdx==0 时以单核空调度收尾（kernel 侧 blockLength_<=0 提前返回守卫，
+    // 零元素无搬运转下界）
+    if (totalIdx == 0) {
+        context->SetBlockDim(1);
+        uint32_t bufferMode = 0;
+        ASCENDC_TPL_SEL_PARAM(context, bufferMode);
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 多核切分
     tiling->totalNum = totalIdx;
@@ -205,9 +244,10 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    // 5. 设置 TilingKey
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def.cpp 的 DataType 列表
+    // 经构建系统注入 DTYPE_GRADIENTS 编译宏，host 不再编码 dtype 派发维度
+    uint32_t bufferMode = static_cast<uint32_t>(useDoubleBuffer);
+    ASCENDC_TPL_SEL_PARAM(context, bufferMode);
 
     return ge::GRAPH_SUCCESS;
 }
