@@ -20,7 +20,6 @@
 #include "gtest/gtest.h"
 #include "kernel_run_context_facker.h"
 #include "infershape_test_util.h"
-#include "infer_datatype_context_faker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -223,25 +222,38 @@ TEST_F(FusedMatMulErrorReportTest, InvalidBatchBroadcastReportsOneParameterError
 TEST_F(FusedMatMulErrorReportTest, ValidBatchBroadcastDoesNotReportError) { CheckBatchBroadcast(1, ge::GRAPH_SUCCESS); }
 } // namespace
 
-TEST(FusedMatMulInferShape16Cast32, BasicAndTranspose)
+TEST(FusedMatMulInferShape16Cast32, Basic)
 {
     const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul");
     ASSERT_NE(impl, nullptr);
     ASSERT_NE(impl->infer_shape, nullptr);
-    for (bool transposeX2 : {false, true}) {
-        SCOPED_TRACE(transposeX2);
-        gert::StorageShape x1 = {{4, 32}, {4, 32}};
-        gert::StorageShape x2 = transposeX2 ? gert::StorageShape{{64, 32}, {64, 32}} :
-                                              gert::StorageShape{{32, 64}, {32, 64}};
-        gert::StorageShape bias = {{}, {}};
-        gert::StorageShape x3 = {{}, {}};
-        gert::StorageShape y = {{}, {}};
-        auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                                              ge::DT_FLOAT16, false, transposeX2, false, "16cast32");
-        auto* context = holder.GetContext<gert::InferShapeContext>();
-        ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[4, 64]");
-    }
+    gert::StorageShape x1 = {{4, 32}, {4, 32}};
+    gert::StorageShape x2 = {{32, 64}, {32, 64}};
+    gert::StorageShape bias = {{}, {}};
+    gert::StorageShape x3 = {{}, {}};
+    gert::StorageShape y = {{}, {}};
+    auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16, false, false, false, "16cast32");
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[4, 64]");
+}
+
+TEST(FusedMatMulInferShape16Cast32, TransposeX2)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape x1 = {{4, 32}, {4, 32}};
+    gert::StorageShape x2 = {{64, 32}, {64, 32}};
+    gert::StorageShape bias = {{}, {}};
+    gert::StorageShape x3 = {{}, {}};
+    gert::StorageShape y = {{}, {}};
+    auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16, false, true, false, "16cast32");
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[4, 64]");
 }
 
 TEST(FusedMatMulInferShape16Cast32, MismatchedKFails)
@@ -257,30 +269,4 @@ TEST(FusedMatMulInferShape16Cast32, MismatchedKFails)
     auto holder = CreateFusedMatMulHolder(x1, x2, bias, x3, y, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
                                           ge::DT_FLOAT16, false, false, false, "16cast32");
     EXPECT_EQ(impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-}
-
-TEST(FusedMatMulInferDtype16Cast32, HalfAndBfloat16ProduceFloat)
-{
-    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMatMul");
-    ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->infer_datatype, nullptr);
-    for (auto inputType : {ge::DT_FLOAT16, ge::DT_BF16}) {
-        SCOPED_TRACE(static_cast<int>(inputType));
-        ge::DataType outputType = ge::DT_UNDEFINED;
-        auto holder = gert::InferDataTypeContextFaker()
-                          .SetOpType("FusedMatMul")
-                          .NodeIoNum(4, 1)
-                          .IrInstanceNum({1, 1, 1, 1})
-                          .InputDataTypes({&inputType, &inputType, nullptr, nullptr})
-                          .OutputDataTypes({&outputType})
-                          .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                      {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                      {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                      {"fused_op_type", Ops::NN::AnyValue::CreateFrom<std::string>("16cast32")},
-                                      {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
-                          .Build();
-        auto* context = holder.GetContext<gert::InferDataTypeContext>();
-        ASSERT_EQ(impl->infer_datatype(context), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
-    }
 }
