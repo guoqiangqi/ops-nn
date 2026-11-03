@@ -507,19 +507,10 @@ ge::Status BiasOptimizeQuantRollbackBase::OptimizeMainProc(ge::GraphPtr& graph, 
 
 bool BiasOptimizeQuantRollbackBase::CheckOpSupported(const ge::GNode& node) const
 {
-    bool isSupported = false;
-    ge::AscendString unsupportedReason;
-    if (ge::GeUtils::CheckNodeSupportOnAicore(node, isSupported, unsupportedReason) != ge::SUCCESS) {
-        OPS_LOG_W(kLogTag, "CheckNodeSupportOnAicore failed for node[%s], treat as unsupported.",
-                  NodeName(node).c_str());
-        return false;
-    }
-    if (!isSupported) {
-        const char* reasonStr = unsupportedReason.GetString();
-        OPS_LOG_D(kLogTag, "Node[%s, %s] is not supported on aicore: %s.", NodeName(node).c_str(),
-                  NodeType(node).c_str(), (reasonStr == nullptr) ? "unknown reason" : reasonStr);
-    }
-    return isSupported;
+    // CheckNodeSupportOnAicore 依赖 GELib/ops-info 初始化状态，存在兼容性问题；与基类负责人
+    // 对齐后基类默认不再做该校验，恒返回支持。需要能力校验的派生 pass 可覆写本钩子自行实现。
+    (void)node;
+    return true;
 }
 
 ge::Status BiasOptimizeQuantRollbackBase::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)

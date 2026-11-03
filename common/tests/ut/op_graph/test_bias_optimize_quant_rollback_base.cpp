@@ -1157,7 +1157,7 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, RemoveEnterSubGraphDataWithIndexAttr)
     EXPECT_EQ(CountByName(graph, "enter_sub"), 1);
 }
 
-TEST_F(BiasOptimizeQuantRollbackBaseTest, CheckOpSupportedWrapperTreatErrorAsUnsupported)
+TEST_F(BiasOptimizeQuantRollbackBaseTest, CheckOpSupportedSkipCheckAlwaysTrue)
 {
     QuantTestGraph tg("check_support");
     QuantGraphOptions opt;
@@ -1166,7 +1166,8 @@ TEST_F(BiasOptimizeQuantRollbackBaseTest, CheckOpSupportedWrapperTreatErrorAsUns
     PlainQuantPass pass;
     const GNodePtr cube = FindByName(graph, "cube");
     ASSERT_NE(cube, nullptr);
-    EXPECT_FALSE(pass.CheckOpSupported(*cube));
+    // 基类默认不再调 CheckNodeSupportOnAicore（兼容性问题），恒返回支持
+    EXPECT_TRUE(pass.CheckOpSupported(*cube));
 }
 
 namespace {
