@@ -32,7 +32,7 @@
 - Formula:
 
   $
-  blockIdx is the query sequence index from 0 to numQueries - 1, independent of the AIV core count.
+  blockIdx is the index of the kernel where the current code is executed.
   $
 
   $$
