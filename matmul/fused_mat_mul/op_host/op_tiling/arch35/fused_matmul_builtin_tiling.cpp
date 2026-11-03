@@ -528,7 +528,7 @@ MatMulV3TilingKey* FusedMatMulBuiltInTiling::GetTilingKeyObj()
     }
     fusedMatmulTilingKey_.SetFusedOpType(it->second);
     // FP32 fusion and non-add/mul operations do not need a separate high-precision key.
-    const bool supportsInnerPrecise = arch_ == NpuArch::DAV_3510 && IsAddMulOpType(opType_) &&
+    const bool supportsInnerPrecise = IsAddMulOpType(opType_) &&
                                       (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16);
     const FusedInnerPrecise innerPrecise = supportsInnerPrecise ? static_cast<FusedInnerPrecise>(innerPrecise_) :
                                                                   FusedInnerPrecise::HIGH_PERFORMANCE;

@@ -579,15 +579,6 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                     x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
             }
         }
-    } else { // 高阶API
-        if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO &&
-                      (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_GELU_ERF ||
-                       OPTYPE == F_OPTYPE_GELU_TANH) &&
-                      FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-            TPipe pipe;
-            GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
-            MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, yGM, tilingData);
-        }
     }
 #endif
 
