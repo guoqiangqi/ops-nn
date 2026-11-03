@@ -18,7 +18,7 @@
  *   R-01: var/accum/linear must have the same shape and dtype
  *   R-02: grad.shape[0] == indices.shape[0], grad.shape[1:] == var.shape[1:]
  *   R-03: indices must be 1-D
- *   R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape [1]
+ *   R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape size 1
  *   R-07: var must be >= 2-D
  */
 
@@ -55,7 +55,6 @@ constexpr int32_t IDX_L2 = 7;
 constexpr int32_t IDX_LR_POWER = 8;
 constexpr int64_t INDICES_INPUT_IDX = IDX_INDICES;
 constexpr size_t MIN_VAR_DIM_NUM = 2;
-constexpr int64_t UNKNOWN_DIM = -1;
 
 static const std::vector<std::pair<int32_t, const char*>> TENSOR_INPUT_LIST = {{IDX_ACCUM, "accum"},
                                                                                {IDX_LINEAR, "linear"}};
@@ -169,18 +168,15 @@ static ge::graphStatus CheckSparseApplyFtrlShapeAndType(gert::TilingContext* con
                                                        "The dtypes of input grad and var must be the same"),
                 return ge::GRAPH_FAILED);
 
-    // R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape [1], and same dtype as var
+    // R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape size 1, and same dtype as var
     for (const auto& item : SCALAR_INPUT_LIST) {
         auto scalarShape = context->GetInputShape(item.first);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
         auto scalarStorage = scalarShape->GetStorageShape();
-        bool scalarShapeValid = scalarStorage.IsScalar() ||
-                                (scalarStorage.GetDimNum() == 1 &&
-                                 (scalarStorage.GetDim(0) == 1 || scalarStorage.GetDim(0) == UNKNOWN_DIM));
         OP_CHECK_IF(
-            !scalarShapeValid,
+            !scalarStorage.IsScalar() && scalarStorage.GetShapeSize() != 1,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, item.second, Ops::Base::ToString(scalarStorage).c_str(),
-                                                  "The param must be a scalar(0D) or have shape [1]"),
+                                                  "The param must be a scalar(0D) or have shape size 1"),
             return ge::GRAPH_FAILED);
         auto scalarDesc = context->GetInputDesc(item.first);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarDesc);

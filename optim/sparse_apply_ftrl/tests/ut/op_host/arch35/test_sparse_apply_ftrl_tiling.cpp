@@ -433,30 +433,3 @@ TEST_F(SparseApplyFtrlTiling, sparse_apply_ftrl_var_float16_fail)
         {}, &compileInfo, 64, 262144, 4096);
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED, 0, "", {});
 }
-
-// scalar inputs only allow rank 0 or rank 1 with shape [1]; (1,1) should fail
-TEST_F(SparseApplyFtrlTiling, sparse_apply_ftrl_scalar_rank2_fail)
-{
-    struct SparseApplyFtrlCompileInfo {
-    } compileInfo;
-    gert::TilingContextPara tilingContextPara(
-        "SparseApplyFtrl",
-        {
-            {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input 0: var
-            {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input 1: accum
-            {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input 2: linear
-            {{{10, 16}, {10, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},   // input 3: grad
-            {{{10}, {10}}, ge::DT_INT32, ge::FORMAT_ND},           // input 4: indices
-            {{{1, 1}, {1, 1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // input 5: lr (rank 2, invalid)
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},               // input 6: l1
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},               // input 7: l2
-            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},               // input 8: lr_power
-        },
-        {
-            {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},
-            {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},
-        },
-        {}, &compileInfo, 64, 262144, 4096);
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED, 0, "", {});
-}
