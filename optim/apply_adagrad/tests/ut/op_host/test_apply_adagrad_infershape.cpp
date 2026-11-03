@@ -126,6 +126,22 @@ TEST_F(ApplyAdagradTest, apply_adagrad_infer_shape_scalar)
     RunInferShapeCase(var, lr, ge::DT_FLOAT, expectedOutputShape);
 }
 
+TEST_F(ApplyAdagradTest, apply_adagrad_infer_shape_lr_unknown_dim)
+{
+    gert::StorageShape var = {{8, 16}, {8, 16}};
+    gert::StorageShape lr = {{-1}, {-1}};
+    gert::Shape expectedOutputShape = {8, 16};
+    RunInferShapeCase(var, lr, ge::DT_FLOAT, expectedOutputShape);
+}
+
+TEST_F(ApplyAdagradTest, apply_adagrad_infer_shape_lr_unknown_rank)
+{
+    gert::StorageShape var = {{8, 16}, {8, 16}};
+    gert::StorageShape lr = {{-2}, {-2}};
+    gert::Shape expectedOutputShape = {8, 16};
+    RunInferShapeCase(var, lr, ge::DT_FLOAT, expectedOutputShape);
+}
+
 TEST_F(ApplyAdagradTest, apply_adagrad_infer_shape_unknown_rank)
 {
     gert::StorageShape var = {{-2}, {-2}};
