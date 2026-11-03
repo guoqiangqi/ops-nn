@@ -51,8 +51,7 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
         MIN_KERNEL) {
         auto davPlatformPtr = context_->GetPlatformInfo();
         if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
-                   static_cast<NpuArch>(5162);
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == static_cast<NpuArch>(5162);
         }
         return false;
     }
