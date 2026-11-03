@@ -180,7 +180,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>The data types of features or labels are not supported, or their shapes are inconsistent.</td>
+      <td>The data types of features and labels are not within the supported range.</td>
     </tr>
   </tbody></table>
 
