@@ -37,6 +37,8 @@
   \end{cases}
   $$
 
+  The piecewise conditions in the formula follow IEEE 754 floating-point comparison semantics: the dead-zone condition is |x| ≤ λ, and NaN compares false against any value, so x = NaN never falls into the dead zone. When x is NaN, the output at the corresponding position is grad; when grad is NaN and |x| > λ, the output at the corresponding position is NaN.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). Call the "aclnnHardshrinkBackwardGetWorkspaceSize" API first to obtain the workspace size required for the computation and the executor that contains the operator computation process. Then call the "aclnnHardshrinkBackward" API to perform the computation.
@@ -89,7 +91,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradOutput (aclTensor*)</td>
       <td>Input</td>
       <td>Gradient output from the previous step in backward propagation. It serves as the input to this backward operator and corresponds to grad in the formula.</td>
-      <td><ul><li>The shape of gradOutput satisfies the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.</li><li>The data type of gradOutput is the same as that of self and gradInput.</li></ul></td>
+      <td><ul><li>The shape of gradOutput satisfies the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with self.</li><li>Empty tensors are supported.</li><li>The data type of gradOutput can be different from that of self. When they are different, the computation is performed in the data type after data type promotion.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -99,7 +101,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>self (aclTensor*)</td>
       <td>Input</td>
       <td>Input tensor, corresponding to x in the formula.</td>
-      <td><ul><li>The shapes of gradOutput and self comply with the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li><li>gradOutput, self, and gradInput have the same data type.</li></ul></td>
+      <td><ul><li>The shapes of gradOutput and self comply with the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li><li>Empty tensors are supported.</li><li>The data type of self can be different from that of gradOutput. When they are different, the computation is performed in the data type after data type promotion.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -109,8 +111,8 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>lambd (aclScalar*)</td>
       <td>Input</td>
       <td>λ in the formula.</td>
-      <td>If λ is less than 0, it is regarded as 0.</td>
-      <td>FLOAT</td>
+      <td>The value is not restricted. If λ is less than 0, it is regarded as 0. If λ is +inf, the output is 0 for non-NaN elements. If λ is NaN, all gradients are passed through.</td>
+      <td>FLOAT, DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -119,7 +121,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradInput (aclTensor*)</td>
       <td>Output</td>
       <td>HardshrinkBackward(x,grad) in the formula.</td>
-      <td><ul><li>The shape of gradInput is the same as that of the tensor obtained by broadcasting self and gradOutput.</li><li>Empty tensors are supported.</li><li>The data type of gradOutput is the same as that of self and gradInput.</li></ul></td>
+      <td><ul><li>The shape of gradInput is the same as that of the tensor obtained by broadcasting self and gradOutput.</li><li>Empty tensors are supported.</li><li>The data type of gradInput must support conversion from the data type promoted from gradOutput and self.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -165,7 +167,7 @@ aclnnStatus aclnnHardshrinkBackward(
   </colgroup>
   <thead>
     <tr>
-      <th>Error Code</th>
+      <th>Return Code</th>
       <th>Error Code</th>
       <th>Description</th>
     </tr>
@@ -177,9 +179,15 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>The passed gradOutput, self, lambd, or gradInput is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
-      <td>The data types and data formats of self, lambd, and gradInput are not within the supported range.</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>The data types of gradOutput, self, lambd, or gradInput are not within the supported range.</td>
+    </tr>
+    <tr>
+      <td>The data type promoted from gradOutput and self cannot be converted to the data type of gradInput.</td>
+    </tr>
+    <tr>
+      <td>The number of dimensions of gradOutput, self, or gradInput is greater than 8.</td>
     </tr>
     <tr>
       <td>The shapes of self and gradOutput do not meet the broadcast conditions.</td>
@@ -234,6 +242,7 @@ aclnnStatus aclnnHardshrinkBackward(
 
 ## Constraints
 
+- `-1` (dynamic dimension) and `-2` (dynamic rank) marks are processed by the host inference phase according to framework conventions. During the execution phase, shapes must have been concretized.
 - Deterministic computation:
   - aclnnHardshrinkBackward defaults to a deterministic implementation.
 
