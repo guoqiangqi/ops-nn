@@ -19,6 +19,7 @@
 #include "transpose_batch_mat_mul_asw_block_advanced.h"
 #include "transpose_batch_mat_mul_asw_kernel.h"
 #include "transpose_batch_mat_mul_asw_split_k_kernel.h"
+#include "transpose_batch_mat_mul_iterbatch_kernel.h"
 using namespace TransposeBatchMatMulAdvanced;
 
 using namespace AscendC;
@@ -53,7 +54,8 @@ constexpr CubeFormat format_x2 = CubeFormat::ND;
         op.Process();                                                                    \
     } while (0)
 
-template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL>
+template <int8_t PERM_X1, int8_t PERM_X2, int8_t BATCH_SPLIT, int8_t API_LEVEL, int8_t TBMODEL, int8_t PERM_Y,
+          int8_t ITER_MODEL>
 __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM,
                                                    GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
@@ -105,6 +107,26 @@ __global__ __aicore__ void transpose_batch_mat_mul(GM_ADDR aGM, GM_ADDR bGM, GM_
 #if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
                          TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC &&
+                         ITER_MODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_MODEL_ITER_BATCH &&
+                         BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
+                         PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2 && !IS_INT_8_OUTPUT) {
+        // iterbatch模板: 等batch L1/L0 batch流水(permY=[0,1,2] bmn输出, tiling准入保证);
+        // int8量化输出经scale准入拒绝(tiling侧hasScale校验), 此处不实例化(Blaze iterbatch不支持量化fixpipe)
+        TransposeBatchMatMulAdvanced::TBMMIterBatchTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                                layoutB, layoutC, PERM_X1>(aGM, bGM, biasGM, cGM,
+                                                                                           nullptr, tilingData);
+    } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC &&
+                         ITER_MODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_MODEL_ITER_BATCH &&
+                         BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
+                         PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_1_0_2 && !IS_INT_8_OUTPUT) {
+        // iterbatch模板: x1为mbk非连续存储(permX1=[1,0,2])
+        TransposeBatchMatMulAdvanced::TBMMIterBatchTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                                layoutB, layoutC, PERM_X1>(aGM, bGM, biasGM, cGM,
+                                                                                           nullptr, tilingData);
+    } else if constexpr (API_LEVEL == TRANSPOSE_BATCH_MAT_MUL_TENSOR_LEVEL &&
+                         TBMODEL == TRANSPOSE_BATCH_MAT_MUL_BASIC &&
+                         ITER_MODEL == TRANSPOSE_BATCH_MAT_MUL_ITER_MODEL_FOR_BATCH &&
                          BATCH_SPLIT == TRANSPOSE_BATCH_MAT_MUL_BATCH_SPLIT_FALSE &&
                          PERM_X1 == TRANSPOSE_BATCH_MAT_MUL_PERM_X1_0_1_2) {
         TransposeBatchMatMulAdvanced::TBMMTensorKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
