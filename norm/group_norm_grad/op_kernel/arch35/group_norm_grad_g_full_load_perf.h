@@ -34,6 +34,12 @@
  *           无HW方向loop与逐元素BRC，dx按1D直搬GM；Cpg=1交叉域rstd/c2/c3/gamma为[gF]
  *           扁平向量整段批向量化）
  * stage4：NC reduce成C（dgamma/dbeta，复用NlaseReduce公共件，mode1/mode2对主kernel不可见）。
+ * N=1高速分支（2026-11-04）：NC reduce在N=1退化为恒等——FuseStage的stage2部分直出：
+ * dgamma中间量与db块（先于乘gamma的原始值即最终输出）直接StoreOneTensorForDtypeT落U经
+ * 原outQue（fp32口径buffer半量富余）搬出dgammaOut/dbetaOut（cStart行基址、GM行距CPerG与
+ * wsDg/wsDb逐字同构；cast与stage4的VFCastFloat2T同castTrait位级等价），wsDg/wsDb不再落GM、
+ * stage4整体跳过（省FuseStage→stage4的SyncAll屏障与workspace的GM写+读往返；N为全核一致
+ * 量，各核同分支无同步问题）。
  * 相比bigNG削减的循环层级与同步：无stage间SyncAll（仅FuseStage→stage4一道，全核参与）、
  * 无NC/Cpg/HW二分折叠树（门限内Cpg/HW<=128整块直取）、无wsDs与c2/c3的GM往返（ds/sum1/
  * sum2/c2/c3全程UB驻留）、无ds/db tile物化（装载即cast乘、寄存器直归约，bigNG/lngv3为物化
@@ -110,11 +116,13 @@ private:
     __aicore__ inline void FuseStageProcess();
     // 单个NGLoop数据块处理：stage1部分（per-g ds/db）→批级搬入→stage2部分（dgamma/dbeta中间量
     // +sum1/sum2+c2/c3）→stage3部分（per-g dx），一遍完成；cpgChunk/C/CPerG/HxW/cpgAlignBlock/
-    // hwAlign/sInv为热路径标量（FuseStageProcess入口自成员承接后经参数下发持续复用）
+    // hwAlign/sInv为热路径标量（FuseStageProcess入口自成员承接后经参数下发持续复用）；n1Direct
+    // 为N=1高速分支开关（FuseStageProcess入口一次承接自成员下发的寄存器量——分派上提避免
+    // 每块重复读shapeN成员，N1直出函数noinline外置不内联污染热路径寄存器分配/指令布局）
     __aicore__ inline void FuseStageComputeBlock(uint32_t nIdx, uint32_t gOffset, int64_t ngOffset,
                                                  uint32_t curG, uint32_t cpgChunk, int64_t C, uint32_t CPerG,
                                                  int64_t HxW, uint32_t cpgAlignBlock, uint32_t hwAlign,
-                                                 float sInv,
+                                                 float sInv, bool n1Direct,
                                                  const LocalTensor<float>& meanF32,
                                                  const LocalTensor<float>& rstdF32,
                                                  const LocalTensor<float>& sum1Row, const LocalTensor<float>& sum2Row,
@@ -192,16 +200,35 @@ private:
                                                    uint32_t CPerG, uint32_t cpgAlignBlock);
     // dgamma中间量：dgamma[g][c]=(ds[g][c]-db[g][c]*mean[g])*rstd[g]（mean/rstd按行取单元素
     // BRC广播；Neg+MulAddDst构成FMA结构，括号次序与bigNG家族逐序一致；先于乘gamma用原始
-    // ds/db计算），计算写入outQue tensor后搬出GM（GM行距CPerG）
+    // ds/db计算），计算写入outQue tensor后搬出GM（GM行距CPerG）；N=1高速分支由调用点分派
+    // FuseStageDgammaN1Direct直出（n1Direct寄存器参数）
     __aicore__ inline void FuseStageComputeDgammaBlock(int64_t ncStart, const LocalTensor<float>& dsBlock,
                                                        const LocalTensor<float>& dbBlock,
                                                        const LocalTensor<float>& meanF32,
                                                        const LocalTensor<float>& rstdF32, uint32_t curG,
                                                        uint32_t CPerG, uint32_t cpgAlignBlock);
     // db块经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步；
-    // bigNG BigNGStage1CopyOutResult样式）
+    // bigNG BigNGStage1CopyOutResult样式）；N=1高速分支由调用点分派FuseStageDbN1Direct直出
     __aicore__ inline void FuseStageCopyOutDbBlock(int64_t ncStart, const LocalTensor<float>& dbBlock,
                                                    uint32_t curG, uint32_t CPerG, uint32_t cpgAlignBlock);
+    // N=1高速分支dgamma直出：dgamma中间量=(ds-db*mean)*rstd（计算与通用路径逐序一致）直接
+    // StoreOneTensorForDtypeT落U经outQueueDgamma（fp32口径buffer，U半量富余）搬出dgammaOut
+    // （cStart行基址、GM行距CPerG与wsDg逐字同构；cast与stage4的VFCastFloat2T同castTrait
+    // 位级等价），wsDg不落GM（stage4整体跳过，省SyncAll与workspace往返）；noinline外置——
+    // 避免内联进FuseStageComputeBlock热路径污染寄存器分配/指令布局（HW=1大N多块实测+23%）
+    __aicore__ __attribute__((noinline)) void FuseStageDgammaN1Direct(int64_t cStart,
+                                                                       const LocalTensor<float>& dsBlock,
+                                                                       const LocalTensor<float>& dbBlock,
+                                                                       const LocalTensor<float>& meanF32,
+                                                                       const LocalTensor<float>& rstdF32,
+                                                                       uint32_t curG, uint32_t CPerG,
+                                                                       uint32_t cpgAlignBlock);
+    // N=1高速分支dbeta直出：db块（先于乘gamma的原始值即最终输出）直接StoreOneTensorForDtypeT
+    // 落U经outQueueDb搬出dbetaOut（cStart行基址、GM行距CPerG与wsDb逐字同构；原wsDb落GM+
+    // stage4读回归约在N=1退化为恒等）；noinline外置（同上）
+    __aicore__ __attribute__((noinline)) void FuseStageDbN1Direct(int64_t cStart,
+                                                                   const LocalTensor<float>& dbBlock, uint32_t curG,
+                                                                   uint32_t CPerG, uint32_t cpgAlignBlock);
     // 数据块原位乘gamma（逐行物化乘积，reduce阶段纯求和）：block[g][:] *= gammaF32[g][:]
     // （dgamma/dbeta搬出之后执行，bigNG BigNGStage2MulBlockByGamma样式）
     __aicore__ inline void FuseStageMulBlockByGamma(const LocalTensor<float>& block,
@@ -485,6 +512,13 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Process()
     if (!dgammaIsRequire && !dbetaIsRequire) {
         return;
     }
+    if (shapeN == 1) {
+        // N=1高速分支：NC reduce退化为恒等——dgamma/dbeta已由FuseStage的stage2部分直接cast
+        // 写出（FuseStageDgammaN1Direct/FuseStageDbN1Direct，块内单核完整写入无跨核依赖），
+        // stage4整体跳过（省SyncAll屏障与wsDg/wsDb的GM往返；N为全核一致量，各核同分支
+        // 无同步问题）
+        return;
+    }
     // 前置屏障：FuseStage写入的wsDg/wsDb需全核落地后才能被stage4的MTE搬入读取；SyncAll需
     // 全核参与（含非FuseStage核），同时隔离FuseStage的MTE并发
     SyncAll();
@@ -549,6 +583,8 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
         c3Row = c3RowBuf.Get<float>();
     }
     LocalTensor<float> reduceSumTmp = reduceSumTmpBuf.Get<float>();
+    // N=1高速分支开关：入口一次承接为寄存器量经参数下发（避免每块重复读shapeN成员）
+    bool n1Direct = (shapeN == 1);
     for (uint32_t ngLoopIdx = 0; ngLoopIdx < ngLoopCurCore; ngLoopIdx++) {
         uint32_t ngBlockIdx = gCurCoreFirstIdx + ngLoopIdx;
         uint32_t gIdx = ngBlockIdx % gLoopCnt;
@@ -558,7 +594,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
         uint32_t gOffset = gIdx * gFactor;
         int64_t ngOffset = nIdx * G + gOffset; // mean/rstd的GM行基址（GM寻址量int64）
         FuseStageComputeBlock(nIdx, gOffset, ngOffset, curG, cpgChunk, C, CPerG, HxW, cpgAlignBlock, hwAlign,
-                              sInv, meanF32, rstdF32, sum1Row, sum2Row, c2Row, c3Row, reduceSumTmp);
+                              sInv, n1Direct, meanF32, rstdF32, sum1Row, sum2Row, c2Row, c3Row, reduceSumTmp);
     }
 }
 
@@ -568,7 +604,7 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageProcess()
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
     uint32_t nIdx, uint32_t gOffset, int64_t ngOffset, uint32_t curG, uint32_t cpgChunk,
-    int64_t C, uint32_t CPerG, int64_t HxW, uint32_t cpgAlignBlock, uint32_t hwAlign, float sInv,
+    int64_t C, uint32_t CPerG, int64_t HxW, uint32_t cpgAlignBlock, uint32_t hwAlign, float sInv, bool n1Direct,
     const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
     const LocalTensor<float>& sum1Row, const LocalTensor<float>& sum2Row,
     const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row, const LocalTensor<float>& reduceSumTmp)
@@ -690,13 +726,22 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeBlock(
         FuseStageLoadNgRow(inQueueRstd, rstdInTensorGM[ngOffset], curG, rstdF32);
     }
     // ===== stage2部分：dgamma/dbeta中间量搬出GM（用原始ds/db，先于乘gamma；dbeta-only无
-    // dgamma变换直接落db） =====
+    // dgamma变换直接落db）——N=1高速分支分派直出dgammaOut/dbetaOut（n1Direct寄存器参数，
+    // 直出函数noinline外置；直出行基址cStart就地取本块常量） =====
     if (dgammaIsRequire) {
-        FuseStageComputeDgammaBlock(ncStart, dsBlock, dbBlock, meanF32, rstdF32, curG, CPerG,
-                                   cpgAlignBlock);
+        if (n1Direct) {
+            FuseStageDgammaN1Direct(cStart, dsBlock, dbBlock, meanF32, rstdF32, curG, CPerG, cpgAlignBlock);
+        } else {
+            FuseStageComputeDgammaBlock(ncStart, dsBlock, dbBlock, meanF32, rstdF32, curG, CPerG,
+                                        cpgAlignBlock);
+        }
     }
     if (dbetaIsRequire) {
-        FuseStageCopyOutDbBlock(ncStart, dbBlock, curG, CPerG, cpgAlignBlock);
+        if (n1Direct) {
+            FuseStageDbN1Direct(cStart, dbBlock, curG, CPerG, cpgAlignBlock);
+        } else {
+            FuseStageCopyOutDbBlock(ncStart, dbBlock, curG, CPerG, cpgAlignBlock);
+        }
     }
     // ===== stage2~3部分：原位乘gamma →行AR reduce得sum1/sum2[curG] →c2/c3[curG]（UB驻留） =====
     if (dxIsRequire) {
@@ -1298,12 +1343,12 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCastGammaToF32
 
 // dgamma中间量：dgamma[g][c]=(ds[g][c]-db[g][c]*mean[g])*rstd[g]（mean/rstd按行取单元素
 // BRC广播；Neg+MulAddDst构成FMA，括号次序与bigNG家族逐序一致），计算写入outQue tensor后
-// 搬出GM（GM行距CPerG、UB行距CpgAlignBlock）
+// 搬出GM（GM行距CPerG、UB行距CpgAlignBlock）；N=1高速分支由调用点分派直出（原始体零改动）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDgammaBlock(
     int64_t ncStart, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
     const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, uint32_t curG, uint32_t CPerG,
-                                                       uint32_t cpgAlignBlock)
+    uint32_t cpgAlignBlock)
 {
     LocalTensor<float> dgammaBlock = outQueueDgamma.AllocTensor<float>();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsBlock.GetPhyAddr();
@@ -1376,12 +1421,13 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeDgammaB
 }
 
 // db块经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步；块内
-// [curG,CpgAlignBlock]区域连续，行padding不被CopyOut读出）
+// [curG,CpgAlignBlock]区域连续，行padding不被CopyOut读出）；N=1高速分支由调用点分派直出
+// （原始体零改动）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCopyOutDbBlock(int64_t ncStart,
-                                                                                   const LocalTensor<float>& dbBlock,
-                                                                                   uint32_t curG, uint32_t CPerG,
-                                                                                   uint32_t cpgAlignBlock)
+                                                                                  const LocalTensor<float>& dbBlock,
+                                                                                  uint32_t curG, uint32_t CPerG,
+                                                                                  uint32_t cpgAlignBlock)
 {
     LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
     CopyUB2UB(dbOut, dbBlock, curG * cpgAlignBlock);
@@ -1392,6 +1438,136 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageCopyOutDbBlock
     } else {
         CopyOut(dbWorkspaceGM[ncStart], dbOut, curG, CPerG, CPerG, cpgAlignBlock);
     }
+    outQueueDb.FreeTensor(dbOut);
+}
+
+// N=1高速分支dgamma直出：dgamma[g][c]=(ds[g][c]-db[g][c]*mean[g])*rstd[g]（计算括号次序与通用
+// 路径逐序一致），计算结果直接StoreOneTensorForDtypeT落U经outQueueDgamma（fp32口径buffer，U半量
+// 富余）搬出dgammaOut（cStart行基址、GM行距CPerG与wsDg逐字同构——N=1时NC偏移即C偏移）；cast与
+// stage4的VFCastFloat2T同castTrait位级等价，wsDg不再落GM（stage4整体跳过）
+template <typename T, typename U>
+__aicore__ __attribute__((noinline)) void GroupNormGradGFullLoadPerf<T, U>::FuseStageDgammaN1Direct(
+    int64_t cStart, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
+    const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, uint32_t curG, uint32_t CPerG,
+    uint32_t cpgAlignBlock)
+{
+    LocalTensor<U> dgammaBlock = outQueueDgamma.AllocTensor<U>();
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsBlock.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbBlock.GetPhyAddr();
+    __ubuf__ float* ubMean = (__ubuf__ float*)meanF32.GetPhyAddr();
+    __ubuf__ float* ubRstd = (__ubuf__ float*)rstdF32.GetPhyAddr();
+    __ubuf__ U* ubDgamma = (__ubuf__ U*)dgammaBlock.GetPhyAddr();
+    if (CPerG == 1) {
+        // CPerG=1特化：ds/db/mean/rstd/dgamma均为[gF]连续向量——沿g尺度向量化（mean/rstd向量
+        // 装载，无BRC），dgamma直落U后1D直搬dgammaOut
+        uint16_t segCnt = static_cast<uint16_t>((curG + VecLen_ - 1) / VecLen_);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> dsReg;
+            RegTensor<float> dbReg;
+            RegTensor<float> meanReg;
+            RegTensor<float> rstdReg;
+            for (uint16_t i = 0; i < segCnt; i++) {
+                uint32_t sreg = static_cast<uint32_t>(curG - i * VecLen_);
+                MaskReg preg = UpdateMask<float>(sreg);
+                int64_t off = i * VecLen_; // 段内元素偏移
+                LoadAlign(dsReg, ubDs + off);
+                LoadAlign(dbReg, ubDb + off);
+                LoadAlign(meanReg, ubMean + off);
+                LoadAlign(rstdReg, ubRstd + off);
+                // dgamma=(ds-db*mean)*rstd：Neg+MulAddDst构成FMA（括号次序与通用路径逐序一致）
+                Neg(dbReg, dbReg, preg);
+                MulAddDst(dsReg, dbReg, meanReg, preg);
+                Mul(dsReg, dsReg, rstdReg, preg);
+                StoreOneTensorForDtypeT<U>(ubDgamma, dsReg, preg, static_cast<uint32_t>(off));
+            }
+        }
+        outQueueDgamma.EnQue(dgammaBlock);
+        dgammaBlock = outQueueDgamma.DeQue<U>();
+        CopyOut(dgammaOutTensorGM[cStart], dgammaBlock, curG);
+        outQueueDgamma.FreeTensor(dgammaBlock);
+        return;
+    }
+    uint16_t loopCnt = static_cast<uint16_t>((CPerG + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> dsReg;
+        RegTensor<float> dbReg;
+        RegTensor<float> meanReg;
+        RegTensor<float> rstdReg;
+        for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
+            uint32_t gRowOff = g * cpgAlignBlock; // 本g行偏移（每g一次乘，ds/db/dgamma三块共用）
+            // mean/rstd按行取单元素BRC广播（vector方式）
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, ubMean + g);
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + g);
+            uint32_t sreg = static_cast<uint32_t>(CPerG);
+            for (uint16_t i = 0; i < loopCnt; i++) {
+                MaskReg preg = UpdateMask<float>(sreg);
+                int64_t off = gRowOff + i * VecLen_; // 行内第i个VL的元素偏移（同一乘加只算一次）
+                LoadAlign(dsReg, ubDs + off);
+                LoadAlign(dbReg, ubDb + off);
+                // dgamma=(ds-db*mean)*rstd：Neg+MulAddDst构成FMA（括号次序与通用路径逐序一致）
+                Neg(dbReg, dbReg, preg);
+                MulAddDst(dsReg, dbReg, meanReg, preg);
+                Mul(dsReg, dsReg, rstdReg, preg);
+                StoreOneTensorForDtypeT<U>(ubDgamma, dsReg, preg, static_cast<uint32_t>(off));
+            }
+        }
+    }
+    outQueueDgamma.EnQue(dgammaBlock);
+    dgammaBlock = outQueueDgamma.DeQue<U>();
+    CopyOut(dgammaOutTensorGM[cStart], dgammaBlock, curG, CPerG, CPerG, cpgAlignBlock);
+    outQueueDgamma.FreeTensor(dgammaBlock);
+}
+
+// N=1高速分支dbeta直出：db块（先于乘gamma的原始值即最终输出）直接StoreOneTensorForDtypeT落U经
+// outQueueDb（fp32口径buffer，U半量富余）搬出dbetaOut（cStart行基址、GM行距CPerG与wsDb逐字同构
+// ——N=1时NC偏移即C偏移）；原wsDb落GM+stage4读回归约在N=1退化为恒等
+template <typename T, typename U>
+__aicore__ __attribute__((noinline)) void GroupNormGradGFullLoadPerf<T, U>::FuseStageDbN1Direct(int64_t cStart,
+                                                                               const LocalTensor<float>& dbBlock,
+                                                                               uint32_t curG, uint32_t CPerG,
+                                                                               uint32_t cpgAlignBlock)
+{
+    LocalTensor<U> dbOut = outQueueDb.AllocTensor<U>();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbBlock.GetPhyAddr();
+    __ubuf__ U* ubOut = (__ubuf__ U*)dbOut.GetPhyAddr();
+    if (CPerG == 1) {
+        // CPerG=1特化：[gF]连续向量沿g尺度向量化，1D直搬dbetaOut
+        uint16_t segCnt = static_cast<uint16_t>((curG + VecLen_ - 1) / VecLen_);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> dbReg;
+            for (uint16_t i = 0; i < segCnt; i++) {
+                uint32_t sreg = static_cast<uint32_t>(curG - i * VecLen_);
+                MaskReg preg = UpdateMask<float>(sreg);
+                LoadAlign(dbReg, ubDb + i * VecLen_);
+                StoreOneTensorForDtypeT<U>(ubOut, dbReg, preg, i * VecLen_);
+            }
+        }
+        outQueueDb.EnQue(dbOut);
+        dbOut = outQueueDb.DeQue<U>();
+        CopyOut(dbetaOutTensorGM[cStart], dbOut, curG);
+        outQueueDb.FreeTensor(dbOut);
+        return;
+    }
+    uint16_t loopCnt = static_cast<uint16_t>((CPerG + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> dbReg;
+        for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
+            uint32_t sreg = static_cast<uint32_t>(CPerG);
+            for (uint16_t i = 0; i < loopCnt; i++) {
+                MaskReg preg = UpdateMask<float>(sreg);
+                int64_t off = g * cpgAlignBlock + i * VecLen_; // 行内第i个VL的元素偏移
+                LoadAlign(dbReg, ubDb + off);
+                StoreOneTensorForDtypeT<U>(ubOut, dbReg, preg, static_cast<uint32_t>(off));
+            }
+        }
+    }
+    outQueueDb.EnQue(dbOut);
+    dbOut = outQueueDb.DeQue<U>();
+    CopyOut(dbetaOutTensorGM[cStart], dbOut, curG, CPerG, CPerG, cpgAlignBlock);
     outQueueDb.FreeTensor(dbOut);
 }
 

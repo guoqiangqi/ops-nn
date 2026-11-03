@@ -36,6 +36,18 @@
  *           步长1（rstd*gamma行元素BRC）、hw轴步长VL
  *   stage4：NC reduce成C（复用group_norm_grad_ra_reduce_common：tiling解析/init/buffer
  *           分配/执行核数包裹由其自管理，mode1/mode2与buffer细节对主kernel不可见）
+ * N=1高速分支（2026-11-04）：NC reduce在N=1退化为恒等——dbeta由stage1的db行和直接cast写出
+ * dbetaOut（StoreOneTensorForDtypeT落U经outQueueDb，fp32口径buffer半量富余；通用路径读二分树
+ * 结果行、HW=1路径读flat db流，均与stage4的VFCastFloat2T同castTrait位级等价），dgamma中间量由
+ * stage2直出dgammaOut（cStart行基址、GM行距CPerG与wsDgamma逐字同构——N=1时NC偏移即C偏移），
+ * wsDgamma不再落GM、stage4整体跳过（省末尾SyncAll与workspace读回；N为全核一致量，各核同分支
+ * 无同步问题）；wsDs/wsDb仍由stage1落GM（stage2的dgamma中间量/sum消费），N=1且dbeta-only时
+ * 无消费者不再落。
+ * HW=1高速分支（2026-11-04，stage1/stage3）：[NC,1]/[Cpg,1]块的行列为元素连续的flat向量——
+ * stage1整个物化/LastReduceSum/UpdataCache/结果行CopyUB2UB过渡链路跳过（HW=1行和=元素本身），
+ * dy/x按[curNC]1D直搬，ds=x*dy/db=dy双流elementwise VF直写outQue全VL向量化（替代通用路径
+ * 逐行1/64掩码），1D搬出wsDs/wsDb；stage3的dy/x/dx改1D直搬，rstd*gamma行向量装载（替代
+ * 逐行BRC），dx的FMA链（Mul+MulAddDst+Add）逐序不变，段masked全VL向量化。
  * workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
  */
 #ifndef GROUP_NORM_GRAD_BIG_NG_RECOMPUTE_CPERG_HW_H
@@ -86,6 +98,28 @@ private:
     __aicore__ inline void BigNGStage1CopyOutResult(TQue<QuePosition::VECOUT, 2>& outQueue,
                                                     const GlobalTensor<float>& dstGM,
                                                     const LocalTensor<float>& cacheRow, int64_t curNC);
+    // ==================== HW=1高速分支：stage1 flat直出（[NC,1]元素连续） ====================
+    // stage1整体flat化：dy/x按[curNC]1D直搬→ds=x*dy/db=dy双流elementwise VF直写outQue→1D搬出
+    // wsDs/wsDb；N=1时db流值即dbeta直接cast写出dbetaOut；dbeta-only（N=1且无stage2消费者）时
+    // wsDs/wsDb不落GM、x不搬入（dy单流直落U）
+    __aicore__ inline void BigNGStage1ProcessHw1();
+    // N=1 dbeta直出（通用stage1路径共用）：db二分树结果行cast到U经outQueueDb（fp32口径buffer，
+    // U半量富余）1D搬出dbetaOut（db行和即最终输出，NC reduce恒等；原wsDb落GM+stage4读回退化）
+    __aicore__ inline void BigNGStage1CopyOutDbetaDirect(const LocalTensor<float>& dbCacheRow,
+                                                         int64_t ncOff,
+                                                         int64_t curNC);
+    // HW=1 flat双流elementwise VF：ds=x*dy、db=dy（装载即cast，HW=1行和=元素本身）直写dsOut/dbOut
+    // 两个fp32 outQue tensor（段masked全VL向量化）
+    __aicore__ inline void Stage1Hw1FlatDualVF(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
+                                               const LocalTensor<float>& dsOut, const LocalTensor<float>& dbOut,
+                                               int64_t curNC);
+    // fp32结果行cast到U的flat VF（N=1 dbeta直出共用：读fp32源行，StoreOneTensorForDtypeT落U；
+    // 与stage4的VFCastFloat2T同castTrait位级等价）
+    __aicore__ inline void Stage1CastRowToUVF(const LocalTensor<float>& srcRow, const LocalTensor<U>& dstU,
+                                              int64_t curNC);
+    // HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
+    __aicore__ inline void Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU,
+                                            int64_t curNC);
     // ==================== stage2：NC reduce成NG + dgamma中间量 + c2/c3（NGLoop分核） ====================
     __aicore__ inline void BigNGStage2Init();
     __aicore__ inline void BigNGStage2Process();
@@ -108,8 +142,19 @@ private:
     // BRC广播；Neg + MulAddDst构成FMA结构，括号次序与标量版逐序一致；先于乘gamma用原始
     // ds/db计算）并搬出GM
     __aicore__ inline void BigNGStage2ComputeDgammaBlock(
-        const GlobalTensor<float>& dgammaGM, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
-        const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, int64_t curG, int64_t curCpg);
+        const GlobalTensor<float>& dgammaGM, int64_t cStart, const LocalTensor<float>& dsBlock,
+        const LocalTensor<float>& dbBlock, const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
+        int64_t curG, int64_t curCpg);
+    // N=1高速分支dgamma直出：dgamma中间量=(ds-db*mean)*rstd（计算括号次序与通用路径逐序一致）
+    // 直接StoreOneTensorForDtypeT落U经outQueueDgamma（fp32口径buffer，U半量富余）搬出dgammaOut
+    // （cStart行基址、GM行距CPerG与wsDgamma逐字同构——N=1时NC偏移即C偏移）；cast与stage4的
+    // VFCastFloat2T同castTrait位级等价，wsDgamma不再落GM
+    __aicore__ inline void BigNGStage2DgammaN1Direct(int64_t cStart,
+                                                      const LocalTensor<float>& dsBlock,
+                                                      const LocalTensor<float>& dbBlock,
+                                                      const LocalTensor<float>& meanF32,
+                                                      const LocalTensor<float>& rstdF32, int64_t curG,
+                                                      int64_t curCpg);
     // 数据块乘gamma（逐行物化乘积，reduce阶段纯求和）：block[g][:] *= gammaBlock[g][:]
     __aicore__ inline void BigNGStage2MulBlockByGamma(const LocalTensor<float>& block, const LocalTensor<U>& gammaBlock,
                                                       int64_t curG, int64_t curCpg);
@@ -128,6 +173,20 @@ private:
     // VF计算dx+搬出）；c2/c3/rstd标量按ngIdx取一次（块内共享）
     __aicore__ inline void BigNGStage3ComputeBlock(int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar,
                                                    float c2, float c3, const LocalTensor<float>& rstdMulGamma);
+    // ==================== HW=1高速分支：stage3 flat dx（[Cpg,1]元素连续） ====================
+    // stage3单块整体flat化：gamma搬入+rstd*gamma行（与通用路径共用RstdMulGammaRow，已是cpg轴
+    // 向量化）→dy/x按[curCpg]1D直搬→flat dx VF→dx按[curCpg]1D直搬（GM的[Cpg,HW=1]块即连续
+    // [curCpg]元素；通用路径逐行BRC+逐行1/64掩码替代为全VL向量化）
+    __aicore__ inline void BigNGStage3ComputeBlockHw1(int64_t nIdx, int64_t cpgOffset,
+                                                       int64_t curCpg,
+                                                      float rstdScalar, float c2, float c3,
+                                                      const LocalTensor<float>& rstdMulGamma);
+    // HW=1 flat dx VF：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，FMA结构与通用路径
+    // Stage3ComputeDxBlock逐序一致）——rstd*gamma行改为向量装载（通用路径按行BRC广播），
+    // c2/c3标量brc到vl（块内共用），段masked全VL向量化
+    __aicore__ inline void Stage3Hw1FlatDxVF(const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor,
+                                             const LocalTensor<T>& xTensor, const LocalTensor<float>& prodRow,
+                                             float c2, float c3, int64_t curCpg);
     // rstd*gamma行：rstd标量brc到一个VL，乘gamma（b16在寄存器内cast）后将中间结果写到UB
     __aicore__ inline void Stage3ComputeRstdMulGammaRow(const LocalTensor<float>& prodRow,
                                                         const LocalTensor<U>& gammaRow, float rstdScalar,
@@ -226,6 +285,9 @@ private:
     GlobalTensor<T> xInTensorGMStage1;
     GlobalTensor<float> dsWorkspaceGMStage1;
     GlobalTensor<float> dbWorkspaceGMStage1;
+    // dbeta输出stage1视图（N=1高速分支：dbeta由stage1直出，ncOff为核内视图偏移需核基址视图；
+    // 仅stage1参与核Init内绑定，与非参与核不触达一致）
+    GlobalTensor<U> dbetaOutTensorGMStage1;
     // buffer pool：base持有整个UB区域，各stage共用一个pool（各stage Init内reset后重新分配）
     NlaseReduceBufPool baseBufPool;
     NlaseReduceBufPool stageBufPool;
@@ -365,6 +427,13 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     if (!dgammaIsRequire && !dbetaIsRequire) {
         return;
     }
+    if (N == 1) {
+        // N=1高速分支：NC reduce退化为恒等——dbeta已由stage1直接cast写出dbetaOut（通用路径
+        // BigNGStage1CopyOutDbetaDirect/HW=1路径flat直出）、dgamma由stage2直出dgammaOut
+        // （BigNGStage2DgammaN1Direct），stage4整体跳过（省末尾SyncAll与wsDgamma/wsDb读回；
+        // N为全核一致量，各核同分支无同步问题）
+        return;
+    }
     // 前置屏障：stage2/stage3的buffer/queue未释放（free/reset收敛在stage4的Init），需等
     // 全部搬出落地后才能进入pool reset，同时隔离相邻stage的MTE并发；SyncAll需全核参与
     SyncAll();
@@ -400,6 +469,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init
     xInTensorGMStage1.SetGlobalBuffer(xInTensorGM.GetPhyAddr(ncOffset * HxW), stage1NcCurCore * HxW);
     dsWorkspaceGMStage1.SetGlobalBuffer(dsWorkspaceGM.GetPhyAddr(ncOffset), stage1NcCurCore);
     dbWorkspaceGMStage1.SetGlobalBuffer(dbWorkspaceGM.GetPhyAddr(ncOffset), stage1NcCurCore);
+    dbetaOutTensorGMStage1.SetGlobalBuffer(dbetaOutTensorGM.GetPhyAddr(ncOffset), stage1NcCurCore);
 
     // HW方向派生（Init内计算不下发）：主块轮数自tiling来，折叠块轮数/尾块按下式派生；
     // HwFactor<=HW故主块轮数>=1恒成立，二分树cache层数/结果层直接派生（主块数为2的幂：
@@ -440,6 +510,11 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Process()
 {
+    if (HxW == 1) {
+        // HW=1高速分支：行和=元素本身，物化/折叠/缓存链路整体跳过，flat双流直出
+        BigNGStage1ProcessHw1();
+        return;
+    }
     LocalTensor<float> dsBlock = dsBlockBuf.Get<float>();
     LocalTensor<float> dbBlock = dbBlockBuf.Get<float>();
     LocalTensor<float> sumPart = sumPartBuf.Get<float>();
@@ -449,6 +524,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
     int64_t ncLoopCnt = stage1NcBasicBlockCnt + ((stage1NcTailBlockLen != 0) ? 1 : 0);
     // 计算循环的数量：没有主块也至少处理1个尾块
     int64_t hwLoopCnt = (stage1BasicBlockLoopCnt != 0) ? stage1BasicBlockLoopCnt : 1;
+    // N=1高速分支：dbeta=本stage的db行和（NC reduce恒等），结果行直接cast写出dbetaOut；
+    // wsDs/wsDb仅stage2消费（dx/dgamma），N=1且无消费者时不落GM
+    bool wsWriteNeeded = (N != 1) || (dxIsRequire || dgammaIsRequire);
     for (int64_t ncLoopIdx = 0; ncLoopIdx < ncLoopCnt; ncLoopIdx++) {
         int64_t curNC = (ncLoopIdx == stage1NcBasicBlockCnt && stage1NcTailBlockLen != 0) ? stage1NcTailBlockLen :
                                                                                             stage1NcFactor;
@@ -486,10 +564,16 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
             UpdateCache(dbCache, sumPart, cacheId, stage1RowsAlign, curNC);
         }
         // 单核持有完整HW，无需多核同步：直接取二分树结果cache层搬出到GM
-        BigNGStage1CopyOutResult(outQueueDs, dsWorkspaceGMStage1[ncOff], dsCache[stage1ResultCacheId * stage1RowsAlign],
-                                 curNC);
-        BigNGStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff], dbCache[stage1ResultCacheId * stage1RowsAlign],
-                                 curNC);
+        if (wsWriteNeeded) {
+            BigNGStage1CopyOutResult(outQueueDs, dsWorkspaceGMStage1[ncOff],
+                                     dsCache[stage1ResultCacheId * stage1RowsAlign], curNC);
+            BigNGStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff],
+                                     dbCache[stage1ResultCacheId * stage1RowsAlign], curNC);
+        }
+        if (N == 1 && dbetaIsRequire) {
+            // N=1高速分支：db结果行即dbeta（NC reduce恒等），直接cast写出dbetaOut
+            BigNGStage1CopyOutDbetaDirect(dbCache[stage1ResultCacheId * stage1RowsAlign], ncOff, curNC);
+        }
     }
 }
 
@@ -598,6 +682,159 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Copy
     outT = outQueue.DeQue<float>();
     CopyOut(dstGM, outT, curNC);
     outQueue.FreeTensor(outT);
+}
+
+// ==================== HW=1高速分支：stage1 flat直出 ====================
+// [NC,1]的行列为元素连续的flat向量（HW=1行和=元素本身）：物化ds/db块+LastReduceSum+UpdataCache+
+// 结果行CopyUB2UB过渡链路整体跳过——dy/x按[curNC]1D直搬，ds=x*dy/db=dy双流elementwise VF直写
+// outQue tensor（段masked全VL向量化，替代通用路径逐行1/64掩码），1D搬出wsDs/wsDb。
+// N=1时db流值即dbeta（NC reduce恒等）：同块内直接cast落U写出dbetaOut；N=1且dbeta-only
+// （stage2无消费者）时wsDs/wsDb不落GM、x不搬入（dy单流直落U）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1ProcessHw1()
+{
+    bool wsWriteNeeded = (N != 1) || (dxIsRequire || dgammaIsRequire); // wsDs/wsDb仅stage2消费
+    int64_t ncLoopCnt = stage1NcBasicBlockCnt + ((stage1NcTailBlockLen != 0) ? 1 : 0);
+    for (int64_t ncLoopIdx = 0; ncLoopIdx < ncLoopCnt; ncLoopIdx++) {
+        int64_t curNC = (ncLoopIdx == stage1NcBasicBlockCnt && stage1NcTailBlockLen != 0) ? stage1NcTailBlockLen :
+                                                                                            stage1NcFactor;
+        int64_t ncOff = ncLoopIdx * stage1NcFactor; // 本核视图内NC行偏移
+        if (wsWriteNeeded) {
+            // ds/db双流：dy/x 1D直搬→elementwise VF直写outQue→1D搬出wsDs/wsDb
+            LocalTensor<T> dyTile = inQueueDy.AllocTensor<T>();
+            CopyIn(dyTile, dyInTensorGMStage1[ncOff], curNC);
+            inQueueDy.EnQue(dyTile);
+            LocalTensor<T> xTile = inQueueX.AllocTensor<T>();
+            CopyIn(xTile, xInTensorGMStage1[ncOff], curNC);
+            inQueueX.EnQue(xTile);
+            dyTile = inQueueDy.DeQue<T>();
+            xTile = inQueueX.DeQue<T>();
+            LocalTensor<float> dsOut = outQueueDs.AllocTensor<float>();
+            LocalTensor<float> dbOut = outQueueDb.AllocTensor<float>();
+            LocalTensor<U> dbetaOut;
+            if (N == 1) {
+                dbetaOut = outQueueDb.AllocTensor<U>(); // 双buffer第二段承载U tensor（fp32口径富余）
+            }
+            Stage1Hw1FlatDualVF(dyTile, xTile, dsOut, dbOut, curNC);
+            if (N == 1) {
+                // db流值即dbeta：dbOut（未Free的fp32段）cast落U（VF读安全）
+                Stage1CastRowToUVF(dbOut, dbetaOut, curNC);
+            }
+            inQueueDy.FreeTensor(dyTile);
+            inQueueX.FreeTensor(xTile);
+            outQueueDs.EnQue(dsOut);
+            outQueueDb.EnQue(dbOut);
+            dsOut = outQueueDs.DeQue<float>();
+            dbOut = outQueueDb.DeQue<float>();
+            CopyOut(dsWorkspaceGMStage1[ncOff], dsOut, curNC);
+            CopyOut(dbWorkspaceGMStage1[ncOff], dbOut, curNC);
+            outQueueDs.FreeTensor(dsOut);
+            if (N == 1) {
+                outQueueDb.EnQue(dbetaOut);
+                dbetaOut = outQueueDb.DeQue<U>();
+                CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC); // 核基址视图+核内偏移（N=1时NC偏移即C偏移）
+                outQueueDb.FreeTensor(dbetaOut);
+            }
+            outQueueDb.FreeTensor(dbOut);
+        } else {
+            // N=1且dbeta-only：wsDs/wsDb无消费者，dy单流直落U写出dbetaOut（x不搬入）
+            LocalTensor<T> dyTile = inQueueDy.AllocTensor<T>();
+            CopyIn(dyTile, dyInTensorGMStage1[ncOff], curNC);
+            inQueueDy.EnQue(dyTile);
+            dyTile = inQueueDy.DeQue<T>();
+            LocalTensor<U> dbetaOut = outQueueDb.AllocTensor<U>();
+            Stage1Hw1DyToUVF(dyTile, dbetaOut, curNC);
+            inQueueDy.FreeTensor(dyTile);
+            outQueueDb.EnQue(dbetaOut);
+            dbetaOut = outQueueDb.DeQue<U>();
+            CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC);
+            outQueueDb.FreeTensor(dbetaOut);
+        }
+    }
+}
+
+// N=1 dbeta直出（通用stage1路径共用）：db二分树结果行cast到U经outQueueDb（fp32口径buffer，
+// U半量富余）1D搬出dbetaOut（db行和即最终输出，NC reduce恒等；原wsDb落GM+stage4读回退化；
+// cast与stage4的VFCastFloat2T同castTrait位级等价）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1CopyOutDbetaDirect(
+    const LocalTensor<float>& dbCacheRow, int64_t ncOff, int64_t curNC)
+{
+    LocalTensor<U> dbetaOut = outQueueDb.AllocTensor<U>();
+    Stage1CastRowToUVF(dbCacheRow, dbetaOut, curNC);
+    outQueueDb.EnQue(dbetaOut);
+    dbetaOut = outQueueDb.DeQue<U>();
+    CopyOut(dbetaOutTensorGMStage1[ncOff], dbetaOut, curNC); // 核基址视图+核内偏移（N=1时NC偏移即C偏移）
+    outQueueDb.FreeTensor(dbetaOut);
+}
+
+// HW=1 flat双流elementwise VF：ds=x*dy、db=dy（装载即cast，HW=1行和=元素本身）直写dsOut/dbOut
+// 两个fp32 outQue tensor（段masked，全VL向量化）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1Hw1FlatDualVF(
+    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsOut,
+    const LocalTensor<float>& dbOut, int64_t curNC)
+{
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
+    __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsOut.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbOut.GetPhyAddr();
+    uint16_t loopCnt = static_cast<uint16_t>((curNC + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        uint32_t sreg = static_cast<uint32_t>(curNC);
+        for (uint16_t i = 0; i < loopCnt; i++) {
+            MaskReg preg = UpdateMask<float>(sreg);
+            LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * VecLen_);
+            LoadOneTensorForDtypeT<T>(ubX, vregX, preg, i * VecLen_);
+            Mul(vregX, vregX, vregDy, preg);
+            StoreAlign(ubDs + i * VecLen_, vregX, preg);
+            StoreAlign(ubDb + i * VecLen_, vregDy, preg);
+        }
+    }
+}
+
+// fp32结果行cast到U的flat VF（N=1 dbeta直出共用）：读fp32源行，StoreOneTensorForDtypeT落U
+// （与stage4的VFCastFloat2T同castTrait位级等价）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1CastRowToUVF(
+    const LocalTensor<float>& srcRow, const LocalTensor<U>& dstU, int64_t curNC)
+{
+    __ubuf__ float* ubSrc = (__ubuf__ float*)srcRow.GetPhyAddr();
+    __ubuf__ U* ubDst = (__ubuf__ U*)dstU.GetPhyAddr();
+    uint16_t loopCnt = static_cast<uint16_t>((curNC + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> srcReg;
+        uint32_t sreg = static_cast<uint32_t>(curNC);
+        for (uint16_t i = 0; i < loopCnt; i++) {
+            MaskReg preg = UpdateMask<float>(sreg);
+            LoadAlign(srcReg, ubSrc + i * VecLen_);
+            StoreOneTensorForDtypeT<U>(ubDst, srcReg, preg, i * VecLen_);
+        }
+    }
+}
+
+// HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1Hw1DyToUVF(
+    const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU, int64_t curNC)
+{
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
+    __ubuf__ U* ubDst = (__ubuf__ U*)dstU.GetPhyAddr();
+    uint16_t loopCnt = static_cast<uint16_t>((curNC + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregDy;
+        uint32_t sreg = static_cast<uint32_t>(curNC);
+        for (uint16_t i = 0; i < loopCnt; i++) {
+            MaskReg preg = UpdateMask<float>(sreg);
+            LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * VecLen_);
+            StoreOneTensorForDtypeT<U>(ubDst, vregDy, preg, i * VecLen_);
+        }
+    }
 }
 
 // ============================ stage2: NC reduce成NG + dgamma中间量 + c2/c3（NGLoop分核） ============================
@@ -721,9 +958,11 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
         if (dxIsRequire) {
             gammaMain = BigNGStage2LoadBlock(inQueueGamma, gammaInTensorGM[cStart], curG, curCpg);
         }
-        // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）
+        // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）；
+        // N=1高速分支内部直出dgammaOut（直出行基址cStart一并下发）
         if (dgammaIsRequire) {
-            BigNGStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], dsMain, dbMain, meanF32, rstdF32, curG, curCpg);
+            BigNGStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain, meanF32, rstdF32, curG,
+                                          curCpg);
         }
         // 3. 主块乘gamma（物化乘积到数据块本体，reduce阶段纯求和）
         if (dxIsRequire) {
@@ -747,8 +986,8 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
                 gammaFold = BigNGStage2LoadBlock(inQueueGamma, gammaInTensorGM[foldCStart], curG, foldCpg);
             }
             if (dgammaIsRequire) {
-                BigNGStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], dsFold, dbFold, meanF32, rstdF32, curG,
-                                              foldCpg);
+                BigNGStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold, dbFold, meanF32,
+                                              rstdF32, curG, foldCpg);
             }
             if (dxIsRequire) {
                 BigNGStage2MulBlockByGamma(dsFold, gammaFold, curG, foldCpg);
@@ -826,12 +1065,18 @@ __aicore__ inline LocalTensor<V> GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNG
 
 // dgamma中间量：dgamma[g][c] = (ds[g][c] - db[g][c]*mean[g]) * rstd[g]（mean/rstd按行取单元素
 // BRC广播；Neg + MulAddDst构成FMA结构，括号次序与标量版逐序一致），计算直接写入outQue
-// tensor后搬出GM（GM行距CPerG）
+// tensor后搬出GM（GM行距CPerG）；N=1高速分支直出dgammaOut（BigNGStage2DgammaN1Direct）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2ComputeDgammaBlock(
-    const GlobalTensor<float>& dgammaGM, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
-    const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, int64_t curG, int64_t curCpg)
+    const GlobalTensor<float>& dgammaGM, int64_t cStart, const LocalTensor<float>& dsBlock,
+    const LocalTensor<float>& dbBlock, const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
+    int64_t curG, int64_t curCpg)
 {
+    if (N == 1) {
+        // N=1高速分支：中间量即最终输出（NC reduce恒等），直出dgammaOut跳过wsDgamma落GM
+        BigNGStage2DgammaN1Direct(cStart, dsBlock, dbBlock, meanF32, rstdF32, curG, curCpg);
+        return;
+    }
     LocalTensor<float> dgammaBlock = outQueueDgamma.AllocTensor<float>();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsBlock.GetPhyAddr();
     __ubuf__ float* ubDb = (__ubuf__ float*)dbBlock.GetPhyAddr();
@@ -865,6 +1110,52 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
     outQueueDgamma.EnQue(dgammaBlock);
     dgammaBlock = outQueueDgamma.DeQue<float>();
     CopyOut(dgammaGM, dgammaBlock, curG, curCpg, CPerG, stage2CpgFactorAlign);
+    outQueueDgamma.FreeTensor(dgammaBlock);
+}
+
+// N=1高速分支dgamma直出：dgamma[g][c]=(ds[g][c]-db[g][c]*mean[g])*rstd[g]（计算括号次序与通用
+// 路径逐序一致），计算结果直接StoreOneTensorForDtypeT落U经outQueueDgamma（fp32口径buffer，U半量
+// 富余）搬出dgammaOut（cStart行基址、GM行距CPerG与wsDgamma逐字同构——N=1时NC偏移即C偏移）；
+// cast与stage4的VFCastFloat2T同castTrait位级等价，wsDgamma不再落GM
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2DgammaN1Direct(
+    int64_t cStart, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
+    const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, int64_t curG, int64_t curCpg)
+{
+    LocalTensor<U> dgammaBlock = outQueueDgamma.AllocTensor<U>();
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsBlock.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbBlock.GetPhyAddr();
+    __ubuf__ float* ubMean = (__ubuf__ float*)meanF32.GetPhyAddr();
+    __ubuf__ float* ubRstd = (__ubuf__ float*)rstdF32.GetPhyAddr();
+    __ubuf__ U* ubDgamma = (__ubuf__ U*)dgammaBlock.GetPhyAddr();
+    uint16_t loopCnt = static_cast<uint16_t>((curCpg + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> dsReg;
+        RegTensor<float> dbReg;
+        RegTensor<float> meanReg;
+        RegTensor<float> rstdReg;
+        for (uint16_t g = 0; g < static_cast<uint16_t>(curG); g++) {
+            // mean/rstd按行取单元素BRC广播（vector方式）
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, ubMean + g);
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + g);
+            uint32_t sreg = static_cast<uint32_t>(curCpg);
+            for (uint16_t i = 0; i < loopCnt; i++) {
+                MaskReg preg = UpdateMask<float>(sreg);
+                int64_t off = g * stage2CpgFactorAlign + i * VecLen_; // 行内第i个VL的元素偏移
+                LoadAlign(dsReg, ubDs + off);
+                LoadAlign(dbReg, ubDb + off);
+                // dgamma=(ds-db*mean)*rstd：Neg+MulAddDst构成FMA（括号次序与通用路径逐序一致）
+                Neg(dbReg, dbReg, preg);                // dbReg = 0 - db
+                MulAddDst(dsReg, dbReg, meanReg, preg); // dsReg = (-db)*mean + ds = ds - db*mean
+                Mul(dsReg, dsReg, rstdReg, preg);       // dsReg = (ds - db*mean) * rstd
+                StoreOneTensorForDtypeT<U>(ubDgamma, dsReg, preg, static_cast<uint32_t>(off));
+            }
+        }
+    }
+    outQueueDgamma.EnQue(dgammaBlock);
+    dgammaBlock = outQueueDgamma.DeQue<U>();
+    CopyOut(dgammaOutTensorGM[cStart], dgammaBlock, curG, curCpg, CPerG, stage2CpgFactorAlign);
     outQueueDgamma.FreeTensor(dgammaBlock);
 }
 
@@ -1024,12 +1315,18 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Proc
 }
 
 // 单个NGCpg数据块计算：gamma搬入cast -> rstd广播乘出rstd*gamma行驻留UB -> HW方向分块内循环
-// （dy/x按[curCpg, curHw]搬入 + VF计算dx + 搬出）
+// （dy/x按[curCpg, curHw]搬入 + VF计算dx + 搬出）；HW=1高速分支flat直出
+// （BigNGStage3ComputeBlockHw1：[Cpg,1]块元素连续，dy/x/dx 1D直搬+全VL向量化）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3ComputeBlock(
     int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar, float c2, float c3,
     const LocalTensor<float>& rstdMulGamma)
 {
+    if (HxW == 1) {
+        // HW=1高速分支：[Cpg,1]块行列为元素连续flat向量，逐行BRC/1/64掩码替代为全VL向量化
+        BigNGStage3ComputeBlockHw1(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
+        return;
+    }
     // 搬入stage3CpgFactor的gamma（GM源cpgOffset无对齐限制），rstd brc到一个VL乘出中间结果写UB
     LocalTensor<U> gammaU = inQueueGamma3.AllocTensor<U>();
     CopyIn(gammaU, gammaInTensorGM[cpgOffset], curCpg);
@@ -1062,6 +1359,81 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Comp
         // 搬出[curCpg, curHw]到gm（多行一次搬出：GM行距整行HxW，UB行距分块pitch）
         CopyOut(dxOutTensorGM[blockOffset], dxTensor, curCpg, curHw, HxW, stage3HwAlign);
         outQueueDx.FreeTensor(dxTensor);
+    }
+}
+
+// ==================== HW=1高速分支：stage3 flat dx ====================
+// stage3单块整体flat化：gamma搬入+rstd*gamma行（与通用路径共用Stage3ComputeRstdMulGammaRow，
+// 已是cpg轴向量化）→dy/x按[curCpg]1D直搬→flat dx VF→dx按[curCpg]1D直搬（GM的[Cpg,HW=1]块即
+// 连续[curCpg]元素；通用路径逐行BRC+逐行1/64掩码替代为全VL向量化）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3ComputeBlockHw1(
+    int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar, float c2, float c3,
+    const LocalTensor<float>& rstdMulGamma)
+{
+    // 搬入gamma（GM源cpgOffset无对齐限制），rstd brc到一个VL乘出中间结果写UB
+    LocalTensor<U> gammaU = inQueueGamma3.AllocTensor<U>();
+    CopyIn(gammaU, gammaInTensorGM[cpgOffset], curCpg);
+    inQueueGamma3.EnQue(gammaU);
+    gammaU = inQueueGamma3.DeQue<U>();
+    Stage3ComputeRstdMulGammaRow(rstdMulGamma, gammaU, rstdScalar, curCpg);
+    inQueueGamma3.FreeTensor(gammaU);
+    // HW=1：块元素基址即GM元素偏移（无HW跨距），dy/x/dx全1D直搬
+    int64_t gmBase = nIdx * C + cpgOffset;
+    LocalTensor<T> dyTensor = inQueueDy3.AllocTensor<T>();
+    CopyIn(dyTensor, dyInTensorGM[gmBase], curCpg);
+    inQueueDy3.EnQue(dyTensor);
+    LocalTensor<T> xTensor = inQueueX3.AllocTensor<T>();
+    CopyIn(xTensor, xInTensorGM[gmBase], curCpg);
+    inQueueX3.EnQue(xTensor);
+    dyTensor = inQueueDy3.DeQue<T>();
+    xTensor = inQueueX3.DeQue<T>();
+    // flat dx VF：rstd*gamma行向量装载（替代逐行BRC），FMA链逐序不变
+    LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
+    Stage3Hw1FlatDxVF(dxTensor, dyTensor, xTensor, rstdMulGamma, c2, c3, curCpg);
+    inQueueDy3.FreeTensor(dyTensor);
+    inQueueX3.FreeTensor(xTensor);
+    outQueueDx.EnQue(dxTensor);
+    dxTensor = outQueueDx.DeQue<T>();
+    CopyOut(dxOutTensorGM[gmBase], dxTensor, curCpg); // 1D直搬
+    outQueueDx.FreeTensor(dxTensor);
+}
+
+// HW=1 flat dx VF：dx = x*c2 + dy*(rstd*gamma) + c3（Mul+MulAddDst+Add，FMA结构与通用路径
+// Stage3ComputeDxBlock逐序一致）——rstd*gamma行改为向量装载（通用路径按行BRC广播），
+// c2/c3标量brc到vl（块内共用），段masked全VL向量化
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage3Hw1FlatDxVF(
+    const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
+    const LocalTensor<float>& prodRow, float c2, float c3, int64_t curCpg)
+{
+    __ubuf__ T* ubDx = (__ubuf__ T*)dxTensor.GetPhyAddr();
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
+    __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
+    __ubuf__ float* ubProd = (__ubuf__ float*)prodRow.GetPhyAddr();
+    uint16_t loopCnt = static_cast<uint16_t>((curCpg + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        RegTensor<float> prodReg;
+        RegTensor<float> c2Reg;
+        RegTensor<float> c3Reg;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        // 取c2和c3，brc到vl（标量Duplicate广播，块内共用）
+        Duplicate(c2Reg, c2, pregAll);
+        Duplicate(c3Reg, c3, pregAll);
+        uint32_t sreg = static_cast<uint32_t>(curCpg);
+        for (uint16_t i = 0; i < loopCnt; i++) {
+            MaskReg preg = UpdateMask<float>(sreg);
+            LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * VecLen_);
+            LoadOneTensorForDtypeT<T>(ubX, vregX, preg, i * VecLen_);
+            LoadAlign(prodReg, ubProd + i * VecLen_); // rstd*gamma行向量装载（通用路径为逐行BRC）
+            Mul(vregX, vregX, c2Reg, preg);
+            MulAddDst(vregX, vregDy, prodReg, preg); // vregX = vregDy*prodReg + vregX
+            Add(vregX, vregX, c3Reg, preg);
+            StoreOneTensorForDtypeT<T>(ubDx, vregX, preg, i * VecLen_);
+        }
     }
 }
 
