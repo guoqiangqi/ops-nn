@@ -36,6 +36,7 @@ from cannbotdsl.lang.host import host
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.ops import reg as reg_ops
+from cannbotdsl.ops import scalar as scalar_ops
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
@@ -70,7 +71,6 @@ from cannbotdsl.ops.reg import (
 )
 from cannbotdsl.ops.reg import vselect as vselect_raw
 from cannbotdsl.ops.sync import (
-    cube_fill_l1_zero,
     cube_sync_all,
     cube_sync_block_arrive,
     cube_sync_block_wait,
@@ -82,6 +82,11 @@ from cannbotdsl.ops.sync import (
     vec_sync_notify,
     vec_sync_wait,
 )
+try:
+    from cannbotdsl.ops.memcpy import cube_fill_l1_zero
+except ImportError:
+    from cannbotdsl.ops.sync import cube_fill_l1_zero
+
 from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import idx2crd, reinterpret, tile_slice, tile_slice_multi
 
@@ -155,6 +160,10 @@ LOW_DTYPE = torch.bfloat16
 HIGH_DTYPE = torch.float32
 SUMMARY_MTE2_TO_V_EVENT_ID = 0
 SUMMARY_RANK_PHI_READY_FLAG_ID = 10
+SUMMARY_ZERO_READY_FLAG_ID = 12
+SUMMARY_ZERO_RELEASE_FLAG_ID = 13
+SUMMARY_ZERO_CONSUMED_FLAG_ID = 14
+SUMMARY_ZERO_RECYCLE_FLAG_ID = 15
 
 
 @dataclasses.dataclass(frozen=True)
@@ -244,6 +253,9 @@ class _SummaryInputs:
     u: object = None
     w: object = None
     phi: object = None
+    guard: object = None
+    zero_status: object = None
+    enable_zero: object = True
 
 
 @dataclasses.dataclass(frozen=True)
@@ -317,6 +329,7 @@ class _SummaryChunk:
     last: object = None
     row_index: object = 0
     cached_phi: object = False
+    skip_phi: object = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -432,6 +445,8 @@ def _stream_identity(ref: torch.Tensor) -> tuple[str, int | None, int | None]:
 class _CPExecutionEntry:
     qk_exchange: torch.Tensor
     summary_phi: torch.Tensor
+    summary_guard: torch.Tensor
+    summary_zero_status: torch.Tensor
     launch_lock: threading.Lock = dataclasses.field(default_factory=threading.Lock)
 
 
@@ -454,6 +469,8 @@ class _CPExecutionCache:
                         ref=ref,
                     ),
                     summary_phi=_empty_like_device((1, WORKSPACE_SLOTS, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), ref=ref),
+                    summary_guard=_empty_like_device((WORKSPACE_SLOTS, 2, 1, 8), ref=ref, dtype=torch.int32),
+                    summary_zero_status=_empty_like_device((block_num, 2, 1, 8), ref=ref, dtype=torch.int32),
                 )
             self._entries[key] = cached
             while len(self._entries) > self._max_entries:
@@ -1694,21 +1711,22 @@ def _compose_summary_chunk(workspace, chunk):
     if chunk.group_start > 0 or not chunk.first:
         workspace.matmul.load_rank_phi(workspace.phi)
     if chunk.group_start > 0 and chunk.first:
-        workspace.matmul.compute_rank_pair(workspace.loaded_phi, workspace.loaded_psi, row_index=chunk.row_index)
+        workspace.matmul.compute_rank_pair(workspace.loaded_phi, workspace.loaded_psi, row_index=chunk.row_index, skip_phi=chunk.skip_phi)
     elif chunk.group_start > 0 or not chunk.first:
         if chunk.group_start == 0 and chunk.index == chunk.group_start + 1:
             if const_expr(not chunk.cached_phi):
                 cube_sync_block_wait(PIPE.S, SUMMARY_RANK_PHI_READY_FLAG_ID, mode=2)
-            workspace.matmul.compute_rank_pair(workspace.initial_phi, workspace.psi, row_index=chunk.row_index)
+            workspace.matmul.compute_rank_pair(workspace.initial_phi, workspace.psi, row_index=chunk.row_index, skip_phi=chunk.skip_phi)
         else:
-            workspace.matmul.compute_rank_pair(workspace.recurrent_phi, workspace.psi, row_index=chunk.row_index)
+            workspace.matmul.compute_rank_pair(workspace.recurrent_phi, workspace.psi, row_index=chunk.row_index, skip_phi=chunk.skip_phi)
 
 
 @jit
 def _store_summary_chunk(workspace, gm_state_ext, chunk, transition_tile):
     if chunk.group_start > 0 or not chunk.first:
         if not chunk.last:
-            workspace.matmul.store_summary_to_l1(workspace.recurrent_phi, workspace.matmul.l0c_rank_phi, chunk.row_index)
+            if not chunk.skip_phi:
+                workspace.matmul.store_summary_to_l1(workspace.recurrent_phi, workspace.matmul.l0c_rank_phi, chunk.row_index)
         else:
             workspace.matmul.store_summary_to_gm(transition_tile, workspace.matmul.l0c_rank_phi, chunk.row_index)
     if not chunk.last:
@@ -1790,7 +1808,7 @@ def _load_summary_product_operands(workspace, inputs, sequence, schedule, task):
 
 
 @jit
-def _run_summary_products_round(inputs, gm_phi, gm_metadata, schedule, workspace):
+def _run_summary_products_round(inputs, gm_phi, gm_guard, gm_metadata, schedule, workspace):
     subblock = get_subblock_id()
     for active_idx in range(schedule.batch_count):
         prefix_start = gm_metadata[schedule.task_prefix_base + active_idx]
@@ -1822,6 +1840,9 @@ def _run_summary_products_round(inputs, gm_phi, gm_metadata, schedule, workspace
             workspace.vector.add_decay_and_publish_phi(
                 workspace.phi_ub, decay, gm_phi, _PhiPublication(half=subblock, state=task),
             )
+            if group_count >= 32 and inputs.enable_zero:
+                guard = tile_slice(gm_guard[task, subblock, None, None], (1, 8), (0, 0))
+                workspace.vector.publish_phi_guard(guard)
     cube_sync_all()
     vec_sync_all()
 
@@ -1857,6 +1878,9 @@ def _run_summary_round(head_dim, inputs, outputs, gm_metadata, schedule, shared_
             u=inputs.u[storage_batch, None, token_start:token_stop, None],
             w=inputs.w[storage_batch, None, token_start:token_stop, None],
             phi=inputs.phi,
+            guard=inputs.guard,
+            zero_status=inputs.zero_status,
+            enable_zero=inputs.enable_zero,
         )
         summary_schedule = _SummarySchedule(
             head_base=0, head_count=schedule.heads, group_start=group_start,
@@ -2126,16 +2150,19 @@ class StageTwoMatmul:
         mem_copy(left, source)
         matmul(l0c_dst, left, self.l0b, init=init)
 
-    def compute_rank_pair(self, phi_l1, psi_l1, *, row_index):
+    @jit
+    def compute_rank_pair(self, phi_l1, psi_l1, *, row_index, skip_phi=False):
         if self.row_count <= self.head_dim // 2:
             phi_source = tile_slice(phi_l1, (self.row_count, self.head_dim), (row_index, 0))
             psi_source = tile_slice(psi_l1, (self.row_count, self.head_dim), (row_index, 0))
             phi_left = reinterpret(self.l0a, layout=make_layout((self.row_count, self.head_dim)), data_format="nz")
             psi_left = reinterpret(self.l0a, offset=self.head_dim * self.head_dim * 4 // 2,
                                    layout=make_layout((self.row_count, self.head_dim)), data_format="nz")
-            mem_copy(phi_left, phi_source)
+            if not skip_phi:
+                mem_copy(phi_left, phi_source)
             mem_copy(psi_left, psi_source)
-            matmul(self.l0c_rank_phi, phi_left, self.l0b, init=True)
+            if not skip_phi:
+                matmul(self.l0c_rank_phi, phi_left, self.l0b, init=True)
             matmul(self.l0c_psi, psi_left, self.l0b, init=False)
         else:
             self.compute_rank_product(phi_l1, self.l0c_rank_phi, init=True, row_index=row_index)
@@ -2164,6 +2191,62 @@ class StageTwoVector:
         self.direct_phi_nz = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((self.half_dk, head_dim)), depth=1, data_format="nz").next_write()
         self.operand_bf16_ub = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, head_dim)), depth=1).next_write()
         self.operand_nz_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((HALF_CHUNK_SIZE, head_dim)), depth=1, data_format='nz').next_write()
+        # Only split summaries are checked: at most D/2 rows, partitioned over two AIVs.
+        self.zero_check_ub = Buffer(MemLoc.UB, dtypes.float32, make_layout((head_dim // 4, head_dim)))
+        self.guard_ub = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((1, 8)), depth=1).next_write()
+
+    @jit
+    def publish_phi_guard(self, destination):
+        source = self.phi_out_ub
+        status = self.guard_ub
+        with vf(mode="simd"):
+            mask = full_mask()
+            zero = vdups(0.0, dtypes.float32, mask=mask)
+            one = vdups(1.0, dtypes.float32, mask=mask)
+            bad = vdups(0.0, dtypes.float32, mask=mask)
+            seen0 = vdups(0.0, dtypes.float32, mask=mask)
+            seen1 = vdups(0.0, dtypes.float32, mask=mask)
+            for row in range(self.half_dk):
+                x = vload(source, row * self.head_dim)
+                y = vload(source, row * self.head_dim + self.half_dk)
+                ok0 = reg_ops.compare.vlts(reg_ops.vabs(x, mask=mask), 4294967296.0, mask=mask)
+                ok1 = reg_ops.compare.vlts(reg_ops.vabs(y, mask=mask), 4294967296.0, mask=mask)
+                bad = vadd(bad, vselect_raw(zero, one, cond_mask=ok0), mask=mask)
+                bad = vadd(bad, vselect_raw(zero, one, cond_mask=ok1), mask=mask)
+                sign0 = reg_ops.compare.vges(vreinterpret(x, dtypes.int32), 0, mask=mask)
+                sign1 = reg_ops.compare.vges(vreinterpret(y, dtypes.int32), 0, mask=mask)
+                seen0 = reg_ops.vmax(seen0, vselect_raw(one, zero, cond_mask=sign0), mask=mask)
+                seen1 = reg_ops.vmax(seen1, vselect_raw(one, zero, cond_mask=sign1), mask=mask)
+            bad = vadd(bad, vsub(one, seen0, mask=mask), mask=mask)
+            bad = vadd(bad, vsub(one, seen1, mask=mask), mask=mask)
+            count = vcast(vreduce_sum(bad, mask=mask), dtypes.int32, mask=mask)
+            lanes, _ = update_mask(8, elem_bits=32)
+            vstore(status, 0, vdups(0, dtypes.int32, mask=lanes), lanes)
+            vmem_bar("vst_vst")
+            reg_ops.vstore_first(status, 0, count)
+            vmem_bar("vst_vld")
+        mem_copy(destination, status)
+
+    @jit
+    def publish_zero_guard(self, source, destination, row_count: int):
+        status = self.guard_ub
+        with vf(mode="simd"):
+            mask = full_mask()
+            zero = vdups(0.0, dtypes.float32, mask=mask)
+            one = vdups(1.0, dtypes.float32, mask=mask)
+            bad = vdups(0.0, dtypes.float32, mask=mask)
+            for row in range(row_count):
+                x = vreinterpret(vload(source, row * self.head_dim), dtypes.int32)
+                y = vreinterpret(vload(source, row * self.head_dim + self.half_dk), dtypes.int32)
+                bad = vadd(bad, vselect_raw(one, zero, cond_mask=reg_ops.compare.vnes(x, 0, mask=mask)), mask=mask)
+                bad = vadd(bad, vselect_raw(one, zero, cond_mask=reg_ops.compare.vnes(y, 0, mask=mask)), mask=mask)
+            count = vcast(vreduce_sum(bad, mask=mask), dtypes.int32, mask=mask)
+            lanes, _ = update_mask(8, elem_bits=32)
+            vstore(status, 0, vdups(0, dtypes.int32, mask=lanes), lanes)
+            vmem_bar("vst_vst")
+            reg_ops.vstore_first(status, 0, count)
+            vmem_bar("vst_vld")
+        mem_copy(destination, status)
 
     @jit
     def promote_chunk_operand_to_nz(self, source):
@@ -2334,6 +2417,8 @@ def _run_cp_prepare_summary_active_body(head_dim, inputs, outputs, schedule, seq
             workspace.matmul.load_summary(workspace.loaded_phi, transition_tile)
             workspace.matmul.load_summary(workspace.loaded_psi, state_ext_tile)
 
+        known_zero = 0
+        slot = 0
         for chunk_id in range(schedule.group_start, group_end):
             kg_tile = _sequence_head_chunk_tile(inputs.kg, sequence.storage_batch, head_idx, chunk_id)
             u_tile = _sequence_head_chunk_tile(inputs.u, sequence.storage_batch, head_idx, chunk_id)
@@ -2355,13 +2440,48 @@ def _run_cp_prepare_summary_active_body(head_dim, inputs, outputs, schedule, seq
                 workspace.vector.load_chunk_operand(w_tile, workspace.w, subblock_idx=subblock_idx, valid_rows=valid_rows)
                 is_group_first, is_group_last = _prepare_direct_summary_phi(workspace, decay_tile, outputs.transition, chunk)
 
+            skip_phi = 0
+            if const_expr(schedule.splits > 1):
+                if schedule.group_count >= 32 and inputs.enable_zero and known_zero != 0 and not is_group_last:
+                    safe0 = scalar_ops.load_bypass(inputs.guard.ptr((slot, 0, 0, 0)))
+                    safe1 = scalar_ops.load_bypass(inputs.guard.ptr((slot, 1, 0, 0)))
+                    if safe0 == 0 and safe1 == 0:
+                        skip_phi = 1
+                    else:
+                        known_zero = 0
             _compose_summary_chunk(
                 workspace,
                 _SummaryChunk(
                     group_start=schedule.group_start, index=chunk_id, first=is_group_first,
-                    row_index=row_index, cached_phi=schedule.splits > 1,
+                    row_index=row_index, cached_phi=schedule.splits > 1, skip_phi=skip_phi,
                 ),
             )
+            if const_expr(schedule.splits > 1):
+                offset = chunk_id - schedule.group_start
+                if schedule.group_count >= 32 and inputs.enable_zero and skip_phi == 0 and not is_group_last:
+                    if offset == 31 or offset == 63 or (schedule.group_start > 0 and is_group_first):
+                        check = reinterpret(workspace.vector.zero_check_ub,
+                                            layout=make_layout((head_dim // schedule.splits // 2, head_dim)))
+                        workspace.matmul.store_summary_to_ub(check, workspace.matmul.l0c_rank_phi)
+                        block = get_block_idx()
+                        status = tile_slice(inputs.zero_status[block, subblock_idx, None, None], (1, 8), (0, 0))
+                        workspace.vector.publish_zero_guard(check, status, head_dim // schedule.splits // 2)
+                        vec_sync_block_arrive(PIPE.MTE3, SUMMARY_ZERO_READY_FLAG_ID, mode=2)
+                        cube_sync_block_wait(PIPE.S, SUMMARY_ZERO_READY_FLAG_ID, mode=2)
+                        cube_sync_block_arrive(PIPE.MTE3, SUMMARY_ZERO_RELEASE_FLAG_ID, mode=2)
+                        vec_sync_block_wait(PIPE.S, SUMMARY_ZERO_RELEASE_FLAG_ID, mode=2)
+                        zero0 = scalar_ops.load_bypass(inputs.zero_status.ptr((block, 0, 0, 0)))
+                        zero1 = scalar_ops.load_bypass(inputs.zero_status.ptr((block, 1, 0, 0)))
+                        known_zero = 0
+                        if zero0 == 0 and zero1 == 0:
+                            known_zero = 1
+                        # Complete every scalar read before either AIV reuses the slot.
+                        cube_sync_all()
+                        vec_sync_all()
+                        vec_sync_block_arrive(PIPE.MTE3, SUMMARY_ZERO_CONSUMED_FLAG_ID, mode=2)
+                        cube_sync_block_wait(PIPE.S, SUMMARY_ZERO_CONSUMED_FLAG_ID, mode=2)
+                        cube_sync_block_arrive(PIPE.MTE3, SUMMARY_ZERO_RECYCLE_FLAG_ID, mode=2)
+                        vec_sync_block_wait(PIPE.S, SUMMARY_ZERO_RECYCLE_FLAG_ID, mode=2)
 
             _store_summary_chunk(
                 workspace,
@@ -2373,6 +2493,7 @@ def _run_cp_prepare_summary_active_body(head_dim, inputs, outputs, schedule, seq
                     first=is_group_first,
                     last=is_group_last,
                     row_index=row_index,
+                    skip_phi=skip_phi,
                 ),
                 transition_tile,
             )
@@ -2469,6 +2590,8 @@ class FlashKdaCpPreprocessKernel:
         gm_state_ext: Tensor,
         gm_identity16: Tensor,
         gm_summary_phi: Tensor,
+        gm_summary_guard: Tensor,
+        gm_summary_zero_status: Tensor,
         gm_metadata: Tensor,
         bn_total: int,
         seq_len: int,
@@ -2544,7 +2667,8 @@ class FlashKdaCpPreprocessKernel:
                 summary_workspace = _allocate_summary_workspace(self.head_dim, self.head_dim)
                 if has_summary_products:
                     _run_summary_products_round(
-                        _SummaryInputs(kg=gm_k_restored, w=gm_w, decay=gm_gamma), gm_summary_phi, gm_metadata,
+                        _SummaryInputs(kg=gm_k_restored, w=gm_w, decay=gm_gamma, enable_zero=lower_bound < 0.0),
+                        gm_summary_phi, gm_summary_guard, gm_metadata,
                         _RoundSchedule(
                             heads=metadata_value_heads, batch_count=active_batch_num,
                             batch_base=batch_idx_base, storage_base=storage_batch_idx_base,
@@ -2557,7 +2681,8 @@ class FlashKdaCpPreprocessKernel:
                     _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
                 _run_summary_round(
                     self.head_dim,
-                    _SummaryInputs(kg=gm_k_restored, u=gm_U, w=gm_w, decay=gm_gamma, phi=gm_summary_phi),
+                    _SummaryInputs(kg=gm_k_restored, u=gm_U, w=gm_w, decay=gm_gamma, phi=gm_summary_phi,
+                                   guard=gm_summary_guard, zero_status=gm_summary_zero_status, enable_zero=lower_bound < 0.0),
                     _SummaryOutputs(transition=gm_transition, state=gm_state_ext),
                     gm_metadata,
                     _RoundSchedule(
@@ -2611,6 +2736,8 @@ class FlashKDACPPreprocess:
         state_ext: Tensor,
         identity16: Tensor,
         summary_phi: Tensor,
+        summary_guard: Tensor,
+        summary_zero_status: Tensor,
         metadata: Tensor,
         bn_total: int,
         seq_len: int,
@@ -2638,6 +2765,8 @@ class FlashKDACPPreprocess:
             state_ext,
             identity16,
             summary_phi,
+            summary_guard,
+            summary_zero_status,
             metadata,
             bn_total,
             seq_len,
@@ -2772,6 +2901,8 @@ def _compile_cp_preprocess_kernel():
         fake((batch, value_heads, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), dtypes.float32),
         fake((NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE), dtypes.float16),
         fake((1, WORKSPACE_SLOTS, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), dtypes.float32),
+        fake((WORKSPACE_SLOTS, 2, 1, 8), dtypes.int32),
+        fake((core_num, 2, 1, 8), dtypes.int32),
         fake((metadata_capacity,), dtypes.int32),
         dtypes.int64,
         dtypes.int64,
@@ -3047,6 +3178,8 @@ def flash_kda_cp_preprocess(
             state_ext,
             constants.identity16,
             execution.summary_phi,
+            execution.summary_guard,
+            execution.summary_zero_status,
             metadata,
             bn_total,
             seq_len,
