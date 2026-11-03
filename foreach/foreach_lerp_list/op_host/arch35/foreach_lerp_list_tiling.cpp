@@ -146,8 +146,8 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
         OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
         const gert::Shape& x1OriginShape = x1ShapePtr->GetOriginShape();
         const gert::Shape& yOriginShape = yShapePtr->GetOriginShape();
-        OP_CHECK_IF((x1OriginShape != yOriginShape),
-                    OP_LOGE(context, "y[%lu] view shape != x1 view shape", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF((x1OriginShape != yOriginShape), OP_LOGE(context, "y[%lu] view shape != x1 view shape", i),
+                    return ge::GRAPH_FAILED);
         auto yShape = yShapePtr->GetStorageShape();
         OP_CHECK_IF((yShape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
                     OP_LOGE(context, "y[%lu] dim num %zu exceeds max %d", i, yShape.GetDimNum(), MAX_SUPPORT_DIMS_NUMS),

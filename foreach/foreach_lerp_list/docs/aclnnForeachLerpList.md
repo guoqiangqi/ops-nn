@@ -87,8 +87,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>x1（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第一个输入张量列表。对应公式中的`x1`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape与入参`x2`、`weight`的shape一致。</li></ul></td>
+      <td>表示进行线性插值计算的第一个输入张量列表。对应公式中的<code>x1</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape与入参<code>x2</code>、<code>weight</code>的shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,8 +97,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>x2（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第二个输入张量列表。对应公式中的`x2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
+      <td>表示进行线性插值计算的第二个输入张量列表。对应公式中的<code>x2</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参<code>x1</code>一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -107,8 +107,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>weight（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的插值系数张量列表。对应公式中的`weight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li></ul></td>
+      <td>表示进行线性插值计算的插值系数张量列表。对应公式中的<code>weight</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参<code>x1</code>的数据类型、数据格式和shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -117,8 +117,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>out（aclTensorList*）</td>
       <td>输出</td>
-      <td>表示进行线性插值计算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，view shape与入参`x1`一致，storage shape size大于等于入参`x1`的storage shape size。</li></ul></td>
+      <td>表示进行线性插值计算的输出张量列表。对应公式中的<code>y</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参<code>x1</code>的数据类型和数据格式一致，view shape与入参<code>x1</code>一致，storage shape size大于等于入参<code>x1</code>的storage shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
