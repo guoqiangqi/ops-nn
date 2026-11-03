@@ -152,6 +152,7 @@ declare -A WARN_ACC RUNS_ACC  # 各档位跨整体循环的累计统计(key=电�
 for run in $(seq 1 "${RUN_COUNT}"); do
 echo ""
 echo "======================== RUN ${run}/${RUN_COUNT} ========================"
+declare -A RUN_WARN  # 当轮各档位 Warn 计数(key=电压值, 每轮重置)
 for volt in "${VOLTS[@]}"; do
     echo ""
     echo "################ voltage ${volt} mV ################"
@@ -170,6 +171,7 @@ for volt in "${VOLTS[@]}"; do
         warnTotal=$((warnTotal + WARN_CNT))
     done
     echo "[scan] [v${volt}] total Warn count in ${LOOP_COUNT} runs: ${warnTotal}"
+    RUN_WARN[$volt]=${warnTotal}
     WARN_ACC[$volt]=$(( ${WARN_ACC[$volt]:-0} + warnTotal ))
     RUNS_ACC[$volt]=$(( ${RUNS_ACC[$volt]:-0} + LOOP_COUNT ))
 
@@ -185,6 +187,14 @@ for volt in "${VOLTS[@]}"; do
     fi
 done
 
+    # 当轮小结(每个整体循环结束后输出该轮各档位统计)
+    echo ""
+    echo "---------- RUN ${run}/${RUN_COUNT} SUMMARY ----------"
+    printf "%-10s | %-14s | %-12s\n" "voltage" "asys_runs" "warn_count"
+    printf "%-10s-+-%-14s-+-%-12s\n" "----------" "--------------" "------------"
+    for volt in "${VOLTS[@]}"; do
+        printf "%-10s | %-14s | %-12s\n" "${volt}" "${LOOP_COUNT}" "${RUN_WARN[$volt]:-0}"
+    done
 done
 
 # 结束: 恢复正常电压并汇总(跨整体循环累计)
