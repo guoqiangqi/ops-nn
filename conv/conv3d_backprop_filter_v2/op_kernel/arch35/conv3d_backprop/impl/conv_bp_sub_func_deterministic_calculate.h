@@ -16,6 +16,7 @@
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_CALCULATE_H
 #define CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_CALCULATE_H
 #include "conv_bp_sub_func_deterministic_common.h"
+#include "arch35/conv_framework_util_arch35.h" // ASC_OP_LOGD: 编译时定义ASC_OP_DEBUG_TEST开启调试日志
 
 namespace ConvolutionBackpropFunc {
 template <class Intf>
@@ -259,6 +260,11 @@ static __aicore__ inline void QuadMergeLevel(Intf* self, const GlobalTensor<type
         }
         SetFlag<HardEvent::MTE2_V>(mte2ToVec1);
 
+        ASC_OP_LOGD("[QuadMergeLevel] blockIdx=%u cnt=%u child=%u src=%s addr=%lu\n",
+                    static_cast<uint32_t>(GetBlockIdx()), static_cast<uint32_t>(coreAddCnt),
+                    static_cast<uint32_t>(childBase - self->ctx.coreStartIndexTotal_),
+                    (coreAddCnt == 1) ? "CUBE" : "VEC", rdGmAddr);
+
         WaitFlag<HardEvent::MTE2_V>(mte2ToVec0);
         Add<float>(self->ctx.vecOutBuf_[0], self->ctx.vecOutBuf_[0], vecMiddleBuf[0], firstSize);
         WaitFlag<HardEvent::MTE2_V>(mte2ToVec1);
@@ -295,6 +301,12 @@ static __aicore__ inline void DeterministicAddQuadFunc(Intf* self, const GlobalT
         loopEndFlag = true;
     }
 
+    ASC_OP_LOGD("[DeterministicAddQuadFunc] enter quad tree: blockIdx=%u addNum=%u foldedAddIdx=%u subCoreInx=%u "
+                "participate=%d\n",
+                static_cast<uint32_t>(GetBlockIdx()), static_cast<uint32_t>(self->ctx.deterAddCoreNum_),
+                static_cast<uint32_t>(self->ctx.deterAddCoreIndex_), static_cast<uint32_t>(self->ctx.subCoreInx_),
+                loopEndFlag ? 0 : 1);
+
     while (coreAddCnt < self->ctx.deterAddCoreNum_) {
         if (loopEndFlag) {
             if (!IsQuadTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_)) {
@@ -306,6 +318,13 @@ static __aicore__ inline void DeterministicAddQuadFunc(Intf* self, const GlobalT
         bool isFinalLevel = IsQuadTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_);
         // 本级合并后下一级(4*coreAddCnt)不再担任合并核: 本级末写回VEC槽位并退出, 仅参与后续barrier
         bool isExitAfterMerge = (self->ctx.deterAddCoreIndex_ % (coreAddCnt << 4)) != 0;
+        // 子节点相对区间[folded+cnt, min(folded+4cnt, addNum)), 用于核对层级覆盖
+        uint64_t childStartRel = self->ctx.deterAddCoreIndex_ + coreAddCnt;
+        uint64_t childEndRel = self->ctx.deterAddCoreIndex_ + (coreAddCnt << 2);
+        childEndRel = (childEndRel < self->ctx.deterAddCoreNum_) ? childEndRel : self->ctx.deterAddCoreNum_;
+        ASC_OP_LOGD("[DeterministicAddQuadFunc] merge: blockIdx=%u cnt=%u final=%d exit=%d childRange=[%u,%u)\n",
+                    static_cast<uint32_t>(GetBlockIdx()), static_cast<uint32_t>(coreAddCnt), isFinalLevel ? 1 : 0,
+                    isExitAfterMerge ? 1 : 0, static_cast<uint32_t>(childStartRel), static_cast<uint32_t>(childEndRel));
         QuadMergeLevel(self, userGm, coreAddCnt, deterShape, isExitAfterMerge && !isFinalLevel);
         loopEndFlag = isExitAfterMerge;
 
