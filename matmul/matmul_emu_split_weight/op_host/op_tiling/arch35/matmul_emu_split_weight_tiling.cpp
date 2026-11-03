@@ -254,10 +254,17 @@ void MatmulEmuSplitWeightTiling::CalcBaseMN()
     uint64_t nAlign = ops::CeilAlign(n_, BASIC_BLOCK_SIZE_16);
 
     baseM_ = std::min(mAlign, HARDCODED_BASE_M);
-    baseN_ = std::min(nAlign, baseNCap_);
+    // N方向均分: tile数由上限值决定, 各tile宽度向上16对齐均分(有效列不足时尾tile收缩),
+    // 避免大小条带经核间奇偶聚簇后造成负载不均(如192按贪心切成[112,80]时偶数核恒取大条带)
+    uint64_t nTileNum = ops::CeilDiv(nAlign, baseNCap_);
+    if (nTileNum <= 1UL) {
+        baseN_ = std::min(nAlign, baseNCap_);
+    } else {
+        baseN_ = ops::CeilAlign(ops::CeilDiv(nAlign, nTileNum), BASIC_BLOCK_SIZE_16);
+    }
 
     uint64_t mTileNum = ops::CeilDiv(m_, baseM_);
-    uint64_t nTileNum = ops::CeilDiv(n_, baseN_);
+    nTileNum = ops::CeilDiv(n_, baseN_);
     if (mTileNum * nTileNum < aicNum_) {
         CalcBasicBlock();
     }
