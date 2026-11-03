@@ -250,7 +250,7 @@ aclnnStatus aclnnRotateQuant(
       <td>roundMode(char*)</td>
       <td>输入</td>
       <td>表示数据转换的模式</td>
-      <td>支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。</td>
+      <td>支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。A2/A3的round_mode当前仅支持rint。</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -433,7 +433,7 @@ aclnnStatus aclnnRotateQuant(
   - scaleOut的shape必须是(M)，数据类型为FLOAT。
   - alpha为可选输入，当前版本仅支持传入空指针。
   - axis目前只支持-1或者1。
-  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。
+  - A2/A3的round_mode当前仅支持rint。
   - scaleAlg目前只支持0。
   - dstTypeMax目前只支持0.0。
   - trans目前只支持false。
