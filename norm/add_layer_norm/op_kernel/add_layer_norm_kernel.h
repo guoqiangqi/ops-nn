@@ -94,7 +94,9 @@ public:
         uint64_t mean_offset = static_cast<uint64_t>(block_idx) * nl_first_dim_per_core;
         mean_gm.SetGlobalBuffer((__gm__ float*)mean + mean_offset);
         rstd_gm.SetGlobalBuffer((__gm__ float*)rstd + mean_offset);
-        x_gm.SetGlobalBuffer((__gm__ T*)(x) + core_offset);
+        if constexpr (IS_ADDITIONAL_OUTPUT_ENABLE) {
+            x_gm.SetGlobalBuffer((__gm__ T*)(x) + core_offset);
+        }
         workspace_gm.SetGlobalBuffer((__gm__ float*)workspace + workspace_size);
         num_last_dim_aligned = num_last_dim;
         if (ROUND_UP32(num_last_dim * sizeof(T)) != num_last_dim * sizeof(T)) {

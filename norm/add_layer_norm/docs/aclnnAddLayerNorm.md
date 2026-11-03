@@ -69,6 +69,10 @@ aclnnStatus aclnnAddLayerNorm(
   aclrtStream    stream)
 ```
 
+在 Atlas A2/A3 系列产品上，`additionalOutput=false` 时允许 `xOut` 传入 `nullptr`，无需为未启用的加法结果分配 Device 缓冲区。该行为只扩展合法参数组合，原有合法的非空 `xOut` 调用保持兼容。其他产品仍要求提供合法的 `xOut`。
+
+`additionalOutput=true` 时必须提供合法的 `xOut`；省略该输出会被参数校验或 tiling 校验拒绝。非空 `xOut` 的 shape、dtype 和布局约束保持不变。这里的 `nullptr` 表示未提供输出，与零长度 Tensor 不同，不能通过传入零长度 Tensor 代替合法的非空输出。
+
 ## aclnnAddLayerNormGetWorkspaceSize
 
 - **参数说明**

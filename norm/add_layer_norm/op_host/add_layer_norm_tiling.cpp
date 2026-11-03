@@ -430,7 +430,7 @@ static inline bool CheckX1GammaMean(const gert::StorageShape* x1Shape, const ger
     return true;
 }
 
-static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
+static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context, bool additionalOutput)
 {
     const gert::StorageShape* x1Shape = context->GetInputShape(INPUT_X1_INDEX);
     const gert::StorageShape* x2Shape = context->GetInputShape(INPUT_X2_INDEX);
@@ -440,7 +440,7 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     const gert::StorageShape* meanShape = context->GetOutputShape(OUTPUT_MEAN_INDEX);
     const gert::StorageShape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* xShape = context->GetOutputShape(OUTPUT_X_INDEX);
-    OP_CHECK_IF(!CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape, xShape}),
+    OP_CHECK_IF(!CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape}),
                 OP_LOGE("CheckAddLn", "In/Out have Null."), return false);
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
@@ -449,21 +449,24 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     size_t yDimNum = yShape->GetStorageShape().GetDimNum();
     size_t meanDimNum = meanShape->GetStorageShape().GetDimNum();
     size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
-    size_t xDimNum = xShape->GetStorageShape().GetDimNum();
+    OP_CHECK_IF(additionalOutput && xShape == nullptr,
+                OP_LOGE(context, "x output is required when additional_output is true."), return false);
+    if (xShape != nullptr) {
+        OP_CHECK_IF(xShape->GetStorageShape() != x1Shape->GetStorageShape(),
+                    OP_LOGE(context, "The shapes of x1 and x should be the same."), return false);
+    }
     OP_LOGI("CheckAddLn", "x1 DimNum = %zu, x2 DimNum = %zu, gamma DimNum = %zu, beta DimNum = %zu.", x1DimNum,
             x2DimNum, gammaDimNum, betaDimNum);
-    OP_LOGI("CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu, x DimNum = %zu.", yDimNum, meanDimNum,
-            rstdDimNum, xDimNum);
+    OP_LOGI("CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu.", yDimNum, meanDimNum, rstdDimNum);
     OP_CHECK_IF(!CheckDimLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckAddLn", "Bad Input DimNum."), return false);
-    OP_CHECK_IF(
-        !CheckEqualsAll<size_t>({x1DimNum, x2DimNum, yDimNum, xDimNum, meanDimNum, rstdDimNum}),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context->GetNodeName(), "x1, x2, y, x, mean and rstd",
-            (std::to_string(x1DimNum) + ", " + std::to_string(x2DimNum) + ", " + std::to_string(yDimNum) + ", " +
-             std::to_string(xDimNum) + ", " + std::to_string(meanDimNum) + " and " + std::to_string(rstdDimNum))
-                .c_str(),
-            "The shape dims of x1, x2, y, x, mean and rstd should be the same"),
-        return false);
+    OP_CHECK_IF(!CheckEqualsAll<size_t>({x1DimNum, x2DimNum, yDimNum, meanDimNum, rstdDimNum}),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "x1, x2, y, mean and rstd",
+                    (std::to_string(x1DimNum) + ", " + std::to_string(x2DimNum) + ", " + std::to_string(yDimNum) +
+                     ", " + std::to_string(meanDimNum) + " and " + std::to_string(rstdDimNum))
+                        .c_str(),
+                    "The shape dims of x1, x2, y, mean and rstd should be the same"),
+                return false);
     OP_CHECK_IF(
         (x1DimNum <= 0 || gammaDimNum <= 0 || betaDimNum <= 0),
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -478,17 +481,16 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
                     (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
                     "The shape dim of x1 should not be less than the shape dim of gamma"),
                 return false);
-    bool equalX1Shape = CheckEqualsAll<const gert::StorageShape>({*(x1Shape), *(x2Shape), *(yShape), *(xShape)});
+    bool equalX1Shape = CheckEqualsAll<const gert::StorageShape>({*(x1Shape), *(x2Shape), *(yShape)});
     bool equalGammaShape = CheckEqualsAll<const gert::StorageShape>({*(gammaShape), *(betaShape)});
     bool equalReduceShape = CheckEqualsAll<const gert::StorageShape>({*(meanShape), *(rstdShape)});
     OP_CHECK_IF(!equalX1Shape,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, x2, y and x",
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, x2 and y",
                                                        (Ops::Base::ToString(x1Shape->GetStorageShape()) + ", " +
                                                         Ops::Base::ToString(x2Shape->GetStorageShape()) + ", " +
-                                                        Ops::Base::ToString(yShape->GetStorageShape()) + " and " +
-                                                        Ops::Base::ToString(xShape->GetStorageShape()))
+                                                        Ops::Base::ToString(yShape->GetStorageShape()))
                                                            .c_str(),
-                                                       "The shapes of x1, x2, y and x should be the same"),
+                                                       "The shapes of x1, x2 and y should be the same"),
                 return false);
     OP_CHECK_IF(!equalGammaShape,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "gamma and beta",
@@ -537,8 +539,6 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
 
 static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."),
-                return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -551,6 +551,8 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     OP_CHECK_IF(nullptr == enableAdditionalOutputPtr,
                 OP_LOGE(context, "Get required attr enableAdditionalOutputPtr failed. "), return false);
     auto enableAdditionalOutput = *enableAdditionalOutputPtr;
+    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context, enableAdditionalOutput),
+                OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
     tiling.set_eps(eps);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();

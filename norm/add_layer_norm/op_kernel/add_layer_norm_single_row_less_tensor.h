@@ -120,7 +120,9 @@ public:
         uint64_t meanOffset = static_cast<uint64_t>(block_idx) * nlFirstDimPerCore;
         meanGm.SetGlobalBuffer((__gm__ float*)mean + meanOffset);
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd + meanOffset);
-        xGm.SetGlobalBuffer((__gm__ T*)(x) + coreOffset);
+        if constexpr (IS_ADDITIONAL_OUTPUT_ENABLE) {
+            xGm.SetGlobalBuffer((__gm__ T*)(x) + coreOffset);
+        }
     }
 
     __aicore__ inline void InitUBBuffer()

@@ -83,7 +83,7 @@ public:
             .Format(ALL_FORMAT_ND_910)
             .UnknownShapeFormat(ALL_FORMAT_ND_910);
         this->Output("x")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
                        ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
             .Format(ALL_FORMAT_ND_910)

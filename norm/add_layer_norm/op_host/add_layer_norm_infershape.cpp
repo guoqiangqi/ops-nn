@@ -38,7 +38,8 @@ static ge::graphStatus InferShape4AddLayerNorm(gert::InferShapeContext* context)
     }
     if ((!(context->GetComputeNodeInputNum() == INPUT_NODE_NUM ||
            context->GetComputeNodeInputNum() == INPUT_NODE_OPTIONAL_NUM)) ||
-        context->GetComputeNodeOutputNum() != OUTPUT_NODE_NUM) {
+        (context->GetComputeNodeOutputNum() != OUTPUT_NODE_NUM &&
+         context->GetComputeNodeOutputNum() != OUTPUT_NODE_NUM - 1)) {
         return GRAPH_FAILED;
     }
     const gert::Shape* x1_shape = context->GetInputShape(X1_IDX);
@@ -52,9 +53,14 @@ static ge::graphStatus InferShape4AddLayerNorm(gert::InferShapeContext* context)
     gert::Shape* rstd_shape = context->GetOutputShape(RSTD_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, rstd_shape);
     gert::Shape* x_shape = context->GetOutputShape(X_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    const auto* attrs = context->GetAttrs();
+    const auto* additionalOutput = attrs == nullptr ? nullptr : attrs->GetBool(1);
+    OP_CHECK_IF(x_shape == nullptr && additionalOutput != nullptr && *additionalOutput,
+                OP_LOGE(context, "x output is required when additional_output is true."), return GRAPH_FAILED);
     *y_shape = *x1_shape;
-    *x_shape = *x1_shape;
+    if (x_shape != nullptr) {
+        *x_shape = *x1_shape;
+    }
     if (Ops::Base::IsUnknownRank(*x1_shape)) {
         *mean_shape = *x1_shape;
         *rstd_shape = *x1_shape;
@@ -85,10 +91,14 @@ static graphStatus InferDataType4AddLayerNorm(gert::InferDataTypeContext* contex
     OP_LOGD(context, "Begin to do InferDataType4AddLayerNorm");
     if (context->GetInputDataType(X1_IDX) == context->GetInputDataType(X2_IDX)) {
         context->SetOutputDataType(Y_IDX, context->GetInputDataType(X1_IDX));
-        context->SetOutputDataType(X_IDX, context->GetInputDataType(X1_IDX));
+        if (context->GetComputeNodeOutputNum() > X_IDX) {
+            context->SetOutputDataType(X_IDX, context->GetInputDataType(X1_IDX));
+        }
     } else {
         context->SetOutputDataType(Y_IDX, DT_FLOAT);
-        context->SetOutputDataType(X_IDX, DT_FLOAT);
+        if (context->GetComputeNodeOutputNum() > X_IDX) {
+            context->SetOutputDataType(X_IDX, DT_FLOAT);
+        }
     }
     context->SetOutputDataType(MEAN_IDX, DT_FLOAT);
     context->SetOutputDataType(RSTD_IDX, DT_FLOAT);
