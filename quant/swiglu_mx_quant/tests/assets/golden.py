@@ -374,7 +374,10 @@ def _torch_grouped_axis_last(
         y_t[start : start + gv] = y_part
         scale_np[start : start + gv] = scale_part
         start += gv
-    return y_t.reshape(y_shape), scale_np
+    # The device keeps the N-D leading shape of y for the scale output; the
+    # row loop above works on the flattened row view, so restore it here.
+    scale_shape = tuple(y_shape[:-1]) + (n_pairs, 2)
+    return y_t.reshape(y_shape), scale_np.reshape(scale_shape)
 
 
 def _torch_swiglu_mx_quant(x, group_index, kwargs):
