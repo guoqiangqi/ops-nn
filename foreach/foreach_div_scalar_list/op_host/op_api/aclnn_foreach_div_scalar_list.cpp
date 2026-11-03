@@ -28,7 +28,7 @@ static aclnnStatus CheckParams(const aclTensorList* x, const aclScalarList* scal
     CHECK_RET(CheckTensorListNotNull(x, "x"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(x->Size() > 0 && out->Size() > 0 && scalars->Size() > 0, ACLNN_ERR_PARAM_INVALID);
-    const std::initializer_list<DataType> scalarTypes = {DataType::DT_FLOAT};
+    const std::initializer_list<DataType> scalarTypes = {DataType::DT_FLOAT, DataType::DT_DOUBLE};
     for (uint64_t i = 0; i < scalars->Size(); ++i) {
         OP_CHECK_NULL((*scalars)[i], return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_DTYPE_NOT_SUPPORT((*scalars)[i], scalarTypes, return ACLNN_ERR_PARAM_INVALID);

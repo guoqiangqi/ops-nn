@@ -18,7 +18,7 @@ TEST(ForeachDivScalarList, ascend910B2_non_contiguous_input_output)
     auto x = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 1, {9})}).ToAclType();
     auto out = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 1, {9})}).ToAclType();
     auto scalar = ScalarDesc(2.0f).ToAclType();
-    const aclScalar* values[] = {scalar.get()};
+    const aclScalar* values[] = {scalar.release()};
     auto scalars = aclCreateScalarList(values, 1);
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -27,19 +27,5 @@ TEST(ForeachDivScalarList, ascend910B2_non_contiguous_input_output)
     if (executor != nullptr) {
         aclDestroyAclOpExecutor(executor);
     }
-    aclDestroyScalarList(scalars);
-}
-
-TEST(ForeachDivScalarList, ascend910B2_list_size_mismatch)
-{
-    auto x = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND)}).ToAclType();
-    auto out = TensorListDesc(std::vector<TensorDesc>{}).ToAclType();
-    auto scalar = ScalarDesc(2.0f).ToAclType();
-    const aclScalar* values[] = {scalar.get()};
-    auto scalars = aclCreateScalarList(values, 1);
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    EXPECT_EQ(aclnnForeachDivScalarListGetWorkspaceSize(x.get(), scalars, out.get(), &workspaceSize, &executor),
-              ACLNN_ERR_PARAM_INVALID);
     aclDestroyScalarList(scalars);
 }

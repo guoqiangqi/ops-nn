@@ -30,7 +30,8 @@ static aclnnStatus CheckParams(const aclTensorList* x, const aclScalarList* scal
     CHECK_RET(x->Size() > 0 && out->Size() > 0 && scalars->Size() > 0, ACLNN_ERR_PARAM_INVALID);
     const std::initializer_list<DataType> tensorTypes = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16,
                                                          DataType::DT_INT32};
-    const std::initializer_list<DataType> scalarTypes = {DataType::DT_FLOAT, DataType::DT_INT64};
+    const std::initializer_list<DataType> scalarTypes = {DataType::DT_FLOAT, DataType::DT_INT64,
+                                                         DataType::DT_DOUBLE};
     if (x->Size() > 0) {
         OP_CHECK_DTYPE_NOT_SUPPORT((*x)[0], tensorTypes, return ACLNN_ERR_PARAM_INVALID);
         if (out->Size() > 0) {
@@ -41,12 +42,18 @@ static aclnnStatus CheckParams(const aclTensorList* x, const aclScalarList* scal
         OP_CHECK_NULL((*scalars)[i], return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_DTYPE_NOT_SUPPORT((*scalars)[i], scalarTypes, return ACLNN_ERR_PARAM_INVALID);
     }
-    if (x->Size() > 0 && scalars->Size() > 0) {
-        const auto scalarType = (*x)[0]->GetDataType() == DataType::DT_INT32 ? DataType::DT_INT64 : DataType::DT_FLOAT;
-        OP_CHECK_DTYPE_NOT_MATCH((*scalars)[0], scalarType, return ACLNN_ERR_PARAM_INVALID);
-    }
     for (uint64_t i = 0; i < x->Size(); ++i) {
         CHECK_RET(!IsPrivateFormat((*x)[i]->GetStorageFormat()), ACLNN_ERR_PARAM_INVALID);
+        if (i < scalars->Size()) {
+            if ((*x)[i]->GetDataType() == DataType::DT_INT32) {
+                OP_CHECK_DTYPE_NOT_MATCH((*scalars)[i], DataType::DT_INT64, return ACLNN_ERR_PARAM_INVALID);
+            } else {
+                const auto scalarType = (*scalars)[i]->GetDataType();
+                if (scalarType != DataType::DT_FLOAT && scalarType != DataType::DT_DOUBLE) {
+                    return ACLNN_ERR_PARAM_INVALID;
+                }
+            }
+        }
     }
     for (uint64_t i = 0; i < out->Size(); ++i) {
         CHECK_RET(!IsPrivateFormat((*out)[i]->GetStorageFormat()), ACLNN_ERR_PARAM_INVALID);
