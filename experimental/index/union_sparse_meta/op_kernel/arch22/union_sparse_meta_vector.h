@@ -446,10 +446,12 @@ __aicore__ inline bool PreferVectorStream(int64_t entries, int32_t active)
     // Whole-operator A2 windows reject the four-level cascade and small work:
     // their setup/compaction dominates table/tree processing. Uncalibrated
     // resource regions retain the existing exact fallback, with no shape ban.
-    if (Width() > 16 || tile_ < kVectorLanes || entries < Width()*kVectorLanes) return false;
+    // W8 streaming already consumes min(tile_, kVectorLanes) output chunks.
+    // Its UB/work gates also apply when a scalar table fits.
+    if (Width() > 16 || (Width() != 8 && tile_ < kVectorLanes) || entries < Width()*kVectorLanes) return false;
     const int64_t length = (logicalBlocks_+63)/64*64+64;
     const int64_t tableBytes = length*4+(length/8+31)/32*32;
-    return tableBytes > algorithmBytes_ || !PreferTable(entries,active);
+    return Width() == 8 || tableBytes > algorithmBytes_ || !PreferTable(entries,active);
 }
 
 __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active,
@@ -462,7 +464,9 @@ __aicore__ inline bool PreferVectorWork(int64_t entries, int32_t active,
     if (UNION_SPARSE_META_SIMD_VECTOR_PATH < 3) return true;
     const int64_t length = (logicalBlocks_+63)/64*64+64;
     const int64_t tableBytes = length*4+(length/8+31)/32*32;
-    const int64_t common = 256+capacity_*(by_+1)/16;
+    // Calibrate the shared batched writer in coarser units than scalar ID work.
+    // Larger public group widths retain their frozen scalar backend.
+    const int64_t common = 256+capacity_*(by_+1)/128;
     // Use the cheaper scan lower bound when full-output work dominates.
     // Repeated rows can terminate the old merge cheaply in that region;
     // applying that bound globally incorrectly rejects useful streaming.
