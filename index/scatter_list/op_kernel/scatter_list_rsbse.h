@@ -32,7 +32,7 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn();
+    __aicore__ inline void CopyIn(const int64_t& eachCoreBatchNum);
     __aicore__ inline void CopyOutEqLen(const int64_t& eachCoreBatchNum);
     __aicore__ inline void CopyOutNotEqLen(const int64_t& eachCoreBatchNum);
 
@@ -96,28 +96,29 @@ __aicore__ inline void ScatterListRSBSE<T1, T2>::Process()
     }
     if (blockIndex == m_tilingData.useCoreNum - 1) {
         if (m_tilingData.indiceDims != 1) {
-            CopyIn();
+            CopyIn(m_tilingData.lastCoreBatchNum);
             CopyOutNotEqLen(m_tilingData.lastCoreBatchNum);
         } else {
-            CopyIn();
+            CopyIn(m_tilingData.lastCoreBatchNum);
             CopyOutEqLen(m_tilingData.lastCoreBatchNum);
         }
     } else {
         if (m_tilingData.indiceDims == 1) {
-            CopyIn();
+            CopyIn(m_tilingData.preCoreBatchNum);
             CopyOutEqLen(m_tilingData.preCoreBatchNum);
         } else {
-            CopyIn();
+            CopyIn(m_tilingData.preCoreBatchNum);
             CopyOutNotEqLen(m_tilingData.preCoreBatchNum);
         }
     }
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void ScatterListRSBSE<T1, T2>::CopyIn()
+__aicore__ inline void ScatterListRSBSE<T1, T2>::CopyIn(const int64_t& eachCoreBatchNum)
 {
     LocalTensor<T1> updatesUb = updatesInQueue.AllocTensor<T1>();
-    DataCopy(updatesUb, updatesGm[preCoreBatchIdx * m_tilingData.srcBatchStride], m_tilingData.updatesCount);
+    DataCopy(updatesUb, updatesGm[preCoreBatchIdx * m_tilingData.srcBatchStride],
+             eachCoreBatchNum * m_tilingData.srcBatchStride);
     updatesInQueue.EnQue(updatesUb);
 
     LocalTensor<T2> indiceUb = indiceInQueue.AllocTensor<T2>();

@@ -38,7 +38,7 @@
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>不支持空Tensor。表示待被更新的张量列表，Device侧的aclTensor，为动态输入（tensor list），原地更新。列表中每个张量的shape需相同，每个张量≥1维，数据类型需与updates一致。</td>
+      <td>不支持空Tensor。表示待被更新的张量列表，列表长度B满足1≤B≤256，Device侧的aclTensor，为动态输入（tensor list），原地更新。列表中每个张量的shape需相同，每个张量为1～7维，数据类型需与updates一致。</td>
       <td>DT_INT8、DT_INT16、DT_INT32、DT_UINT8、DT_UINT16、DT_UINT32、DT_FLOAT16、DT_BF16、DT_FLOAT</td>
       <td>ND</td>
     </tr>
@@ -52,14 +52,14 @@
     <tr>
       <td>updates</td>
       <td>输入</td>
-      <td>不支持空Tensor。表示需要更新到var上的张量，Device侧的aclTensor。updates≥2维，第一维大小等于var列表中的张量个数，axis轴的大小不大于var对应轴，其余维度与var一致，数据类型需与var一致。</td>
+      <td>不支持空Tensor。表示需要更新到var上的张量，Device侧的aclTensor。updates为2～8维，维度数等于var中单个张量的维度数加1，第一维大小等于var列表中的张量个数，axis轴的大小不大于var对应轴，其余维度与var一致，数据类型需与var一致。</td>
       <td>DT_INT8、DT_INT16、DT_INT32、DT_UINT8、DT_UINT16、DT_UINT32、DT_FLOAT16、DT_BF16、DT_FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mask</td>
-      <td>输入</td>
-      <td>不支持空Tensor。表示需要更新数据的掩码，Device侧的aclTensor，可选输入。shape支持1维，第一维大小等于var列表中的张量个数，数据类型为UINT8。取值仅支持0和1，其余取值行为未定义。</td>
+      <td>可选输入</td>
+      <td>mask可省略（ACLNN接口传nullptr）；若提供Tensor，则不支持空Tensor。表示需要更新数据的掩码，Device侧的aclTensor，可选输入。shape支持1维，第一维大小等于var列表中的张量个数，数据类型为UINT8。取值仅支持0和1，其余取值行为未定义。</td>
       <td>DT_UINT8</td>
       <td>ND</td>
     </tr>
@@ -72,15 +72,15 @@
     </tr>
     <tr>
       <td>reduce</td>
-      <td>属性</td>
-      <td>HOST侧的字符串，选择应用的reduction操作，当前仅支持取值"update"。</td>
+      <td>可选属性</td>
+      <td>HOST侧的字符串，选择应用的reduction操作，默认值为"update"，当前仅支持取值"update"。</td>
       <td>string</td>
       <td>-</td>
     </tr>
     <tr>
       <td>axis</td>
-      <td>属性</td>
-      <td>用来scatter的维度。归一化（负数按updates维度数折算）后的取值必须落在开区间(0, updates维度数)内，既不能指向第0维，也不能越界。</td>
+      <td>可选属性</td>
+      <td>用来scatter的维度，IR默认值为-2。归一化（负数按updates维度数折算）后的取值必须落在开区间(0, updates维度数)内，既不能指向第0维，也不能越界。默认值-2要求updates至少3维；var成员为1维时，应显式指定axis=1或-1。ACLNN C接口的axis参数须显式传入。</td>
       <td>int64_t</td>
       <td>-</td>
     </tr>
@@ -89,6 +89,8 @@
 - Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 
 ## 约束说明
+
+- 不支持空TensorList及零元素Tensor。var各成员、indice和updates均须为非空Tensor；mask可省略（ACLNN接口传nullptr），若提供mask Tensor，则须为非空的一维Tensor，长度等于B。元素值全为0不属于空Tensor。
 
 - indice语义与取值范围（取值由调用方保证，算子不做校验）：indice给出的是**写入起始位置**，不是散射目标下标。写入是从该位置开始的一段连续区间，需保证整段不越出axis轴。
   - 1维：`indice[i]`为第i个张量的写入起始位置，写入长度为updates在axis轴上的大小。

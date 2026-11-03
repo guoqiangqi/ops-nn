@@ -26,7 +26,13 @@ namespace ops {
 static graphStatus InferDataType4ScatterList(gert::InferDataTypeContext* context)
 {
     auto var_dtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, var_dtype);
+    auto output_num = context->GetComputeNodeOutputNum();
+    for (size_t i = 0U; i < output_num; ++i) {
+        auto status = context->SetOutputDataType(i, var_dtype);
+        if (status != GRAPH_SUCCESS) {
+            return status;
+        }
+    }
     return GRAPH_SUCCESS;
 }
 
