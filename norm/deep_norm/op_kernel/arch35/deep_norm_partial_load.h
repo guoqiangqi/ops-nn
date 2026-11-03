@@ -187,8 +187,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::AccumulateBinary(LocalTensor<floa
             DataCopy<float, LoadDist::DIST_BRC_B32>(cachedReg, cachePtr + level * DEEP_NORM_BLK_B32);
             Add(sumReg, cachedReg, sumReg, mask);
         }
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-            cachePtr + mergeLevels * DEEP_NORM_BLK_B32, sumReg, mask);
+        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(cachePtr + mergeLevels * DEEP_NORM_BLK_B32, sumReg, mask);
     }
 }
 

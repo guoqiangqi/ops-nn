@@ -76,5 +76,3 @@ oat_reports/
 log/
 .claude/
 .opencode/
-
-build*/
