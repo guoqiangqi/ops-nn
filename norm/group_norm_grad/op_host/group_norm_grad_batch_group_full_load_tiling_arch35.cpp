@@ -71,8 +71,9 @@ constexpr int64_t TILE_CAP_BYTES = 32 * 1024;
 // G/Cpg方向blocksize对齐粒度（元素，与kernel侧GF_CPG_ALIGN_ELEMS一致）：同时满足fp32(8)
 // 与b16(16)的32B对齐
 constexpr int64_t FUSED_GF_ALIGN = 16;
-// UB预留（与batch_group_recompute同款：pool分配余量）
-constexpr uint32_t UB_RESERVE_SIZE = 1024;
+// UB预留（与batch_group_recompute同款：pool分配余量；2026-11-04扩容+2048B吸收大行未对齐
+// flat域tile buffer的VL guard——kernel侧3队列×双buffer=6×VecLen_*sizeof(T)越界读取保护）
+constexpr uint32_t UB_RESERVE_SIZE = 3072;
 // workspace段数：wsDb/wsDg两段[NC]（stage4输入）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
