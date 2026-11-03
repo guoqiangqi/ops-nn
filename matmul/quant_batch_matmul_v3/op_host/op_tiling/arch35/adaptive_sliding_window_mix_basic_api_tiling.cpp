@@ -112,7 +112,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
 bool AdaptiveSlidingWindowMixBasicAPITiling::CheckCoreNum() const
 {
     const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
-    if (compileInfo_.aivNum != aivNumPerAic * compileInfo_.aicNum) {
+    if (aivNumPerAic == 0U || compileInfo_.aivNum != aivNumPerAic * compileInfo_.aicNum) {
         OP_LOGE(inputParams_.opName, "For mix template, aicNum:aivNum should be 1:%u, actual aicNum: %u, aivNum: %u.",
                 aivNumPerAic, compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
@@ -268,10 +268,9 @@ void AdaptiveSlidingWindowMixBasicAPITiling::OptimizeBaseBlock()
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
 {
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
-    BaseBlockMode mode = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
-                             BaseBlockMode::LOAD_BALANCE :
-                             BaseBlockMode::DEFAULT;
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo(), true);
+    BaseBlockMode mode = (compileInfo_.npuArch == NpuArch::DAV_9201) ? BaseBlockMode::LOAD_BALANCE :
+                                                                       BaseBlockMode::DEFAULT;
     if (!calculator.Compute(mode)) {
         return false;
     }
