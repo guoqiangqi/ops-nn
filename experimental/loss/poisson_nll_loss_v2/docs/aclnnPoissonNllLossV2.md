@@ -42,6 +42,9 @@ aclnnStatus aclnnPoissonNllLossV2(
 ```
 
 ## aclnnPoissonNllLossV2GetWorkspaceSize
+- **y：**
+  目标张量，shape/dtype 与 x 相同。
+
 - **param：**
   float 类型标量参数（poisson_nll_loss_v2 的计算参数，含义见计算公式）。
 
