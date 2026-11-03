@@ -140,7 +140,7 @@ constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFRE
 constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3, EVID_WREADY_A = 4,
               EVID_WREADY_B = 5;
 
-constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
+constexpr int EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
 constexpr int EVID_BAND_COMPUTE_DONE = 5;
 constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3, EVID_L0BREADY_B = 4;
 
@@ -294,7 +294,6 @@ public:
             accumulatorFree.set();
         }
         initialL1Free.set();
-        biasTableFree.set();
     }
 
 private:
@@ -436,8 +435,7 @@ private:
         initialL1Ready.set();
         initialL1Ready.wait();
 
-        biasTableFree.wait();
-
+        // BT 仅在首次 MMAD 前初始化一次，写完后通过 biasTableReady 通知 Cube。
         if (arguments.hasBias1) {
             L1_TO_BT(biasTable.get(0), bias1L1, geometry.cout1, biasShift1);
         }
@@ -1238,7 +1236,6 @@ private:
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> weight2L1Ready; // 第二层整套权重就绪。
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> weightSegmentReady; // 环形权重段就绪。
     DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> weightSegmentFree; // 环形权重段复用许可。
-    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> biasTableFree;                      // 偏置 BT 区许可。
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_BAND_COMPUTE_DONE> bandComputeDone;      // 跨 band 的 Cube 完成许可。
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;               // 偏置 BT 数据就绪。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree; // L0A ping/pong 复用许可。
