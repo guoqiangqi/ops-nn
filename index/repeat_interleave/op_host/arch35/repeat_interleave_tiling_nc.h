@@ -28,6 +28,7 @@ namespace optiling {
 constexpr int64_t NC_DIM_NUM = 4;
 constexpr int64_t NC_TAIL_DIM_NUM = 3;
 constexpr int64_t NC_TILING_KEY = 103;
+constexpr int64_t NC_SIMT_TILING_KEY = 104;
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataNc)
 TILING_DATA_FIELD_DEF(int64_t, rowCount);                           // dim0 行数(repeat 轴)
@@ -51,6 +52,7 @@ TILING_DATA_FIELD_DEF(int64_t, totalOutRows);                       // 输出 di
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_103, RepeatInterleaveTilingKernelDataNc)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_104, RepeatInterleaveTilingKernelDataNc)
 
 class RepeatInterleaveTilingKernelNc : public RepeatInterleaveBaseTiling {
 public:
@@ -74,6 +76,7 @@ private:
     void ComputeFillPlan();
     void ComputeCoreSplit();
     void SaveTilingData();
+    int64_t InnermostRunBytes() const;
     static int64_t CeilDivNc(int64_t a, int64_t b) { return b == 0 ? 0 : (a + b - 1) / b; }
 
     int64_t viewDimNum_{0};

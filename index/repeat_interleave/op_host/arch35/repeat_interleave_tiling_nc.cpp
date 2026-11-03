@@ -344,7 +344,32 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const { return static_cast<uint64_t>(NC_TILING_KEY); }
+// NC 直读性能闸门: 最内连续段(元素数)达到该值才走 NDDMA(103), 否则走 SIMT(104)。
+// 950 实测: 2B/64B 内层段的用例 NDDMA 逐元素事务开销劣于物化, 128B 仍占优(阈值按 A/B 数据调整)。
+static constexpr int64_t NC_NDDMA_MIN_RUN_BYTES = 512;
+
+// 视图最内连续段的字节数: 尾轴从最内维向外, stride 连续的后缀元素数 × 元素字节
+int64_t RepeatInterleaveTilingKernelNc::InnermostRunBytes() const
+{
+    int64_t run = tailDimNum_ > 0 ? tailDimSize_[tailDimNum_ - 1] : 1;
+    for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
+        if (tailDimStride_[i] == tailDimStride_[i + 1] * tailDimSize_[i + 1]) {
+            run *= tailDimSize_[i];
+        } else {
+            break;
+        }
+    }
+    return run * static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
+}
+
+uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const
+{
+    // 大内层段 -> NDDMA(103); 碎段 -> SIMT 直读(104, 规避逐元素事务开销)
+    if (InnermostRunBytes() >= NC_NDDMA_MIN_RUN_BYTES) {
+        return static_cast<uint64_t>(NC_TILING_KEY);
+    }
+    return static_cast<uint64_t>(NC_SIMT_TILING_KEY);
+}
 
 void RepeatInterleaveTilingKernelNc::SaveTilingData()
 {
@@ -385,6 +410,9 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetWorkspaceSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     size_t sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // 前缀和区(SIMT 路径 core0 写, 各核读): (rowCount+1) 个 int64, 置于 userWs 起始
+    sysWorkspace += static_cast<size_t>(CeilDivNc((rowCount_ + 1) * sizeof(int64_t), NC_CACHELINE_SIZE) *
+                                        NC_CACHELINE_SIZE);
     // 预留用户空间, 保证 Kernel 侧 GetUserWorkspace 非空
     sysWorkspace += static_cast<size_t>(totalCoreNum_) * NC_CACHELINE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
@@ -401,7 +429,8 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
          << ", copyBlockSize=" << copyBlockSize_ << ", ubFactor=" << ubFactor_ << ", usedCoreNum=" << usedCoreNum_
          << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
          << ", colTileElemCount=" << colTileElemCount_ << ", repeatScalarValue=" << repeatScalarValue_
-         << ", totalOutRows=" << totalOutRows_;
+         << ", totalOutRows=" << totalOutRows_ << ", innerRunBytes=" << InnermostRunBytes()
+         << ", engine=" << (InnermostRunBytes() >= NC_NDDMA_MIN_RUN_BYTES ? "NDDMA(103)" : "SIMT(104)");
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

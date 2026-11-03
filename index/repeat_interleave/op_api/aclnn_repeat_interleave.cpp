@@ -514,6 +514,10 @@ aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor* self, const a
 // 当前仅覆盖 WithDim(dim==0, tensor repeats) 场景, 其余接口一律 Contiguous 兜底。
 static bool IsNcDirectReadSupported(const aclTensor* x, int64_t wrapDim)
 {
+    // A/B 开关: 设置 REPEAT_INTERLEAVE_NC_DISABLE 环境变量时禁用直读(全部物化), 用于性能对比
+    if (getenv("REPEAT_INTERLEAVE_NC_DISABLE") != nullptr) {
+        return false;
+    }
     // 仅 dav-3510/5102 存在 NDDMA 指令
     const auto arch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (arch != NpuArch::DAV_3510 && arch != NpuArch::DAV_5102) {
