@@ -45,7 +45,7 @@ ACLNN_API aclnnStatus aclnnSquaredReluGetWorkspaceSize(const aclTensor* input, c
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnSquaredRelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                       const aclrtStream stream);
+                                       aclrtStream stream);
 
 #ifdef __cplusplus
 }
