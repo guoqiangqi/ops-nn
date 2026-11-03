@@ -163,7 +163,7 @@ commit_recurrent_kda:
   module: True
   src:
     - samples/commit_recurrent_kda
-    - test/mega_recurrent_kda
+    - test/commit_recurrent_kda
   options:
     - commit_recurrent_kda
 

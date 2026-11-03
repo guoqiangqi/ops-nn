@@ -1,6 +1,6 @@
 # Mega recurrent KDA — PA / BSH / TH
 
-依赖：wjf 环境实际安装的 CANNBot-DSL 0.8.0；NPU 为 Ascend 950。只保留 Replay/Verify，
+依赖：CANNBot-DSL 0.8.0 和 Ascend NPU 运行时。只保留 Replay/Verify，
 独立 Commit 负责提交接受的前缀。旧源码与历史性能数据保存在仓库外备份；本轮不采集性能。
 
 ## 输入和输出
@@ -58,14 +58,24 @@ num_accepted_tokens,state_indices,block_num=None,max_batch=512)`。Commit 使用
 padding 与工作区；它是可信内部接口，应用应调用 checked Python/Torch 入口。
 重新导出后生成的头文件不能继续使用旧 S8 raw ABI。导入旧 Torch schema 的进程必须重启。
 
-本轮直接使用 pytest，见 `test/mega_recurrent_kda/README.md`；不适配/运行 TTK。
-全部拦截和固定10项功能测试由 run_pytest.sh 执行，日志与 cache 全部置于仓库外。
+本轮直接使用 pytest，见 `test/mega_recurrent_kda/test_mega_recurrent_kda.py`；不适配/运行 TTK。
+Mega 与 Commit 各自使用独立的 `test_算子名.py`；原 79 项拦截、10 项典型功能及恢复的 Commit 回归均保留。启用所需 Python 与 NPU 运行时后，在仓库根目录运行：
+
+```bash
+run_dir=../validation_runs/mega_kda/$(date -u +%Y%m%dT%H%M%SZ)
+mkdir -p "$run_dir"
+PYTHONDONTWRITEBYTECODE=1 python -m pytest \
+  test/mega_recurrent_kda/test_mega_recurrent_kda.py \
+  test/commit_recurrent_kda/test_commit_recurrent_kda.py \
+  --junitxml="$run_dir/pytest.xml" -o "cache_dir=$run_dir/pytest_cache"
+```
+
+日志与 cache 写至仓库外；使用 `-m interception` 或 `-m functional` 选择原验证范围。
 
 原投影、Conv融合、TP/核数调度和输出后端已恢复。均为8个token且batch符合原TP网格时，
 直接使用原优化调度，并在kernel中使用PA索引和独立stride0。其他正长度和非等长TH使用
 设备端动态扩展。编译或精度失败不会触发回退。
 
-CANN 环境固定为 `/home/w00947517/Ascend921/cann-9.2.1/set_env.sh`。
 
 ## Optimized mainline provenance
 
@@ -75,6 +85,5 @@ weight schedules come from cannbot-arena commit
 These implementations were already present in the restored mainline. Their PA
 adaptation passes runtime checkpoint/Conv strides into the kernel, wraps the
 physical pools with state_indices, and stores FP32 U in [max_batch,N,S,D].
-Original 32-core delayed-schedule eligibility remains unchanged; 40021 currently
-provides at most 28 cores, so these 32-core branches are not device-validated here.
+The delayed schedules retain their original core-count eligibility.
 No performance measurements are collected by the current pytest scope.
