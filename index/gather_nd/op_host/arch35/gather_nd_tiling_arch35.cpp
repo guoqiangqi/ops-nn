@@ -251,7 +251,7 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
-    isAscend5162A_ = ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
+    isAscend5162_ = ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -450,7 +450,7 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     if (isZeroShape_) {
         return DoZeroShapeOpTiling();
     } else if (rank_ == static_cast<uint64_t>(0)) {
-        if (isAscend5162A_) {
+        if (isAscend5162_) {
             isSimd_ = true;
             CalcSimdTiling();
             return ge::GRAPH_SUCCESS;
@@ -472,7 +472,7 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
         CalcSimdTiling();
         return ge::GRAPH_SUCCESS;
     }
-    if (isAscend5162A_) {
+    if (isAscend5162_) {
         if (ubSize_ < BUFFER_NUM * INDICES_SIZE) {
             OP_LOGE("GatherNdSimt", "ubSize_ %lu is less than %lu, not support on no-simt arch", ubSize_,
                     BUFFER_NUM * INDICES_SIZE);

@@ -9,7 +9,9 @@
 # ----------------------------------------------------------------------------
 
 # 设置算子定义时支持的芯片类型
+D
 set(SUPPORT_COMPUTE_UNIT "ascend950" "mc62" "ascend350" "ascend960dt" "kirinx90" "kirin9030" "ascend5162")
+chore: 跟随 upstream 5162 短名/series 更名（CMakeLists 构建短名与 def AddConfig 适配名统一 ascend5162a → ascend5162；运行时 soc 版本名 Ascend5162A 不变）
 # 设置每种芯片类型对应的tiling文件目录，即采用op_host目录下哪个文件夹下的tiling文件编译
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35" "arch31" "arch31" "arch35")
 feat(gather_v2): 新增 Ascend5162A（dav-516r2）适配
