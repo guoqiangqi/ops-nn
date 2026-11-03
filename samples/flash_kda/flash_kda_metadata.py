@@ -612,7 +612,6 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
     heads = schedule_args.batch * schedule_args.value_heads
     chunks = (schedule_args.storage_length - 1) // CHUNK_SIZE + 1
     best_time = -1
-    best_idle = schedule_args.core_num
     for producers in range(1, schedule_args.core_num):
         consumers = schedule_args.core_num - producers
         window_slots = schedule_args.workspace_slots // (2 * producers) * producers
@@ -654,10 +653,8 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
                     # waste producer capacity and force the conservative wait range.
                     if consumers <= heads * splits:
                         time = _estimate_warped_time(schedule_args, group, producers, splits)
-                        idle = max(0, consumers - heads * splits)
-                        if time >= 0 and (best_time < 0 or time < best_time or (time == best_time and idle < best_idle)):
+                        if time >= 0 and (best_time < 0 or time < best_time):
                             best_time = time
-                            best_idle = idle
                             plan[0] = group
                             plan[1] = producers
                             plan[2] = splits

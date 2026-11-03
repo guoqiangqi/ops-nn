@@ -31,14 +31,12 @@ from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.ops import reg as reg_ops
 from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id, get_system_cycle, is_aiv
 from cannbotdsl.ops.scalar import cube_store_bypass
-from cannbotdsl.ops.sync import cube_busy_wait, vec_busy_wait
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
 from cannbotdsl.ops.reg import vpack, vreinterpret, vreinterpret_lanes, vstore_strided
 from cannbotdsl.ops.reg import (
     PackMode,
     UnpackMode,
-    full_mask,
     mask_xor,
     update_mask,
     vadd,
@@ -85,7 +83,6 @@ from .flash_kda_metadata import (
     HEADER_BATCH,
     HEADER_CORE_NUM,
     HEADER_MAGIC,
-    HEADER_HAS_CU,
     HEADER_STAGE12_ROUND_NUM,
     HEADER_STATUS,
     HEADER_TEMPLATE,
@@ -113,45 +110,8 @@ _L2_CACHE_LAST_USE = 1
 _L2_CACHE_DISABLE = 4
 
 
-@jit
-def cast_tile(dst, src):
-    rows, cols = dst.shape
-    src_stride = src.physical_layout.stride[0]
-    dst_stride = dst.physical_layout.stride[0]
-    with vf(mode="simd"):
-        for row in range(rows):
-            if const_expr(isinstance(cols, int) and cols == 1):
-                value = vload_broadcast(src, row * src_stride)
-                converted = vcast(value, dst.dtype, mask=full_mask())
-                vstore_first(dst, row * dst_stride, converted)
-            else:
-                for col in range(0, cols, 64):
-                    mask, _ = update_mask(cols - col, elem_bits=32)
-                    if const_expr(src.dtype == dtypes.float32):
-                        value = vload(src, row * src_stride + col)
-                    else:
-                        value = vload_unpack(src, row * src_stride + col, unpack_mode=UnpackMode.B16_TO_B32)
-                    converted = vcast(value, dst.dtype, mask=mask)
-                    if const_expr(dst.dtype == dtypes.float32):
-                        vstore(dst, row * dst_stride + col, converted, mask)
-                    else:
-                        vstore_pack(dst, row * dst_stride + col, converted, mask, pack_mode=PackMode.B32_TO_B16)
 
 
-@jit
-def prefix_sum_rows(dst, src):
-    rows, cols = dst.shape
-    src_stride = src.physical_layout.stride[0]
-    dst_stride = dst.physical_layout.stride[0]
-    with vf(mode="simd"):
-        for col in range(0, cols, 64):
-            mask, _ = update_mask(cols - col, elem_bits=32)
-            prefix = vload(src, col)
-            vstore(dst, col, prefix, mask)
-            for row in range(1, rows):
-                row_value = vload(src, row * src_stride + col)
-                prefix = vadd(prefix, row_value, mask=mask)
-                vstore(dst, row * dst_stride + col, prefix, mask)
 
 
 def _valid_rows_view(full_tile, valid_rows, cols: int):
@@ -188,7 +148,7 @@ def nd2nz_tile(dst, src, elem_bits: int = 16):
 
 @jit
 def cast_fp32_state_to_bf16_nz(dst, src):
-    rows, cols = src.shape
+    rows, _ = src.shape
     src_stride = src.physical_layout.stride[0]
     dst_stride = dst.physical_layout.stride[0]
     with vf(mode="simd"):
@@ -235,17 +195,6 @@ def allocate_qk_exchange_workspace(
     return _empty_like_device((active_block_num, 2, 2, CHUNK_SIZE), ref=ref, dtype=torch.float32)
 
 
-def qk_exchange_slices(
-    workspace: torch.Tensor, *, block_idx: int
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Return this block's two AIV-to-AIV exchange directions."""
-    if workspace.dtype != torch.float32:
-        raise AssertionError()
-    if not (workspace.dim() == 4 and tuple(workspace.shape[1:]) == (2, 2, CHUNK_SIZE)):
-        raise AssertionError()
-    if not 0 <= block_idx < workspace.shape[0]:
-        raise AssertionError("block_idx is outside the exchange workspace")
-    return (workspace[block_idx, 0], workspace[block_idx, 1])
 
 
 def _resolved_device_key(ref: torch.Tensor) -> tuple[str, int | None]:
@@ -325,7 +274,6 @@ class StageOneMatmul:
             MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         ).next_write()
         self.l0a_db = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
-        self.l0b_db = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=1)
         self.beta_l0b = RingBuffer(
             MemLoc.L0B, dtypes.bfloat16, make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)), depth=1
         ).next_write()
@@ -360,7 +308,7 @@ class StageOneMatmul:
             MemLoc.L1, dtypes.bfloat16, make_layout((14 * NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
         ).next_write()
         score_alias0 = self.raw_l0b_db.next_write()
-        score_alias1 = self.raw_l0b_db.next_write()
+        self.raw_l0b_db.next_write()
         self.shared_rhs_cache = self.per_d_shared_right_cache + (
             reinterpret(
                 score_alias0,
@@ -402,31 +350,11 @@ class StageOneMatmul:
     def fixpipe_packed64_full_to_bf16_l1(dst_ring_buffer, c_tile):
         mem_copy(dst_ring_buffer, c_tile, options=copy_options(unit_flag=3))
 
-    @staticmethod
-    def _packed64_block_offset_elems(row_block: int, col_block: int):
-        return (
-            col_block * CHUNK_SIZE * NEUMANN_BLOCK_SIZE
-            + row_block * NEUMANN_BLOCK_SIZE * NEUMANN_BLOCK_SIZE
-        )
 
-    def load_k_decayed(self, k_decayed_l1):
-        mem_copy(self.l0a_db.next_write(), k_decayed_l1)
 
-    def load_q_decayed(self, q_decayed_l1):
-        mem_copy(self.l0a_db.next_write(), q_decayed_l1)
 
-    def load_k_inv(self, k_inv_l1):
-        mem_copy(self.l0b_db.next_write(), k_inv_l1)
 
-    def mm_kkt(self):
-        k_inv = self.l0b_db.next_read()
-        result = self.l0c_db.next_write()[0:CHUNK_SIZE, 0:CHUNK_SIZE]
-        matmul(result, self.l0a_db.next_read(), k_inv, init=True)
-        return k_inv
 
-    def mm_mqk(self, k_inv_l0b):
-        result = self.l0c_db.next_write()[0:CHUNK_SIZE, 0:CHUNK_SIZE]
-        matmul(result, self.l0a_db.next_read(), k_inv_l0b, init=True)
 
     def load_per_d_left_k(self, l1_ring_buffer):
         mem_copy(self.per_d_left_k_l0a, l1_ring_buffer.next_read())
@@ -749,32 +677,6 @@ class StageOneMatmul:
                 l0_tile = reinterpret(l0b_slot, layout=make_layout((NEUMANN_BLOCK_SIZE, HALF_CHUNK_SIZE)), offset=l0_offset * 2, physical_layout=make_layout(((HALF_CHUNK_SIZE + 15) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16), stride=l0b_slot.physical_layout.stride))
                 mem_copy(l0_tile, l1_tile)
 
-    def _load_packed32_block_to_full64_l0a(
-        self,
-        l1_matrix,
-        l0a_slot,
-        *,
-        src_row: int,
-        src_col: int,
-        dst_row: int,
-        dst_col: int,
-        src_packed_size: int = CHUNK_SIZE,
-        transpose: bool = False,
-    ):
-        """把 packed32 L1 block 装入 full64 L0A。"""
-        for row_offset in (0, NEUMANN_BLOCK_SIZE):
-            l1_offset = (src_col // NEUMANN_BLOCK_SIZE) * src_packed_size * NEUMANN_BLOCK_SIZE
-            l1_offset += (src_row + row_offset) * NEUMANN_BLOCK_SIZE + (src_col % NEUMANN_BLOCK_SIZE)
-            l0_offset = self.l0_matrix_block_offset_elems(
-                (dst_row + row_offset) // NEUMANN_BLOCK_SIZE, dst_col // NEUMANN_BLOCK_SIZE,
-            )
-            l0_offset -= 6 * NEUMANN_FRACTAL_ELEMS
-            l0_tile = reinterpret(l0a_slot, layout=make_layout((NEUMANN_BLOCK_SIZE, HALF_CHUNK_SIZE)), offset=l0_offset * 2, physical_layout=make_layout(((HALF_CHUNK_SIZE + 15) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16), stride=l0a_slot.physical_layout.stride))
-            l1_tile = reinterpret(l1_matrix, layout=make_layout((NEUMANN_BLOCK_SIZE, HALF_CHUNK_SIZE)), offset=l1_offset * 2, physical_layout=make_layout(((HALF_CHUNK_SIZE + 15) // 16, (NEUMANN_BLOCK_SIZE + 15) // 16, 16, 16), stride=l1_matrix.physical_layout.stride))
-            if const_expr(transpose):
-                mem_copy(l0_tile, (l1_tile).permute(1, 0))
-            else:
-                mem_copy(l0_tile, l1_tile)
 
     def _load_packed16_pair_to_full64_l0a_with_gap(
         self,
@@ -899,7 +801,6 @@ class StageOneVector:
         self.ub_k = [Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF))) for _ in range(2)]
         self.ub_qk_exchange = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_g_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
-        self.ub_gate_activated = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE, D_HALF)))
         self.ub_dt_bias = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF,)), depth=1).next_write()
         self.ub_alpha = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1,)), depth=1).next_write()
         self.ub_beta_raw = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, 1)), depth=1).next_write()
@@ -920,7 +821,6 @@ class StageOneVector:
             data_format="nz",
         )
         self.ub_cast_bf16 = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE, D_HALF)), depth=1).next_write()
-        self.ub_kkt_fp16 = Buffer(MemLoc.UB, dtypes.float16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)))
         self.ub_mqk_bf16 = RingBuffer(
             MemLoc.UB, dtypes.bfloat16, make_layout((HALF_CHUNK_SIZE, CHUNK_SIZE)), depth=1
         ).next_write()
@@ -2101,9 +2001,6 @@ class StageTwoVector:
         mem_copy(ub_state, in_read)
         self._produce_state_l1(state_l1, subblock_idx)
 
-    def write_state_l1_snapshot(self, state_l1, subblock_idx):
-        """Publish the accumulated state for the next Cube step."""
-        self._produce_state_l1(state_l1, subblock_idx)
 
     @jit
     def scale_and_add_delta(self, tmp_delta, gamma_ub):
