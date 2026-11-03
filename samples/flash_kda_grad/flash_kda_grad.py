@@ -708,7 +708,11 @@ class _FixedScratchSlot:
 class _StageOneScratchScope:
     """Allocate shared full/tail temporaries after Stage 2 has retired."""
 
-    def __init__(self, resident_dr=None, resident_dw=None):
+    def __init__(self, resident_dr=None, resident_dw=None, resident_dqg=None):
+        self.has_resident_gradients = resident_dqg is not None
+        self.resident_dqg = resident_dqg
+        self.resident_dr = resident_dr
+        self.resident_dw = resident_dw
         half = CHUNK_SIZE // 2
         self.fp32_rows = 15 + 3 * half
         self.fp32_rows += half if resident_dr is None else 0
@@ -716,6 +720,16 @@ class _StageOneScratchScope:
 
     def __enter__(self):
         half = CHUNK_SIZE // 2
+        if self.has_resident_gradients:
+            # The Stage 2 handoff rewinds address allocation, including live
+            # plain Buffer reservations. Re-declare the identical three leading
+            # slots in the new epoch before allocating any Stage 1 scratch.
+            # These aliases retain the bytes at 0/16/32 KiB; no copy or cast is
+            # needed. Keep their order identical to run_persistent_flash_kda_grad.
+            self.resident_dqg, self.resident_dr, self.resident_dw = tuple(
+                Buffer(MemLoc.UB, dtypes.float32, make_layout((half, KEY_DIM)))
+                for _ in range(3)
+            )
         fields = [
             ("fp32", dtypes.float32, (self.fp32_rows, SUPPORTED_HEAD_DIM)),
             ("bf16", dtypes.bfloat16, (8 + 2 * half, SUPPORTED_HEAD_DIM)),
@@ -736,6 +750,7 @@ class _StageOneScratchScope:
                 MemLoc.UB, dtype, make_layout(shape), depth=1
             ).next_write()
         self.token = _STAGE_ONE_SCRATCH_SCOPE.set(pool)
+        return self
 
     def __exit__(self, *_):
         _STAGE_ONE_SCRATCH_SCOPE.reset(self.token)
@@ -2187,19 +2202,19 @@ class StageOneMatmul:
         mem_copy(self.feature_l0b.next_write(), permute(feature_low, (1, 0)))
         matmul(result, a, self.feature_l0b.next_read(), init=False)
         result_read = self.shared_c.next_read()
+        # Each half keeps the 128-row NZ panel stride of the stacked result.
+        # Reinterpreting it as a compact 64-row matrix would change that stride.
         mem_copy(
             self.causal_results[0],
-            reinterpret(
-                tile_slice(result_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (0, 0)),
-                layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            ).partition(dim=0),
+            tile_slice(result_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (0, 0)).partition(
+                dim=0
+            ),
         )
         mem_copy(
             self.causal_results[2],
-            reinterpret(
-                tile_slice(result_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (1, 0)),
-                layout=make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            ).partition(dim=0),
+            tile_slice(result_read, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (1, 0)).partition(
+                dim=0
+            ),
         )
 
 
@@ -11069,7 +11084,7 @@ def _prepare_stage_one(
         d_beta_storage = torch.empty(
             (value_heads, beta_aligned_rows), dtype=beta_dtype, device=device
         )
-        d_beta = permute(d_beta_storage[:, :beta_rows], (1, 0))
+        d_beta = d_beta_storage[:, :beta_rows].transpose(0, 1)
     else:
         beta_rows = values.shape[2] if layout == "BNSD" else values.shape[1]
         beta_aligned_rows = beta_rows + beta_rows % 2

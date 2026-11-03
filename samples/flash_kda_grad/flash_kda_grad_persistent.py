@@ -1892,8 +1892,10 @@ def run_persistent_flash_kda_grad(
                 # Join the full/tail Stage 2 lifetimes before reserving Stage 1 UB.
                 _sync_cube_vector_handoff(2, reset_sync_id=True)
                 with _StageOneScratchScope(
-                    resident_dr=resident_dr, resident_dw=resident_dw
-                ):
+                    resident_dr=resident_dr,
+                    resident_dw=resident_dw,
+                    resident_dqg=resident_dqg,
+                ) as stage_one_scratch:
                     if const_expr(use_full_chunks):
                         if full_chunk:
                             _finish_full_track_chunk(
@@ -1966,9 +1968,9 @@ def run_persistent_flash_kda_grad(
                                 chunk,
                                 not needs_masked_chunks,
                                 cube_causal,
-                                resident_dqg,
-                                resident_dr,
-                                resident_dw,
+                                stage_one_scratch.resident_dqg,
+                                stage_one_scratch.resident_dr,
+                                stage_one_scratch.resident_dw,
                             )
                     if const_expr(needs_masked_chunks):
                         if not use_full_chunks or not full_chunk:
