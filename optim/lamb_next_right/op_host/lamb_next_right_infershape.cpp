@@ -23,8 +23,11 @@ using namespace ge;
 namespace ops {
 // A2 语义: 本族算子的所有输入都是可广播的 ND Tensor(见 canndev
 // ops/built-in/tbe/impl/lamb_*.py, 每一步 mul/sub/div 都先 shape_util.broadcast_shapes
-// 再 tbe.broadcast), 输出形状为全部输入广播的结果。A2 的 op_proto 只声明了其中两个输入,
-// 属声明宽松, 不作为支持面依据。
+// 再 tbe.broadcast), 输出形状为全部输入广播的结果。A2 的 op_proto 声明了全部六个输入
+// (canndev ops/built-in/op_proto/inc/elewise_calculation_ops.h REG_OP(LambNextRight)), 其 GE 推导
+// InferShapeAndTypeTwoInOneOutBroadcast 只消费 input_square/input_mul2 两个输入, TBE 计算侧才是
+// 全输入逐步广播; 本实现按 TBE 语义做全输入折叠广播。
+// InferDataType 仅图场景使用, 迁移至 op_graph/lamb_next_right_graph_infer.cpp。
 constexpr size_t IN_NUM = 6;
 constexpr size_t OUT_NUM = 2;
 
@@ -64,19 +67,5 @@ static ge::graphStatus InferShape4LambNextRight(gert::InferShapeContext* context
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4LambNextRight(gert::InferDataTypeContext* context)
-{
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    OP_LOGD(context->GetNodeName(), "InferDataType4LambNextRight enter");
-    // y1 与 input_square 同类型
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    // y2 与 input_square 同类型
-    context->SetOutputDataType(1, context->GetInputDataType(0));
-    OP_LOGD(context->GetNodeName(), "InferDataType4LambNextRight end");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(LambNextRight).InferShape(InferShape4LambNextRight).InferDataType(InferDataType4LambNextRight);
+IMPL_OP_INFERSHAPE(LambNextRight).InferShape(InferShape4LambNextRight);
 } // namespace ops

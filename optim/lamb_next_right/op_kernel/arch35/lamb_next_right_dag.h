@@ -37,8 +37,9 @@ struct SqrtFtzFalse : public Ops::Base::Vec::ElemwiseUnaryOP<T, T> {
 #endif
     }
 };
-// In : 0 input_square(g, full) 1 input_mul2(v, full) 2 mul2_x(b2) 3 mul3_x(1-b2)
-//      4 truediv1_recip(1/(1-b2^t)) 5 add2_y(eps)   [2..5 scalar]
+// In : 0 input_square(g) 1 input_mul2(v) 2 mul2_x(b2) 3 mul3_x(1-b2)
+//      4 truediv1_recip(1/(1-b2^t)) 5 add2_y(eps)
+// All six inputs support broadcasting; coefficient inputs 2..5 may be scalars or broadcast-compatible tensors.
 // Out: 0 y1(next_v = v*b2 + g^2*(1-b2)) 1 y2(sqrt(next_v/(1-b2^t)) + eps)
 // Compute in U (=float): half casts to float (sqrt needs float precision).
 template <typename T, typename U>
