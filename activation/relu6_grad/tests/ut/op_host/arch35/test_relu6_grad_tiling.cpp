@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <array>
 #include <iostream>
 #include <vector>
 #include <fstream>
@@ -29,6 +30,7 @@ using namespace ge;
 
 namespace {
 const std::string OP_TYPE = "Relu6Grad";
+constexpr std::array<ge::Format, 3> ND_FORMATS = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 const std::string COMPILE_INFO_JSON = R"({
       "hardware_info": {
         "BT_SIZE": 0, "load3d_constraints": "1",
@@ -51,7 +53,9 @@ protected:
 // equals input dtype. Returns the tiling function status so callers can
 // assert either SUCCESS or FAILED depending on what they're testing.
 static ge::graphStatus RunTiling(ge::DataType gradDtype, ge::DataType featDtype, ge::DataType outDtype,
-                                 gert::StorageShape& gShape, gert::StorageShape& fShape, gert::StorageShape& outShape)
+                                 gert::StorageShape& gShape, gert::StorageShape& fShape, gert::StorageShape& outShape,
+                                 const std::array<ge::Format, 3>& storageFormats = ND_FORMATS,
+                                 const std::array<ge::Format, 3>& originFormats = ND_FORMATS)
 {
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
@@ -99,9 +103,9 @@ static ge::graphStatus RunTiling(ge::DataType gradDtype, ge::DataType featDtype,
                       .OutputShapes({&outShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, featDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, gradDtype, originFormats[0], storageFormats[0])
+                      .NodeInputTd(1, featDtype, originFormats[1], storageFormats[1])
+                      .NodeOutputTd(0, outDtype, originFormats[2], storageFormats[2])
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -124,6 +128,28 @@ TEST_F(Relu6GradTilingTest, same_shape_bf16)
 {
     gert::StorageShape s = {{16, 16}, {16, 16}};
     EXPECT_EQ(RunTiling(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, s, s, s), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(Relu6GradTilingTest, rejects_non_nd_storage_format_on_each_port)
+{
+    gert::StorageShape s = {{1, 2, 2, 2}, {1, 2, 2, 2}};
+    const std::array<const char*, 3> portNames = {"gradients", "features", "backprops"};
+    for (auto format : {ge::FORMAT_FRACTAL_NZ, ge::FORMAT_NC1HWC0, ge::FORMAT_NCHW}) {
+        for (size_t port = 0; port < portNames.size(); ++port) {
+            SCOPED_TRACE(testing::Message() << "port=" << portNames[port] << ", storage_format=" << format);
+            auto storageFormats = ND_FORMATS;
+            storageFormats[port] = format;
+            EXPECT_EQ(RunTiling(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, s, s, s, storageFormats), ge::GRAPH_FAILED);
+        }
+    }
+}
+
+TEST_F(Relu6GradTilingTest, accepts_nd_storage_with_nchw_origin)
+{
+    gert::StorageShape s = {{1, 2, 2, 2}, {1, 2, 2, 2}};
+    const std::array<ge::Format, 3> originFormats = {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW};
+    EXPECT_EQ(RunTiling(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, s, s, s, ND_FORMATS, originFormats),
+              ge::GRAPH_SUCCESS);
 }
 
 TEST_F(Relu6GradTilingTest, axis_broadcast_fp32)

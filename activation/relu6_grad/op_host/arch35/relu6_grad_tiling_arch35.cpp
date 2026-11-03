@@ -60,6 +60,11 @@ ge::graphStatus Relu6GradTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Relu6GradTiling RunTiling enter.");
     auto gradInputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gradInputDesc);
+    const auto gradInputFormat = gradInputDesc->GetStorageFormat();
+    OP_CHECK_IF(gradInputFormat != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "gradients",
+                                           ge::TypeUtils::FormatToSerialString(gradInputFormat).c_str(), "ND"),
+                return ge::GRAPH_FAILED);
     ge::DataType gradInputDtype = gradInputDesc->GetDataType();
     OP_CHECK_IF(gradInputDtype != ge::DT_FLOAT16 && gradInputDtype != ge::DT_BF16 && gradInputDtype != ge::DT_FLOAT,
                 OP_LOGE(context_->GetNodeName(),
@@ -69,6 +74,11 @@ ge::graphStatus Relu6GradTiling::DoOpTiling()
 
     auto featInputDesc = context_->GetInputDesc(FEATURES_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, featInputDesc);
+    const auto featInputFormat = featInputDesc->GetStorageFormat();
+    OP_CHECK_IF(featInputFormat != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "features",
+                                           ge::TypeUtils::FormatToSerialString(featInputFormat).c_str(), "ND"),
+                return ge::GRAPH_FAILED);
     ge::DataType featInputDtype = featInputDesc->GetDataType();
     OP_CHECK_IF(featInputDtype != gradInputDtype,
                 OP_LOGE(context_->GetNodeName(), "input features dtype %s not equal gradients dtype %s.",
@@ -78,6 +88,11 @@ ge::graphStatus Relu6GradTiling::DoOpTiling()
 
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
+    const auto outputFormat = outputDesc->GetStorageFormat();
+    OP_CHECK_IF(outputFormat != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "backprops",
+                                           ge::TypeUtils::FormatToSerialString(outputFormat).c_str(), "ND"),
+                return ge::GRAPH_FAILED);
     ge::DataType outputDtype = outputDesc->GetDataType();
     OP_CHECK_IF(outputDtype != gradInputDtype,
                 OP_LOGE(context_->GetNodeName(), "output backprops dtype %s not same as input gradients %s.",
