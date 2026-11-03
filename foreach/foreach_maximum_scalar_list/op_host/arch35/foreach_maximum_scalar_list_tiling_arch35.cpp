@@ -159,9 +159,11 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                             .c_str()),
                     return ge::GRAPH_FAILED);
         int64_t numel = storageShape.GetShapeSize();
-        OP_CHECK_IF(numel < 0 || numel > std::numeric_limits<int64_t>::max() - totalElements,
-                    OP_LOGE(context, "invalid or overflow element count[%ld] at tensor[%lu]", numel, i),
+        OP_CHECK_IF(numel < 0,
+                    OP_LOGE(context, "The element count of x[%lu] must be non-negative, but got %ld.", i, numel),
                     return ge::GRAPH_FAILED);
+        OP_CHECK_IF(totalElements > std::numeric_limits<int64_t>::max() - numel - MIN_PER_CORE,
+                    OP_LOGE(context, "The total element count overflows at x[%lu].", i), return ge::GRAPH_FAILED);
         auto outputDesc = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         auto outputShape = context->GetOutputShape(i);

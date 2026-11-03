@@ -89,7 +89,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>x (aclTensorList*)</td>
       <td>Input</td>
-      <td>Input tensor list for the maximum computation, corresponding to `x` in the formula.</td>
+      <td>Input tensor list for the maximum computation, corresponding to <code>x</code> in the formula.</td>
       <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
@@ -99,8 +99,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>scalars (aclScalarList*)</td>
       <td>Input</td>
-      <td>Input scalar list for the maximum computation, corresponding to `scalars` in the formula.</td>
-      <td><ul><li>The number of elements equals the number of tensors in `x`, and the maximum length is 256; only the number of elements is constrained, and the rank is not limited.</li><li>The data type corresponds to the data type of input parameter `x` as follows:<ul><li>If the data type of input parameter `x` is FLOAT32, FLOAT16, or BFLOAT16, `scalars` supports FLOAT32; the aclnn API additionally supports DOUBLE (converted to FLOAT32 internally before computation).</li><li>If the data type of input parameter `x` is INT32, `scalars` supports INT64; the aclnn API additionally supports INT32 (converted to INT64 internally before computation).</li></ul></li></ul></td>
+      <td>Input scalar list for the maximum computation, corresponding to <code>scalars</code> in the formula.</td>
+      <td><ul><li>The number of elements equals the number of tensors in <code>x</code>, and the maximum length is 256; only the number of elements is constrained, and the rank is not limited.</li><li>The data type corresponds to the data type of input parameter <code>x</code> as follows:<ul><li>If the data type of input parameter <code>x</code> is FLOAT32, FLOAT16, or BFLOAT16, <code>scalars</code> supports FLOAT32; the aclnn API additionally supports DOUBLE (converted to FLOAT32 internally before computation).</li><li>If the data type of input parameter <code>x</code> is INT32, <code>scalars</code> supports INT64; the aclnn API additionally supports INT32 (converted to INT64 internally before computation).</li></ul></li></ul></td>
       <td>FLOAT32, DOUBLE, INT32, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -109,8 +109,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>out (aclTensorList*)</td>
       <td>Output</td>
-      <td>Represents the output tensor list for the maximum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256, and the tensor list length must be the same as that of `x`.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the number of elements (shape size) of each tensor must be greater than or equal to that of the tensor at the corresponding position in `x`.</li></ul></td>
+      <td>Represents the output tensor list for the maximum operation, corresponding to <code>y</code> in the formula.</td>
+      <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256, and the tensor list length must be the same as that of <code>x</code>.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter <code>x</code>, and the number of elements (shape size) of each tensor must be greater than or equal to that of the tensor at the corresponding position in <code>x</code>.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -192,8 +192,6 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>The tensor list length of x or out exceeds 256.</td>
     </tr>
   </tbody></table>
-
-> Note: The preceding table lists the return codes of the aclnn API. For non-aclnn paths such as graph mode and direct operator invocation, the preceding length, dtype, and shape constraints are uniformly verified by tiling, and a tiling error is returned on failure (corresponding to ACLNN_ERR_INNER_TILING_ERROR); ACLNN_ERR_PARAM_INVALID is not returned.
 
 ## aclnnForeachMaximumScalarList
 

@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>x（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示取最大值运算的输入张量列表，对应公式中的`x`。</td>
+      <td>表示取最大值运算的输入张量列表，对应公式中的<code>x</code>。</td>
       <td><ul><li>支持空Tensor。</li><li>支持的最大长度为256个。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
@@ -97,8 +97,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
-      <td>表示取最大值运算的输入标量列表，对应公式中的`scalars`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等，且支持的最大长度为256个；仅约束元素个数，不限制 rank。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`支持FLOAT32；aclnn接口额外支持DOUBLE（内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`支持INT64；aclnn接口额外支持INT32（内部转换为INT64后参与计算）。</li></ul></li></ul></td>
+      <td>表示取最大值运算的输入标量列表，对应公式中的<code>scalars</code>。</td>
+      <td><ul><li>元素个数与<code>x</code>中Tensor的个数相等，且支持的最大长度为256个；仅约束元素个数，不限制 rank。</li><li>数据类型与入参<code>x</code>的数据类型具有一定对应关系：<ul><li>当入参<code>x</code>的数据类型为FLOAT32、FLOAT16、BFLOAT16时，<code>scalars</code>支持FLOAT32；aclnn接口额外支持DOUBLE（内部转换为FLOAT32后参与计算）。</li><li>当入参<code>x</code>的数据类型为INT32时，<code>scalars</code>支持INT64；aclnn接口额外支持INT32（内部转换为INT64后参与计算）。</li></ul></li></ul></td>
       <td>FLOAT32、DOUBLE、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -107,8 +107,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>out（aclTensorList*）</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持的最大长度为256个，且TensorList长度需要与`x`的TensorList长度相等。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式与入参`x`一致，且每个Tensor的元素个数（shape size）需大于等于`x`中对应位置Tensor的元素个数。</li></ul></td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的<code>y</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>支持的最大长度为256个，且TensorList长度需要与<code>x</code>的TensorList长度相等。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式与入参<code>x</code>一致，且每个Tensor的元素个数（shape size）需大于等于<code>x</code>中对应位置Tensor的元素个数。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -190,8 +190,6 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>x或out的TensorList长度超过256。</td>
     </tr>
   </tbody></table>
-
-> 说明：上表为 aclnn 接口返回码。图模式、算子直调等非 aclnn 路径下，上述长度、dtype、shape 等约束由 tiling 统一校验，失败时返回 tiling 错误（对应 ACLNN_ERR_INNER_TILING_ERROR 语义），不会返回 ACLNN_ERR_PARAM_INVALID。
 
 ## aclnnForeachMaximumScalarList
 

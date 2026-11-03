@@ -212,6 +212,23 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_input_dim_exceeds_max_001
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
+// 反向：y 为 9 维，超过 8 维上限，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_dim_exceeds_max_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara(
+        "ForeachMaximumScalarList",
+        {
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+}
+
 // 多实例正向用例：x/y 各 2 个实例，关键覆盖 i=1 时 GetOutputDesc(1)/GetOutputShape(1) 的扁平实例索引分支。
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_multi_instance_success_001)
 {
