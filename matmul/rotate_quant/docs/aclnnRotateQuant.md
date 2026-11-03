@@ -568,7 +568,7 @@ int main()
         // INT scale: (M,); MX scale: (M, CeilDiv(N, 64), 2)
         const int64_t M = 1024;
         const int64_t N = 256;
-        const int64_t K = N;
+        const int64_t K = 64;
 
         std::vector<int64_t> xShape = {M, N};
         std::vector<int64_t> rotShape = {K, K};
