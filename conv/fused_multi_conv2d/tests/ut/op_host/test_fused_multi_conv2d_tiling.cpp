@@ -15,6 +15,7 @@
 #include "test_cube_util.h"
 #include "../../../op_host/fused_multi_conv2d_attrs.h"
 #include "../../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
+#include "../../../op_kernel/fused_multi_conv2d_tiling_key.h"
 
 namespace {
 struct alignas(8) TilingBlob {
@@ -49,6 +50,7 @@ struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED; // tiling 返回状态
     uint32_t blockDim = 0;                     // 实际核数
     size_t dataSize = 0;                       // 序列化数据字节数
+    uint64_t tilingKey = 0;                    // 执行策略编号
     TilingBlob data{};                         // 序列化的 tiling 数据
 };
 
@@ -150,11 +152,12 @@ TilingResult RunTiling(const TilingInvocation& invocation)
     if (result.status == ge::GRAPH_SUCCESS) {
         result.blockDim = context->GetBlockDim();
         result.dataSize = context->GetRawTilingData()->GetDataSize();
+        result.tilingKey = context->GetTilingKey();
         EXPECT_EQ(result.dataSize, sizeof(TilingBlob));
         if (result.dataSize == sizeof(TilingBlob)) {
             std::memcpy(&result.data, context->GetRawTilingData()->GetData(), sizeof(TilingBlob));
         }
-        EXPECT_EQ(context->GetTilingKey(), 0U);
+        EXPECT_LE(result.tilingKey, FusedMultiConv2dTilingKey::PROFILE_COUNT);
         EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 16U * 1024 * 1024);
     }
     return result;
@@ -177,6 +180,8 @@ TEST(FusedMultiConv2dTiling, FourDataTypePaths)
         EXPECT_GE(result.blockDim, 1U);
         EXPECT_LE(result.blockDim, 8U);
         EXPECT_EQ(result.data.blockDim, result.blockDim);
+        EXPECT_NE(result.tilingKey, FusedMultiConv2dTilingKey::GENERAL);
+        EXPECT_EQ(result.tilingKey, FusedMultiConv2dTilingKey::SelectKey(result.data));
         EXPECT_EQ(result.data.elemBytes, types[0] == ge::DT_FLOAT16 ? 2U : 1U);
         EXPECT_EQ(result.data.weightElemBytes, types[1] == ge::DT_FLOAT16 ? 2U : 1U);
         EXPECT_EQ(result.data.midElemBytes, types[1] == ge::DT_FLOAT16 ? 2U : 1U);
@@ -194,6 +199,40 @@ TEST(FusedMultiConv2dTiling, FourDataTypePaths)
         EXPECT_EQ(result.data.relu1, 1U);
         EXPECT_EQ(result.data.relu2, 0U);
     }
+}
+
+// 验证十六种专用策略互不重叠，未满足前提的场景回退到通用路径。
+TEST(FusedMultiConv2dTiling, ExecutionProfileKeys)
+{
+    using namespace FusedMultiConv2dTilingKey;
+    FusedMultiConv2dShape::FlatGeom geometry{};
+    geometry.nwseg = 1;
+    for (uint32_t profileMask = 0; profileMask < PROFILE_COUNT; ++profileMask) {
+        geometry.l0bPP1 = (profileMask & FIRST_SEGMENTED) != 0;
+        geometry.l0bPP2 = (profileMask & SECOND_SEGMENTED) != 0;
+        geometry.l0bChunks1 = geometry.l0bPP1 ? 3 : 1;
+        geometry.l0bChunks2 = geometry.l0bPP2 ? 2 : 1;
+        geometry.l0cStride = (profileMask & FIRST_L0C_PP) != 0 ? 1024 : 0;
+        geometry.l0cStride2 = (profileMask & SECOND_L0C_PP) != 0 ? 2048 : 0;
+        EXPECT_EQ(SelectKey(geometry), 1U + profileMask);
+    }
+    geometry.nwseg = 2;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.nwseg = 1;
+    geometry.w1Stage = 1;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.w1Stage = 0;
+    geometry.w2Stage = 1;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.w2Stage = 0;
+    geometry.l0bPP1 = 0;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.l0bPP1 = 1;
+    geometry.l0bPP2 = 0;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.l0bPP2 = 1;
+    geometry.l0bChunks1 = 1;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
 }
 
 // 验证每层私有定标参数及其取值范围。

@@ -273,7 +273,7 @@ struct BandLite {
 };
 
 // 反推当前输入窗口及补边；geometry 为整体几何，rowBand/columnSegment 为输出块坐标，window 为计算结果。
-FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
+FC2D_GEOM_FN void MakeBandWindow(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
 {
     window.outRow0 = rowBand * geometry.hb;
 
@@ -314,6 +314,12 @@ FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int column
     window.wIn = inputColumnEnd - window.xCol0;
 
     window.conv1MPerBand = window.midReal * window.wSub;
+}
+
+// 生成当前输出块的窗口和 M 分块；geometry 为整体几何，rowBand/columnSegment 为块坐标，window 为计算结果。
+FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
+{
+    MakeBandWindow(geometry, rowBand, columnSegment, window);
     window.conv1Tile = MakeTileSpec(window.conv1MPerBand, geometry.mMax1, 1);
 
     // 完整输出宽度可连续跨行；切列后按单行执行，避免把行间空隙误当作连续 M。

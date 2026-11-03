@@ -15,6 +15,7 @@
 #include "../fused_multi_conv2d_tiling.h"
 
 #include "../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
+#include "../../op_kernel/fused_multi_conv2d_tiling_key.h"
 
 #include "op_common/log/log.h"
 #include "register/op_def_registry.h"
@@ -1840,6 +1841,7 @@ static ge::graphStatus SaveTilingData(gert::TilingContext* context, const S::Con
     blockDim = (total + chunksPerCore - 1) / chunksPerCore;
     S::FlatGeom flat;
     S::Flatten(geometry, static_cast<int>(chunksPerCore), flat);
+    const uint64_t tilingKey = FusedMultiConv2dTilingKey::SelectKey(flat);
     FusedMultiConv2dTilingData tilingData;
 #define FC2D_SET_FIELD(member, name) tilingData.set_##name(static_cast<uint32_t>(flat.member));
     FC2D_FLAT_FIELDS(FC2D_SET_FIELD)
@@ -1854,15 +1856,16 @@ static ge::graphStatus SaveTilingData(gert::TilingContext* context, const S::Con
     OP_LOGI(context->GetNodeName(),
             "fused_multi_conv2d tiling[%s]: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u "
             "mid=%dx%d inputWindow=%dx%d tileK=%d/%d maxM=%d/%d L0BSegments=%d/%d "
-            "weightStage=%d/%d L0CStride=%d/%d L1=%d/%d",
+            "weightStage=%d/%d L0CStride=%d/%d L1=%d/%d tilingKey=%lu",
             FC2D_GEOM_REV, geometry.bandHeight, geometry.heightBandCount, geometry.segmentWidth,
             geometry.widthSegmentCount, total, blockDim, platformInfo.aicNum, geometry.intermediateRows,
             geometry.intermediateWidthMax, geometry.inputWindowRows, geometry.inputWindowWidthMax, geometry.tileK1,
             geometry.tileK2, geometry.tileMMax1, geometry.tileMMax2, geometry.weightSegmentCount1,
             geometry.weightSegmentCount2, geometry.weightRing1, geometry.weightRing2, geometry.l0cSlotStride,
-            geometry.l0cSlotStride2, geometry.l1UsedBytes, platformInfo.l1Budget);
+            geometry.l0cSlotStride2, geometry.l1UsedBytes, platformInfo.l1Budget,
+            static_cast<unsigned long>(tilingKey));
     context->SetBlockDim(blockDim);
-    context->SetTilingKey(0);
+    context->SetTilingKey(tilingKey);
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     size_t* workspaces = context->GetWorkspaceSizes(1);
