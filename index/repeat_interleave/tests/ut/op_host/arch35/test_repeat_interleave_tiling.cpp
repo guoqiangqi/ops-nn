@@ -79,7 +79,7 @@ void SetConstInput(size_t const_index, ge::DataType dtype, T* const_data, int64_
 
 static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, string& expectTilingData,
                             std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& const_tensors,
-                            ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            ge::graphStatus status = ge::GRAPH_SUCCESS, uint64_t expectTilingKey = 0)
 {
     string compileInfoString = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -170,6 +170,9 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     auto rawTilingData = tilingContext->GetRawTilingData();
     auto tilingDataResult = ToString<int64_t>(rawTilingData->GetData(), rawTilingData->GetDataSize());
     EXPECT_EQ(tilingDataResult, expectTilingData);
+    if (expectTilingKey != 0) {
+        EXPECT_EQ(tilingContext->GetTilingKey(), expectTilingKey);
+    }
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
@@ -225,8 +228,8 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test2)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 6 1 1 0 0 0 0 10560 10 30 6 1 256 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    string expectTilingData = "1 1 1 1 1 1 1 1 10 60 1 0 49 0 1 0 0 0 1 30 2 3 256 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
 }
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test3)
 {
@@ -393,8 +396,46 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test11)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 12 1 1 1 512 512 6 10560 2 4 2 1 3072 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    string expectTilingData = "1 1 1 1 1 1 1 1 2 4 1 0 4 0 1 0 0 0 1 4 1 2 3072 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test12)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{1, 1, 8192}, {1, 1, 8192}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{1, 3, 8192}, {1, 3, 8192}};
+    opsParamInfos.axis = 1;
+    int32_t repeatsValue[1] = {3};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "1 1 1 1 1 1 1 1 3 12 2048 0 1 0 1 0 0 1 4 3 1 1 8192 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_1_test13)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT64;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{2, 1, 1024}, {2, 1, 1024}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{2, 2, 1024}, {2, 2, 1024}};
+    opsParamInfos.axis = 1;
+    int64_t repeatsValue[1] = {2};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int64_t>(1, ge::DT_INT64, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "1 1 1 1 1 1 1 1 2 4 1 0 12 0 1 0 0 0 1 2 2 1 1024 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 611);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_0_test20)
@@ -494,7 +535,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_1_test24)
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, dataSize, const_tensors);
 
     string expectTilingData = "64 2 1 1 0 0 0 0 10560 -1 55 2 10 4 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 102);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_1_test25)
@@ -516,8 +557,8 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Tensor_Axis_1_test25)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, dataSize, const_tensors);
 
-    string expectTilingData = "1 70 70 1 1 70 70 70 64 43 8 49 0 1 0 0 0 1 1380 2 70 256 ";
-    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
+    string expectTilingData = "1 70 70 1 1 70 70 70 -1 64 43 8 49 0 1 0 0 0 1 1380 2 70 256 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 3000);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, tiling_failed_unsupported_dtype)
