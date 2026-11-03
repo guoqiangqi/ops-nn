@@ -204,6 +204,21 @@ __aicore__ inline void LoadFmChannels(LocalTensor<T> inputL1, GlobalTensor<T> in
     }
 }
 
+// 搬入整宽窗口中的连续行；inputL1/inputGlobal 为目标/源，batchOffset 为批次起点，band 为完整窗口，
+// inputHeight/inputWidth/channelBlock/channelCount 为输入尺寸，rowBegin/rowCount 为窗口内行范围。
+template <typename T>
+__aicore__ inline void LoadFmRows(LocalTensor<T> inputL1, GlobalTensor<T> inputGlobal, int batchOffset,
+                                  const S::BandLite& band, int inputHeight, int inputWidth, int channelBlock,
+                                  int channelCount, int rowBegin, int rowCount)
+{
+    if (rowCount <= 0) {
+        return;
+    }
+    GM2L1_DN2NZ(inputL1[rowBegin * inputWidth * channelBlock],
+                inputGlobal[batchOffset + (band.xRow0 + rowBegin) * inputWidth], channelCount, rowCount * inputWidth,
+                inputHeight * inputWidth, band.xRows * inputWidth);
+}
+
 // 推进到下一输出块；rowBandCount/columnSegmentCount 为行带/列段数，batchIndex/rowBandIndex/columnSegmentIndex
 // 为原地更新的批次/行带/列段索引。
 __aicore__ inline void AdvanceChunk(int rowBandCount, int columnSegmentCount, int& batchIndex, int& rowBandIndex,
@@ -499,22 +514,61 @@ private:
         outputBatchOffset = batchIndex * geometry.yPlane;
 
         intermediatePositions = currentBand.conv1MPerBand;
+        PrepareNextInputWindow();
 
         splitFirstInputLoad = false;
+        initialInputRows = 0;
         inputLoadSpec = {1, geometry.ci};
         if (taskIndex == taskBegin) {
             inputL1Free.wait();
             inputLoadSpec = S::MakeFmLoadSpec(geometry.ci, geometry.c0, geometry.tileK1, geometry.l0bChunks1,
                                               geometry.nwseg, currentBand.conv1Tile.n);
             splitFirstInputLoad = inputLoadSpec.n == 2;
-            LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0,
-                           0, inputLoadSpec.firstC);
+            LoadInitialInput();
             inputL1Ready.set();
         }
 
         inputL1Ready.wait();
 
         return true;
+    }
+
+    // 保存下一块输入窗口和已预取行数，供中途预取及尾部补齐共用；无参数。
+    __aicore__ inline void PrepareNextInputWindow()
+    {
+        nextInputPrefixRows = 0;
+        hasNextInput = false;
+        if (taskIndex + 1 >= taskEnd) {
+            return;
+        }
+        int nextBatch = batchIndex;
+        int nextRowBand = rowBandIndex;
+        int nextColumnSegment = columnSegmentIndex;
+        AdvanceChunk(geometry.nchunk, geometry.nwseg, nextBatch, nextRowBand, nextColumnSegment);
+        S::MakeBandWindow(geometry, nextRowBand, SPECIALIZED ? 0 : nextColumnSegment, nextInputBand);
+        nextInputBatchOffset = nextBatch * geometry.xPlane;
+        hasNextInput = geometry.mMax1 > 0 && nextInputBand.conv1MPerBand > 0 &&
+                       nextInputBand.conv1MPerBand <= geometry.mMax1 * S::MAX_M_TILES;
+    }
+
+    // 首块先搬首个 M 块所需的输入行，其余行由首次 Load3D 启动后补齐；无参数。
+    __aicore__ inline void LoadInitialInput()
+    {
+        if constexpr (SPECIALIZED) {
+            if (currentBand.conv1Tile.n > 1 && currentBand.wIn == geometry.wi) {
+                const int lastOutputRow = (S::TileRows(currentBand.conv1Tile, 0) - 1) / currentBand.wSub;
+                // 首个 M 块的最后一个输出行需要读取到 stride×行号-pad+kernel 的位置。
+                const int requiredRows = geometry.stride1 * lastOutputRow - currentBand.padT1 + geometry.kh1;
+                if (requiredRows > 0 && requiredRows < currentBand.xRows) {
+                    initialInputRows = requiredRows;
+                    LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi,
+                               geometry.c0, geometry.ci, 0, initialInputRows);
+                    return;
+                }
+            }
+        }
+        LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0, 0,
+                       inputLoadSpec.firstC);
     }
 
     // 逐段补齐路径先搬两段到独立 L1 地址，后续段随消费继续补齐；无参数。
@@ -567,6 +621,7 @@ private:
         }
         PrimeFirstWeights();
         inputChannelsPending = false;
+        inputRowsPending = false;
 
         deferSecondWeightLoad = !SecondWeightStreamed() && taskIndex == taskBegin &&
                                 currentBand.conv1Tile.n * geometry.l0bChunks1 * geometry.tilesPerChunk1 > 1;
@@ -627,6 +682,7 @@ private:
             tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * geometry.l0cStride];
             ComputeFirstTile(tile);
             StoreIntermediate(tile);
+            PrefetchNextInputPrefix(tileIdx + 1);
         }
         if (weight1Resident) {
             weightL0BFree.set();
@@ -811,10 +867,10 @@ private:
         }
     }
 
-    // 在首个 Load3D 完成后启动剩余输入通道及第二层整套权重搬入；firstOperation 表示首个 K 块。
+    // 在首个 Load3D 完成后补齐剩余输入行或通道，并启动第二层权重搬入；firstOperation 表示首个 K 块。
     __aicore__ inline void LaunchDeferredTransfers(bool firstOperation)
     {
-        if (firstOperation && (deferSecondWeightLoad || splitFirstInputLoad)) {
+        if (firstOperation && (deferSecondWeightLoad || splitFirstInputLoad || initialInputRows > 0)) {
             deferredLoadReady.set();
             deferredLoadReady.wait();
 
@@ -823,6 +879,12 @@ private:
                                geometry.c0, inputLoadSpec.firstC, geometry.ci - inputLoadSpec.firstC);
                 inputL1Ready.set();
                 inputChannelsPending = true;
+            }
+            if (initialInputRows > 0) {
+                LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0,
+                           geometry.ci, initialInputRows, currentBand.xRows - initialInputRows);
+                inputL1Ready.set();
+                inputRowsPending = true;
             }
             if (deferSecondWeightLoad) {
                 GM2L1(weight2L1, weight2Global, 1, geometry.w2Elems * WEIGHT_BYTES / 32, 0, 0);
@@ -847,6 +909,12 @@ private:
     template <bool FIRST_K, int INPUT_SLOT = -1>
     __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset)
     {
+        if constexpr (FIRST_K) {
+            if (inputRowsPending && tile.tileIndex != 0) {
+                inputL1Ready.wait();
+                inputRowsPending = false;
+            }
+        }
         if (inputChannelsPending && (!FIRST_K || tile.tileIndex != 0)) {
             inputL1Ready.wait();
             inputChannelsPending = false;
@@ -907,27 +975,47 @@ private:
         accumulatorFree.set();
     }
 
-    // 第一层已不再读 fmap 时复用其单块 L1 区，预取下一输出块输入；无参数。
+    // 第一层前半 M 块读完后，复用不再读取的输入前缀；completedTiles 为已发出的 M 块数。
+    __aicore__ inline void PrefetchNextInputPrefix(int completedTiles)
+    {
+        if constexpr (SPECIALIZED) {
+            if (!hasNextInput || completedTiles >= currentBand.conv1Tile.n ||
+                completedTiles != (currentBand.conv1Tile.n + 1) / 2 || currentBand.wIn != geometry.wi ||
+                nextInputBand.wIn != geometry.wi || nextInputBand.xRows < currentBand.xRows) {
+                return;
+            }
+            const int nextPosition = S::TileRow0(currentBand.conv1Tile, completedTiles);
+            const int firstUnreadRow = S::MaxI(
+                0, geometry.stride1 * (nextPosition / currentBand.wSub) - currentBand.padT1);
+            // 新窗口的 C1 跨距可能变大；减去最后一个 C1 的地址偏移，保证所有写入都落在旧窗口已读区域。
+            const int channelBlocks = geometry.ci / geometry.c0;
+            const int pitchGrowth = (channelBlocks - 1) * (nextInputBand.xRows - currentBand.xRows);
+            nextInputPrefixRows = Min(nextInputBand.xRows, firstUnreadRow - pitchGrowth);
+            if (nextInputPrefixRows > 0) {
+                initialL1Free.set();
+                initialL1Free.wait();
+                LoadFmRows(inputL1, inputGlobal, nextInputBatchOffset, nextInputBand, geometry.hi, geometry.wi,
+                           geometry.c0, geometry.ci, 0, nextInputPrefixRows);
+            } else {
+                nextInputPrefixRows = 0;
+            }
+        }
+    }
+
+    // 第一层已不再读 fmap 时补齐下一块输入；前缀可已在当前第一层计算期间搬入，无参数。
     __aicore__ inline void PrefetchNextInput()
     {
         inputL1Free.set();
-
-        if (taskIndex + 1 < taskEnd) {
-            int nextBatch = batchIndex;
-            int nextRowBand = rowBandIndex;
-            int nextColumnSegment = columnSegmentIndex;
-            AdvanceChunk(geometry.nchunk, geometry.nwseg, nextBatch, nextRowBand, nextColumnSegment);
-            S::BandLite nextBand;
-            S::MakeBandWindow(geometry, nextRowBand, SPECIALIZED ? 0 : nextColumnSegment, nextBand);
-
-            // 预取只需窗口；gran=1 时该不等式等价于 M 分块数不超过 MAX_M_TILES。
-            if (geometry.mMax1 > 0 && nextBand.conv1MPerBand > 0 &&
-                nextBand.conv1MPerBand <= geometry.mMax1 * S::MAX_M_TILES) {
-                inputL1Free.wait();
-                LoadFmChannels(inputL1, inputGlobal, nextBatch * geometry.xPlane, nextBand, geometry.hi, geometry.wi,
+        if (hasNextInput) {
+            inputL1Free.wait();
+            if (nextInputPrefixRows > 0) {
+                LoadFmRows(inputL1, inputGlobal, nextInputBatchOffset, nextInputBand, geometry.hi, geometry.wi,
+                           geometry.c0, geometry.ci, nextInputPrefixRows, nextInputBand.xRows - nextInputPrefixRows);
+            } else {
+                LoadFmChannels(inputL1, inputGlobal, nextInputBatchOffset, nextInputBand, geometry.hi, geometry.wi,
                                geometry.c0, 0, geometry.ci);
-                inputL1Ready.set();
             }
+            inputL1Ready.set();
         }
     }
 
@@ -1228,7 +1316,7 @@ private:
         AdvanceChunk(geometry.nchunk, geometry.nwseg, batchIndex, rowBandIndex, columnSegmentIndex);
     }
 
-    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> initialL1Free;         // 初始 L1 装载区许可。
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> initialL1Free; // 初始装载及已读输入前缀的复用许可。
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> initialL1Ready;      // 初始 L1 数据就绪。
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> inputL1Free;           // 输入窗口复用许可。
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> deferredLoadReady; // 首个 Load3D 后启动搬运。
@@ -1273,6 +1361,7 @@ private:
     Load3DCtx<FmT> load3dCtx1;                  // 第一层窗口展开配置。
     Load3DCtx<MidT> load3dCtx2;                 // 第二层窗口展开配置。
     S::BandLite currentBand;                    // 当前输出块的输入窗口。
+    S::BandLite nextInputBand;                  // 下一输出块的输入窗口。
     S::FmLoadSpec inputLoadSpec;                // 首块通道分批搬入方式。
     int alignedCout1 = 0;                       // 第一层对齐输出通道数。
     int alignedCout2 = 0;                       // 第二层对齐输出通道数。
@@ -1292,6 +1381,9 @@ private:
     int inputBatchOffset = 0;                   // 当前批次输入偏移。
     int outputBatchOffset = 0;                  // 当前批次输出偏移。
     int intermediatePositions = 0;              // 当前中间平面位置数。
+    int initialInputRows = 0;                   // 首次搬入的输入行数，零表示整块搬入。
+    int nextInputPrefixRows = 0;                // 已提前搬入下一窗口的前缀行数。
+    int nextInputBatchOffset = 0;               // 下一窗口在 GM 中的批次偏移。
     int inputSlotSequence = 0;                  // 两层共用的 L0A 交替计数。
     int accumulatorSlotSequence = 0;            // L0C 交替计数。
     int accumulatorSlotCount = 0;               // L0C 实际槽数。
@@ -1309,6 +1401,8 @@ private:
     bool landFirstWeightsInPieces = false;      // 第一层是否逐段补齐完整 L1 区。
     bool splitFirstInputLoad = false;           // 首块是否分批搬入输入通道。
     bool inputChannelsPending = false;          // 剩余输入通道是否尚未等候就绪。
+    bool inputRowsPending = false;              // 首块剩余输入行是否尚未等候就绪。
+    bool hasNextInput = false;                  // 本核是否还有有效的下一输入窗口。
     bool deferSecondWeightLoad = false;         // 第二层整套权重是否延迟搬入。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
