@@ -74,11 +74,12 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
                       tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum,
                       tilingData.l0cDB, tilingData.splitM, tilingData.ubDB, tilingData.rowStride},
                      {cGM}, // epilogue args
+                     // dg-gmm scheduler Params无windowLen字段（ASW窗口回退内置WINDOW_LEN常量），末位不下发aswWindowLen
                      {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-                      tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+                      tilingData.innerBatch}}; // scheduler params
     MatmulKernel mm;
     mm(params);
 }

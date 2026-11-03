@@ -64,11 +64,14 @@ __aicore__ inline void MatMulBasicKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasG
         {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM,
          tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB, nullptr, tilingData.rowStride},
         {}, // epilogue args
+        // dg-gmm scheduler Params无windowLen字段（ASW窗口回退内置WINDOW_LEN常量），
+        // 末位不再下发aswWindowLen；mL1/nL1按tiling原值下发（block=L1 tile，
+        // 块内由mmad模板按baseM/baseN子块迭代并L0C双缓冲）
         {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK,
          tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt, tilingData.nBaseTailSplitCnt,
          tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
          static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-         tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+         tilingData.innerBatch}}; // scheduler params
     MatmulKernel mm;
     mm(params);
 }
