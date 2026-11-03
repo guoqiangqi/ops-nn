@@ -43,7 +43,7 @@ CANN算子开发者需要同时维护Host端和Kernel端代码。
 | **容量** | 各架构不同，通常为数百KB。本文中64对齐、tile大小等都以此容量为硬约束。 |
 | **归属** | **每个AI Core独享**，不同核之间不能直接访问彼此的UB。 |
 | **用途** | 存放当前tile的输入数据、中间结果（如mean/rstd/M2累加器）、gamma/beta权重、临时缓冲区等。 |
-| **与L1/L2的关系** | UB位于L1层级，比Global Memory（DDR/HBM）快1-2个数量级。算子性能优化的核心就是把数据搬进UB、算完再搬出，尽可能减少对Global Memory的访问。 |
+| **与L1/L2的关系** | UB位于L1层级，比Global Memory（DDR）快1-2个数量级。算子性能优化的核心就是把数据搬进UB、算完再搬出，尽可能减少对Global Memory的访问。 |
 
 **UB是本文Tile划分的核心约束。**当一个tile的数据量+gamma/beta+double buffer+临时缓冲区的总和超过UB容量时，tile必须拆分得更小。
 
