@@ -32,11 +32,6 @@
 #endif
 #endif
 
-#if defined(ORIG_DTYPE_X1) && \
-    ((defined(DT_BF16) && ORIG_DTYPE_X1 == DT_BF16) || (defined(DT_FLOAT16) && ORIG_DTYPE_X1 == DT_FLOAT16))
-#define FUSED_MATMUL_A16
-#endif
-
 // Host debug validation keeps the union of supported dtype selections.
 // Device template extraction selects only the combinations for the current dtype.
 #if !defined(__CCE_AICORE__)
@@ -45,15 +40,20 @@
 #define FUSED_MATMUL_SELECT_16CAST32
 #define FUSED_MATMUL_SELECT_BASIC_FIXPIPE
 #else
+// Most fused operations require x1 and y to have the same dtype.
 #if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_Y) && ORIG_DTYPE_X1 == ORIG_DTYPE_Y
 #define FUSED_MATMUL_SAME_DTYPE
 #endif
-#if defined(FUSED_MATMUL_A16)
+// Select A16 templates for FP16/BF16 input, regardless of output dtype.
+#if defined(ORIG_DTYPE_X1) && \
+    ((defined(DT_BF16) && ORIG_DTYPE_X1 == DT_BF16) || (defined(DT_FLOAT16) && ORIG_DTYPE_X1 == DT_FLOAT16))
 #define FUSED_MATMUL_SELECT_A16
+// 16cast32 is the exception: FP16/BF16 input and FP32 output.
 #if defined(ORIG_DTYPE_Y) && defined(DT_FLOAT) && ORIG_DTYPE_Y == DT_FLOAT
 #define FUSED_MATMUL_SELECT_16CAST32
 #endif
 #else
+// Keep the Basic MM Fixpipe 1V2 selector for non-A16 input.
 #define FUSED_MATMUL_SELECT_BASIC_FIXPIPE
 #endif
 #endif
@@ -619,4 +619,3 @@ ASCENDC_TPL_SEL(
 #undef FUSED_MATMUL_SELECT_A16
 #undef FUSED_MATMUL_SELECT_16CAST32
 #undef FUSED_MATMUL_SELECT_BASIC_FIXPIPE
-#undef FUSED_MATMUL_A16
