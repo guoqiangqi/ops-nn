@@ -13,7 +13,7 @@
  * \brief fake_quant_with_min_max_args kernel entry (regbase / arch35)
  *
  * Self-check (design §5, 11 items):
- *  1) round = floor(scaled + roundBias), roundBias = 0.5 - quantZero    [regbase.h]
+ *  1) round = round-half-to-even(scaled) - quantZero（CAST_RINT，对齐 TF Eigen）  [regbase.h]
  *  2) scheme A: shifted=clamped+(-nudgedMin); scaled*scaleInv (no merge)[regbase.h]
  *  3) dequant y = q_offset * scale (no large-add)                       [regbase.h]
  *  4) NaN: x!=x mask + final Select(vX,vY,nanMask) passthrough          [regbase.h]

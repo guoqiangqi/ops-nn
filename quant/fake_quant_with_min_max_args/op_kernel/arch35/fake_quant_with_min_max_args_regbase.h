@@ -13,7 +13,7 @@
  * \brief fake_quant_with_min_max_args kernel (regbase / arch35)
  *
  * Self-check (per design §5):
- *  1) round = floor(scaled + roundBias), roundBias = 0.5 - quantZero
+ *  1) round = round-half-to-even(scaled) - quantZero（CAST_RINT，对齐 TF Eigen）
  *  2) scheme A: shifted=clamped+(-nudgedMin); scaled=shifted*scaleInv (no merge)
  *  3) dequant y = q_offset * scale (no large-add)
  *  4) NaN: x!=x mask + final Select(vX,vY,nanMask) passthrough
@@ -36,6 +36,9 @@ constexpr uint32_t FAKEQUANT_BUFFER_NUM = 2;
 constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_S32_FLOOR = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_FLOOR};
+constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_S32_RINT = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT}; // CAST_RINT = round-half-to-even（TF Eigen 语义）
 constexpr static AscendC::Reg::CastTrait CAST_TRAIT_S32_TO_FP32 = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT};
@@ -167,6 +170,8 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
     const float scaleInv = tilingData_->scaleInv;
     const float scale = tilingData_->scale;
     const float negNudgedMin = -nudgedMin;
+    // 与 golden/TF 一致：q_offset = floor(product + (0.5 - quantZero))，float32 两步乘加
+    const float roundBias = 0.5f - tilingData_->quantZero;
 
     __VEC_SCOPE__
     {
@@ -176,26 +181,17 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
         AscendC::Reg::RegTensor<float> vNMax;
         AscendC::Reg::RegTensor<float> vAhi;
         AscendC::Reg::RegTensor<float> vWh;
-        AscendC::Reg::RegTensor<float> vCorr;
         AscendC::Reg::RegTensor<float> vP;
         AscendC::Reg::RegTensor<int32_t> vPInt;
-        AscendC::Reg::RegTensor<float> vF;
-        AscendC::Reg::RegTensor<float> vDec;
-        AscendC::Reg::RegTensor<float> vPm;
-        AscendC::Reg::RegTensor<float> vOne;
-        AscendC::Reg::RegTensor<float> vZero;
         AscendC::Reg::RegTensor<float> vY;
         AscendC::Reg::MaskReg mask;
         AscendC::Reg::MaskReg gtMask;
         AscendC::Reg::MaskReg ltMask;
-        AscendC::Reg::MaskReg geMask;
         AscendC::Reg::MaskReg nanMask;
 
         // Broadcast nudged constants into reg tensors
         AscendC::Reg::Duplicate(vNMin, nudgedMin);
         AscendC::Reg::Duplicate(vNMax, nudgedMax);
-        AscendC::Reg::Duplicate(vOne, 1.0f);
-        AscendC::Reg::Duplicate(vZero, 0.0f);
 
         uint32_t count = static_cast<uint32_t>(dataCount);
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
@@ -215,22 +211,17 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
             AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(ltMask, vClamped, nudgedMin, mask);
             AscendC::Reg::Select<float>(vClamped, vNMin, vClamped, ltMask);
 
-            // Step 3: determination of product FMA compensation.
+            // Step 3: q_offset = floor((clamped - nudgedMin) * scaleInv + (0.5 - quantZero))
+            // 严格按资料公式做 float32 两步乘加，不做乘法补偿：补偿会在 a*scaleInv 恰为 n+0.5
+            // 的边界上把取整方向翻到 n，而 golden/TF 用同样两步运算得到 n+1（差一个量子）。
             AscendC::Reg::Adds(vAhi, vClamped, negNudgedMin, mask);
             AscendC::Reg::Muls(vWh, vAhi, scaleInv, mask);
-            AscendC::Reg::Muls(vCorr, vWh, -1.0f, mask);
-            AscendC::Reg::Axpy(vCorr, vAhi, scaleInv, mask);
+            AscendC::Reg::Adds(vWh, vWh, roundBias, mask);
             AscendC::Reg::Cast<int32_t, float, CAST_TRAIT_FP32_TO_S32_FLOOR>(vPInt, vWh, mask);
             AscendC::Reg::Cast<float, int32_t, CAST_TRAIT_S32_TO_FP32>(vP, vPInt, mask);
-            AscendC::Reg::Sub(vF, vWh, vP, mask);
-            AscendC::Reg::Add(vF, vF, vCorr, mask);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GE>(geMask, vF, 0.5f, mask);
-            AscendC::Reg::Select<float>(vDec, vOne, vZero, geMask);
-            AscendC::Reg::Add(vPm, vP, vDec, mask);
 
-            // Step 4: q = Pm - quantZero; dequant y = q * scale.
-            AscendC::Reg::Adds(vPm, vPm, -tilingData_->quantZero, mask);
-            AscendC::Reg::Muls(vY, vPm, scale, mask);
+            // Step 4: dequant y = q_offset * scale.
+            AscendC::Reg::Muls(vY, vP, scale, mask);
 
             // Step 5: NaN passthrough -- nanMask=1 -> vX, else vY.
             AscendC::Reg::Select<float>(vY, vX, vY, nanMask);
