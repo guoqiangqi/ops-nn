@@ -26,6 +26,8 @@
 ```Cpp
 aclnnStatus aclnnPoissonNllLossV2GetWorkspaceSize(
   const aclTensor *x,
+  const aclTensor *y,
+  float            param,
   aclTensor       *out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
