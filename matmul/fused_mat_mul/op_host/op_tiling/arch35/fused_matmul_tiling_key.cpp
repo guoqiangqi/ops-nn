@@ -19,14 +19,10 @@ namespace optiling {
 namespace fused_matmul {
 uint64_t FusedMatmulTilingKey::GetTilingKey() const
 {
-    // K=0 and non-add/mul kernels ignore inner_precise; use one canonical key.
-    const bool supportsInnerPrecise = (fusedOpType_ == FusedOpType::ADD || fusedOpType_ == FusedOpType::MUL) &&
-                                      model_ != MatMulV3Model::K_EQUAL_ZERO;
-    const FusedInnerPrecise innerPrecise = supportsInnerPrecise ? innerPrecise_ : FusedInnerPrecise::HIGH_PERFORMANCE;
     return GET_TPL_TILING_KEY(
         static_cast<uint64_t>(apiLevel_), static_cast<uint64_t>(atrans_) + (static_cast<uint64_t>(btrans_) << 1),
         static_cast<uint64_t>(batchModel_), static_cast<uint64_t>(model_), static_cast<uint64_t>(fullLoad_),
-        static_cast<uint64_t>(out_), static_cast<uint64_t>(fusedOpType_), static_cast<uint64_t>(innerPrecise));
+        static_cast<uint64_t>(out_), static_cast<uint64_t>(fusedOpType_), static_cast<uint64_t>(innerPrecise_));
 }
 
 } // namespace fused_matmul
