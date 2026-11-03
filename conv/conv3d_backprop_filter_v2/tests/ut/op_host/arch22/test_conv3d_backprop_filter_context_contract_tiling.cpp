@@ -10,7 +10,8 @@
 
 #include <gtest/gtest.h>
 #include "base/err_mgr.h"
-// Compile the production implementation in this UT translation unit to exercise its private helpers.
+// Exercise the private helpers in an isolated translation unit: the helpers and PAD_UPPER have internal linkage.
+// Rename the implementation's only external entry point to keep it distinct from the production object.
 #define SetConv3dBpFilterV2RunInfo TestContractSetConv3dBpFilterV2RunInfo
 #include "../../../../op_host/op_tiling/common/conv_backprop_filter_context_utils.cpp"
 #undef SetConv3dBpFilterV2RunInfo
@@ -46,7 +47,7 @@ TEST(FrameworkAttrsContract, FilterValidateDilationsBasicInfo)
     gert::TilingContext contextStorage{};
     auto context = &contextStorage;
     ASSERT_EQ(context->GetAttrs(), nullptr);
-    Ops::NN::Conv::Conv3dBpFilterV2RunInfo info{};
+
     const gert::ContinuousVector* values = nullptr;
     EXPECT_FALSE(Ops::NN::Conv::ValidateDilationsBasicInfo("Conv3DBackpropFilterV2", context, values));
     const auto errors = error_message::GetErrMgrRawErrorMessages();
@@ -69,7 +70,7 @@ TEST(FrameworkAttrsContract, FilterValidateGroupsAttr)
     gert::TilingContext contextStorage{};
     auto context = &contextStorage;
     ASSERT_EQ(context->GetAttrs(), nullptr);
-    Ops::NN::Conv::Conv3dBpFilterV2RunInfo info{};
+
     int32_t groups = 0;
     EXPECT_FALSE(Ops::NN::Conv::ValidateGroupsAttr("Conv3DBackpropFilterV2", context->GetAttrs(), groups));
     const auto errors = error_message::GetErrMgrRawErrorMessages();
@@ -92,7 +93,7 @@ TEST(FrameworkAttrsContract, FilterValidatePadsAttr)
     gert::TilingContext contextStorage{};
     auto context = &contextStorage;
     ASSERT_EQ(context->GetAttrs(), nullptr);
-    Ops::NN::Conv::Conv3dBpFilterV2RunInfo info{};
+
     const gert::ContinuousVector* values = nullptr;
     EXPECT_FALSE(Ops::NN::Conv::ValidatePadsAttr("Conv3DBackpropFilterV2", context->GetAttrs(), values));
     const auto errors = error_message::GetErrMgrRawErrorMessages();

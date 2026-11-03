@@ -1301,7 +1301,7 @@ INSTANTIATE_TEST_CASE_P(MilanBinary2, Conv3DBackpropInputV2TilingRunTime2,
 TEST(FrameworkAttrsContract, InputImplMode)
 {
     (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-    (void)error_message::GetErrMgrErrorMessage();
+    (void)error_message::GetErrMgrRawErrorMessages();
     // A real framework context with no ComputeNodeInfo models the broken framework contract.
     gert::TilingContext contextStorage{};
     auto context = &contextStorage;
@@ -1324,7 +1324,7 @@ TEST(FrameworkAttrsContract, InputImplMode)
 TEST(FrameworkAttrsContract, InputTranspose)
 {
     (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-    (void)error_message::GetErrMgrErrorMessage();
+    (void)error_message::GetErrMgrRawErrorMessages();
     // A real framework context with no ComputeNodeInfo models the broken framework contract.
     gert::TilingContext contextStorage{};
     auto context = &contextStorage;
