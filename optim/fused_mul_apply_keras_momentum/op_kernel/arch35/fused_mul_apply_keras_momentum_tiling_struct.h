@@ -18,7 +18,7 @@
 #pragma once
 #include <cstdint>
 
-// === 算子特定常量（见 DESIGN.md §3.3 / §3.5 P trace）===
+// === 算子特定常量 ===
 constexpr int64_t kMaxInputSlots = 6;   // var, accum, lr, x1, momentum, x2
 constexpr int64_t kMaxOutputSlots = 2;  // var, accum（in-place）
 constexpr int64_t kNumTensorInputs = 3; // 参与 NDDMA 的张量输入数（var/accum/x1）

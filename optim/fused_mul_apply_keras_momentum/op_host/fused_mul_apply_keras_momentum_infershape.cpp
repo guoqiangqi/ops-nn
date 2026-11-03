@@ -16,19 +16,18 @@ namespace ops {
 
 static ge::graphStatus InferShape4FusedMulApplyMomentum(gert::InferShapeContext* context)
 {
-    static const std::vector<int64_t> out_idxs{0, 1};
-    auto in_shape = context->GetInputShape(0);
-    if (in_shape == nullptr) {
+    auto in_var_shape = context->GetInputShape(0);
+    auto in_accum_shape = context->GetInputShape(1);
+    auto out_var_shape = context->GetOutputShape(0);
+    auto out_accum_shape = context->GetOutputShape(1);
+    if (in_var_shape == nullptr || in_accum_shape == nullptr || out_var_shape == nullptr ||
+        out_accum_shape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    for (int64_t idx : out_idxs) {
-        auto out_shape = context->GetOutputShape(idx);
-        if (out_shape == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
-        *out_shape = *in_shape;
-    }
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*in_shape).c_str());
+    *out_var_shape = *in_var_shape;
+    *out_accum_shape = *in_accum_shape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] out_var shape=%s, out_accum shape=%s",
+            Ops::Base::ToString(*out_var_shape).c_str(), Ops::Base::ToString(*out_accum_shape).c_str());
     return ge::GRAPH_SUCCESS;
 }
 

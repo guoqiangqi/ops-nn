@@ -136,6 +136,43 @@ static bool RunMixedDtypeCase(const std::vector<int64_t>& tensorShape, ge::DataT
     return ok;
 }
 
+static bool RunShapeCase(const std::vector<int64_t>& varShape, const std::vector<int64_t>& accumShape,
+                         const std::vector<int64_t>& x1Shape, const std::vector<int64_t>& scalarShape,
+                         ge::graphStatus expectStatus, TilingInfo& info)
+{
+    gert::StorageShape varSs = MakeStorageShape(varShape);
+    gert::StorageShape accumSs = MakeStorageShape(accumShape);
+    gert::StorageShape x1Ss = MakeStorageShape(x1Shape);
+    gert::StorageShape scalarSs = MakeStorageShape(scalarShape);
+    std::vector<gert::TilingContextPara::TensorDescription> inputs = {
+        {varSs, ge::DT_FLOAT, ge::FORMAT_ND},    {accumSs, ge::DT_FLOAT, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND}, {x1Ss, ge::DT_FLOAT, ge::FORMAT_ND},
+        {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND}, {scalarSs, ge::DT_FLOAT, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::TensorDescription> outputs = {
+        {varSs, ge::DT_FLOAT, ge::FORMAT_ND},
+        {accumSs, ge::DT_FLOAT, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs = {
+        {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+    };
+    optiling::FusedMulApplyKerasMomentumCompileInfo compileInfo{kCoreNum, kUbSize};
+    gert::TilingContextPara para(OP_NAME, inputs, outputs, attrs, &compileInfo, kCoreNum, kUbSize, kTilingDataSize);
+    bool ok = ExecuteTiling(para, info);
+    if (expectStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_TRUE(ok);
+    } else {
+        EXPECT_FALSE(ok);
+    }
+    return ok;
+}
+
+static bool RunScalarShapeCase(const std::vector<int64_t>& scalarShape, ge::graphStatus expectStatus, TilingInfo& info)
+{
+    return RunShapeCase({2, 3}, {2, 3}, {2, 3}, scalarShape, expectStatus, info);
+}
+
 class FmakmTilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "FmakmTilingTest SetUp." << std::endl; }
@@ -294,6 +331,96 @@ TEST_F(FmakmTilingTest, DtypeMismatch_Rejected)
 {
     TilingInfo info;
     ASSERT_FALSE(RunMixedDtypeCase({2, 3}, ge::DT_FLOAT, ge::DT_FLOAT16, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, ScalarShape_Empty_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunScalarShapeCase({0}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, ScalarShape_NonUnit_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunScalarShapeCase({2}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, ScalarShape_TwoDim_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunScalarShapeCase({4, 4}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, ScalarShape_Rank0_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunScalarShapeCase({}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, ScalarShape_Unit_Ok)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunScalarShapeCase({1}, ge::GRAPH_SUCCESS, info));
+}
+
+TEST_F(FmakmTilingTest, TensorShape_AccumBroadcast_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunShapeCase({4, 3}, {1, 3}, {4, 3}, {1}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, TensorShape_X1Broadcast_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunShapeCase({4, 3}, {4, 3}, {1, 3}, {1}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, TensorShape_VarBroadcast_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunShapeCase({1, 3}, {4, 3}, {4, 3}, {1}, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(FmakmTilingTest, TensorShape_SameShape_Ok)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunShapeCase({4, 3}, {4, 3}, {4, 3}, {1}, ge::GRAPH_SUCCESS, info));
+}
+
+TEST_F(FmakmTilingTest, WorkspaceSize_Zero)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 3}, ge::DT_FLOAT, false, ge::GRAPH_SUCCESS, info));
+    ASSERT_FALSE(info.workspaceSizes.empty());
+    EXPECT_EQ(info.workspaceSizes[0], 0u);
+}
+
+TEST_F(FmakmTilingTest, FindSplitAxis_EmptyTensor_ClampsAi)
+{
+    SplitResult split;
+    ASSERT_TRUE(fused_mul_apply_keras_momentum::FindSplitAxis({0, 4}, 4, 248UL * 1024UL, 5, split));
+    EXPECT_EQ(split.a_i, 1);
+    EXPECT_EQ(split.a_o, 1);
+    EXPECT_EQ(split.a_i_tail, 0);
+}
+
+TEST_F(FmakmTilingTest, MultiCoreSplit_EmptyTensor_ZeroTiles)
+{
+    SplitResult split{0, 1, 1, 0};
+    MultiCoreResult out;
+    ASSERT_TRUE(fused_mul_apply_keras_momentum::MultiCoreSplit({0, 4}, split, 32, out));
+    EXPECT_EQ(out.total_tiles, 0);
+    EXPECT_EQ(out.num_cores, 1);
+    EXPECT_EQ(out.tiles_main, 0);
+    EXPECT_EQ(out.cores_tail, 0);
+}
+
+TEST_F(FmakmTilingTest, MultiCoreSplit_TailZeroDim_ZeroTiles)
+{
+    SplitResult split{0, 4, 1, 4};
+    MultiCoreResult out;
+    ASSERT_TRUE(fused_mul_apply_keras_momentum::MultiCoreSplit({4, 0}, split, 32, out));
+    EXPECT_EQ(out.total_tiles, 0);
 }
 
 } // namespace FmakmTilingUT

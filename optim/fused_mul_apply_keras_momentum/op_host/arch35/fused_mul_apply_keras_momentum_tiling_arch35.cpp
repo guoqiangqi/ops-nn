@@ -140,7 +140,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
         }
         if (k == 0) {
             out.axis = 0;
-            out.a_i = max_bro_shape[0];
+            out.a_i = std::max<int64_t>(max_bro_shape[0], 1);
             out.a_o = 1;
             out.a_i_tail = max_bro_shape[0];
             return true;
@@ -153,6 +153,15 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
 bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult& ub_split, int64_t max_cores,
                     MultiCoreResult& out)
 {
+    for (int64_t d : max_bro_shape) {
+        if (d == 0) {
+            out.total_tiles = 0;
+            out.num_cores = 1;
+            out.tiles_main = 0;
+            out.cores_tail = 0;
+            return true;
+        }
+    }
     int64_t k = ub_split.axis, outer_prod = 1;
     for (int64_t j = 0; j < k; j++)
         outer_prod *= max_bro_shape[j];
@@ -200,11 +209,36 @@ namespace optiling {
 
 using namespace fused_mul_apply_keras_momentum;
 
-// workspace 字节数：ELEWISE 无跨核规约，仅需最小系统占位（16MB）
-constexpr size_t kWorkspaceBytes = 16UL * 1024UL * 1024UL;
-
 // 张量输入的 GM 下标：var=0, accum=1, x1=3（lr/momentum/x2 为标量，不参与切分）
 static const int kTensorGmIdx[kNumTensorInputs] = {0, 1, 3};
+static const int kScalarGmIdx[] = {2, 4, 5};
+static const char* const kInputNames[kMaxInputSlots] = {"var", "accum", "lr", "x1", "momentum", "x2"};
+
+static std::string ShapeToStr(const std::vector<int64_t>& dims)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t d = 0; d < dims.size(); ++d) {
+        if (d != 0)
+            oss << ",";
+        oss << dims[d];
+    }
+    oss << "]";
+    return oss.str();
+}
+
+static std::string ShapeToStr(const gert::Shape& shape)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t d = 0; d < shape.GetDimNum(); ++d) {
+        if (d != 0)
+            oss << ",";
+        oss << shape.GetDim(d);
+    }
+    oss << "]";
+    return oss.str();
+}
 
 FusedMulApplyKerasMomentumTiling::FusedMulApplyKerasMomentumTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 
@@ -222,6 +256,25 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::GetShapeInfo()
             dims.push_back(s.GetDim(d));
         raw_input_shapes_.push_back(dims);
     }
+
+    for (int idx : kScalarGmIdx) {
+        auto shape = ctx_->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        gert::Shape s = shape->GetStorageShape();
+        OP_CHECK_IF(s.GetDimNum() != 1 || s.GetDim(0) != 1,
+                    OP_LOGE(ctx_->GetNodeName(), "input %s must be scalar shape [1], actual %s", kInputNames[idx],
+                            ShapeToStr(s).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+
+    for (int t = 1; t < kNumTensorInputs; ++t) {
+        OP_CHECK_IF(
+            raw_input_shapes_[t] != raw_input_shapes_[0],
+            OP_LOGE(ctx_->GetNodeName(), "input %s shape %s must equal var shape %s", kInputNames[kTensorGmIdx[t]],
+                    ShapeToStr(raw_input_shapes_[t]).c_str(), ShapeToStr(raw_input_shapes_[0]).c_str()),
+            return ge::GRAPH_FAILED);
+    }
+
     auto nodeInfo = ctx_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, nodeInfo);
     for (size_t i = 0; i < nodeInfo->GetOutputsNum(); ++i) {
@@ -379,7 +432,7 @@ static ge::graphStatus TilingFuncFmakm(gert::TilingContext* context)
         return ret;
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = kWorkspaceBytes; // ELEWISE 无跨核规约，最小占位
+    workspaces[0] = 0;
     return GRAPH_SUCCESS;
 }
 
@@ -392,6 +445,7 @@ ge::graphStatus TilingPrepareForFmakm(gert::TilingParseContext* context)
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    OP_CHECK_IF(compileInfo->ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
 
