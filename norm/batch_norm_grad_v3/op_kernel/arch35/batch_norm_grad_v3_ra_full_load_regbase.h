@@ -431,8 +431,10 @@ public:
                     LoadOneTensor<DY_TYPE>(xAddr, xReg4, pMask, i * outerStride + innerStride * 3);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, i * outerStride + innerStride * 3);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, meanReg, pMask);
-                    // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+                    // 尾组未写入的 padding lane 必须清零（dbeta 段的 dyReg4 已被重载，需重新清零），
+                    // 避免 x_pad * dy_pad 出现 0 * Inf/NaN
                     MaskPackedTailValue(xReg4, lastGroupMask, packedTailLoops);
+                    MaskPackedTailValue(dyReg4, lastGroupMask, packedTailLoops);
                     // MulAddDst 单次舍入
                     MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg4, dyReg4, pMask);
                     // dgamma 先归约后乘 rstd（归约完成后统一乘一次，pMask 覆盖全部有效 lane）
