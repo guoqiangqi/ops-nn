@@ -38,6 +38,9 @@
 
 其中，x为输入张量，$\lambda$为阈值参数。
 
+**特殊值说明**：x为NaN时，输出NaN（NaN保持透传）。
+注意：该行为与PyTorch（NaN位置输出0）存在差异，使用时需关注。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnHardshrinkGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardshrink”接口执行计算。
@@ -109,7 +112,7 @@ aclnnStatus aclnnHardshrink(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的Hardshrink(x)。</td>
-      <td><ul><li>当输入x > λ或者x < -λ时，输出为x，其他情况输出0。</li><li>shape需要与self一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>当输入x > λ或者x < -λ时，输出为x，其他情况输出0；x为NaN时输出NaN。</li><li>shape需要与self一致。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -226,6 +229,8 @@ aclnnStatus aclnnHardshrink(
 
 - 确定性计算：
   - aclnnHardshrink默认确定性实现。
+
+- 本算子对NaN输入保持透传（输出NaN），与PyTorch语义（NaN位置输出0）存在差异；如需NaN归0，需在调用前对输入做预处理。
 
 ## 调用示例
 
