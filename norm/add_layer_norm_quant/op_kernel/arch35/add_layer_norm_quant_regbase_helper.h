@@ -223,7 +223,8 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
     uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    colsNumFp = 1.0f / static_cast<float>(colsPerLoop);
+    colsNumFp = 1.0f / static_cast<float>(powerOfTwo);
+    float colsNumCorrection = static_cast<float>(powerOfTwo) / static_cast<float>(colsPerLoop);
 #endif
 
     __VEC_SCOPE__
@@ -243,7 +244,9 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
         uint32_t sreg0 = colsPerLoop;
         MaskReg pregLoop = UpdateMask<float>(sreg0);
 
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 9201 && __NPU_ARCH__ != 9202)
         Duplicate(colsNum, colsNumFp, pregMain);
+#endif
         for (uint16_t i = 0; i < rowsCount; i++) {
             if constexpr (IS_BIAS_BROADCAST) {
                 LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
@@ -259,11 +262,14 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
             // save x32
             StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * colsPerLoopAlign, x, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            Mul(xFactor, x, colsNum, pregLoop);
+            Muls(xFactor, x, colsNumFp, pregLoop);
 #else
             Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
 #endif
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Muls(mean, mean, colsNumCorrection, pregMerge);
+#endif
 
             // save mean
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + i, mean,
@@ -279,11 +285,14 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
 #endif
             Mul(y, x, x, pregLoop);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            Mul(yFactor, y, colsNum, pregLoop);
+            Muls(yFactor, y, colsNumFp, pregLoop);
 #else
             Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
 #endif
             Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Muls(var, var, colsNumCorrection, pregMerge);
+#endif
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + i, var,
                                                                  pregMerge);
         }
@@ -292,10 +301,11 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
 
 template <typename X1_TYPE, int32_t TILING_KEY, int32_t LAST_LOOP_NUMS>
 __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ float* binaryAddAddr,
-                                  uint16_t rowsCount, uint32_t colsPerLoop, uint32_t colsPerLoopAlign, uint32_t vlFp32,
-                                  uint32_t binaryAddOffset)
+                                  uint16_t rowsCount, int64_t powerOfTwo, uint32_t colsPerLoop,
+                                  uint32_t colsPerLoopAlign, uint32_t vlFp32, uint32_t binaryAddOffset)
 {
-    float colsNumFp = 1.0f / static_cast<float>(colsPerLoop);
+    float colsNumFp = 1.0f / static_cast<float>(powerOfTwo);
+    float colsNumCorrection = static_cast<float>(powerOfTwo) / static_cast<float>(colsPerLoop);
 
     uint32_t binaryAddRemainder = colsPerLoop - binaryAddOffset;            // R - 向下的2幂次
     uint16_t binaryAddRemainderLoop = CEIL_DIV(binaryAddRemainder, vlFp32); // reg中尾块的循环次数
@@ -329,13 +339,9 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
         RegTensor<float> vlMean1;
         RegTensor<float> vlMean2;
 
-        RegTensor<float> colsNum;
-
         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
-
-        Duplicate(colsNum, colsNumFp, pregFull);
 
         // 先循环A（aubfactor），再循环尾块
         for (uint16_t k = 0; k < rowsCount; k++) {
@@ -369,8 +375,8 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                            binaryAddR, pregLoop);
 
-                Mul(binaryAddQ, binaryAddQ, colsNum, pregFull);
-                Mul(binaryAddR, binaryAddR, colsNum, pregLoop);
+                Muls(binaryAddQ, binaryAddQ, colsNumFp, pregFull);
+                Muls(binaryAddR, binaryAddR, colsNumFp, pregLoop);
 
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregFull);
@@ -414,8 +420,8 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                                k * colsPerLoopAlign,
                            binaryAddR, pregFull);
 
-                Mul(binaryAddQ, binaryAddQ, colsNum, pregFull);
-                Mul(binaryAddR, binaryAddR, colsNum, pregFull);
+                Muls(binaryAddQ, binaryAddQ, colsNumFp, pregFull);
+                Muls(binaryAddR, binaryAddR, colsNumFp, pregFull);
 
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean1, binaryAddQ, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean2, binaryAddR, pregFull);
@@ -449,7 +455,7 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                                (remainBinaryWithOutAddQuotientLoop + binaryAddRemainderLoop) * vlFp32 +
                                k * colsPerLoopAlign,
                            x, pregFull);
-                Mul(x, x, colsNum, pregFull);
+                Muls(x, x, colsNumFp, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlMean1, x, pregFull);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     ((__ubuf__ float*)binaryAddAddr +
@@ -468,6 +474,8 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 LoadAlign(meanTemp2, binaryAddAddr + static_cast<uint32_t>((TWO * k + ONE) * firstVcaddNumCeilAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean1, meanTemp1, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean2, meanTemp2, pregLast);
+                Muls(mean1, mean1, colsNumCorrection, pregMerge);
+                Muls(mean2, mean2, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + TWO * k,
                                                                      mean1, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -476,6 +484,7 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
             for (uint16_t k = 0; k < tailRowsCount; k++) {
                 LoadAlign(meanTemp, binaryAddAddr + static_cast<uint32_t>(remainRowsCount * firstVcaddNumCeilAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanTemp, pregLast);
+                Muls(mean, mean, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)localAddr.meanAddr + remainRowsCount, mean, pregMerge);
             }
@@ -492,6 +501,8 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(meanTemp2, meanTemp2, binaryAddR, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean1, meanTemp1, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean2, meanTemp2, pregLast);
+                Muls(mean1, mean1, colsNumCorrection, pregMerge);
+                Muls(mean2, mean2, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + TWO * k,
                                                                      mean1, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -503,6 +514,7 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                           binaryAddAddr + static_cast<uint32_t>(remainRowsCount * firstVcaddNumCeilAlign + vlFp32));
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, binaryAddQ, pregFull);
+                Muls(mean, mean, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)localAddr.meanAddr + remainRowsCount, mean, pregMerge);
             }
@@ -516,6 +528,7 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregFull);
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(meanTemp1, meanTemp1, binaryAddQ, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanTemp1, pregFull);
+                Muls(mean, mean, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + k, mean,
                                                                      pregMerge);
             }
@@ -525,10 +538,11 @@ __aicore__ inline void VFCalcMean(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__
 
 template <typename X1_TYPE, int32_t TILING_KEY, int32_t LAST_LOOP_NUMS>
 __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ float* binaryAddAddr,
-                                 uint16_t rowsCount, uint32_t colsPerLoop, uint32_t colsPerLoopAlign, uint32_t vlFp32,
-                                 uint32_t binaryAddOffset)
+                                 uint16_t rowsCount, int64_t powerOfTwo, uint32_t colsPerLoop,
+                                 uint32_t colsPerLoopAlign, uint32_t vlFp32, uint32_t binaryAddOffset)
 {
-    float colsNumFp = 1.0f / static_cast<float>(colsPerLoop);
+    float colsNumFp = 1.0f / static_cast<float>(powerOfTwo);
+    float colsNumCorrection = static_cast<float>(powerOfTwo) / static_cast<float>(colsPerLoop);
 
     uint32_t binaryAddRemainder = colsPerLoop - binaryAddOffset;            // R - 向下的2幂次
     uint16_t binaryAddRemainderLoop = CEIL_DIV(binaryAddRemainder, vlFp32); // reg中尾块的循环次数
@@ -566,13 +580,9 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
         RegTensor<float> vlVar;
         RegTensor<float> vlVar1;
 
-        RegTensor<float> colsNum;
-
         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
-
-        Duplicate(colsNum, colsNumFp, pregFull);
 
         // 先循环A（aubfactor），再循环尾块
         for (uint16_t k = 0; k < rowsCount; k++) {
@@ -588,8 +598,8 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                 Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregFull);
                 Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
 
-                Mul(binaryAddQPow, binaryAddQPow, colsNum, pregFull);
-                Mul(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
+                Muls(binaryAddQPow, binaryAddQPow, colsNumFp, pregFull);
+                Muls(binaryAddRPow, binaryAddRPow, colsNumFp, pregLoop);
 
                 Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregFull);
@@ -607,8 +617,8 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                 Sub(binaryAddR, binaryAddR, mean, pregFull);
                 Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregFull);
                 Mul(binaryAddRPow, binaryAddR, binaryAddR, pregFull);
-                Mul(binaryAddQPow, binaryAddQPow, colsNum, pregFull);
-                Mul(binaryAddRPow, binaryAddRPow, colsNum, pregFull);
+                Muls(binaryAddQPow, binaryAddQPow, colsNumFp, pregFull);
+                Muls(binaryAddRPow, binaryAddRPow, colsNumFp, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar1, binaryAddRPow, pregFull);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -626,7 +636,7 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                                  k * colsPerLoopAlign);
                 Sub(y1, x, mean, pregFull);
                 Mul(y1Pow, y1, y1, pregFull);
-                Mul(y1Pow, y1Pow, colsNum, pregFull);
+                Muls(y1Pow, y1Pow, colsNumFp, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, y1Pow, pregFull);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     ((__ubuf__ float*)binaryAddAddr +
@@ -645,6 +655,8 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                 LoadAlign(varTemp1, binaryAddAddr + static_cast<uint32_t>((TWO * k + ONE) * firstVcaddNumCeilAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var1, varTemp1, pregLast);
+                Muls(var, var, colsNumCorrection, pregMerge);
+                Muls(var1, var1, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + TWO * k, var,
                                                                      pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + TWO * k + ONE,
@@ -653,6 +665,7 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
             for (uint16_t k = 0; k < tailRowsCount; k++) {
                 LoadAlign(varTemp, binaryAddAddr + static_cast<uint32_t>(remainRowsCount * firstVcaddNumCeilAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLast);
+                Muls(var, var, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)localAddr.varAddr + remainRowsCount, var, pregMerge);
             }
@@ -669,6 +682,8 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(varTemp1, varTemp1, binaryAddR, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var1, varTemp1, pregLast);
+                Muls(var, var, colsNumCorrection, pregMerge);
+                Muls(var1, var1, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + TWO * k, var,
                                                                      pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + TWO * k + ONE,
@@ -680,6 +695,7 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                           binaryAddAddr + static_cast<uint32_t>(remainRowsCount * firstVcaddNumCeilAlign + vlFp32));
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(varTemp, varTemp, varTemp1, pregLast);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLast);
+                Muls(var, var, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)localAddr.varAddr + remainRowsCount, var, pregMerge);
             }
@@ -693,6 +709,7 @@ __aicore__ inline void VFCalcVar(MeanVarLocalAddr<X1_TYPE>& localAddr, __ubuf__ 
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregFull);
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(varTemp, varTemp, binaryAddQ, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregFull);
+                Muls(var, var, colsNumCorrection, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + k, var,
                                                                      pregMerge);
             }
@@ -716,20 +733,20 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     if (colsPerLoopAlign <= vlFp32 * vlFp32 * TWO) {
-        VFCalcMean<X1_TYPE, TILING_KEY, ONE>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign, vlFp32,
-                                             binaryAddOffset);
-        VFCalcVar<X1_TYPE, TILING_KEY, ONE>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign, vlFp32,
-                                            binaryAddOffset);
+        VFCalcMean<X1_TYPE, TILING_KEY, ONE>(localAddr, binaryAddAddr, rowsCount, powerOfTwo, colsPerLoop,
+                                             colsPerLoopAlign, vlFp32, binaryAddOffset);
+        VFCalcVar<X1_TYPE, TILING_KEY, ONE>(localAddr, binaryAddAddr, rowsCount, powerOfTwo, colsPerLoop,
+                                            colsPerLoopAlign, vlFp32, binaryAddOffset);
     } else if (colsPerLoopAlign <= vlFp32 * vlFp32 * TWO * TWO) {
-        VFCalcMean<X1_TYPE, TILING_KEY, TWO>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign, vlFp32,
-                                             binaryAddOffset);
-        VFCalcVar<X1_TYPE, TILING_KEY, TWO>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign, vlFp32,
-                                            binaryAddOffset);
+        VFCalcMean<X1_TYPE, TILING_KEY, TWO>(localAddr, binaryAddAddr, rowsCount, powerOfTwo, colsPerLoop,
+                                             colsPerLoopAlign, vlFp32, binaryAddOffset);
+        VFCalcVar<X1_TYPE, TILING_KEY, TWO>(localAddr, binaryAddAddr, rowsCount, powerOfTwo, colsPerLoop,
+                                            colsPerLoopAlign, vlFp32, binaryAddOffset);
     } else {
-        VFCalcMean<X1_TYPE, TILING_KEY, FOUR>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign,
-                                              vlFp32, binaryAddOffset);
-        VFCalcVar<X1_TYPE, TILING_KEY, FOUR>(localAddr, binaryAddAddr, rowsCount, colsPerLoop, colsPerLoopAlign, vlFp32,
-                                             binaryAddOffset);
+        VFCalcMean<X1_TYPE, TILING_KEY, FOUR>(localAddr, binaryAddAddr, rowsCount, powerOfTwo, colsPerLoop,
+                                              colsPerLoopAlign, vlFp32, binaryAddOffset);
+        VFCalcVar<X1_TYPE, TILING_KEY, FOUR>(localAddr, binaryAddAddr, rowsCount, powerOfTwo, colsPerLoop,
+                                             colsPerLoopAlign, vlFp32, binaryAddOffset);
     }
 #else
     // Compute VF params
