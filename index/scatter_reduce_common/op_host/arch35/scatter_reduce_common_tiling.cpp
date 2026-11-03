@@ -89,6 +89,12 @@ static ge::graphStatus CheckScatterReduceShapes(gert::TilingContext* context)
     if (varDimNum == 0) {
         return ge::GRAPH_SUCCESS; // scalar var is degenerate; keep permissive (kernel treats varFirstDim as 1)
     }
+    // 标量索引豁免, 对齐 canndev 原始实现(op_tiling/runtime/scatter_mul.cc CheckScatterMulOrDivShape):
+    // indices 形如 (1,) 且 updates 恰为 var[1:] 形状时按标量索引处理(秩等式按 indicesDimNum=0 判定)。
+    // 图路径会把 0 维 indices 规范化为 (1,), 缺此豁免会把标量形态误拒(用例 SM_L1_scalar_highpre_1115)。
+    if (indicesDimNum == 1 && indicesShape.GetDim(0) == 1 && varDimNum - updatesDimNum == 1) {
+        indicesDimNum = 0;
+    }
     if (updatesDimNum != indicesDimNum + varDimNum - 1) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "updates", std::to_string(updatesDimNum).c_str(),
                                                  "updatesDimNum must equal indicesDimNum + varDimNum - 1");
@@ -386,7 +392,7 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     // 因此 var 首维没有任何上限, 与 ascend910b 一致: 不分桶, 也就没有桶数带来的边界。
     uint64_t varTotal = varShape.GetShapeSize();
     uint64_t sliceSize = (varFirstDim == 0) ? 0 : varTotal / varFirstDim;
-    uint64_t indicesNum = indicesShape.GetShapeSize();
+    uint64_t indicesNum = (indicesShape.GetDimNum() == 0) ? 1 : indicesShape.GetShapeSize(); // 0 维 = 单标量索引
 
     // kernel 侧 Init 的布局: sortedIdx[mAlign x keySz] | originPos[mAlign x 4]
     //                        | scratchKeys[mAlign x keySz] | scratchPos[mAlign x 4] | partials
