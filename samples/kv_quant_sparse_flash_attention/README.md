@@ -17,17 +17,21 @@ local/pipe向量地址预计算要求page64/128/256且物理页紧密排列，K<
 
 本`cannbot-dsl_8`副本不含独立metadata实现。原metadata中的硬件查询定义已等价内联，attention不调用metadata调度。正式`cannbot-dsl`未改。
 
-测试已整理为白盒100条，第100条为用户指定N96 decode并默认包含ACLGraph捕获/3次回放。完整白盒矩阵、golden/compare约束和运行命令见`test/kv_quant_sparse_flash_attention/README.md`。
+测试已整理为白盒100条，第100条为用户指定N96 decode并默认包含ACLGraph捕获/3次回放。全部用例、golden和compare均位于`test/kv_quant_sparse_flash_attention/test_kv_quant_sparse_flash_attention.py`，可通过该文件的`--list`参数查看完整白盒矩阵。
 
 ```sh
 python -m pytest test/kv_quant_sparse_flash_attention --collect-only -q
 python -m pytest test/kv_quant_sparse_flash_attention -q
-python test/kv_quant_sparse_flash_attention/test_qsfa.py --output /tmp/qsfa_whitebox100.json
-python test/kv_quant_sparse_flash_attention/test_qsfa.py --aclgraph --output /tmp/qsfa_requested_graph.json
+python test/kv_quant_sparse_flash_attention/test_kv_quant_sparse_flash_attention.py --output /tmp/qsfa_whitebox100.json
+python test/kv_quant_sparse_flash_attention/test_kv_quant_sparse_flash_attention.py --aclgraph --output /tmp/qsfa_requested_graph.json
 ```
 
-## 本次验证（2026-11-03）
+## 导入方式
 
-40021实际28Cube/56Vec，完整100条均已通过正式online golden与ASC原始compare；N64/N96/N128分别33/34/33条。第100条eager与ACLGraph3次回放使用同一份正式online golden，每次完整比较393216个输出元素。原100条结果保留于record46；本次格式及单golden整理的复验记录位于`47_dsl8_precommit_commit`。
+与其它sample一致，本目录不需要`__init__.py`。将本目录加入Python搜索路径后直接导入模块中的公开函数：
 
-格式整改及单golden整理后，代表用例1/9/17/100共4/4通过；第100条eager及ACLGraph的3次回放均通过同一份正式online golden。完整100条基线回归与本轮补测分别记录，pre-commit的全部适用检查通过。
+```python
+from kv_quant_sparse_flash_attention import kv_quant_sparse_flash_attention
+```
+
+单个test文件内包含全部100条用例、数据生成、ASC FP32 golden及ASC原始check_result，不依赖独立测试辅助文件。40021实际28Cube/56Vec回归100/100通过（N64/N96/N128=33/34/33）；第100条eager及ACLGraph三次回放全部通过。常规pytest入口另行补验2/2通过；全部适用pre-commit检查通过。
