@@ -101,6 +101,9 @@ struct BatchMatMulV3TilingData {
     uint32_t broadcastAxisB = 4;
     uint32_t splitSingleCoreKBase = 0; // 单核切K基准值
     uint32_t scaleKL1 = 0;
+    // TBMM tensor-api布局标志: transBatchB=B批次居中(nbk)非连续视图, transBatchC=C批次前置(bmn)输出布局
+    uint32_t transBatchB = 0;
+    uint32_t transBatchC = 0;
 };
 #pragma pack(pop)
 

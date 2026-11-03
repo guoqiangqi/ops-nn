@@ -64,6 +64,9 @@ def _kernel_compute(
 
     if tuple(perm_x2) == (0, 2, 1):
         x2_t = np.swapaxes(x2, -2, -1)
+    elif tuple(perm_x2) == (1, 0, 2):
+        # kbn直连: x2实际存储(k,b,n), 按perm换轴为(b,k,n)
+        x2_t = np.transpose(x2, axes=(1, 0, 2))
     else:
         x2_t = x2
 
@@ -88,6 +91,11 @@ def _kernel_compute(
         mm_out = mm_out.reshape(batch_split_factor, M, inner_batch * N)
     else:
         mm_out = np.transpose(mm_out, axes=list(perm_y))
+
+    if bias is not None and scale is None:
+        # bias is (N,), added along the last(N) axis after output layout is applied
+        b_np = bias.astype(comp_dtype)
+        mm_out = mm_out + b_np.reshape((1,) * (mm_out.ndim - 1) + (mm_out.shape[-1],))
 
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:
