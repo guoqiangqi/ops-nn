@@ -32,7 +32,7 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     NpuArch npuArch;
     paramInfo_.nodeType = context_->GetNodeType();
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
-    opInfo_ = tilingCache.GetPlatFormInfo();
+    *opInfo_ = tilingCache.GetPlatFormInfo();
     npuArch = tilingCache.GetSocVersion();
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr != nullptr) {
@@ -718,6 +718,11 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
         }
         context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     } else {
+        if (context_->GetRawTilingData()->GetCapacity() < tilingData_.GetDataSize()) {
+            OP_LOGE(paramInfo_.nodeType.c_str(), "Tiling buffer capacity %zu is smaller than tiling data size %zu.",
+                    context_->GetRawTilingData()->GetCapacity(), tilingData_.GetDataSize());
+            return ge::GRAPH_FAILED;
+        }
         tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     }
