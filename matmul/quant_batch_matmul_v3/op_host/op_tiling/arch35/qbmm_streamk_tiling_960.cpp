@@ -107,8 +107,7 @@ bool QBMMV3StreamKTiling960::IsPertensorStreamKInput() const
                                                 (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
         // INT32 bias stays in the MMAD accumulation domain. Matching FP32/BF16 scale and bias are
         // applied by the AIV epilogue; IsCapable limits that combination to an all-SK schedule.
-        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32 ||
-                                     IsPostDequantBiasInput();
+        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32;
         return isSupportedScaleAndOutput && isSupportedBias;
     }
 
@@ -126,8 +125,7 @@ bool QBMMV3StreamKTiling960::IsPertensorStreamKInput() const
                                    inputParams_.perTokenScaleDtype == ge::DT_FLOAT);
     // Encoded integer scale keeps FP32 bias in MMAD. Double-FP32 scale applies FP32 bias after both scale
     // multiplications in the dedicated AIV epilogue; IsCapable limits that case to an all-SK schedule.
-    const bool isSupportedBias = !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_FLOAT) ||
-                                 IsPostDequantBiasInput();
+    const bool isSupportedBias = !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_FLOAT);
     return isSupportedScale && isSupportedOutput && isSupportedBias;
 }
 
