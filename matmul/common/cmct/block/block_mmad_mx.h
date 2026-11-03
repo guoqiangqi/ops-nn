@@ -332,7 +332,11 @@ public:
         nd2nzParams.dstNzC0Stride = transA ? tileL1L0Param.curPadAKL1 : tileL1L0Param.curAlignM;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams, true);
+#else
+        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
+#endif
     }
 
     __aicore__ inline void CopyInA1Dn2NZ(const AscendC::GlobalTensor<AType>& aGlobal,
@@ -355,7 +359,11 @@ public:
                                                           AscendC::BLOCK_CUBE); // 单位:c0_size, 即32B
         dn2nzParams.dstNzNStride = 1;                                           // 单位:c0_size
         dn2nzParams.dstNzMatrixStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(al1Local, aGlobal, dn2nzParams, true);
+#else
+        AscendC::DataCopy(al1Local, aGlobal, dn2nzParams);
+#endif
     }
 
     __aicore__ inline void CopyInB1(const AscendC::GlobalTensor<BType>& bGlobal,
@@ -379,7 +387,11 @@ public:
         nd2nzParams.dstNzC0Stride = transB ? tileL1L0Param.curAlignN : tileL1L0Param.curPadBKL1;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams, true);
+#else
+        AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
+#endif
     }
 
     __aicore__ inline void CopyInB1Dn2NZ(const AscendC::GlobalTensor<BType>& bGlobal,
@@ -401,7 +413,11 @@ public:
                                                           AscendC::BLOCK_CUBE); // Nz矩阵间的stride需要cube_block对齐
         dn2nzParams.dstNzNStride = 1;
         dn2nzParams.dstNzMatrixStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopy(bl1Local, bGlobal, dn2nzParams, true);
+#else
+        AscendC::DataCopy(bl1Local, bGlobal, dn2nzParams);
+#endif
     }
 
     __aicore__ inline void CopyInB1WeightNz(const AscendC::GlobalTensor<BType>& bGlobal,
@@ -439,7 +455,11 @@ public:
             }
             dataCopyParams.dstStride = tileL1L0Param.curPadBKL1 - curGmBKL1NZ;
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopyPad(bl1LocalUint8, bGlobalUInt8, dataCopyParams, padParams, true);
+#else
+        AscendC::DataCopyPad(bl1LocalUint8, bGlobalUInt8, dataCopyParams, padParams);
+#endif
     }
 
     __aicore__ inline void InitA1(const AscendC::LocalTensor<AType>& al1Local, TileL1L0Param& tileL1L0Param)
@@ -553,7 +573,11 @@ public:
         AscendC::DataCopyPadParams padParams;
         // 单位为Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(BiasType)), 0, 0};
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams, true);
+#else
+        AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams);
+#endif
     }
 
     __aicore__ inline void CopyInScaleA(const GlobalTensor<ScaleAType>& aScaleGlobal,
@@ -595,7 +619,11 @@ public:
             }
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], dn2nzParams, true);
+#else
+            AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], dn2nzParams);
+#endif
         } else {
             AscendC::Nd2NzParams nd2nzParams;
             nd2nzParams.ndNum = 1;
@@ -615,7 +643,11 @@ public:
             }
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], nd2nzParams, true);
+#else
+            AscendC::DataCopy(aScaleL1LocalImpl, aScaleGlobalB16[offsetScaleAGM], nd2nzParams);
+#endif
         }
     }
 
@@ -655,7 +687,11 @@ public:
             }
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams, true);
+#else
+            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams);
+#endif
         } else {
             AscendC::Nd2NzParams nd2nzParams;
             nd2nzParams.ndNum = 1;
@@ -675,7 +711,11 @@ public:
             }
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams, true);
+#else
+            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams);
+#endif
         }
     }
 
