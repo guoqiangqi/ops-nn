@@ -5670,16 +5670,6 @@
   </tr>
   <tr>
     <td>rnn</td>
-    <td><a href="../../rnn/lstm_block_cell_grad/README.md">lstm_block_cell_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算LSTMBlockCell单元（含窥孔连接）的反向梯度：cs_prev_grad、四门拼接梯度dicfo及三个窥孔权重梯度，对标TensorFlow tf.raw_ops.LSTMBlockCellGrad。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
     <td><a href="../../rnn/lstm_block_cell/README.md">lstm_block_cell</a></td>
     <td>✓</td>
     <td>✓</td>
