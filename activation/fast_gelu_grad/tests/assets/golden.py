@@ -40,13 +40,14 @@ def fast_gelu_grad_golden(dy, x, **kwargs):
     value1MulsX = np.multiply(-1.702, x)
     temp1Reg = np.exp(value1MulsX)
     temp1Reg = np.add(temp1Reg, 1.0)
-    div_down_rec = np.reciprocal(temp1Reg)
-    temp2Reg = np.add(div_down_rec, -1.0)
-    temp2Reg = np.multiply(temp2Reg, value1MulsX)
-    temp2Reg = np.add(temp2Reg, 1.0)
-    div_down_rec = np.multiply(div_down_rec, temp2Reg)
-    div_down_rec = np.multiply(div_down_rec, dy)
-    result = div_down_rec
+    sigmoid = np.reciprocal(temp1Reg)
+    # s * (s - 1) is bounded, so it must be formed before multiplying the finite x:
+    # this avoids the 0 * inf indeterminate form for |x| > FLT_MAX / 1.702.
+    temp2Reg = np.add(sigmoid, -1.0)
+    temp2Reg = np.multiply(temp2Reg, sigmoid)
+    temp2Reg = np.multiply(temp2Reg, x)
+    result = np.add(sigmoid, np.multiply(temp2Reg, -1.702))
+    result = np.multiply(result, dy)
     
     if x_dtype.name in ["bfloat16", "float16"]:
         return result.astype(x_dtype, copy=False)

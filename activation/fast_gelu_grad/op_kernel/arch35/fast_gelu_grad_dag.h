@@ -55,13 +55,15 @@ struct FastGeluGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                 AscendC::Reg::Muls(value1MulsX, x, value2, mask);
                 AscendC::Reg::Exp(temp1Reg, value1MulsX, mask);
                 AscendC::Reg::Adds(temp1Reg, temp1Reg, value3, mask);
-                // temp2Reg = (1/(e^(-1.702x) + 1)) - 1
+                // divRes = s = 1/(e^(-1.702x) + 1)
                 AscendC::Reg::Div<T, &mode>(divRes, constantOne, temp1Reg, mask);
+                // temp2Reg = s * (s - 1), bounded in [-0.25, 0], never overflows
                 AscendC::Reg::Adds(temp2Reg, divRes, value4, mask);
-                // divRes = (temp2Reg * -1.702x + 1) * 1/(e^(-1.702x) * dy
-                AscendC::Reg::Mul(temp2Reg, temp2Reg, value1MulsX, mask);
-                AscendC::Reg::Adds(temp2Reg, temp2Reg, value3, mask);
-                AscendC::Reg::Mul(divRes, temp2Reg, divRes, mask);
+                AscendC::Reg::Mul(temp2Reg, temp2Reg, divRes, mask);
+                // temp2Reg = x * s * (s - 1); x is finite and s*(s-1) is bounded, no 0*inf
+                AscendC::Reg::Mul(temp2Reg, temp2Reg, x, mask);
+                // divRes = s + (-1.702) * x * s * (s - 1) = s + 1.702 * x * s * (1 - s)
+                AscendC::Reg::Axpy(divRes, temp2Reg, value2, mask);
                 AscendC::Reg::LoadAlign(dy, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                 AscendC::Reg::Mul(divRes, dy, divRes, mask);
 
