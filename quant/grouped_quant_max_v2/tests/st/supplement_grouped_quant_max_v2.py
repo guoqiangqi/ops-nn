@@ -87,7 +87,7 @@ def numeric_distribution():
         want = amax_of(x_cpu)
         ok = nanaware_eq(amax.cpu(), want.to(amax.dtype))
         # design-doc L2 dual benchmark: CPU f64 truth vs NPU small ops vs fused
-        effective_dmax = {35: 57344.0, 36: 448.0}.get(36, 15.0)  # E4M3 kernel override
+        effective_dmax = {35: 57344.0, 36: 448.0}.get(36, 15.0)  # E4M3 golden override
         pre64, amax_g, ys_g = cpu_golden(xb, None, bounds, effective_dmax)
         y_small, _, ys_s = npu_small_ops(xb.npu(), None, gl, effective_dmax, out_dtype)
         cv = compare_cv(pre64, y_small, y)
@@ -166,26 +166,36 @@ def negatives():
     rows = 8
     gl = torch.tensor([2, 4, 6, 8], dtype=torch.int64).npu()
 
-    bad = gl.cpu().clone()
-    bad[1] = 6  # [2,6,6,8]: decreasing between g0 end and g1 start? still non-decreasing!
-    bad[0] = 6  # [6,6,6,8] valid actually; build a real violation instead:
+    # 87~89: groupList element VALUES are a caller input contract by design
+    # ("不作校验、不产生任何报错，与 V1 一致") — invalid values must NOT be
+    # rejected at the interface. Results with garbage boundaries are
+    # undefined-by-contract; we only assert the call is accepted.
+    def expect_accept(tag, fn):
+        try:
+            fn()
+            record(tag, True, "accepted: values are caller contract, not validated (design)")
+        except Exception as e:  # noqa: BLE001
+            record(tag, False, f"unexpected rejection: {e}")
+
     bad2 = gl.cpu().clone()
-    bad2[1] = 1  # [2,1,6,8] decreasing -> reject
-    expect_reject("abn_87_non_decreasing", lambda: run(x, None, bad2.npu()))
+    bad2[1] = 1  # [2,1,6,8] decreasing — caller-contract violation, not an error
+    expect_accept("abn_87_non_decreasing", lambda: run(x, None, bad2.npu()))
     oob = gl.cpu().clone()
     oob[0] = 9
-    expect_reject("abn_88_out_of_range", lambda: run(x, None, oob.npu()))
+    expect_accept("abn_88_out_of_range", lambda: run(x, None, oob.npu()))
     short = gl.cpu().clone()
     short[-1] = rows - 1
-    expect_reject("abn_89_last_ne_rows", lambda: run(x, None, short.npu()))
+    expect_accept("abn_89_last_ne_rows", lambda: run(x, None, short.npu()))
 
-    # 90: validation-cache invalidation — same tensor object, in-place corruption
+    # 90: cache-invalidation semantics removed together with the value
+    # validation itself (no D2H validation -> no cache). In-place mutation is
+    # simply another accepted call now.
     run(x, None, gl)
-    gl[0] = rows + 1  # in-place mutation bumps version_counter -> cache miss
-    expect_reject("abn_90_cache_invalidation", lambda: run(x, None, gl))
-    gl[0] = 2  # restore; new version revalidates and passes
+    gl[0] = rows + 1
+    expect_accept("abn_90_inplace_accepted", lambda: run(x, None, gl))
+    gl[0] = 2  # restore
     run(x, None, gl)
-    record("abn_90b_cache_revalidate", True)
+    record("abn_90b_restore_pass", True)
 
     expect_reject("abn_91_roundmode_bad", lambda: run(x, None, None, rm="rintt"))
     expect_reject("abn_91b_roundmode_empty", lambda: run(x, None, None, rm=""))
