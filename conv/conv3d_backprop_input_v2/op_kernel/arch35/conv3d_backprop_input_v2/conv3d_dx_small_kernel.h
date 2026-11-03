@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -128,6 +128,7 @@ private:
     uint32_t a1ElemCount_ = 0;
     uint32_t a1BufBytes_ = 0;
     uint32_t a1Pbuffer_ = 1;
+    uint32_t a1PongOffBytes_ = 0;
     uint32_t b1OffBytes_ = 0;
     uint32_t b1ElemCount_ = 0;
     uint32_t al0BufBytes_ = 0;
@@ -167,7 +168,10 @@ private:
         a1ElemCount_ = static_cast<uint32_t>(localHoExpand * woExpand_ * coutAlign_);
         a1Pbuffer_ = tiling_->al1Pbuffer == 0 ? 1 : tiling_->al1Pbuffer;
         a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
-        b1OffBytes_ = a1Pbuffer_ * a1BufBytes_;
+        // bank 分离布局（与大核 InitTqueBankSeparated 同理念），偏移 ONE_BLK_SIZE 对齐：
+        //   bank0: A1-ping | B1 | bias | scale0/scale1（读工作集）；bank1: A1-pong（MTE2 预载写流）
+        // B1 紧随 A1-ping 之后驻留 bank0，不再排在 A1-pong 后面，使乒乓并发访问错开 bank
+        b1OffBytes_ = (a1BufBytes_ + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
         if constexpr (IS_A16W8_FZ) {
             b1ElemCount_ = static_cast<uint32_t>(static_cast<uint64_t>(tiling_->group) * segElemCount_);
         } else {
@@ -180,6 +184,10 @@ private:
         }
         al0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
         bl0BufBytes_ = SMALL_KERNEL_L0_AB_BUF_SIZE / l0Pbuffer_;
+        // A1-pong 驻留 bank1：默认置于 L1 半容量处；bias/scale 溢出 bank0 时 pong 区顺延，避免覆盖
+        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+        uint32_t bank0EndBytes = GetBank0EndBytes();
+        a1PongOffBytes_ = bank0EndBytes > halfL1Size ? bank0EndBytes : halfL1Size;
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
@@ -227,6 +235,28 @@ private:
         return (afterScale0 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
+    // scale1 在 L1 中的驻留大小，与 LoadBiasScaleL1/CopyOut 中 scale1L1 的元素数保持一致
+    __aicore__ inline uint32_t GetScale1L1SizeBytes() const
+    {
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (hasSecondOutput_ &&
+                tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                return (IS_A16W8_FZ ? tiling_->cin : tiling_->singleCoreCin) * sizeof(scale1Type);
+            }
+        }
+        return 0;
+    }
+
+    // bank0 驻留区（A1-ping | B1 | bias | scale0 | scale1）末尾，供 bank1 起点顺延判断
+    __aicore__ inline uint32_t GetBank0EndBytes() const
+    {
+        uint32_t endBytes = GetScale1L1OffBytes() + GetScale1L1SizeBytes();
+        return (endBytes + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
+    }
+
+    // A1 乒乓偏移：ping 驻留 bank0 起始，pong 驻留 bank1
+    __aicore__ inline uint32_t GetA1OffBytes(uint32_t a1Buf) const { return a1Buf == 0 ? 0 : a1PongOffBytes_; }
+
     __aicore__ inline void InitStaticL1(uint32_t nIdx)
     {
         if constexpr (IS_A16W8_FZ) {
@@ -259,7 +289,7 @@ private:
         uint32_t localPadUp = 0;
         uint32_t localMStart = 0;
         CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
-        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
+        LocalTensor<dedyType> a1(TPosition::A1, GetA1OffBytes(a1Buf), a1ElemCount_);
         LoadDedyL1(a1, batchIdx, nIdx, localHoStart, localHoSize);
     }
 
@@ -439,7 +469,7 @@ private:
             return;
         }
 
-        LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
+        LocalTensor<dedyType> a1(TPosition::A1, GetA1OffBytes(a1Buf), a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LocalTensor<L0cT> c0(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
         uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
