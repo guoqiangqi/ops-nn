@@ -279,7 +279,8 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16_nan_inf)
 
     half* yh = (half*)y;
     EXPECT_NEAR((float)yh[0], 1.0f, 1e-3f);
-    EXPECT_TRUE(std::isnan((float)yh[1]));
+    // PyTorch semantics: NaN -> quant_min, i.e. (0 - 120) * 0.05 = -6.0.
+    EXPECT_NEAR((float)yh[1], -6.0f, 1e-3f);
     EXPECT_NEAR((float)yh[2], 6.75f, 1e-3f);
     EXPECT_NEAR((float)yh[3], -6.0f, 1e-3f);
     EXPECT_EQ(mask[0], 1);
@@ -289,9 +290,35 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16_nan_inf)
 
     // Tail tile must use the same NaN/Inf semantics.
     EXPECT_NEAR((float)yh[256], 1.0f, 1e-3f);
-    EXPECT_TRUE(std::isnan((float)yh[257]));
+    EXPECT_NEAR((float)yh[257], -6.0f, 1e-3f);
     EXPECT_NEAR((float)yh[258], 6.75f, 1e-3f);
     EXPECT_NEAR((float)yh[259], -6.0f, 1e-3f);
+    EXPECT_EQ(mask[256], 1);
+    EXPECT_EQ(mask[257], 0);
+    EXPECT_EQ(mask[258], 0);
+    EXPECT_EQ(mask[259], 0);
+
+    // Negative quant_min distinguishes NaN -> quant_min from NaN -> 0.
+    *(float*)zero_point = 0.0f;
+    td->quantMin = -128;
+    td->quantMax = 127;
+    for (uint32_t i = 0; i < alignedLength; ++i) {
+        mask[i] = 0xFF;
+    }
+    ICPU_RUN_KF(fake_quant_affine_cachemask, 1, x, scale, zero_point, y, mask, workspace, (uint8_t*)td);
+
+    EXPECT_NEAR((float)yh[0], 1.0f, 1e-3f);
+    EXPECT_NEAR((float)yh[1], -6.4f, 1e-2f);  // NaN -> quant_min
+    EXPECT_NEAR((float)yh[2], 6.35f, 1e-2f);  // +Inf -> quant_max
+    EXPECT_NEAR((float)yh[3], -6.4f, 1e-2f);  // -Inf -> quant_min
+    EXPECT_EQ(mask[0], 1);
+    EXPECT_EQ(mask[1], 0);
+    EXPECT_EQ(mask[2], 0);
+    EXPECT_EQ(mask[3], 0);
+    EXPECT_NEAR((float)yh[256], 1.0f, 1e-3f);
+    EXPECT_NEAR((float)yh[257], -6.4f, 1e-2f);
+    EXPECT_NEAR((float)yh[258], 6.35f, 1e-2f);
+    EXPECT_NEAR((float)yh[259], -6.4f, 1e-2f);
     EXPECT_EQ(mask[256], 1);
     EXPECT_EQ(mask[257], 0);
     EXPECT_EQ(mask[258], 0);
@@ -363,7 +390,8 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32_nan_inf)
 
     float* yf = (float*)y;
     EXPECT_NEAR(yf[0], 1.0f, 1e-5f);
-    EXPECT_TRUE(std::isnan(yf[1]));
+    // PyTorch semantics: NaN -> quant_min, i.e. (0 - 120) * 0.05 = -6.0.
+    EXPECT_NEAR(yf[1], -6.0f, 1e-5f);
     EXPECT_NEAR(yf[2], 6.75f, 1e-5f);
     EXPECT_NEAR(yf[3], -6.0f, 1e-5f);
     EXPECT_EQ(mask[0], 1);
@@ -373,9 +401,35 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32_nan_inf)
 
     // Tail tile must use the same NaN/Inf semantics.
     EXPECT_NEAR(yf[256], 1.0f, 1e-5f);
-    EXPECT_TRUE(std::isnan(yf[257]));
+    EXPECT_NEAR(yf[257], -6.0f, 1e-5f);
     EXPECT_NEAR(yf[258], 6.75f, 1e-5f);
     EXPECT_NEAR(yf[259], -6.0f, 1e-5f);
+    EXPECT_EQ(mask[256], 1);
+    EXPECT_EQ(mask[257], 0);
+    EXPECT_EQ(mask[258], 0);
+    EXPECT_EQ(mask[259], 0);
+
+    // Negative quant_min distinguishes NaN -> quant_min from NaN -> 0.
+    *(float*)zero_point = 0.0f;
+    td->quantMin = -128;
+    td->quantMax = 127;
+    for (uint32_t i = 0; i < alignedLength; ++i) {
+        mask[i] = 0xFF;
+    }
+    ICPU_RUN_KF(fake_quant_affine_cachemask, 1, x, scale, zero_point, y, mask, workspace, (uint8_t*)td);
+
+    EXPECT_NEAR(yf[0], 1.0f, 1e-5f);
+    EXPECT_NEAR(yf[1], -6.4f, 1e-5f);  // NaN -> quant_min
+    EXPECT_NEAR(yf[2], 6.35f, 1e-5f);  // +Inf -> quant_max
+    EXPECT_NEAR(yf[3], -6.4f, 1e-5f);  // -Inf -> quant_min
+    EXPECT_EQ(mask[0], 1);
+    EXPECT_EQ(mask[1], 0);
+    EXPECT_EQ(mask[2], 0);
+    EXPECT_EQ(mask[3], 0);
+    EXPECT_NEAR(yf[256], 1.0f, 1e-5f);
+    EXPECT_NEAR(yf[257], -6.4f, 1e-5f);
+    EXPECT_NEAR(yf[258], 6.35f, 1e-5f);
+    EXPECT_NEAR(yf[259], -6.4f, 1e-5f);
     EXPECT_EQ(mask[256], 1);
     EXPECT_EQ(mask[257], 0);
     EXPECT_EQ(mask[258], 0);

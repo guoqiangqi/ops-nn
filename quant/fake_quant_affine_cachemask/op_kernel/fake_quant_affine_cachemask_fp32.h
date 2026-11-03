@@ -134,10 +134,9 @@ private:
         Maxs(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMin), calCount);
         Mins(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMax), calCount);
         Cast(curTemp, curInt32Temp, RoundMode::CAST_ROUND, calCount);
-        // Propagate the input NaN instead of replacing it with the finite -zero_point * scale value.
-        // Copying xLocal keeps the NaN payload consistent with the fp16 path.
-        Select(curTemp, maskTemp, curTemp, xLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
-               repeatParams);
+        // PyTorch semantics: NaN is clamped to quant_min instead of being propagated.
+        Select(curTemp, maskTemp, curTemp, static_cast<yType>(this->quantMin), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+               this->mask, repeatTimes, repeatParams);
         Adds(curTemp, curTemp, static_cast<yType>(-1 * static_cast<float>(zeroPointValue)), calCount);
         Muls(yLocal, curTemp, static_cast<yType>(scaleValue), calCount);
         PipeBarrier<PIPE_ALL>();

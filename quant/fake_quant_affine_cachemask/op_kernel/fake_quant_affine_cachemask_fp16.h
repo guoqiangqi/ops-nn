@@ -131,13 +131,12 @@ private:
         Maxs(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMin), calCount);
         Mins(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMax), calCount);
         Cast(curTemp, curInt32Temp, RoundMode::CAST_ROUND, calCount);
+        // PyTorch semantics: NaN is clamped to quant_min instead of being propagated.
+        Select(curTemp, maskTemp, curTemp, static_cast<float>(this->quantMin), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+               this->mask, repeatTimes, repeatParams);
         Adds(curTemp, curTemp, static_cast<float>(-1 * static_cast<float>(zeroPointValue)), calCount);
         Muls(curTemp, curTemp, static_cast<float>(scaleValue), calCount);
         Cast(yLocal, curTemp, RoundMode::CAST_RINT, calCount);
-        // float->half CAST_RINT maps NaN to 0 on this core; for NaN inputs copy the original
-        // half NaN bit pattern from xLocal instead of going through the float->half cast.
-        Select(yLocal, maskTemp, yLocal, xLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
-               repeatParams);
 
         outQueueOut.EnQue<yType>(yLocal);
         outQueueMask.EnQue<uint8_t>(maskLocal);
