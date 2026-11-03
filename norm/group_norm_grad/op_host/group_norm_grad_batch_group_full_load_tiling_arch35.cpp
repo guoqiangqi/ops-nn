@@ -71,9 +71,8 @@ constexpr int64_t TILE_CAP_BYTES = 32 * 1024;
 // G/Cpg方向blocksize对齐粒度（元素，与kernel侧GF_CPG_ALIGN_ELEMS一致）：同时满足fp32(8)
 // 与b16(16)的32B对齐
 constexpr int64_t FUSED_GF_ALIGN = 16;
-// UB预留（与batch_group_recompute同款：pool分配余量；2026-11-04扩容+2048B吸收大行未对齐
-// flat域tile buffer的VL guard——kernel侧3队列×双buffer=6×VecLen_*sizeof(T)越界读取保护）
-constexpr uint32_t UB_RESERVE_SIZE = 3072;
+// UB预留（与batch_group_recompute同款：pool分配余量）
+constexpr uint32_t UB_RESERVE_SIZE = 1024;
 // workspace段数：wsDb/wsDg两段[NC]（stage4输入）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
 constexpr int64_t CONST_ONE = 1;
@@ -311,7 +310,18 @@ int64_t GroupNormGradBatchGroupFullLoadTiling::FusedGFactorUbBytes(const int64_t
     // 行距统一block对齐（与kernel侧逐字对齐；矢量VL跨步的尾段由mask正确处理）
     int64_t fusedGFactorAlignBlock = Ops::Base::CeilAlign(gFactor, FUSED_GF_ALIGN);
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
+    // 大行未对齐flat域（2026-11-03 A5实测MTE 2D pad拷贝慢路径修复，行距约定方案）：行blockLen
+    // （HxW*tTypeBytes）未32B对齐且>256B（=VecLen_*sizeof(float)）时2D pad拷贝逐行半块触发MTE
+    // 慢路径（fp32 h63/h64(<=256B)无惩罚、h65(260B)起+40us阶跃、h124(496B)1.8×实测）——行距
+    // 直接取HxW（tile即flat布局），kernel侧按 hwAlign==HxW 且行blockLen未对齐 识别flat域走
+    // flat一维装载/搬出+LoadUnAlign/StoreUnAlign VF；对齐形状天然hwAlign==HxW且块对齐，原
+    // padded路径行为不变（2D搬运在行距==HxW时与1D等价）。此处改写hwAlign使全部下游账务
+    // （FusedGFactorUbBytes/两遍求解/flat容量校验）与kernel实际flat布局buffer一致
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
+    if (commonParams.HxW > 1 && (commonParams.HxW * tTypeBytes) % commonParams.blockSize != 0 &&
+        commonParams.HxW * tTypeBytes > 4 * static_cast<int64_t>(commonParams.vectorLen)) {
+        hwAlign = commonParams.HxW;
+    }
     // per-g tile队列：dy/x双buffer×2队列 + dx双buffer(dx)（分块后[fusedCpgChunk,HwAlign]，
     // 共(4+dx?2)份buffer——此处曾按3份少算导致cpg=128实际分配超UB）
     int64_t bytes = (UB_COPIES_4 + (commonParams.dxIsRequire ? UB_COPIES_2 : 0)) * cpgChunk * hwAlign *
@@ -387,7 +397,18 @@ ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::DoOpTiling()
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
     // Cpg方向块行距（block对齐，与FusedGFactorUbBytes/kernel侧一致；矢量VL尾段由mask处理）
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
+    // 大行未对齐flat域（2026-11-03 A5实测MTE 2D pad拷贝慢路径修复，行距约定方案）：行blockLen
+    // （HxW*tTypeBytes）未32B对齐且>256B（=VecLen_*sizeof(float)）时2D pad拷贝逐行半块触发MTE
+    // 慢路径（fp32 h63/h64(<=256B)无惩罚、h65(260B)起+40us阶跃、h124(496B)1.8×实测）——行距
+    // 直接取HxW（tile即flat布局），kernel侧按 hwAlign==HxW 且行blockLen未对齐 识别flat域走
+    // flat一维装载/搬出+LoadUnAlign/StoreUnAlign VF；对齐形状天然hwAlign==HxW且块对齐，原
+    // padded路径行为不变（2D搬运在行距==HxW时与1D等价）。此处改写hwAlign使全部下游账务
+    // （FusedGFactorUbBytes/两遍求解/flat容量校验）与kernel实际flat布局buffer一致
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
+    if (commonParams.HxW > 1 && (commonParams.HxW * tTypeBytes) % commonParams.blockSize != 0 &&
+        commonParams.HxW * tTypeBytes > 4 * static_cast<int64_t>(commonParams.vectorLen)) {
+        hwAlign = commonParams.HxW;
+    }
 
     // ---------- stage1折叠双流暂存行距（HxW>2*VL时Aligned(hwFoldPoint,8)，与kernel侧折叠VF
     // 收尾的temp行距outerLoopDstStride同口径；固定项不随gFactor。与stage2的CPerG轴
