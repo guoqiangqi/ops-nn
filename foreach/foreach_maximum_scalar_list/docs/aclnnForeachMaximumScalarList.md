@@ -191,6 +191,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
     </tr>
   </tbody></table>
 
+> 说明：上表为 aclnn 接口返回码。图模式、算子直调等非 aclnn 路径下，上述长度、dtype、shape 等约束由 tiling 统一校验，失败时返回 tiling 错误（对应 ACLNN_ERR_INNER_TILING_ERROR 语义），不会返回 ACLNN_ERR_PARAM_INVALID。
+
 ## aclnnForeachMaximumScalarList
 
 - **参数说明**

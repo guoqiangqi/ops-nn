@@ -223,6 +223,23 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_xy_instance_num_mismatch_
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
+// 反向：x 1 个实例、y 2 个实例，x/y 实例数不一致，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_xy_instance_num_mismatch_002)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {1, 1}, {2}, &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+}
+
 // 反向：x 2 个实例，但 scalars 只有 1 个元素，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_scalars_count_mismatch_001)
 {
@@ -317,6 +334,19 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_empty_tensor_list_success
                                               std::vector<uint32_t>{0, 0}, std::vector<uint32_t>{0}, &compileInfo, 64,
                                               262144, 4096);
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, TILING_KEY_FLOAT, EMPTY_EXPECT_TILING_DATA, {0});
+}
+
+// 反向：x/y 实例数为 0，但 scalars 有 1 个元素，长度不一致，Tiling 应失败
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_empty_x_nonempty_scalars_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {},
+                                              {0, 1}, {0}, &compileInfo, 64, 262144, 4096);
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
 // 反向：x 为 FORMAT_ND，y 为 FORMAT_NCHW，storage format 不一致，Tiling 应失败

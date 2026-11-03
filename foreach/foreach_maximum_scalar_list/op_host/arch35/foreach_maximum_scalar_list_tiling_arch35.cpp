@@ -82,6 +82,16 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                 return ge::GRAPH_FAILED);
 
     if (tensorNum == 0) {
+        // 空 TensorList 为 no-op；同时校验 scalars 长度必须为 0，保持各列表长度一致
+        auto emptyScalarsShapePtr = context->GetRequiredInputShape(INPUT_IDX_SCALARS);
+        int64_t emptyScalarsCount = 0;
+        if (emptyScalarsShapePtr != nullptr) {
+            emptyScalarsCount = emptyScalarsShapePtr->GetStorageShape().GetShapeSize();
+        }
+        OP_CHECK_IF(emptyScalarsCount != 0,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "scalars",
+                                                  std::to_string(emptyScalarsCount).c_str(), "0"),
+                    return ge::GRAPH_FAILED);
         // 空 TensorList 为 no-op，与 aclnn 的 x->Size()==0 早返回语义一致；无数据时使用 FLOAT tiling key
         tiling->tensorCount = 0;
         tiling->totalElements = 0;
