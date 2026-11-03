@@ -103,7 +103,7 @@ aclnnStatus aclnnSquaredRelu(
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>Output tensor, y in the formula.</td>
-      <td>The data type, shape, and data format of the output are the same as those of the input.</td>
+      <td>The data type, shape, and data format of the output are the same as those of the input. Non-contiguous tensors are supported, and the result is written according to the logical view of out.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
@@ -157,9 +157,18 @@ aclnnStatus aclnnSquaredRelu(
       <td>input or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>The data type of input is not within the supported range.</td>
+    </tr>
+    <tr>
+      <td>The data type of out is inconsistent with that of input or not within the supported range.</td>
+    </tr>
+    <tr>
+      <td>The shape of out is inconsistent with that of input.</td>
+    </tr>
+    <tr>
+      <td>The number of dimensions of input exceeds 8.</td>
     </tr>
   </tbody></table>
 
@@ -214,6 +223,7 @@ aclnnStatus aclnnSquaredRelu(
 - If the input is NaN, the output is also NaN. If the input is Inf, the output is also Inf.
 - If the input is -Inf, the output is 0.
 - The input shape supports only 1 to 8 dimensions. An error is reported if the dimension count is out of this range.
+- Non-contiguous out tensors are supported, and the result is written according to the logical view of out.
 
 ## Example
 
