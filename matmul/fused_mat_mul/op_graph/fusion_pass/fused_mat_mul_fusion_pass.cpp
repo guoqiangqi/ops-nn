@@ -60,6 +60,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/subgraph_boundary.h"
+#include "graph/utils/type_utils.h"
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
 #include "version/ge-compiler_version.h"
@@ -354,6 +355,13 @@ bool CheckMatmulDtype(const GNode& matmulNode, bool hasBias, bool isDav3510)
                           OPS_LOG_W(kPassName, "Failed to get bias input desc."), return false);
         matmulDtypes.emplace_back(biasDesc.GetDataType());
     }
+    // Aligned with the canndev dtype log: prints what the table scan actually saw, so a
+    // "not supported" rejection shows whether the FP16 preparation lowered the descs or not.
+    OPS_LOG_D(kPassName, "Matmul dtypes: x1=%s, x2=%s, out=%s, bias=%s.",
+              TypeUtils::DataTypeToAscendString(matmulDtypes[0]).GetString(),
+              TypeUtils::DataTypeToAscendString(matmulDtypes[1]).GetString(),
+              TypeUtils::DataTypeToAscendString(matmulDtypes[2]).GetString(),
+              hasBias ? TypeUtils::DataTypeToAscendString(matmulDtypes[3]).GetString() : "none");
 
     const std::vector<std::vector<DataType>>& supportDtypes = isDav3510 ? kDav3510SupportDtypes : kS8s4SupportDtypes;
     const uint32_t compareSize = hasBias ? kMatmulCheckNumBias : kMatmulCheckNumNoBias;
@@ -680,14 +688,29 @@ public:
 
     void Prepare()
     {
-        // Only a consistently FP32 chain under force_fp16 needs the preparation.
-        if (GetPrecisionModeStr(passContext_) != kFp16FusionPrecisionMode || !CanReducePrecision(matmulNode_) ||
-            !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
+        // Only a consistently FP32 chain under force_fp16 needs the preparation. Every gate
+        // logs its own skip reason: a silent early return here hides behind the later s8s4
+        // dtype table rejection ("Matmul dtype is not supported") and looks like the
+        // preparation never ran.
+        const std::string precisionMode = GetPrecisionModeStr(passContext_);
+        if (precisionMode != kFp16FusionPrecisionMode) {
+            OPS_LOG_D(kPassName, "Skip the FP16 preparation: precision mode [%s] is not [%s].", precisionMode.c_str(),
+                      kFp16FusionPrecisionMode);
             return;
         }
-        if (GetCustomizeDtypeBySelector(passContext_, kOpTypeFusedMatMul) || !IsSingleConsumerChain() ||
-            !CollectChainFloatDescs()) {
+        if (!CanReducePrecision(matmulNode_) || !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
+            OPS_LOG_D(kPassName, "Skip the FP16 preparation: _keep_dtype or customize_dtypes forbids the reduction.");
             return;
+        }
+        if (GetCustomizeDtypeBySelector(passContext_, kOpTypeFusedMatMul)) {
+            OPS_LOG_D(kPassName, "Skip the FP16 preparation: customize_dtypes matches FusedMatMul.");
+            return;
+        }
+        if (!IsSingleConsumerChain()) {
+            return; // the topology reason is logged inside IsSingleConsumerChain
+        }
+        if (!CollectChainFloatDescs()) {
+            return; // the offending desc is logged inside SaveFloatDesc
         }
         ApplyFp16ToBackups();
         OPS_LOG_I(kPassName, "Prepare FP16 fusion for the node under force_fp16.");
@@ -753,13 +776,18 @@ private:
         const size_t inputNum = matmulNode_->GetInputsSize();
         const GNodePtr nextNode = (reluNode_ != nullptr) ? reluNode_ : quantNode_;
         auto consumers = matmulNode_->GetOutDataNodesAndPortIndexs(0);
-        if (inputNum < kBaseNodeNum || inputNum > kBaseNodeNum + 1 || consumers.size() != 1 ||
-            !IsSameNode(consumers[0].first, nextNode)) {
+        if (inputNum < kBaseNodeNum || inputNum > kBaseNodeNum + 1) {
+            OPS_LOG_D(kPassName, "Skip the FP16 preparation: matmul input count %zu is out of [2, 3].", inputNum);
+            return false;
+        }
+        if (consumers.size() != 1 || !IsSameNode(consumers[0].first, nextNode)) {
+            OPS_LOG_D(kPassName, "Skip the FP16 preparation: the matmul output is not the single expected post op.");
             return false;
         }
         if (reluNode_ != nullptr && quantNode_ != nullptr) {
             auto reluConsumers = reluNode_->GetOutDataNodesAndPortIndexs(0);
             if (reluConsumers.size() != 1 || !IsSameNode(reluConsumers[0].first, quantNode_)) {
+                OPS_LOG_D(kPassName, "Skip the FP16 preparation: the relu output is not the single quant.");
                 return false;
             }
         }
@@ -775,7 +803,12 @@ private:
             if (static_cast<int64_t>(i) == kBiasInputIdx && anchor == nullptr) {
                 continue;
             }
-            if (anchor == nullptr || !SaveFloatDesc(matmulNode_, static_cast<int64_t>(i), true)) {
+            if (anchor == nullptr) {
+                OPS_LOG_D(kPassName, "Skip the FP16 preparation: matmul input %zu is not connected.", i);
+                descBackups_.clear();
+                return false;
+            }
+            if (!SaveFloatDesc(matmulNode_, static_cast<int64_t>(i), true)) {
                 descBackups_.clear();
                 return false;
             }
@@ -810,6 +843,8 @@ private:
         TensorDesc desc;
         const Status ret = isInput ? node->GetInputDesc(index, desc) : node->GetOutputDesc(index, desc);
         if (ret != SUCCESS || desc.GetDataType() != DT_FLOAT) {
+            OPS_LOG_D(kPassName, "Skip the FP16 preparation: the %s desc[%lld] of node %s is not FP32.",
+                      isInput ? "input" : "output", static_cast<long long>(index), NodeName(*node).c_str());
             return false;
         }
         descBackups_.push_back({node, NodeName(*node), index, isInput, desc});
