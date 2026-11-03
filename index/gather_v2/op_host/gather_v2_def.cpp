@@ -244,6 +244,7 @@ public:
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+D
 
         OpAICoreConfig config_kirin;
         config_kirin.DynamicCompileStaticFlag(true)
@@ -277,6 +278,7 @@ public:
         this->AICore().AddConfig("kirin9030", config_kirin);
         this->AICore().AddConfig("ascend5162", aiCoreConfig);
 feat(gather_v2): 新增 Ascend5162A（dav-516r2）适配
+chore: 跟随 upstream 5162 短名/series 更名（CMakeLists 构建短名与 def AddConfig 适配名统一 ascend5162a → ascend5162；运行时 soc 版本名 Ascend5162A 不变）
     }
 };
 
