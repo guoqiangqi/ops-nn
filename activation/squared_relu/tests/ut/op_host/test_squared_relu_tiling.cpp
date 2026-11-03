@@ -593,12 +593,12 @@ TEST_F(SquaredReluTilingData, SquaredReluTilingData_07_out_shape_mismatch)
         EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     };
 
-    // out 各维小于 input（issue #7756 场景）
+    // out 各维小于 input（issue #7756 场景，容量不足会越界写）
     gert::StorageShape x_shape = {{4, 8}, {4, 8}};
     gert::StorageShape y_shape_smaller = {{4, 4}, {4, 4}};
     RunCase(x_shape, y_shape_smaller);
 
-    // out 维度数与 input 不一致
-    gert::StorageShape y_shape_dims = {{32}, {32}};
+    // out 元素容量小于 input 元素数
+    gert::StorageShape y_shape_dims = {{8}, {8}};
     RunCase(x_shape, y_shape_dims);
 }

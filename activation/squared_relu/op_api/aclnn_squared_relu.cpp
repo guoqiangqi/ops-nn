@@ -20,6 +20,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
+#include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -114,13 +115,19 @@ static aclnnStatus ExecSquaredReluGetWorkspaceSize(const aclTensor* input, const
     auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用SquaredRelu算子Kernel
-    auto squaredReluOut = l0op::SquaredRelu(inputContiguous, uniqueExecutor.get());
-    CHECK_RET(squaredReluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor，按其逻辑视图写入
-    auto viewCopyResult = l0op::ViewCopy(squaredReluOut, out, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (IsContiguous(out)) {
+        // out连续：kernel直接写入out，避免中间tensor与回写拷贝的额外内存和开销
+        auto squaredReluOut = l0op::SquaredRelu(inputContiguous, out, uniqueExecutor.get());
+        CHECK_RET(squaredReluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        // out非连续：先写入连续中间tensor，再按out的逻辑视图回写
+        auto tmpOut = uniqueExecutor->AllocTensor(input->GetViewShape(), input->GetDataType(), op::Format::FORMAT_ND);
+        CHECK_RET(tmpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto squaredReluOut = l0op::SquaredRelu(inputContiguous, tmpOut, uniqueExecutor.get());
+        CHECK_RET(squaredReluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = l0op::ViewCopy(squaredReluOut, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

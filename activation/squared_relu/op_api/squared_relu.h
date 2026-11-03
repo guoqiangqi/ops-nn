@@ -14,7 +14,8 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* SquaredRelu(const aclTensor* input, aclOpExecutor* executor);
-}
+// kernel直接写入out指向的存储：out连续时为用户输出，非连续时为L1准备的连续中间tensor
+const aclTensor* SquaredRelu(const aclTensor* input, const aclTensor* out, aclOpExecutor* executor);
+} // namespace l0op
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_SQUARED_RELU_OP_H_

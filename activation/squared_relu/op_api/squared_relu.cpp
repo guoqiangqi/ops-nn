@@ -22,17 +22,12 @@ namespace l0op {
 
 OP_TYPE_REGISTER(SquaredRelu);
 
-const aclTensor* SquaredRelu(const aclTensor* input, aclOpExecutor* executor)
+const aclTensor* SquaredRelu(const aclTensor* input, const aclTensor* out, aclOpExecutor* executor)
 {
-    L0_DFX(SquaredRelu, input);
-    // kernel按input的shape计算，输出为与input同shape的连续tensor，
-    // 非连续out由L1的ViewCopy按逻辑视图回写
-    auto squaredReluOut = executor->AllocTensor(input->GetViewShape(), input->GetDataType(), op::Format::FORMAT_ND);
-    OP_CHECK(squaredReluOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SquaredRelu alloc output tensor failed."),
-             return nullptr);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SquaredRelu, OP_INPUT(input), OP_OUTPUT(squaredReluOut));
+    L0_DFX(SquaredRelu, input, out);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SquaredRelu, OP_INPUT(input), OP_OUTPUT(out));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
                                          "SquaredRelu ADD_TO_LAUNCHER_LIST_AICORE failed.");
-    return squaredReluOut;
+    return out;
 }
 } // namespace l0op
