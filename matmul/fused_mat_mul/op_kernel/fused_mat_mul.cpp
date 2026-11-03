@@ -336,11 +336,10 @@ template <int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE, int8_t INNER_PR
 __aicore__ inline void FusedMatMulIterBatch(const FusedMatMulKernelArgs& args)
 {
     static_assert(FULL_LOAD == MAT_MUL_NO_FULL_LOAD, "IterBatch only supports non-full-load output");
-    static_assert(
-        OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL,
-        "unsupported IterBatch op type");
+    static_assert(OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL,
+                  "unsupported IterBatch op type");
     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, args.tilingGM);
-    if constexpr (OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_RELU) {
+    if constexpr (OPTYPE == F_OPTYPE_RELU) {
         constexpr MatMulL0C2Out outputMode = L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY ? MatMulL0C2Out::ON_THE_FLY :
                                                                                    MatMulL0C2Out::ND_FIXPIPE_1_2;
         static_assert(L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY || L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE,
@@ -361,11 +360,10 @@ template <int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE, int8_t INNER_PR
 __aicore__ inline void FusedMatMulMergeBatch(const FusedMatMulKernelArgs& args)
 {
     static_assert(FULL_LOAD == MAT_MUL_NO_FULL_LOAD, "MergeBatch only supports non-full-load output");
-    static_assert(
-        OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL,
-        "unsupported MergeBatch op type");
+    static_assert(OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL,
+                  "unsupported MergeBatch op type");
     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3MergeBatchBasicTilingData, tilingData, args.tilingGM);
-    if constexpr (OPTYPE == F_OPTYPE_NONE || OPTYPE == F_OPTYPE_RELU) {
+    if constexpr (OPTYPE == F_OPTYPE_RELU) {
         static_assert(L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY, "unsupported relu MergeBatch output mode");
         BatchMatMulActMergeBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, LayoutX1, LayoutX2, layout::RowMajor,
                                        OPTYPE>(args.x1GM, args.x2GM, args.biasGM, args.yGM, args.workspaceGM,
@@ -455,6 +453,9 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
         } else if constexpr (OPTYPE == F_OPTYPE_SCALE_ADD) {
             FusedMatMulTensorDispatch<OPTYPE>(args);
         } else if constexpr (OPTYPE == F_OPTYPE_RELU || OPTYPE == F_OPTYPE_NONE) { // OpType = Relu | Empty
+            static_assert(OPTYPE != F_OPTYPE_NONE || (MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+                                                      L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY),
+                          "empty op type only supports the basic non-full-load on-the-fly template");
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH && MODEL == MAT_MUL_BASIC) {
                 if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
