@@ -32,11 +32,19 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
   if(module_sources AND ENABLE_GEN_ACLNN)
     if (module_sources)
+      # _def 使用 opbase::ArchConfigHelper::AddConfigByArch 时需其实现（CANN libregister 不导出该符号；
+      # 本 .so 由脚本在 configure 期直编、无 cmake target 可链，故将 opbase 实现源码一并编入，
+      # 并置 opbase include 优先——避免按 CANN 的 op_const_def.h 编（其 DAV 常量集与 pin 不一致））
+      set(_opbase_gen_inc "")
+      if(DEFINED OPBASE_SOURCE_PATH AND EXISTS "${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/op_arch_helper.cpp")
+        list(APPEND module_sources "${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/op_arch_helper.cpp")
+        set(_opbase_gen_inc "-I${OPBASE_SOURCE_PATH}/include")
+      endif()
       npu_op_code_gen(
         SRC ${module_sources}
         PACKAGE opbuild_gen_${prefix}
         OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
-        COMPILE_OPTIONS "-I${CMAKE_SOURCE_DIR}"
+        COMPILE_OPTIONS "-I${CMAKE_SOURCE_DIR}" ${_opbase_gen_inc}
         OUT_DIR ${out_src_path}
       )
       execute_process(COMMAND bash -c "rm -fr ${out_src_path}/*.ini"
