@@ -1025,8 +1025,14 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                     Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
                 // L0 容量检查：baseM 增大后是否仍可放下（沿用现有 CheckL0Size，pb 取 al0Pbuffer）
                 bool l0Fit = CheckL0Size(alignedBaseM, l0Params.baseN, l0Params.baseK, l0Params.al0Pbuffer);
-                // L1 容量检查：用最小 L1 配置（stepKa=stepKb=1 单缓冲）构造临时参数，调用 IsL1ParamsValid
+                // L1 容量检查：用满足 hkwk 周期对齐的最小 stepK 单缓冲配置构造临时参数，调用 IsL1ParamsValid。
+                // stepK=1 在 baseK%lenHkWkC0!=0（kernel>stride 场景）时会被 IsHkWkAligned 对齐门禁误拒，
+                // 取 lenHkWkC0/gcd(baseK, lenHkWkC0) 作为最小合法装载步长
                 L1TilingParams tmpL1Params;
+                uint32_t minAlignedStepK = static_cast<uint32_t>(tilingRunInfo_.lenHkWkC0) /
+                                           std::gcd(l0Params.baseK, static_cast<uint32_t>(tilingRunInfo_.lenHkWkC0));
+                tmpL1Params.stepKa = minAlignedStepK;
+                tmpL1Params.stepKb = minAlignedStepK;
                 L0TilingParams tmpL0Params = l0Params;
                 tmpL0Params.baseM = alignedBaseM;
                 bool l1Fit = IsL1ParamsValid(tmpL1Params, tmpL0Params);
