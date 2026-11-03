@@ -50,7 +50,7 @@ class DynamicQuantMoeLargeShapePertensor {
 public:
     __aicore__ inline DynamicQuantMoeLargeShapePertensor(TPipe* pipe) { pPipe = pipe; }
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
-                                GM_ADDR offset, GM_ADDR workSpace, const DynamicQuantTilingDataArch35& tilingData);
+                                GM_ADDR offset, GM_ADDR workSpace, const DynamicQuantTilingDataArch31& tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -87,14 +87,14 @@ private:
     __aicore__ inline void ComputeYVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr,
                                       __local_mem__ yDtype* outAddr, __local_mem__ float* scaleLocalAddr,
                                       __local_mem__ float* offsetLocalAddr, uint32_t elementNum);
-    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35& tilingData);
+    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch31& tilingData);
     __aicore__ inline void CopyOutY(int64_t offset, uint32_t element);
     __aicore__ inline void CopyUB2Workspace(int64_t size);
     __aicore__ inline uint32_t GetSmoothIndex(int32_t realRowNum, int32_t& groupNum, uint32_t startIndex);
 
 private:
     TPipe* pPipe = nullptr;
-    DynamicQuantTilingDataArch35 tilingData_;
+    DynamicQuantTilingDataArch31 tilingData_;
 
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueue;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> smoothQueue;
@@ -167,7 +167,7 @@ private:
 template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::Init(
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
-    const DynamicQuantTilingDataArch35& tilingData)
+    const DynamicQuantTilingDataArch31& tilingData)
 {
     DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
     blockIdx = GetBlockIdx();
@@ -263,7 +263,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
 
 template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ParseTilingData(
-    const DynamicQuantTilingDataArch35& tilingData)
+    const DynamicQuantTilingDataArch31& tilingData)
 {
     tilingData_.coreNum = tilingData.coreNum;
     tilingData_.rowLen = tilingData.rowLen;

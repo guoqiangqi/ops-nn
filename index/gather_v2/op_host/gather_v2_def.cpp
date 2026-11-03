@@ -251,8 +251,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "gather_v2"); // ★ 关键：arch31 用 op_kernel/gather_v2.cpp 入口
+            .PrecisionReduceFlag(true);
         config_kirin.Input("x")
             .ParamType(REQUIRED)
             .DataType(kirinXDataType)

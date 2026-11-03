@@ -14,26 +14,17 @@
 #include "kernel_operator.h"
 #include "arch35/dynamic_quant_struct.h"
 #include "arch35/dynamic_quant_arch35_tilingdata.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
-#include "arch31/dynamic_quant_regbase_full_load_arch31.h"
-#include "arch31/dynamic_quant_regbase_moe_full_load_arch31.h"
-#include "arch31/dynamic_quant_regbase_large_shape_db_arch31.h"
-#include "arch31/dynamic_quant_regbase_moe_large_shape_arch31.h"
-#else
 #include "arch35/dynamic_quant_regbase_full_load.h"
 #include "arch35/dynamic_quant_regbase_moe_full_load.h"
 #include "arch35/dynamic_quant_regbase_large_shape_db.h"
 #include "arch35/dynamic_quant_regbase_moe_large_shape.h"
 #include "arch35/dynamic_quant_regbase_pertoken_large_multicore.h"
-#endif
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 using namespace AscendC;
 using namespace DynamicQuantNDOpt;
 using namespace DynamicQuantNDOpt2;
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 using namespace DynamicQuantPertenLargeMc;
-#endif
 
 // 百位数选择DB，1/2分别表示不开DB/开DB
 // 十位数为mode，0/1分别表示行全载模板/行切分模板
@@ -74,12 +65,10 @@ __global__ __aicore__ void dynamic_quant(GM_ADDR x, GM_ADDR smooth_scales, GM_AD
             &pipe);
         op.Init(x, smooth_scales, group_index, y, scale, nullptr, workSpace, tilingData);
         op.Process();
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     } else if constexpr (quantMode == TPL_PERTEN_LARGE_MULTICORE) {
         DynamicQuantPertenLargeMulticore<DTYPE_X, DTYPE_Y, static_cast<int64_t>(hasSmooth), true> op(&pipe);
         op.Init(x, smooth_scales, y, scale, nullptr, workSpace, tilingData);
         op.Process();
-#endif
     } else if constexpr (quantMode == TPL_EMPTY_TENSOR) {
         return;
     }

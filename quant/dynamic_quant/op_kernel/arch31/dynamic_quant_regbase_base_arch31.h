@@ -17,7 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "../arch35/dynamic_quant_arch35_tilingdata.h"
+#include "dynamic_quant_tilingdata_arch31.h"
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 namespace DynamicQuantNDOpt {
@@ -62,7 +62,7 @@ class DynamicQuantBase {
 public:
     __aicore__ inline DynamicQuantBase() {}
 
-    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35* tilingData)
+    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch31* tilingData)
     {
         tilingData_.rowLen = tilingData->rowLen;
         tilingData_.coreNum = tilingData->coreNum;
@@ -263,7 +263,7 @@ public:
 protected:
     TPipe* pPipe = nullptr;
     /* tiling data */
-    DynamicQuantTilingDataArch35 tilingData_;
+    DynamicQuantTilingDataArch31 tilingData_;
 
     /* variable */
     uint32_t blockIdx, sizeFloatLen, sizeHalfLen, outAlignLen, multiRowNum;

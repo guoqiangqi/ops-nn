@@ -27,14 +27,14 @@ public:
 
     // 没有group_index输入
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
-                                GM_ADDR workSpace, const DynamicQuantTilingDataArch35* __restrict tilingData);
+                                GM_ADDR workSpace, const DynamicQuantTilingDataArch31* __restrict tilingData);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void ReInit();
     template <bool copyInMax>
     __aicore__ inline void CopyIn(uint32_t bIdx, uint32_t mIdx, uint32_t nIdx);
-    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35* tilingData);
+    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch31* tilingData);
 
     // __aicore__ inline void ComputeMinMax(uint32_t bIdx, uint32_t mIdx, uint32_t nIdx);
     __aicore__ inline void ComputeMinMax(__ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr,
@@ -105,7 +105,7 @@ private:
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasSmooth, isSymmetrical>::Init(
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
-    const DynamicQuantTilingDataArch35* __restrict tilingData)
+    const DynamicQuantTilingDataArch31* __restrict tilingData)
 {
     DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
     ParseTilingData(tilingData);
@@ -185,7 +185,7 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
 
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasSmooth, isSymmetrical>::ParseTilingData(
-    const DynamicQuantTilingDataArch35* tilingData)
+    const DynamicQuantTilingDataArch31* tilingData)
 {
     coreNum_ = tilingData->coreNum;
     headCoreNum_ = tilingData->headCoreNum;

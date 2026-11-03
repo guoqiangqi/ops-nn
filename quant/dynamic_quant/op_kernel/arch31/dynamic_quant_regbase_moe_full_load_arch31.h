@@ -49,7 +49,7 @@ public:
     // 相比V1新增了group_index输入
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale,
                                 GM_ADDR offset, GM_ADDR workSpace,
-                                const DynamicQuantTilingDataArch35* __restrict tilingData)
+                                const DynamicQuantTilingDataArch31* __restrict tilingData)
     {
         DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
         ParseTilingData(tilingData);

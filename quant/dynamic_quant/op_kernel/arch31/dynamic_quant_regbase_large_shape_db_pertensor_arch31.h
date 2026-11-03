@@ -50,7 +50,7 @@ class DynamicQuantLargeShapeDbPertensor {
 public:
     __aicore__ inline DynamicQuantLargeShapeDbPertensor(TPipe* pipe) { pPipe = pipe; }
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
-                                GM_ADDR workSpace, const DynamicQuantTilingDataArch35& tilingData);
+                                GM_ADDR workSpace, const DynamicQuantTilingDataArch31& tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -85,14 +85,14 @@ private:
     __aicore__ inline void ComputeYVF(__local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr,
                                       __local_mem__ yDtype* outAddr, __local_mem__ float* scaleLocalAddr,
                                       __local_mem__ float* offsetLocalAddr, uint32_t elementNum);
-    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35& tilingData);
+    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch31& tilingData);
     __aicore__ inline void CopyOutY(int64_t offset, uint32_t element);
     __aicore__ inline void CopyUB2Workspace(int64_t size);
 
 private:
     TPipe* pPipe = nullptr;
     /* tiling data */
-    DynamicQuantTilingDataArch35 tilingData_;
+    DynamicQuantTilingDataArch31 tilingData_;
 
     /* ascendc variable */
     TQue<QuePosition::VECIN, DOUBLE_BUFFER_NUM> inQueue;
@@ -163,7 +163,7 @@ private:
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmertrical>
 __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, isSymmertrical>::Init(
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
-    const DynamicQuantTilingDataArch35& tilingData)
+    const DynamicQuantTilingDataArch31& tilingData)
 {
     DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
     blockIdx = GetBlockIdx();
@@ -259,7 +259,7 @@ __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, i
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmertrical>
 __aicore__ inline void DynamicQuantLargeShapeDbPertensor<T, yDtype, hasSmooth, isSymmertrical>::ParseTilingData(
-    const DynamicQuantTilingDataArch35& tilingData)
+    const DynamicQuantTilingDataArch31& tilingData)
 {
     tilingData_.coreNum = tilingData.coreNum;
     tilingData_.rowLen = tilingData.rowLen;

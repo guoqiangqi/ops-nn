@@ -36,7 +36,7 @@ public:
 
     // 相比V1新增了group_index输入
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
-                                GM_ADDR workSpace, const DynamicQuantTilingDataArch35* __restrict tilingData)
+                                GM_ADDR workSpace, const DynamicQuantTilingDataArch31* __restrict tilingData)
     {
         DynamicQuantNDOpt::SetFloatOverflowModeForRegbase<yDtype>();
         coreIndex_ = GetBlockIdx();
@@ -72,7 +72,7 @@ public:
 
 private:
     TPipe* pPipe = nullptr;
-    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch35& tilingData);
+    __aicore__ inline void ParseTilingData(const DynamicQuantTilingDataArch31& tilingData);
     __aicore__ inline void InitAndSetBuffer(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset);
 
     /** @brief 处理每个mLen * nBaseSize大小的块 */
@@ -175,7 +175,7 @@ private:
     __aicore__ inline void CopyOutY(uint32_t blockRowNum, uint32_t blockColNum, uint64_t xOffset);
 
     /* tiling data */
-    DynamicQuantTilingDataArch35 tilingData_;
+    DynamicQuantTilingDataArch31 tilingData_;
 
     /* ascendc variable */
     TQue<QuePosition::VECIN, USE_BUFFER_NUM> inQueue_;
@@ -229,7 +229,7 @@ private:
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ParseTilingData(
-    const DynamicQuantTilingDataArch35& tilingData)
+    const DynamicQuantTilingDataArch31& tilingData)
 {
     coreNum_ = tilingData.coreNum;
     headCoreNum_ = tilingData.headCoreNum;
