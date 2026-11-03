@@ -30,6 +30,7 @@ import json
 import math
 import random
 import shutil
+import sys
 import threading
 import weakref
 from collections import OrderedDict
@@ -45,15 +46,17 @@ import torch
 import torch.nn.functional as F
 
 
-if __name__ == "__main__":
-    # Direct execution starts in ut/; make the shared test loader importable.
-    import sys
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-
-from _samples_path import load_sample
-from flash_kda_grad.ttk.flash_kda_grad_ttk import golden as ttk_golden
+# Resolve this test's helpers without changing later operator imports.
+_test_dir = str(Path(__file__).resolve().parents[2])
+_added_test_dir = _test_dir not in sys.path
+if _added_test_dir:
+    sys.path.insert(0, _test_dir)
+try:
+    from _samples_path import load_sample
+    from flash_kda_grad.ttk.flash_kda_grad_ttk import golden as ttk_golden
+finally:
+    if _added_test_dir:
+        sys.path.remove(_test_dir)
 
 # Mathematical references, cache adapters and standalone CLI helpers.
 
