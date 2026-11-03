@@ -1702,13 +1702,18 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     SetFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
     if (hasFmap) {
+        // With weight halves the weight target IS the fmap group (+2), and the
+        // single-region (+1) target stays valid under it — hasFmap implies
+        // hasWeight, so both copies ride one branch.
         LocalTensor<FmapT> al1Next(TPosition::A1, (dbPingpong & 1) * al1BufBytes_, al1ElemPerBuf_);
         LoadFmapL1MModeForGroup(al1Next, x, groupIter + 2);
-        SetFlag<HardEvent::MTE2_MTE1>((dbPingpong & 1) ? EVT_L1_BUF1 : EVT_L1_BUF0);
-    }
-    if (hasWeight) {
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + (dbPingpong & 1)));
         LoadWeightL1ForGroup(filter, weightNext, wHalf);
-        SetFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
+    } else if (hasWeight) {
+        // Single-region weight tail (groupIter = validGroups-2): no +2 unit left.
+        LoadWeightL1ForGroup(filter, weightNext, wHalf);
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
     }
 }
 
@@ -1738,18 +1743,20 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
     SetFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
     WaitFlag<HardEvent::MTE1_MTE2>(EVT_L1_LOAD_GATE);
-    const uint32_t savedBatch = curBatchIdx_;
     if (hasFmap) {
+        // hasWeight implies hasFmap in both layouts here, so the weight nests
+        // under the fmap branch.
+        const uint32_t savedBatch = curBatchIdx_;
         curBatchIdx_ = batchStart_ + 1;
         LocalTensor<FmapT> al1Next(TPosition::A1, (dbPingpong & 1) * al1BufBytes_, al1ElemPerBuf_);
         LoadFmapL1MModeForGroup(al1Next, x, groupIter + 1);
-        SetFlag<HardEvent::MTE2_MTE1>((dbPingpong & 1) ? EVT_L1_BUF1 : EVT_L1_BUF0);
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + (dbPingpong & 1)));
+        curBatchIdx_ = savedBatch;
+        if (hasWeight) {
+            LoadWeightL1ForGroup(filter, weightNext, wHalf);
+            SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
+        }
     }
-    if (hasWeight) {
-        LoadWeightL1ForGroup(filter, weightNext, wHalf);
-        SetFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
-    }
-    curBatchIdx_ = savedBatch;
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -1776,7 +1783,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     curBatchIdx_ = batchStart_ + pfBatch;
     LocalTensor<FmapT> al1Next(TPosition::A1, (dbPingpong & 1) * al1BufBytes_, al1ElemPerBuf_);
     LoadFmapL1MModeForGroup(al1Next, x, pfGroup);
-    SetFlag<HardEvent::MTE2_MTE1>((dbPingpong & 1) ? EVT_L1_BUF1 : EVT_L1_BUF0);
+    SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + (dbPingpong & 1)));
     curBatchIdx_ = savedBatch;
 }
 
@@ -1833,10 +1840,10 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     // Single-batch unit: one unit per group — the weight-half entry wait is
     // unconditional, and the peeled last M tile ends with the group-tail
     // (cross-group) prefetch, so no isLastMTile branch exists.
-    uint32_t curBuf = dbPingpong % 2;
-    WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_L1_BUF1 : EVT_L1_BUF0);
+    uint32_t curBuf = dbPingpong & 0x1;
+    WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + curBuf));
     uint32_t wHalf = bl1BufCount_ == 2 ? (groupIter & 1) : 0; // freed half = groupIter&1
-    WaitFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
+    WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
     curBatchIdx_ = batchStart_;
     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
     LocalTensor<WeightT> bl1Cur(TPosition::B1, bl1OffBytes_ + wHalf * bl1HalfBytes_, bl1ElemCount_);
@@ -1888,11 +1895,11 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     // Multi-batch unit: the weight-half entry wait fires on the group's first
     // batch only. The peeled last M tile ends with the cross-group prefetch on
     // the group's last batch and the fmap-only prefetch otherwise.
-    uint32_t curBuf = dbPingpong % 2;
-    WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_L1_BUF1 : EVT_L1_BUF0);
+    uint32_t curBuf = dbPingpong & 0x1;
+    WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_L1_BUF0 + curBuf));
     uint32_t wHalf = bl1BufCount_ == 2 ? (groupIter & 1) : 0; // freed half = groupIter&1
     if (innerBatchIter_ == 0) {
-        WaitFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
+        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(EVT_WL1_BUF0 + wHalf));
     }
     curBatchIdx_ = batchStart_ + innerBatchIter_;
     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
