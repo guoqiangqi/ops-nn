@@ -29,7 +29,6 @@ TILING_DATA_FIELD_DEF(int32_t, tileNum);
 TILING_DATA_FIELD_DEF(int32_t, tileTail);
 TILING_DATA_FIELD_DEF(int32_t, PPMaxCalNum);
 TILING_DATA_FIELD_DEF(uint32_t, needCoreNum);
-TILING_DATA_FIELD_DEF(float, param);
 
 END_TILING_DATA_DEF;
 

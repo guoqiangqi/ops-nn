@@ -41,7 +41,6 @@ private:
     FrobeniusNormV2TilingData tilingData;
     int32_t totalNum = 0;
     int32_t PPMaxCalNum = 0;
-    float param = 0.0f;
 };
 
 ge::graphStatus FrobeniusNormV2Tiling::ShapeCheck()
@@ -63,7 +62,6 @@ ge::graphStatus FrobeniusNormV2Tiling::RunBigKernelTiling()
                 OP_LOGE(tilingContext->GetNodeName(), "Element count exceeds int32 range."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((totalNum == 0), OP_LOGE(tilingContext->GetNodeName(), "Input elements can not be zero."),
                 return ge::GRAPH_FAILED);
-    param = 1.0f;
 
     PPMaxCalNum = UB_SIZE / CALC_BUF_NUM / static_cast<int32_t>(sizeof(float));
 
@@ -90,7 +88,6 @@ ge::graphStatus FrobeniusNormV2Tiling::RunBigKernelTiling()
     tilingData.set_tileTail(tileTail);
     tilingData.set_PPMaxCalNum(PPMaxCalNum);
     tilingData.set_needCoreNum(needCoreNum);
-    tilingData.set_param(param);
 
     tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
                             tilingContext->GetRawTilingData()->GetCapacity());

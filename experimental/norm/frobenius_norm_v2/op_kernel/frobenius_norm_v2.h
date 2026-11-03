@@ -53,7 +53,6 @@ private:
     int32_t tileTail;
     int32_t PPMaxCalNum;
     uint32_t needCoreNum;
-    float param;
 
     int32_t blockIdx;
     event_t eventId = EVENT_ID0;
@@ -72,7 +71,6 @@ __aicore__ inline void FrobeniusNormV2ND<T>::Init(GM_ADDR in0, GM_ADDR out, GM_A
     tileTail = tilingData->tileTail;
     PPMaxCalNum = tilingData->PPMaxCalNum;
     needCoreNum = tilingData->needCoreNum;
-    param = tilingData->param;
 
     blockIdx = GetBlockIdx();
     pipe.InitBuffer(ubTBuf, MAX_UB_SIZE);
@@ -135,11 +133,8 @@ __aicore__ inline void FrobeniusNormV2ND<T>::Compute(int64_t dataCount)
     LocalTensor<uint8_t> base = tmpTensor[0];
     LocalTensor<float> xf = base[0].ReinterpretCast<float>();
     LocalTensor<float> yf = base[1 * PPMaxCalNum * sizeof(float)].ReinterpretCast<float>();
-    LocalTensor<float> tmp1 = base[2 * PPMaxCalNum * sizeof(float)].ReinterpretCast<float>();
-    LocalTensor<float> tmp2 = base[3 * PPMaxCalNum * sizeof(float)].ReinterpretCast<float>();
     (void)tileNum;
     (void)tileTail;
-    (void)param;
     // Pair with the MTE3_V flag set in CopyOut(): wait until the previous round's
     // DataCopyPad has finished reading yOut before any V write touches that range.
     // Fixed EVENT_ID0: the buffer is single-buffered, ping-pong event ids would make
@@ -147,11 +142,10 @@ __aicore__ inline void FrobeniusNormV2ND<T>::Compute(int64_t dataCount)
     WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
     Cast(xf, xbuf0, RoundMode::CAST_NONE, dataCount);
     PipeBarrier<PIPE_V>();
-    Mul(yf, xf, xf, dataCount);
-    PipeBarrier<PIPE_V>();
-    // out = sqrt(x^2) = |x| per README/docs; without Sqrt the kernel outputs x^2
-    // (wrong for negative inputs, e.g. x=-2 -> 4 instead of 2).
-    Sqrt(yf, yf, dataCount);
+    // out = |x| (Frobenius elementwise surrogate). Use Abs directly: sqrt(x*x)
+    // overflows to +inf for |x| > sqrt(FLT_MAX) ~ 1.84e19 and underflows to 0
+    // for tiny inputs, whereas Abs reproduces |x| exactly over the full range.
+    Abs(yf, xf, dataCount);
     PipeBarrier<PIPE_V>();
 
     SetFlag<HardEvent::V_MTE3>(eventId);
