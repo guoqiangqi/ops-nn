@@ -22,6 +22,7 @@
 #else
 #define ROTATE_QUANT_BLAZE_KERNEL 1
 #include "blaze/rotate_quant_blaze_kernel.h"
+#include "blaze/rotate_quant_tbmm_kernel.h"
 #endif
 
 using namespace AscendC;
@@ -56,7 +57,7 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
         return;
     }
     if (TILING_KEY_IS(0)) {
-        RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, false>(
+        RotateQuantTbmmKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(
             x, rot, alpha, y, scale, userWorkspace, tilingData);
     } else if (TILING_KEY_IS(1)) {
         RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
