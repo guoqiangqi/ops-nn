@@ -18,8 +18,9 @@
  *     - 1D：rows=1, repeat=1
  *     - 2D：rows=N（ST-golden 语义：恒按最后一维填充），repeat=1
  *     - 3D axis 0/2：rows=N*C, repeat=C（batch n 的窗口覆盖其 C 行）
- *     - 3D axis 1：通道并集在 host 折叠为有序 run（后按行视图 rows=N*D,
- *       repeat=rows），start/end 重写为 [runNum, 1]；
+ *     - 3D axis 1：按物理布局扁平化为 [N, C*D] 行视图（repeat=rows），
+ *       窗口缩放 chanD=D、value 轮索引还原 chanB=B 随 TilingData 下发，
+ *       kernel 内完成坐标域映射，start/end 原样下发不重写；
  *  3. 填充 TilingData（rows/cols/rounds/batches/repeat），设置 blockDim 与
  *     TilingKey（GET_TPL_TILING_KEY(Dtype, Win)，不手工编码）。
  *
@@ -40,7 +41,6 @@
 #include "MaskedFillRangeTiling_tiling.h"
 
 #include <algorithm>
-#include <vector>
 
 namespace optiling {
 // TilingKey 的 Dtype/Win 取值，与 op_kernel/masked_fill_range.py 一致
@@ -69,67 +69,10 @@ TILING_DATA_FIELD_DEF(int64_t, cols)
 TILING_DATA_FIELD_DEF(int64_t, rounds)
 TILING_DATA_FIELD_DEF(int64_t, batches)
 TILING_DATA_FIELD_DEF(int64_t, repeat)
+TILING_DATA_FIELD_DEF(int64_t, chanD)  // axis==1 时 = D：窗口在通道域，列在扁平 C*D 域
+TILING_DATA_FIELD_DEF(int64_t, chanB)  // axis==1 时 = B：kernel 内层遍历该轮全部 B 个窗口（通道并集）
 END_TILING_DATA_DEF
 REGISTER_TILING_DATA_CLASS(MaskedFillRange, MaskedFillRangeTilingData)
-
-/*!
- * \brief axis==1（3D 通道填充）的 host 折叠：
- * 每轮取全部 B 个区间的通道并集，拆成极大连续 run；run 顺序保持轮次序
- * （后轮覆盖前轮）。落盘进 kernel 输入的 start/end 为 [runNum, 1]。
- */
-static ge::graphStatus FoldChannelRuns(const int32_t* startData, const int32_t* endData, int64_t num, int64_t b,
-                                       int64_t channel, std::vector<int32_t>& runStart, std::vector<int32_t>& runEnd)
-{
-    std::vector<uint8_t> covered(static_cast<size_t>(channel), 0);
-    for (int64_t i = 0; i < num; i++) {
-        for (int64_t j = 0; j < b; j++) {
-            int32_t s = startData[i * b + j];
-            int32_t e = endData[i * b + j];
-            if (s < 0) {
-                s = 0;
-            }
-            if (e > channel) {
-                e = static_cast<int32_t>(channel);
-            }
-            for (int32_t k = s; k < e; k++) {
-                covered[static_cast<size_t>(k)] = 1;
-            }
-        }
-    }
-    // 注意：并集会跨轮混淆覆盖次序，因此按轮分别拆 run（保持后轮覆盖语义）
-    runStart.clear();
-    runEnd.clear();
-    for (int64_t i = 0; i < num; i++) {
-        std::vector<uint8_t> roundCovered(static_cast<size_t>(channel), 0);
-        for (int64_t j = 0; j < b; j++) {
-            int32_t s = startData[i * b + j];
-            int32_t e = endData[i * b + j];
-            if (s < 0) {
-                s = 0;
-            }
-            if (e > channel) {
-                e = static_cast<int32_t>(channel);
-            }
-            for (int32_t k = s; k < e; k++) {
-                roundCovered[static_cast<size_t>(k)] = 1;
-            }
-        }
-        int64_t idx = 0;
-        while (idx < channel) {
-            if (roundCovered[static_cast<size_t>(idx)] != 0) {
-                int64_t j0 = idx;
-                while (idx < channel && roundCovered[static_cast<size_t>(idx)] != 0) {
-                    idx++;
-                }
-                runStart.push_back(static_cast<int32_t>(j0));
-                runEnd.push_back(static_cast<int32_t>(idx));
-            } else {
-                idx++;
-            }
-        }
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 /*!
  * \brief MaskedFillRange 算子的 tiling 入口
@@ -213,6 +156,8 @@ static ge::graphStatus MaskedFillRangeTilingFunc(gert::TilingContext* context)
     int64_t repeat = 1;
     int64_t batches = b;
     int64_t rounds = num;
+    int64_t chanD = 1;  // 窗口比较域 -> 扁平列域的缩放（axis==1 时为 D）
+    int64_t chanB = 1;  // kernel 内层窗口遍历宽度（axis==1 时为 B，其余恒 1）
     const bool isChannelFill = (dimNum == 3 && axis == 1);
     if (dimNum == 1) {
         rows = 1;
@@ -234,26 +179,29 @@ static ge::graphStatus MaskedFillRangeTilingFunc(gert::TilingContext* context)
         repeat = c;
         batches = std::min(b, n);
     } else {
-        // 3D axis 1：通道并集折叠。kernel 视图为转置 [N*D rows, C cols]，
-        // repeat=rows（所有行共享同一 run 列表，b 恒 0）。
+        // 3D axis 1：按物理布局扁平化。kernel 视图 = [N, C*D] 行主序，与 x 的
+        // (N, C, D) 内存完全一致（无需转置）；通道窗口 [s, e) 映射为扁平列上的
+        // 连续区间 [s*D, e*D)。rounds/batches 语义与普通路径一致（num/B），
+        // start/end 原样下发；kernel 行循环 b 恒 0，内层按 chanB 遍历该轮全部
+        // B 个窗口做通道并集，flat 索引 (i, j) = i*B+j 保持后轮胜出。
         const int64_t n = shapeX.GetDim(0);
         const int64_t c = shapeX.GetDim(1);
         const int64_t d = shapeX.GetDim(2);
-        rows = n * d;
-        cols = c;
-        repeat = rows;
-        batches = 1;
-        // 折叠在 GetTilingData 之后执行（需要读取 start/end 数据）
+        rows = n;
+        cols = c * d;
+        repeat = rows;  // 行 r -> b = r // repeat = 0（通道填充作用于全 batch）
+        chanD = d;
+        chanB = b;
     }
     OP_CHECK_IF(cols < 1, OP_LOGE(context, "MaskedFillRange: fill-axis length must be positive"),
                 return ge::GRAPH_FAILED);
-    // 退化保护：全部轮次区间为空时（axis==1 折叠 run 数为 0），补一个空
-    // run（s=e=0），kernel 的元数据 load 永远持有 >=1 个元素
+    // rounds 恒 >= 1（num、b 均已验证 >= 1），防御性检查
     OP_CHECK_IF(rounds < 1, OP_LOGE(context, "MaskedFillRange: rounds must be positive"),
                 return ge::GRAPH_FAILED);
 
-    // 7、workspace：本算子 kernel 不使用（axis==1 折叠的 start/end 重写发生在
-    // 下发前，由 aclnn/opapi 层保证；此处仅声明 0）
+    // 7、workspace：本算子 kernel 不使用 GM workspace（axis==1 的通道语义通过
+    // 扁平视图 + chanD/chanB 坐标域映射在 kernel 内消化，无需重写 start/end，
+    // 也就不依赖 aclnn/opapi 下发层）；此处仅声明 0
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0U;
@@ -266,6 +214,8 @@ static ge::graphStatus MaskedFillRangeTilingFunc(gert::TilingContext* context)
     tilingData->rounds = rounds;
     tilingData->batches = batches;
     tilingData->repeat = repeat;
+    tilingData->chanD = chanD;
+    tilingData->chanB = chanB;
 
     // 9、blockDim 与 TilingKey
     const int64_t workers = std::min(coreNum, rows);
@@ -281,12 +231,18 @@ static ge::graphStatus MaskedFillRangeTilingFunc(gert::TilingContext* context)
                              : WIN_PREFIX_MASK;
     context->SetTilingKey(GET_TPL_TILING_KEY(dtypeKey, win));
 
-    // 10、轮数上限（kernel 常驻元数据容量）
+    // 10、轮数上限（kernel 常驻元数据容量；axis==1 的 flat 元数据长度为
+    // rounds*batches = num*B，同样受 _TILE_R 容量约束）
     OP_CHECK_IF(rounds > MAX_ROUNDS,
-                OP_LOGE(context, "MaskedFillRange: rounds %ld exceeds %ld after folding", rounds, MAX_ROUNDS),
+                OP_LOGE(context, "MaskedFillRange: rounds %ld exceeds %ld", rounds, MAX_ROUNDS),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "MaskedFillRange tiling: rows=%ld cols=%ld rounds=%ld batches=%ld repeat=%ld",
-            rows, cols, rounds, batches, repeat);
+    OP_CHECK_IF(isChannelFill && rounds * batches > MAX_ROUNDS,
+                OP_LOGE(context, "MaskedFillRange: channel-fill flat rounds %ld exceeds %ld",
+                        rounds * batches, MAX_ROUNDS),
+                return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(),
+            "MaskedFillRange tiling: rows=%ld cols=%ld rounds=%ld batches=%ld repeat=%ld chanD=%ld chanB=%ld",
+            rows, cols, rounds, batches, repeat, chanD, chanB);
     return ge::GRAPH_SUCCESS;
 }
 

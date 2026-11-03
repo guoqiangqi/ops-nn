@@ -17,8 +17,9 @@
 
 b 为行 r 所属 batch（b = r // repeat）。多轮按升序覆盖，后轮胜出；区间外元素
 比特级保留 x。host tiling 负责把 1D/2D/3D + axis 折叠成 [rows, cols] 行视图
-与本 kernel 的 repeat/batches 元数据（axis==1 通道语义在 host 侧折叠为连续
-run 后同样落在本视图上），kernel 只做行级填充。
+与本 kernel 的 repeat/batches 元数据（axis==1 通道语义在 host 侧按物理布局
+扁平化为 [N, C*D] 视图 + chanD/chanB 坐标域映射，kernel 内完成域转换），
+kernel 只做行级填充。
 
 OPC 形态约定（区别于在线 JIT 版）：
   * 参数顺序 inputs -> outputs -> workspace -> tiling；全部用 pl.Ptr，
@@ -53,11 +54,13 @@ from pypto_pro.runtime.tilingkey import TilingKeyField
 # ================================================================
 @dataclass
 class MaskedFillRangeTiling:
-    rows: int        # 行视图行数（3D 为 N*C 或 axis==1 折叠后的 N*D）
-    cols: int        # 行视图列数（填充维长度）
-    rounds: int      # 填充轮数（axis==1 折叠后为 run 数）
-    batches: int     # start/end 第二维有效批数 B
+    rows: int        # 行视图行数（3D 为 N*C；axis==1 扁平化后为 N）
+    cols: int        # 行视图列数（填充维长度；axis==1 扁平化后为 C*D）
+    rounds: int      # 填充轮数（axis==1 扁平化后为 num*B 个 flat 轮）
+    batches: int     # start/end 第二维有效批数 B（axis==1 折叠为 1）
     repeat: int      # 每 batch 覆盖的 kernel 行数（行 r -> 批 b = r // repeat）
+    chanD: int       # 窗口比较域 -> 扁平列域缩放（axis==1 时为 D，其余恒 1）
+    chanB: int       # 内层窗口遍历宽度（axis==1 时为 B 做通道并集，其余恒 1）
 
 
 # ================================================================
@@ -84,6 +87,8 @@ def _fill_tile_cmp(
     base: pl.DT_INT64,
     batches: pl.DT_INT64,
     b: pl.DT_INT64,
+    chanD: pl.DT_INT64,
+    chanB: pl.DT_INT64,
 ):
     """Win=1 体：int32 域链式向量比较窗口，寄存器累积。
 
@@ -92,6 +97,13 @@ def _fill_tile_cmp(
     域，FP16/INT8 特化编译为空体：reg→reg gather 要求 index 位宽与 src 一致
     且为无符号（DT_UINT8/16/32，见 pypto gather.md 约束表），value gather 的
     src 为数据 dtype，16/8-bit 数据无法与 32-bit 比较域统一。
+
+    axis==1（chanD=D>1）时列坐标在扁平 C*D 域、窗口 s/e 在通道域：kpos =
+    floor(gcol/D) 把列坐标折回通道域再比较，floor(j/D) ∈ [s, e) ⟺ j ∈
+    [s*D, e*D)，越界/空窗由比较链天然处理（kpos >= 0），无需 clamp 也无
+    int32 溢出。value 索引恒为外层原轮 i；内层 j ∈ [0, chanB) 遍历该轮全部
+    B 个窗口（通道并集，chanB=1 时 j 恒 0 即普通路径），flat 索引
+    (i, j) = i*batches + b + j 保持后轮胜出。
 
     JIT 调用方只在 covered（b < batches）行上调用；单个元数据寄存器（64 条
     int32 lane）容纳全部 flat 元数据。"""
@@ -105,19 +117,24 @@ def _fill_tile_cmp(
         s_all = vf.load_align(starts, 0)
         e_all = vf.load_align(ends, 0)
         v_all = vf.load_align(values, 0)
+        dreg = vf.full(chanD, lane32, dtype=pl.DT_INT32)
         for col in pl.range(0, cols, lanes):
             acc = vf.load_align(data, [0, col])
             gcol = vf.arange(base + col, dtype=pl.DT_INT32)
+            # 列坐标从扁平域折回窗口比较域（chanD=1 恒等）：axis==1 时
+            # floor(j/D) ∈ [s, e) ⟺ j ∈ [s*D, e*D)
+            kpos = vf.div(gcol, dreg, lane32)
             for i in pl.range(0, rounds, 1):
-                # 索引位宽与 src（int32/数据 dtype，均 32-bit）一致且无符号
-                idx = vf.full(i * batches + b, lane32, dtype=pl.DT_UINT32)
-                s_b = vf.gather(s_all, idx)
-                e_b = vf.gather(e_all, idx)
                 idx_v = vf.full(i, lane32, dtype=pl.DT_UINT32)
                 v_b = vf.gather(v_all, idx_v)
-                window = vf.ge(gcol, s_b, lane32)
-                window = vf.lt(gcol, e_b, window)
-                acc = vf.select(v_b, acc, window)
+                for j in pl.range(0, chanB, 1):
+                    # 索引位宽与 src（int32/数据 dtype，均 32-bit）一致且无符号
+                    idx = vf.full(i * batches + b + j, lane32, dtype=pl.DT_UINT32)
+                    s_b = vf.gather(s_all, idx)
+                    e_b = vf.gather(e_all, idx)
+                    window = vf.ge(kpos, s_b, lane32)
+                    window = vf.lt(kpos, e_b, window)
+                    acc = vf.select(v_b, acc, window)
             vf.store_align(data, acc, lane, [0, col])
 
 
@@ -340,32 +357,42 @@ def masked_fill_range(
                         _fill_tile_cmp(
                             data_tile, start_tile, end_tile, val_tile,
                             chunk_cols, tiling.rounds, blk, tiling.batches, b,
+                            tiling.chanD, tiling.chanB,
                         )
                 else:
                     if covered:
+                        # 外层为原轮 i（value 索引），内层 j ∈ [0, chanB) 遍历
+                        # 该轮全部窗口（chanB=1 时 j 恒 0 即普通路径），flat
+                        # 索引 (i, j) = i*batches + b + j 保持后轮胜出
                         for i in pl.range(0, tiling.rounds, 1):
-                            s = pl.getval(starts_t, i * tiling.batches + b)
-                            e = pl.getval(ends_t, i * tiling.batches + b)
                             v = pl.getval(values_t, i)
                             v = pl.astype(v, pl.DT_FP32)
                             v_i = pl.getval(values_t, i)
                             v_i = pl.astype(v_i, pl.DT_INT64)
-                            if s < 0:
-                                s = 0
-                            if e > tiling.cols:
-                                e = tiling.cols
-                            if e > s:
-                                if Dtype == 3:  # noqa: F821
-                                    _fill_round_chunks(
-                                        data_tile, s, e, v, v_i, chunk_cols, blk
-                                    )
-                                else:
-                                    _fp16_lanes = 128  # noqa: F821
-                                    for col in pl.range(0, chunk_cols, _fp16_lanes):
-                                        sub = pl.min(_fp16_lanes, chunk_cols - col)
-                                        _fill_one_chunk(
-                                            data_tile, s, e, v, v_i, sub, col,
-                                            blk + col,
+                            for j in pl.range(0, tiling.chanB, 1):
+                                s = pl.getval(starts_t, i * tiling.batches + b + j)
+                                e = pl.getval(ends_t, i * tiling.batches + b + j)
+                                # 窗口坐标折到扁平列域（chanD=1 恒等）；int64
+                                # 域乘法无溢出（|s|<2^31, D<=2^30），clamp
+                                # 上限 cols 即扁平域全长 C*D
+                                s = s * tiling.chanD
+                                e = e * tiling.chanD
+                                if s < 0:
+                                    s = 0
+                                if e > tiling.cols:
+                                    e = tiling.cols
+                                if e > s:
+                                    if Dtype == 3:  # noqa: F821
+                                        _fill_round_chunks(
+                                            data_tile, s, e, v, v_i, chunk_cols, blk
                                         )
+                                    else:
+                                        _fp16_lanes = 128  # noqa: F821
+                                        for col in pl.range(0, chunk_cols, _fp16_lanes):
+                                            sub = pl.min(_fp16_lanes, chunk_cols - col)
+                                            _fill_one_chunk(
+                                                data_tile, s, e, v, v_i, sub, col,
+                                                blk + col,
+                                            )
                 pl.set_validshape(data_tile, [1, chunk_cols])
                 pl.store(y, data_tile, [row, blk])
