@@ -237,11 +237,13 @@ public:
                     LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerStride);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, i * outerStride);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, i * outerStride);
-                    MaskPackedTailDy(dyReg, lastGroupMask, packedTailLoops);
+                    MaskPackedTailValue(dyReg, lastGroupMask, packedTailLoops);
                     Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dbetaReg, dyReg, pMask);
                     StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, rowsPerGroup);
                     Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dgammaReg, xReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, meanReg, pMask);
+                    // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+                    MaskPackedTailValue(dgammaReg, lastGroupMask, packedTailLoops);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dyReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
                     StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, rowsPerGroup);
@@ -287,7 +289,7 @@ public:
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, i * outerStride);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg2, pMask, i * outerStride + innerStride);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, i * outerStride + innerStride);
-                    MaskPackedTailDy(dyReg2, lastGroupMask, packedTailLoops);
+                    MaskPackedTailValue(dyReg2, lastGroupMask, packedTailLoops);
                     // dbetaReg = dyReg + dyReg2
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
                     StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, rowsPerGroup);
@@ -295,6 +297,8 @@ public:
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, dyReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, meanReg, pMask);
+                    // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+                    MaskPackedTailValue(xReg2, lastGroupMask, packedTailLoops);
                     // MulAddDst 单次舍入
                     MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg2, dyReg2, pMask);
                     // dgamma 先归约后乘 rstd（归约完成后统一乘一次，pMask 覆盖全部有效 lane）
@@ -340,7 +344,7 @@ public:
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, i * outerStride + innerStride);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg3, pMask, i * outerStride + innerStride * 2);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg3, pMask, i * outerStride + innerStride * 2);
-                    MaskPackedTailDy(dyReg3, lastGroupMask, packedTailLoops);
+                    MaskPackedTailValue(dyReg3, lastGroupMask, packedTailLoops);
                     // dbetaReg = dyReg + dyReg2 + dyReg3
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dyReg3, pMask);
@@ -354,6 +358,8 @@ public:
                     // 串行累加，后续元素 MulAddDst 单次舍入
                     MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg2, dyReg2, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, meanReg, pMask);
+                    // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+                    MaskPackedTailValue(xReg3, lastGroupMask, packedTailLoops);
                     MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg3, dyReg3, pMask);
                     // dgamma 先归约后乘 rstd（归约完成后统一乘一次，pMask 覆盖全部有效 lane）
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
@@ -403,7 +409,7 @@ public:
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, dyReg3, pMask);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, i * outerStride + innerStride);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, i * outerStride + innerStride * 3);
-                    MaskPackedTailDy(dyReg4, lastGroupMask, packedTailLoops);
+                    MaskPackedTailValue(dyReg4, lastGroupMask, packedTailLoops);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg2, dyReg2, dyReg4, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
                     StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, rowsPerGroup);
@@ -425,6 +431,8 @@ public:
                     LoadOneTensor<DY_TYPE>(xAddr, xReg4, pMask, i * outerStride + innerStride * 3);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, i * outerStride + innerStride * 3);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, meanReg, pMask);
+                    // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+                    MaskPackedTailValue(xReg4, lastGroupMask, packedTailLoops);
                     // MulAddDst 单次舍入
                     MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg4, dyReg4, pMask);
                     // dgamma 先归约后乘 rstd（归约完成后统一乘一次，pMask 覆盖全部有效 lane）
@@ -492,12 +500,14 @@ public:
                         LoadOneTensor<DY_TYPE>(
                             dyAddr, dyFold1Reg, pMask,
                             i * outerStride + vfFoldLoopOffset2 * innerStride + vfFoldLoopOffset1 * innerStride);
-                        MaskPackedTailDy(dyFold1Reg, lastGroupMask, packedTailLoops);
+                        MaskPackedTailValue(dyFold1Reg, lastGroupMask, packedTailLoops);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dyFold1Reg, pMask);
                         LoadOneTensor<DY_TYPE>(
                             xAddr, xFold1Reg, pMask,
                             i * outerStride + vfFoldLoopOffset2 * innerStride + vfFoldLoopOffset1 * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
+                        // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+                        MaskPackedTailValue(xFold1Reg, lastGroupMask, packedTailLoops);
                         // MulAddDst 单次舍入
                         MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, xFold1Reg, dyFold1Reg, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask,
@@ -631,12 +641,15 @@ private:
         }
     }
 
-    __aicore__ inline void MaskPackedTailDy(Reg::RegTensor<float>& dy, Reg::MaskReg& valid, uint16_t tailMaskLoops)
+    __aicore__ inline void MaskPackedTailValue(Reg::RegTensor<float>& value, Reg::MaskReg& valid,
+                                               uint16_t tailMaskLoops)
     {
         if constexpr (PACKED) {
-            // Keep tail padding in registers; only real rows contribute to dbeta.
+            // Zero the padding lanes of the partial tail group (applied to both the
+            // dy term and the x term): only real rows may contribute to dbeta/dgamma,
+            // and an unwritten padding lane must not inject NaN into the FMA chain.
             for (uint16_t t = 0; t < tailMaskLoops; ++t) {
-                Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(dy, dy, 1.0f, valid);
+                Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(value, value, 1.0f, valid);
             }
         }
     }
@@ -675,12 +688,14 @@ private:
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
         LoadOneTensor<DY_TYPE>(dyAddr, dyFold2Reg, pMask, outerOffset + (2 * j + 1 + foldOffset) * innerStride);
-        MaskPackedTailDy(dyFold2Reg, lastGroupMask, tailMaskLoops);
+        MaskPackedTailValue(dyFold2Reg, lastGroupMask, tailMaskLoops);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy2Reg, dy2Reg, dyFold2Reg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
         StoreOneTensor<float>(dbetawsAddr, dy1Reg, pMask, outerOffset + j * innerStride);
         LoadOneTensor<DY_TYPE>(xAddr, xFold2Reg, pMask, outerOffset + (2 * j + 1 + foldOffset) * innerStride);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, meanReg, pMask);
+        // 尾组未写入的 padding lane 必须清零，避免 x_pad * 0 产生 NaN
+        MaskPackedTailValue(xFold2Reg, lastGroupMask, tailMaskLoops);
         // MulAddDst 单次舍入
         MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, xFold2Reg, dyFold2Reg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
