@@ -1372,15 +1372,20 @@ ge::Status BiasOptimizeQuantRollbackBase::GetWeightNodesOfCubeNode(const ge::GNo
     const ge::GNodePtr cubeWeightInputNode = cubeWeightPeer.first;
     const std::string cubeWeightInputType = NodeType(*cubeWeightInputNode);
     const bool isRootGraphData = (cubeWeightInputType == kDataOpType) || (cubeWeightInputType == kRefDataOpType);
-    const auto firstInputPeer = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0);
-    if (firstInputPeer.first == nullptr || isRootGraphData) {
+    // Const/Initializer 等无输入节点不查询 input[0]：无 input anchor 的节点被查询会触发
+    // GE 级 "the anchor does not exist" ERROR 日志（caffe 直连 Const 权重场景必现）
+    ge::GNodePtr firstInputNode = nullptr;
+    if (!isRootGraphData && cubeWeightInputNode->GetInputsSize() > 0U) {
+        firstInputNode = cubeWeightInputNode->GetInDataNodesAndPortIndexs(0).first;
+    }
+    if (firstInputNode == nullptr) {
         OPS_LOG_D(kLogTag, "In caffe case, set ascend_weight_quant node to nullptr.");
         ascendWeightQuantNode = nullptr;
         weightConstNode = cubeWeightInputNode;
         return ge::SUCCESS;
     }
     ascendWeightQuantNode = cubeWeightInputNode;
-    weightConstNode = firstInputPeer.first;
+    weightConstNode = firstInputNode;
     return ge::SUCCESS;
 }
 
