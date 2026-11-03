@@ -167,10 +167,11 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
     auto raw_tiling_data = tiling_context->GetRawTilingData();
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
     ASSERT_EQ(tiling_key, tilingKeyValue);
-    if (tiling_key / 1000000 == 3) {
-        ASSERT_EQ(raw_tiling_data->GetDataSize(), 8 * sizeof(uint32_t));
+    if (tiling_key / 1000000 == 3 || tiling_key / 1000000 == 4) {
+        const size_t wordCount = tiling_key / 1000000 == 4 ? 32 : 8;
+        ASSERT_EQ(raw_tiling_data->GetDataSize(), wordCount * sizeof(uint32_t));
         const auto* fields = reinterpret_cast<const uint32_t*>(raw_tiling_data->GetData());
-        std::vector<int64_t> actual(fields, fields + 8);
+        std::vector<int64_t> actual(fields, fields + wordCount);
         EXPECT_EQ(actual, ParseTilingData(expectTilingData));
         return;
     }
@@ -243,9 +244,8 @@ TEST_F(ScatterElementsV2Tiling, test_tiling_ascendc_bfloat16_int32_dim2)
     gert::StorageShape shape1 = {{10, 38, 26}, {10, 38, 26}};
     gert::StorageShape shape2 = {{10, 18, 26}, {10, 18, 26}};
     gert::StorageShape shape3 = {{10, 28, 96}, {10, 28, 96}};
-    string expectTilingData = "988 26 1 1 1 1 1 468 26 1 1 1 1 1 2688 96 1 1 1 1 1 32768 4680 9880 26880 1 1 1 0 0 0 1 "
-                              "1 0 131075 0 0 0 0 0 0 0 0 0 0 0 0 ";
-    uint64_t tilingKeyValue = 1000002;
+    string expectTilingData = "4680 3 2 988 468 2688 512 0 1 988 26 0 0 0 0 0 0 468 26 0 0 0 0 0 2688 96 0 0 0 0 0 0";
+    uint64_t tilingKeyValue = 4000002;
 
     ExecuteTestCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, shape1, shape2, shape3, 2, "none", tilingKeyValue,
                     expectTilingData, 0);

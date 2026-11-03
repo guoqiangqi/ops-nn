@@ -39,6 +39,61 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_SHAPE_MAX_THREADS) inline void Scatter
     }
 }
 
+template <typename T, typename IndexT, uint32_t Rank>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SMALL_SHAPE_ND_MAX_THREADS) inline void ScatterSmallShapeNoneND(
+    __gm__ T* var, __gm__ const IndexT* indices, __gm__ const T* updates,
+    __gm__ const ScatterElementsV2SmallShapeNDTiling* td)
+{
+    for (uint32_t i = blockIdx.x * blockDim.x + threadIdx.x; i < td->header.allAxis;
+         i += gridDim.x * blockDim.x) {
+        uint32_t remaining = i;
+        uint32_t source = 0;
+        uint32_t target = static_cast<uint32_t>(indices[i]) * td->axisStride;
+#pragma unroll
+        for (uint32_t d = 0; d < Rank - 1; ++d) {
+            const uint32_t coordinate = remaining / td->indicesStrides[d];
+            remaining -= coordinate * td->indicesStrides[d];
+            source += coordinate * td->updatesStrides[d];
+            target += coordinate * td->targetStrides[d];
+        }
+        source += remaining;
+        target += remaining * td->targetStrides[Rank - 1];
+        var[target] = updates[source];
+    }
+}
+
+template <typename T, typename IndexT>
+__aicore__ inline void LaunchScatterSmallShapeNoneND(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR tiling)
+{
+    auto hdr = reinterpret_cast<__gm__ const ScatterElementsV2SmallShapeTiling*>(tiling);
+    auto dst = reinterpret_cast<__gm__ T*>(var);
+    auto idx = reinterpret_cast<__gm__ const IndexT*>(indices);
+    auto src = reinterpret_cast<__gm__ const T*>(updates);
+    auto nd = reinterpret_cast<__gm__ const ScatterElementsV2SmallShapeNDTiling*>(tiling);
+    switch (hdr->rank) {
+        case 3:
+            asc_vf_call<ScatterSmallShapeNoneND<T, IndexT, 3>>(dim3(hdr->threads), dst, idx, src, nd);
+            break;
+        case 4:
+            asc_vf_call<ScatterSmallShapeNoneND<T, IndexT, 4>>(dim3(hdr->threads), dst, idx, src, nd);
+            break;
+        case 5:
+            asc_vf_call<ScatterSmallShapeNoneND<T, IndexT, 5>>(dim3(hdr->threads), dst, idx, src, nd);
+            break;
+        case 6:
+            asc_vf_call<ScatterSmallShapeNoneND<T, IndexT, 6>>(dim3(hdr->threads), dst, idx, src, nd);
+            break;
+        case 7:
+            asc_vf_call<ScatterSmallShapeNoneND<T, IndexT, 7>>(dim3(hdr->threads), dst, idx, src, nd);
+            break;
+        case 8:
+            asc_vf_call<ScatterSmallShapeNoneND<T, IndexT, 8>>(dim3(hdr->threads), dst, idx, src, nd);
+            break;
+        default:
+            break;
+    }
+}
+
 template <typename T, typename IndexT>
 __aicore__ inline void LaunchScatterSmallShapeNone(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR tiling)
 {
