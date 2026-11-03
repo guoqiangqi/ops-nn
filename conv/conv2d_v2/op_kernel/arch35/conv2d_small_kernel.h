@@ -1835,7 +1835,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     // (cross-group) prefetch, so no isLastMTile branch exists.
     uint32_t curBuf = dbPingpong % 2;
     WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_L1_BUF1 : EVT_L1_BUF0);
-    uint32_t wHalf = groupIter % bl1BufCount_;
+    uint32_t wHalf = bl1BufCount_ == 2 ? (groupIter & 1) : 0; // freed half = groupIter&1
     WaitFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
     curBatchIdx_ = batchStart_;
     LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
@@ -1890,7 +1890,7 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
     // the group's last batch and the fmap-only prefetch otherwise.
     uint32_t curBuf = dbPingpong % 2;
     WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_L1_BUF1 : EVT_L1_BUF0);
-    uint32_t wHalf = groupIter % bl1BufCount_;
+    uint32_t wHalf = bl1BufCount_ == 2 ? (groupIter & 1) : 0; // freed half = groupIter&1
     if (innerBatchIter_ == 0) {
         WaitFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WL1_BUF1 : EVT_WL1_BUF0);
     }
