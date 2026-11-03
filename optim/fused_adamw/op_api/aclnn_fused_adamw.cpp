@@ -100,7 +100,7 @@ static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensor
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stateSteps tensor count does not match params.");
         return false;
     }
-    if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != tensorCount) {
+    if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != 0 && maxExpAvgSqsRef->Size() != tensorCount) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "maxExpAvgSqs tensor count does not match params.");
         return false;
     }
@@ -130,7 +130,7 @@ static bool CheckDtype(const aclTensorList* paramsRef, const aclTensorList* grad
             return false;
         }
     }
-    if (maxExpAvgSqsRef != nullptr) {
+    if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != 0) {
         auto maxExpAvgSqsTensor = (*maxExpAvgSqsRef)[0];
         OP_CHECK_DTYPE_NOT_SUPPORT(maxExpAvgSqsTensor, INPUT_DTYPE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SAME(paramsTensor, maxExpAvgSqsTensor, return false);
@@ -179,8 +179,8 @@ static bool CheckAttr(double lr, double beta1, double beta2, double weightDecay,
     if (eps > EPS || eps < 0) {
         OP_LOGW("An incorrect value for eps[%f] will affect accuracy, a value of 1e-8 is recommended.", eps);
     }
-    if (amsgrad == true && maxExpAvgSqsRef == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When amsgrad is true, maxExpAvgSqsRef should not be nullptr.");
+    if (amsgrad == true && (maxExpAvgSqsRef == nullptr || maxExpAvgSqsRef->Size() == 0)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When amsgrad is true, maxExpAvgSqsRef should not be nullptr or empty.");
         return false;
     }
     return true;
@@ -196,8 +196,46 @@ static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grad
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
             return false;
         }
-        if (maxExpAvgSqsRef != nullptr && (*maxExpAvgSqsRef)[i]->GetViewShape() != expectShape) {
+        if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != 0 &&
+            (*maxExpAvgSqsRef)[i]->GetViewShape() != expectShape) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckNotEmptyTensors(const aclTensorList* paramsRef, const aclTensorList* grads,
+                                 const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef,
+                                 const aclTensorList* stateSteps, const aclTensorList* maxExpAvgSqsRef)
+{
+    auto checkList = [](const aclTensorList* list, const char* name) -> bool {
+        for (uint64_t i = 0; i < list->Size(); i++) {
+            if ((*list)[i]->IsEmpty()) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s tensor at index %lu is empty.", name, i);
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!checkList(paramsRef, "paramsRef") || !checkList(grads, "grads") || !checkList(expAvgsRef, "expAvgsRef") ||
+        !checkList(expAvgSqsRef, "expAvgSqsRef") || !checkList(stateSteps, "stateSteps")) {
+        return false;
+    }
+    if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != 0) {
+        if (!checkList(maxExpAvgSqsRef, "maxExpAvgSqsRef")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckStateStepsShape(const aclTensorList* stateSteps)
+{
+    for (uint64_t i = 0; i < stateSteps->Size(); i++) {
+        if ((*stateSteps)[i]->GetViewShape().GetShapeSize() != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stateSteps tensor at index %lu must contain exactly one element.", i);
+            return false;
         }
     }
     return true;
@@ -213,9 +251,12 @@ static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorLi
               ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckTensorListCount(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
               ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckNotEmptyTensors(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
+              ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
               ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckStateStepsShape(stateSteps), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
