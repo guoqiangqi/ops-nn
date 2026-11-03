@@ -118,7 +118,7 @@ aclnnStatus aclnnForeachLerpList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行线性插值计算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式、shape和shape size与入参`x1`的数据类型、数据格式、shape和shape size一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size；满足该约束时`out`可以与`x1` shape不同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnForeachLerpList(
       <td>x1、x2、weight、out的TensorList长度不一致。</td>
     </tr>
     <tr>
-      <td>x1、x2、weight、out的shape不一致（包括out的shape size与x1的shape size不一致）。</td>
+      <td>x1、x2、weight的shape不一致，或out的shape size小于x1的shape size。</td>
     </tr>
     <tr>
       <td>x1、x2、weight、out中存在维度超过8维的Tensor。</td>
