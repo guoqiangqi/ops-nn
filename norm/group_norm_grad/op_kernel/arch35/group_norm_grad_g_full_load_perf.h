@@ -46,10 +46,11 @@
  * 累加语义（精度硬要求）：组内一切累加走Reduce<SUM>跨lane二分树（tile级行和在融合VF内
  * 对寄存器直接归约、sum行归约走LastReduceSum；两段式Add+Move+Reduce与SmallR逐序一致，
  * 家族lngv3同构），禁用顺序长链累加。
- * 承接门限（2026-11-03名义门限放开：准入完全由DoOpTiling能力校验决定）：HxW<=2*VL（stage1
- * 融合VF行归约两段式上限）；HW=1时CPerG<=单tile flat元素容量（gPerTile>=1，flat批不跨tile
- * 拆g）；gFactor UB精确校验（收缩到1仍放不下拒绝）与stage4 NCreduceTiling校验，不满足回落
- * bigNG(120)/mix(200)。CPerG>2*VL时stage2走LastReduceSum折叠路径（折叠临时按tiling下发的
+ * 承接门限（2026-11-03名义门限放开：准入完全由DoOpTiling能力校验决定）：HxW<=2*VL走单/两段
+ * 行归约，HxW>2*VL走stage1折叠双流VF（魔改LastReduceSum双流：ds=x·dy与db=dy双流折叠，
+ * foldPoint<=2*VL校验+折叠暂存按tiling下发）；HW=1时CPerG<=单tile flat元素容量（gPerTile>=1，
+ * flat批不跨tile拆g）；gFactor UB精确校验（收缩到1仍放不下拒绝）与stage4 NCreduceTiling校验，
+ * 不满足回落bigNG(120)/mix(200)。CPerG>2*VL时stage2走LastReduceSum折叠路径（折叠临时按tiling下发的
  * fusedReduceTmpElems分配，与记账同口径）。per-g (Cpg,HW) tile按Cpg方向分块（fusedCpgChunk行/块，
  * tiling按UB预算下发），大shape下tile不超UB；Cpg=1且HW>1与HW=1且Cpg>1且g行32B对齐两域的
  * fusedCpgChunk分别切G轴g批与(gF,Cpg)flat元素批（GM跨g/c整块连续，同预算同记账）。requires
@@ -149,6 +150,26 @@ private:
                                                const LocalTensor<float>& dsDst,
                                                const LocalTensor<float>& dbDst, uint32_t curChunk,
                                                int64_t HxW, uint32_t hwAlign);
+    // 折叠双流行AR reduce融合VF（HxW>2*VL）：魔改LastReduceSum双流——每个折叠步同时处理ds流
+    // （装载dy/x后Mul得x·dy再折叠）与db流（原始dy折叠），两次Add/两次Reduce（一个VF两路输出，
+    // 部分和落foldDs/foldDb双流暂存[curChunk,Aligned(foldPoint,8)]）；折叠结构与LastReduceSum
+    // 逐序同构（mainFold整段配对/tailFold尾段Move合并技巧/unFold直通），收尾按SmallR口径
+    // （foldPoint<=VL单段masked/foldPoint=2VL两段Add+Reduce）双流归约行和StoreUnAlign流式
+    // 直写ds/db块（与Seg1/2同路）；累加语义满足跨lane二分树（精度硬要求）
+    __aicore__ inline void FuseStageReduceFoldMain(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
+                                                    const LocalTensor<float>& foldDs,
+                                                    const LocalTensor<float>& foldDb, uint32_t curChunk,
+                                                    int64_t HxW, uint32_t hwAlign);
+    __aicore__ inline void FuseStageReduceFoldFinalSmall(const LocalTensor<float>& dsDst,
+                                                         const LocalTensor<float>& dbDst,
+                                                         const LocalTensor<float>& foldDs,
+                                                         const LocalTensor<float>& foldDb, uint32_t curChunk,
+                                                         int64_t HxW);
+    __aicore__ inline void FuseStageReduceFoldFinalTwo(const LocalTensor<float>& dsDst,
+                                                       const LocalTensor<float>& dbDst,
+                                                       const LocalTensor<float>& foldDs,
+                                                       const LocalTensor<float>& foldDb, uint32_t curChunk,
+                                                       int64_t HxW);
     __aicore__ inline void FuseStageFlatCross(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
                                               const LocalTensor<float>& dsDst,
                                               const LocalTensor<float>& dbDst, uint32_t curFlat);
@@ -319,6 +340,10 @@ private:
     // LastReduceSum折叠临时占位（行宽<=VL走SmallR路径不消费；置于分配末位兜底行满寄存器
     // 读的越界读取落入本scratch）
     TBuf<TPosition::VECCALC> reduceSumTmpBuf;
+    // stage1折叠双流暂存（HxW>2*VL的行AR reduce部分和[curChunk,Aligned(foldPoint,8)]双流；
+    // HxW<=2*VL不分配不消费）
+    TBuf<TPosition::VECCALC> foldDsBuf;
+    TBuf<TPosition::VECCALC> foldDbBuf;
 
     constexpr static int64_t DOUBLE_BUFFER = 2;
 };
@@ -435,6 +460,11 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::Init(GM_ADDR dy, GM_ADD
     stageBufPool.InitBuffer(dbBlockBuf, f32BlockBufSize);
     // LastReduceSum折叠临时占位（置于分配末位，兜底tile尾行满寄存器读越界落入本scratch）
     stageBufPool.InitBuffer(reduceSumTmpBuf, baseTd.fusedReduceTmpElems * sizeof(float));
+    // stage1折叠双流暂存（HxW>2*VL时按tiling下发的[fusedCpgChunk,Aligned(foldPoint,8)]每流分配）
+    if (baseTd.fusedFoldTmpElems > 0) {
+        stageBufPool.InitBuffer(foldDsBuf, baseTd.fusedFoldTmpElems * sizeof(float));
+        stageBufPool.InitBuffer(foldDbBuf, baseTd.fusedFoldTmpElems * sizeof(float));
+    }
 }
 
 template <typename T, typename U>
@@ -839,7 +869,21 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageComputeMainTil
         FuseStageReduceSeg1(dyTile, xTile, dsDst, dbDst, curChunk, HxW, hwAlign); // 单段：一行一个VL
         return;
     }
-    FuseStageReduceSeg2(dyTile, xTile, dsDst, dbDst, curChunk, HxW, hwAlign); // 两段：VL<HxW<=2*VL
+    if (HxW <= 2 * VecLen_) {
+        FuseStageReduceSeg2(dyTile, xTile, dsDst, dbDst, curChunk, HxW, hwAlign); // 两段：VL<HxW<=2*VL
+        return;
+    }
+    // 折叠双流（HxW>2*VL）：折叠阶段VF（部分和落temp）+ 收尾VF（foldPoint<=VL单段masked/
+    // =2VL两段Add+Reduce，判别在Impl scalar层）——折叠暂存双流buffer按需取（Init按HxW>2*VL分配）
+    LocalTensor<float> foldDs = foldDsBuf.Get<float>();
+    LocalTensor<float> foldDb = foldDbBuf.Get<float>();
+    FuseStageReduceFoldMain(dyTile, xTile, foldDs, foldDb, curChunk, HxW, hwAlign);
+    int64_t foldPoint = FindNearestPower2(CeilDiv(HxW, static_cast<int64_t>(VecLen_)));
+    if (foldPoint <= static_cast<int64_t>(VecLen_)) {
+        FuseStageReduceFoldFinalSmall(dsDst, dbDst, foldDs, foldDb, curChunk, HxW);
+    } else {
+        FuseStageReduceFoldFinalTwo(dsDst, dbDst, foldDs, foldDb, curChunk, HxW);
+    }
 }
 
 template <typename T, typename U>
@@ -922,6 +966,187 @@ __aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageReduceSeg2(
         }
         StoreUnAlignPost((__ubuf__ float*&)ubDs, URegDs, 0);
         StoreUnAlignPost((__ubuf__ float*&)ubDb, URegDb, 0);
+    }
+}
+
+// 折叠双流行AR reduce融合VF（HxW>2*VL）：折叠结构与LastReduceSum逐序同构——
+//   mainFold：整段配对 seg[j]+seg[foldPoint+j]（j<floorVL-foldPoint）→ 双流Add+Reduce落temp
+//   tailFold：整段A+尾段B（count截尾）→ Add/Move合并技巧（A整段保留头段合并，Reduce覆盖全行，
+//             与LastReduceSum/Seg2逐序一致）
+//   unFold：  直通段 → Reduce落temp
+//   收尾：    temp行[foldPoint]（<=2VL，tiling准入保证）→ SmallR口径双流归约 → 行和StoreUnAlign
+//            流式直写ds/db块（与Seg1/2同路）
+// 双流：ds流=装载dy/x后Mul得x·dy再折叠，db流=原始dy折叠——一个VF两路输出（两次Add两次Reduce）。
+// 累加语义满足跨lane二分树（段内配对Add+段间SmallR树，精度硬要求）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageReduceFoldMain(
+    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& foldDs,
+    const LocalTensor<float>& foldDb, uint32_t curChunk, int64_t HxW, uint32_t hwAlign)
+{
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
+    __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
+    __ubuf__ float* ubFoldDs = (__ubuf__ float*)foldDs.GetPhyAddr();
+    __ubuf__ float* ubFoldDb = (__ubuf__ float*)foldDb.GetPhyAddr();
+    // 折叠参数（与LastReduceSum逐序同构；foldPoint=严格小于ceil(HxW/VL)的最大2的幂，
+    // tiling准入保证foldPoint<=2*VL使收尾SmallR口径成立）
+    int64_t ceilVLCount = CeilDiv(HxW, static_cast<int64_t>(VecLen_));
+    int64_t floorVLCount = HxW / VecLen_;
+    int64_t foldPoint = FindNearestPower2(ceilVLCount);
+    uint16_t mainFoldLoopTimes = static_cast<uint16_t>(floorVLCount - foldPoint);
+    uint16_t tailFoldLoopTimes = static_cast<uint16_t>(ceilVLCount - floorVLCount);
+    uint32_t tailFoldElemCount = static_cast<uint32_t>(HxW - floorVLCount * VecLen_);
+    uint16_t unFoldLoopTimes = static_cast<uint16_t>(foldPoint + foldPoint - ceilVLCount);
+    uint32_t outerLoopStride = hwAlign;
+    uint32_t innerLoopStride = VecLen_;
+    uint32_t outerLoopDstStride = Aligned(static_cast<int64_t>(foldPoint),
+                                          static_cast<int64_t>(BLOCK_BYTES / sizeof(float)));
+    int64_t foldSrcBOffset = foldPoint * VecLen_;
+    int64_t tailSrcAOffset = mainFoldLoopTimes * VecLen_;
+    int64_t tailSrcBOffset = floorVLCount * VecLen_;
+    int64_t unFoldSrcOffset = (mainFoldLoopTimes + tailFoldLoopTimes) * VecLen_;
+    uint16_t loopTimes = static_cast<uint16_t>(curChunk);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> dyA; // dy段A（装载即cast到fp32寄存器，即db流A段）
+        RegTensor<float> dyB; // dy段B（即db流B段）
+        RegTensor<float> xA;  // x段A
+        RegTensor<float> xB;  // x段B
+        RegTensor<float> dsA; // ds流A段 = x·dy
+        RegTensor<float> dsB; // ds流B段 = x·dy
+        RegTensor<float> cReg; // 段合并结果
+        RegTensor<float> dReg; // 折叠部分和（标量）
+        MaskReg pFull = CreateMask<float, MaskPattern::ALL>();
+        // 折叠阶段：双流部分和流式落foldTemp（两流各自UReg流，每行Post收尾）
+        UnalignRegForStore URegDs;
+        UnalignRegForStore URegDb;
+        for (uint16_t i = 0; i < loopTimes; i++) {
+            __ubuf__ T* rowDy = ubDy + i * outerLoopStride; // 本行基址（同一乘法只算一次，dy/x共用）
+            __ubuf__ T* rowX = ubX + i * outerLoopStride;
+            __ubuf__ float* dstDs = ubFoldDs + i * outerLoopDstStride; // temp本行基址（双流共用乘法）
+            __ubuf__ float* dstDb = ubFoldDb + i * outerLoopDstStride;
+            for (uint16_t j = 0; j < mainFoldLoopTimes; j++) {
+                LoadOneTensorForDtypeT<T>(rowDy + j * innerLoopStride, dyA, pFull, 0);
+                LoadOneTensorForDtypeT<T>(rowX + j * innerLoopStride, xA, pFull, 0);
+                LoadOneTensorForDtypeT<T>(rowDy + foldSrcBOffset + j * innerLoopStride, dyB, pFull, 0);
+                LoadOneTensorForDtypeT<T>(rowX + foldSrcBOffset + j * innerLoopStride, xB, pFull, 0);
+                Mul(dsA, xA, dyA, pFull); // ds流A段 = x·dy
+                Mul(dsB, xB, dyB, pFull); // ds流B段
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, dsA, dsB, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull); // ds部分和
+                StoreUnAlign((__ubuf__ float*&)dstDs, dReg, URegDs, 1);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, dyA, dyB, pFull); // db流=原始dy
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull); // db部分和
+                StoreUnAlign((__ubuf__ float*&)dstDb, dReg, URegDb, 1);
+            }
+            for (uint16_t j = 0; j < tailFoldLoopTimes; j++) {
+                // UpdateMask为输入/输出参（调用后scalarValue减去VL_T，见devkit MaskReg文档），
+                // 须传一次性局部量防跨行写回污染（LastReduceSum同款防法：count局部拷贝）
+                uint32_t tailCount = tailFoldElemCount;
+                MaskReg pTail = UpdateMask<float>(tailCount);
+                LoadOneTensorForDtypeT<T>(rowDy + tailSrcAOffset + j * innerLoopStride, dyA, pFull, 0);
+                LoadOneTensorForDtypeT<T>(rowX + tailSrcAOffset + j * innerLoopStride, xA, pFull, 0);
+                LoadOneTensorForDtypeT<T>(rowDy + tailSrcBOffset + j * innerLoopStride, dyB, pTail, 0);
+                LoadOneTensorForDtypeT<T>(rowX + tailSrcBOffset + j * innerLoopStride, xB, pTail, 0);
+                Mul(dsA, xA, dyA, pFull);   // A整段
+                Mul(dsB, xB, dyB, pTail);   // B尾段（mask截尾）
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, dsA, dsB, pTail);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dsA, cReg, pTail); // A整段保留+头段合并
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, dsA, pFull);
+                StoreUnAlign((__ubuf__ float*&)dstDs, dReg, URegDs, 1);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, dyA, dyB, pTail);
+                Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dyA, cReg, pTail);
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, dyA, pFull);
+                StoreUnAlign((__ubuf__ float*&)dstDb, dReg, URegDb, 1);
+            }
+            for (uint16_t j = 0; j < unFoldLoopTimes; j++) {
+                int64_t off = unFoldSrcOffset + j * innerLoopStride;
+                LoadOneTensorForDtypeT<T>(rowDy + off, dyA, pFull, 0);
+                LoadOneTensorForDtypeT<T>(rowX + off, xA, pFull, 0);
+                Mul(dsA, xA, dyA, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, dsA, pFull); // ds直通段
+                StoreUnAlign((__ubuf__ float*&)dstDs, dReg, URegDs, 1);
+                Reduce<AscendC::Reg::ReduceType::SUM>(dReg, dyA, pFull); // db直通段
+                StoreUnAlign((__ubuf__ float*&)dstDb, dReg, URegDb, 1);
+            }
+            StoreUnAlignPost((__ubuf__ float*&)dstDs, URegDs, 0);
+            StoreUnAlignPost((__ubuf__ float*&)dstDb, URegDb, 0);
+        }
+    }
+}
+
+// 折叠收尾VF（foldPoint<=VL）：temp行[foldPoint]单段masked双流归约行和（SmallR口径），
+// StoreUnAlign流式直写ds/db块（与Seg1/2同路）；满寄存器读越界落入temp padding无害
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageReduceFoldFinalSmall(
+    const LocalTensor<float>& dsDst, const LocalTensor<float>& dbDst, const LocalTensor<float>& foldDs,
+    const LocalTensor<float>& foldDb, uint32_t curChunk, int64_t HxW)
+{
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsDst.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbDst.GetPhyAddr();
+    __ubuf__ float* ubFoldDs = (__ubuf__ float*)foldDs.GetPhyAddr();
+    __ubuf__ float* ubFoldDb = (__ubuf__ float*)foldDb.GetPhyAddr();
+    int64_t foldPoint = FindNearestPower2(CeilDiv(HxW, static_cast<int64_t>(VecLen_)));
+    uint32_t outerLoopDstStride = Aligned(static_cast<int64_t>(foldPoint),
+                                          static_cast<int64_t>(BLOCK_BYTES / sizeof(float)));
+    uint16_t loopTimes = static_cast<uint16_t>(curChunk);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> cReg;
+        RegTensor<float> dReg;
+        uint32_t foldCnt = static_cast<uint32_t>(foldPoint); // UpdateMask收左值引用
+        MaskReg pMask = UpdateMask<float>(foldCnt);
+        UnalignRegForStore URegOutDs;
+        UnalignRegForStore URegOutDb;
+        for (uint16_t i = 0; i < loopTimes; i++) {
+            LoadAlign(cReg, ubFoldDs + i * outerLoopDstStride);
+            Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pMask); // ds行和
+            StoreUnAlign((__ubuf__ float*&)ubDs, dReg, URegOutDs, 1);
+            LoadAlign(cReg, ubFoldDb + i * outerLoopDstStride);
+            Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pMask); // db行和
+            StoreUnAlign((__ubuf__ float*&)ubDb, dReg, URegOutDb, 1);
+        }
+        StoreUnAlignPost((__ubuf__ float*&)ubDs, URegOutDs, 0);
+        StoreUnAlignPost((__ubuf__ float*&)ubDb, URegOutDb, 0);
+    }
+}
+
+// 折叠收尾VF（foldPoint==2*VL）：temp行两整段（各VL全满）Add+Reduce双流归约行和
+// （与SmallR两段式逐序一致），StoreUnAlign流式直写ds/db块
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradGFullLoadPerf<T, U>::FuseStageReduceFoldFinalTwo(
+    const LocalTensor<float>& dsDst, const LocalTensor<float>& dbDst, const LocalTensor<float>& foldDs,
+    const LocalTensor<float>& foldDb, uint32_t curChunk, int64_t HxW)
+{
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsDst.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbDst.GetPhyAddr();
+    __ubuf__ float* ubFoldDs = (__ubuf__ float*)foldDs.GetPhyAddr();
+    __ubuf__ float* ubFoldDb = (__ubuf__ float*)foldDb.GetPhyAddr();
+    int64_t foldPoint = FindNearestPower2(CeilDiv(HxW, static_cast<int64_t>(VecLen_)));
+    uint32_t outerLoopDstStride = Aligned(static_cast<int64_t>(foldPoint),
+                                          static_cast<int64_t>(BLOCK_BYTES / sizeof(float)));
+    uint16_t loopTimes = static_cast<uint16_t>(curChunk);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> cReg;
+        RegTensor<float> dReg;
+        RegTensor<float> segReg;
+        MaskReg pFull = CreateMask<float, MaskPattern::ALL>();
+        UnalignRegForStore URegOutDs;
+        UnalignRegForStore URegOutDb;
+        for (uint16_t i = 0; i < loopTimes; i++) {
+            LoadAlign(cReg, ubFoldDs + i * outerLoopDstStride);
+            LoadAlign(segReg, ubFoldDs + i * outerLoopDstStride + VecLen_);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, cReg, segReg, pFull);
+            Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull); // ds行和
+            StoreUnAlign((__ubuf__ float*&)ubDs, dReg, URegOutDs, 1);
+            LoadAlign(cReg, ubFoldDb + i * outerLoopDstStride);
+            LoadAlign(segReg, ubFoldDb + i * outerLoopDstStride + VecLen_);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, cReg, segReg, pFull);
+            Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull); // db行和
+            StoreUnAlign((__ubuf__ float*&)ubDb, dReg, URegOutDb, 1);
+        }
+        StoreUnAlignPost((__ubuf__ float*&)ubDs, URegOutDs, 0);
+        StoreUnAlignPost((__ubuf__ float*&)ubDb, URegOutDb, 0);
     }
 }
 

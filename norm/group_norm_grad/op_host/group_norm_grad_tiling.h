@@ -205,6 +205,8 @@ TILING_DATA_FIELD_DEF(uint32_t, fusedCpgAlignBlock);     // Cpg方向块行pitch
 TILING_DATA_FIELD_DEF(uint32_t, fusedHwAlign);           // HW方向行距（dy/x/dx tile的UB行pitch）
 TILING_DATA_FIELD_DEF(uint32_t, fusedReduceTmpElems);    // LastReduceSum折叠临时元素数（CPerG>2*VL走折叠路径时
                                                         // 为gFAlignBlock×Aligned(foldPoint,8)；否则恒[VecLen]占位）
+TILING_DATA_FIELD_DEF(uint32_t, fusedFoldTmpElems);      // stage1折叠双流暂存元素数/每流（HxW>2*VL走折叠双流VF时
+                                                        // 为fusedCpgChunk×Aligned(foldPoint,8)；否则0不分配）
 TILING_DATA_FIELD_DEF(float, sInv);                     // 1/(CPerG*HxW)（c2/c3系数）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(g_full_load_perf_baseOp, g_full_load_perf_base)

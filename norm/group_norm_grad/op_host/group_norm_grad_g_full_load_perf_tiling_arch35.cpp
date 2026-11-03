@@ -12,7 +12,7 @@
  * \file group_norm_grad_g_full_load_perf_tiling_arch35.cpp
  * \brief gFullLoadPerf模板（FuseStage123）tiling（优先级110，tilingKey 631~635）：
  * 名义门限已放开（2026-11-03）：CPerG/HxW/NG不再在IsCapable拦截，准入完全由DoOpTiling的
- * 能力校验决定（empty=100空tensor兜底之后、bigNG=120之前）——①融合VF两段式上限HxW<=2*VL；
+ * 能力校验决定（empty=100空tensor兜底之后、bigNG=120之前）——①融合VF行归约HxW<=2*VL单/两段、HxW>2*VL折叠双流VF（foldPoint<=2*VL校验+折叠暂存[fusedCpgChunk,Aligned(foldPoint,8)]双流按最终档tile推导下发fusedFoldTmpElems并记账）；
  * ②HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g；两遍求解后按最终档tile校验）；
  * ③gFactor UB精确口径校验（g批全加载[gF,CpgAlign]各块放不下则gFactor一路收缩到1，仍放不下
  * 返回GRAPH_PARAM_INVALID）；④stage4的NCreduceTiling校验。不满足返回失败，框架按优先级自动
@@ -156,6 +156,7 @@ private:
     int64_t fusedCpgAlignBlock_ = 0;
     int64_t fusedHwAlign_ = 0;
     uint32_t fusedReduceTmpElems_ = 0; // LastReduceSum折叠临时元素数（CPerG>2VL折叠/否则[VecLen]）
+    uint32_t fusedFoldTmpElems_ = 0;   // stage1折叠双流暂存元素数/每流（HxW>2VL折叠/否则0）
     float sInv_ = 1.0f;
     // stage4（ra_reduce_common）
     ra_reduce_common raReduce_;
@@ -277,6 +278,15 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     }
     // ds/db块（tile级ds/db行和由融合VF直接写块，无物化tile）
     bytes += UB_COPIES_2 * gFactor * fusedCpgAlignBlock * FLOAT_DTYPE_BYTES;
+    // stage1折叠双流暂存（HxW>2*VL走折叠双流VF时[cpgChunk, Aligned(foldPoint,8)]双流，
+    // 与DoOpTiling/kernel侧折叠VF同口径；固定项不随gFactor）
+    if (commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        int64_t foldPt = FindNearestPower2(
+            Ops::Base::CeilDiv(commonParams.HxW, static_cast<int64_t>(commonParams.vectorLen)));
+        int64_t blockAlignElems = commonParams.blockSize / FLOAT_DTYPE_BYTES;
+        int64_t foldStride = (foldPt + blockAlignElems - 1) / blockAlignElems * blockAlignElems;
+        bytes += UB_COPIES_2 * cpgChunk * foldStride * FLOAT_DTYPE_BYTES;
+    }
     // LastReduceSum折叠临时：CPerG>2*VL走折叠路径时为[gFAlignBlock, Aligned(foldPoint,8)]
     // （foldPoint=严格小于ceil(CPerG/VL)的最大2的幂，与kernel侧LastReduceSum同口径）；
     // 否则SmallR直达不占折叠临时，恒[VecLen]占位
@@ -296,11 +306,19 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
 ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
 {
     // ---------- 能力校验（第二层拦截，名义门限放开后由此承接全部准入） ----------
-    // 融合VF两段式上限：HxW<=2*VL（stage1行AR reduce融合VF仅单段/两段装载乘归约），超限回落
-    OP_TILING_CHECK(commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen),
-                    OP_LOGI(context_->GetNodeName(), "g_full_load_perf fused VF 2seg limit. HxW: %ld, VL: %u",
-                            commonParams.HxW, commonParams.vectorLen),
-                    return ge::GRAPH_PARAM_INVALID);
+    // 融合VF行AR reduce：HxW<=2*VL走单/两段；HxW>2*VL走折叠双流VF（魔改LastReduceSum双流），
+    // foldPoint=严格小于ceil(HxW/VL)的最大2的幂（与kernel侧FindNearestPower2同口径），
+    // 收尾按SmallR口径要求foldPoint<=2*VL（UB墙下hwAlign×T×6份+块驻留<=ub已自然限制
+    // HxW<=~10K fp32，此校验防御兜底），超限回落
+    int64_t hwFoldPoint = 0;
+    if (commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        hwFoldPoint = FindNearestPower2(
+            Ops::Base::CeilDiv(commonParams.HxW, static_cast<int64_t>(commonParams.vectorLen)));
+        OP_TILING_CHECK(hwFoldPoint > 2 * static_cast<int64_t>(commonParams.vectorLen),
+                        OP_LOGI(context_->GetNodeName(), "g_full_load_perf fold 2VL limit. HxW: %ld",
+                                commonParams.HxW),
+                        return ge::GRAPH_PARAM_INVALID);
+    }
     // HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g）在两遍求解后按最终档tile校验（见下）
 
     // ---------- 基础输入量 ----------
@@ -311,6 +329,15 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     // Cpg方向块行距（block对齐，与FusedGFactorUbBytes/kernel侧一致；矢量VL尾段由mask处理）
     int64_t fusedCpgAlignBlock = Ops::Base::CeilAlign(commonParams.CPerG, FUSED_GF_ALIGN);
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, commonParams.blockSize / tTypeBytes);
+
+    // ---------- stage1折叠双流暂存行距（HxW>2*VL时Aligned(hwFoldPoint,8)，与kernel侧折叠VF
+    // 收尾的temp行距outerLoopDstStride同口径；固定项不随gFactor。与stage2的CPerG轴
+    // foldStrideAlign分轴命名） ----------
+    int64_t hwFoldStride = 0;
+    if (hwFoldPoint > 0) {
+        int64_t blockAlignElems = commonParams.blockSize / FLOAT_DTYPE_BYTES;
+        hwFoldStride = (hwFoldPoint + blockAlignElems - 1) / blockAlignElems * blockAlignElems;
+    }
 
     // ---------- fusedCpgChunk/fusedGFactor第一遍：gFactor优先求解（tile按保底档预留，
     // 与原固定8K行为一致） ----------
@@ -347,7 +374,8 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         perGfBytes += foldStrideAlign * FLOAT_DTYPE_BYTES;
     }
     int64_t fixedBytes = tileCopies * floorChunk * hwAlign * tTypeBytes +
-                              static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+                              static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES +
+                              UB_COPIES_2 * floorChunk * hwFoldStride * FLOAT_DTYPE_BYTES;
     int64_t gFactor = (ubSize - UB_RESERVE_SIZE - fixedBytes) / perGfBytes;
     if (gFactor >= FUSED_GF_ALIGN) {
         gFactor = gFactor / FUSED_GF_ALIGN * FUSED_GF_ALIGN;
@@ -394,7 +422,8 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         // 余量放不下gFactor=1时tile让步回第一遍解（floor为下界，第一遍可行保证终止）
         cpgChunk = std::min(commonParams.CPerG, capChunk);
         int64_t fixedTileBytes = tileCopies * cpgChunk * hwAlign * tTypeBytes +
-                                 static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES;
+                                 static_cast<int64_t>(commonParams.vectorLen) * FLOAT_DTYPE_BYTES +
+                                 UB_COPIES_2 * cpgChunk * hwFoldStride * FLOAT_DTYPE_BYTES;
         int64_t gFactorTile = (ubSize - UB_RESERVE_SIZE - fixedTileBytes) / perGfBytes;
         if (gFactorTile >= FUSED_GF_ALIGN) {
             gFactorTile = gFactorTile / FUSED_GF_ALIGN * FUSED_GF_ALIGN;
@@ -422,6 +451,11 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
                             commonParams.CPerG),
                     return ge::GRAPH_PARAM_INVALID);
     fusedCpgChunk_ = static_cast<uint32_t>(cpgChunk);
+    // stage1折叠双流暂存元素数/每流（与FusedGFactorUbBytes同口径：HxW>2*VL时
+    // [fusedCpgChunk, Aligned(foldPoint,8)]；否则0不分配）
+    fusedFoldTmpElems_ = (hwFoldStride > 0)
+        ? static_cast<uint32_t>(cpgChunk * hwFoldStride)
+        : 0;
     fusedGFactor_ = static_cast<uint32_t>(gFactor);
 
     // ---------- 派生量下发（kernel侧零派生计算）：G方向派生 + 各轴对齐行距 + sInv ----------
@@ -531,6 +565,7 @@ void GroupNormGradGFullLoadPerfTiling::SetTilingData()
     tilingData.gFullLoadPerfBase.set_fusedCpgAlignBlock(static_cast<uint32_t>(fusedCpgAlignBlock_));
     tilingData.gFullLoadPerfBase.set_fusedHwAlign(static_cast<uint32_t>(fusedHwAlign_));
     tilingData.gFullLoadPerfBase.set_fusedReduceTmpElems(fusedReduceTmpElems_);
+    tilingData.gFullLoadPerfBase.set_fusedFoldTmpElems(fusedFoldTmpElems_);
     tilingData.gFullLoadPerfBase.set_sInv(sInv_);
 
     // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
@@ -571,6 +606,7 @@ void GroupNormGradGFullLoadPerfTiling::PrintTilingData()
     OP_LOGD(opName, "g_full_load_perf fusedCpgAlignBlock:     %ld.", fusedCpgAlignBlock_);
     OP_LOGD(opName, "g_full_load_perf fusedHwAlign:           %ld.", fusedHwAlign_);
     OP_LOGD(opName, "g_full_load_perf fusedReduceTmpElems:    %u.", fusedReduceTmpElems_);
+    OP_LOGD(opName, "g_full_load_perf fusedFoldTmpElems:      %u.", fusedFoldTmpElems_);
     OP_LOGD(opName, "g_full_load_perf sInv:                  %f.", sInv_);
     OP_LOGD(opName, "g_full_load_perf stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
 }
