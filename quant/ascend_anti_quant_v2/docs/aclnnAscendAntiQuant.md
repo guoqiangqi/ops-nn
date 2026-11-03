@@ -123,7 +123,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>offset（aclTensor*）</td>
       <td>输入</td>
       <td>反量化中的offset值。对应公式中的offset。</td>
-      <td><ul><li>支持空Tensor；</li><li>数据类型和shape需要与scale保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor；</li><li>offset为可选输入；</li><li>数据类型和shape需要与scale保持一致。</li></ul></td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>反量化的计算输出。对应公式中的y。</td>
-      <td><ul><li>支持空Tensor。</li><li>当输入x为INT32类型时，shape尾轴的大小为输入x的尾轴大小的8倍，其余情况shape与输入x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当输入x为INT32类型时，shape尾轴的大小为输入x的尾轴大小的8倍，其余情况shape与输入x一致。</li><li>当输入x为INT32类型且为0维标量时，y的形状必须是(8,)。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -285,6 +285,7 @@ aclnnStatus aclnnAscendAntiQuant(
 ## 约束说明
 
 - 当输入x的数据类型为INT4时，x不支持非连续Tensor。
+- dstType必须与出参y的数据类型一致（1对应FLOAT16、27对应BFLOAT16）。
 - 确定性计算：
   - aclnnAscendAntiQuant默认确定性实现。
 
