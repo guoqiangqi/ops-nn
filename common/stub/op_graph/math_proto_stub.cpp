@@ -523,4 +523,45 @@ REG_OP(Div)
                            DT_COMPLEX64, DT_COMPLEX128, DT_BF16, DT_COMPLEX32}))
     .OP_END_FACTORY_REG(Div);
 
+// Additional math IRs used by RMSNorm fusion graph tests.
+REG_OP(ReduceSum)
+    .INPUT(x, TensorType::NumberType())
+    .INPUT(axes, TensorType::IndexNumberType())
+    .OUTPUT(y, TensorType::NumberType())
+    .ATTR(keep_dims, Bool, false)
+    .ATTR(noop_with_empty_axes, Bool, true)
+    .OP_END_FACTORY_REG(ReduceSum);
+
+REG_OP(Adds)
+    .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
+    .REQUIRED_ATTR(value, Float)
+    .OP_END_FACTORY_REG(Adds);
+
+REG_OP(AddV2)
+    .INPUT(x1, TensorType({DT_FLOAT, DT_INT32, DT_INT64, DT_FLOAT16, DT_INT16, DT_INT8, DT_UINT8, DT_DOUBLE,
+                           DT_COMPLEX64, DT_BF16, DT_COMPLEX128}))
+    .INPUT(x2, TensorType({DT_FLOAT, DT_INT32, DT_INT64, DT_FLOAT16, DT_INT16, DT_INT8, DT_UINT8, DT_DOUBLE,
+                           DT_COMPLEX64, DT_BF16, DT_COMPLEX128}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT32, DT_INT64, DT_FLOAT16, DT_INT16, DT_INT8, DT_UINT8, DT_DOUBLE,
+                           DT_COMPLEX64, DT_BF16, DT_COMPLEX128}))
+    .OP_END_FACTORY_REG(AddV2);
+
+REG_OP(Reciprocal)
+    .INPUT(x, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_COMPLEX64, DT_COMPLEX128, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_COMPLEX64, DT_COMPLEX128, DT_BF16}))
+    .OP_END_FACTORY_REG(Reciprocal);
+
+REG_OP(Unsqueeze)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .ATTR(axes, ListInt, {})
+    .OP_END_FACTORY_REG(Unsqueeze);
+
+REG_OP(ExpandDims)
+    .INPUT(x, TensorType::ALL())
+    .INPUT(axis, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(ExpandDims);
+
 } // namespace ge
