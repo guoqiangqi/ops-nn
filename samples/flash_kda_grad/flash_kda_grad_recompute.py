@@ -71,6 +71,9 @@ try:
 except ImportError:
     import flash_kda_grad as grad
 
+_cube_buffer = grad._cube_buffer
+_cube_ring = grad._cube_ring
+
 # Cross-core transfers use paired single-slot channels; same-core scratch
 # uses plain buffers. Each chunk consumes its operands before recurrence.
 C, D, HALF = 64, 128, 64
@@ -499,11 +502,19 @@ class _Preprocess:
 class _Matmul:
     def __init__(self):
         self.resident_inv_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((C, C)))
-        self.l0a_recurrent = Buffer(MemLoc.L0A, dtypes.bfloat16, make_layout((C, D)))
-        self.l0b_recurrent = Buffer(MemLoc.L0B, dtypes.bfloat16, make_layout((D, D)))
-        self.l0c_w_product = Buffer(MemLoc.L0C, dtypes.float32, make_layout((C, D)))
-        self.l0c_w = Buffer(MemLoc.L0C, dtypes.float32, make_layout((C, D)))
-        self.l0c_state = Buffer(MemLoc.L0C, dtypes.float32, make_layout((D, D)))
+        self.l0a_recurrent = _cube_buffer(
+            MemLoc.L0A, dtypes.bfloat16, make_layout((C, D))
+        )
+        self.l0b_recurrent = _cube_buffer(
+            MemLoc.L0B, dtypes.bfloat16, make_layout((D, D))
+        )
+        self.l0c_w_product = _cube_buffer(
+            MemLoc.L0C, dtypes.float32, make_layout((C, D))
+        )
+        self.l0c_w = _cube_buffer(
+            MemLoc.L0C, dtypes.float32, make_layout((C, D)), _slot=1
+        )
+        self.l0c_state = _cube_buffer(MemLoc.L0C, dtypes.float32, make_layout((D, D)))
         self.w_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((C, D)))
         self.save_backward_inputs = 1
         self.saved_w = None
@@ -536,7 +547,7 @@ class _Matmul:
             tile_slice(self.saved_v_new, (C, D), (self.chunk_idx, 0))[
                 : self.valid_rows, None
             ],
-            self.l0c_w,
+            self.l0c_w[: self.valid_rows, None],
             options=copy_options(l2_cache_ctl=4),
         )
 
@@ -610,7 +621,7 @@ class _Matmul:
                 tile_slice(
                     self.saved_u, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (self.chunk_idx, 0)
                 )[: self.valid_rows, None],
-                self.l0c_w,
+                self.l0c_w[: self.valid_rows, None],
                 options=copy_options(l2_cache_ctl=4),
             )
         if self.save_backward_inputs != 0:
@@ -618,7 +629,7 @@ class _Matmul:
                 tile_slice(
                     self.saved_w, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (self.chunk_idx, 0)
                 )[: self.valid_rows, None],
-                self.l0c_w_product,
+                self.l0c_w_product[: self.valid_rows, None],
                 options=copy_options(l2_cache_ctl=4),
             )
 
@@ -1057,18 +1068,20 @@ class _StagedState:
         self.new_l1 = operands
         self.w_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((C, D)))
         self.kg_l1 = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((C, D)))
-        self.w_l0a = Buffer(MemLoc.L0A, dtypes.bfloat16, make_layout((C, D)))
-        self.new_l0a = Buffer(MemLoc.L0A, dtypes.bfloat16, make_layout((value_rows, C)))
-        self.state_l0b = Buffer(
+        self.w_l0a = _cube_buffer(MemLoc.L0A, dtypes.bfloat16, make_layout((C, D)))
+        self.new_l0a = _cube_buffer(
+            MemLoc.L0A, dtypes.bfloat16, make_layout((value_rows, C))
+        )
+        self.state_l0b = _cube_buffer(
             MemLoc.L0B, dtypes.bfloat16, make_layout((value_rows, D))
         )
         self.kg_l0b = reinterpret(
             self.state_l0b, data_format="nz", layout=make_layout((D, C))
         )
-        self.correction_l0c = Buffer(
+        self.correction_l0c = _cube_buffer(
             MemLoc.L0C, dtypes.float32, make_layout((C, value_rows))
         )
-        self.delta_l0c = Buffer(
+        self.delta_l0c = _cube_buffer(
             MemLoc.L0C, dtypes.float32, make_layout((value_rows, D))
         )
 

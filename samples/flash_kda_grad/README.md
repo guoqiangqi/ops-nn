@@ -1,7 +1,7 @@
 # FlashKDAGrad
 
 > DSL 0.8 migration is incomplete. See [migration status](MIGRATION_0_8.md)
-> for the current compiler blocker and validation limits.
+> for completed checks, remaining device validation and resume instructions.
 
 ## 产品支持情况
 

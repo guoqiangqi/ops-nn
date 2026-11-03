@@ -54,6 +54,7 @@ except ImportError:
 # Shared arithmetic and metadata constants live in the public entry module.
 if __package__:
     from .flash_kda_grad import (
+        _cube_ring,
         ABI_VERSION,
         CHUNK_SIZE,
         CUBE_TILE_ROWS,
@@ -88,6 +89,7 @@ if __package__:
     )
 else:
     from flash_kda_grad import (
+        _cube_ring,
         ABI_VERSION,
         CHUNK_SIZE,
         CUBE_TILE_ROWS,
@@ -214,10 +216,10 @@ class StagedReverseState:
             make_layout((CHUNK_SIZE, self.value_rows)),
             depth=1,
         )
-        aqk_l0a = RingBuffer(
+        aqk_l0a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         )
-        do_l0b = RingBuffer(
+        do_l0b = _cube_ring(
             MemLoc.L0B,
             dtypes.bfloat16,
             make_layout((self.value_rows, CHUNK_SIZE)),
@@ -741,7 +743,7 @@ def run_staged_flash_kda_grad(
             )
     # Stage 4 has the same chunk owners, including all heads of a GQA
     # group. Only a local handoff is needed; its scratch is reused per core.
-    _sync_cube_vector_handoff(2)
+    _sync_cube_vector_handoff(2, reset_sync_id=True)
     for group in range(task_count // stage_one_heads_per_key_head):
         first_task = group * stage_one_heads_per_key_head
         record = HEADER_WORDS + first_task * TASK_WORDS
@@ -834,7 +836,7 @@ def run_staged_flash_kda_grad(
                     chunk,
                     staged=True,
                 )
-    _sync_cube_vector_handoff(3)
+    _sync_cube_vector_handoff(3, reset_sync_id=True)
     if stage_one_fused_gate and stage_one_softplus:
         _run_single_chunk_gate_sensitivity(
             stage_one_gm_effective_query,

@@ -21,6 +21,7 @@ their specialized pipelines and phase barriers.
 from __future__ import annotations
 
 import atexit
+from contextvars import ContextVar
 import math
 import threading
 from collections import OrderedDict
@@ -174,11 +175,12 @@ class BackwardCastVector:
         self.source = RingBuffer(
             MemLoc.UB, dtypes.float32, make_layout((rows, width)), depth=1
         )
-        self.destination = RingBuffer(
-            MemLoc.UB, dtypes.bfloat16, make_layout((rows, width)), depth=1
-        )
-        self.residual_destination = RingBuffer(
-            MemLoc.UB, dtypes.bfloat16, make_layout((rows, width)), depth=1
+        low_storage = RingBuffer(
+            MemLoc.UB, dtypes.bfloat16, make_layout((2 * rows, width)), depth=1
+        ).next_write()
+        self.destination = _FixedScratchSlot(low_storage[:rows, None])
+        self.residual_destination = _FixedScratchSlot(
+            low_storage[rows : 2 * rows, None]
         )
 
     @jit
@@ -322,18 +324,13 @@ class StageTwoReversePreVector:
 
     def __init__(self, rows: int = 1):
         self.rows = rows
-        self.state = RingBuffer(
-            MemLoc.UB, dtypes.float32, make_layout((rows, D_HALF)), depth=1
-        )
-        self.saved_state = RingBuffer(
-            MemLoc.UB, dtypes.float32, make_layout((rows, D_HALF)), depth=1
-        )
-        self.gate_accumulator = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, D_HALF))
-        )
-        self.gate_result = RingBuffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)), depth=1
-        )
+        storage = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((2 * rows + 2, D_HALF)), depth=1
+        ).next_write()
+        self.state = _FixedScratchSlot(storage[:rows, None])
+        self.saved_state = _FixedScratchSlot(storage[rows : 2 * rows, None])
+        self.gate_accumulator = storage[2 * rows : 2 * rows + 1, None]
+        self.gate_result = _FixedScratchSlot(storage[2 * rows + 1 : 2 * rows + 2, None])
 
     @jit
     def reduce_gate_last(
@@ -505,14 +502,16 @@ def _begin_cube_vector_handoff(flag_id: int, grid: bool = False):
     cube_sync_block_arrive(PIPE.MTE3, flag_id + 8, mode=2)
 
 
-def _finish_cube_vector_handoff(flag_id: int):
+def _finish_cube_vector_handoff(flag_id: int, reset_sync_id: bool = False):
     vec_sync_block_wait(PIPE.S, flag_id + 8, mode=2)
-    onchip_rewind(reset_sync_id=True)
+    onchip_rewind(reset_sync_id=reset_sync_id)
 
 
-def _sync_cube_vector_handoff(flag_id: int, grid: bool = False):
+def _sync_cube_vector_handoff(
+    flag_id: int, grid: bool = False, reset_sync_id: bool = False
+):
     _begin_cube_vector_handoff(flag_id, grid)
-    _finish_cube_vector_handoff(flag_id)
+    _finish_cube_vector_handoff(flag_id, reset_sync_id=reset_sync_id)
 
 
 @jit
@@ -652,6 +651,188 @@ class StageTwoVector:
         )
 
 
+# L0 operands/results are depth-one scratch. Share their storage and Buffer IDs
+# over the kernel's sequential contractions instead of keeping one ID per helper.
+_CUBE_SCRATCH_SCOPE = ContextVar("kdag_cube_scratch", default=None)
+_STAGE_ONE_SCRATCH_SCOPE = ContextVar("kdag_stage_one_scratch", default=None)
+
+
+class _SharedCubeScope:
+    def __enter__(self):
+        maximum = SUPPORTED_HEAD_DIM
+        resources = {
+            MemLoc.L0A: RingBuffer(
+                MemLoc.L0A,
+                dtypes.bfloat16,
+                make_layout((maximum, maximum)),
+                depth=1,
+                data_format="nz",
+                physical_layout=make_layout((maximum // 16, maximum // 16, 16, 16)),
+            ).next_write(),
+            MemLoc.L0B: RingBuffer(
+                MemLoc.L0B,
+                dtypes.bfloat16,
+                make_layout((maximum, maximum)),
+                depth=1,
+                data_format="nz",
+                physical_layout=make_layout((maximum // 16, maximum // 16, 16, 16)),
+            ).next_write(),
+            # W and U coexist during reconstruction. Separate column panels
+            # keep their NZ storage disjoint, including for short matrices.
+            MemLoc.L0C: RingBuffer(
+                MemLoc.L0C,
+                dtypes.float32,
+                make_layout((maximum, 2 * maximum)),
+                depth=1,
+                data_format="nz",
+                physical_layout=make_layout((2 * maximum // 16, maximum // 16, 16, 16)),
+            ).next_write(),
+        }
+        self.token = _CUBE_SCRATCH_SCOPE.set(resources)
+
+    def __exit__(self, *_):
+        _CUBE_SCRATCH_SCOPE.reset(self.token)
+
+
+class _FixedScratchSlot:
+    def __init__(self, tensor):
+        self.tensor = tensor
+
+    def next_write(self):
+        return self.tensor
+
+    def next_read(self):
+        return self.tensor
+
+
+class _StageOneScratchScope:
+    """Allocate shared full/tail temporaries after Stage 2 has retired."""
+
+    def __init__(self, resident_dr=None, resident_dw=None):
+        half = CHUNK_SIZE // 2
+        self.fp32_rows = 15 + 3 * half
+        self.fp32_rows += half if resident_dr is None else 0
+        self.fp32_rows += half if resident_dw is None else 0
+
+    def __enter__(self):
+        half = CHUNK_SIZE // 2
+        fields = [
+            ("fp32", dtypes.float32, (self.fp32_rows, SUPPORTED_HEAD_DIM)),
+            ("bf16", dtypes.bfloat16, (8 + 2 * half, SUPPORTED_HEAD_DIM)),
+            ("terminal", dtypes.float32, (1, SUPPORTED_HEAD_DIM)),
+            ("batch_scalar", dtypes.float32, (1, half)),
+            ("scalars", dtypes.float32, (1, 5 * CHUNK_SIZE + 16 + 592)),
+            ("low_scalars", dtypes.bfloat16, (1, CHUNK_SIZE)),
+            (
+                "value_gradient",
+                dtypes.float32,
+                (max(3 * half, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM),
+            ),
+            ("value_output", dtypes.bfloat16, (2 * CHUNK_SIZE, VALUE_DIM)),
+        ]
+        pool = {}
+        for name, dtype, shape in fields:
+            pool[(name, dtype, shape)] = RingBuffer(
+                MemLoc.UB, dtype, make_layout(shape), depth=1
+            ).next_write()
+        self.token = _STAGE_ONE_SCRATCH_SCOPE.set(pool)
+
+    def __exit__(self, *_):
+        _STAGE_ONE_SCRATCH_SCOPE.reset(self.token)
+
+
+def _stage_one_scratch(name, dtype, shape):
+    """Reuse matching Stage 1 storage across mutually exclusive chunk branches."""
+    key = (name, dtype, tuple(shape))
+    pool = _STAGE_ONE_SCRATCH_SCOPE.get()
+    if pool is not None and key in pool:
+        return pool[key]
+    tensor = RingBuffer(MemLoc.UB, dtype, make_layout(shape), depth=1).next_write()
+    if pool is not None:
+        pool[key] = tensor
+    return tensor
+
+
+def _cube_scratch_view(mem_loc, dtype, layout, physical_layout, data_format, slot):
+    resources = _CUBE_SCRATCH_SCOPE.get()
+    if resources is None:
+        return None
+    maximum = SUPPORTED_HEAD_DIM
+    shape = layout.shape
+    assert len(shape) == 2 and all(0 < width <= maximum for width in shape)
+    assert dtype == (dtypes.float32 if mem_loc == MemLoc.L0C else dtypes.bfloat16)
+    tensor = resources[mem_loc]
+    if mem_loc == MemLoc.L0C:
+        assert slot in (0, 1)
+        tensor = tile_slice(tensor, (maximum, maximum), (0, slot))
+    else:
+        assert slot == 0
+    return reinterpret(
+        tensor,
+        layout=layout,
+        physical_layout=physical_layout
+        or make_layout(((shape[1] + 15) // 16, (shape[0] + 15) // 16, 16, 16)),
+        data_format=data_format or "nz",
+    )
+
+
+def _cube_buffer(
+    mem_loc, dtype, layout, *, physical_layout=None, data_format=None, _slot=0
+):
+    tensor = _cube_scratch_view(
+        mem_loc, dtype, layout, physical_layout, data_format, _slot
+    )
+    if tensor is not None:
+        return tensor
+    return Buffer(
+        mem_loc, dtype, layout, physical_layout=physical_layout, data_format=data_format
+    )
+
+
+def _cube_ring(
+    mem_loc, dtype, layout, *, depth, physical_layout=None, data_format=None, _slot=0
+):
+    tensor = _cube_scratch_view(
+        mem_loc, dtype, layout, physical_layout, data_format, _slot
+    )
+    if tensor is not None:
+        assert depth == 1, "Shared L0 scratch requires a depth-one producer/consumer"
+        return _FixedScratchSlot(tensor)
+    return RingBuffer(
+        mem_loc,
+        dtype,
+        layout,
+        depth=depth,
+        physical_layout=physical_layout,
+        data_format=data_format,
+    )
+
+
+class _MatrixSlotView:
+    """Expose a compact matrix over shared sequential on-chip storage."""
+
+    def __init__(self, storage, shape):
+        self.storage = storage
+        self.layout = make_layout(shape)
+        self.physical_layout = make_layout(
+            ((shape[1] + 15) // 16, (shape[0] + 15) // 16, 16, 16)
+        )
+
+    def _view(self, tensor):
+        return reinterpret(
+            tensor,
+            layout=self.layout,
+            physical_layout=self.physical_layout,
+            data_format="nz",
+        )
+
+    def next_write(self):
+        return self._view(self.storage.next_write())
+
+    def next_read(self):
+        return self._view(self.storage.next_read())
+
+
 class StageTwoMatmul:
     """Reuse L0 operands across the eight Stage 2 contractions."""
 
@@ -665,31 +846,32 @@ class StageTwoMatmul:
         self.state_l1 = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((VALUE_DIM, KEY_DIM)), depth=1
         )
-        self.token_l0a = RingBuffer(
+        self.token_l0a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, VALUE_DIM)), depth=1
         )
-        self.token_transposed_l0a = RingBuffer(
+        self.token_transposed_l0a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((VALUE_DIM, CHUNK_SIZE)), depth=1
         )
-        self.token_l0b = RingBuffer(
+        self.token_l0b = _cube_ring(
             MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, VALUE_DIM)), depth=1
         )
         # Transposed L0 operands use explicit logical axes in DSL 0.8.
-        self.token_transposed_l0b = RingBuffer(
+        self.token_transposed_l0b = _cube_ring(
             MemLoc.L0B, dtypes.bfloat16, make_layout((VALUE_DIM, CHUNK_SIZE)), depth=1
         )
-        self.state_l0b = RingBuffer(
+        self.state_l0b = _cube_ring(
             MemLoc.L0B, dtypes.bfloat16, make_layout((VALUE_DIM, KEY_DIM)), depth=1
         )
-        self.token_result_l0c = RingBuffer(
-            MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, VALUE_DIM)), depth=1
-        )
-        self.matrix_result_l0c = RingBuffer(
-            MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
-        )
-        self.state_result_l0c = RingBuffer(
+        # Each method publishes its result before the next contraction starts.
+        # Reusing one slot also keeps Cube buffer IDs within the DSL 0.8 limit.
+        result_storage = _cube_ring(
             MemLoc.L0C, dtypes.float32, make_layout((VALUE_DIM, KEY_DIM)), depth=1
         )
+        self.token_result_l0c = _MatrixSlotView(result_storage, (CHUNK_SIZE, VALUE_DIM))
+        self.matrix_result_l0c = _MatrixSlotView(
+            result_storage, (CHUNK_SIZE, CHUNK_SIZE)
+        )
+        self.state_result_l0c = _MatrixSlotView(result_storage, (VALUE_DIM, KEY_DIM))
 
     def compute_d_Aqk(self, gm_d_output, gm_v_new, gm_result):
         mem_copy(self.token_left_l1.next_write(), gm_d_output)
@@ -869,7 +1051,7 @@ class StageTwoPipelineMatmul:
         self.operand_nz = resources.operand_nz
         self.row_scratch = resources.row_scratch
         self.result_to_vector = resources.result_to_vector
-        self.left_l0a = RingBuffer(
+        self.left_l0a = _cube_ring(
             MemLoc.L0A,
             dtypes.bfloat16,
             make_layout(
@@ -877,13 +1059,13 @@ class StageTwoPipelineMatmul:
             ),
             depth=1,
         )
-        self.right_l0b = RingBuffer(
+        self.right_l0b = _cube_ring(
             MemLoc.L0B,
             dtypes.bfloat16,
             make_layout(self.operand_shape if value_product else (KEY_DIM, CHUNK_SIZE)),
             depth=1,
         )
-        self.result_l0c = RingBuffer(
+        self.result_l0c = _cube_ring(
             MemLoc.L0C, dtypes.float32, make_layout(self.result_shape), depth=1
         )
 
@@ -1528,19 +1710,30 @@ class StageOneMatmul:
         self.causal_l1 = causal_l1
         self.direct_results = causal_results is not None
         self.causal_results = causal_results
+        # Each contraction consumes its L0 inputs before loading the next pair.
+        self._operand_a_storage = _cube_ring(
+            MemLoc.L0A,
+            dtypes.bfloat16,
+            make_layout((2 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+            depth=1,
+        )
+        self._operand_b_storage = _cube_ring(
+            MemLoc.L0B,
+            dtypes.bfloat16,
+            make_layout((2 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+            depth=1,
+        )
         if self.use_stacked:
-            self.stacked_a = RingBuffer(
-                MemLoc.L0A,
-                dtypes.bfloat16,
-                make_layout((2 * CHUNK_SIZE, CHUNK_SIZE)),
-                depth=1,
+            self.stacked_a = _MatrixSlotView(
+                self._operand_a_storage, (2 * CHUNK_SIZE, CHUNK_SIZE)
             )
-            self.shared_c = RingBuffer(
-                MemLoc.L0C,
-                dtypes.float32,
-                make_layout((2 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-                depth=1,
-            )
+        # WY, inverse and causal products consume each result sequentially.
+        self.shared_c = _cube_ring(
+            MemLoc.L0C,
+            dtypes.float32,
+            make_layout((2 * CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
+            depth=1,
+        )
         # Stage 1 runs after Stage 2 in the fused kernel. These addresses
         # reuse its L0 range and stay disjoint within Stage 1.
         self.inverse_l1 = RingBuffer(
@@ -1552,24 +1745,16 @@ class StageOneMatmul:
             make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
             depth=1,
         )
-        self.inverse_l0a = RingBuffer(
-            MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        self.inverse_l0a = _MatrixSlotView(
+            self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
         )
-        self.gradient_l0b = RingBuffer(
-            MemLoc.L0B,
-            dtypes.bfloat16,
-            make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)),
-            depth=1,
+        self.gradient_l0b = _MatrixSlotView(
+            self._operand_b_storage, (SUPPORTED_HEAD_DIM, CHUNK_SIZE)
         )
         self.gradient_l0c = (
             self.shared_c
             if self.use_stacked
-            else RingBuffer(
-                MemLoc.L0C,
-                dtypes.float32,
-                make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-                depth=1,
-            )
+            else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
         )
         self.pair_left_l1 = RingBuffer(
             MemLoc.L1,
@@ -1583,27 +1768,16 @@ class StageOneMatmul:
             make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
             depth=1,
         )
-        self.pair_left_l0a = RingBuffer(
-            MemLoc.L0A,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
+        self.pair_left_l0a = _MatrixSlotView(
+            self._operand_a_storage, (CHUNK_SIZE, SUPPORTED_HEAD_DIM)
         )
-        self.pair_right_l0b = RingBuffer(
-            MemLoc.L0B,
-            dtypes.bfloat16,
-            make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-            depth=1,
+        self.pair_right_l0b = _MatrixSlotView(
+            self._operand_b_storage, (CHUNK_SIZE, SUPPORTED_HEAD_DIM)
         )
         self.pair_l0c = (
             self.shared_c
             if self.use_stacked
-            else RingBuffer(
-                MemLoc.L0C,
-                dtypes.float32,
-                make_layout((CHUNK_SIZE, CHUNK_SIZE)),
-                depth=1,
-            )
+            else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, CHUNK_SIZE))
         )
 
         self.left_l1 = RingBuffer(
@@ -1612,21 +1786,16 @@ class StageOneMatmul:
         self.right_l1 = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         )
-        self.left_l0a = RingBuffer(
-            MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        self.left_l0a = _MatrixSlotView(
+            self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
         )
-        self.right_l0b = RingBuffer(
-            MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        self.right_l0b = _MatrixSlotView(
+            self._operand_b_storage, (CHUNK_SIZE, CHUNK_SIZE)
         )
         self.inverse_result_l0c = (
             self.shared_c
             if self.use_stacked
-            else RingBuffer(
-                MemLoc.L0C,
-                dtypes.float32,
-                make_layout((CHUNK_SIZE, CHUNK_SIZE)),
-                depth=1,
-            )
+            else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, CHUNK_SIZE))
         )
         self.matrix_l1 = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
@@ -1637,24 +1806,16 @@ class StageOneMatmul:
             make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
             depth=1,
         )
-        self.matrix_l0a = RingBuffer(
-            MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
+        self.matrix_l0a = _MatrixSlotView(
+            self._operand_a_storage, (CHUNK_SIZE, CHUNK_SIZE)
         )
-        self.feature_l0b = RingBuffer(
-            MemLoc.L0B,
-            dtypes.bfloat16,
-            make_layout((SUPPORTED_HEAD_DIM, CHUNK_SIZE)),
-            depth=1,
+        self.feature_l0b = _MatrixSlotView(
+            self._operand_b_storage, (SUPPORTED_HEAD_DIM, CHUNK_SIZE)
         )
         self.causal_result_l0c = (
             self.shared_c
             if self.use_stacked
-            else RingBuffer(
-                MemLoc.L0C,
-                dtypes.float32,
-                make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)),
-                depth=1,
-            )
+            else _MatrixSlotView(self.shared_c, (CHUNK_SIZE, SUPPORTED_HEAD_DIM))
         )
 
     def compute_weighted_beta_gradient(self, gm_inverse, gm_gradient, gm_result):
@@ -2060,8 +2221,8 @@ class StageOneVector:
         self.direct_results = direct_results
         self.fuse_base = fuse_base
         if fuse_base:
-            self.fused_terminal = Buffer(
-                MemLoc.UB, dtypes.float32, make_layout((1, SUPPORTED_HEAD_DIM))
+            self.fused_terminal = _stage_one_scratch(
+                "terminal", dtypes.float32, (1, SUPPORTED_HEAD_DIM)
             )
         # 16-row batches fit the 32-KiB direct-result pool only when dQ/dK stay
         # resident (two feature planes). The non-resident direct epilogue needs
@@ -2105,65 +2266,45 @@ class StageOneVector:
         self.batch_rows = batch_rows
         self.cache_causal_inputs = False
         self.correct_wy_diagonal = batch_rows
+        batch_height = CHUNK_SIZE // 2
+        fp32_capacity = 15 + (3 * batch_height if batch_rows else 0)
         if self.correct_wy_diagonal:
-            # Preserve the identity part of Akk.T @ dVnew/dW in FP32.
-            # Valid Akk=(I+strict_lower)^-1 has an exactly unit diagonal.
-            # These two private AIV tiles survive prep through the WY beta
-            # epilogue; no extra GM transfer or Cube product is required.
-            # The raw StageTwo gradients expire as the WY residual is formed.
-            # Reuse both persistent slots in place, without extending UB usage.
-            self.wy_diagonal_residual = (
-                resident_dr
-                if resident_dr is not None
-                else Buffer(
-                    MemLoc.UB,
-                    dtypes.float32,
-                    make_layout((CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
-                ),
-                resident_dw
-                if resident_dw is not None
-                else Buffer(
-                    MemLoc.UB,
-                    dtypes.float32,
-                    make_layout((CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
-                ),
-            )
+            fp32_capacity += batch_height if resident_dr is None else 0
+            fp32_capacity += batch_height if resident_dw is None else 0
+        bf16_capacity = 8 + (2 * batch_height if batch_rows else 0)
+        fp32_storage = _stage_one_scratch(
+            "fp32", dtypes.float32, (fp32_capacity, SUPPORTED_HEAD_DIM)
+        )
+        bf16_storage = _stage_one_scratch(
+            "bf16", dtypes.bfloat16, (bf16_capacity, SUPPORTED_HEAD_DIM)
+        )
+        fp32_row_pool = fp32_storage[:15, None]
+        bf16_row_pool = bf16_storage[:8, None]
+        offset = 15
+        if self.correct_wy_diagonal:
+            residual_v = resident_dr
+            if resident_dr is None:
+                residual_v = fp32_storage[offset : offset + batch_height, None]
+                offset += batch_height
+            residual_w = resident_dw
+            if resident_dw is None:
+                residual_w = fp32_storage[offset : offset + batch_height, None]
+                offset += batch_height
+            self.wy_diagonal_residual = (residual_v, residual_w)
         if batch_rows:
-            # Bulk WY inputs and output; inverse casts reuse the existing
-            # value_gradient/value_output Channels with independent lifetime.
-            # 3*16 KiB + 2*8 KiB + 128 B = 64.125 KiB per AIV; no new
-            # Channel IDs. Gate-only StageOneVector instances allocate none.
-            # WY runs before FIXPIPE produces the CrossCore causal destinations.
-            # Keep its staging private so cross-core buffer synchronization cannot
-            # introduce a dependency on the later causal producer.
             self.batch_fp32 = tuple(
-                Buffer(
-                    MemLoc.UB,
-                    dtypes.float32,
-                    make_layout((CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
-                )
-                for _ in range(3)
+                fp32_storage[
+                    offset + i * batch_height : offset + (i + 1) * batch_height, None
+                ]
+                for i in range(3)
             )
             self.batch_bf16 = tuple(
-                Buffer(
-                    MemLoc.UB,
-                    dtypes.bfloat16,
-                    make_layout((CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM)),
-                )
-                for _ in range(2)
+                bf16_storage[8 + i * batch_height : 8 + (i + 1) * batch_height, None]
+                for i in range(2)
             )
-            self.batch_scalar = Buffer(
-                MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE // 2,))
-            )
-        # Depth-one row slots are fixed aliases. Back each dtype with one
-        # allocation to fit DSL 0.8's 32 Vector Buffer IDs. Rows remain disjoint,
-        # with the same byte capacity and automatic DMA/VF synchronization.
-        bf16_row_pool = Buffer(
-            MemLoc.UB, dtypes.bfloat16, make_layout((8, SUPPORTED_HEAD_DIM))
-        )
-        fp32_row_pool = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((15, SUPPORTED_HEAD_DIM))
-        )
+            self.batch_scalar = _stage_one_scratch(
+                "batch_scalar", dtypes.float32, (1, batch_height)
+            ).view(batch_height)
         self.bf16_rows = tuple(
             tile_slice(bf16_row_pool, (1, SUPPORTED_HEAD_DIM), (index, 0))
             for index in range(8)
@@ -2172,19 +2313,37 @@ class StageOneVector:
             tile_slice(fp32_row_pool, (1, SUPPORTED_HEAD_DIM), (index, 0))
             for index in range(15)
         )
-        self.beta_values = RingBuffer(
-            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)), depth=1
+        scalar_storage = _stage_one_scratch(
+            "scalars", dtypes.float32, (1, 5 * CHUNK_SIZE + 16 + 592)
         )
-        self.beta_tile = Buffer(MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)))
-        self.beta_gradient = RingBuffer(
-            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,)), depth=1
+        beta_storage = scalar_storage[None, : 5 * CHUNK_SIZE + 16]
+        self.beta_values = _FixedScratchSlot(
+            beta_storage[None, :CHUNK_SIZE].view(CHUNK_SIZE)
+        )
+        self.beta_tile = beta_storage[None, 2 * CHUNK_SIZE : 3 * CHUNK_SIZE].view(
+            CHUNK_SIZE
+        )
+        self.beta_gradient = _FixedScratchSlot(
+            beta_storage[None, CHUNK_SIZE : 2 * CHUNK_SIZE].view(CHUNK_SIZE)
         )
         self.fp32_scalars = tuple(
-            RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1,)), depth=1)
-            for _ in range(2)
+            _FixedScratchSlot(
+                beta_storage[
+                    None, 3 * CHUNK_SIZE + 8 * i : 3 * CHUNK_SIZE + 8 * i + 1
+                ].view(1)
+            )
+            for i in range(2)
         )
-        self.bf16_scalars = RingBuffer(
-            MemLoc.UB, dtypes.bfloat16, make_layout((CHUNK_SIZE,)), depth=1
+        self.beta_gradient_sum = beta_storage[
+            None, 3 * CHUNK_SIZE + 16 : 4 * CHUNK_SIZE + 16
+        ].view(CHUNK_SIZE)
+        self.partial_beta = beta_storage[
+            None, 4 * CHUNK_SIZE + 16 : 5 * CHUNK_SIZE + 16
+        ]
+        self.bf16_scalars = _FixedScratchSlot(
+            _stage_one_scratch("low_scalars", dtypes.bfloat16, (1, CHUNK_SIZE)).view(
+                CHUNK_SIZE
+            )
         )
         # FP32 gate processing needs three 64x64 planes (48 KiB), including
         # the direct Cube result path. Causal batches can require more space.
@@ -2192,41 +2351,36 @@ class StageOneVector:
         # Each use completes its logical batch before the next slot selection.
         # One slot keeps Channel cursor analysis small; automatic buffer sync
         # orders DMA/VF reuse. Runtime overlap may differ from depth=2.
-        self.value_gradient = RingBuffer(
-            MemLoc.UB,
-            dtypes.float32,
-            make_layout((max(3 * CHUNK_SIZE // 2, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM)),
-            depth=1,
+        self.value_gradient = _FixedScratchSlot(
+            _stage_one_scratch(
+                "value_gradient",
+                dtypes.float32,
+                (max(3 * CHUNK_SIZE // 2, 12 * CAUSAL_BATCH_ROWS), VALUE_DIM),
+            )
         )
-        self.value_output = RingBuffer(
-            MemLoc.UB,
-            dtypes.bfloat16,
-            make_layout(
-                (
-                    2 * CHUNK_SIZE if direct_results or fuse_base else CHUNK_SIZE,
-                    VALUE_DIM,
-                )
-            ),
-            depth=1,
+        output_rows = 2 * CHUNK_SIZE if direct_results or fuse_base else CHUNK_SIZE
+        self.value_output = _FixedScratchSlot(
+            _stage_one_scratch(
+                "value_output", dtypes.bfloat16, (2 * CHUNK_SIZE, VALUE_DIM)
+            )[:output_rows, None]
         )
-        self.terminal_sum = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, LANES)))
-        self.gate_running = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)))
-        self.gate_bias_sum = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)))
-        self.gate_alog_sum = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, GATE_SCALAR_TRANSFER_WIDTH))
+        # Scalar accumulators are disjoint views of one fixed slot. This keeps
+        # their full byte capacity while sharing one Vector Buffer ID.
+        accumulator_fields = (
+            ("terminal_sum", LANES),
+            ("gate_running", D_HALF),
+            ("gate_bias_sum", D_HALF),
+            ("gate_alog_sum", GATE_SCALAR_TRANSFER_WIDTH),
+            ("gate_task_bias_sum", SUPPORTED_HEAD_DIM),
+            ("gate_task_alog_sum", GATE_SCALAR_TRANSFER_WIDTH),
+            ("head_query_sum", SUPPORTED_HEAD_DIM),
+            ("head_key_sum", SUPPORTED_HEAD_DIM),
         )
-        self.gate_task_bias_sum = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, SUPPORTED_HEAD_DIM))
-        )
-        self.gate_task_alog_sum = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, GATE_SCALAR_TRANSFER_WIDTH))
-        )
-        self.head_query_sum = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, SUPPORTED_HEAD_DIM))
-        )
-        self.head_key_sum = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, SUPPORTED_HEAD_DIM))
-        )
+        accumulator_pool = scalar_storage[None, 5 * CHUNK_SIZE + 16 :]
+        offset = 0
+        for name, width in accumulator_fields:
+            setattr(self, name, accumulator_pool[None, offset : offset + width])
+            offset += width
 
     @jit
     def load_causal_cache(self, gm_query, gm_key, gm_gamma, chunk):
@@ -4785,9 +4939,7 @@ class BetaCombineVector:
         self.beta = shared.beta_values
         self.d_beta_wy = shared.beta_gradient
         self.d_beta_out = shared.bf16_scalars
-        self.beta_gradient_sum = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((CHUNK_SIZE,))
-        )
+        self.beta_gradient_sum = shared.beta_gradient_sum
 
     @jit
     def process_chunk_single_pair(
@@ -4918,9 +5070,7 @@ class DirectCausalDeltaVector:
         self.dq = shared.wy_diagonal_residual[0]
         self.dk = shared.wy_diagonal_residual[1]
         self.beta = shared.beta_tile
-        self.partial_beta = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((1, CHUNK_SIZE))
-        )
+        self.partial_beta = shared.partial_beta
 
     @jit
     def process_chunk(
@@ -5027,7 +5177,7 @@ class DirectCausalDeltaVector:
             vec_sync_block_wait(PIPE.S, 1, mode=1)
             onchip_rewind(reset_sync_id=True)
         else:
-            _sync_cube_vector_handoff(1)
+            _sync_cube_vector_handoff(1, reset_sync_id=True)
         if get_subblock_id() == 0:
             mem_copy(
                 self.shared.fp32_rows[0],
@@ -8446,7 +8596,7 @@ class StageOneProcess:
         self.wy_operands.process_chunk(
             gm_values, gm_keys, gm_gamma, gm_beta, gm_weighted_v, gm_weighted_k, chunk
         )
-        _sync_cube_vector_handoff(0)
+        _sync_cube_vector_handoff(0, reset_sync_id=True)
         self.matmul.compute_inverse_chain(
             inverse,
             tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)),
@@ -8482,7 +8632,7 @@ class StageOneProcess:
                 chunk,
                 valid_rows,
             )
-        _sync_cube_vector_handoff(1)
+        _sync_cube_vector_handoff(1, reset_sync_id=True)
         if const_expr(self.cube_causal):
             # Preserve the validated full-chunk pipeline and resource ownership.
             # The legacy GM-only arguments are unused in the resident specialization.
@@ -8490,7 +8640,7 @@ class StageOneProcess:
                 gm_d_lower_unmasked, None, chunk, valid_rows
             )
             self.vector.load_causal_cache(gm_query, gm_keys, gm_gamma, chunk)
-            _sync_cube_vector_handoff(3)
+            _sync_cube_vector_handoff(3, reset_sync_id=True)
             self.causal_operands.process_chunk_pair(
                 gm_query,  # gm_query
                 gm_keys,  # gm_key
@@ -8514,7 +8664,7 @@ class StageOneProcess:
                 CHUNK_SIZE,  # block_end
                 0,  # midpoint
             )
-            _sync_cube_vector_handoff(1)
+            _sync_cube_vector_handoff(1, reset_sync_id=True)
             self.matmul.compute_causal(
                 None,  # gm_output_matrix
                 None,  # gm_inverse_matrix
@@ -8532,7 +8682,7 @@ class StageOneProcess:
                 None,  # gm_key_inverse_exp_low
             )
             # Retire FIXPIPE before shared channels are reused by the new schedule.
-            _sync_cube_vector_handoff(2)
+            _sync_cube_vector_handoff(2, reset_sync_id=True)
             self.value_beta.process_chunk(
                 gm_beta, gm_d_beta_v, gm_d_value, chunk, valid_rows
             )
@@ -8560,7 +8710,7 @@ class StageOneProcess:
                 0,  # midpoint
                 True,  # retain_head
             )
-            _sync_cube_vector_handoff(3)
+            _sync_cube_vector_handoff(3, reset_sync_id=True)
         else:
             # Cube completion is already published. Mask and round coefficients
             # at their consumer instead of writing an intermediate through GM.
@@ -8595,7 +8745,7 @@ class StageOneProcess:
                 vec_sync_all()
                 onchip_rewind(reset_sync_id=True)
             else:
-                _sync_cube_vector_handoff(3)
+                _sync_cube_vector_handoff(3, reset_sync_id=True)
         if get_subblock_id() == 0:
             # Both AIVs own disjoint token rows. Merge each row's WY and
             # causal terms once, then write in the requested gradient dtype.
@@ -8610,7 +8760,7 @@ class StageOneProcess:
                 inverse_factor,
             )
         if const_expr(not self.vector.fuse_base):
-            _sync_cube_vector_handoff(0)
+            _sync_cube_vector_handoff(0, reset_sync_id=True)
 
 
 @jit
@@ -8873,7 +9023,7 @@ def _finish_masked_track_chunk(
                     vector.load_beta_window(
                         beta_source, raw_row_start, gm_beta, scratch_chunk, valid_rows
                     )
-            _sync_cube_vector_handoff(0)
+            _sync_cube_vector_handoff(0, reset_sync_id=True)
             process.process_chunk(
                 gm_inverse,
                 gm_values,
@@ -8912,7 +9062,7 @@ def _finish_masked_track_chunk(
                 valid_rows,
                 diagonal_ready,
             )
-            _sync_cube_vector_handoff(1)
+            _sync_cube_vector_handoff(1, reset_sync_id=True)
             vector.begin_gate_chunk()
             alog = 0.0
             if fused_gate:
@@ -9087,7 +9237,7 @@ def _finish_masked_track_chunk(
                         raw_row_start + row,
                         use_l2norm,
                     )
-            _sync_cube_vector_handoff(2)
+            _sync_cube_vector_handoff(2, reset_sync_id=True)
     if fused_gate:
         if chunk < chunks:
             if recompute_single_chunk_alog:
@@ -9106,7 +9256,7 @@ def _finish_masked_track_chunk(
                     gm_public_dA, gm_public_dBias, value_head, has_bias
                 )
 
-    _sync_cube_vector_handoff(1)
+    _sync_cube_vector_handoff(1, reset_sync_id=True)
     # Earlier value heads in this group left FP32 Q/K contributions in
     # this core's slots. Only the last head normalizes and writes the sum.
     if (
@@ -9156,7 +9306,7 @@ def _finish_masked_track_chunk(
             heads_per_key_head,
             seq_len,
         )
-    _sync_cube_vector_handoff(2)
+    _sync_cube_vector_handoff(2, reset_sync_id=True)
 
 
 class SingleChunkGateSensitivity:
@@ -10529,113 +10679,114 @@ class flash_kda_grad_kernel:
         stage_one_inverse_factor: dtypes.float32,
         stage_one_lower_bound: dtypes.float32,
     ):
-        _backward_template(staged)(
-            stage_two_gm_Aqk,
-            stage_two_gm_qg,
-            stage_two_gm_kg,
-            stage_two_gm_w,
-            stage_two_gm_v_new,
-            stage_two_gm_g_cumsum,
-            stage_two_gm_chunk_states,
-            stage_two_gm_output_gradient,
-            stage_two_gm_final_state_gradient,
-            stage_two_gm_task_metadata,
-            stage_two_gm_d_v_new,
-            stage_two_gm_d_Aqk,
-            stage_two_gm_d_qg,
-            stage_two_gm_d_kg,
-            stage_two_gm_d_w,
-            stage_two_gm_d_gate_last,
-            stage_two_gm_dh0,
-            stage_two_gm_state_gradients,
-            stage_two_gm_masked_aqk,
-            stage_two_gm_masked_qg,
-            stage_two_gm_masked_v_new,
-            stage_two_gm_masked_output_gradient,
-            stage_two_gm_d_v_new_output,
-            stage_two_gm_d_kg_scratch,
-            stage_two_gm_d_v_new_scratch,
-            stage_two_gm_d_v_new_low,
-            stage_two_gm_d_qg_scratch,
-            stage_two_gm_d_w_scratch,
-            stage_two_gm_state_high,
-            stage_two_gm_state_residual,
-            stage_two_gm_saved_state_high,
-            stage_one_gm_effective_query,
-            stage_one_gm_effective_key,
-            stage_one_gm_value,
-            stage_one_gm_activated_beta,
-            stage_one_gm_Akk,
-            stage_one_gm_saved_qg,
-            stage_one_gm_saved_kg,
-            stage_one_gm_g_cumsum,
-            stage_one_gm_stage_two_d_v_new,
-            stage_one_gm_stage_two_d_w,
-            stage_one_gm_stage_two_d_qg,
-            stage_one_gm_stage_two_d_kg,
-            stage_one_gm_stage_two_d_Aqk,
-            stage_one_gm_stage_two_d_gate_last,
-            stage_one_gm_task_metadata,
-            stage_one_gm_public_d_value,
-            stage_one_gm_public_d_beta,
-            stage_one_gm_raw_gate,
-            stage_one_gm_A_log,
-            stage_one_gm_dt_bias,
-            stage_one_gm_q_rstd,
-            stage_one_gm_k_rstd,
-            stage_one_gm_public_d_query,
-            stage_one_gm_public_d_key,
-            stage_one_gm_public_d_gate,
-            stage_one_gm_public_dA,
-            stage_one_gm_public_dBias,
-            stage_one_gm_inverse,
-            stage_one_gm_values,
-            stage_one_gm_keys,
-            stage_one_gm_gamma,
-            stage_one_gm_beta,
-            stage_one_gm_d_v_new_low,
-            stage_one_gm_d_w_low,
-            stage_one_gm_weighted_v,
-            stage_one_gm_weighted_k,
-            stage_one_gm_d_beta_v,
-            stage_one_gm_d_beta_k,
-            stage_one_gm_d_beta_wy,
-            stage_one_gm_d_lower_unmasked,
-            stage_one_gm_qg,
-            stage_one_gm_kg,
-            stage_one_gm_d_qg,
-            stage_one_gm_d_kg,
-            stage_one_gm_d_gate_last,
-            stage_one_gm_d_query_base,
-            stage_one_gm_d_key_base,
-            stage_one_gm_d_gate_base,
-            stage_one_gm_query,
-            stage_one_gm_d_Aqk,
-            stage_one_gm_d_beta_matrix,
-            stage_one_gm_d_query_pair,
-            stage_one_gm_d_key_pair,
-            stage_one_gm_d_gate_pair,
-            stage_one_gm_d_beta_pair,
-            stage_one_gm_d_value,
-            stage_one_gm_d_beta,
-            gm_owner_schedule,
-            stage_one_fused_beta,
-            stage_one_heads_per_key_head,
-            stage_one_fused_gate,
-            stage_one_has_bias,
-            stage_one_use_l2norm,
-            stage_one_softplus,
-            stage_one_beta_fp32,
-            padded_layout,
-            use_full_chunks,
-            needs_masked_chunks,
-            cube_causal,
-            stage_two_scale,
-            stage_one_scale,
-            stage_one_inverse_factor,
-            stage_one_lower_bound,
-            False,
-        )
+        with _SharedCubeScope():
+            _backward_template(staged)(
+                stage_two_gm_Aqk,
+                stage_two_gm_qg,
+                stage_two_gm_kg,
+                stage_two_gm_w,
+                stage_two_gm_v_new,
+                stage_two_gm_g_cumsum,
+                stage_two_gm_chunk_states,
+                stage_two_gm_output_gradient,
+                stage_two_gm_final_state_gradient,
+                stage_two_gm_task_metadata,
+                stage_two_gm_d_v_new,
+                stage_two_gm_d_Aqk,
+                stage_two_gm_d_qg,
+                stage_two_gm_d_kg,
+                stage_two_gm_d_w,
+                stage_two_gm_d_gate_last,
+                stage_two_gm_dh0,
+                stage_two_gm_state_gradients,
+                stage_two_gm_masked_aqk,
+                stage_two_gm_masked_qg,
+                stage_two_gm_masked_v_new,
+                stage_two_gm_masked_output_gradient,
+                stage_two_gm_d_v_new_output,
+                stage_two_gm_d_kg_scratch,
+                stage_two_gm_d_v_new_scratch,
+                stage_two_gm_d_v_new_low,
+                stage_two_gm_d_qg_scratch,
+                stage_two_gm_d_w_scratch,
+                stage_two_gm_state_high,
+                stage_two_gm_state_residual,
+                stage_two_gm_saved_state_high,
+                stage_one_gm_effective_query,
+                stage_one_gm_effective_key,
+                stage_one_gm_value,
+                stage_one_gm_activated_beta,
+                stage_one_gm_Akk,
+                stage_one_gm_saved_qg,
+                stage_one_gm_saved_kg,
+                stage_one_gm_g_cumsum,
+                stage_one_gm_stage_two_d_v_new,
+                stage_one_gm_stage_two_d_w,
+                stage_one_gm_stage_two_d_qg,
+                stage_one_gm_stage_two_d_kg,
+                stage_one_gm_stage_two_d_Aqk,
+                stage_one_gm_stage_two_d_gate_last,
+                stage_one_gm_task_metadata,
+                stage_one_gm_public_d_value,
+                stage_one_gm_public_d_beta,
+                stage_one_gm_raw_gate,
+                stage_one_gm_A_log,
+                stage_one_gm_dt_bias,
+                stage_one_gm_q_rstd,
+                stage_one_gm_k_rstd,
+                stage_one_gm_public_d_query,
+                stage_one_gm_public_d_key,
+                stage_one_gm_public_d_gate,
+                stage_one_gm_public_dA,
+                stage_one_gm_public_dBias,
+                stage_one_gm_inverse,
+                stage_one_gm_values,
+                stage_one_gm_keys,
+                stage_one_gm_gamma,
+                stage_one_gm_beta,
+                stage_one_gm_d_v_new_low,
+                stage_one_gm_d_w_low,
+                stage_one_gm_weighted_v,
+                stage_one_gm_weighted_k,
+                stage_one_gm_d_beta_v,
+                stage_one_gm_d_beta_k,
+                stage_one_gm_d_beta_wy,
+                stage_one_gm_d_lower_unmasked,
+                stage_one_gm_qg,
+                stage_one_gm_kg,
+                stage_one_gm_d_qg,
+                stage_one_gm_d_kg,
+                stage_one_gm_d_gate_last,
+                stage_one_gm_d_query_base,
+                stage_one_gm_d_key_base,
+                stage_one_gm_d_gate_base,
+                stage_one_gm_query,
+                stage_one_gm_d_Aqk,
+                stage_one_gm_d_beta_matrix,
+                stage_one_gm_d_query_pair,
+                stage_one_gm_d_key_pair,
+                stage_one_gm_d_gate_pair,
+                stage_one_gm_d_beta_pair,
+                stage_one_gm_d_value,
+                stage_one_gm_d_beta,
+                gm_owner_schedule,
+                stage_one_fused_beta,
+                stage_one_heads_per_key_head,
+                stage_one_fused_gate,
+                stage_one_has_bias,
+                stage_one_use_l2norm,
+                stage_one_softplus,
+                stage_one_beta_fp32,
+                padded_layout,
+                use_full_chunks,
+                needs_masked_chunks,
+                cube_causal,
+                stage_two_scale,
+                stage_one_scale,
+                stage_one_inverse_factor,
+                stage_one_lower_bound,
+                False,
+            )
 
 
 class FlashKDAGrad:
@@ -12058,147 +12209,148 @@ class _RecomputeBackwardKernel:
         stage_one_inverse_factor: dtypes.float32,
         stage_one_lower_bound: dtypes.float32,
     ):
-        _initialize_backward_gradients(
-            stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_fused_gate
-        )
-        _recompute_tracks(
-            stage_one_gm_effective_query,
-            stage_one_gm_effective_key,
-            stage_one_gm_value,
-            stage_one_gm_raw_gate,
-            stage_one_gm_activated_beta,
-            stage_one_gm_Akk,
-            stage_two_gm_chunk_states,
-            stage_one_gm_A_log,
-            stage_one_gm_dt_bias,
-            stage_two_gm_task_metadata,
-            stage_two_gm_w,
-            recomputed_u,
-            stage_two_gm_v_new,
-            stage_two_gm_qg,
-            stage_two_gm_kg,
-            stage_two_gm_g_cumsum,
-            initial_state,
-            padded_layout,
-            stage_one_fused_gate,
-            stage_one_has_bias,
-            stage_one_softplus,
-            stage_one_lower_bound,
-            stage_one_fused_beta,
-            has_initial_state,
-            gm_owner_schedule,
-            True,
-        )
-        # Reconstruct chunk products and FP32 state with one common schedule.
-        # Publish every cache before either backward template changes owners.
-        _sync_cube_vector_handoff(2, grid=True)
-        _backward_template(staged)(
-            stage_two_gm_Aqk,
-            stage_two_gm_qg,
-            stage_two_gm_kg,
-            stage_two_gm_w,
-            stage_two_gm_v_new,
-            stage_two_gm_g_cumsum,
-            stage_two_gm_chunk_states,
-            stage_two_gm_output_gradient,
-            stage_two_gm_final_state_gradient,
-            stage_two_gm_task_metadata,
-            stage_two_gm_d_v_new,
-            stage_two_gm_d_Aqk,
-            stage_two_gm_d_qg,
-            stage_two_gm_d_kg,
-            stage_two_gm_d_w,
-            stage_two_gm_d_gate_last,
-            stage_two_gm_dh0,
-            stage_two_gm_state_gradients,
-            stage_two_gm_masked_aqk,
-            stage_two_gm_masked_qg,
-            stage_two_gm_masked_v_new,
-            stage_two_gm_masked_output_gradient,
-            stage_two_gm_d_v_new_output,
-            stage_two_gm_d_kg_scratch,
-            stage_two_gm_d_v_new_scratch,
-            stage_two_gm_d_v_new_low,
-            stage_two_gm_d_qg_scratch,
-            stage_two_gm_d_w_scratch,
-            stage_two_gm_state_high,
-            stage_two_gm_state_residual,
-            stage_two_gm_saved_state_high,
-            stage_one_gm_effective_query,
-            stage_one_gm_effective_key,
-            stage_one_gm_value,
-            stage_one_gm_activated_beta,
-            stage_one_gm_Akk,
-            stage_one_gm_saved_qg,
-            stage_one_gm_saved_kg,
-            stage_one_gm_g_cumsum,
-            stage_one_gm_stage_two_d_v_new,
-            stage_one_gm_stage_two_d_w,
-            stage_one_gm_stage_two_d_qg,
-            stage_one_gm_stage_two_d_kg,
-            stage_one_gm_stage_two_d_Aqk,
-            stage_one_gm_stage_two_d_gate_last,
-            stage_one_gm_task_metadata,
-            stage_one_gm_public_d_value,
-            stage_one_gm_public_d_beta,
-            stage_one_gm_raw_gate,
-            stage_one_gm_A_log,
-            stage_one_gm_dt_bias,
-            stage_one_gm_q_rstd,
-            stage_one_gm_k_rstd,
-            stage_one_gm_public_d_query,
-            stage_one_gm_public_d_key,
-            stage_one_gm_public_d_gate,
-            stage_one_gm_public_dA,
-            stage_one_gm_public_dBias,
-            stage_one_gm_inverse,
-            stage_one_gm_values,
-            stage_one_gm_keys,
-            stage_one_gm_gamma,
-            stage_one_gm_beta,
-            stage_one_gm_d_v_new_low,
-            stage_one_gm_d_w_low,
-            stage_one_gm_weighted_v,
-            stage_one_gm_weighted_k,
-            stage_one_gm_d_beta_v,
-            stage_one_gm_d_beta_k,
-            stage_one_gm_d_beta_wy,
-            stage_one_gm_d_lower_unmasked,
-            stage_one_gm_qg,
-            stage_one_gm_kg,
-            stage_one_gm_d_qg,
-            stage_one_gm_d_kg,
-            stage_one_gm_d_gate_last,
-            stage_one_gm_d_query_base,
-            stage_one_gm_d_key_base,
-            stage_one_gm_d_gate_base,
-            stage_one_gm_query,
-            stage_one_gm_d_Aqk,
-            stage_one_gm_d_beta_matrix,
-            stage_one_gm_d_query_pair,
-            stage_one_gm_d_key_pair,
-            stage_one_gm_d_gate_pair,
-            stage_one_gm_d_beta_pair,
-            stage_one_gm_d_value,
-            stage_one_gm_d_beta,
-            gm_owner_schedule,
-            stage_one_fused_beta,
-            stage_one_heads_per_key_head,
-            stage_one_fused_gate,
-            stage_one_has_bias,
-            stage_one_use_l2norm,
-            stage_one_softplus,
-            stage_one_beta_fp32,
-            padded_layout,
-            use_full_chunks,
-            needs_masked_chunks,
-            cube_causal,
-            stage_two_scale,
-            stage_one_scale,
-            stage_one_inverse_factor,
-            stage_one_lower_bound,
-            True,
-        )
+        with _SharedCubeScope():
+            _initialize_backward_gradients(
+                stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_fused_gate
+            )
+            _recompute_tracks(
+                stage_one_gm_effective_query,
+                stage_one_gm_effective_key,
+                stage_one_gm_value,
+                stage_one_gm_raw_gate,
+                stage_one_gm_activated_beta,
+                stage_one_gm_Akk,
+                stage_two_gm_chunk_states,
+                stage_one_gm_A_log,
+                stage_one_gm_dt_bias,
+                stage_two_gm_task_metadata,
+                stage_two_gm_w,
+                recomputed_u,
+                stage_two_gm_v_new,
+                stage_two_gm_qg,
+                stage_two_gm_kg,
+                stage_two_gm_g_cumsum,
+                initial_state,
+                padded_layout,
+                stage_one_fused_gate,
+                stage_one_has_bias,
+                stage_one_softplus,
+                stage_one_lower_bound,
+                stage_one_fused_beta,
+                has_initial_state,
+                gm_owner_schedule,
+                True,
+            )
+            # Reconstruct chunk products and FP32 state with one common schedule.
+            # Publish every cache before either backward template changes owners.
+            _sync_cube_vector_handoff(2, grid=True)
+            _backward_template(staged)(
+                stage_two_gm_Aqk,
+                stage_two_gm_qg,
+                stage_two_gm_kg,
+                stage_two_gm_w,
+                stage_two_gm_v_new,
+                stage_two_gm_g_cumsum,
+                stage_two_gm_chunk_states,
+                stage_two_gm_output_gradient,
+                stage_two_gm_final_state_gradient,
+                stage_two_gm_task_metadata,
+                stage_two_gm_d_v_new,
+                stage_two_gm_d_Aqk,
+                stage_two_gm_d_qg,
+                stage_two_gm_d_kg,
+                stage_two_gm_d_w,
+                stage_two_gm_d_gate_last,
+                stage_two_gm_dh0,
+                stage_two_gm_state_gradients,
+                stage_two_gm_masked_aqk,
+                stage_two_gm_masked_qg,
+                stage_two_gm_masked_v_new,
+                stage_two_gm_masked_output_gradient,
+                stage_two_gm_d_v_new_output,
+                stage_two_gm_d_kg_scratch,
+                stage_two_gm_d_v_new_scratch,
+                stage_two_gm_d_v_new_low,
+                stage_two_gm_d_qg_scratch,
+                stage_two_gm_d_w_scratch,
+                stage_two_gm_state_high,
+                stage_two_gm_state_residual,
+                stage_two_gm_saved_state_high,
+                stage_one_gm_effective_query,
+                stage_one_gm_effective_key,
+                stage_one_gm_value,
+                stage_one_gm_activated_beta,
+                stage_one_gm_Akk,
+                stage_one_gm_saved_qg,
+                stage_one_gm_saved_kg,
+                stage_one_gm_g_cumsum,
+                stage_one_gm_stage_two_d_v_new,
+                stage_one_gm_stage_two_d_w,
+                stage_one_gm_stage_two_d_qg,
+                stage_one_gm_stage_two_d_kg,
+                stage_one_gm_stage_two_d_Aqk,
+                stage_one_gm_stage_two_d_gate_last,
+                stage_one_gm_task_metadata,
+                stage_one_gm_public_d_value,
+                stage_one_gm_public_d_beta,
+                stage_one_gm_raw_gate,
+                stage_one_gm_A_log,
+                stage_one_gm_dt_bias,
+                stage_one_gm_q_rstd,
+                stage_one_gm_k_rstd,
+                stage_one_gm_public_d_query,
+                stage_one_gm_public_d_key,
+                stage_one_gm_public_d_gate,
+                stage_one_gm_public_dA,
+                stage_one_gm_public_dBias,
+                stage_one_gm_inverse,
+                stage_one_gm_values,
+                stage_one_gm_keys,
+                stage_one_gm_gamma,
+                stage_one_gm_beta,
+                stage_one_gm_d_v_new_low,
+                stage_one_gm_d_w_low,
+                stage_one_gm_weighted_v,
+                stage_one_gm_weighted_k,
+                stage_one_gm_d_beta_v,
+                stage_one_gm_d_beta_k,
+                stage_one_gm_d_beta_wy,
+                stage_one_gm_d_lower_unmasked,
+                stage_one_gm_qg,
+                stage_one_gm_kg,
+                stage_one_gm_d_qg,
+                stage_one_gm_d_kg,
+                stage_one_gm_d_gate_last,
+                stage_one_gm_d_query_base,
+                stage_one_gm_d_key_base,
+                stage_one_gm_d_gate_base,
+                stage_one_gm_query,
+                stage_one_gm_d_Aqk,
+                stage_one_gm_d_beta_matrix,
+                stage_one_gm_d_query_pair,
+                stage_one_gm_d_key_pair,
+                stage_one_gm_d_gate_pair,
+                stage_one_gm_d_beta_pair,
+                stage_one_gm_d_value,
+                stage_one_gm_d_beta,
+                gm_owner_schedule,
+                stage_one_fused_beta,
+                stage_one_heads_per_key_head,
+                stage_one_fused_gate,
+                stage_one_has_bias,
+                stage_one_use_l2norm,
+                stage_one_softplus,
+                stage_one_beta_fp32,
+                padded_layout,
+                use_full_chunks,
+                needs_masked_chunks,
+                cube_causal,
+                stage_two_scale,
+                stage_one_scale,
+                stage_one_inverse_factor,
+                stage_one_lower_bound,
+                True,
+            )
 
 
 class _RecomputeBackward:

@@ -62,6 +62,7 @@ from cannbotdsl.tensor import reinterpret, tile_slice
 # Shared arithmetic and metadata constants live in the public entry module.
 if __package__:
     from .flash_kda_grad import (
+        _cube_ring,
         ABI_VERSION,
         CHUNK_SIZE,
         CUBE_TILE_ROWS,
@@ -76,6 +77,7 @@ if __package__:
         STATUS_OK,
         SUPPORTED_HEAD_DIM,
         StageOneProcess,
+        _StageOneScratchScope,
         StageTwoMatmulResources,
         StageTwoOutputVector,
         StageTwoPipelineMatmul,
@@ -101,6 +103,7 @@ if __package__:
     )
 else:
     from flash_kda_grad import (
+        _cube_ring,
         ABI_VERSION,
         CHUNK_SIZE,
         CUBE_TILE_ROWS,
@@ -115,6 +118,7 @@ else:
         STATUS_OK,
         SUPPORTED_HEAD_DIM,
         StageOneProcess,
+        _StageOneScratchScope,
         StageTwoMatmulResources,
         StageTwoOutputVector,
         StageTwoPipelineMatmul,
@@ -148,10 +152,13 @@ class StageTwoTrack:
         self.dr_cache = dr_cache
         self.dw_cache = dw_cache
         self.scale = scale
-        self.state = Buffer(MemLoc.UB, dtypes.float32, make_layout((VALUE_DIM, D_HALF)))
-        self.saved = Buffer(MemLoc.UB, dtypes.float32, make_layout((VALUE_DIM, D_HALF)))
-        self.gate = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)))
-        self.gate_product = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)))
+        fp32_storage = RingBuffer(
+            MemLoc.UB, dtypes.float32, make_layout((2 * VALUE_DIM + 2, D_HALF)), depth=1
+        ).next_write()
+        self.state = fp32_storage[:VALUE_DIM, None]
+        self.saved = fp32_storage[VALUE_DIM : 2 * VALUE_DIM, None]
+        self.gate = fp32_storage[2 * VALUE_DIM : 2 * VALUE_DIM + 1, None]
+        self.gate_product = fp32_storage[2 * VALUE_DIM + 1 : 2 * VALUE_DIM + 2, None]
         self.state_nz = Buffer(
             MemLoc.UB,
             dtypes.bfloat16,
@@ -218,28 +225,28 @@ class StageTwoTrack:
         self.dr = RingBuffer(
             MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, VALUE_DIM)), depth=1
         )
-        self.token_a = RingBuffer(
+        self.token_a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, KEY_DIM)), depth=1
         )
-        self.outer_a = RingBuffer(
+        self.outer_a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((VALUE_DIM, CHUNK_SIZE)), depth=1
         )
-        self.matrix_a = RingBuffer(
+        self.matrix_a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         )
-        self.token_b = RingBuffer(
+        self.token_b = _cube_ring(
             MemLoc.L0B, dtypes.bfloat16, make_layout((CHUNK_SIZE, KEY_DIM)), depth=1
         )
-        self.state_b = RingBuffer(
+        self.state_b = _cube_ring(
             MemLoc.L0B, dtypes.bfloat16, make_layout((VALUE_DIM, KEY_DIM)), depth=1
         )
-        self.token_c = RingBuffer(
+        self.token_c = _cube_ring(
             MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, KEY_DIM)), depth=1
         )
-        self.state_c = RingBuffer(
+        self.state_c = _cube_ring(
             MemLoc.L0C, dtypes.float32, make_layout((VALUE_DIM, KEY_DIM)), depth=1
         )
-        self.matrix_c = RingBuffer(
+        self.matrix_c = _cube_ring(
             MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         )
         self.output_vector = StageTwoOutputVector()
@@ -856,13 +863,17 @@ class StageTwoPersistentState:
         self.d_state_value_matmul = StageTwoPipelineMatmul(
             value_shard_rows, False, resources
         )
-        self.state_gradient = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((self.aiv_rows, KEY_DIM))
-        )
-        self.output_state_gradient = Buffer(
-            MemLoc.UB, dtypes.float32, make_layout((self.aiv_rows, KEY_DIM))
-        )
-        self.gate_last = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, KEY_DIM)))
+        fp32_storage = RingBuffer(
+            MemLoc.UB,
+            dtypes.float32,
+            make_layout((2 * self.aiv_rows + 1, KEY_DIM)),
+            depth=1,
+        ).next_write()
+        self.state_gradient = fp32_storage[: self.aiv_rows, None]
+        self.output_state_gradient = fp32_storage[
+            self.aiv_rows : 2 * self.aiv_rows, None
+        ]
+        self.gate_last = fp32_storage[2 * self.aiv_rows : 2 * self.aiv_rows + 1, None]
 
     @jit
     def prepare_state_update(self):
@@ -930,10 +941,10 @@ class StageTwoPersistentState:
             make_layout((CHUNK_SIZE, self.value_rows)),
             depth=1,
         )
-        aqk_l0a = RingBuffer(
+        aqk_l0a = _cube_ring(
             MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1
         )
-        do_l0b = RingBuffer(
+        do_l0b = _cube_ring(
             MemLoc.L0B,
             dtypes.bfloat16,
             make_layout((self.value_rows, CHUNK_SIZE)),
@@ -1806,82 +1817,7 @@ def run_persistent_flash_kda_grad(
                             stage_one_gm_inverse,
                             tail_safe=needs_masked_chunks,
                         )
-                        _sync_cube_vector_handoff(0)
-                    if full_chunk:
-                        _finish_full_track_chunk(
-                            stage_one_gm_effective_query,
-                            stage_one_gm_effective_key,
-                            stage_one_gm_value,
-                            stage_one_gm_activated_beta,
-                            stage_one_gm_Akk,
-                            stage_one_gm_saved_qg,
-                            stage_one_gm_saved_kg,
-                            stage_one_gm_g_cumsum,
-                            stage_one_gm_stage_two_d_v_new,
-                            stage_one_gm_stage_two_d_w,
-                            stage_one_gm_stage_two_d_qg,
-                            stage_one_gm_stage_two_d_kg,
-                            stage_one_gm_stage_two_d_Aqk,
-                            stage_one_gm_stage_two_d_gate_last,
-                            stage_one_gm_task_metadata,
-                            stage_one_gm_public_d_value,
-                            stage_one_gm_public_d_beta,
-                            stage_one_gm_raw_gate,
-                            stage_one_gm_A_log,
-                            stage_one_gm_dt_bias,
-                            stage_one_gm_q_rstd,
-                            stage_one_gm_k_rstd,
-                            stage_one_gm_public_d_query,
-                            stage_one_gm_public_d_key,
-                            stage_one_gm_public_d_gate,
-                            stage_one_gm_public_dA,
-                            stage_one_gm_public_dBias,
-                            stage_one_gm_inverse,
-                            stage_one_gm_values,
-                            stage_one_gm_keys,
-                            stage_one_gm_gamma,
-                            stage_one_gm_beta,
-                            stage_one_gm_d_v_new_low,
-                            stage_one_gm_d_w_low,
-                            stage_one_gm_weighted_v,
-                            stage_one_gm_weighted_k,
-                            stage_one_gm_d_beta_v,
-                            stage_one_gm_d_beta_k,
-                            stage_one_gm_d_beta_wy,
-                            stage_one_gm_d_lower_unmasked,
-                            stage_one_gm_qg,
-                            stage_one_gm_kg,
-                            stage_one_gm_d_qg,
-                            stage_one_gm_d_kg,
-                            stage_one_gm_d_gate_last,
-                            stage_one_gm_d_query_base,
-                            stage_one_gm_d_key_base,
-                            stage_one_gm_d_gate_base,
-                            stage_one_gm_query,
-                            stage_one_gm_d_Aqk,
-                            stage_one_gm_d_beta_matrix,
-                            stage_one_gm_d_query_pair,
-                            stage_one_gm_d_key_pair,
-                            stage_one_gm_d_gate_pair,
-                            stage_one_gm_d_beta_pair,
-                            stage_one_gm_d_value,
-                            stage_one_gm_d_beta,
-                            stage_one_scale,
-                            stage_one_fused_beta,
-                            stage_one_inverse_factor,
-                            stage_one_has_bias,
-                            stage_one_use_l2norm,
-                            stage_one_lower_bound,
-                            stage_one_beta_fp32,
-                            padded_layout,
-                            task,
-                            chunk,
-                            not needs_masked_chunks,
-                            cube_causal,
-                            resident_dqg,
-                            resident_dr,
-                            resident_dw,
-                        )
+                        _sync_cube_vector_handoff(0, reset_sync_id=True)
                 if const_expr(needs_masked_chunks):
                     if not use_full_chunks or not full_chunk:
                         if not use_full_chunks or chunks == 0:
@@ -1951,110 +1887,198 @@ def run_persistent_flash_kda_grad(
                             )
                             # Both stages use the same (sequence, head, chunk) owner; all Stage 1
                             # inputs produced here need only this block's Cube/AIV handoff.
-                            _sync_cube_vector_handoff(0)
-                        _finish_masked_track_chunk(
-                            stage_one_gm_effective_query,
-                            stage_one_gm_effective_key,
-                            stage_one_gm_value,
-                            stage_one_gm_activated_beta,
-                            stage_one_gm_Akk,
-                            stage_one_gm_saved_qg,
-                            stage_one_gm_saved_kg,
-                            stage_one_gm_g_cumsum,
-                            stage_one_gm_stage_two_d_v_new,
-                            stage_one_gm_stage_two_d_w,
-                            stage_one_gm_stage_two_d_qg,
-                            stage_one_gm_stage_two_d_kg,
-                            stage_one_gm_stage_two_d_Aqk,
-                            stage_one_gm_stage_two_d_gate_last,
-                            stage_one_gm_task_metadata,
-                            stage_one_gm_public_d_value,
-                            stage_one_gm_public_d_beta,
-                            stage_one_gm_raw_gate,
-                            stage_one_gm_A_log,
-                            stage_one_gm_dt_bias,
-                            stage_one_gm_q_rstd,
-                            stage_one_gm_k_rstd,
-                            stage_one_gm_public_d_query,
-                            stage_one_gm_public_d_key,
-                            stage_one_gm_public_d_gate,
-                            stage_one_gm_public_dA,
-                            stage_one_gm_public_dBias,
-                            stage_one_gm_inverse,
-                            stage_one_gm_values,
-                            stage_one_gm_keys,
-                            stage_one_gm_gamma,
-                            stage_one_gm_beta,
-                            stage_one_gm_d_v_new_low,
-                            stage_one_gm_d_w_low,
-                            stage_one_gm_weighted_v,
-                            stage_one_gm_weighted_k,
-                            stage_one_gm_d_beta_v,
-                            stage_one_gm_d_beta_k,
-                            stage_one_gm_d_beta_wy,
-                            stage_one_gm_d_lower_unmasked,
-                            stage_one_gm_qg,
-                            stage_one_gm_kg,
-                            stage_one_gm_d_qg,
-                            stage_one_gm_d_kg,
-                            stage_one_gm_d_gate_last,
-                            stage_one_gm_d_query_base,
-                            stage_one_gm_d_key_base,
-                            stage_one_gm_d_gate_base,
-                            stage_one_gm_query,
-                            stage_one_gm_d_Aqk,
-                            stage_one_gm_d_beta_matrix,
-                            stage_one_gm_d_query_pair,
-                            stage_one_gm_d_key_pair,
-                            stage_one_gm_d_gate_pair,
-                            stage_one_gm_d_beta_pair,
-                            stage_one_gm_d_value,
-                            stage_one_gm_d_beta,
-                            stage_one_scale,
-                            stage_one_fused_beta,
-                            stage_one_inverse_factor,
-                            stage_one_heads_per_key_head,
-                            stage_one_fused_gate,
-                            stage_one_has_bias,
-                            stage_one_use_l2norm,
-                            stage_one_softplus,
-                            stage_one_lower_bound,
-                            stage_one_beta_fp32,
-                            padded_layout,
-                            stage_one_fused_gate
-                            and stage_one_softplus
-                            and stage_one_gm_effective_query.shape[2] > 0
-                            and stage_one_gm_g_cumsum.shape[2] > 0
-                            and stage_two_gm_chunk_states.shape[2] > 0,
-                            task,
-                            chunk,
-                        )
-    if (
-        stage_one_fused_gate
-        and stage_one_softplus
-        and stage_one_gm_effective_query.shape[2] > 0
-        and stage_one_gm_g_cumsum.shape[2] > 0
-        and stage_two_gm_chunk_states.shape[2] > 0
-    ):
-        _run_single_chunk_gate_sensitivity(
-            stage_one_gm_effective_query,
-            stage_one_gm_effective_key,
-            stage_one_gm_value,
-            stage_one_gm_g_cumsum,
-            stage_one_gm_activated_beta,
-            stage_two_gm_chunk_states,
-            stage_two_gm_output_gradient,
-            stage_two_gm_final_state_gradient,
-            stage_one_gm_task_metadata,
-            stage_one_gm_public_dA,
-            stage_one_gm_public_d_beta,
-            stage_one_scale,
-            stage_one_heads_per_key_head,
-            stage_one_beta_fp32,
-            padded_layout,
-            stage_one_fused_beta,
-            stage_one_inverse_factor,
-            True,
-            gm_owner_schedule,
-            stage_one_gm_d_beta_matrix,
-        )
+                            _sync_cube_vector_handoff(0, reset_sync_id=True)
+
+                # Join the full/tail Stage 2 lifetimes before reserving Stage 1 UB.
+                _sync_cube_vector_handoff(2, reset_sync_id=True)
+                with _StageOneScratchScope(
+                    resident_dr=resident_dr, resident_dw=resident_dw
+                ):
+                    if const_expr(use_full_chunks):
+                        if full_chunk:
+                            _finish_full_track_chunk(
+                                stage_one_gm_effective_query,
+                                stage_one_gm_effective_key,
+                                stage_one_gm_value,
+                                stage_one_gm_activated_beta,
+                                stage_one_gm_Akk,
+                                stage_one_gm_saved_qg,
+                                stage_one_gm_saved_kg,
+                                stage_one_gm_g_cumsum,
+                                stage_one_gm_stage_two_d_v_new,
+                                stage_one_gm_stage_two_d_w,
+                                stage_one_gm_stage_two_d_qg,
+                                stage_one_gm_stage_two_d_kg,
+                                stage_one_gm_stage_two_d_Aqk,
+                                stage_one_gm_stage_two_d_gate_last,
+                                stage_one_gm_task_metadata,
+                                stage_one_gm_public_d_value,
+                                stage_one_gm_public_d_beta,
+                                stage_one_gm_raw_gate,
+                                stage_one_gm_A_log,
+                                stage_one_gm_dt_bias,
+                                stage_one_gm_q_rstd,
+                                stage_one_gm_k_rstd,
+                                stage_one_gm_public_d_query,
+                                stage_one_gm_public_d_key,
+                                stage_one_gm_public_d_gate,
+                                stage_one_gm_public_dA,
+                                stage_one_gm_public_dBias,
+                                stage_one_gm_inverse,
+                                stage_one_gm_values,
+                                stage_one_gm_keys,
+                                stage_one_gm_gamma,
+                                stage_one_gm_beta,
+                                stage_one_gm_d_v_new_low,
+                                stage_one_gm_d_w_low,
+                                stage_one_gm_weighted_v,
+                                stage_one_gm_weighted_k,
+                                stage_one_gm_d_beta_v,
+                                stage_one_gm_d_beta_k,
+                                stage_one_gm_d_beta_wy,
+                                stage_one_gm_d_lower_unmasked,
+                                stage_one_gm_qg,
+                                stage_one_gm_kg,
+                                stage_one_gm_d_qg,
+                                stage_one_gm_d_kg,
+                                stage_one_gm_d_gate_last,
+                                stage_one_gm_d_query_base,
+                                stage_one_gm_d_key_base,
+                                stage_one_gm_d_gate_base,
+                                stage_one_gm_query,
+                                stage_one_gm_d_Aqk,
+                                stage_one_gm_d_beta_matrix,
+                                stage_one_gm_d_query_pair,
+                                stage_one_gm_d_key_pair,
+                                stage_one_gm_d_gate_pair,
+                                stage_one_gm_d_beta_pair,
+                                stage_one_gm_d_value,
+                                stage_one_gm_d_beta,
+                                stage_one_scale,
+                                stage_one_fused_beta,
+                                stage_one_inverse_factor,
+                                stage_one_has_bias,
+                                stage_one_use_l2norm,
+                                stage_one_lower_bound,
+                                stage_one_beta_fp32,
+                                padded_layout,
+                                task,
+                                chunk,
+                                not needs_masked_chunks,
+                                cube_causal,
+                                resident_dqg,
+                                resident_dr,
+                                resident_dw,
+                            )
+                    if const_expr(needs_masked_chunks):
+                        if not use_full_chunks or not full_chunk:
+                            _finish_masked_track_chunk(
+                                stage_one_gm_effective_query,
+                                stage_one_gm_effective_key,
+                                stage_one_gm_value,
+                                stage_one_gm_activated_beta,
+                                stage_one_gm_Akk,
+                                stage_one_gm_saved_qg,
+                                stage_one_gm_saved_kg,
+                                stage_one_gm_g_cumsum,
+                                stage_one_gm_stage_two_d_v_new,
+                                stage_one_gm_stage_two_d_w,
+                                stage_one_gm_stage_two_d_qg,
+                                stage_one_gm_stage_two_d_kg,
+                                stage_one_gm_stage_two_d_Aqk,
+                                stage_one_gm_stage_two_d_gate_last,
+                                stage_one_gm_task_metadata,
+                                stage_one_gm_public_d_value,
+                                stage_one_gm_public_d_beta,
+                                stage_one_gm_raw_gate,
+                                stage_one_gm_A_log,
+                                stage_one_gm_dt_bias,
+                                stage_one_gm_q_rstd,
+                                stage_one_gm_k_rstd,
+                                stage_one_gm_public_d_query,
+                                stage_one_gm_public_d_key,
+                                stage_one_gm_public_d_gate,
+                                stage_one_gm_public_dA,
+                                stage_one_gm_public_dBias,
+                                stage_one_gm_inverse,
+                                stage_one_gm_values,
+                                stage_one_gm_keys,
+                                stage_one_gm_gamma,
+                                stage_one_gm_beta,
+                                stage_one_gm_d_v_new_low,
+                                stage_one_gm_d_w_low,
+                                stage_one_gm_weighted_v,
+                                stage_one_gm_weighted_k,
+                                stage_one_gm_d_beta_v,
+                                stage_one_gm_d_beta_k,
+                                stage_one_gm_d_beta_wy,
+                                stage_one_gm_d_lower_unmasked,
+                                stage_one_gm_qg,
+                                stage_one_gm_kg,
+                                stage_one_gm_d_qg,
+                                stage_one_gm_d_kg,
+                                stage_one_gm_d_gate_last,
+                                stage_one_gm_d_query_base,
+                                stage_one_gm_d_key_base,
+                                stage_one_gm_d_gate_base,
+                                stage_one_gm_query,
+                                stage_one_gm_d_Aqk,
+                                stage_one_gm_d_beta_matrix,
+                                stage_one_gm_d_query_pair,
+                                stage_one_gm_d_key_pair,
+                                stage_one_gm_d_gate_pair,
+                                stage_one_gm_d_beta_pair,
+                                stage_one_gm_d_value,
+                                stage_one_gm_d_beta,
+                                stage_one_scale,
+                                stage_one_fused_beta,
+                                stage_one_inverse_factor,
+                                stage_one_heads_per_key_head,
+                                stage_one_fused_gate,
+                                stage_one_has_bias,
+                                stage_one_use_l2norm,
+                                stage_one_softplus,
+                                stage_one_lower_bound,
+                                stage_one_beta_fp32,
+                                padded_layout,
+                                stage_one_fused_gate
+                                and stage_one_softplus
+                                and stage_one_gm_effective_query.shape[2] > 0
+                                and stage_one_gm_g_cumsum.shape[2] > 0
+                                and stage_two_gm_chunk_states.shape[2] > 0,
+                                task,
+                                chunk,
+                            )
+    # Full-chunk dispatch requires a bounded gate; softplus never selects it.
+    if const_expr(not use_full_chunks):
+        # The epilogue starts a new unconditional allocation epoch after the owner loop.
+        _sync_cube_vector_handoff(3, reset_sync_id=True)
+        if (
+            stage_one_fused_gate
+            and stage_one_softplus
+            and stage_one_gm_effective_query.shape[2] > 0
+            and stage_one_gm_g_cumsum.shape[2] > 0
+            and stage_two_gm_chunk_states.shape[2] > 0
+        ):
+            _run_single_chunk_gate_sensitivity(
+                stage_one_gm_effective_query,
+                stage_one_gm_effective_key,
+                stage_one_gm_value,
+                stage_one_gm_g_cumsum,
+                stage_one_gm_activated_beta,
+                stage_two_gm_chunk_states,
+                stage_two_gm_output_gradient,
+                stage_two_gm_final_state_gradient,
+                stage_one_gm_task_metadata,
+                stage_one_gm_public_dA,
+                stage_one_gm_public_d_beta,
+                stage_one_scale,
+                stage_one_heads_per_key_head,
+                stage_one_beta_fp32,
+                padded_layout,
+                stage_one_fused_beta,
+                stage_one_inverse_factor,
+                True,
+                gm_owner_schedule,
+                stage_one_gm_d_beta_matrix,
+            )
