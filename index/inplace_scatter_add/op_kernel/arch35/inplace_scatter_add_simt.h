@@ -27,6 +27,16 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
 
+// 32 位循环路由守卫：totalElements 为 32 位变体的循环上界（N-split 是 K*blockLength、K-split 是 blockLength*N，
+// 乘积在 uint32 中会先回绕，必须在 uint64 中求积比较）；且框架 Simt::UintDiv<uint32_t> 的 dividend+q 加法在
+// 被除数达到 2^(32-shift)*divisor 时回绕（divisor 为 2 的幂时该阈值恰为 2^32，即无额外限制），上界不得越过该阈值；
+// divisor > 2^31 且非 2 的幂时 shift==32，uint32 被移 32 位是越界移位（行为未定义）→ 一律排除。
+__aicore__ inline bool CanUse32BitLoop(uint64_t totalElements, uint64_t divisor, uint32_t shift)
+{
+    return shift < UINT32_C(32) && totalElements <= UINT32_MAX &&
+           totalElements <= (UINT64_C(1) << (UINT64_C(32) - shift)) * divisor;
+}
+
 // ============ N-split path: N >= K, split N across cores, each core handles all K ============
 
 template <typename T, typename IDX_T>
@@ -148,23 +158,24 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
         if (blockOffset + remain > static_cast<uint64_t>(N)) {
             remain = static_cast<uint64_t>(N) - blockOffset;
         }
-        if (canUse32Bit) {
-            uint32_t magic = 0, shift = 0;
-            if (remain > 1) {
-                GetUintDivMagicAndShift<uint32_t>(magic, shift, static_cast<uint32_t>(remain));
-            }
+        // 守卫失败（乘积回绕或 UintDiv 回绕域）时路由 64 位变体
+        uint32_t magic = 0, shift = 0;
+        if (canUse32Bit && remain > 1) {
+            GetUintDivMagicAndShift<uint32_t>(magic, shift, static_cast<uint32_t>(remain));
+        }
+        if (canUse32Bit && CanUse32BitLoop(static_cast<uint64_t>(K) * remain, remain, shift)) {
             asc_vf_call<ScatterAddNSplit32<T, IDX_T>>(
                 dim3(THREAD_NUM), static_cast<uint32_t>(M), static_cast<uint32_t>(N), static_cast<uint32_t>(K),
                 static_cast<uint32_t>(blockOffset), static_cast<uint32_t>(remain), magic, shift, (__gm__ T*)var,
                 (__gm__ IDX_T*)indices, (__gm__ T*)updates);
         } else {
-            uint64_t magic = 0, shift = 0;
+            uint64_t magic64 = 0, shift64 = 0;
             if (remain > 1) {
-                GetUintDivMagicAndShift<uint64_t>(magic, shift, remain);
+                GetUintDivMagicAndShift<uint64_t>(magic64, shift64, remain);
             }
             asc_vf_call<ScatterAddNSplit64<T, IDX_T>>(dim3(THREAD_NUM), static_cast<uint64_t>(M),
                                                       static_cast<uint64_t>(N), static_cast<uint64_t>(K),
-                                                      static_cast<uint64_t>(blockOffset), remain, magic, shift,
+                                                      static_cast<uint64_t>(blockOffset), remain, magic64, shift64,
                                                       (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
         }
     } else {
@@ -176,23 +187,24 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
         if (blockOffset + remain > static_cast<uint64_t>(K)) {
             remain = static_cast<uint64_t>(K) - blockOffset;
         }
-        if (canUse32Bit) {
-            uint32_t magic = 0, shift = 0;
-            if (N > 1) {
-                GetUintDivMagicAndShift<uint32_t>(magic, shift, static_cast<uint32_t>(N));
-            }
+        // 守卫失败（乘积回绕或 UintDiv 回绕域）时路由 64 位变体
+        uint32_t magic = 0, shift = 0;
+        if (canUse32Bit && N > 1) {
+            GetUintDivMagicAndShift<uint32_t>(magic, shift, static_cast<uint32_t>(N));
+        }
+        if (canUse32Bit && CanUse32BitLoop(remain * static_cast<uint64_t>(N), N, shift)) {
             asc_vf_call<ScatterAddKSplit32<T, IDX_T>>(
                 dim3(THREAD_NUM), static_cast<uint32_t>(M), static_cast<uint32_t>(N), static_cast<uint32_t>(K),
                 static_cast<uint32_t>(blockOffset), static_cast<uint32_t>(remain), magic, shift, (__gm__ T*)var,
                 (__gm__ IDX_T*)indices, (__gm__ T*)updates);
         } else {
-            uint64_t magic = 0, shift = 0;
+            uint64_t magic64 = 0, shift64 = 0;
             if (N > 1) {
-                GetUintDivMagicAndShift<uint64_t>(magic, shift, static_cast<uint64_t>(N));
+                GetUintDivMagicAndShift<uint64_t>(magic64, shift64, static_cast<uint64_t>(N));
             }
             asc_vf_call<ScatterAddKSplit64<T, IDX_T>>(
                 dim3(THREAD_NUM), static_cast<uint64_t>(M), static_cast<uint64_t>(N), static_cast<uint64_t>(K),
-                static_cast<uint64_t>(blockOffset), static_cast<uint64_t>(remain), magic, shift, (__gm__ T*)var,
+                static_cast<uint64_t>(blockOffset), static_cast<uint64_t>(remain), magic64, shift64, (__gm__ T*)var,
                 (__gm__ IDX_T*)indices, (__gm__ T*)updates);
         }
     }
