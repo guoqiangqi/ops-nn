@@ -62,7 +62,10 @@ def main():
         MAX_COMPILE_CORE_NUMBER="8",
         CANN_KNOWLEDGE_BANK_PROCESS_NUM="1",
     )
-    embedded = config.get("conditioning") == "graph_control"
+    conditioning = config.get("conditioning")
+    if conditioning not in ("graph_control", "host_synchronize"):
+        raise ValueError("conditioning must be graph_control or host_synchronize")
+    embedded = conditioning == "graph_control"
     env.pop("RMS_NORM_OP_PROFILE", None)
     placement = config.get("input_placement", "host")
     if placement not in ("host", "device"):
@@ -96,7 +99,7 @@ def main():
                 shape=[128, 1024, 1024], dtype="float16", elements=134217728
             ),
         ),
-        conditioning="graph_control" if embedded else "host_synchronize",
+        conditioning=conditioning,
         input_placement=placement,
         dynamic_prefix=dynamic,
         case_runs=[],

@@ -128,7 +128,9 @@ runner 支持 `--probe-warmup-op ArgMax` 探测和 `RMS_NORM_PROFILE=1` 采集�
 
 `tests/st/fusion_pass/perf_adapter.py` 对接 `collect_perf_application.py` 的执行清单协议。
 配置中固定 runner SHA、输入 SHA、用例参数和诊断采集确认的逐 kernel 名称；
-`conditioning=graph_control` 对应上述图内同步模式。GE 每进程导出独立 PROF 目录，
+性能采集配置必须显式指定 `conditioning=graph_control|host_synchronize`，缺失或非法值直接报错；
+`graph_control` 对应上述图内同步模式，`host_synchronize` 对应两个 `RunGraph` 间的主机同步。
+GE 每进程导出独立 PROF 目录，
 采集器应按精确 topology 将每个会话限制为一个用例，不能手工拼接不匹配的采集记录。
 
 ### 动态图与重放诊断
