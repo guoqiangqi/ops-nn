@@ -154,11 +154,13 @@ public:
      ** function: Init
      */
     ge::graphStatus Init(uint8_t theCode = 0, ForeachInputType inputType = ForeachInputType::TYPE_TENSORS,
-                         ForeachReturnType returnType = ForeachReturnType::TYPE_BASE)
+                         ForeachReturnType returnType = ForeachReturnType::TYPE_BASE,
+                         bool enableTinyTensorWholeDistribute = false)
     {
         opCode = theCode;
         opInputType = inputType;
         opReturnType = returnType;
+        this->enableTinyTensorWholeDistribute = enableTinyTensorWholeDistribute;
         int dynamicIdx = opCode == FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE ? 1 : 0;
         for (uint32_t i = 0; i < MAX_TENSOR_CONT; i++) {
             auto srcTensor = tilingContext->GetDynamicInputTensor(dynamicIdx, i);
@@ -198,6 +200,9 @@ public:
             gert::Shape tempShape = srcTensor->GetStorageShape();
             // Make a 32-byte alignment for each Tensor
             tensorDataCountList[i] = tempShape.GetShapeSize();
+            if (tensorDataCountList[i] > maxTensorDataCount) {
+                maxTensorDataCount = tensorDataCountList[i];
+            }
             totalDataCount += tensorDataCountList[i];
             totalTensorCount++;
         }
@@ -735,11 +740,27 @@ private:
     }
 
     /**
+     ** function: IsTinyTensorList
+     ** 每个张量均小于一个 32B 块（整张量分布前提），且开关打开
+     */
+    bool IsTinyTensorList() const
+    {
+        return enableTinyTensorWholeDistribute && maxTensorDataCount < elementsPerBlock && totalTensorCount > 0;
+    }
+
+    /**
      ** function: GetNeedCoreNum
      */
     uint32_t GetNeedCoreNum(uint32_t coreNumPlatform)
     {
         uint32_t tempCoreNum = static_cast<uint32_t>(CeilA2B(totalDataCount, elementsPerBlock));
+        if (IsTinyTensorList()) {
+            // tiny 张量表按张量数扩容核，降低单核串行张量数（仅升不降，后续仍受核数上限约束）
+            uint32_t tensorCoreNum = static_cast<uint32_t>(totalTensorCount);
+            if (tensorCoreNum > tempCoreNum) {
+                tempCoreNum = tensorCoreNum;
+            }
+        }
         if (tempCoreNum == 0U) {
             tempCoreNum = static_cast<uint32_t>(1);
         }
@@ -755,6 +776,25 @@ private:
      */
     void AssignDataToEachCore(int64_t needCoreNum)
     {
+        if (IsTinyTensorList()) {
+            if (needCoreNum == 0) {
+                needCoreNum = 1;
+            }
+            // 每个张量均 < 1 个 32B 块时按整张量均分到核：避免块级均分把多个张量串到同一核
+            int64_t tensorsPerCore = totalTensorCount / needCoreNum;
+            int64_t remainderTensor = totalTensorCount % needCoreNum;
+            int64_t cursor = 0;
+            for (int64_t coreIdx = 0; coreIdx < needCoreNum; coreIdx++) {
+                int64_t coreTensorCount = tensorsPerCore + ((coreIdx < remainderTensor) ? 1 : 0);
+                int64_t coreTensorEnd = cursor + coreTensorCount - 1;
+                tensorStartList[coreIdx] = static_cast<uint16_t>(cursor);
+                tensorEndList[coreIdx] = static_cast<uint16_t>(coreTensorEnd);
+                tensorStartOffsetList[coreIdx] = 0;
+                tensorEndOffsetList[coreIdx] = (coreTensorCount > 0) ? (tensorDataCountList[coreTensorEnd] - 1) : 0;
+                cursor += coreTensorCount;
+            }
+            return;
+        }
         // Kernel the input data according to 32 byte alignment.
         int64_t blockCount = CeilA2B(totalDataCount, elementsPerBlock);
         // Divisible, representing the amount of data each core needs to process.
@@ -1348,6 +1388,8 @@ private:
     int64_t tensorStartOffsetList[MAX_CORE_CONT] = {0};
     int64_t tensorEndOffsetList[MAX_CORE_CONT] = {0};
     int64_t totalDataCount = 0;
+    int64_t maxTensorDataCount = 0;
+    bool enableTinyTensorWholeDistribute = false;
     uint8_t dataTypeSize = 4;
     uint8_t elementsPerBlock = 0;
     uint16_t totalTensorCount = 0;
