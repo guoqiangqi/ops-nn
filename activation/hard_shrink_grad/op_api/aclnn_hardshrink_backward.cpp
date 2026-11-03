@@ -61,7 +61,7 @@ inline static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* se
     return true;
 }
 
-inline static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* /* lambd */,
+inline static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* lambd,
                                    const aclTensor* gradInput)
 {
     auto dtypeSupportList = GetDtypeSupportList();
@@ -71,6 +71,14 @@ inline static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor*
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
     // 检查gradInput的数据类型是否在HardShrinkBackward算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, dtypeSupportList, return false);
+    // lambd 参数表声明为 FLOAT 标量；浮点类标量（float/double）按隐式转换参与计算，
+    // 与标准内置 aclnnHardshrinkBackward 行为对齐（torch_npu 适配器将 aten Scalar 按
+    // DT_DOUBLE 编组，仅接受 DT_FLOAT 会使 torch 路由不可用）；非浮点类 dtype（如
+    // int32/int64）按文档错误表须返回 161002，不做隐式转换参与计算
+    OP_CHECK(lambd->GetDataType() == DataType::DT_FLOAT || lambd->GetDataType() == DataType::DT_DOUBLE,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd dtype %s must be float.",
+                     op::ToString(lambd->GetDataType()).GetString()),
+             return false);
 
     return true;
 }
@@ -173,16 +181,17 @@ aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(const aclTensor* gradOutput,
     op::DataType promoteType;
     CHECK_RET(CheckPromoteType(gradOutput, self, gradInput, promoteType), ACLNN_ERR_PARAM_INVALID);
 
+    // 检查能否做shape的broadcast推导（空Tensor早退前完成：空输入×广播不相容/
+    // gradInput shape与broadcast结果不符的组合按文档错误表返回161002，不随早退静默放行）
+    op::Shape resultShape;
+    CHECK_RET(CheckShapeBroadcast(gradOutput, self, gradInput, resultShape), ACLNN_ERR_PARAM_INVALID);
+
     // 空Tensor处理
     if (gradOutput->IsEmpty() || self->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-
-    // 检查能否做shape的broadcast推导
-    op::Shape resultShape;
-    CHECK_RET(CheckShapeBroadcast(gradOutput, self, gradInput, resultShape), ACLNN_ERR_PARAM_INVALID);
 
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
@@ -212,9 +221,6 @@ aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(const aclTensor* gradOutput,
 
     // 调用l0算子HardShrinkGrad进行计算
     auto lambdFloat = lambd->ToFloat();
-    if (lambdFloat < 0) {
-        lambdFloat = 0;
-    }
     auto hardShrinkGrad = l0op::HardShrinkGrad(gradOutputCasted, selfCasted, lambdFloat, uniqueExecutor.get());
     CHECK_RET(hardShrinkGrad != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
