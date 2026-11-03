@@ -44,15 +44,26 @@ const aclTensor* IndexAiCore(const aclTensor* self, const aclTensor* indexedSize
 }
 
 const aclTensor* IndexAiCpu(const aclTensor* self, const aclTensor* indexedSizes, const aclTensor* indexedStrides,
-                            const op::Shape outPutShape, const aclTensorList* indices, aclOpExecutor* executor)
+                            const op::Shape outPutShape, const aclTensorList* indices, bool dynamicOutput,
+                            aclOpExecutor* executor)
 {
     L0_DFX(IndexAiCpu, self, indexedSizes, indexedStrides, indices);
     // 根据推导出的输出shape申请输出tensor
     // 第一个参数是输出shape，第二个参数是输出的dtype
     auto out = executor->AllocTensor(outPutShape, self->GetDataType());
-    static internal::AicpuTaskSpace space("Index");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(Index, OP_ATTR_NAMES(), OP_INPUT(self, indexedSizes, indexedStrides, indices),
-                                          OP_OUTPUT(out));
+    aclnnStatus ret;
+    if (dynamicOutput) {
+        static internal::AicpuTaskSpace dynamicSpace("Index", ge::DEPEND_SHAPE_RANGE);
+        Shape outShapeShape{MAX_SUPPORT_DIMS_NUMS + 1};
+        auto outShapeTensor = executor->AllocTensor(outShapeShape, DataType::DT_INT64, Format::FORMAT_ND);
+        CHECK_RET(outShapeTensor != nullptr, nullptr);
+        ret = ADD_TO_LAUNCHER_LIST_AICPU(Index, OP_ATTR_NAMES(), OP_INPUT(self, indexedSizes, indexedStrides, indices),
+                                         OP_OUTPUT(out), OP_OUTSHAPE({outShapeTensor, 0}));
+    } else {
+        static internal::AicpuTaskSpace space("Index");
+        ret = ADD_TO_LAUNCHER_LIST_AICPU(Index, OP_ATTR_NAMES(), OP_INPUT(self, indexedSizes, indexedStrides, indices),
+                                         OP_OUTPUT(out));
+    }
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
              return nullptr);
     return out;

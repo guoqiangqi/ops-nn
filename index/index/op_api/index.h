@@ -18,7 +18,8 @@ const aclTensor* IndexAiCore(const aclTensor* self, const aclTensor* indexedSize
                              const op::Shape outPutShape, const aclTensorList* indices, aclOpExecutor* executor);
 
 const aclTensor* IndexAiCpu(const aclTensor* self, const aclTensor* indexedSizes, const aclTensor* indexedStrides,
-                            const op::Shape outPutShape, const aclTensorList* indices, aclOpExecutor* executor);
+                            const op::Shape outPutShape, const aclTensorList* indices, bool dynamicOutput,
+                            aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_H_

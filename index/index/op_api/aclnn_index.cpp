@@ -65,6 +65,7 @@ struct IndicesInfo {
     int64_t masksNum = 0;
     int64_t dim = 0;
     size_t indicesDim = 0;
+    bool hasBoolIndices = false;
 };
 struct ChooseInfo {
     size_t outputDim = 0;
@@ -188,6 +189,39 @@ static inline bool CheckShapeDim(const aclTensor* self, const aclTensorList* ind
     return true;
 }
 
+static bool CheckBoolIndicesShape(const aclTensor* self, const aclTensorList* indices)
+{
+    size_t selfDim = 0;
+    const size_t selfDimNum = self->GetViewShape().GetDimNum();
+    for (size_t i = 0; i < indices->Size(); i++) {
+        const aclTensor* index = (*indices)[i];
+        const size_t indexDimNum = index->GetViewShape().GetDimNum();
+        if (index->GetDataType() != op::DataType::DT_BOOL || index->IsEmpty()) {
+            selfDim++;
+            continue;
+        }
+        if (indexDimNum == 0 || selfDim + indexDimNum > selfDimNum) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "Bool index at position %zu covers %zu dimensions from self dimension %zu, but self has %zu "
+                    "dimensions.",
+                    i, indexDimNum, selfDim, selfDimNum);
+            return false;
+        }
+        for (size_t j = 0; j < indexDimNum; j++) {
+            if (index->GetViewShape().GetDim(j) != self->GetViewShape().GetDim(selfDim + j)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The shape of bool index at position %zu must match self dimensions starting at %zu, but "
+                        "got index dimension %zu with size %ld and self dimension %zu with size %ld.",
+                        i, selfDim, j, index->GetViewShape().GetDim(j), selfDim + j,
+                        self->GetViewShape().GetDim(selfDim + j));
+                return false;
+            }
+        }
+        selfDim += indexDimNum;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indices, const aclTensor* out)
 {
     // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
@@ -200,6 +234,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indic
     // 4. 检查shape是否支持
     CheckShape(self, indices);
     CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBoolIndicesShape(self, indices), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -403,6 +438,8 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         int64_t curMask = 0;
         if (curIndice->GetViewShape().GetShapeSize() != 0) {
             indicesInfo.indicesNum += 1;
+            indicesInfo.hasBoolIndices = indicesInfo.hasBoolIndices ||
+                                         curIndice->GetDataType() == op::DataType::DT_BOOL;
             if (isNonContiguous) {
                 auto indexNonContiguous = executor->CreateView(curIndice, curIndice->GetViewShape(),
                                                                curIndice->GetStorageShape(),
@@ -523,7 +560,7 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
             opOut = selfContiguous;
         } else {
             opOut = l0op::IndexAiCpu(selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape,
-                                     IndicesTensorList, executor);
+                                     IndicesTensorList, indicesInfo.hasBoolIndices, executor);
         }
     }
     return opOut;
