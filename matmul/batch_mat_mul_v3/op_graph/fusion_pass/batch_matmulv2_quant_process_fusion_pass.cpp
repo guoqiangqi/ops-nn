@@ -1,0 +1,188 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License).
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include "batch_matmulv2_quant_process_fusion_pass.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
+#include "common/inc/error_util.h"
+
+namespace ops {
+namespace {
+constexpr const char* kPassName = "BatchMatmulV2QuantProcessFusionPass";
+constexpr int32_t kCubeXInputPort = 0;    // BatchMatMulV2 x1 口，AscendQuant 挂接位置
+constexpr int32_t kDequantXInputPort = 0; // AscendDequant x 口
+constexpr int32_t kOutputPort = 0;
+constexpr size_t kWeightDimSize = 2U;          // 权重维数
+constexpr size_t kWeightWithBatchDimSize = 3U; // 带 batch 维的权重维数
+
+bool HasType(const ge::GNodePtr& node, const ge::AscendString& type)
+{
+    ge::AscendString nodeType;
+    return node != nullptr && node->GetType(nodeType) == ge::GRAPH_SUCCESS && nodeType == type;
+}
+
+std::string NodeNameOf(const ge::GNode& node)
+{
+    ge::AscendString name;
+    if (node.GetName(name) != ge::GRAPH_SUCCESS || name.GetString() == nullptr) {
+        return "";
+    }
+    return name.GetString();
+}
+
+ge::GNodePtr GetDequantConsumer(const ge::GNode& cube)
+{
+    for (const auto& consumer : cube.GetOutDataNodesAndPortIndexs(kOutputPort)) {
+        if (consumer.second == kDequantXInputPort && HasType(consumer.first, ASCEND_DEQUANT)) {
+            return consumer.first;
+        }
+    }
+    return nullptr;
+}
+
+// 对齐 canndev ge::GeShape::IsUnknownShape：任一维为负值即视为未知 shape
+bool IsUnknownShape(const ge::Shape& shape)
+{
+    const auto dims = shape.GetDims();
+    return std::any_of(dims.begin(), dims.end(), [](const int64_t dim) {
+        return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0;
+    });
+}
+} // namespace
+
+ge::Status BatchMatmulV2QuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
+{
+    (void)passContext;
+    OPS_LOG_I(kPassName, "[OPS_NN_BATCHMATMULV2_QUANT_PROCESS] pass invoked.");
+    if (graph == nullptr || !graph->IsValid()) {
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    bool changed = false;
+    for (auto cube : graph->GetAllNodes()) {
+        auto cubeNode = std::make_shared<ge::GNode>(cube);
+        if (!HasType(cubeNode, kOpTypeBatchMatMulV2)) {
+            continue;
+        }
+        const auto quantInput = cube.GetInDataNodesAndPortIndexs(kCubeXInputPort);
+        if (quantInput.second != kOutputPort || !HasType(quantInput.first, ASCEND_QUANT)) {
+            continue;
+        }
+        const auto dequantNode = GetDequantConsumer(cube);
+        if (dequantNode == nullptr) {
+            continue;
+        }
+        std::vector<ge::GNodePtr> fusionNodes;
+        std::vector<ge::GNodePtr> nodesToRemove;
+        if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) !=
+            ge::SUCCESS) {
+            OPS_LOG_E(kPassName, "Quant process failed for node[%s].", NodeNameOf(cube).c_str());
+            return ge::FAILED;
+        }
+        for (const auto& node : nodesToRemove) {
+            if (node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS) {
+                OPS_LOG_E(kPassName, "Remove node of node[%s] failed after quant process.", NodeNameOf(cube).c_str());
+                return ge::FAILED;
+            }
+        }
+        if (!fusionNodes.empty()) {
+            OPS_LOG_I(kPassName, "[OPS_NN_BATCHMATMULV2_QUANT_PROCESS] optimized BatchMatMulV2 quant chain.");
+        }
+        changed = changed || !fusionNodes.empty();
+    }
+    return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
+}
+
+std::vector<int64_t> BatchMatmulV2QuantProcessFusionPass::GetBiasShape(const ge::GNodePtr& cubeNode) const
+{
+    ge::TensorDesc weightDesc;
+    if (cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str());
+        return {};
+    }
+    const auto filterDims = weightDesc.GetShape().GetDims();
+    std::vector<int64_t> biasShape;
+    if (filterDims.size() >= kWeightWithBatchDimSize) {
+        int64_t batch = 1;
+        for (size_t i = 0; i < filterDims.size() - kWeightDimSize; ++i) {
+            batch *= filterDims[i];
+        }
+        biasShape.emplace_back(batch);
+    }
+    const int64_t co = IsWeightTranspose(cubeNode) ? filterDims[filterDims.size() - 2U] :
+                                                     filterDims[filterDims.size() - 1U];
+    biasShape.emplace_back(co);
+    return biasShape;
+}
+
+ge::Status BatchMatmulV2QuantProcessFusionPass::ProcessBiasInput(ge::Graph& graph, const ge::GNodePtr& cubeNode)
+{
+    if (IsCubeNeedBiasInput(cubeNode)) {
+        const std::vector<int64_t> biasShape = GetBiasShape(cubeNode);
+        if (biasShape.empty()) {
+            OPS_LOG_E(kPassName, "Get node[%s] bias shape failed.", NodeNameOf(*cubeNode).c_str());
+            return ge::FAILED;
+        }
+        if (CreateBiasInput(graph, cubeNode, ge::Shape(biasShape)) != ge::SUCCESS) {
+            OPS_LOG_E(kPassName, "Create cube node[%s] bias input failed.", NodeNameOf(*cubeNode).c_str());
+            return ge::FAILED;
+        }
+    }
+    return ge::SUCCESS;
+}
+
+ge::Status BatchMatmulV2QuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
+                                                                    const ge::GNodePtr& cubeNode,
+                                                                    QuantProcessMode& quantProcessMode)
+{
+    (void)quantNode;
+    if (!IsCubeNodeSupported(cubeNode)) {
+        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
+        return ge::SUCCESS;
+    }
+    const auto weightPeer = cubeNode->GetInDataNodesAndPortIndexs(static_cast<int32_t>(GetWeightInputIndex()));
+    if (weightPeer.first != nullptr && HasType(weightPeer.first, ASCEND_QUANT)) {
+        OPS_LOG_D(kPassName, "Node[%s] weight node is ascend quant.", NodeNameOf(*cubeNode).c_str());
+        quantProcessMode = QuantProcessMode::QUANT_UNDEFINED;
+        ge::TensorDesc weightDesc;
+        if (cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) == ge::GRAPH_SUCCESS) {
+            weightDesc.SetOriginFormat(ge::FORMAT_HWCN);
+            weightDesc.SetFormat(ge::FORMAT_HWCN);
+            (void)cubeNode->UpdateInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc);
+        }
+        return ge::SUCCESS;
+    }
+    ge::TensorDesc weightDesc;
+    if (cubeNode->GetInputDesc(static_cast<int32_t>(GetWeightInputIndex()), weightDesc) != ge::GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Node[%s] get weight input desc failed.", NodeNameOf(*cubeNode).c_str());
+        return ge::FAILED;
+    }
+    // ops-nn 仓不含 canndev 的 tiny/nano 平台，等价保留非 tiny/nano 平台的校验：权重必须为 2 维
+    // （canndev 中 nano 平台允许 >= 2 维的分支在本仓平台域内不可达）
+    if (weightDesc.GetShape().GetDims().size() != kWeightDimSize) {
+        OPS_LOG_E(kPassName, "Dim size of weight should equal 2 in this platform, but now is %zu.",
+                  weightDesc.GetShape().GetDims().size());
+        return ge::FAILED;
+    }
+    if (IsUnknownShape(weightDesc.GetShape())) {
+        OPS_LOG_W(kPassName, "Quant process fusion cannot be applied for unknown shape.");
+        quantProcessMode = QuantProcessMode::QUANT_UNDEFINED;
+        return ge::SUCCESS;
+    }
+    quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
+    return ge::SUCCESS;
+}
+
+REG_FUSION_PASS(BatchMatmulV2QuantProcessFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
+} // namespace ops
