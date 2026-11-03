@@ -14,6 +14,8 @@ import urllib.error
 import subprocess
 import os
 import re
+import secrets
+import stat
 import sys
 from pathlib import Path
 
@@ -69,13 +71,26 @@ def down_files_native(url_list):
         # 将文件保存到新建的目录下
         file_path = os.path.join(download_dir, file_name)
         print(f"正在下载 {url} 到 {file_path}")
+        temp_path = None
         try:
-            urllib.request.urlretrieve(url, file_path)
+            candidate = os.path.join(download_dir, f".download-{secrets.token_hex(16)}")
+            fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666)
+            temp_path = candidate
+            os.close(fd)
+            urllib.request.urlretrieve(url, temp_path)
+            if os.path.exists(file_path):
+                os.chmod(temp_path, stat.S_IMODE(os.stat(file_path).st_mode))
+            os.replace(temp_path, file_path)
         except (urllib.error.URLError, urllib.error.HTTPError, OSError) as ex:
             print(f"Failed to download {url}, error: {ex}")
             failed_urls.append(url)
-            if os.path.exists(file_path):
-                os.remove(file_path)
+        finally:
+            if temp_path is not None and os.path.exists(temp_path):
+                try:
+                    os.chmod(temp_path, stat.S_IREAD | stat.S_IWRITE)
+                    os.remove(temp_path)
+                except OSError as ex:
+                    print(f"Failed to remove temporary file {temp_path}, error: {ex}")
 
     return failed_urls
 
