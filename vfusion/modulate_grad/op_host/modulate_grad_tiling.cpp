@@ -9,33 +9,23 @@
  */
 
 /*!
- * \file modulate_grad_tiling.cpp
- * \brief Host tiling for ModulateGrad.
- *
- * Fixes in this revision (all previously uninitialized / wrong-value paths):
- *   1. dataType / dataTypeSize were struct-default hardcodes (2 / 4) never derived from the
- *      actual input dtype — fp16 inputs were tiled as if fp32.
- *   2. GenerateTilingData returned early when B*D == 0, leaving every split field of the
- *      stack-allocated ModulateGradTilingData uninitialized; the garbage usedCores then fed
- *      SetBlockDim. All fields are now zero-initialized and B*D==0 yields a deterministic
- *      single-core, no-work configuration.
- *   3. Empty-shape validation: input must be 3-D; scale/shift, when present, must match
- *      [B, D] (or a broadcastable [B, 1, D]); otherwise tiling fails with EZ1008 instead of
- *      reading GetDim(1)/GetDim(2) out of range.
+ * \file modulate_grad_tiling.cc
+ * \brief
  */
-
 #include "modulate_grad_tiling.h"
 #include <cassert>
 #include <string>
 #include <vector>
 #include "error_util.h"
 #include "log/log.h"
+#include "op_host/tiling_util.h"
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
 #include "register/op_def_registry.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
+#include "modulate_grad_tiling_arch35.h"
 
 namespace optiling {
 struct ModulateGradTilingData {
@@ -73,6 +63,15 @@ static ge::graphStatus ReportTilingFailure(const char* opName, const std::string
     return ge::GRAPH_FAILED;
 }
 
+static bool IsOptionalInputPresent(const gert::StorageShape* input)
+{
+    if (input == nullptr) {
+        return false;
+    }
+    const gert::Shape shape = input->GetStorageShape();
+    return shape.GetDimNum() > 0 && shape.GetShapeSize() > 0;
+}
+
 void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tiling)
 {
     OP_LOGD(context, "B:%lu.", tiling.B);
@@ -90,25 +89,20 @@ void PrintTilingData(gert::TilingContext* context, ModulateGradTilingData& tilin
     OP_LOGD(context, "has_scale:%u.", tiling.has_scale);
     OP_LOGD(context, "has_shift:%u.", tiling.has_shift);
 }
-
 void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 {
     uint64_t B = tiling->B;
     uint64_t D = tiling->D;
-    // 修复：所有字段先确定性初始化；空张量（B==0 / D==0 / numBlocks==0）下发
-    // 「零工作量」配置：tailNum/tailLength 置 0 使 kernel 的 tileNumB_ 为 0，
-    // kernel 循环体不执行、不写任何 GM（此时 grad_input/grad_scale/grad_shift
-    // 均为零元素张量）。若置 tailLength=1，kernel 会按 1 个 batch 写 L*D 元素
-    // 造成 GM 越界写。L==0 走正常 tiling 路径，由 kernel 的 WriteZeroScaleShift
-    // 负责写零，不受此分支影响。
-    tiling->splitB = 0;
-    tiling->coresPerB = 1;
-    tiling->usedCores = 1;
-    tiling->formerNum = 0;
-    tiling->formerLength = 0;
-    tiling->tailNum = 0;
-    tiling->tailLength = 0;
-    if (numBlocks == 0 || B == 0 || D == 0) {
+    if (numBlocks == 0 || B == 0 || D == 0 || B * D == 0) {
+        tiling->splitB = 0;
+        tiling->coresPerB = 1;
+        tiling->usedCores = 1;
+        tiling->formerNum = 0;
+        tiling->formerLength = 0;
+        // tailNum=0 (not 1): kernel loops on tailNum; tailNum=1 with tailLength=0 would
+        // still schedule one batch write of L*D elements and overflow GM on empty inputs.
+        tiling->tailNum = 0;
+        tiling->tailLength = 0;
         return;
     }
     numBlocks = numBlocks < B * D ? numBlocks : B * D;
@@ -139,99 +133,239 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
         tiling->tailLength = bPerCore;
     }
 }
-
-// 修复：dataType/dataTypeSize 原先从不根据输入 dtype 设置（始终为结构体默认 2/4），
-// fp16/bf16 输入会按 fp32 的字节宽度做 tiling。现由 grad_output 的实际 dtype 推导，
-// 并顺带覆盖 scale/shift 的 dtype 一致性检查（def 声明三输入同 dtype）。
-static bool ResolveDataType(gert::TilingContext* context, uint32_t& dataType, uint32_t& dataTypeSize)
+static ge::graphStatus ValidateModulateGradTilingInputs(gert::TilingContext* context)
 {
-    const ge::DataType dtype = context->GetInputDesc(1)->GetDataType();
-    switch (dtype) {
-        case ge::DT_FLOAT16:
-            dataType = 0;
-            dataTypeSize = DATA_TYPE_SIZE[0];
-            return true;
-        case ge::DT_BF16:
-            dataType = 1;
-            dataTypeSize = DATA_TYPE_SIZE[1];
-            return true;
-        case ge::DT_FLOAT:
-            dataType = 2;
-            dataTypeSize = DATA_TYPE_SIZE[2];
-            return true;
-        default:
-            return false;
+    constexpr uint32_t GRAD_OUTPUT_INDEX = 0;
+    constexpr uint32_t INPUT_INDEX = 1;
+    constexpr uint32_t SCALE_INDEX = 2;
+    constexpr uint32_t SHIFT_INDEX = 3;
+    const gert::StorageShape* gradOutputShape = context->GetInputShape(GRAD_OUTPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradOutputShape);
+    const gert::StorageShape* inputShape = context->GetInputShape(INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    const gert::Shape gradOutputStorage = gradOutputShape->GetStorageShape();
+    const gert::Shape inputStorage = inputShape->GetStorageShape();
+    if (gradOutputStorage.GetDimNum() != 3 || inputStorage.GetDimNum() != 3) {
+        OP_LOGE(context, "modulate_grad requires grad_output and input rank 3, got %zu and %zu.",
+                gradOutputStorage.GetDimNum(), inputStorage.GetDimNum());
+        return ge::GRAPH_FAILED;
     }
-}
-
-// scale/shift 可选但一旦实例化，必须能与 [B, D]（grad_output 的 B、D 维）按 kernel 预期
-// 的 [B, D] 连续布局对齐：允许 [B, D] 与 [B, 1, D]（二者内存布局等价），其余形状拒绝。
-static bool ScaleShiftShapeOk(const gert::StorageShape* ssShape, uint64_t B, uint64_t D)
-{
-    if (ssShape == nullptr) {
-        return true;
+    for (size_t i = 0; i < 3; ++i) {
+        // Tiling runs on concrete runtime shapes; negative dims are unresolved or invalid.
+        if (gradOutputStorage.GetDim(i) < 0 || inputStorage.GetDim(i) < 0) {
+            OP_LOGE(context, "modulate_grad requires non-negative dims at tiling, grad_output dim %ld, input dim %ld.",
+                    gradOutputStorage.GetDim(i), inputStorage.GetDim(i));
+            return ge::GRAPH_FAILED;
+        }
+        if (gradOutputStorage.GetDim(i) != inputStorage.GetDim(i)) {
+            OP_LOGE(context, "modulate_grad requires grad_output shape equal to input shape, dim %zu: %ld vs %ld.", i,
+                    gradOutputStorage.GetDim(i), inputStorage.GetDim(i));
+            return ge::GRAPH_FAILED;
+        }
     }
-    const gert::Shape& s = ssShape->GetStorageShape();
-    const size_t dimNum = s.GetDimNum();
-    if (dimNum == 2) {
-        return static_cast<uint64_t>(s.GetDim(0)) == B && static_cast<uint64_t>(s.GetDim(1)) == D;
+    const int64_t B = inputStorage.GetDim(0);
+    const int64_t D = inputStorage.GetDim(2);
+    const bool inputEmpty = (inputStorage.GetShapeSize() == 0);
+    auto checkOptional = [&](const gert::StorageShape* opt, const char* name) -> ge::graphStatus {
+        if (opt == nullptr) {
+            return ge::GRAPH_SUCCESS;
+        }
+        const gert::Shape s = opt->GetStorageShape();
+        // An absent optional input is kept as a rank-0 or zero-size empty placeholder;
+        // treat every zero-size optional as absent and skip further validation.
+        if (s.GetDimNum() == 0 || s.GetShapeSize() == 0) {
+            if (!inputEmpty) {
+                OP_LOGD(context, "modulate_grad %s is empty (treated as absent).", name);
+            }
+            return ge::GRAPH_SUCCESS;
+        }
+        if (inputEmpty) {
+            OP_LOGE(context, "modulate_grad requires %s empty or absent when grad_output/input is empty.", name);
+            return ge::GRAPH_FAILED;
+        }
+        if (s.GetDimNum() != 2) {
+            OP_LOGE(context, "modulate_grad requires %s rank 2, got %zu.", name, s.GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        if (s.GetDim(0) < 0 || s.GetDim(1) < 0) {
+            OP_LOGE(context, "modulate_grad requires non-negative %s dims at tiling.", name);
+            return ge::GRAPH_FAILED;
+        }
+        // [B, D] and [B, 1, D] are layout-equivalent broadcast forms; accept both.
+        const bool shapeOk = (static_cast<int64_t>(s.GetDim(0)) == B && static_cast<int64_t>(s.GetDim(1)) == D) ||
+                             (s.GetDimNum() == 3 && static_cast<int64_t>(s.GetDim(0)) == B && s.GetDim(1) == 1 &&
+                              static_cast<int64_t>(s.GetDim(2)) == D);
+        if (!shapeOk) {
+            OP_LOGE(context, "modulate_grad requires %s shape [%ld, %ld] or [%ld, 1, %ld], got rank %zu.", name, B, D,
+                    B, D, s.GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        return ge::GRAPH_SUCCESS;
+    };
+    const gert::StorageShape* scaleShape = context->GetOptionalInputShape(SCALE_INDEX);
+    const gert::StorageShape* shiftShape = context->GetOptionalInputShape(SHIFT_INDEX);
+    if (checkOptional(scaleShape, "scale") != ge::GRAPH_SUCCESS ||
+        checkOptional(shiftShape, "shift") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
-    if (dimNum == 3) {
-        // [B, 1, D] 与 [B, D] 布局等价（广播语义下最常见的两种合法形态）
-        return static_cast<uint64_t>(s.GetDim(0)) == B && s.GetDim(1) == 1 && static_cast<uint64_t>(s.GetDim(2)) == D;
+    const ge::DataType inputDtype = context->GetInputDesc(INPUT_INDEX)->GetDataType();
+    if (inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16 && inputDtype != ge::DT_FLOAT) {
+        OP_LOGE(context, "modulate_grad unsupported input dtype %d.", static_cast<int32_t>(inputDtype));
+        return ge::GRAPH_FAILED;
     }
-    return false;
+    const ge::DataType gradOutputDtype = context->GetInputDesc(GRAD_OUTPUT_INDEX)->GetDataType();
+    if (gradOutputDtype != inputDtype) {
+        OP_LOGE(context, "modulate_grad requires grad_output dtype %d equal to input dtype %d.",
+                static_cast<int32_t>(gradOutputDtype), static_cast<int32_t>(inputDtype));
+        return ge::GRAPH_FAILED;
+    }
+    // 输入 format 校验（仅必选输入，其 IR 索引不受可选输入压缩影响）。
+    const ge::Format gradOutputFormat = context->GetInputDesc(GRAD_OUTPUT_INDEX)->GetFormat().GetStorageFormat();
+    const ge::Format inputFormat = context->GetInputDesc(INPUT_INDEX)->GetFormat().GetStorageFormat();
+    if (gradOutputFormat != ge::FORMAT_ND || inputFormat != ge::FORMAT_ND) {
+        OP_LOGE(context, "modulate_grad requires ND format, got grad_output format %d, input format %d.",
+                static_cast<int32_t>(gradOutputFormat), static_cast<int32_t>(inputFormat));
+        return ge::GRAPH_FAILED;
+    }
+    // 可选输入 dtype/format 校验：仅校验在场（非零尺寸）的 scale/shift，缺席或零尺寸占位
+    // 按“视为缺席”约定跳过；desc 经 IR 索引获取，规避 TTK 压缩列表的运行时索引漂移，
+    // 在场但 desc 未实例化时无校验依据，跳过。
+    auto checkOptionalDesc = [&](const gert::StorageShape* opt, uint32_t irIndex, const char* name) -> ge::graphStatus {
+        if (!IsOptionalInputPresent(opt)) {
+            return ge::GRAPH_SUCCESS;
+        }
+        const auto* desc = context->GetOptionalInputDesc(irIndex);
+        if (desc == nullptr) {
+            return ge::GRAPH_SUCCESS;
+        }
+        const ge::DataType dtype = desc->GetDataType();
+        if (dtype != inputDtype) {
+            OP_LOGE(context, "modulate_grad requires %s dtype %d equal to input dtype %d.", name,
+                    static_cast<int32_t>(dtype), static_cast<int32_t>(inputDtype));
+            return ge::GRAPH_FAILED;
+        }
+        const ge::Format format = desc->GetFormat().GetStorageFormat();
+        if (format != ge::FORMAT_ND) {
+            OP_LOGE(context, "modulate_grad requires %s ND format, got format %d.", name, static_cast<int32_t>(format));
+            return ge::GRAPH_FAILED;
+        }
+        return ge::GRAPH_SUCCESS;
+    };
+    if (checkOptionalDesc(scaleShape, SCALE_INDEX, "scale") != ge::GRAPH_SUCCESS ||
+        checkOptionalDesc(shiftShape, SHIFT_INDEX, "shift") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    // 输出 dtype/shape 校验（可选输出仅在对应可选输入在场时校验）。可选输出可能未被实例化：
+    // GE 图模式保留空占位（输出总数=3，IR 索引即运行时索引），TTK kernel 直连模式按在场压缩
+    // 运行时输出列表（输出总数=在场数，在场的可选输出依次排在 grad_input 之后）。
+    // tiling 运行时不提供输出实例信息（GetIrOutputInstanceInfo 为空），按输出总数推导运行时索引。
+    const bool scalePresent = IsOptionalInputPresent(scaleShape);
+    const bool shiftPresent = IsOptionalInputPresent(shiftShape);
+    const size_t outputNum = context->GetComputeNodeOutputNum();
+    const uint32_t gradScaleIdx = 1U;
+    const uint32_t gradShiftIdx = (outputNum < 3U) ? (1U + (scalePresent ? 1U : 0U)) : 2U;
+    auto checkOutput = [&](uint32_t index, const gert::StorageShape* expect, bool required,
+                           const char* name) -> ge::graphStatus {
+        const auto* desc = context->GetOutputDesc(index);
+        const gert::StorageShape* out = context->GetOutputShape(index);
+        if (desc == nullptr || out == nullptr) {
+            if (required) {
+                OP_LOGE(context, "modulate_grad missing required output %s desc/shape.", name);
+                return ge::GRAPH_FAILED;
+            }
+            return ge::GRAPH_SUCCESS;
+        }
+        const ge::DataType dtype = desc->GetDataType();
+        if (dtype != ge::DT_UNDEFINED && dtype != inputDtype) {
+            OP_LOGE(context, "modulate_grad requires %s dtype %d equal to input dtype %d.", name,
+                    static_cast<int32_t>(dtype), static_cast<int32_t>(inputDtype));
+            return ge::GRAPH_FAILED;
+        }
+        if (expect != nullptr) {
+            const gert::Shape outShape = out->GetStorageShape();
+            const gert::Shape expectShape = expect->GetStorageShape();
+            if (outShape.GetDimNum() != expectShape.GetDimNum()) {
+                OP_LOGE(context, "modulate_grad requires %s rank %zu, got %zu.", name, expectShape.GetDimNum(),
+                        outShape.GetDimNum());
+                return ge::GRAPH_FAILED;
+            }
+            for (size_t i = 0; i < outShape.GetDimNum(); ++i) {
+                if (outShape.GetDim(i) != expectShape.GetDim(i)) {
+                    OP_LOGE(context, "modulate_grad requires %s dim %zu equal to %ld, got %ld.", name, i,
+                            expectShape.GetDim(i), outShape.GetDim(i));
+                    return ge::GRAPH_FAILED;
+                }
+            }
+        }
+        return ge::GRAPH_SUCCESS;
+    };
+    if (checkOutput(0, inputShape, true, "grad_input") != ge::GRAPH_SUCCESS ||
+        checkOutput(gradScaleIdx, scalePresent ? scaleShape : nullptr, scalePresent, "grad_scale") !=
+            ge::GRAPH_SUCCESS ||
+        checkOutput(gradShiftIdx, shiftPresent ? shiftShape : nullptr, shiftPresent, "grad_shift") !=
+            ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;
-    uint32_t has_scale = 0;
-    uint32_t has_shift = 0;
+    if (ValidateModulateGradTilingInputs(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const gert::StorageShape* scaleInput = context->GetOptionalInputShape(SCALE_INDEX);
+    const gert::StorageShape* shiftInput = context->GetOptionalInputShape(SHIFT_INDEX);
+    const bool scalePresent = IsOptionalInputPresent(scaleInput);
+    const bool shiftPresent = IsOptionalInputPresent(shiftInput);
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return ModulateGradTilingArch35(context, scalePresent, shiftPresent);
+    }
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for the non-regbase architecture");
     ModulateGradTiling tilingData;
-    ModulateGradTilingData tiling = {}; // 修复：零初始化，杜绝未初始化字段泄漏进 kernel
+    ModulateGradTilingData tiling{};
     const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
-    auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
-    auto shift_input = context->GetOptionalInputShape(SHIFT_INDEX);
-    if (scale_input != nullptr && scale_input->GetStorageShape().GetDimNum() > 0) {
-        has_scale = 1;
+    const gert::Shape inputStorageShape = input_shape->GetStorageShape();
+    if (inputStorageShape.GetDimNum() != 3) {
+        OP_LOGE(context, "modulate_grad input rank must be 3, got %zu.", inputStorageShape.GetDimNum());
+        return ge::GRAPH_FAILED;
     }
-    if (shift_input != nullptr && shift_input->GetStorageShape().GetDimNum() > 0) {
-        has_shift = 1;
-    }
-    // 修复：原实现无条件 GetDim(0)/GetDim(1)/GetDim(2)，非 3 维输入会越界读 shape。
-    const gert::Shape& inShape = input_shape->GetStorageShape();
-    if (inShape.GetDimNum() != 3) {
-        return ReportTilingFailure(context->GetNodeName(), "input must be a 3-D [B, L, D] tensor, got dimNum=" +
-                                                               std::to_string(inShape.GetDimNum()));
-    }
-    const uint64_t B = inShape.GetDim(0);
-    const uint64_t L = inShape.GetDim(1);
-    const uint64_t D = inShape.GetDim(2);
-    if (!ScaleShiftShapeOk(scale_input, B, D) || !ScaleShiftShapeOk(shift_input, B, D)) {
-        return ReportTilingFailure(context->GetNodeName(),
-                                   "scale/shift (when present) must be [B, D] or broadcastable [B, 1, D] "
-                                   "matching grad_output's batch and feature dims");
+    const uint64_t B = inputStorageShape.GetDim(0);
+    const uint64_t L = inputStorageShape.GetDim(1);
+    const uint64_t D = inputStorageShape.GetDim(2);
+    const ge::DataType inputDtype = context->GetInputDesc(INPUT_INDEX)->GetDataType();
+    switch (inputDtype) {
+        case ge::DT_FLOAT16:
+            tiling.dataType = 0;
+            tiling.dataTypeSize = 2;
+            break;
+        case ge::DT_BF16:
+            tiling.dataType = 1;
+            tiling.dataTypeSize = 2;
+            break;
+        case ge::DT_FLOAT:
+            tiling.dataType = 2;
+            tiling.dataTypeSize = 4;
+            break;
+        default:
+            OP_LOGE(context, "modulate_grad unsupported input dtype %d.", static_cast<int32_t>(inputDtype));
+            return ge::GRAPH_FAILED;
     }
     tiling.B = B;
     tiling.L = L;
     tiling.D = D;
-    tiling.has_scale = has_scale;
-    tiling.has_shift = has_shift;
-    if (!ResolveDataType(context, tiling.dataType, tiling.dataTypeSize)) {
-        return ReportTilingFailure(context->GetNodeName(), "unsupported input dtype (expected fp16/bf16/fp32)");
-    }
+    tiling.has_scale = scalePresent ? 1U : 0U;
+    tiling.has_shift = shiftPresent ? 1U : 0U;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     const uint32_t block_dim = ascendcPlatform.GetCoreNumAiv();
     OP_LOGD(context, "ascendcPlatform CoreNum: %u.", block_dim);
     tiling.block_dim = block_dim;
     GenerateTilingData(&tiling, block_dim);
-    // 修复：usedCores 现在在任何路径下都已初始化；同时保证至少为 1。
-    context->SetBlockDim(tiling.usedCores > 0 ? tiling.usedCores : 1);
+    context->SetBlockDim(tiling.usedCores);
 
     tilingData.set_B(tiling.B);
     tilingData.set_L(tiling.L);
