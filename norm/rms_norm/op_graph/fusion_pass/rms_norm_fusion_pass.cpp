@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "common/inc/error_util.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/fusion/graph_rewriter.h"
@@ -30,6 +31,7 @@ using ge::TensorDesc;
 using ge::fusion::NodeIo;
 using Dims = std::vector<int64_t>;
 using ge::es::EsTensorHolder;
+constexpr const char* kPassName = "RmsNormFusionPass";
 constexpr size_t kMaxRank = 8U;
 constexpr int64_t kMaxExactInteger = 1LL << 53;
 
@@ -43,6 +45,12 @@ std::string Type(const GNode& node)
 {
     ge::AscendString type;
     return node.GetType(type) == ge::GRAPH_SUCCESS && type.GetString() != nullptr ? type.GetString() : "";
+}
+
+bool Reject(const GNode& node, const char* reason)
+{
+    OPS_LOG_D(kPassName, "guard_rejected : node=%s, %s.", Name(node).c_str(), reason);
+    return false;
 }
 
 NodeIo Source(const GNode& node, int32_t port)
@@ -296,7 +304,7 @@ bool StripAdapters(NodeIo& tensor, Match& match)
 {
     for (size_t i = 0; Adapter(Type(tensor.node)); ++i) {
         if (i >= kMaxRank || tensor.index != 0 || !CheckAdapter(tensor.node)) {
-            return false;
+            return Reject(tensor.node, "invalid keepdims restoration or too many adapters");
         }
         match.Add(tensor.node);
         tensor = Source(tensor.node, 0);
@@ -317,7 +325,7 @@ bool ParseMean(NodeIo tensor, Match& match)
         if (!ReadScalar(tensor.node, scalarPort, match.scale)) {
             scalarPort = 0;
             if (match.scaleDiv || !ReadScalar(tensor.node, scalarPort, match.scale)) {
-                return false;
+                return Reject(tensor.node, "mean scale must be constant and division must use it as the divisor");
             }
         }
         match.Add(tensor.node);
@@ -347,14 +355,14 @@ bool ParseEpsilon(NodeIo tensor, Match& match)
     if (type == "Adds") {
         float value = 0;
         if (tensor.node.GetAttr("value", value) != ge::GRAPH_SUCCESS) {
-            return false;
+            return Reject(tensor.node, "cannot read scalar epsilon attribute");
         }
         epsilon.value = value;
     } else if (type == "Add" || type == "AddV2") {
         if (!ReadScalar(tensor.node, 1, epsilon)) {
             meanPort = 1;
             if (!ReadScalar(tensor.node, 0, epsilon)) {
-                return false;
+                return Reject(tensor.node, "epsilon must be a finite scalar constant");
             }
         }
     } else {
@@ -362,7 +370,7 @@ bool ParseEpsilon(NodeIo tensor, Match& match)
     }
     match.epsilon = static_cast<float>(epsilon.value);
     if (!std::isfinite(match.epsilon) || match.epsilon < 0 || static_cast<double>(match.epsilon) != epsilon.value) {
-        return false;
+        return Reject(tensor.node, "epsilon must be nonnegative and exactly representable in FP32");
     }
     match.Add(tensor.node);
     return ParseMean(Source(tensor.node, meanPort), match);
@@ -378,7 +386,7 @@ bool ParseFactor(NodeIo tensor, bool rms, Match& match)
     if (!rms && (type == "Reciprocal" || Div(type))) {
         const int port = type == "Reciprocal" ? 0 : 1;
         if (port == 1 && !Exact(tensor.node, 0, 1.0)) {
-            return false;
+            return Reject(tensor.node, "reciprocal numerator must be exactly one");
         }
         match.Add(tensor.node);
         tensor = Source(tensor.node, port);
@@ -387,7 +395,7 @@ bool ParseFactor(NodeIo tensor, bool rms, Match& match)
         }
     } else if (type == "Pow") {
         if (!Exact(tensor.node, 1, rms ? 0.5 : -0.5)) {
-            return false;
+            return Reject(tensor.node, "root exponent must be exactly 0.5 or -0.5 for the selected form");
         }
     } else if (type != (rms ? "Sqrt" : "Rsqrt")) {
         return false;
@@ -418,11 +426,11 @@ bool ParseSquare(NodeIo normX, Match& match)
     NodeIo squareX = Source(square.node, 0);
     if (square.index != 0 || (type != "Square" && type != "Mul" && type != "Pow") ||
         (type == "Mul" && !Same(squareX, Source(square.node, 1))) || (type == "Pow" && !Exact(square.node, 1, 2.0))) {
-        return false;
+        return Reject(square.node, "square must use the same tensor twice or an exact exponent of two");
     }
     match.Add(square.node);
     if (!BaseX(normX, match) || !BaseX(squareX, match) || !Same(normX, squareX)) {
-        return false;
+        return Reject(square.node, "square and normalization inputs must have the same source and output port");
     }
     match.x = normX;
     return Desc(match.x, match.xDesc) && Desc(match.gamma, match.gammaDesc) &&
@@ -438,35 +446,35 @@ bool CheckAxes(Match& match)
         (type.back() == 'D' ? match.reduce.GetAttr("axes", axes) != ge::GRAPH_SUCCESS :
                               !ReadInts(match.reduce, 1, axes)) ||
         axes.empty()) {
-        return false;
+        return Reject(match.reduce, "input rank or nonempty constant reduction axes are unavailable");
     }
     for (auto& axis : axes) {
         axis += axis < 0 ? static_cast<int64_t>(x.size()) : 0;
         if (axis < 0 || axis >= static_cast<int64_t>(x.size())) {
-            return false;
+            return Reject(match.reduce, "reduction axis is outside the input rank");
         }
     }
     std::sort(axes.begin(), axes.end());
     if (axes.size() > x.size()) {
-        return false;
+        return Reject(match.reduce, "too many reduction axes");
     }
     const size_t begin = x.size() - axes.size();
     int64_t count = 1;
     for (size_t i = 0; i < axes.size(); ++i) {
         const auto dim = x[begin + i];
         if (axes[i] != static_cast<int64_t>(begin + i) || dim <= 0 || count > kMaxExactInteger / dim) {
-            return false;
+            return Reject(match.reduce, "axes must be unique contiguous tail axes with a static representable size");
         }
         count *= dim;
     }
     if (std::any_of(x.begin(), x.end(), [](int64_t d) { return d == 0 || d < -1; })) {
-        return false;
+        return Reject(match.reduce, "input has an empty or invalid dimension");
     }
     if (match.sum && (std::any_of(x.begin(), x.end(), [](int64_t d) { return d < 0; }) ||
                       match.scale.value !=
                           (match.scaleDiv ? static_cast<double>(count) : ReciprocalInType(count, match.scale.dtype)) ||
                       match.scale.value <= 0)) {
-        return false;
+        return Reject(match.reduce, "ReduceSum requires static input shape and an exact normalization denominator");
     }
     match.normShape = Dims(x.begin() + begin, x.end());
     match.rstdShape = x;
@@ -479,27 +487,30 @@ bool CheckAxes(Match& match)
     if (match.reduce.GetOutputDesc(0, reduced) != ge::GRAPH_SUCCESS || !Desc(match.factor, factor) ||
         match.square.GetOutputDesc(0, square) != ge::GRAPH_SUCCESS || square.GetShape().GetDims() != x ||
         reduced.GetShape().GetDims() != (keep ? match.rstdShape : Dims(x.begin(), x.begin() + begin))) {
-        return false;
+        return Reject(match.reduce, "square or reduction output shape does not match the normalized axes");
     }
     // Right-aligned broadcasting must preserve the identity of every non-reduced axis.
     auto factorShape = factor.GetShape().GetDims();
     if (factorShape.size() > x.size()) {
-        return false;
+        return Reject(match.factor.node, "normalization factor rank exceeds the input rank");
     }
     factorShape.insert(factorShape.begin(), x.size() - factorShape.size(), 1);
     if (factorShape != match.rstdShape) {
-        return false;
+        return Reject(match.factor.node, "factor broadcasting does not preserve the non-reduced axes");
     }
     const auto gamma = match.gammaDesc.GetShape().GetDims();
     if (gamma.empty() || gamma.size() > x.size() ||
         !std::all_of(gamma.begin(), gamma.end(), [](int64_t d) { return d > 0; })) {
-        return false;
+        return Reject(match.gamma.node, "gamma requires a nonempty static shape within the input rank");
     }
     Dims expected(x.size(), 1);
     std::copy(match.normShape.begin(), match.normShape.end(), expected.begin() + begin);
     auto paddedGamma = gamma;
     paddedGamma.insert(paddedGamma.begin(), x.size() - gamma.size(), 1);
-    return paddedGamma == expected && match.yDesc.GetShape().GetDims() == x;
+    if (paddedGamma != expected || match.yDesc.GetShape().GetDims() != x) {
+        return Reject(match.output, "gamma must cover only normalized axes and output shape must equal input shape");
+    }
+    return true;
 }
 
 bool CheckPrecision(Match& match, bool allowLow)
@@ -553,7 +564,7 @@ bool CheckNodes(const Match& match)
         if (entry.first.empty() || node.GetOutputsSize() != 1 || node.GetOutputDesc(0, output) != ge::GRAPH_SUCCESS ||
             output.GetFormat() != ge::FORMAT_ND || output.GetShape().GetDims().size() > kMaxRank ||
             !node.GetInControlNodes().empty() || !node.GetOutControlNodes().empty()) {
-            return false;
+            return Reject(node, "invalid output descriptor or intermediate control dependency");
         }
         const bool cast = type == "Cast";
         const auto dtype = entry.first == Name(match.affine) ? match.gammaDesc.GetDataType() : match.compute;
@@ -568,7 +579,7 @@ bool CheckNodes(const Match& match)
             if (node.GetInputDesc(static_cast<int32_t>(i), input) != ge::GRAPH_SUCCESS ||
                 !Desc(Source(node, static_cast<int32_t>(i)), producer) || !SameDesc(input, producer) ||
                 input.GetFormat() != ge::FORMAT_ND) {
-                return false;
+                return Reject(node, "input descriptor differs from its producer or uses an unsupported format");
             }
             if (i < dataInputs) {
                 if (!cast && input.GetDataType() != dtype) {
@@ -587,7 +598,7 @@ bool CheckNodes(const Match& match)
         if (entry.first != Name(match.output)) {
             for (const auto& peer : node.GetOutDataNodesAndPortIndexs(0)) {
                 if (peer.first == nullptr || match.nodes.count(Name(*peer.first)) == 0) {
-                    return false; // Never delete a live intermediate tensor.
+                    return Reject(node, "intermediate output has an external consumer");
                 }
             }
         }
@@ -605,7 +616,7 @@ bool Parse(const GNode& output, int gammaPort, int factorPort, bool allowLow, Ma
         ge::DataType from;
         ge::DataType to;
         if (!CheckCast(output, from, to) || from != ge::DT_FLOAT || !Low(to)) {
-            return false;
+            return Reject(output, "final Cast is not a supported FP32 to FP16/BF16 conversion");
         }
         match.finalCast = true;
         const auto affine = Source(output, 0);
@@ -624,7 +635,7 @@ bool Parse(const GNode& output, int gammaPort, int factorPort, bool allowLow, Ma
         }
         const auto type = Type(*peer.first);
         if (type == "Add" || type == "AddV2" || type == "Adds" || (Type(output) == "Mul" && type == "Cast")) {
-            return false; // Exclude beta and prefer the complete T3 candidate.
+            return Reject(output, "beta is unsupported and a trailing Cast must be matched as a complete candidate");
         }
     }
     match.gamma = Source(match.affine, gammaPort);
@@ -633,7 +644,7 @@ bool Parse(const GNode& output, int gammaPort, int factorPort, bool allowLow, Ma
         ge::DataType from;
         ge::DataType to;
         if (norm.index != 0 || !CheckCast(norm.node, from, to) || from != ge::DT_FLOAT || !Low(to)) {
-            return false;
+            return Reject(norm.node, "Cast before gamma does not match the supported mixed precision path");
         }
         match.beforeGammaCast = true;
         match.Add(norm.node);
@@ -645,21 +656,34 @@ bool Parse(const GNode& output, int gammaPort, int factorPort, bool allowLow, Ma
     }
     match.norm = norm.node;
     match.Add(norm.node);
-    return ParseFactor(Source(norm.node, factorPort), Div(type), match) &&
-           ParseSquare(Source(norm.node, 1 - factorPort), match) && CheckAxes(match) &&
-           CheckPrecision(match, allowLow) && CheckNodes(match);
+    if (!ParseFactor(Source(norm.node, factorPort), Div(type), match) ||
+        !ParseSquare(Source(norm.node, 1 - factorPort), match) || !CheckAxes(match)) {
+        return false;
+    }
+    if (!CheckPrecision(match, allowLow)) {
+        OPS_LOG_D(kPassName,
+                  "guard_rejected : node=%s, unsupported precision/Cast mapping, x=%d, gamma=%d, "
+                  "y=%d, compute=%d, allow_low=%d.",
+                  Name(output).c_str(), static_cast<int>(match.xDesc.GetDataType()),
+                  static_cast<int>(match.gammaDesc.GetDataType()), static_cast<int>(match.yDesc.GetDataType()),
+                  static_cast<int>(match.compute), static_cast<int>(allowLow));
+        return false;
+    }
+    if (!CheckNodes(match)) {
+        return Reject(output, "matched nodes have inconsistent dtype, broadcasting or external dependencies");
+    }
+    return true;
 }
 
 struct Boundary {
     std::vector<NodeIo> sources;
     std::vector<ge::fusion::SubgraphInput> inputs;
-    size_t x = 0;
-    size_t gamma = 0;
+    size_t x = std::numeric_limits<size_t>::max();
+    size_t gamma = std::numeric_limits<size_t>::max();
 };
 
-Boundary MakeBoundary(const Match& match)
+ge::Status MakeBoundary(const Match& match, Boundary& boundary)
 {
-    Boundary boundary;
     for (const auto& entry : match.nodes) {
         const auto& node = entry.second;
         for (size_t i = 0; i < node.GetInputsSize(); ++i) {
@@ -675,7 +699,12 @@ Boundary MakeBoundary(const Match& match)
                 boundary.sources.push_back(source);
                 boundary.inputs.emplace_back();
             }
-            (void)boundary.inputs[slot].AddInput({node, static_cast<int64_t>(i)});
+            const auto status = boundary.inputs[slot].AddInput({node, static_cast<int64_t>(i)});
+            if (status != ge::SUCCESS) {
+                OPS_LOG_E(kPassName, "Cannot add boundary input: node=%s, port=%zu, slot=%zu, status=%u.",
+                          Name(node).c_str(), i, slot, static_cast<unsigned int>(status));
+                return status;
+            }
             if (Same(source, match.x)) {
                 boundary.x = slot;
             }
@@ -684,7 +713,11 @@ Boundary MakeBoundary(const Match& match)
             }
         }
     }
-    return boundary;
+    if (boundary.x >= boundary.sources.size() || boundary.gamma >= boundary.sources.size()) {
+        OPS_LOG_E(kPassName, "Cannot locate x or gamma in boundary: output=%s.", Name(match.output).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::SUCCESS;
 }
 
 bool SetDesc(const EsTensorHolder& tensor, const TensorDesc& desc)
@@ -701,12 +734,14 @@ std::unique_ptr<ge::Graph> Replacement(const Match& match, const Boundary& bound
     for (size_t i = 0; i < boundary.sources.size(); ++i) {
         TensorDesc desc;
         if (!Desc(boundary.sources[i], desc)) {
+            OPS_LOG_E(kPassName, "Cannot read replacement input descriptor: slot=%zu.", i);
             return nullptr;
         }
         const std::string name = "rms_input_" + std::to_string(i);
         const auto data = builder.CreateInput(static_cast<int64_t>(i), name.c_str(), desc.GetDataType(),
                                               desc.GetFormat(), desc.GetShape().GetDims());
         if (!SetDesc(data, desc) || data.GetProducer()->UpdateInputDesc(0, desc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName, "Cannot initialize replacement Data descriptor: slot=%zu.", i);
             return nullptr;
         }
         inputs.push_back(data);
@@ -719,6 +754,7 @@ std::unique_ptr<ge::Graph> Replacement(const Match& match, const Boundary& bound
         auto desc = match.xDesc;
         desc.SetDataType(match.targetX);
         if (!SetDesc(x, desc)) {
+            OPS_LOG_E(kPassName, "Cannot initialize input Cast descriptor.");
             return nullptr;
         }
     }
@@ -728,11 +764,13 @@ std::unique_ptr<ge::Graph> Replacement(const Match& match, const Boundary& bound
         desc.SetShape(ge::Shape(match.normShape));
         desc.SetOriginShape(ge::Shape(match.normShape));
         if (!SetDesc(gamma, desc)) {
+            OPS_LOG_E(kPassName, "Cannot initialize gamma Reshape descriptor.");
             return nullptr;
         }
     }
     auto rms = ge::es::RmsNorm(x, gamma, match.epsilon);
     if (rms.y.GetProducer() == nullptr) {
+        OPS_LOG_E(kPassName, "Cannot create replacement RmsNorm.");
         return nullptr;
     }
     target = *rms.y.GetProducer();
@@ -740,26 +778,38 @@ std::unique_ptr<ge::Graph> Replacement(const Match& match, const Boundary& bound
     yDesc.SetDataType(match.targetX);
     if (!SetDesc(rms.y, yDesc) ||
         !SetDesc(rms.rstd, TensorDesc(ge::Shape(match.rstdShape), ge::FORMAT_ND, ge::DT_FLOAT))) {
+        OPS_LOG_E(kPassName, "Cannot initialize RmsNorm output descriptors.");
         return nullptr;
     }
     auto y = match.outputCast ? ge::es::Cast(rms.y, match.yDesc.GetDataType()) : rms.y;
     if (!SetDesc(y, match.yDesc)) {
+        OPS_LOG_E(kPassName, "Cannot initialize replacement output descriptor.");
         return nullptr;
     }
     // Constants/shape operands may be shared outside this fusion. Keep them at the boundary.
     for (size_t i = 0; i < inputs.size(); ++i) {
         if (i != boundary.x && i != boundary.gamma && y.AddControlEdge({inputs[i]}) != ge::SUCCESS) {
+            OPS_LOG_E(kPassName, "Cannot preserve replacement boundary dependency: slot=%zu.", i);
             return nullptr;
         }
     }
     const auto output = *y.GetProducer();
     const auto outputIndex = y.GetProducerOutIndex();
     auto graph = builder.BuildAndReset({y});
-    if (graph == nullptr || ge::GeUtils::InferShape(*graph, shapes) != ge::SUCCESS) {
+    if (graph == nullptr) {
+        OPS_LOG_E(kPassName, "Cannot build replacement graph.");
+        return nullptr;
+    }
+    const auto status = ge::GeUtils::InferShape(*graph, shapes);
+    if (status != ge::SUCCESS) {
+        OPS_LOG_D(kPassName, "guard_rejected : replacement InferShape failed, output=%s, status=%u.",
+                  Name(match.output).c_str(), static_cast<unsigned int>(status));
         return nullptr;
     }
     TensorDesc actual;
     if (output.GetOutputDesc(outputIndex, actual) != ge::GRAPH_SUCCESS || !SameDesc(actual, match.yDesc)) {
+        OPS_LOG_D(kPassName, "guard_rejected : replacement output contract differs, output=%s.",
+                  Name(match.output).c_str());
         return nullptr;
     }
     return graph;
@@ -770,12 +820,21 @@ bool RmsNormFusionPass::CheckTarget(const GNode& node) const
 {
     bool supported = false;
     ge::AscendString reason;
-    return ge::GeUtils::CheckNodeSupportOnAicore(node, supported, reason) == ge::SUCCESS && supported;
+    const auto status = ge::GeUtils::CheckNodeSupportOnAicore(node, supported, reason);
+    if (status != ge::SUCCESS || !supported) {
+        OPS_LOG_D(kPassName, "guard_rejected : target checker, status=%u, supported=%d, reason=%s.",
+                  static_cast<unsigned int>(status), static_cast<int>(supported),
+                  reason.GetString() != nullptr ? reason.GetString() : "unavailable");
+        return false;
+    }
+    return true;
 }
 
 ge::Status RmsNormFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
     if (graph == nullptr) {
+        OPS_LOG_E(kPassName, "Cannot run fusion on a null graph.");
+        context.SetErrorMessage("RmsNorm fusion received a null graph");
         return ge::GRAPH_FAILED;
     }
     bool changed = false;
@@ -796,20 +855,31 @@ ge::Status RmsNormFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& co
                 if (!Parse(node, order / 2, order % 2, AllowLowPrecision(), match)) {
                     continue;
                 }
-                const auto boundary = MakeBoundary(match);
+                OPS_LOG_D(kPassName, "guard_accepted : output=%s, nodes=%zu, gamma_port=%d, factor_port=%d.",
+                          Name(match.output).c_str(), match.nodes.size(), order / 2, order % 2);
+                Boundary boundary;
+                const auto boundaryStatus = MakeBoundary(match, boundary);
+                if (boundaryStatus != ge::SUCCESS) {
+                    context.SetErrorMessage("RmsNorm boundary construction failed");
+                    return boundaryStatus;
+                }
                 GNode target;
                 auto replacement = Replacement(match, boundary, target);
                 if (replacement == nullptr || !CheckTarget(target)) {
                     continue;
                 }
+                const auto outputName = Name(match.output);
                 const ge::fusion::SubgraphBoundary subgraph(boundary.inputs,
                                                             {ge::fusion::SubgraphOutput({match.output, 0})});
                 const auto status = ge::fusion::SubgraphRewriter::Replace(subgraph, std::move(*replacement), context);
                 if (status != ge::SUCCESS && status != ge::GRAPH_NOT_CHANGED) {
+                    OPS_LOG_E(kPassName, "Cannot replace subgraph: output=%s, status=%u.", outputName.c_str(),
+                              static_cast<unsigned int>(status));
                     context.SetErrorMessage("RmsNorm subgraph replacement failed");
                     return status;
                 }
                 fused = status == ge::SUCCESS;
+                OPS_LOG_D(kPassName, "replacement_%s : output=%s.", fused ? "done" : "unchanged", outputName.c_str());
             }
             if (fused) {
                 changed = true;

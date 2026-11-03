@@ -10,12 +10,57 @@
 #include <gtest/gtest.h>
 #include <cmath>
 #include <cstring>
+#include <dlfcn.h>
 #include <limits>
 #include <map>
 #include <sstream>
 #include "es_math_ops.h"
 #include "ge/compliant_node_builder.h"
+#include "ge/fusion/subgraph_boundary.h"
 #include "../../../op_graph/fusion_pass/rms_norm_fusion_pass.h"
+
+namespace {
+thread_local int boundaryFailureCountdown = -1;
+thread_local bool boundaryFailureTriggered = false;
+
+class ScopedBoundaryFailure {
+public:
+    explicit ScopedBoundaryFailure(int successfulCalls)
+    {
+        boundaryFailureCountdown = successfulCalls;
+        boundaryFailureTriggered = false;
+    }
+    ~ScopedBoundaryFailure()
+    {
+        boundaryFailureCountdown = -1;
+        boundaryFailureTriggered = false;
+    }
+};
+} // namespace
+
+namespace ge::fusion {
+// Interpose only in the UT executable, following the graph UT framework's RTLD_NEXT convention.
+// Outside the scoped failure, every call delegates to the actual GE boundary implementation.
+Status SubgraphInput::AddInput(const NodeIo& input)
+{
+    if (boundaryFailureCountdown == 0) {
+        boundaryFailureTriggered = true;
+        boundaryFailureCountdown = -1;
+        return ge::GRAPH_FAILED;
+    }
+    if (boundaryFailureCountdown > 0) {
+        --boundaryFailureCountdown;
+    }
+    using AddInputFn = Status (*)(SubgraphInput*, const NodeIo&);
+    static const auto realAddInput = reinterpret_cast<AddInputFn>(
+        dlsym(RTLD_NEXT, "_ZN2ge6fusion13SubgraphInput8AddInputERKNS0_6NodeIoE"));
+    if (realAddInput == nullptr) {
+        ADD_FAILURE() << "Cannot resolve the real GE SubgraphInput::AddInput";
+        return ge::GRAPH_FAILED;
+    }
+    return realAddInput(this, input);
+}
+} // namespace ge::fusion
 
 namespace {
 using Dims = std::vector<int64_t>;
@@ -280,6 +325,8 @@ void Check(Built built, bool fuse, bool compatible = false, bool supported = tru
     ge::CustomPassContext context;
     context.SetPassName("RmsNormFusionPassUT");
     ASSERT_EQ(pass.Run(built.graph, context), fuse ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED);
+    const auto error = context.GetErrorMessage();
+    EXPECT_TRUE(error.GetString() == nullptr || error.GetString()[0] == '\0');
     size_t count = 0;
     for (const auto& node : built.graph->GetAllNodes()) {
         count += Type(node) == "RmsNorm";
@@ -504,6 +551,32 @@ TEST(RmsNormFusionPassTest, NullGraph)
     ge::GraphPtr graph;
     ge::CustomPassContext context;
     EXPECT_EQ(pass.Run(graph, context), ge::GRAPH_FAILED);
+    ASSERT_NE(context.GetErrorMessage().GetString(), nullptr);
+    EXPECT_STREQ(context.GetErrorMessage().GetString(), "RmsNorm fusion received a null graph");
+}
+
+TEST(RmsNormFusionPassTest, BoundaryInputFailureLeavesGraphUnchanged)
+{
+    // Exercise failure at the first edge and after a boundary has been partially populated.
+    for (int successfulCalls : {0, 2}) {
+        SCOPED_TRACE(successfulCalls);
+        auto built = Build(Options{});
+        const auto before = Snapshot(built.graph);
+        TestPass pass;
+        ge::CustomPassContext context;
+        context.SetPassName("RmsNormBoundaryFailureUT");
+        {
+            ScopedBoundaryFailure failure(successfulCalls);
+            EXPECT_EQ(pass.Run(built.graph, context), ge::GRAPH_FAILED);
+            EXPECT_TRUE(boundaryFailureTriggered);
+            EXPECT_EQ(pass.checks, 0);
+            EXPECT_EQ(Snapshot(built.graph), before);
+            ASSERT_NE(context.GetErrorMessage().GetString(), nullptr);
+            EXPECT_STREQ(context.GetErrorMessage().GetString(), "RmsNorm boundary construction failed");
+        }
+        // Removing the injected failure must leave a usable, still-fusible original graph.
+        Check(built, true);
+    }
 }
 
 void Connect(ge::Graph& graph, ge::GNode source, int output, ge::GNode destination, int input)

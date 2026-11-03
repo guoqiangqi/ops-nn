@@ -18,6 +18,9 @@ y = (x * rstd) * gamma
 Pass 从最终 `Mul` 或 `Cast` 向前解析各阶段，避免为所有表达式组合建立大量重复 Pattern。
 匹配、语义检查、目标能力检查全部成功后，才调用 `SubgraphRewriter::Replace`。
 不满足条件返回 `GRAPH_NOT_CHANGED`，不得修改原图；图替换自身出错则向 GE 返回错误。
+沿用 RMSNorm 家族的公共日志宏：正常约束拒绝、目标 checker 原因及替换结果记录 DEBUG 日志，
+边界构造和图替换失败记录 ERROR 日志。边界 `AddInput` 失败立即返回其错误码，并设置
+`CustomPassContext` 错误信息；不会继续构造替换图或修改原始图。
 
 ## 支持边界
 
@@ -77,7 +80,9 @@ gamma 在这些轴上广播，归约轴不可作为独立的图切分轴。本 P
 
 图级 UT 位于 `tests/ut/op_graph/test_rms_norm_fusion_pass.cpp`，覆盖公式组合、交换输入、
 多轴/gamma 规范化、keepdims、混合精度、动态前缀、非法常量/广播/轴、输出端口身份、
-外部消费者、控制依赖、目标 checker 拒绝及幂等性。UT 的目标 checker 使用替身；
+外部消费者、控制依赖、目标 checker 拒绝、边界构造失败及幂等性。边界失败测试在 UT
+可执行文件中拦截 GE `AddInput`，覆盖首条边及部分构造后的失败，核对错误码、上下文信息和
+原图不变，解除注入后原图仍可融合。UT 的目标 checker 使用替身；
 真实 checker 和设备运行由以下 GE 集成测试验证。
 
 仓库正式 UT 入口会通过 `tests/ut/op_graph/CMakeLists.txt` 收集测例，并使用
@@ -88,7 +93,7 @@ source /path/to/cann/set_env.sh
 bash build.sh --opgraph -u --ops=rms_norm --soc=ascend950 -j8
 ```
 
-应核对 `nn_op_graph_ut` 实际运行 18 组测试；仅构建成功或“0 tests”不代表测试通过。
+应核对 `nn_op_graph_ut` 实际运行 19 组测试；仅构建成功或“0 tests”不代表测试通过。
 也可以使用下面的独立构建入口，直接链接 CANN 提供的 ES 库：
 
 ```bash

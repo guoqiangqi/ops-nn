@@ -21,8 +21,10 @@ include_directories(${CANN_PATH}/include ${CANN_PATH}/include/external ${CANN_PA
 link_directories(${CANN_PATH}/lib64)
 
 add_library(rms_norm_fusion SHARED ../../../op_graph/fusion_pass/rms_norm_fusion_pass.cpp)
+get_filename_component(RMS_NORM_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
+target_include_directories(rms_norm_fusion PRIVATE ${RMS_NORM_REPO_ROOT} ${CANN_PATH}/include/op_common)
 target_link_libraries(rms_norm_fusion ge_compiler graph graph_base es_math es_nn register
-    eager_style_graph_builder_base)
+    eager_style_graph_builder_base unified_dlog)
 add_executable(rms_norm_fusion_runner rms_norm_fusion_runner.cpp)
 target_link_libraries(rms_norm_fusion_runner rms_norm_fusion ge_runner ge_compiler graph graph_base
     es_math es_nn register ascendcl c_sec pthread dl)
