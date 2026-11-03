@@ -248,7 +248,7 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf* self)
 }
 
 template <class Intf>
-static __aicore__ inline bool IterateForKernelSplit(Intf* self)
+static __aicore__ inline bool AdvanceSubKernelState(Intf* self)
 {
     uint32_t splitWNext = self->ctx.splitWIndex_ + 1;
     self->ctx.splitWIndex_ = splitWNext >= self->ctx.tiling_->strideW ? 0 : splitWNext;
@@ -284,6 +284,121 @@ static __aicore__ inline bool IterateForKernelSplit(Intf* self)
     self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
 
     return res;
+}
+
+template <class Intf>
+static __aicore__ inline bool IterateForKernelSplit(Intf* self)
+{
+    return AdvanceSubKernelState<Intf>(self);
+}
+
+// KS-HW 块内子kernel间 A1/B1 头预取(K循环末A窗口耗尽点调用):
+// [跨子kernel而非跨块] 块内下一子kernel与本子kernel同块同GM基址(outBackPropGlobal_/
+// weightGlobal_不变), 仅K侧状态(splitIndex walk/kIter/stepK/filterW/H/curHoIdx/curHoSize)
+// 变化 — save后调用与真实推进完全相同的AdvanceSubKernelState换入下一子kernel状态,
+// 现算其kIdx=0的A1/B1头搬运参数(同一套Calc函数, 无建模误差), 发出拷贝后恢复当前子kernel
+// 状态。块回绕(末子kernel→下一块首子kernel)需跨块M状态建模, 不走本函数(残留缺陷回退中)。
+// 消费端沿用 a1HeadPreloaded_/b1HeadPreloaded_ + xblkLoad3d_ 快照恢复机制。
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void SubKernelHeadPreload(Intf* self, uint64_t kIdx)
+{
+    if ASCEND_IS_AIC_SCALAR {
+        // save 当前子kernel的K侧状态(Advance+Calc会覆写的全部字段)
+        auto savedSplitWIdx = self->ctx.splitWIndex_;
+        auto savedSplitHIdx = self->ctx.splitHIndex_;
+        auto savedRearrangeW = self->ctx.rearrangeWIndex_;
+        auto savedRearrangeH = self->ctx.rearrangeHIndex_;
+        auto savedSplitIdx = self->ctx.splitIndex_;
+        auto savedBaseUseM = self->ctx.baseUseM_;
+        auto savedMmadM = self->ctx.mmad_.m;
+        auto savedNeedCompute = self->ctx.needComputeFlag_;
+        auto savedCurHoSize = self->ctx.curHoSize_;
+        auto savedCurHoIdx = self->ctx.curHoIdx_;
+        auto savedKIter = self->ctx.kIter_;
+        auto savedTailK = self->ctx.tailK_;
+        auto savedStepKa = self->ctx.curStepKa_;
+        auto savedStepKb = self->ctx.curStepKb_;
+        auto savedKIterStepKaTail = self->ctx.kIterStepKaTail;
+        auto savedKIterStepKbTail = self->ctx.kIterStepKbTail;
+        auto savedStepKaTail = self->ctx.stepKaTail;
+        auto savedStepKbTail = self->ctx.stepKbTail;
+        auto savedLoad3d = self->ctx.load3d_;
+        auto savedRealWoSize = self->ctx.realWoSize_;
+
+        bool advanced = AdvanceSubKernelState<Intf>(self);
+        if (likely(advanced && self->ctx.needComputeFlag_)) {
+            int64_t nextDoutIdx = 0;
+            if (likely(CalcCurDoutIdx<Intf>(self, 0, nextDoutIdx))) {
+                uint64_t srcOff = 0;
+                uint64_t dstOff = 0;
+                bool zeroInit = false;
+                bool a1Ok = false;
+                if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                    Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, false>(
+                        self, 0, static_cast<uint32_t>(nextDoutIdx), self->ctx.xblkDn2NzA_, srcOff, dstOff, zeroInit);
+                    a1Ok = self->ctx.xblkDn2NzA_.dnNum > 0;
+                } else {
+                    Convolution3DBackpropFunc::CalcA1Nd2NzLoadParams<Intf>(
+                        self, 0, static_cast<uint32_t>(nextDoutIdx), self->ctx.xblkNd2NzA_, srcOff, dstOff, zeroInit);
+                    a1Ok = self->ctx.xblkNd2NzA_.ndNum > 0;
+                }
+                if (likely(a1Ok)) {
+                    // 下一子kernel的load3d_快照(含fmatrix; kExtension按kIdx=0语义修正)
+                    self->ctx.xblkLoad3d_ = self->ctx.load3d_;
+                    self->ctx.xblkLoad3d_.kExtension = (self->ctx.kIter_ > 1) ? self->ctx.tiling_->baseK :
+                                                                                self->ctx.tailK_;
+                    self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
+                    // A1头: 同块GM基址, 直接用live基址拷贝, 参数即所算即所用(无shadow参数)
+                    auto useA1Buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
+                    if (unlikely(zeroInit)) {
+                        InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
+                    }
+                    if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                        DataCopy(useA1Buf[dstOff], self->ctx.outBackPropGlobal_[srcOff], self->ctx.xblkDn2NzA_);
+                    } else {
+                        DataCopy(useA1Buf[dstOff], self->ctx.outBackPropGlobal_[srcOff], self->ctx.xblkNd2NzA_);
+                    }
+                    self->ctx.inQueL1A_.EnQue(useA1Buf);
+                    self->ctx.a1HeadPreloaded_ = 1;
+                    // B1头: 分派内部读推进后的split状态, 必须在restore前执行;
+                    // 槽位安全条件与块回绕一致(kIdx+stepKb>=kIter, 同迭代B预载已耗尽)
+                    if (likely(kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
+                        uint32_t cinSize = CalcCurCinSizeB1(self, 0);
+                        uint32_t nextCoutIdx = 0;
+                        uint32_t coutSize = 0;
+                        Convolution3DBackpropFunc::CalcCoutIndexAndSizeB1<Intf, false>(self, 0, nextCoutIdx, coutSize);
+                        self->ctx.xblkCinSize_ = cinSize;
+                        self->ctx.xblkCoutSize_ = coutSize;
+                        auto useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
+                        Convolution3DBackpropFunc::IssueB1HeadCopy<Intf>(self, cinSize, coutSize, useB1Buf);
+                        self->ctx.inQueL1B_.EnQue(useB1Buf);
+                        self->ctx.b1HeadPreloaded_ = 1;
+                    }
+                }
+            }
+        }
+        // restore 当前子kernel状态
+        self->ctx.splitWIndex_ = savedSplitWIdx;
+        self->ctx.splitHIndex_ = savedSplitHIdx;
+        self->ctx.rearrangeWIndex_ = savedRearrangeW;
+        self->ctx.rearrangeHIndex_ = savedRearrangeH;
+        self->ctx.splitIndex_ = savedSplitIdx;
+        self->ctx.baseUseM_ = savedBaseUseM;
+        self->ctx.mmad_.m = savedMmadM;
+        self->ctx.needComputeFlag_ = savedNeedCompute;
+        self->ctx.curHoSize_ = savedCurHoSize;
+        self->ctx.curHoIdx_ = savedCurHoIdx;
+        self->ctx.kIter_ = savedKIter;
+        self->ctx.tailK_ = savedTailK;
+        self->ctx.curStepKa_ = savedStepKa;
+        self->ctx.curStepKb_ = savedStepKb;
+        self->ctx.kIterStepKaTail = savedKIterStepKaTail;
+        self->ctx.kIterStepKbTail = savedKIterStepKbTail;
+        self->ctx.stepKaTail = savedStepKaTail;
+        self->ctx.stepKbTail = savedStepKbTail;
+        self->ctx.load3d_ = savedLoad3d;
+        self->ctx.realWoSize_ = savedRealWoSize;
+    }
 }
 
 template <class Intf>

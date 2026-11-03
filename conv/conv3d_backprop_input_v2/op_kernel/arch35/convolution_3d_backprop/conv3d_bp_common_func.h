@@ -30,6 +30,9 @@ namespace Convolution3DBackpropFunc {
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
 
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void SubKernelHeadPreload(Intf* self, uint64_t kIdx);
+
 using TypeFalse = struct {
     __uint128_t _[1024];
 };
@@ -138,19 +141,20 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (nextKIdx >= self->ctx.kIter_) {
         // 仅最后iterate+最后kd的末K窗口头触发跨块预取: dk>1时每kd的K循环末都达此条件,
         // 非尾kd触发会被后续kd错消费; isLastKd经传参链传入(不加ctx字段, 布局敏感UB规避)
-        // [fix KS-HW] 块内末子kernel守卫: isLastIter_ 在 mIter/nIter 单迭代块对每个子kernel
-        // 迭代都为真, 无守卫时头预取被同块下一子kernel错消费(几何不匹配→L0A/L0B越界),
-        // 仅 rearrange 双索引到尾(块内迭代walk终点)才触发 — 与 V2 触发点的守卫一致。
-        // [KS-HW 临时回退] SDXL 型用例实测触发后仍有残留行级W相位错位(消费块 m 块行1-5
-        // 错~0.25, 禁A1头后100%), 根因待定位, KS-HW 触发点先回退; NO_SPLIT 不受影响。
-        bool isLastSubKernel = true;
+        // [跨子kernel预取] KS-HW 的预取粒度是块内子kernel交界: 末K窗触发下一子kernel的
+        // A1/B1头(同块同GM基址, 触发点现算参数); 块内每个非末子kernel交界都预取, 无需
+        // isLastIter_ 守卫(不跨iterate)。walk末尾(末子kernel→下一块)为跨块场景, 残留
+        // 缺陷回退中不预取; NO_SPLIT 保持跨块预取(isLastIter_ 守卫)。
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            isLastSubKernel = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
-                              (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW) &&
-                              false; // KS-HW 残留缺陷回退, 根因定位后恢复
-        }
-        if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd && isLastSubKernel) {
-            Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
+            bool isWalkEnd = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
+                             (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW);
+            if (l0aKIdx == 0 && isLastKd && !isWalkEnd) {
+                Convolution3DBackpropFunc::SubKernelHeadPreload<Intf, ksCoutFullLoad>(self, kIdx);
+            }
+        } else {
+            if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd) {
+                Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
+            }
         }
         return;
     }

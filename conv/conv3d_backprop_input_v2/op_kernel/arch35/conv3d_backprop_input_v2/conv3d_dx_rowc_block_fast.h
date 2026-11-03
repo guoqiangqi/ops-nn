@@ -306,30 +306,26 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         // 与原 ComputeL1APreLoad/BPreLoad 的 loadFlag=(l0aKIdx/l0bKIdx==0) 语义等价
         {
             if ASCEND_IS_AIC_SCALAR {
-                // [fix KS-HW] 块内末子kernel守卫: mIter/nIter 单迭代块的 isLastIter_ 对每个
-                // 子kernel迭代都为真, 无守卫时头预取在首个子kernel末K窗就发射(consume-once),
-                // 被同块下一子kernel的 kIdx=0 当作自己的 A1/B1 消费 — 其几何(filterW/H/
-                // kExtension/dst布局)与武装快照(START子kernel)不匹配: 子kernel尺寸不均时
-                // L0A/L0B 越界(aicore exception, SDXL k3拆分[4,2,2,1] 64核实测), 均匀时消费
-                // 到下一块的 M 窗数据(OpenSora 99.979% 轻微超差)。仅在块内最后一个子kernel
-                // (rearrange 双索引到尾, 即本块迭代 walk 的终点)才允许触发跨块预取。
-                // [KS-HW 临时回退] SDXL 型 KS-HW 用例(k3s2p1/cin320/scCin112/nCnt=3, 消费块
-                // m 块行1-5 W 相位整体错位~0.25)实测触发点启用后仍有残留精度缺陷(禁用
-                // A1 头后 100%), 根因待定位, 先回退 KS-HW 的头预取触发; NO_SPLIT 预取不受
-                // 影响(magvit2 主路径已充分验证)。
-                bool isLastSubKernel = true;
-                if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                    isLastSubKernel = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
-                                      (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW) &&
-                                      false; // KS-HW 残留缺陷回退, 根因定位后恢复
-                }
                 if (l0aKIdx == 0) {
                     const uint64_t nextA1KIdx = kIdx + curStepKa;
                     if (nextA1KIdx < kIter) {
                         const uint32_t ni = static_cast<uint32_t>(nextA1KIdx);
                         IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff, needZeroInit);
-                    } else if (isLastKd && self->ctx.isLastIter_ != 0 && isLastSubKernel) {
-                        CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
+                    } else if (isLastKd) {
+                        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                            // [跨子kernel预取] KS-HW 的预取粒度是块内子kernel交界(非跨块):
+                            // 末K窗触发下一子kernel的A1/B1头(同块同GM基址, 仅K侧状态切换,
+                            // 触发点现算参数, 无建模误差); 块内每个(m,n)迭代的每个非末子kernel
+                            // 交界都预取, 无需 isLastIter_ 守卫(不跨iterate)。
+                            // walk末尾(末子kernel→下一块)需跨块M状态建模, 残留缺陷回退中不预取
+                            bool isWalkEnd = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
+                                             (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW);
+                            if (!isWalkEnd) {
+                                Convolution3DBackpropFunc::SubKernelHeadPreload<Intf, ksCoutFullLoad>(self, kIdx);
+                            }
+                        } else if (self->ctx.isLastIter_ != 0) {
+                            CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
+                        }
                     }
                 }
                 if (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0)) {
