@@ -11,7 +11,7 @@
 # dav-516r2: avg_pool 本身不交付 5162a（def 未注册），但其 arch35 tiling 源码中的
 # REGISTER_TILING_TEMPLATE 注册了 AvgPoolV2 的全部 tiling 模板（NCHW/NHWC Small/Big/SimT），
 # 不编译则 AvgPoolV2 在 5162a 上 TilingRegistry 为空 → GRAPH_FAILED（关联编译，同 slice/strided_slice 之于 pad_v3）
-set(SUPPORT_COMPUTE_UNIT "ascend950" "mc62" "ascend350" "ascend960dt" "ascend5162a")
+set(SUPPORT_COMPUTE_UNIT "ascend950" "mc62" "ascend350" "ascend960dt" "ascend5162")
 
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35" "arch35")
 

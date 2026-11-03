@@ -70,7 +70,7 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
                                        maxGatherScatterElm_) *
                     GetVecRegWidthByPlatform(context_);
     int64_t ubReservedSize = UB_RESVERVED_SIZE;
-    if (GetVecRegWidthByPlatform(context_) == 32) { // dav-516r2 (Ascend5162A) 架构隔离：UB 仅 120KB，需安全余量
+    if (GetVecRegWidthByPlatform(context_) == 32) { // dav-516r2 (Ascend5162) 架构隔离：UB 仅 120KB，需安全余量
         ubReservedSize += DAV5162_UB_MARGIN;
     }
     availableUb_ = static_cast<int64_t>(ubSize - ubReservedSize - indiceUbSize_) / dtypeSize;
