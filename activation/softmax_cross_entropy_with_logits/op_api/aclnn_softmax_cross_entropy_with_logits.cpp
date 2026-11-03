@@ -91,6 +91,7 @@ static bool CheckShape(const aclTensor* features, const aclTensor* labels, const
         OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "dimNum is %ld, must be 2, but check failed.", dimNum);
         return false;
     }
+    OP_CHECK_SHAPE_NOT_EQUAL(features, labels, return false);
     return true;
 }
 

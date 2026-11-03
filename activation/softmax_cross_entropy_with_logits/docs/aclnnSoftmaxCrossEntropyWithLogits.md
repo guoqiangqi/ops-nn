@@ -178,7 +178,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>features和labels的数据类型不在支持的范围之内。</td>
+      <td>features和labels的数据类型不在支持的范围之内，或二者的shape不一致。</td>
     </tr>
   </tbody></table>
 
