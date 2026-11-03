@@ -21,6 +21,7 @@ import os
 import sys
 from pathlib import Path
 
+from binary_util.deterministic_levels import index_list_name
 from binary_util.util import wr_json
 from binary_util.util import generate_op_static_key
 
@@ -82,6 +83,89 @@ ReuseBinary = [
 ]
 
 
+def validate_legacy_compatibility(kernel_output, level_json_paths):
+    """
+    Validate the legacy boolean outputs declared by level descriptors.
+
+    A level-aware build records its pure legacy artifacts as a list of
+    suffix-less basenames under the top-level ``legacyCompatibilityOutputs``
+    key of every level descriptor. The declarations must stay consistent,
+    both the ``.o`` object and the ``.json`` descriptor must exist for each
+    basename, the descriptors must stay free of level metadata, and together
+    they must cover both boolean modes. Returns the descriptor paths that
+    must enter binList; an empty list means the build published no
+    compatibility outputs.
+    """
+    declarations = {}
+    for path in level_json_paths:
+        with open(path, encoding="utf-8") as stream:
+            declarations[path] = json.load(stream).get("legacyCompatibilityOutputs")
+    declared = [value for value in declarations.values() if value is not None]
+    if not declared:
+        return []
+    for value in declared:
+        if (
+            not isinstance(value, list)
+            or not value
+            or any(not isinstance(name, str) or not name for name in value)
+            or len(set(value)) != len(value)
+        ):
+            raise ValueError(
+                f"legacyCompatibilityOutputs must be a list of unique basenames: {value}"
+            )
+    for path, value in declarations.items():
+        if value is None:
+            raise ValueError(f"{path} misses legacyCompatibilityOutputs")
+        if value != declared[0]:
+            raise ValueError(f"{path} declares {value}, conflicting with {declared[0]}")
+    basenames = declared[0]
+    covered = set()
+    for basename in basenames:
+        descriptor_path = f"{kernel_output}{basename}.json"
+        object_path = f"{kernel_output}{basename}.o"
+        for path in (descriptor_path, object_path):
+            if not os.path.isfile(path):
+                raise FileNotFoundError(f"Missing legacy compatibility output: {path}")
+        with open(descriptor_path, encoding="utf-8") as stream:
+            content = json.load(stream)
+        support_info = content.get("supportInfo") or {}
+        if content.get("deterministicLevelGroups") is not None:
+            raise ValueError(f"{descriptor_path} carries deterministicLevelGroups")
+        if support_info.get("deterministicLevels") is not None:
+            raise ValueError(f"{descriptor_path} carries deterministicLevels")
+        keys = support_info.get("simplifiedKey") or []
+        for key in keys:
+            if ",dt=" in key:
+                raise ValueError(f"{descriptor_path} carries level key: {key}")
+        mode = support_info.get("deterministic")
+        if mode is not None:
+            mode = str(mode).lower()
+            if mode == "ignore":
+                covered.update(("false", "true"))
+            elif mode in ("false", "true"):
+                covered.add(mode)
+            else:
+                raise ValueError(
+                    f"{descriptor_path} declares unsupported deterministic={mode!r}"
+                )
+        else:
+            for key in keys:
+                segments = key.split("/")
+                if len(segments) < 2:
+                    continue
+                for field in segments[1].split(","):
+                    if field == "d=0":
+                        covered.add("false")
+                    elif field == "d=1":
+                        covered.add("true")
+    if {"false", "true"} - covered:
+        raise ValueError(
+            f"legacy outputs {basenames} cover only {sorted(covered)}; "
+            "both boolean modes are required"
+        )
+    return [f"{kernel_output}{basename}.json" for basename in basenames]
+
+
 def generate_operator_json_content(input_json, kernel_output, json_content):
     """
     gen output json by input_json and opc json file
@@ -96,6 +180,45 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             f"{kernel_output}{opc_json_file_name}.json",
             f"{kernel_output}{opc_json_file_name}_deterministic.json",
         ]
+        # Compiler descriptors select the layout; level-aware builds publish only
+        # their level objects, while old compilers keep the legacy entries.
+        layouts = ([[0], [1, 2], [3]], [[0, 1, 2], [3]])
+        candidates = expect_outputs + [
+            f"{kernel_output}{opc_json_file_name}_{suffix}.json"
+            for suffix in ("level0", "level1_2", "level0_1_2", "level3")
+        ]
+        groups = None
+        for path in candidates:
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as stream:
+                    declared = json.load(stream).get("deterministicLevelGroups")
+                if declared and sorted(declared) in layouts:
+                    declared = sorted(declared)
+                    if groups is not None and groups != declared:
+                        raise ValueError("Conflicting deterministic level layouts")
+                    groups = declared
+        if groups is None:
+            if os.path.isfile(f"{kernel_output}{opc_json_file_name}_level0_1_2.json"):
+                groups = layouts[1]
+            elif any(
+                os.path.isfile(f"{kernel_output}{opc_json_file_name}_{suffix}.json")
+                for suffix in ("level0", "level1_2", "level3")
+            ):
+                groups = layouts[0]
+        group_by_path = {}
+        if groups is not None:
+            expect_outputs = [
+                f"{kernel_output}{opc_json_file_name}_level{'_'.join(map(str, group))}.json"
+                for group in groups
+            ]
+            missing = [path for path in expect_outputs if not os.path.isfile(path)]
+            if missing:
+                raise FileNotFoundError(f"Incomplete level outputs: {missing}")
+            group_by_path = dict(zip(expect_outputs, groups))
+            # Declared legacy boolean outputs re-enter binList for old consumers.
+            expect_outputs += validate_legacy_compatibility(
+                kernel_output, expect_outputs
+            )
         opc_json_outputs = list(
             filter(lambda fname: os.path.isfile(fname), expect_outputs)
         )
@@ -126,7 +249,21 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             json_file_path = opc_json_file_path.split("/bin/")[-1]
             one_binary_case_info = opc_info_json.get("supportInfo")
             one_binary_case_info["binInfo"] = {"jsonFilePath": json_file_path}
-            json_content.get("binList").append(one_binary_case_info)
+            list_name = index_list_name(one_binary_case_info, "binList")
+            # A level product must match its group; a missing field would
+            # otherwise silently classify it into the legacy binList.
+            expected_group = group_by_path.get(opc_json_file_path)
+            if expected_group is not None:
+                levels = one_binary_case_info.get("deterministicLevels")
+                group_levels = sorted(expected_group)
+                if list_name != "levelBinList" or sorted(levels) != group_levels:
+                    raise ValueError(
+                        f"{opc_json_file_path}: deterministicLevels {levels} "
+                        f"does not match level group {expected_group}"
+                    )
+            json_content.setdefault(list_name, []).append(one_binary_case_info)
+            if list_name == "levelBinList":
+                continue  # Do not create legacy dtype aliases for a level-only entry.
             platform_name = json_file_path.split("/")[0]
             if (
                 "MatMulV2" in opc_json_file_name
