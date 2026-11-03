@@ -179,7 +179,9 @@ install_python() {
             if grep -q "release 7" /etc/redhat-release; then
                 run_command sudo $PKG_MANAGER install -y centos-release-scl
                 run_command sudo $PKG_MANAGER install -y rh-python38 rh-python38-python-devel
-                run_command source /opt/rh/rh-python38/enable
+                set +u
+                source /opt/rh/rh-python38/enable
+                set -u
                 echo "Need to execute 'source /opt/rh/rh-python38/enable' to activate python3.8"
             else
                 run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
@@ -187,8 +189,10 @@ install_python() {
             ;;
         macos)
             run_command brew install python@3.10
-            echo 'export PATH="/usr/local/opt/python@3.10/bin:$PATH"' >> ~/.zshrc
-            run_command source ~/.zshrc
+            local python_prefix
+            python_prefix=$(brew --prefix python@3.10)
+            export PATH="$python_prefix/libexec/bin:$PATH"
+            hash -r
             ;;
         euler)
             run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
@@ -214,6 +218,7 @@ install_gcc() {
     echo -e "\n==== Checking GCC ===="
     local req_ver="7.3.0"
     local curr_ver=""
+    local gcc_check="gcc"
 
     if command -v gcc &> /dev/null; then
         curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
@@ -237,7 +242,9 @@ install_gcc() {
             if grep -q "release 7" /etc/redhat-release; then
                 run_command sudo $PKG_MANAGER install -y centos-release-scl
                 run_command sudo $PKG_MANAGER install -y devtoolset-9-gcc devtoolset-9-gcc-c++
-                run_command source /opt/rh/devtoolset-9/enable
+                set +u
+                source /opt/rh/devtoolset-9/enable
+                set -u
                 echo "Need to execute 'source /opt/rh/devtoolset-9/enable' to activate GCC9"
             else
                 run_command sudo $PKG_MANAGER install -y gcc gcc-c++
@@ -248,17 +255,19 @@ install_gcc() {
                 xcode-select --install
             fi
             run_command brew install gcc@11
-            echo 'export CC=/usr/local/bin/gcc-11' >> ~/.zshrc
-            echo 'export CXX=/usr/local/bin/g++-11' >> ~/.zshrc
-            run_command source ~/.zshrc
+            local gcc_prefix
+            gcc_prefix=$(brew --prefix gcc@11)
+            export CC="$gcc_prefix/bin/gcc-11"
+            export CXX="$gcc_prefix/bin/g++-11"
+            gcc_check="$CC"
             ;;
         euler)
             run_command sudo $PKG_MANAGER install -y gcc gcc-c++
             ;;
     esac
 
-    if command -v gcc &> /dev/null; then
-        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+    if command -v "$gcc_check" &> /dev/null; then
+        curr_ver=$("$gcc_check" --version | awk '/^gcc/ {print $NF}')
         if version_ge "$curr_ver" "$req_ver"; then
             echo "GCC installed successfully ($curr_ver)"
         else
