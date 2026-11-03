@@ -16,12 +16,14 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
+#include "graph/utils/type_utils.h"
 #include "runtime/infer_shape_context.h"
 #include "runtime/storage_shape.h"
 #include "common_dtype.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
+#include "foreach_proto_utils.h"
 
 using namespace ge;
 namespace ops {
@@ -94,6 +96,26 @@ static ge::graphStatus InferDataType4ForeachCommon(gert::InferDataTypeContext* c
         context->SetOutputDataType(i, xDtype);
     }
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferDataType4ForeachSubScalar(gert::InferDataTypeContext* context)
+{
+    const auto inputInfoDataType = context->GetIrInputInstanceInfo(0);
+    OP_CHECK_IF(inputInfoDataType == nullptr, OP_LOGE(context->GetNodeName(), "The x instance info is null."),
+                return ge::GRAPH_FAILED);
+    // x 是 DYNAMIC_INPUT，scalar 位于其全部实例之后；GetInputDataType 的入参是展平后的输入位置
+    if (inputInfoDataType->GetInstanceNum() > 0U) {
+        const auto xDataType = context->GetDynamicInputDataType(0, 0);
+        const auto expectedScalarDataType = DtypeScalarToTensor2(xDataType);
+        const auto scalarInputIndex = inputInfoDataType->GetInstanceStart() + inputInfoDataType->GetInstanceNum();
+        const auto scalarDataType = context->GetInputDataType(scalarInputIndex);
+        OP_CHECK_IF(scalarDataType != expectedScalarDataType,
+                    OP_LOGE(context->GetNodeName(), "The dtype of scalar should be %s when the dtype of x is %s.",
+                            ge::TypeUtils::DataTypeToSerialString(expectedScalarDataType).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(xDataType).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return InferDataType4ForeachCommon(context);
 }
 
 static ge::graphStatus InferShape4ForeachInplace(gert::InferShapeContext* context)
@@ -352,7 +374,7 @@ IMPL_OP_INFERSHAPE(ForeachSubScalarList)
     .InferShape(InferShape4ForeachCommon)
     .InferDataType(InferDataType4ForeachCommon);
 
-IMPL_OP_INFERSHAPE(ForeachSubScalar).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachCommon);
+IMPL_OP_INFERSHAPE(ForeachSubScalar).InferShape(InferShape4ForeachCommon).InferDataType(InferDataType4ForeachSubScalar);
 
 IMPL_OP_INFERSHAPE(ForeachReciprocal)
     .InferShape(ops::InferShape4ForeachCommon)
