@@ -17,7 +17,6 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 using namespace std;
 using namespace op;
@@ -33,7 +32,7 @@ protected:
 TEST_F(l2_gemm_syrk_test, gemm_syrk_2d_fp16)
 {
     // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({256, 512}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({256, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto alpha_desc = ScalarDesc(3.0f);
@@ -50,7 +49,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_2d_fp16)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_bf16_default_scale)
 {
     // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({2, 128, 64}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({2, 128, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
 
@@ -65,8 +64,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_bf16_default_scale)
 // 3D 张量映射）: 布局门以 shape/stride 判定为 ND 等价, 应放行
 TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_ncl_label_dense)
 {
-    // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({2, 128, 64}, ACL_BF16, ACL_FORMAT_NCL).ValueRange(0, 1);
     auto c_desc = TensorDesc({2, 128, 128}, ACL_BF16, ACL_FORMAT_NCL).ValueRange(0, 1);
 
@@ -81,7 +79,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_ncl_label_dense)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_transpose_x)
 {
     // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({512, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({256, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto alpha_desc = ScalarDesc(1.0f);
@@ -98,7 +96,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_transpose_x)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_6d)
 {
     // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({2, 2, 2, 1, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({2, 2, 2, 1, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
 
@@ -112,7 +110,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_6d)
 // cuBLAS 语义对齐: beta = 0 时主路径不读取 C，输出 = alpha * (A @ A^T)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_beta_zero_main_path)
 {
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({128, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({128, 128}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto alpha_desc = ScalarDesc(0.5f);
@@ -128,7 +126,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_beta_zero_main_path)
 // k = 0 且 beta != 0: 路由为逐元素 C = beta * C (l0op::Muls)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_k_zero_beta_nonzero)
 {
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({32, 0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto beta_desc = ScalarDesc(2.0f);
@@ -143,7 +141,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_k_zero_beta_nonzero)
 // k = 0 且 beta = 0: cuBLAS 语义 C 不被读取, 输出全 0 (l0op::ZerosLike)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_k_zero_beta_zero)
 {
-    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({32, 0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto beta_desc = ScalarDesc(0.0f);

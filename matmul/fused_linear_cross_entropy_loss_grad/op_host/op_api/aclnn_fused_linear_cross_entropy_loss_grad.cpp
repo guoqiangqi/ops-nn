@@ -29,7 +29,6 @@
 #include "opdev/op_errno.h"
 #include <vector>
 #include "base/err_msg.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -217,8 +216,10 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2201 || npuArch == Ops::Base::DAV_3510) {
+    const auto& platformInfo = GetCurrentPlatformInfo();
+    auto socVersion = platformInfo.GetSocVersion();
+    if (socVersion == SocVersion::ASCEND910B or socVersion == SocVersion::ASCEND910_93 or
+        socVersion == SocVersion::ASCEND950) {
         return true;
     }
     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");

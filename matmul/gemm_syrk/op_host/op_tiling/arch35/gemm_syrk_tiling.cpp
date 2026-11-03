@@ -16,7 +16,6 @@
 #include "gemm_syrk_tiling_strategy.h"
 #include "error_util.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 static constexpr uint32_t INDEX_A = 0;
@@ -60,11 +59,11 @@ ge::graphStatus GemmSyrkTiling::GetPlatformInfo()
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    auto npuArch = ascendcPlatform.GetCurNpuArch();
     OP_TILING_CHECK(
-        npuArch != Ops::Base::DAV_3510,
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "GemmSyrk only supports dav3510, current npuArch is %d",
-                              static_cast<int32_t>(npuArch)),
+        socVersion != platform_ascendc::SocVersion::ASCEND950,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "GemmSyrk only supports Ascend 950 / 350 (DAV_3510), current socVersion is %d",
+                              static_cast<int32_t>(socVersion)),
         return ge::GRAPH_FAILED);
     // Feed the matmul compile info consumed by the basic tiling strategy.
     mmCompileInfo_ = {};

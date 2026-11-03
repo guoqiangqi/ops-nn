@@ -53,22 +53,6 @@ class GemmSyrkTilingRuntime : public testing::TestWithParam<GemmSyrkTilingTestPa
     virtual void SetUp() {}
 };
 
-bool IsDav3510CompileInfo(const string& compileInfo)
-{
-    return compileInfo.find(R"("npuArch": "dav3510")") != string::npos ||
-           compileInfo.find(R"("npuArch":"dav3510")") != string::npos;
-}
-
-void GetPlatFormInfosDavAware(const string& compileInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
-                              map<string, string>& intrinsics, map<string, string>& socVersion)
-{
-    GetPlatFormInfos(compileInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
-    if (IsDav3510CompileInfo(compileInfo)) {
-        socVersion.clear();
-        socVersion["NpuArch"] = "3510";
-    }
-}
-
 static string get_map_string(const map<string, string>& m, const string& key)
 {
     auto it = m.find(key);
@@ -97,7 +81,7 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfosDavAware(param.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfos(param.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmSyrk"), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmSyrk")->tiling;
@@ -185,7 +169,7 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_FLOAT_EQ(syrkTilingData->beta, param.beta);
 
     // Symmetric square contract: one 16-aligned block (baseM == baseN ==
-    // mL1 == nL1), bounded by floor16(sqrt(L0C/2/4)) = 176 on DAV_3510
+    // mL1 == nL1), bounded by floor16(sqrt(L0C/2/4)) = 176 on Ascend 950
     // (single L0C half-slot accumulator).
     ASSERT_GT(syrkTilingData->baseBlock, 0U);
     EXPECT_EQ(syrkTilingData->baseBlock % 16U, 0U);
@@ -201,33 +185,33 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     EXPECT_EQ(block_dim, syrkTilingData->usedCoreNum);
 }
 
-static const string kDav3510CompileInfo = R"({
+static const string kAscend950CompileInfo = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown",
     "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
     "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "npuArch": "dav3510",
+    "CORE_NUM": 32, "socVersion": "Ascend950",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 64}
 })";
 
-// DAV_3510 with non-1:2 aic:aiv ratio (cube=32, vector=48): IsCapable fails.
-static const string kDav3510CompileInfoBadRatio = R"({
+// Ascend950 with non-1:2 aic:aiv ratio (cube=32, vector=48): IsCapable fails.
+static const string kAscend950CompileInfoBadRatio = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown",
     "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
     "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "npuArch": "dav3510",
+    "CORE_NUM": 32, "socVersion": "Ascend950",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
 static const GemmSyrkTilingTestParam general_cases_params[] = {
     // 2D fp16, m=256: block sizing comes from the BMM ASW basic strategy + syrk clamps.
-    {"GemmSyrk_dav3510_basic_2d",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_basic_2d",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -244,8 +228,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      ge::GRAPH_SUCCESS},
     // 3D fp16, batch=2, m=128.
-    {"GemmSyrk_dav3510_basic_3d",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_basic_3d",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -262,8 +246,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      2,
      ge::GRAPH_SUCCESS},
     // bf16 tail, m=17.
-    {"GemmSyrk_dav3510_bf16_tail",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_bf16_tail",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_BF16,
@@ -280,8 +264,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      ge::GRAPH_SUCCESS},
     // transpose_x, 2D: a stored (k, m) = (512, 256).
-    {"GemmSyrk_dav3510_trans_2d",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_trans_2d",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -298,8 +282,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      ge::GRAPH_SUCCESS},
     // transpose_x, 3D: a stored (batch, k, m) = (2, 64, 128).
-    {"GemmSyrk_dav3510_trans_3d",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_trans_3d",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -319,8 +303,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
     // layout is the single diagonal slot (nB == 1, every a row fetched once);
     // the wave cap must not split it into a 2x2 grid (2x GM->L1 traffic plus
     // thin 8-row tail fetches).
-    {"GemmSyrk_dav3510_skinny_40_63300",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_skinny_40_63300",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -338,8 +322,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      ge::GRAPH_SUCCESS},
     // Perf regression shapes from the on-board sweep (see stc HANDOFF):
     // block sizing must stay wave-adaptive for these mid/large m.
-    {"GemmSyrk_dav3510_perf_512_4096",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_perf_512_4096",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -356,8 +340,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      1,
      80,
      ge::GRAPH_SUCCESS},
-    {"GemmSyrk_dav3510_perf_768_8192",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_perf_768_8192",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -373,8 +357,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      8192,
      1,
      ge::GRAPH_SUCCESS},
-    {"GemmSyrk_dav3510_perf_1024_16384",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_perf_1024_16384",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -390,8 +374,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      16384,
      1,
      ge::GRAPH_SUCCESS},
-    {"GemmSyrk_dav3510_perf_1024_4096",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_perf_1024_4096",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -409,8 +393,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      160,
      ge::GRAPH_SUCCESS},
     // Reject: c is not square.
-    {"GemmSyrk_dav3510_reject_non_square_c",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_reject_non_square_c",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -428,8 +412,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      ge::GRAPH_FAILED},
     // Reject: batch-axis mismatch (no in-place broadcast).
-    {"GemmSyrk_dav3510_reject_batch_mismatch",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_reject_batch_mismatch",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -447,8 +431,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      ge::GRAPH_FAILED},
     // Reject: k == 0 (aclnn routes this to an elementwise scaling instead).
-    {"GemmSyrk_dav3510_reject_k_zero",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_reject_k_zero",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -466,8 +450,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      ge::GRAPH_FAILED},
     // Reject: dtype mismatch between a and c.
-    {"GemmSyrk_dav3510_reject_dtype_mismatch",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_reject_dtype_mismatch",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -485,8 +469,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      ge::GRAPH_FAILED},
     // Reject: transpose_x with no matching m axis on a's last dim.
-    {"GemmSyrk_dav3510_reject_trans_m_mismatch",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_reject_trans_m_mismatch",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -504,8 +488,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      0,
      ge::GRAPH_FAILED},
     // Reject: fill_mode "up" is declared but not implemented.
-    {"GemmSyrk_dav3510_reject_fill_mode_up",
-     kDav3510CompileInfo,
+    {"GemmSyrk_950_reject_fill_mode_up",
+     kAscend950CompileInfo,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,
@@ -524,8 +508,8 @@ static const GemmSyrkTilingTestParam general_cases_params[] = {
      ge::GRAPH_FAILED},
     // Reject: aicNum:aivNum != 1:2 (cube=32, vector=48): the basic tiling's
     // IsCapable fails and the strategy has no further priority.
-    {"GemmSyrk_dav3510_reject_aiv_not_double_aic",
-     kDav3510CompileInfoBadRatio,
+    {"GemmSyrk_950_reject_aiv_not_double_aic",
+     kAscend950CompileInfoBadRatio,
      ge::FORMAT_ND,
      ge::FORMAT_ND,
      DT_FLOAT16,

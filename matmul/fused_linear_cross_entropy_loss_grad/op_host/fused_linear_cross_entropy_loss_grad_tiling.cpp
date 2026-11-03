@@ -21,7 +21,6 @@
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 
@@ -302,9 +301,9 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 
     // tiling设定
     context->SetBlockDim(aicNum);
-    // kernel 内跨核 flag 计数屏障要求全部 launch 核共驻; dav_3510 上 stream 调度可能
+    // kernel 内跨核 flag 计数屏障要求全部 launch 核共驻; 950 上 stream 调度可能
     // 派发不全导致计数不齐而挂死, 需声明 batch 调度模式保障全核派发
-    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3510) {
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
         const auto scheduleStatus = context->SetScheduleMode(1);
         OP_CHECK_IF(scheduleStatus != ge::GRAPH_SUCCESS,
                     Ops::NN::ReportMatmulTilingError(
@@ -596,9 +595,9 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 
     // tiling设定
     context->SetBlockDim(aicNum);
-    // kernel 内跨核 flag 计数屏障要求全部 launch 核共驻; dav_3510 上 stream 调度可能
+    // kernel 内跨核 flag 计数屏障要求全部 launch 核共驻; 950 上 stream 调度可能
     // 派发不全导致计数不齐而挂死, 需声明 batch 调度模式保障全核派发
-    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3510) {
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
         const auto scheduleStatus = context->SetScheduleMode(1);
         OP_CHECK_IF(scheduleStatus != ge::GRAPH_SUCCESS,
                     Ops::NN::ReportMatmulTilingError(

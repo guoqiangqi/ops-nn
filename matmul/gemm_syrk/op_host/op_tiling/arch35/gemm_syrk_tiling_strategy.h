@@ -16,7 +16,6 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_base.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 namespace gemm_syrk {
@@ -24,7 +23,7 @@ namespace strategy {
 constexpr int32_t SYRK_BASE = 0;
 
 const static std::map<NpuArch, std::vector<int32_t>> GemmSyrkPrioritiesMap = {
-    {Ops::Base::DAV_3510, {strategy::SYRK_BASE}},
+    {NpuArch::DAV_3510, {strategy::SYRK_BASE}},
 };
 
 inline std::vector<int32_t> GetGemmSyrkPriorities(NpuArch npuArch)

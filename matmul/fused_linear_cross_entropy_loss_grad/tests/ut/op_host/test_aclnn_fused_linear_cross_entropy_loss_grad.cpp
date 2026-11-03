@@ -12,7 +12,6 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -62,7 +61,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or
-        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     } else {
         // 空tensor直接返回成功，未及平台校验
@@ -70,9 +69,9 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     }
 }
 
-TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_dav3510_success)
+TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_ascend950_success)
 {
-    NpuArchManager archManager(Ops::Base::DAV_3510);
+    SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t BT = 8192;
     int64_t H = 4096;
     int64_t V = 19392;
@@ -144,7 +143,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or
-        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     } else {
         EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_RUNTIME_ERROR);
@@ -454,7 +453,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test,
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or
-        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
     } else {
         EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_RUNTIME_ERROR);

@@ -398,7 +398,7 @@ TEST_F(fused_linear_cross_entropy_loss_grad_test, test_mem_friendly_case)
     free(path_);
 }
 
-// DAV_3510 满核28块: BT=512 触发多 baseM 块与 wsNum workspace 轮转路径
+// ascend950 满核28块: BT=512 触发多 baseM 块与 wsNum workspace 轮转路径
 // tiling 字段依据 HighPerfTilingFunc 公式推导:
 //   BT_16ALIGNED=512, baseM/baseN=128/256, baseK=64(BT<23296)
 //   V64BAlignedSize=256, VOut512BAlignedSize=256, VOut32BAlignedSize=256, stride均为0(V*4/V*2 恰好对齐)
@@ -408,8 +408,8 @@ TEST_F(fused_linear_cross_entropy_loss_grad_test, test_mem_friendly_case)
 TEST_F(fused_linear_cross_entropy_loss_grad_test, test_high_perf_case_aicore28_multiblock)
 {
 #if defined(UT_SOC_VERSION)
-    // 本用例按 DAV_3510 满核28块拓扑构造 tiling(aicNum=28/aivNum=56),
-    // 仅在 dav_3510 的 UT 目标中执行; 其它平台(如 910B1 上限20核)会因块数超限 abort
+    // 本用例按 ascend950 满核28块拓扑构造 tiling(aicNum=28/aivNum=56),
+    // 仅在 950 的 UT 目标中执行; 其它平台(如 910B1 上限20核)会因块数超限 abort
     if (std::string(UT_SOC_VERSION).find("950") == std::string::npos) {
         GTEST_SKIP() << "950 aicore28 topology UT, skip on " << UT_SOC_VERSION;
     }
@@ -544,11 +544,11 @@ TEST_F(fused_linear_cross_entropy_loss_grad_test, test_high_perf_case_aicore28_m
     AscendC::GmFree(tiling);
 }
 
-// DAV_3510 满核28块: mem_friendly 分支(softmax为空, lmax/se 重算路径)
+// ascend950 满核28块: mem_friendly 分支(softmax为空, lmax/se 重算路径)
 TEST_F(fused_linear_cross_entropy_loss_grad_test, test_mem_friendly_case_aicore28)
 {
 #if defined(UT_SOC_VERSION)
-    // 本用例按 DAV_3510 满核28块拓扑构造 tiling, 仅在 dav_3510 的 UT 目标中执行
+    // 本用例按 ascend950 满核28块拓扑构造 tiling, 仅在 950 的 UT 目标中执行
     if (std::string(UT_SOC_VERSION).find("950") == std::string::npos) {
         GTEST_SKIP() << "950 aicore28 topology UT, skip on " << UT_SOC_VERSION;
     }

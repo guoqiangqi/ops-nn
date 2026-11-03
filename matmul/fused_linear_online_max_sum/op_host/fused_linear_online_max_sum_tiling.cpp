@@ -24,7 +24,6 @@
 #include "platform/platform_infos_def.h"
 #include "fused_linear_online_max_sum_tiling.h"
 #include "../op_kernel/arch35/fused_linear_online_max_sum_tiling_key.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ge;
 using namespace std;
@@ -127,7 +126,9 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::Init()
     opName_ = tilingContext_->GetNodeName();
     OP_LOGD(opName_, "FusedLinearOnlineMaxSumTiling init.");
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext_->GetPlatformInfo());
-    isArch35Soc_ = platformInfo.GetCurNpuArch() == Ops::Base::DAV_3510;
+    auto socVersion = platformInfo.GetSocVersion();
+    isArch35Soc_ = (socVersion == platform_ascendc::SocVersion::ASCEND950) ||
+                   (socVersion == platform_ascendc::SocVersion::ASCEND350);
 
     aiVecNum_ = platformInfo.GetCoreNumAiv();
     aiCubeNum_ = platformInfo.GetCoreNumAic();
