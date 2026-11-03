@@ -108,6 +108,7 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
 
     for (uint64_t i = 0; i < x1->Size(); i++) {
         OP_CHECK_MAX_DIM((*x1)[i], MAX_SUPPORT_DIMS_NUMS, return false);
+        OP_CHECK_MAX_DIM((*out)[i], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
     for (uint64_t i = 0; i < x1->Size(); i++) {
@@ -115,8 +116,18 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*weight)[i], return false);
     }
 
+    // out may use a different shape, but must hold at least as many elements as x1; the kernel writes the
+    // first numel(x1) elements into out and leaves the remaining elements untouched.
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return false);
+        int64_t x1ShapeSize = (*x1)[i]->GetViewShape().GetShapeSize();
+        int64_t outShapeSize = (*out)[i]->GetViewShape().GetShapeSize();
+        if (outShapeSize < x1ShapeSize) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The shape size of the %lu th tensor in tensor list out should be greater than or equal to that "
+                    "of the tensor in the same position of x1, x1 is %ld, out is %ld.",
+                    i, x1ShapeSize, outShapeSize);
+            return false;
+        }
     }
     return true;
 }
