@@ -31,6 +31,28 @@ static ge::graphStatus InferShape4HardShrinkGrad(gert::InferShapeContext* contex
         return ge::GRAPH_FAILED;
     }
 
+    // 跨输入一致性校验：features 与 gradients 同形（与 tiling 校验同口径：rank-0 标量按
+    // {1} 归一化参与比较；rank 与逐维长度不等时显式拒绝，broadcast 能力由 aclnn 通路承载）
+    const gert::Shape* featuresShape = context->GetInputShape(1);
+    if (featuresShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const size_t gradientsRank = (inputShape->GetDimNum() == 0) ? 1 : inputShape->GetDimNum();
+    const size_t featuresRank = (featuresShape->GetDimNum() == 0) ? 1 : featuresShape->GetDimNum();
+    OP_CHECK_IF(gradientsRank != featuresRank,
+                OP_LOGE(context->GetNodeName(), "HardShrinkGrad: rank mismatch: gradients=%zu, features=%zu",
+                        inputShape->GetDimNum(), featuresShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < gradientsRank; ++i) {
+        const int64_t gradientsDim = (inputShape->GetDimNum() == 0) ? 1 : inputShape->GetDim(i);
+        const int64_t featuresDim = (featuresShape->GetDimNum() == 0) ? 1 : featuresShape->GetDim(i);
+        OP_CHECK_IF(
+            gradientsDim != featuresDim,
+            OP_LOGE(context->GetNodeName(), "HardShrinkGrad: shape mismatch at dim %zu: gradients=%ld, features=%ld", i,
+                    gradientsDim, featuresDim),
+            return ge::GRAPH_FAILED);
+    }
+
     gert::Shape* outputShape = context->GetOutputShape(0);
     if (outputShape == nullptr) {
         return ge::GRAPH_FAILED;
