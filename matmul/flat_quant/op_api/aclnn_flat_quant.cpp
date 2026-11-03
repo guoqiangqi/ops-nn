@@ -199,7 +199,6 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     auto p2Shape = kroneckerP2->GetViewShape();
     auto outShape = out->GetViewShape();
     auto quantScaleShape = quantScale->GetViewShape();
-    std::cout << "WYF--P2的维度是:" << p2Shape.GetDimNum() << std::endl;
     if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
         OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
                  OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
