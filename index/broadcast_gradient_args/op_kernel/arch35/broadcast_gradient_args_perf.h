@@ -21,6 +21,94 @@ namespace BroadcastGradientArgs {
 using namespace AscendC;
 
 template <typename T>
+__simd_vf__ inline void BroadcastGradientArgsCalcReduceAxesVF(__ubuf__ T* x, __ubuf__ int32_t* y, uint32_t xLen,
+                                                              uint16_t vLoopT, uint16_t vlInput, uint16_t vLoopInt64,
+                                                              uint16_t vlInt64)
+{
+    uint32_t srg0 = xLen;
+    Reg::RegTensor<int32_t> init_index_reg, calc_index_reg, x_int32_reg, dst_reg;
+    Reg::RegTensor<T> in_reg;
+    Reg::UnalignRegForStore ureg;
+    Reg::MaskReg maskCompare;
+    Reg::MaskReg maskCalc;
+    Reg::MaskReg maskAll = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
+    Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+    Reg::Arange(init_index_reg, 0);
+    if constexpr (IsSameType<T, int64_t>::value) {
+        for (uint16_t i = 0; i < vLoopInt64; i++) {
+            Reg::Adds(calc_index_reg, init_index_reg, i * vlInt64, maskAll);
+            Reg::LoadAlign(in_reg, x + static_cast<uint32_t>(i * vlInt64));
+            maskCalc = Reg::UpdateMask<int64_t>(srg0);
+            // mask未选择位置会置0，对尾块无影响
+            Reg::Cast<int32_t, int64_t, castTraitB642B32>(x_int32_reg, in_reg, maskCalc);
+            Reg::Pack((Reg::RegTensor<uint32_t>&)x_int32_reg, (Reg::RegTensor<uint64_t>&)x_int32_reg);
+            Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, x_int32_reg, 1, maskAll);
+            Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
+            Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
+        }
+    } else {
+        for (uint16_t i = 0; i < vLoopT; i++) {
+            maskCalc = Reg::UpdateMask<int32_t>(srg0);
+            Reg::Adds(calc_index_reg, init_index_reg, i * vlInput, maskAll);
+            Reg::LoadAlign(in_reg, x + static_cast<uint32_t>(i * vlInput));
+            Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, in_reg, 1, maskCalc);
+            Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
+            Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
+        }
+    }
+    Reg::StoreUnAlignPost(y, ureg);
+}
+
+template <typename T>
+__simd_vf__ inline void BroadcastGradientArgsCheckInputVF(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ T* invalidFlag,
+                                                          __ubuf__ T* equalFlag, uint32_t calcLen, uint16_t vLoopT,
+                                                          uint16_t vlInput)
+{
+    Reg::RegTensor<T> x1_reg, x2_reg, one_reg, zero_reg, eq_flag_reg, bool_reg1, bool_reg2, out_eq_reg, out_invalid_reg;
+    Reg::MaskReg maskCompare0, maskCompare1, maskCompare2;
+    Reg::MaskReg maskCalc;
+    Reg::MaskReg maskMerge = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
+    Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+    Reg::Duplicate(one_reg, 1, maskAll);
+    Reg::Duplicate(zero_reg, 0, maskAll);
+    Reg::Duplicate(out_eq_reg, 0, maskAll);
+    Reg::Duplicate(out_invalid_reg, 0, maskAll);
+    for (uint16_t i = 0; i < vLoopT; i++) {
+        maskCalc = Reg::UpdateMask<T>(calcLen);
+        Reg::LoadAlign(x1_reg, x1 + static_cast<uint32_t>(i * vlInput));
+        Reg::LoadAlign(x2_reg, x2 + static_cast<uint32_t>(i * vlInput));
+        // x1 x2不等的维度标识为true
+        Reg::Compare<T, CMPMODE::NE>(maskCompare0, x1_reg, x2_reg, maskCalc);
+        // x1 维度值不等于1维度标识为true
+        Reg::Compares<T, CMPMODE::NE>(maskCompare1, x1_reg, 1, maskCalc);
+        // x2 维度值不等于1维度标识为true
+        Reg::Compares<T, CMPMODE::NE>(maskCompare2, x2_reg, 1, maskCalc);
+        // maskReg转RegTensor
+        // 可修改为Mask计算
+        Reg::Select(eq_flag_reg, one_reg, zero_reg, maskCompare0);
+        Reg::Select(bool_reg1, one_reg, zero_reg, maskCompare1);
+        Reg::Select(bool_reg2, one_reg, zero_reg, maskCompare2);
+        // 将未筛选的置0
+        Reg::Adds(eq_flag_reg, eq_flag_reg, 0, maskCalc);
+        // 两次与筛选出(x1 != x2) && (x1 != 1) && (x2 != 1)
+        Reg::And(bool_reg1, bool_reg1, eq_flag_reg, maskCalc);
+        Reg::And(bool_reg2, bool_reg2, bool_reg1, maskCalc);
+        // 与之前vl循环的结果Max
+        Reg::Max(out_eq_reg, out_eq_reg, eq_flag_reg, maskAll);
+        Reg::Max(out_invalid_reg, out_invalid_reg, bool_reg2, maskAll);
+    }
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x1_reg, out_invalid_reg, maskAll);
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x2_reg, out_eq_reg, maskAll);
+    Reg::StoreAlign(invalidFlag, x1_reg, maskMerge);
+    Reg::StoreAlign(equalFlag, x2_reg, maskMerge);
+}
+
+} // namespace BroadcastGradientArgs
+
+namespace BroadcastGradientArgs {
+using namespace AscendC;
+
+template <typename T>
 class BroadcastGradientArgsPerf : public BroadcastGradientArgsBase<T> {
 public:
     __aicore__ inline BroadcastGradientArgsPerf(){};
@@ -74,88 +162,8 @@ public:
 
     __aicore__ inline int64_t CalcReduceAxes(__ubuf__ T* x, __ubuf__ int32_t* y, uint32_t xLen)
     {
-        __VEC_SCOPE__
-        {
-            uint32_t srg0 = xLen;
-            Reg::RegTensor<int32_t> init_index_reg, calc_index_reg, x_int32_reg, dst_reg;
-            Reg::RegTensor<T> in_reg;
-            Reg::UnalignRegForStore ureg;
-            Reg::MaskReg maskCompare;
-            Reg::MaskReg maskCalc;
-            Reg::MaskReg maskAll = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
-            Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
-            Reg::Arange(init_index_reg, 0);
-            if constexpr (IsSameType<T, int64_t>::value) {
-                for (uint16_t i = 0; i < vLoopInt64; i++) {
-                    Reg::Adds(calc_index_reg, init_index_reg, i * vlInt64, maskAll);
-                    Reg::LoadAlign(in_reg, x + i * vlInt64);
-                    maskCalc = Reg::UpdateMask<int64_t>(srg0);
-                    // mask未选择位置会置0，对尾块无影响
-                    Reg::Cast<int32_t, int64_t, castTraitB642B32>(x_int32_reg, in_reg, maskCalc);
-                    Reg::Pack((Reg::RegTensor<uint32_t>&)x_int32_reg, (Reg::RegTensor<uint64_t>&)x_int32_reg);
-                    Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, x_int32_reg, 1, maskAll);
-                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
-                    Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
-                }
-            } else {
-                for (uint16_t i = 0; i < vLoopT; i++) {
-                    maskCalc = Reg::UpdateMask<int32_t>(srg0);
-                    Reg::Adds(calc_index_reg, init_index_reg, i * vlInput, maskAll);
-                    Reg::LoadAlign(in_reg, x + i * vlInput);
-                    Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, in_reg, 1, maskCalc);
-                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
-                    Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
-                }
-            }
-            Reg::StoreUnAlignPost(y, ureg);
-        }
+        asc_vf_call<BroadcastGradientArgsCalcReduceAxesVF<T>>(x, y, xLen, vLoopT, vlInput, vLoopInt64, vlInt64);
         return ((Reg::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
-    }
-
-    __aicore__ inline void CheckInput(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ T* invalidFlag, __ubuf__ T* equalFlag,
-                                      uint32_t calcLen)
-    {
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<T> x1_reg, x2_reg, one_reg, zero_reg, eq_flag_reg, bool_reg1, bool_reg2, out_eq_reg,
-                out_invalid_reg;
-            Reg::MaskReg maskCompare0, maskCompare1, maskCompare2;
-            Reg::MaskReg maskCalc;
-            Reg::MaskReg maskMerge = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
-            Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
-            Reg::Duplicate(one_reg, 1, maskAll);
-            Reg::Duplicate(zero_reg, 0, maskAll);
-            Reg::Duplicate(out_eq_reg, 0, maskAll);
-            Reg::Duplicate(out_invalid_reg, 0, maskAll);
-            for (uint16_t i = 0; i < vLoopT; i++) {
-                maskCalc = Reg::UpdateMask<T>(calcLen);
-                Reg::LoadAlign(x1_reg, x1 + i * vlInput);
-                Reg::LoadAlign(x2_reg, x2 + i * vlInput);
-                // x1 x2不等的维度标识为true
-                Reg::Compare<T, CMPMODE::NE>(maskCompare0, x1_reg, x2_reg, maskCalc);
-                // x1 维度值不等于1维度标识为true
-                Reg::Compares<T, CMPMODE::NE>(maskCompare1, x1_reg, 1, maskCalc);
-                // x2 维度值不等于1维度标识为true
-                Reg::Compares<T, CMPMODE::NE>(maskCompare2, x2_reg, 1, maskCalc);
-                // maskReg转RegTensor
-                // 可修改为Mask计算
-                Reg::Select(eq_flag_reg, one_reg, zero_reg, maskCompare0);
-                Reg::Select(bool_reg1, one_reg, zero_reg, maskCompare1);
-                Reg::Select(bool_reg2, one_reg, zero_reg, maskCompare2);
-                // 将未筛选的置0
-                Reg::Adds(eq_flag_reg, eq_flag_reg, 0, maskCalc);
-                // 两次与筛选出(x1 != x2) && (x1 != 1) && (x2 != 1)
-                Reg::And(bool_reg1, bool_reg1, eq_flag_reg, maskCalc);
-                Reg::And(bool_reg2, bool_reg2, bool_reg1, maskCalc);
-                // 与之前vl循环的结果Max
-                Reg::Max(out_eq_reg, out_eq_reg, eq_flag_reg, maskAll);
-                Reg::Max(out_invalid_reg, out_invalid_reg, bool_reg2, maskAll);
-            }
-            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x1_reg, out_invalid_reg, maskAll);
-            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x2_reg, out_eq_reg, maskAll);
-            Reg::StoreAlign(invalidFlag, x1_reg, maskMerge);
-            Reg::StoreAlign(equalFlag, x2_reg, maskMerge);
-        }
     }
 
     __aicore__ inline void Process()
@@ -198,7 +206,8 @@ public:
         __ubuf__ T* invalidFlagUbAddr = (__ubuf__ T*)invalidFlagUb.GetPhyAddr();
         __ubuf__ T* equalFlagUbAddr = (__ubuf__ T*)equalFlagUb.GetPhyAddr();
 
-        CheckInput(x1UbAddr, x2UbAddr, invalidFlagUbAddr, equalFlagUbAddr, tilingData_->maxRank);
+        asc_vf_call<BroadcastGradientArgsCheckInputVF<T>>(x1UbAddr, x2UbAddr, invalidFlagUbAddr, equalFlagUbAddr,
+                                                          static_cast<uint32_t>(tilingData_->maxRank), vLoopT, vlInput);
         // invalidFlagUb.GetValue Scalar操作依赖CheckInput VF计算完成
         SetFlag<HardEvent::V_S>(1);
         WaitFlag<HardEvent::V_S>(1);

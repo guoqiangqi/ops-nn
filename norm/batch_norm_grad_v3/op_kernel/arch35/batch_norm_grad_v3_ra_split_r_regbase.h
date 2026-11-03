@@ -24,6 +24,142 @@
 namespace BatchNormGradV3 {
 using namespace AscendC;
 
+template <typename DY_TYPE>
+__simd_vf__ inline void RaSplitRProcessMainBlockVF(__ubuf__ DY_TYPE* xAddr, __ubuf__ DY_TYPE* dyAddr,
+                                                   __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                   __ubuf__ float* xMainAddr, __ubuf__ float* dyMainAddr,
+                                                   uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                   uint16_t outerLoopStride, uint16_t innerLoopStride, uint32_t aLength)
+{
+    Reg::MaskReg pMask;
+    uint32_t count = aLength;
+    Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = Reg::UpdateMask<float>(count);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            int32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<DY_TYPE>(xAddr, xMainReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(dyAddr, dyMainReg, pMask, offset);
+            Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
+            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+        }
+    }
+}
+
+template <typename DY_TYPE>
+__simd_vf__ inline void RaSplitRProcessFoldBlockVF(__ubuf__ float* dyMainAddr, __ubuf__ float* xMainAddr,
+                                                   __ubuf__ DY_TYPE* dyFoldAddr, __ubuf__ DY_TYPE* xFoldAddr,
+                                                   __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                   uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                   uint16_t outerLoopStride, uint16_t innerLoopStride, uint32_t aLength)
+{
+    Reg::MaskReg pMask;
+    uint32_t count = aLength;
+    Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = Reg::UpdateMask<float>(count);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            int32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
+            Reg::Add<float, Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg, pMask);
+            StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
+            LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
+            Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
+            Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
+            StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
+        }
+    }
+}
+
+__simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* src, uint32_t aLength,
+                                              int64_t cacheIdLoop, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                              uint32_t outerLoopStride, uint32_t innerLoopStride)
+{
+    uint32_t sreg = static_cast<uint32_t>(aLength);
+    Reg::RegTensor<float> srcReg, cacheReg;
+    Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = Reg::UpdateMask<float>(sreg);
+        LoadAlign(srcReg, (__ubuf__ float*)src + static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            int32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadAlign(cacheReg, (__ubuf__ float*)dst + offset);
+            Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
+        }
+        StoreAlign((__ubuf__ float*)dst + static_cast<uint32_t>(i * outerLoopStride + cacheIdLoop * innerLoopStride),
+                   srcReg, pMask);
+    }
+}
+
+template <typename WEIGHT_TYPE>
+__simd_vf__ inline void RaSplitRDbetaDgammaTypeConversVF(__ubuf__ float* dbetaTmpLocal, __ubuf__ float* dgammaTmpLocal,
+                                                         __ubuf__ WEIGHT_TYPE* dbetaOutLocal,
+                                                         __ubuf__ WEIGHT_TYPE* dgammaOutLocal, uint32_t aLength,
+                                                         uint16_t loopNum)
+{
+    MaskReg pregMask;
+    uint32_t sreg = aLength;
+    RegTensor<float> regDbeta, regDgamma;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        pregMask = Reg::UpdateMask<float>(sreg);
+        int32_t offset = i * VL_FP32;
+        LoadOneTensor<float>(dbetaTmpLocal, regDbeta, pregMask, offset);
+        LoadOneTensor<float>(dgammaTmpLocal, regDgamma, pregMask, offset);
+        StoreOneTensor<WEIGHT_TYPE>(dbetaOutLocal, regDbeta, pregMask, offset);
+        StoreOneTensor<WEIGHT_TYPE>(dgammaOutLocal, regDgamma, pregMask, offset);
+    }
+}
+
+template <typename DY_TYPE, typename WEIGHT_TYPE>
+__simd_vf__ inline void RaSplitRCalDxVF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TYPE* xAddr, __ubuf__ float* meanAddr,
+                                        __ubuf__ float* rstdAddr, __ubuf__ WEIGHT_TYPE* gammaAddr,
+                                        __ubuf__ DY_TYPE* dxAddr, __ubuf__ float* dbetaAddr, __ubuf__ float* dgammaAddr,
+                                        uint16_t outerLoopTimes, uint16_t innerLoopTimes, uint16_t outerLoopStride,
+                                        uint16_t innerLoopStride, uint16_t aLength, float reciprocal)
+{
+    Reg::MaskReg pMask;
+    uint32_t count = aLength;
+    Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = Reg::UpdateMask<float>(count);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            uint32_t offset = i * outerLoopStride + j * innerLoopStride;
+            LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
+            LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
+            Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
+            Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
+            Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
+            Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
+            Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
+            StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
+        }
+    }
+}
+
+} // namespace BatchNormGradV3
+
+namespace BatchNormGradV3 {
+using namespace AscendC;
+
 // 切R模板的编译期分发档位,与 host GetTilingKey 的 50/51/52 一一对应。
 // 放在 namespace 作用域(而非类内),使 apt.cpp 的模板实参可以直接引用而不必先实例化本类。
 constexpr uint32_t RA_SPLIT_R_MODE_GENERIC = 0;
@@ -150,9 +286,9 @@ private:
     // 触发条件由host GetTilingKey()保证(含合计UB校验)，kernel不再自检：
     //  - 各核行数一致(blockFactor==tailBlockFactor)，避免尾核走不同路径导致混路径/SyncAll错配；
     //  - 单核binaryBlockCnt==2(恰好main+1个fold)、binaryFoldPoint==1，与fused stage0结构匹配；
-    //  - fused-single: aLoopTimes==1(单A块,C≤aFactor)，dtype无关(fp32/fp16/bf16)；
+    //  - fused-single: aLoopTimes==1(单A块, C≤aFactor)，dtype无关(fp32/fp16/bf16)；
     //  - fused-pair: aLoopTimes==2，仅fp32(fp16/bf16的aFactorAlign=128使pair UB超限)；
-    //    含部分尾块(C∈(aFactor,2*aFactor)非整除)，ProcessFusedPairFp32按每个tile取aLength(aFactorTail)。
+    //    含部分尾块(C∈(aFactor, 2*aFactor)非整除)，ProcessFusedPairFp32按每个tile取aLength(aFactorTail)。
     //  注：aLoopTimes>2时跨核同步翻倍开销超过GM重读收益(实测更慢)，故不放开，由generic承接。
 
     // fused-single 与 fused-pair 的 UB 布局完全一致，仅 dy/x 输入 que 的深度不同(inBufNum)：
@@ -448,33 +584,15 @@ private:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aFactorAlign_;
 
-        __VEC_SCOPE__
-        {
-            __ubuf__ DY_TYPE* xAddr = (__ubuf__ DY_TYPE*)xTensor.GetPhyAddr();
-            __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dyTensor.GetPhyAddr();
-            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor_.GetPhyAddr();
-            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
-            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMainTensor_.GetPhyAddr();
-            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMainTensor_.GetPhyAddr();
-            Reg::MaskReg pMask;
-            uint32_t count = aLength;
-            Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = Reg::UpdateMask<float>(count);
-                LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    int32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<DY_TYPE>(xAddr, xMainReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(dyAddr, dyMainReg, pMask, offset);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
-                    StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-                    StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-                }
-            }
-        }
+        __ubuf__ DY_TYPE* xAddr = (__ubuf__ DY_TYPE*)xTensor.GetPhyAddr();
+        __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dyTensor.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor_.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
+        __ubuf__ float* xMainAddr = (__ubuf__ float*)xMainTensor_.GetPhyAddr();
+        __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMainTensor_.GetPhyAddr();
+        asc_vf_call<RaSplitRProcessMainBlockVF<DY_TYPE>>(xAddr, dyAddr, meanAddr, rstdAddr, xMainAddr, dyMainAddr,
+                                                         outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                                         innerLoopStride, aLength);
     }
 
     __aicore__ inline void ProcessFoldBlock(int64_t rLength, int64_t aLength)
@@ -488,37 +606,15 @@ private:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aFactorAlign_;
 
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMainTensor_.GetPhyAddr();
-            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMainTensor_.GetPhyAddr();
-            __ubuf__ DY_TYPE* dyFoldAddr = (__ubuf__ DY_TYPE*)dyFoldTensor_.GetPhyAddr();
-            __ubuf__ DY_TYPE* xFoldAddr = (__ubuf__ DY_TYPE*)xFoldTensor_.GetPhyAddr();
-            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor_.GetPhyAddr();
-            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
-            Reg::MaskReg pMask;
-            uint32_t count = aLength;
-            Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = Reg::UpdateMask<float>(count);
-                LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    int32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
-                    Reg::Add<float, Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg, pMask);
-                    StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
-                    LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
-                    Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
-                    StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
-                }
-            }
-        }
+        __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMainTensor_.GetPhyAddr();
+        __ubuf__ float* xMainAddr = (__ubuf__ float*)xMainTensor_.GetPhyAddr();
+        __ubuf__ DY_TYPE* dyFoldAddr = (__ubuf__ DY_TYPE*)dyFoldTensor_.GetPhyAddr();
+        __ubuf__ DY_TYPE* xFoldAddr = (__ubuf__ DY_TYPE*)xFoldTensor_.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor_.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
+        asc_vf_call<RaSplitRProcessFoldBlockVF<DY_TYPE>>(dyMainAddr, xMainAddr, dyFoldAddr, xFoldAddr, meanAddr,
+                                                         rstdAddr, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                                         innerLoopStride, aLength);
     }
 
     __aicore__ inline void ProcessSummation(int64_t loopIdx, uint32_t rLength, uint32_t aLength)
@@ -548,22 +644,8 @@ private:
         __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
         __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t sreg = static_cast<uint32_t>(aLength);
-            Reg::RegTensor<float> srcReg, cacheReg;
-            Reg::MaskReg pMask;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = Reg::UpdateMask<float>(sreg);
-                LoadAlign(srcReg, (__ubuf__ float*)src + i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    int32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadAlign(cacheReg, (__ubuf__ float*)dst + offset);
-                    Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
-                }
-                StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
-            }
-        }
+        asc_vf_call<RaSplitRUpdateCacheVF>(dst, src, aLength, cacheIdLoop, outerLoopTimes, innerLoopTimes,
+                                           outerLoopStride, innerLoopStride);
     }
 
     // stage1
@@ -660,41 +742,22 @@ private:
             DataCopy(dbetaOutTensor, dbetaTmpTensor, aFactorAlign_);
             DataCopy(dgammaOutTensor, dgammaTmpTensor, aFactorAlign_);
         } else {
-            DbetaDgammaTypeConvers(aLength, dbetaTmpTensor, dgammaTmpTensor, dbetaOutTensor, dgammaOutTensor);
+            __ubuf__ float* dbetaTmpLocal = (__ubuf__ float*)dbetaTmpTensor.GetPhyAddr();
+            __ubuf__ float* dgammaTmpLocal = (__ubuf__ float*)dgammaTmpTensor.GetPhyAddr();
+            __ubuf__ WEIGHT_TYPE* dbetaOutLocal = (__ubuf__ WEIGHT_TYPE*)dbetaOutTensor.GetPhyAddr();
+            __ubuf__ WEIGHT_TYPE* dgammaOutLocal = (__ubuf__ WEIGHT_TYPE*)dgammaOutTensor.GetPhyAddr();
+
+            uint32_t aLengthU32 = static_cast<uint32_t>(aLength);
+            uint16_t loopNum = ops::CeilDiv(static_cast<uint32_t>(aLengthU32), VL_FP32);
+
+            asc_vf_call<RaSplitRDbetaDgammaTypeConversVF<WEIGHT_TYPE>>(dbetaTmpLocal, dgammaTmpLocal, dbetaOutLocal,
+                                                                       dgammaOutLocal, aLengthU32, loopNum);
         }
         dbetaWsOutQue_.EnQue(dbetaTmpTensor);
         // 保存float32类型到dbeta, dgamma到workspace空间，计算dx时使用
         StoreDbetaDgammaToWs(baseOffset, aLength);
         dbetaOutQue_.EnQue(dbetaOutTensor);
         StoreDbetaDgammaToGM(baseOffset, aLength);
-    }
-
-    __aicore__ inline void DbetaDgammaTypeConvers(const uint32_t aLength, const LocalTensor<float> dbetaTmpTensor,
-                                                  const LocalTensor<float> dgammaTmpTensor,
-                                                  const LocalTensor<WEIGHT_TYPE> dbetaOutTensor,
-                                                  const LocalTensor<WEIGHT_TYPE> dgammaOutTensor)
-    {
-        __ubuf__ float* dbetaTmpLocal = (__ubuf__ float*)dbetaTmpTensor.GetPhyAddr();
-        __ubuf__ float* dgammaTmpLocal = (__ubuf__ float*)dgammaTmpTensor.GetPhyAddr();
-        __ubuf__ WEIGHT_TYPE* dbetaOutLocal = (__ubuf__ WEIGHT_TYPE*)dbetaOutTensor.GetPhyAddr();
-        __ubuf__ WEIGHT_TYPE* dgammaOutLocal = (__ubuf__ WEIGHT_TYPE*)dgammaOutTensor.GetPhyAddr();
-
-        uint16_t loopNum = ops::CeilDiv(static_cast<uint32_t>(aLength), VL_FP32);
-
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = aLength;
-            RegTensor<float> regDbeta, regDgamma;
-            for (uint16_t i = 0; i < loopNum; i++) {
-                pregMask = Reg::UpdateMask<float>(sreg);
-                int32_t offset = i * VL_FP32;
-                LoadOneTensor<float>(dbetaTmpLocal, regDbeta, pregMask, offset);
-                LoadOneTensor<float>(dgammaTmpLocal, regDgamma, pregMask, offset);
-                StoreOneTensor<WEIGHT_TYPE>(dbetaOutLocal, regDbeta, pregMask, offset);
-                StoreOneTensor<WEIGHT_TYPE>(dgammaOutLocal, regDgamma, pregMask, offset);
-            }
-        }
     }
 
     __aicore__ inline void StoreDbetaDgammaToGM(int64_t offset, uint32_t aLength)
@@ -786,44 +849,17 @@ private:
         uint16_t inputLoopStride = PackedInputStride(aLength);
         float reciprocal = reciprocal_;
 
-        __VEC_SCOPE__
-        {
-            __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dyTensor.GetPhyAddr();
-            __ubuf__ DY_TYPE* xAddr = (__ubuf__ DY_TYPE*)xTensor.GetPhyAddr();
-            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor_.GetPhyAddr();
-            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
-            __ubuf__ WEIGHT_TYPE* gammaAddr = (__ubuf__ WEIGHT_TYPE*)gammaTensor.GetPhyAddr();
-            __ubuf__ DY_TYPE* dxAddr = (__ubuf__ DY_TYPE*)dxTensor.GetPhyAddr() + dxOffset;
-            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
-            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
-            Reg::MaskReg pMask;
-            uint32_t count = PackedLanes(aLength);
-            Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
-            Reg::RegTensor<float> rstdMulGammaReg;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = Reg::UpdateMask<float>(count);
-                LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-                LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
-                LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
-                Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg, pMask);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    uint32_t inputOffset = i * outerLoopStride + j * inputLoopStride;
-                    LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, inputOffset);
-                    LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, inputOffset);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
-                    Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdMulGammaReg, dyReg, pMask);
-                    StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
-                }
-            }
-        }
+        __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dyTensor.GetPhyAddr();
+        __ubuf__ DY_TYPE* xAddr = (__ubuf__ DY_TYPE*)xTensor.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor_.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
+        __ubuf__ WEIGHT_TYPE* gammaAddr = (__ubuf__ WEIGHT_TYPE*)gammaTensor.GetPhyAddr();
+        __ubuf__ DY_TYPE* dxAddr = (__ubuf__ DY_TYPE*)dxTensor.GetPhyAddr() + dxOffset;
+        __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
+        __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
+        asc_vf_call<RaSplitRCalDxVF<DY_TYPE, WEIGHT_TYPE>>(dyAddr, xAddr, meanAddr, rstdAddr, gammaAddr, dxAddr,
+                                                           dbetaAddr, dgammaAddr, outerLoopTimes, innerLoopTimes,
+                                                           outerLoopStride, innerLoopStride, aLength, reciprocal);
     }
 
     __aicore__ inline void StoreDxToGM(const int64_t offset, const int64_t rowSize, const int64_t colSize,

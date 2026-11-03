@@ -53,8 +53,11 @@ constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+// 以下 4 个 helper 的调用点全部位于 __simd_vf__ 体内（ar_full_reduce 各 VF 函数），
+// 故由 __aicore__ 改为 __simd_callee__（模式 B，签名与逻辑不变）。
 template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                                  uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
@@ -66,7 +69,8 @@ __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 }
 
 template <typename T_IN>
-__aicore__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                                  uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, src + offset);
@@ -78,8 +82,8 @@ __aicore__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 }
 
 template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
-                                               uint32_t offset)
+__simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
+                                                    uint32_t offset)
 {
     if constexpr (IsSameType<T_OUT, float>::value) {
         StoreAlign<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -91,8 +95,8 @@ __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<fl
 }
 
 template <typename T_OUT>
-__aicore__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
-                                                   uint32_t offset)
+__simd_callee__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
+                                                        uint32_t offset)
 {
     if constexpr (IsSameType<T_OUT, float>::value) {
         StoreAlign<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);
@@ -103,4 +107,109 @@ __aicore__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTenso
     }
 }
 } // namespace InstanceNormOps
+
+namespace InstanceNormOps {
+using namespace AscendC;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+
+/* !
+ * \brief dtype 加载 + 转 float（UNPACK 整向量加载）。
+ *
+ * 由各 __simd_vf__ 体内调用的共享 __simd_callee__ 自由函数。
+ */
+template <typename T_SRC>
+__simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst, MaskReg& preg,
+                                                      uint32_t offset)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset)));
+    }
+}
+
+/* !
+ * \brief dtype 加载 + 转 float（UNPACK 整向量加载，AddrReg 寻址重载）。
+ *
+ * 与上方 uint32_t offset 版本逻辑一致（half/bf16/float 三路分支保留），
+ * 第 4 参改为 AddrReg 地址寄存器（照抄 layer_norm_v3_vf.h
+ * LoadTensorForDtypeTIn 的 AddrReg 形态），供 VF 体内地址寄存器步进寻址。
+ */
+template <typename T_SRC>
+__simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst, MaskReg& preg,
+                                                      const AscendC::Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, input, addrReg);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, input, addrReg);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, input, addrReg);
+    }
+}
+
+/* !
+ * \brief dtype 标量广播加载 + 转 float（BRC 加载，原 InstanceNormARWelford::LoadOneNumberTensorForDtypeT）。
+ */
+template <typename T_SRC_GAMMA>
+__simd_callee__ inline void LoadOneNumberTensorForDtypeTCallee(__ubuf__ T_SRC_GAMMA* input, RegTensor<float>& dst,
+                                                               MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T_SRC_GAMMA, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_BRC_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC_GAMMA, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_BRC_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ float*)(input) + (offset)));
+    }
+}
+
+/* !
+ * \brief 双路 dtype 加载 + 转 float（原 InstanceNormARAFullReduce::LoadTwoTensorForDtypeT）。
+ */
+template <typename T_SRC>
+__simd_callee__ inline void LoadTwoTensorForDtypeTCallee(__ubuf__ T_SRC* src1, __ubuf__ T_SRC* src2,
+                                                         RegTensor<float>& dst1, RegTensor<float>& dst2,
+                                                         MaskReg& dst1Preg, MaskReg& dst2Preg, uint32_t src1Offset,
+                                                         uint32_t src2Offset)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16Q;
+        RegTensor<half> xFp16R;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ half*)(src1) + (src1Offset)));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ half*)(src2) + (src2Offset)));
+        Cast<float, half, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
+        Cast<float, half, castTraitB162B32>(dst2, xFp16R, dst2Preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xFp16Q;
+        RegTensor<bfloat16_t> xFp16R;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ bfloat16_t*)(src1) + (src1Offset)));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ bfloat16_t*)(src2) + (src2Offset)));
+        Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
+    } else {
+        LoadAlign(dst1, ((__ubuf__ float*)(src1) + (src1Offset)));
+        LoadAlign(dst2, ((__ubuf__ float*)(src2) + (src2Offset)));
+    }
+}
+
+} // namespace InstanceNormOps
+
 #endif // INSTANCE_NORM_AR_COMMON_H_
