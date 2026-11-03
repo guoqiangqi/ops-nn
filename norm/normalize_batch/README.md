@@ -1,89 +1,111 @@
-# NormalizeBatch（Ascend 950 / arch35）
+# NormalizeBatch
 
-## 算子简介
+## 产品支持情况
 
-变长序列批归一化：按 `seq_len[n]` 给出的有效长度统计均值/方差，对整个 (n, c, d) 行/平面做标准化。
+| 产品 | 是否支持 |
+| :--- | :---: |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
-```
-L  = clamp(seq_len[n], 1, d)                  统计长度（运行时钳制）
-N  = L（per_feature）/ c*L（all_features）
-E(x) = sum(x[0:L]) / N                        统计只用前 L 个元素
-var  = |E(x²) − E(x)²| · N/(N−1)              无偏修正 + abs 防负（N<2 时 var=0）
-y    = (x − E(x)) / (sqrt(var) + epsilon)     ★ eps 加在 sqrt 之后；整行 d 都被归一化
-```
+## 功能说明
 
-- 参考实现：canndev `ops/built-in/tbe/impl/normalize_batch.py`（TIK，仅 910 系列）
-- 接口：`input_x (n,c,d) float32` + `seq_len (n,) int32` → `output_y (n,c,d) float32`；
-  attr `normalize_type`（必填，`per_feature`/`all_features`）、`epsilon`（默认 1e-5）
+- 算子功能：变长序列批归一化。按`seq_len[n]`给出的每个 batch 的归一化数据个数，对输入张量`x`（shape为`(n, c, d)`）的每个`(n, c)`行（或`n`平面）做标准化，输出`y`与`x`同shape、同dtype。统计（均值/方差）只使用每行前`L`个元素，但整行`d`个元素都会被归一化。
+- 计算公式：
 
-## 语义对齐要点（对拍必查）
+  $$
+  L = \min(\max(seq\_len_n,\ 1),\ d)
+  $$
 
-1. **归一化范围 ≠ 统计范围**：仅前 L 个元素参与统计，整行 d 个元素都被归一化；
-2. `per_feature` 每 (n,c) 行独立统计；`all_features` 同一 n 的所有 c 共享统计量（N = c·L）；
-3. eps 位置在 sqrt 之后（`y = (x-mean)/(std+eps)`），非 `sqrt(var+eps)`；
-4. 无偏修正 N/(N−1)，N<2 时 var=0（TIK 原实现 N=1 产生 NaN，本实现做防御）；
-5. `seq_len` 值在 kernel 内钳制到 [1, d]（TIK 无防御，本实现补上）。
+  $$
+  N = \begin{cases} L & \text{per\_feature（每 (n,c) 行独立统计）} \\ c \cdot L & \text{all\_features（同 n 的所有 c 共享统计）} \end{cases}
+  $$
 
-## 模板分级（TilingKey 双 bool 轴：isAllFeatures × isBigD）
+  $$
+  mean = \frac{1}{N}\sum_{k=0}^{L-1} x_{n,\cdot,k} \qquad var = \left|\,E(x^2) - E(x)^2\,\right| \cdot \frac{N}{N-1}
+  $$
 
-| 模板 | 准入 | 策略 | x 读取 |
-|---|---|---|---|
-| per_feature + SmallD | 行 `CeilAlign(d,VL)×4B ≤ UB 预算` | 行驻 UB 单遍（统计+归一化） | 1 次 |
-| per_feature + BigD | 行放不下 | d 分段两遍（统计趟+归一化趟） | 2 次 |
-| all_features + SmallD | 平面 `c×rowStride×4B ≤ UB 预算` | 平面驻 UB 单遍 | 1 次 |
-| all_features + BigD | 平面放不下 | 行 × d 分段两遍 | 2 次 |
+  $$
+  y = \frac{x - mean}{\sqrt{var} + \epsilon}
+  $$
 
-切分模型：`seq_len` 为运行时 GM 数据，tiling 只见静态 (n,c,d)——batch 维（per_feature
-n·c 行 / all_features n 平面）均分切核（大小核均衡），统计长度 L 核内读取后钳制。
+  其中`epsilon`加在`sqrt`之后（先开方再加，非加在方差之下）；方差带无偏修正`N/(N-1)`并取绝对值防负；`N < 2`时`var = 0`；`seq_len`在算子内部钳制到`[1, d]`。
 
-## 实现要点
+## 参数说明
 
-- **除法后置**：统计趟只掩码累加 sum/sumsq（`Add/Mul` + `UpdateMask(cnt)`，L 外与
-  pad 区垃圾不入和），mean/rstd 每行标量域算一次，归一化趟纯 `Adds+Muls`；
-- **行距 `rowStride = CeilAlign(d, VL)`**：保证行内 `LoadAlign` 整 VL 读取不越行缓冲
-  末尾；[d, rowStride) 的垃圾由掩码保证不影响语义；
-- **流水/同步全显式**：CopyIn(MTE2) → TQueBind EnQue/DeQue(MTE2→V) → VF 统计 →
-  V_S → 标量统计 → VF 归一化 → V_MTE3 → CopyOut(MTE3) → MTE3_MTE2（buffer 复用）；
-  `seq_len` 一次拷入 + MTE2_S；
-- **尾块非对齐**：DataCopyPad 精确 blockLen，无需 TIK 的 atomic_add 输出技巧。
+<table style="table-layout: fixed; width: 1005px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 170px">
+  <col style="width: 352px">
+  <col style="width: 213px">
+  <col style="width: 100px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>input_x</td>
+      <td>输入</td>
+      <td>表示被归一化的输入特征张量，即公式中的<code>x</code>，shape为<code>(n, c, d)</code>。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>seq_len</td>
+      <td>输入</td>
+      <td>表示每个 batch 的归一化数据个数，即公式中的<code>seq_len</code>，shape为<code>(n,)</code>；取值在算子内部钳制到<code>[1, d]</code>。</td>
+      <td>INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>output_y</td>
+      <td>输出</td>
+      <td>表示归一化结果张量，即公式中的<code>y</code>，shape和数据类型与<code>input_x</code>一致。</td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>normalize_type</td>
+      <td>属性</td>
+      <td>表示归一化的统计范围：<code>per_feature</code>为每<code>(n, c)</code>行独立统计（<code>N = L</code>）；<code>all_features</code>为同一<code>n</code>的所有<code>c</code>共享统计量（<code>N = c * L</code>）。必填，不支持其他取值。</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>epsilon</td>
+      <td>可选属性</td>
+      <td>表示防除零的下限，即公式中的<code>epsilon</code>，加在标准差之后，默认值为<code>1e-5</code>，要求大于0。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
-## 目录结构
+### 产品差异说明
 
-```
-normalize_batch/
-├── CMakeLists.txt
-├── README.md
-├── op_graph/                     # 图模式 proto + Verifier
-├── op_host/
-│   ├── normalize_batch_def.cpp   # OpDef（仅 ascend950）
-│   ├── normalize_batch_infershape.cpp
-│   ├── arch35/                   # tiling（四模板判定 + batch 切核）
-│   └── config/ascend950/         # binary json
-├── op_kernel/
-│   ├── normalize_batch.cpp       # 入口（TPL 双 bool 轴实例化）
-│   └── arch35/
-│       ├── normalize_batch_tiling_struct.h
-│       ├── normalize_batch_struct.h
-│       └── normalize_batch_kernel.h   # 四模板合一 kernel 类
-└── tests/
-    ├── assets/golden.py          # numpy 参考实现（四个语义细节已编码）
-    └── ut/op_host/arch35/         # tiling UT（四模板 key + 合法域 + 非法拒绝）
-```
+| 产品 | 差异描述 |
+| :--- | :--- |
+| <term>Ascend 950PR&950DT系列产品</term> | 在 canndev 参考实现（TIK，仅910系列）基础上补齐两处防御：`seq_len`运行时钳制到`[1, d]`（参考实现无钳制，越界时读到行外数据）；`N < 2`时`var`取0（参考实现`N = 1`时方差公式产生`NaN`）。合法输入域内计算语义与参考实现一致。 |
 
-## 测试
+## 约束说明
 
-- tiling UT：`tests/ut/op_host/arch35/test_normalize_batch_tiling.cpp`
-  （四模板 TilingKey 选择 / 合法域 / 非法拒绝）；
-- golden：`tests/assets/golden.py`（float64 全程，四个语义细节已编码）；
-- ST 用例建议直接翻译 canndev
-  `ops/built-in/tests/st/NormalizeBatch/NormalizeBatch_case_ascend910.json`
-  （`[8,2,1024] per_feature`、`[3,2,60000]` 等），另补 seq_len=d / seq_len=2 /
-  seq_len=1 / d 非 8 对齐 / n=1 / c=1 边界。
+- `input_x`仅支持FLOAT32，数据格式仅支持ND，维度为3（`n, c, d`），其中`n >= 1`、`c >= 1`、`d > 1`（对齐 canndev 参考实现`check_params`的`d_num`必须大于1约束）；`output_y.shape = input_x.shape`。
+- `seq_len`仅支持INT32，数据格式仅支持ND，维度为1（`(n,)`）；运行时取值钳制到`[1, d]`。
+- `normalize_type`必填，仅支持`per_feature`或`all_features`。
+- `epsilon`为FLOAT类型且必须大于0，默认值`1e-5`；加在`sqrt(var)`之后。
+- 在<term>Ascend 950PR&950DT系列产品</term>上，本算子为非原地实现，执行后输入`input_x`保持不变；调用方应保证`output_y`与`input_x`底层内存不重叠。
+- 在<term>Ascend 950PR&950DT系列产品</term>上，统计与归一化全程FLOAT32，内部采用平移域统计与补偿归一化，近常量输入（`std << |mean|`）下的精度优于逐项直接计算。
 
-## 约束与后续扩展
+## 调用说明
 
-- 当前仅 float32（对齐 TIK 口径）；fp16/bf16 扩展需在 `StatsFromUb/NormalizeInUb`
-  加 Cast 链（fp32 累加）；
-- `seq_len` 整体驻 UB（n·4B），超大数据量 n 需改为分段读取；
-- 性能优化空间：per_feature 短行（d < VL）可 c 折叠批处理（[rows, d] 布局 +
-  2D Reduce）提升 lane 利用率；BigD 统计趟与归一化趟可 double-buffer 流水。
+| 调用方式 | 调用样例 | 说明 | 支持产品 |
+|---------|----|------|---------|
+| GE图模式 | [test_geir_normalize_batch](examples/test_geir_normalize_batch.cpp) | 通过[算子IR](op_graph/normalize_batch_proto.h)构图方式调用NormalizeBatch算子。 | <term>Ascend 950PR&950DT系列产品</term> |
