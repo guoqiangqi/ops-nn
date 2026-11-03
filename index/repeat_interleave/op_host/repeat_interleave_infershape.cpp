@@ -105,11 +105,13 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
         yShape->SetDimNum(1);
     }
 
-    if (flatten && xShape->GetShapeSize() < 0) {
+    const int64_t xShapeSize = xShape->GetShapeSize();
+    const int64_t repeatsShapeSize = repeatsShape->GetShapeSize();
+    if (flatten && (xShapeSize < 0 || repeatsShapeSize < 0)) {
         yShape->SetDim(0, -1);
         return ge::GRAPH_SUCCESS;
     }
-    if (flatten && repeatsShape->GetShapeSize() != 1 && repeatsShape->GetShapeSize() != xShape->GetShapeSize()) {
+    if (flatten && repeatsShapeSize != 1 && repeatsShapeSize != xShapeSize) {
         OP_LOGE(context->GetNodeName(), "flatten repeats length must be 1 or input element count");
         return ge::GRAPH_FAILED;
     }
