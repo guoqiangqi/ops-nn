@@ -19,6 +19,7 @@
 #include "../../op_kernel/arch35/scatter_non_aliasing_add_tiling_key.h"
 
 #include <cstring>
+#include <limits>
 
 namespace optiling {
 
@@ -45,21 +46,22 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
     int32_t indicesRank = static_cast<int32_t>(indicesShape.GetDimNum());
 
     OP_CHECK_IF(
-        indicesRank < 2,
+        indicesRank < 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(indicesRank).c_str(),
-                                                 "The rank of indices must be >= 2"),
+                                                 "The rank of indices must be >= 1"),
         return ge::GRAPH_FAILED);
 
-    K = static_cast<int32_t>(indicesShape.GetDim(indicesRank - 1));
+    int64_t kDim = indicesShape.GetDim(indicesRank - 1);
+    OP_CHECK_IF(
+        kDim < 0 || kDim > static_cast<int64_t>(xRank),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(kDim).c_str(),
+                                                 "The last dim of indices (K) must be in [0, rank of x]"),
+        return ge::GRAPH_FAILED);
+    K = static_cast<int32_t>(kDim);
 
     OP_CHECK_IF(xRank > MAX_STRIDES,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xRank).c_str(),
                                                          "The rank of x must be <= 8"),
-                return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(K > xRank,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(K).c_str(),
-                                                         "The last dim of indices (K) must be <= rank of x"),
                 return ge::GRAPH_FAILED);
 
     auto updatesInput = context->GetInputShape(2);
@@ -104,6 +106,9 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
     perCoreSlots = Ops::Base::CeilAlign(perCoreSlots, SLOT_ALIGN);
     needCoreNum = (perCoreSlots > 0) ? ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
     needCoreNum = (needCoreNum < 1) ? 1 : needCoreNum;
+    OP_CHECK_IF(updateDataNum > 0 && perCoreSlots > std::numeric_limits<int64_t>::max() / updateDataNum,
+                OP_LOGE(context, "perCoreSlots %ld * updateDataNum %ld overflows int64", perCoreSlots, updateDataNum),
+                return ge::GRAPH_FAILED);
     perCoreElements = perCoreSlots * updateDataNum;
     auto indicesDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);

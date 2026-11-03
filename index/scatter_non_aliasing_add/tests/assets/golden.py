@@ -20,8 +20,8 @@ def _validate_indices_rank(indices):
     indices = tf.convert_to_tensor(indices)
     tf.debugging.assert_rank_at_least(
         indices,
-        2,
-        message="The rank of indices must be >= 2",
+        1,
+        message="The rank of indices must be >= 1",
     )
     return indices
 
