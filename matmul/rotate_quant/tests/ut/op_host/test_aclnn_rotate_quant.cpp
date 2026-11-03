@@ -339,9 +339,9 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_n_not_divisible_fail)
 // empty tensor
 TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_empty_tensor)
 {
-    TensorDesc x_desc = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x_desc = TensorDesc({0, 256}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc y_desc = TensorDesc({0, 64}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({0, 256}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
 
     int64_t axis = -1;
@@ -382,9 +382,9 @@ TEST_F(l2_rotate_quant_test, ascend910B2_rotate_quant_bf16_int8_fail)
 TEST_F(l2_rotate_quant_test, ascend910B_rotate_quant_success_int8)
 {
     SocVersionManager versionManager(SocVersion::ASCEND910B);
-    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x_desc = TensorDesc({4, 256}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc y_desc = TensorDesc({4, 64}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 256}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
     char* roundMode = const_cast<char*>("rint");
     auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
@@ -495,9 +495,9 @@ TEST_F(l2_rotate_quant_test, ascend910B_rotate_quant_alpha_not_null_int_mode)
 TEST_F(l2_rotate_quant_test, ascend910B_rotate_quant_int32_out_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND910B);
-    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x_desc = TensorDesc({4, 256}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc y_desc = TensorDesc({4, 8}, ACL_INT32, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 32}, ACL_INT32, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
     char* roundMode = const_cast<char*>("floor");
     auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
