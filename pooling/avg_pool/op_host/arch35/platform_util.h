@@ -33,9 +33,8 @@ inline uint32_t GetUbBlockSize(T* context)
 }
 
 /**
- * Get the size of vector registers in bytes.
- * Query via platform info (AICoreSpec/vector_reg_width): 950/350=256B, Ascend5162=32B.
- * Fallback to 256 if query fails (legacy behavior).
+ * Get the size of vector registers in bytes
+ * Ascend5162=32B（动态查询），950/350=256B
  */
 template <typename T>
 inline uint32_t GetVRegSize(T* context)
