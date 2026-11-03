@@ -111,6 +111,12 @@ protected:
     // prefetch site for the NEXT group (1-deep — the single region cannot hold
     // the current group's and the next-next group's at once).
     __aicore__ inline void LoadBiasL1ForGroup(GM_ADDR bias, uint32_t groupIter);
+    // Fill-free variant for the early hook: the InitConstValue pre-fill is not an
+    // MTE2-queue instruction (it runs at scalar speed), so at the BT-adjacent
+    // issue point it would race the in-flight BT read that the W below waits on.
+    // Only the W-gated DataCopyPad is safe there; its rightPadding still zeroes
+    // the copy's alignment tail.
+    __aicore__ inline void LoadBiasL1ForGroupEarly(GM_ADDR bias, uint32_t groupIter);
     // Scale/relu tables only (single region): per-table adjacent FIX_MTE2 drains
     // make the copies wait every fixpipe issued so far, so it is issued at group
     // heads where the previous group's fixpipes are all in flight and this
@@ -1129,13 +1135,13 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
                         // issued here, the next group's bias copy starts the
                         // moment this BT read retires.
                         if (biasNextValid) {
-                            LoadBiasL1ForGroup(bias, groupIter + 1);
+                            LoadBiasL1ForGroupEarly(bias, groupIter + 1);
                         }
                     } else if (isNSplit && isL1Last && isGroupTail && biasNextValid) {
                         // N-split: the group's LAST BT read frees the region; the
                         // copy waits the group-tail nsplit release and starts
                         // the moment this BT read retires.
-                        LoadBiasL1ForGroup(bias, groupIter + 1);
+                        LoadBiasL1ForGroupEarly(bias, groupIter + 1);
                     }
                 }
             }
@@ -1179,6 +1185,28 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
         LocalTensor<BiasT> biasL1(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCo);
         LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], actualCo_);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::LoadBiasL1ForGroupEarly(GM_ADDR bias, uint32_t groupIter)
+{
+    uint64_t groupCoutOff = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                            static_cast<uint64_t>(groupCoutStep_);
+    uint32_t bsOff = static_cast<uint32_t>(groupCoutOff) + nIdx_ * tiling_->singleCoreCo;
+    GlobalTensor<BiasT> biasGm;
+    biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias) + bsOff);
+    if (tiling_->hasBias && actualCo_ > 0) {
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        LocalTensor<BiasT> biasL1(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCo);
+        uint64_t byteNum = sizeof(BiasT);
+        DataCopyParams dataCopyParams(1, actualCo_ * byteNum, 0, 0);
+        uint8_t rightPadding = (uint8_t)(AlignB(actualCo_ * byteNum, PADDING_ALIGN_SIZE) / byteNum - actualCo_);
+        DataCopyPadParams padParams(true, 0, rightPadding, 0);
+        DataCopyPad<BiasT>(biasL1, biasGm, dataCopyParams, padParams);
         SetFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
     }
 }
