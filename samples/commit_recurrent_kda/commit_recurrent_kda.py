@@ -16,18 +16,14 @@
 
 from __future__ import annotations
 
+import functools
+import sys
+import threading
+from types import ModuleType
 import cannbotdsl
 import torch
-from importlib import import_module
 from typing import NamedTuple
 
-if __package__ and __package__.endswith("commit_recurrent_kda"):
-    _root = __package__.rpartition(".")[0]
-    _guards = import_module(".".join(filter(None, (_root, "mega_recurrent_kda", "_kda_guards"))))
-elif __package__:
-    _guards = import_module(__package__ + "._kda_guards")
-else:
-    import _kda_guards as _guards
 from cannbotdsl import make_layout, MemLoc, Tensor, TensorSpec, dtypes
 import torch._dynamo as torch_dynamo
 from cannbotdsl.aot import export
@@ -226,7 +222,7 @@ class CommitRecurrentKDAStage:
         replay_k = self.replay_k.next_read()
         replay_decay = self.replay_decay.next_read()
         # Preserve the separate U staging phase and depth-two record pipeline.
-        # U is already FP32 under the PA ABI, so this phase copies without quantization.
+        # U is already FP32 under the paged-state ABI, so this phase copies without quantization.
         with vf(mode="simd"):
             for segment in range((active_rows + VL - 1) // VL):
                 offset = segment * VL
@@ -696,7 +692,7 @@ class CommitRecurrentKDAStage:
 
 
 class CommitRecurrentKDAKernel:
-    """Original optimized AIV schedule with direct PA checkpoint addressing."""
+    """Original optimized AIV schedule with direct paged-state checkpoint addressing."""
 
     @kernel
     def kernel(self, checkpoint_state, replay_u, replay_k, replay_decay,
@@ -731,33 +727,231 @@ def _get_compiled_commit_kernel():
     return _COMPILED_COMMIT_KERNEL
 
 
-@_guards.serialized
+def _shared_kda_call_state():
+    """Reuse one lock/event state across the independently loaded KDA modules."""
+    key = "_cannbotdsl_kda_call_state"
+    state = sys.modules.get(key)
+    if state is None:
+        candidate = ModuleType(key)
+        candidate.call_lock = threading.RLock()
+        candidate.pending = {"event": None, "keep": None}
+        state = sys.modules.setdefault(key, candidate)
+    return state
+
+
+_KDA_CALL_STATE = _shared_kda_call_state()
+_CALL_LOCK = _KDA_CALL_STATE.call_lock
+_PENDING = _KDA_CALL_STATE.pending
+
+
+class InputValidation:
+    """Input contracts and writable-buffer protection; no reference mathematics."""
+
+    @staticmethod
+    def require(condition, message):
+        if isinstance(condition, bool):
+            if not condition:
+                raise ValueError(message)
+        else:
+            torch._check(condition, lambda: message)
+
+    @staticmethod
+    def tensor_metadata(name, tensor, shape, dtype, device):
+        if not isinstance(tensor, torch.Tensor):
+            raise TypeError(f'{name} must be a torch.Tensor')
+        shape_label = '[max_batch,N,S,128]' if name in ('replay_u', 'replay_k', 'replay_decay') else str(shape)
+        InputValidation.require(tensor.ndim == len(shape), f'{name} must have shape {shape_label}')
+        for actual, expected in zip(tensor.shape, shape):
+            if expected is not None:
+                InputValidation.require(actual == expected, f'{name} must have shape {shape_label}')
+        label = {torch.float16: 'FP16', torch.float32: 'FP32', torch.bfloat16: 'BF16', torch.int32: 'int32', torch.int64: 'int64'}[dtype]
+        if name == 'hidden_states':
+            InputValidation.require(tensor.dtype == torch.bfloat16 and tensor.is_contiguous(), 'hidden_states must be contiguous BF16')
+        InputValidation.require(tensor.dtype == dtype, f'{name} must have dtype {label}')
+        InputValidation.require(tensor.layout == torch.strided, f'{name} must have strided layout')
+        InputValidation.require(tensor.is_contiguous(), f'{name} must be contiguous')
+        InputValidation.require(tensor.device == device, f'{name} must share the input device')
+        InputValidation.require(not tensor.is_neg() and (not tensor.is_conj()), f'{name} must resolve negative/conjugate view bits')
+
+    @staticmethod
+    def state_pool_metadata(name, tensor, shape, dtype, device):
+        if not isinstance(tensor, torch.Tensor):
+            raise TypeError(f'{name} must be a torch.Tensor')
+        InputValidation.require(tensor.ndim == len(shape), f'{name} must have shape {shape}')
+        for actual, expected in zip(tensor.shape, shape):
+            if expected is not None:
+                InputValidation.require(actual == expected, f'{name} must have shape {shape}')
+        InputValidation.require(tensor.dtype == dtype, f'{name} must have dtype {dtype}')
+        InputValidation.require(tensor.layout == torch.strided and tensor.device == device, f'{name} must share input device and strided layout')
+        expected = 1
+        for axis in range(tensor.ndim - 1, 0, -1):
+            InputValidation.require(tensor.stride(axis) == expected, f'{name} only axis 0 may be non-contiguous')
+            expected = expected * tensor.shape[axis]
+        InputValidation.require(tensor.stride(0) >= expected, f'{name} axis-0 stride must not overlap paged-state blocks')
+        InputValidation.require(not tensor.is_neg() and (not tensor.is_conj()), f'{name} must resolve view bits')
+
+    @staticmethod
+    def _records(a, batch, heads, device):
+        mb = a.get('max_batch', 512)
+        InputValidation.require(isinstance(mb, int) and (not isinstance(mb, bool)) and (mb > 0), 'max_batch must be a positive integer')
+        InputValidation.require((batch > 0) & (batch <= mb), 'batch must be in [1,max_batch]')
+        u = a['replay_u']
+        if not isinstance(u, torch.Tensor):
+            raise TypeError('replay_u must be a torch.Tensor')
+        InputValidation.require(u.ndim == 4, 'replay_u must be [max_batch,N,S,128]')
+        capacity = u.shape[2]
+        InputValidation.require(capacity > 0, 'record S capacity must be positive')
+        for name, dt in (('replay_u', torch.float32), ('replay_k', torch.float16), ('replay_decay', torch.float32)):
+            InputValidation.tensor_metadata(name, a[name], (mb, heads, capacity, 128), dt, device)
+        return capacity
+
+    @staticmethod
+    def commit_metadata(a):
+        checkpoint = a['checkpoint_state']
+        if not isinstance(checkpoint, torch.Tensor):
+            raise TypeError('checkpoint_state must be a torch.Tensor')
+        InputValidation.require(checkpoint.ndim == 4, 'checkpoint_state must be [block_num,N,128,128]')
+        blocks, heads = checkpoint.shape[:2]
+        device = checkpoint.device
+        InputValidation.require((blocks > 0) & (heads > 0), 'paged-state block count and heads must be positive')
+        InputValidation.state_pool_metadata('checkpoint_state', checkpoint, (blocks, heads, 128, 128), torch.float32, device)
+        idx = a['state_indices']
+        if not isinstance(idx, torch.Tensor):
+            raise TypeError('state_indices must be a torch.Tensor')
+        InputValidation.require(idx.ndim == 1, 'state_indices must be [B]')
+        batch = idx.shape[0]
+        InputValidation.tensor_metadata('state_indices', idx, (batch,), torch.int32, device)
+        InputValidation.tensor_metadata('num_accepted_tokens', a['num_accepted_tokens'], (batch,), torch.int32, device)
+        InputValidation._records(a, batch, heads, device)
+        block = a['block_num']
+        InputValidation.require(block is None or (isinstance(block, int) and (not isinstance(block, bool)) and (block in (8, 24, 28, 32))), 'block_num must be one of (8,24,28,32) or None')
+        InputValidation.require(not checkpoint.requires_grad, 'checkpoint_state is an inference-only writable buffer')
+        return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
+
+    @staticmethod
+    def _bounded(values, low, high, name, message=None):
+        if any((v < low or v > high for v in values)):
+            raise ValueError(message or f'{name} values must be in [{low},{high}]')
+
+    @staticmethod
+    def validate_commit_values(a):
+        indices = a['state_indices'].detach().cpu().tolist()
+        InputValidation._bounded(indices, 0, a['checkpoint_state'].shape[0] - 1, 'state_indices')
+        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch')
+        InputValidation._bounded(a['num_accepted_tokens'].detach().cpu().tolist(), 0, a['replay_u'].shape[2], 'num_accepted_tokens')
+
+    @staticmethod
+    def validate_aliases(tensors, writable):
+        spans = {}
+        for name, tensor in tensors.items():
+            InputValidation.require(tensor.device.type != 'meta', 'physical alias validation requires real tensors')
+            start = tensor.data_ptr()
+            size = tensor.numel() * tensor.element_size()
+            if name in ('conv_state', 'checkpoint_state'):
+                width = tensor[0].numel() * tensor.element_size()
+                ranges = [(start + i * tensor.stride(0) * tensor.element_size(), start + i * tensor.stride(0) * tensor.element_size() + width) for i in range(tensor.shape[0])]
+            else:
+                if tensor.device.type in ('npu', 'privateuseone'):
+                    import torch_npu
+                    if torch_npu.get_npu_format(tensor) == 29:
+                        size = int(torch_npu.get_storage_size(tensor)) * tensor.element_size()
+                ranges = [(start, start + size)]
+            spans[name] = ranges
+        names = tuple(tensors)
+        for i, left in enumerate(names):
+            for right in names[i + 1:]:
+                if left not in writable and right not in writable:
+                    continue
+                if tensors[left].device != tensors[right].device:
+                    continue
+                x = y = 0
+                a = spans[left]
+                b = spans[right]
+                while x < len(a) and y < len(b):
+                    if a[x][0] < b[y][1] and b[y][0] < a[x][1]:
+                        raise ValueError(f'writable buffer overlap: {left} and {right}')
+                    if a[x][1] <= b[y][0]:
+                        x += 1
+                    else:
+                        y += 1
+
+    @staticmethod
+    def serialized(function):
+
+        @functools.wraps(function)
+        def checked(*args, **kwargs):
+            ref = args[0] if args else kwargs.get('hidden_states', kwargs.get('checkpoint_state'))
+            if not isinstance(ref, torch.Tensor) or ref.device.type not in ('npu', 'privateuseone'):
+                return function(*args, **kwargs)
+            device = ref.device
+            with torch.npu.device(device):
+                if torch.npu.is_current_stream_capturing():
+                    raise RuntimeError('strict KDA validation does not support NPU graph capture; use uncaptured checked calls')
+                with _CALL_LOCK:
+                    if _PENDING['event'] is not None:
+                        _PENDING['event'].synchronize()
+                        _PENDING['event'] = None
+                        _PENDING['keep'] = None
+                    result = None
+                    try:
+                        result = function(*args, **kwargs)
+                        return result
+                    finally:
+                        event = torch.npu.Event()
+                        event.record(torch.npu.current_stream(device))
+                        _PENDING['event'] = event
+                        _PENDING['keep'] = (args, kwargs, result)
+        return checked
+
+    @staticmethod
+    def real_boundary(tensors, writable):
+        for name, tensor in tensors.items():
+            InputValidation.require(tensor.device.type in ('npu', 'privateuseone'), f'{name} requires NPU inputs')
+            InputValidation.require(type(tensor) is torch.Tensor, f'{name} must be an exact Tensor; detach Parameter inputs')
+        InputValidation.validate_aliases(tensors, writable)
+        import torch_npu
+        nz_weights = ('qkv_projection_weight', 'decay_projection_a_weight', 'decay_projection_b_weight', 'beta_projection_weight', 'output_gate_projection_weight', 'output_projection_weight')
+        for name, tensor in tensors.items():
+            if name not in nz_weights:
+                InputValidation.require(torch_npu.get_npu_format(tensor) in (0, 2), f'{name} requires ND storage; paged-state addressing does not support blocked physical formats')
+        if 'hidden_states' in tensors:
+            import cannbotdsl
+            for name in ('qkv_projection_weight', 'decay_projection_a_weight', 'decay_projection_b_weight', 'beta_projection_weight', 'output_gate_projection_weight', 'output_projection_weight'):
+                InputValidation.require(torch_npu.get_npu_format(tensors[name]) == 29, f'{name} requires BF16 FRACTAL_NZ storage')
+            ref = tensors['hidden_states']
+            hardware = torch.npu.get_device_properties(ref.device)
+            info = cannbotdsl.get_platform_info(stream=torch.npu.current_stream(ref.device))
+            available = min(int(hardware.cube_core_num), int(info.cube_core_num), int(hardware.vector_core_num) // 2, int(info.vector_core_num) // 2)
+            InputValidation.require(available >= 32 or available in (8, 16, 24, 28), f'AIC quota {available} is not supported; use 8/16/24/28/32 or a full stream with at least 32 AIC and 64 AIV')
+
+
+@InputValidation.serialized
 def commit_recurrent_kda(checkpoint_state:torch.Tensor,replay_u:torch.Tensor,replay_k:torch.Tensor,
     replay_decay:torch.Tensor,num_accepted_tokens:torch.Tensor,state_indices:torch.Tensor,
     block_num:int|None=None,max_batch:int=512)->None:
-    """Apply each logical batch's accepted prefix to its selected PA checkpoint.
+    """Apply each logical batch's accepted prefix to its selected paged-state checkpoint.
 
     Args:
-        checkpoint_state (Tensor): Writable FP32 [block_num,N,128,128] PA pool;
+        checkpoint_state (Tensor): Writable FP32 [block_num,N,128,128] paged-state pool;
             only axis zero may be non-contiguous. Its actual stride is passed to the kernel.
         replay_u (Tensor): Read-only FP32 [max_batch,N,S,128].
         replay_k (Tensor): Read-only FP16 [max_batch,N,S,128].
         replay_decay (Tensor): Read-only FP32 [max_batch,N,S,128].
         num_accepted_tokens (Tensor): INT32 [B], every value in [0,S].
-        state_indices (Tensor): INT32 [B], distinct PA slots; slot zero is valid.
+        state_indices (Tensor): INT32 [B], distinct paged-state slots; slot zero is valid.
         block_num (int|None): AIC quota 8/24/28/32; None selects current-stream maximum.
         max_batch (int): Record capacity, default 512.
     Returns:
         None; selected checkpoints are changed in place. Zero-accepted slots,
-        unselected slots, PA gaps and all replay records remain unchanged.
+        unselected slots, paged-state gaps and all replay records remain unchanged.
     Notes:
         checkpoint = checkpoint * decay + outer(U,K), in original FP32 arithmetic.
         No fixed S=8 restriction and no CPU mathematical fallback.
         Original 32/64/128-row schedules, paired state prefetch and depth-two
-        record queues are preserved; PA indices affect addressing only.
+        record queues are preserved; paged-state indices affect addressing only.
     """
-    a=locals().copy();tensors=_guards.commit_metadata(a)
-    _guards.real_boundary(tensors,('checkpoint_state',));_guards.validate_commit_values(a)
+    a=locals().copy();tensors=InputValidation.commit_metadata(a)
+    InputValidation.real_boundary(tensors,('checkpoint_state',));InputValidation.validate_commit_values(a)
     batch=state_indices.shape[0];heads=checkpoint_state.shape[1]
     cores=_resolve_block_num(checkpoint_state,block_num)
     lanes=_commit_launch_blocks(batch,heads,cores)
@@ -779,7 +973,7 @@ _GRAPH_LIBRARY.define('commit_recurrent_kda(Tensor(a!) checkpoint_state, Tensor 
 @torch.library.impl(_GRAPH_LIBRARY,'commit_recurrent_kda','Meta')
 def _commit_recurrent_kda_meta(checkpoint_state,replay_u,replay_k,replay_decay,num_accepted_tokens,
     state_indices,block_num=None,max_batch=512):
-    _guards.commit_metadata(locals());return None
+    InputValidation.commit_metadata(locals());return None
 
 
 @torch.library.impl(_GRAPH_LIBRARY,'commit_recurrent_kda','PrivateUse1')

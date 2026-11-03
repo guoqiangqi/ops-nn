@@ -8,25 +8,25 @@
 
 # fmt: off
 
-"""MegaKDA Replay with restored optimized S8 schedules and a PA/TH interface.
+"""MegaKDA Replay with restored optimized S8 schedules and a paged-state/TH interface.
 
 Original projection, Conv fusion, TP/core schedules and output backends remain.
 Uniform S8 requests on the original grid use that optimized mainline; arbitrary
-positive lengths use the staged device extension. Both obey the new PA strides,
+positive lengths use the staged device extension. Both obey the new paged-state strides,
 readonly checkpoints, FP32 U and explicit five-output inplace contract.
 """
 
 from __future__ import annotations
 
-if __package__:
-    from . import _kda_guards as _guards
-else:
-    import _kda_guards as _guards
-
 import dataclasses
 import math
 from typing import NamedTuple
 
+import ctypes
+import functools
+import sys
+import threading
+from types import ModuleType
 import cannbotdsl
 import torch
 from cannbotdsl import PIPE, MemLoc, Tensor, TensorSpec, dtypes, make_layout
@@ -118,7 +118,7 @@ def _checkpoint_head(pool, batch, head):
 
 @jit
 def _checkpoint_batches(pool, begin, end):
-    """Slice logical batches while retaining the original physical PA pool."""
+    """Slice logical batches while retaining the original physical paged-state pool."""
     return _CheckpointPool(pool.data, pool.indices[begin:end,], pool.stride0)
 
 @jit
@@ -614,7 +614,7 @@ class RecurrentKDAStage:
         self.value = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, self.row_block)), depth=2)
         self.state_key_sums = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, self.row_block)))
         self.delta_row = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, self.row_block)))
-        # The PA ABI exports the correction U in FP32 and normalized K in FP16.
+        # The paged-state ABI exports the correction U in FP32 and normalized K in FP16.
         # Recurrent arithmetic and register carry remain FP32 in this stage.
         self.replay_u = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, self.row_block)), depth=1)
         self.replay_k = RingBuffer(MemLoc.UB, dtypes.float16, make_layout((1, TILE)), depth=1)
@@ -5030,10 +5030,10 @@ def _device_block_num(ref):
     return max(available)
 
 
-# New PA/TH boundary, dynamic-length extension and public exports.
+# New paged-state/TH boundary, dynamic-length extension and public exports.
 
 def _optimized_execute(a, batch, heads):
-    """Use original fused schedules, with direct PA pools and new record ABI."""
+    """Use original fused schedules, with direct paged-state pools and new record ABI."""
     hidden=a['hidden_states'].view(batch,8,HIDDEN_SIZE)
     names=('qkv_projection_weight','decay_projection_a_weight','decay_projection_b_weight',
         'beta_projection_weight','output_gate_projection_weight','output_norm_weight','output_projection_weight',
@@ -5047,76 +5047,53 @@ def _optimized_execute(a, batch, heads):
     selected=plan(batch//(96//heads),96//heads,cores)
     geometry=(selected['main_m'],selected['main_n'],selected.get('weight_policy',4))
     _invoke_multicore_launch(launch,output,call,(a['scale'],a['lower_bound'],a['rms_norm_eps'],cores),geometry)
-    globals()['_PA_WORKSPACE_KEEP']=(launch,output)
+    globals()['_WORKSPACE_KEEP']=(launch,output)
     return output.view(a['hidden_states'].shape)
 
-class _PAGemm:
-    @kernel
-    def kernel(self, out, x, weight):
-        onchip_rewind(reset_sync_id=True)
-        a1_ring = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=2, data_format="nd")
-        b1_ring = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128, 128)), depth=2)
-        a0_ring = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * 128,)), depth=2, data_format="nd")
-        b0_ring = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 128)), depth=2)
-        c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 128,)), depth=1, data_format="nd")
+class SequenceProjectionStage:
+    """Shared Cube projection for BF16 outputs and FP32 raw QKV."""
+
+    def __init__(self):
+        self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=2, data_format='nd')
+        self.b_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128, 128)), depth=2)
+        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * 128,)), depth=2, data_format='nd')
+        self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 128)), depth=2)
+        self.l0c = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 128,)), depth=1, data_format='nd')
+
+    @jit
+    def project(self, out, x, weight):
         columns = weight.shape[0] // 128
         for task in range(get_block_idx(), x.shape[0] // 128 * columns, get_block_num()):
             row = task // columns
             column = task % columns
-            c = c0.next_write().reinterpret(layout=make_layout((128, 128)), data_format="nz")
+            c = self.l0c.next_write().reinterpret(layout=make_layout((128, 128)), data_format='nz')
             for ki in range(x.shape[1] // 128):
-                a1 = a1_ring.next_write().reinterpret(layout=make_layout((128, 128)), data_format="nz")
-                b1 = b1_ring.next_write()
+                a1 = self.a_l1.next_write().reinterpret(layout=make_layout((128, 128)), data_format='nz')
+                b1 = self.b_l1.next_write()
                 mem_copy(a1, tile_slice(x, (128, 128), (row, ki)))
                 mem_copy(b1, tile_slice(weight, (128, 128), (column, ki)))
-                a0 = a0_ring.next_write().reinterpret(layout=make_layout((128, 128)), data_format="nz")
-                b0 = b0_ring.next_write()
+                a0 = self.l0a.next_write().reinterpret(layout=make_layout((128, 128)), data_format='nz')
+                b0 = self.l0b.next_write()
                 mem_copy(a0, a1)
                 mem_copy(b0, b1)
                 matmul(c, a0, b0, init=ki == 0)
             mem_copy(tile_slice(out, (128, 128), (row, column)), c)
 
 
-class _PARawGemm:
-    """Raw QKV with ordinary FP32 Cube accumulation for the PA/TH path."""
-    @kernel
-    def kernel(self, out, x, weight):
-        onchip_rewind(reset_sync_id=True)
-        a1_ring = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128 * 128,)), depth=2, data_format="nd")
-        b1_ring = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((128, 128)), depth=2)
-        a0_ring = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((128 * 128,)), depth=2, data_format="nd")
-        b0_ring = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 128)), depth=2)
-        c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * 128,)), depth=1, data_format="nd")
-        columns = weight.shape[0] // 128
-        for task in range(get_block_idx(), x.shape[0] // 128 * columns, get_block_num()):
-            row = task // columns
-            column = task % columns
-            c = c0.next_write().reinterpret(layout=make_layout((128, 128)), data_format="nz")
-            for ki in range(x.shape[1] // 128):
-                a1 = a1_ring.next_write().reinterpret(layout=make_layout((128, 128)), data_format="nz")
-                b1 = b1_ring.next_write()
-                mem_copy(a1, tile_slice(x, (128, 128), (row, ki)))
-                mem_copy(b1, tile_slice(weight, (128, 128), (column, ki)))
-                a0 = a0_ring.next_write().reinterpret(layout=make_layout((128, 128)), data_format="nz")
-                b0 = b0_ring.next_write()
-                mem_copy(a0, a1)
-                mem_copy(b0, b1)
-                matmul(c, a0, b0, init=ki == 0)
-            mem_copy(tile_slice(out, (128, 128), (row, column)), c)
+class SequenceConvStage:
+    """Variable-length Conv/SiLU with caller-provided paged-state strides."""
 
+    def __init__(self):
+        self.history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3, 128)))
+        self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((4, 128)))
+        self.raw = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
+        self.rounded = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, 128)))
+        self.out = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, 128)))
 
-class _PAConv:
-    @kernel
-    def kernel(self, out, raw, conv, indices, accepted, cu, weight_gm, conv_stride0):
-        onchip_rewind(reset_sync_id=True)
-        history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3, 128)))
-        weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((4, 128)))
-        raw_ub = Buffer(MemLoc.UB, dtypes.float32, make_layout((1, 128)))
-        rounded = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, 128)))
-        out_ub = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((1, 128)))
+    @jit
+    def convolve(self, out, raw, conv, indices, accepted, cu, weight_gm, conv_stride0):
         width = raw.shape[1]
         channels = width // 128
-        length = conv.shape[0]  # flat physical span; logical L is validated on host
         for item in range(get_block_idx(), indices.shape[0] * channels, get_block_num()):
             batch = item // channels
             channel = item % channels
@@ -5127,108 +5104,114 @@ class _PAConv:
             history_offset = count - 1 if count > 0 else 0
             base = slot * conv_stride0 + channel * 128
             history_begin = slot * conv_stride0 + history_offset * width
-            history_gm = conv[history_begin:history_begin + 3 * width,].view(3, width)[None,channel*128:(channel+1)*128]
-            mem_copy(history, history_gm)
-            mem_copy(weight, tile_slice(weight_gm, (4, 128), (0, channel)))
-            # Model-native cache: selected history's last two rows followed by
-            # this proposal's raw BF16 values. Copy before rolling history.
-            mem_copy(conv[slot*conv_stride0:slot*conv_stride0+2*width,].view(2,width)[None,channel*128:(channel+1)*128],
-                history[1:3, None])
+            history_gm = conv[history_begin:history_begin + 3 * width,].view(3, width)[None, channel * 128:(channel + 1) * 128]
+            mem_copy(self.history, history_gm)
+            mem_copy(self.weight, tile_slice(weight_gm, (4, 128), (0, channel)))
+            mem_copy(conv[slot * conv_stride0:slot * conv_stride0 + 2 * width,].view(2, width)[None, channel * 128:(channel + 1) * 128], self.history[1:3, None])
             for token in range(start, end):
-                mem_copy(raw_ub, tile_slice(raw, (1, 128), (token, channel)))
-                with vf(mode="simd"):
+                mem_copy(self.raw, tile_slice(raw, (1, 128), (token, channel)))
+                with vf(mode='simd'):
                     mask, _ = update_mask(64, elem_bits=32)
                     for segment in range(2):
                         off = segment * 64
-                        h0 = vcast(vload_unpack(history, off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        h1 = vcast(vload_unpack(history, 128 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        h2 = vcast(vload_unpack(history, 256 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        x = vload(raw_ub, off)
-                        w0 = vcast(vload_unpack(weight, off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        w1 = vcast(vload_unpack(weight, 128 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        w2 = vcast(vload_unpack(weight, 256 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        w3 = vcast(vload_unpack(weight, 384 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
-                        acc = vadd(vmadd(h0, w0, vmul(h1, w1, mask=mask), mask=mask),
-                            vmadd(h2, w2, vmul(x, w3, mask=mask), mask=mask), mask=mask)
+                        h0 = vcast(vload_unpack(self.history, off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        h1 = vcast(vload_unpack(self.history, 128 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        h2 = vcast(vload_unpack(self.history, 256 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        x = vload(self.raw, off)
+                        w0 = vcast(vload_unpack(self.weight, off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        w1 = vcast(vload_unpack(self.weight, 128 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        w2 = vcast(vload_unpack(self.weight, 256 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        w3 = vcast(vload_unpack(self.weight, 384 + off, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=mask)
+                        acc = vadd(vmadd(h0, w0, vmul(h1, w1, mask=mask), mask=mask), vmadd(h2, w2, vmul(x, w3, mask=mask), mask=mask), mask=mask)
                         silu = vdiv(acc, vadds(vexp(vneg(acc, mask=mask), mask=mask), 1.0, mask=mask), mask=mask)
                         xb = vcast(x, dtypes.bfloat16, mask=mask)
-                        vstore_pack(out_ub, off, vcast(silu, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                        vstore_pack(rounded, off, xb, mask, pack_mode=PackMode.B32_TO_B16)
-                        vstore_pack(history, off, vcast(h1, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                        vstore_pack(history, 128 + off, vcast(h2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
-                        vstore_pack(history, 256 + off, xb, mask, pack_mode=PackMode.B32_TO_B16)
-                    vmem_bar("vst_vld")
-                mem_copy(tile_slice(out, (1, 128), (token, channel)), out_ub)
-                target_begin=base+(token-start+2)*width
-                mem_copy(conv[target_begin:target_begin+128,].view(1,128), rounded)
+                        vstore_pack(self.out, off, vcast(silu, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.rounded, off, xb, mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, off, vcast(h1, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, 128 + off, vcast(h2, dtypes.bfloat16, mask=mask), mask, pack_mode=PackMode.B32_TO_B16)
+                        vstore_pack(self.history, 256 + off, xb, mask, pack_mode=PackMode.B32_TO_B16)
+                    vmem_bar('vst_vld')
+                mem_copy(tile_slice(out, (1, 128), (token, channel)), self.out)
+                target_begin = base + (token - start + 2) * width
+                mem_copy(conv[target_begin:target_begin + 128,].view(1, 128), self.rounded)
 
 
-class _PARecurrent:
+class SequenceRecurrentStage:
+    """Replay arbitrary positive sequence lengths from read-only checkpoints."""
+
     def __init__(self, heads):
-        self.heads = heads
+        self.heads = int(heads)
+        self.recurrent = RecurrentKDAStage(128, self.heads)
+        self.output_gate = OutputGateStage()
 
-    @kernel
-    def kernel(self, out, convout, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
+    @jit
+    def replay(self, out, convout, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
         replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps):
-        onchip_rewind(reset_sync_id=True)
-        stage = RecurrentKDAStage(128, self.heads)
-        gate = OutputGateStage()
-        stage.load_gate_params(alog, bias)
-        gate.load_gamma(gamma)
+        self.recurrent.load_gate_params(alog, bias)
+        self.output_gate.load_gamma(gamma)
         for item in range(get_block_idx(), indices.shape[0] * self.heads, get_block_num()):
             batch = item // self.heads
             head = item % self.heads
             slot = dtypes.int64(indices[batch])
             start = dtypes.int64(cu[batch])
             end = dtypes.int64(cu[batch + 1])
-            state_begin=slot*checkpoint_stride0+head*128*128
-            stage.load_state(checkpoint[state_begin:state_begin+128*128,].view(128,128))
+            state_begin = slot * checkpoint_stride0 + head * 128 * 128
+            self.recurrent.load_state(checkpoint[state_begin:state_begin + 128 * 128,].view(128, 128))
             for token in range(start, end):
-                stage.prefetch_inputs(tile_slice(convout, (1, 128), (token, self.heads + head)),
-                    tile_slice(convout, (1, 128), (token, head)), tile_slice(decay, (1, 128), (token, head)),
-                    tile_slice(convout, (1, 128), (token, 2 * self.heads + head)), tile_slice(beta, (1, 1), (token, head)))
-                gate.issue_gate(tile_slice(z, (1, 128), (token, head)))
-                stage.normalize_qk(scale)
-                stage.publish_replay_k(tile_slice(replay_k[batch, head, None, None], (1, 128), (token - start, 0)))
-                stage.activate_g_beta(lower, head)
-                stage.publish_replay_decay(tile_slice(replay_decay[batch, head, None, None], (1, 128), (token - start, 0)))
-                stage.compute_delta()
-                stage.publish_replay_u(tile_slice(replay_u[batch, head, None, None], (1, 128), (token - start, 0)))
-                stage.update_state()
-                gate.apply_and_store(tile_slice(out, (1, 128), (token, head)), eps, stage.out)
+                self.recurrent.prefetch_inputs(tile_slice(convout, (1, 128), (token, self.heads + head)), tile_slice(convout, (1, 128), (token, head)), tile_slice(decay, (1, 128), (token, head)), tile_slice(convout, (1, 128), (token, 2 * self.heads + head)), tile_slice(beta, (1, 1), (token, head)))
+                self.output_gate.issue_gate(tile_slice(z, (1, 128), (token, head)))
+                self.recurrent.normalize_qk(scale)
+                self.recurrent.publish_replay_k(tile_slice(replay_k[batch, head, None, None], (1, 128), (token - start, 0)))
+                self.recurrent.activate_g_beta(lower, head)
+                self.recurrent.publish_replay_decay(tile_slice(replay_decay[batch, head, None, None], (1, 128), (token - start, 0)))
+                self.recurrent.compute_delta()
+                self.recurrent.publish_replay_u(tile_slice(replay_u[batch, head, None, None], (1, 128), (token - start, 0)))
+                self.recurrent.update_state()
+                self.output_gate.apply_and_store(tile_slice(out, (1, 128), (token, head)), eps, self.recurrent.out)
 
 
-class _PAProgram:
+class VariableLengthKDAKernel:
+    """Kernel entrypoints and host sequencing for the reusable stages."""
+
+    def __init__(self, heads=6):
+        self.heads = int(heads)
+
+    @kernel
+    def project(self, out, x, weight):
+        onchip_rewind(reset_sync_id=True)
+        stage = SequenceProjectionStage()
+        stage.project(out, x, weight)
+
+    @kernel
+    def convolve(self, out, raw, conv, indices, accepted, cu, weight, conv_stride0):
+        onchip_rewind(reset_sync_id=True)
+        stage = SequenceConvStage()
+        stage.convolve(out, raw, conv, indices, accepted, cu, weight, conv_stride0)
+
+    @kernel
+    def recurrent(self, out, convout, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
+        replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps):
+        onchip_rewind(reset_sync_id=True)
+        stage = SequenceRecurrentStage(self.heads)
+        stage.replay(out, convout, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
+            replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps)
+
     @host
     def run(self, out, x, wqkv, wa, wb, wbeta, wz, gamma, wo, wc, conv, checkpoint, indices, accepted, cu,
         alog, bias, replay_u, replay_k, replay_decay, raw, fa, decay, beta, z, convolved, gated,
         conv_stride0, checkpoint_stride0, scale, lower, eps, cores):
-        gemm = _PAGemm()
-        raw_gemm = _PARawGemm()
-        conv_kernel = _PAConv()
-        raw_gemm.kernel[cores](raw, x, wqkv)
-        gemm.kernel[cores](fa, x, wa)
-        gemm.kernel[cores](decay, fa, wb)
-        gemm.kernel[cores](beta, x, wbeta)
-        gemm.kernel[cores](z, x, wz)
-        conv_kernel.kernel[2 * cores](convolved, raw, conv, indices, accepted, cu, wc, conv_stride0)
-        n = alog.shape[0]
-        if n == 6:
-            recurrent = _PARecurrent(6)
-            recurrent.kernel[2 * cores](gated, convolved, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
-                replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps)
-        elif n == 12:
-            recurrent = _PARecurrent(12)
-            recurrent.kernel[2 * cores](gated, convolved, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
-                replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps)
-        else:
-            recurrent = _PARecurrent(24)
-            recurrent.kernel[2 * cores](gated, convolved, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
-                replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps)
-        gemm.kernel[cores](out, gated, wo)
+        self.project[cores](raw, x, wqkv)
+        self.project[cores](fa, x, wa)
+        self.project[cores](decay, fa, wb)
+        self.project[cores](beta, x, wbeta)
+        self.project[cores](z, x, wz)
+        self.convolve[2 * cores](convolved, raw, conv, indices, accepted, cu, wc, conv_stride0)
+        self.recurrent[2 * cores](gated, convolved, decay, beta, z, gamma, alog, bias, checkpoint, indices, cu,
+            replay_u, replay_k, replay_decay, checkpoint_stride0, scale, lower, eps)
+        self.project[cores](out, gated, wo)
 
 
-def _pa_specification(heads=6):
+def _sequence_specification(heads=6):
     t = cannbotdsl.Dim("rows", min=128, multiple_of=128)
     n = heads
     b = cannbotdsl.Dim("batch", min=1)
@@ -5247,12 +5230,12 @@ def _pa_specification(heads=6):
         dtypes.int64,dtypes.int64,dtypes.float32,dtypes.float32,dtypes.float32,dtypes.int64)
 
 
-_PA_COMPILED = {}
+_SEQUENCE_COMPILED = {}
 
-def _pa_compiled(heads):
-    if heads not in _PA_COMPILED:
-        _PA_COMPILED[heads] = cannbotdsl.compile(_PAProgram().run, *_pa_specification(heads))
-    return _PA_COMPILED[heads]
+def _sequence_compiled(heads):
+    if heads not in _SEQUENCE_COMPILED:
+        _SEQUENCE_COMPILED[heads] = cannbotdsl.compile(VariableLengthKDAKernel(heads).run, *_sequence_specification(heads))
+    return _SEQUENCE_COMPILED[heads]
 
 
 def _physical_span(tensor):
@@ -5261,17 +5244,17 @@ def _physical_span(tensor):
 
 
 # Public wrapper and dispatcher are appended by the interface builder.
-def _pa_execute(arguments):
-    tensors = _guards.mega_metadata(arguments)
-    _guards.real_boundary(tensors, ('conv_state','replay_u','replay_k','replay_decay'))
-    prefix = _guards.validate_mega_values(arguments)
+def _execute_mega(arguments):
+    tensors = InputValidation.mega_metadata(arguments)
+    InputValidation.real_boundary(tensors, ('conv_state','replay_u','replay_k','replay_decay'))
+    prefix = InputValidation.validate_mega_values(arguments)
     a=arguments
     lengths=[v-u for u,v in zip(prefix,prefix[1:])]
     b=len(lengths);heads=a['beta_projection_weight'].shape[0];tp=96//heads
     if all(length==8 for length in lengths) and b%tp==0 and 1<=b//tp<=32:
-        globals()['_LAST_BACKEND']='optimized_s8_pa'
+        globals()['_LAST_BACKEND']='optimized_s8'
         return _optimized_execute(a,b,heads)
-    globals()['_LAST_BACKEND']='dynamic_pa_th'
+    globals()['_LAST_BACKEND']='variable_length'
     x=a['hidden_states'];n=a['beta_projection_weight'].shape[0];p=n*128
     total=prefix[-1];rows=(total+127)//128*128
     device=x.device
@@ -5288,21 +5271,276 @@ def _pa_execute(arguments):
     def work(width,dtype=torch.bfloat16):return torch.empty((rows,width),dtype=dtype,device=device)
     out=work(7168);raw=work(3*p,torch.float32);fa=work(128);decay=work(p);beta=work(128)
     z=work(p);convolved=work(3*p);gated=work(p)
-    _pa_compiled(n)(out,padded,a['qkv_projection_weight'],a['decay_projection_a_weight'],a['decay_projection_b_weight'],
+    _sequence_compiled(n)(out,padded,a['qkv_projection_weight'],a['decay_projection_a_weight'],a['decay_projection_b_weight'],
         beta_weight,a['output_gate_projection_weight'],a['output_norm_weight'],a['output_projection_weight'],wc,
         _physical_span(a['conv_state']),_physical_span(a['checkpoint_state']),a['state_indices'],a['conv_num_accepted_tokens'],cu,
         a['A_log'],a['dt_bias'],a['replay_u'],a['replay_k'],a['replay_decay'],raw,fa,decay,beta,z,convolved,gated,
         a['conv_state'].stride(0),a['checkpoint_state'].stride(0),a['scale'],a['lower_bound'],a['rms_norm_eps'],_device_block_num(x))
     # Retain internal storage through the completion event of the serialized call.
     # The next checked call synchronizes that event before replacing this tuple.
-    globals()['_PA_WORKSPACE_KEEP']=(padded,beta_weight,cu,wc,raw,fa,decay,beta,z,convolved,gated,out)
+    globals()['_WORKSPACE_KEEP']=(padded,beta_weight,cu,wc,raw,fa,decay,beta,z,convolved,gated,out)
     import os
     if os.environ.get('MKDA_DEBUG_WORKSPACE')=='1':
-        globals()['_PA_DEBUG_WORKSPACE']=dict(raw=raw,fa=fa,decay=decay,beta=beta,z=z,convolved=convolved,gated=gated,cu=cu)
+        globals()['_DEBUG_WORKSPACE']=dict(raw=raw,fa=fa,decay=decay,beta=beta,z=z,convolved=convolved,gated=gated,cu=cu)
     return out[:total].view(x.shape)
 
 
-@_guards.serialized
+def _shared_kda_call_state():
+    """Reuse one lock/event state across the independently loaded KDA modules."""
+    key = "_cannbotdsl_kda_call_state"
+    state = sys.modules.get(key)
+    if state is None:
+        candidate = ModuleType(key)
+        candidate.call_lock = threading.RLock()
+        candidate.pending = {"event": None, "keep": None}
+        state = sys.modules.setdefault(key, candidate)
+    return state
+
+
+_KDA_CALL_STATE = _shared_kda_call_state()
+_CALL_LOCK = _KDA_CALL_STATE.call_lock
+_PENDING = _KDA_CALL_STATE.pending
+
+
+class InputValidation:
+    """Input contracts and writable-buffer protection; no reference mathematics."""
+
+    @staticmethod
+    def require(condition, message):
+        if isinstance(condition, bool):
+            if not condition:
+                raise ValueError(message)
+        else:
+            torch._check(condition, lambda: message)
+
+    @staticmethod
+    def tensor_metadata(name, tensor, shape, dtype, device):
+        if not isinstance(tensor, torch.Tensor):
+            raise TypeError(f'{name} must be a torch.Tensor')
+        shape_label = '[max_batch,N,S,128]' if name in ('replay_u', 'replay_k', 'replay_decay') else str(shape)
+        InputValidation.require(tensor.ndim == len(shape), f'{name} must have shape {shape_label}')
+        for actual, expected in zip(tensor.shape, shape):
+            if expected is not None:
+                InputValidation.require(actual == expected, f'{name} must have shape {shape_label}')
+        label = {torch.float16: 'FP16', torch.float32: 'FP32', torch.bfloat16: 'BF16', torch.int32: 'int32', torch.int64: 'int64'}[dtype]
+        if name == 'hidden_states':
+            InputValidation.require(tensor.dtype == torch.bfloat16 and tensor.is_contiguous(), 'hidden_states must be contiguous BF16')
+        InputValidation.require(tensor.dtype == dtype, f'{name} must have dtype {label}')
+        InputValidation.require(tensor.layout == torch.strided, f'{name} must have strided layout')
+        InputValidation.require(tensor.is_contiguous(), f'{name} must be contiguous')
+        InputValidation.require(tensor.device == device, f'{name} must share the input device')
+        InputValidation.require(not tensor.is_neg() and (not tensor.is_conj()), f'{name} must resolve negative/conjugate view bits')
+
+    @staticmethod
+    def runtime_scalars(scale, lower_bound, rms_norm_eps):
+        values = []
+        for name, value in (('scale', scale), ('lower_bound', lower_bound), ('rms_norm_eps', rms_norm_eps)):
+            value = float(value)
+            narrowed = ctypes.c_float(value).value
+            InputValidation.require(math.isfinite(value) and math.isfinite(narrowed), f'{name} must be finite and representable as FP32')
+            values.append(narrowed)
+        InputValidation.require(-5.0 <= float(lower_bound) <= 0.0, 'lower_bound must be in [-5,0]')
+        InputValidation.require(float(rms_norm_eps) > 0.0 and values[2] > 0.0, 'rms_norm_eps must be finite and positive after FP32 conversion')
+        InputValidation.require(values[2] >= float.fromhex('0x1.0p-126'), 'rms_norm_eps must be a normal FP32 value (>= 2**-126); subnormal epsilon is flushed to zero')
+        return tuple(values)
+
+    @staticmethod
+    def state_pool_metadata(name, tensor, shape, dtype, device):
+        if not isinstance(tensor, torch.Tensor):
+            raise TypeError(f'{name} must be a torch.Tensor')
+        InputValidation.require(tensor.ndim == len(shape), f'{name} must have shape {shape}')
+        for actual, expected in zip(tensor.shape, shape):
+            if expected is not None:
+                InputValidation.require(actual == expected, f'{name} must have shape {shape}')
+        InputValidation.require(tensor.dtype == dtype, f'{name} must have dtype {dtype}')
+        InputValidation.require(tensor.layout == torch.strided and tensor.device == device, f'{name} must share input device and strided layout')
+        expected = 1
+        for axis in range(tensor.ndim - 1, 0, -1):
+            InputValidation.require(tensor.stride(axis) == expected, f'{name} only axis 0 may be non-contiguous')
+            expected = expected * tensor.shape[axis]
+        InputValidation.require(tensor.stride(0) >= expected, f'{name} axis-0 stride must not overlap paged-state blocks')
+        InputValidation.require(not tensor.is_neg() and (not tensor.is_conj()), f'{name} must resolve view bits')
+
+    @staticmethod
+    def _records(a, batch, heads, device):
+        mb = a.get('max_batch', 512)
+        InputValidation.require(isinstance(mb, int) and (not isinstance(mb, bool)) and (mb > 0), 'max_batch must be a positive integer')
+        InputValidation.require((batch > 0) & (batch <= mb), 'batch must be in [1,max_batch]')
+        u = a['replay_u']
+        if not isinstance(u, torch.Tensor):
+            raise TypeError('replay_u must be a torch.Tensor')
+        InputValidation.require(u.ndim == 4, 'replay_u must be [max_batch,N,S,128]')
+        capacity = u.shape[2]
+        InputValidation.require(capacity > 0, 'record S capacity must be positive')
+        for name, dt in (('replay_u', torch.float32), ('replay_k', torch.float16), ('replay_decay', torch.float32)):
+            InputValidation.tensor_metadata(name, a[name], (mb, heads, capacity, 128), dt, device)
+        return capacity
+
+    @staticmethod
+    def mega_metadata(a):
+        x = a['hidden_states']
+        if not isinstance(x, torch.Tensor):
+            raise TypeError('hidden_states must be a torch.Tensor')
+        InputValidation.require(x.ndim in (2, 3), 'hidden_states must be BSH or TH')
+        cu = a.get('cu_seqlens')
+        if x.ndim == 3:
+            InputValidation.require(cu is None, 'cu_seqlens must be None for BSH input')
+            batch, sequence, width = x.shape
+            InputValidation.require(sequence > 0, 'BSH S must be positive')
+        else:
+            if not isinstance(cu, torch.Tensor):
+                raise TypeError('cu_seqlens is required for TH input')
+            InputValidation.require(cu.ndim == 1 and cu.shape[0] >= 2, 'cu_seqlens must be [B+1]')
+            InputValidation.require(cu.dtype in (torch.int32, torch.int64), 'cu_seqlens must be int32 or int64')
+            InputValidation.tensor_metadata('cu_seqlens', cu, cu.shape, cu.dtype, x.device)
+            batch = cu.shape[0] - 1
+            width = x.shape[1]
+            InputValidation.require(x.shape[0] > 0, 'TH token count must be positive')
+        InputValidation.require(width == 7168, 'hidden_states requires H=7168')
+        InputValidation.tensor_metadata('hidden_states', x, x.shape, torch.bfloat16, x.device)
+        beta = a['beta_projection_weight']
+        if not isinstance(beta, torch.Tensor):
+            raise TypeError('beta_projection_weight must be a torch.Tensor')
+        InputValidation.require(beta.ndim == 2, 'beta_projection_weight must be [N,H]')
+        n = beta.shape[0]
+        InputValidation.require((n == 6) | (n == 12) | (n == 24), 'TP4/8/16 requires N=24/12/6')
+        p = n * 128
+        device = x.device
+        entries = [('qkv_projection_weight', (3 * p, 7168), torch.bfloat16), ('decay_projection_a_weight', (128, 7168), torch.bfloat16), ('decay_projection_b_weight', (p, 128), torch.bfloat16), ('beta_projection_weight', (n, 7168), torch.bfloat16), ('output_gate_projection_weight', (p, 7168), torch.bfloat16), ('output_norm_weight', (128,), torch.float32), ('output_projection_weight', (7168, p), torch.bfloat16), ('state_indices', (batch,), torch.int32), ('conv_num_accepted_tokens', (batch,), torch.int32), ('A_log', (n,), torch.float32), ('dt_bias', (n, 128), torch.float32)]
+        for name, shape, dt in entries:
+            InputValidation.tensor_metadata(name, a[name], shape, dt, device)
+        conv = a['conv_state']
+        checkpoint = a['checkpoint_state']
+        InputValidation.state_pool_metadata('conv_state', conv, (None, None, 3 * p), torch.bfloat16, device)
+        InputValidation.state_pool_metadata('checkpoint_state', checkpoint, (conv.shape[0], n, 128, 128), torch.float32, device)
+        InputValidation.require(conv.shape[0] > 0 and conv.shape[1] >= 3, 'paged-state block count must be positive and conv L >= 3')
+        capacity = InputValidation._records(a, batch, n, device)
+        if x.ndim == 3:
+            InputValidation.require(capacity >= x.shape[1], 'replay capacity must cover BSH S')
+            InputValidation.require(conv.shape[1] >= x.shape[1] + 2, 'conv_state L must be >= S+2')
+        w = a['conv1d_weight']
+        if not isinstance(w, torch.Tensor):
+            raise TypeError('conv1d_weight must be a torch.Tensor')
+        InputValidation.require(tuple(w.shape) in ((4, 3 * p), (3, n, 4, 128), (3, 4, 128)), 'invalid conv1d_weight shape')
+        InputValidation.tensor_metadata('conv1d_weight', w, w.shape, torch.bfloat16, device)
+        InputValidation.runtime_scalars(a['scale'], a['lower_bound'], a['rms_norm_eps'])
+        for name in ('conv_state', 'replay_u', 'replay_k', 'replay_decay'):
+            InputValidation.require(not a[name].requires_grad, f'{name} is an inference-only writable buffer')
+        return {name: value for name, value in a.items() if isinstance(value, torch.Tensor)}
+
+    @staticmethod
+    def _bounded(values, low, high, name, message=None):
+        if any((v < low or v > high for v in values)):
+            raise ValueError(message or f'{name} values must be in [{low},{high}]')
+
+    @staticmethod
+    def validate_mega_values(a):
+        batch = a['state_indices'].numel()
+        x = a['hidden_states']
+        if x.ndim == 3:
+            prefix = [i * x.shape[1] for i in range(batch + 1)]
+        else:
+            prefix = a['cu_seqlens'].detach().cpu().tolist()
+        tokens = x.numel() // 7168
+        InputValidation.require(prefix[0] == 0 and prefix[-1] == tokens, 'cu_seqlens must start at 0 and end at T')
+        InputValidation.require(all((x < y for x, y in zip(prefix, prefix[1:]))), 'cu_seqlens must be strictly increasing; every sequence length must be positive')
+        InputValidation.require(tokens < 2 ** 31, 'token count exceeds int32 cu_seqlens capacity')
+        lengths = [y - x for x, y in zip(prefix, prefix[1:])]
+        InputValidation.require(max(lengths) <= a['replay_u'].shape[2], 'replay S capacity must cover every sequence length')
+        InputValidation.require(max(lengths) + 2 <= a['conv_state'].shape[1], 'conv_state L must cover every sequence length + 2')
+        indices = a['state_indices'].detach().cpu().tolist()
+        InputValidation._bounded(indices, 0, a['conv_state'].shape[0] - 1, 'state_indices')
+        InputValidation.require(len(indices) == len(set(indices)), 'state_indices must be distinct across batch, including slot 0')
+        counts = a['conv_num_accepted_tokens'].detach().cpu().tolist()
+        InputValidation._bounded(counts, 0, a['conv_state'].shape[1] - 2, 'conv_num_accepted_tokens')
+        return prefix
+
+    @staticmethod
+    def validate_aliases(tensors, writable):
+        spans = {}
+        for name, tensor in tensors.items():
+            InputValidation.require(tensor.device.type != 'meta', 'physical alias validation requires real tensors')
+            start = tensor.data_ptr()
+            size = tensor.numel() * tensor.element_size()
+            if name in ('conv_state', 'checkpoint_state'):
+                width = tensor[0].numel() * tensor.element_size()
+                ranges = [(start + i * tensor.stride(0) * tensor.element_size(), start + i * tensor.stride(0) * tensor.element_size() + width) for i in range(tensor.shape[0])]
+            else:
+                if tensor.device.type in ('npu', 'privateuseone'):
+                    import torch_npu
+                    if torch_npu.get_npu_format(tensor) == 29:
+                        size = int(torch_npu.get_storage_size(tensor)) * tensor.element_size()
+                ranges = [(start, start + size)]
+            spans[name] = ranges
+        names = tuple(tensors)
+        for i, left in enumerate(names):
+            for right in names[i + 1:]:
+                if left not in writable and right not in writable:
+                    continue
+                if tensors[left].device != tensors[right].device:
+                    continue
+                x = y = 0
+                a = spans[left]
+                b = spans[right]
+                while x < len(a) and y < len(b):
+                    if a[x][0] < b[y][1] and b[y][0] < a[x][1]:
+                        raise ValueError(f'writable buffer overlap: {left} and {right}')
+                    if a[x][1] <= b[y][0]:
+                        x += 1
+                    else:
+                        y += 1
+
+    @staticmethod
+    def serialized(function):
+
+        @functools.wraps(function)
+        def checked(*args, **kwargs):
+            ref = args[0] if args else kwargs.get('hidden_states', kwargs.get('checkpoint_state'))
+            if not isinstance(ref, torch.Tensor) or ref.device.type not in ('npu', 'privateuseone'):
+                return function(*args, **kwargs)
+            device = ref.device
+            with torch.npu.device(device):
+                if torch.npu.is_current_stream_capturing():
+                    raise RuntimeError('strict KDA validation does not support NPU graph capture; use uncaptured checked calls')
+                with _CALL_LOCK:
+                    if _PENDING['event'] is not None:
+                        _PENDING['event'].synchronize()
+                        _PENDING['event'] = None
+                        _PENDING['keep'] = None
+                    result = None
+                    try:
+                        result = function(*args, **kwargs)
+                        return result
+                    finally:
+                        event = torch.npu.Event()
+                        event.record(torch.npu.current_stream(device))
+                        _PENDING['event'] = event
+                        _PENDING['keep'] = (args, kwargs, result)
+        return checked
+
+    @staticmethod
+    def real_boundary(tensors, writable):
+        for name, tensor in tensors.items():
+            InputValidation.require(tensor.device.type in ('npu', 'privateuseone'), f'{name} requires NPU inputs')
+            InputValidation.require(type(tensor) is torch.Tensor, f'{name} must be an exact Tensor; detach Parameter inputs')
+        InputValidation.validate_aliases(tensors, writable)
+        import torch_npu
+        nz_weights = ('qkv_projection_weight', 'decay_projection_a_weight', 'decay_projection_b_weight', 'beta_projection_weight', 'output_gate_projection_weight', 'output_projection_weight')
+        for name, tensor in tensors.items():
+            if name not in nz_weights:
+                InputValidation.require(torch_npu.get_npu_format(tensor) in (0, 2), f'{name} requires ND storage; paged-state addressing does not support blocked physical formats')
+        if 'hidden_states' in tensors:
+            import cannbotdsl
+            for name in ('qkv_projection_weight', 'decay_projection_a_weight', 'decay_projection_b_weight', 'beta_projection_weight', 'output_gate_projection_weight', 'output_projection_weight'):
+                InputValidation.require(torch_npu.get_npu_format(tensors[name]) == 29, f'{name} requires BF16 FRACTAL_NZ storage')
+            ref = tensors['hidden_states']
+            hardware = torch.npu.get_device_properties(ref.device)
+            info = cannbotdsl.get_platform_info(stream=torch.npu.current_stream(ref.device))
+            available = min(int(hardware.cube_core_num), int(info.cube_core_num), int(hardware.vector_core_num) // 2, int(info.vector_core_num) // 2)
+            InputValidation.require(available >= 32 or available in (8, 16, 24, 28), f'AIC quota {available} is not supported; use 8/16/24/28/32 or a full stream with at least 32 AIC and 64 AIV')
+
+
+@InputValidation.serialized
 def mega_recurrent_kda(hidden_states: torch.Tensor, qkv_projection_weight: torch.Tensor,
     decay_projection_a_weight: torch.Tensor, decay_projection_b_weight: torch.Tensor,
     beta_projection_weight: torch.Tensor, output_gate_projection_weight: torch.Tensor,
@@ -5313,7 +5551,7 @@ def mega_recurrent_kda(hidden_states: torch.Tensor, qkv_projection_weight: torch
     cu_seqlens: torch.Tensor | None=None, max_batch: int=512):
     """Replay variable-length BSH/TH sequences from read-only paged checkpoints.
 
-    ``state_indices[B]`` addresses both PA pools; zero is an ordinary slot.
+    ``state_indices[B]`` addresses both paged-state pools; zero is an ordinary slot.
     Pool dimensions after axis zero must be contiguous. Axis-zero strides are
     read from each input Tensor and passed independently to the device kernels.
     ``cu_seqlens`` is required for TH and must be None for BSH. Every sequence
@@ -5325,24 +5563,24 @@ def mega_recurrent_kda(hidden_states: torch.Tensor, qkv_projection_weight: torch
     are the original input Tensor objects. checkpoint_state is input-only;
     the separate Commit operator applies accepted prefixes into that pool.
     """
-    out=_pa_execute(locals().copy())
+    out=_execute_mega(locals().copy())
     return out,conv_state,replay_u,replay_k,replay_decay
 
 
 @export("mega_recurrent_kda")
 def export_mega_recurrent_kda():
     """Export the staged device pipeline; raw ABI includes padded workspaces."""
-    handle=cannbotdsl.compile(_PAProgram().run,*_pa_specification());handle.close()
+    handle=cannbotdsl.compile(VariableLengthKDAKernel(6).run,*_sequence_specification());handle.close()
 
 
 @export("mega_recurrent_kda_tp8")
 def export_mega_recurrent_kda_tp8():
-    handle=cannbotdsl.compile(_PAProgram().run,*_pa_specification(12));handle.close()
+    handle=cannbotdsl.compile(VariableLengthKDAKernel(12).run,*_sequence_specification(12));handle.close()
 
 
 @export("mega_recurrent_kda_tp4")
 def export_mega_recurrent_kda_tp4():
-    handle=cannbotdsl.compile(_PAProgram().run,*_pa_specification(24));handle.close()
+    handle=cannbotdsl.compile(VariableLengthKDAKernel(24).run,*_sequence_specification(24));handle.close()
 
 
 _GRAPH_LIBRARY=torch.library.Library("cannbotdsl_mega_recurrent_kda","DEF")
@@ -5360,7 +5598,7 @@ def _mega_recurrent_kda_meta(hidden_states,qkv_projection_weight,decay_projectio
     decay_projection_b_weight,beta_projection_weight,output_gate_projection_weight,output_norm_weight,
     output_projection_weight,conv1d_weight,conv_state,checkpoint_state,replay_u,replay_k,replay_decay,
     state_indices,conv_num_accepted_tokens,A_log,dt_bias,scale,lower_bound,rms_norm_eps=1e-5,cu_seqlens=None,max_batch=512):
-    _guards.mega_metadata(locals())
+    InputValidation.mega_metadata(locals())
     return torch.empty_like(hidden_states,device='meta'),conv_state,replay_u,replay_k,replay_decay
 
 

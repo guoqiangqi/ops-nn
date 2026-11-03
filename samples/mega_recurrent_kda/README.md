@@ -26,6 +26,10 @@
 - 公开接口不要求 B 是 TP 的倍数，S 也不限于 8。
 - 等长 S8、`B=model_batch*TP` 且 `model_batch` 为 1～32 时使用原优化调度；其他合法形状使用设备端动态长度路径。
 
+## 实现结构
+
+Mega 与 Commit 各自在算子文件内通过 `InputValidation` 校验输入和保护原位缓冲区；两者共享进程内的调用锁及完成事件，无需额外的校验文件。变长路径按 `SequenceProjectionStage`、`SequenceConvStage` 和 `SequenceRecurrentStage` 组织缓冲区及计算方法，由 `VariableLengthKDAKernel` 负责内核入口和阶段调度。
+
 ## 函数原型
 
 ```python

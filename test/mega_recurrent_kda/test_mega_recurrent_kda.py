@@ -394,7 +394,7 @@ _DESIGN_ROWS = [
     {'case_id': 'I-09', 'B': 4, 'N': 24, 'cores': 8, 'mutation': 'hidden_dtype', 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'hidden_states must be contiguous BF16'},
     {'case_id': 'I-10', 'B': 4, 'N': 24, 'cores': 8, 'mutation': 'weight_nd', 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'FRACTAL_NZ'},
     {'case_id': 'I-14', 'B': 4, 'N': 24, 'cores': 8, 'L': 9, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'conv_state L'},
-    {'case_id': 'I-15', 'B': 4, 'N': 24, 'cores': 8, 'blocks': 0, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'PA block count'},
+    {'case_id': 'I-15', 'B': 4, 'N': 24, 'cores': 8, 'blocks': 0, 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'paged-state block count'},
     {'case_id': 'I-17', 'B': 4, 'N': 24, 'cores': 8, 'mutation': 'checkpoint_shape', 'scale': 0.0883883476483184, 'conv_accepted': '0', 'match': 'checkpoint_state.*shape'},
     {'case_id': 'I-28', 'B': 4, 'N': 24, 'cores': 8, 'mutation': 'scale', 'scale': None, 'conv_accepted': '0', 'match': 'scale must be finite'},
     {'case_id': 'I-29', 'B': 4, 'N': 24, 'cores': 8, 'mutation': 'lower_bound', 'scale': 0.0883883476483184, 'lower_bound': -5.1, 'conv_accepted': '0', 'match': 'lower_bound must be in'},
@@ -473,12 +473,12 @@ def test_control_packet_rejections(kind):
  a,_,_=_make_arguments(dict(layout='TH',lengths=[1,9],S=9),device='meta')
  a['cu_seqlens']=torch.tensor([0,1,10],dtype=torch.int32);a['state_indices']=torch.tensor([1,0],dtype=torch.int32);a['conv_num_accepted_tokens']=torch.zeros(2,dtype=torch.int32)
  _mutate(a,kind)
- with pytest.raises((ValueError,TypeError)):_module()._guards.validate_mega_values(a)
+ with pytest.raises((ValueError,TypeError)):_module().InputValidation.validate_mega_values(a)
 
 @pytest.mark.interception
 @pytest.mark.parametrize('value',[0.,-1.,1e-40,1e-45,float('nan'),float('inf')])
 def test_epsilon_safety_boundary(value):
- with pytest.raises(ValueError,match='rms_norm_eps'):_module()._guards.runtime_scalars(.1,-5.,value)
+ with pytest.raises(ValueError,match='rms_norm_eps'):_module().InputValidation.runtime_scalars(.1,-5.,value)
 
 @pytest.mark.interception
 def test_max_batch_rejected():
@@ -488,17 +488,17 @@ def test_max_batch_rejected():
 @pytest.mark.interception
 def test_overlapping_pa_storage_rejected():
  slab=torch.zeros(4*3*128,dtype=torch.bfloat16);left=slab.view(4,3,128)[::2]
- with pytest.raises(ValueError,match='overlap'):_module()._guards.validate_aliases({'conv_state':left,'other':slab[2*3*128:3*3*128]},('conv_state',))
+ with pytest.raises(ValueError,match='overlap'):_module().InputValidation.validate_aliases({'conv_state':left,'other':slab[2*3*128:3*3*128]},('conv_state',))
 
 CASES=[
- dict(id='P01',mode='Mega',B=16,N=6,S=8,capacity=11,cores=28,backend='optimized_s8_pa'),
- dict(id='P02',mode='Mega',B=8,N=12,S=8,capacity=12,cores=16,backend='optimized_s8_pa'),
- dict(id='P03',mode='Mega',B=4,N=24,S=8,layout='TH',lengths=[8]*4,capacity=10,cu_int64=True,cores=28,backend='optimized_s8_pa'),
- dict(id='P04',mode='Mega',B=1,N=6,S=1,cores=8,backend='dynamic_pa_th'),
- dict(id='P05',mode='Mega',B=3,N=12,S=7,capacity=11,cores=24,backend='dynamic_pa_th'),
- dict(id='P06',mode='Mega',B=3,N=6,S=17,layout='TH',lengths=[1,9,17],capacity=20,cores=28,backend='dynamic_pa_th'),
- dict(id='P07',mode='Mega',B=2,N=12,S=11,layout='TH',lengths=[3,11],cores=28,backend='dynamic_pa_th'),
- dict(id='P08',mode='Mega',B=1,N=24,S=33,cores=28,backend='dynamic_pa_th'),
+ dict(id='P01',mode='Mega',B=16,N=6,S=8,capacity=11,cores=28,backend='optimized_s8'),
+ dict(id='P02',mode='Mega',B=8,N=12,S=8,capacity=12,cores=16,backend='optimized_s8'),
+ dict(id='P03',mode='Mega',B=4,N=24,S=8,layout='TH',lengths=[8]*4,capacity=10,cu_int64=True,cores=28,backend='optimized_s8'),
+ dict(id='P04',mode='Mega',B=1,N=6,S=1,cores=8,backend='variable_length'),
+ dict(id='P05',mode='Mega',B=3,N=12,S=7,capacity=11,cores=24,backend='variable_length'),
+ dict(id='P06',mode='Mega',B=3,N=6,S=17,layout='TH',lengths=[1,9,17],capacity=20,cores=28,backend='variable_length'),
+ dict(id='P07',mode='Mega',B=2,N=12,S=11,layout='TH',lengths=[3,11],cores=28,backend='variable_length'),
+ dict(id='P08',mode='Mega',B=1,N=24,S=33,cores=28,backend='variable_length'),
 ]
 
 
