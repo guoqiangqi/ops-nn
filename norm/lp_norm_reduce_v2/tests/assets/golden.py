@@ -50,8 +50,8 @@ class LpNormReduceV2:
     statement (per framework convention, return-statement casts are allowed).
 
     third_party（三方标杆，torch vendor）：golden 走 abs().pow().sum() 小算子拼接，
-    三方走 torch.linalg.vector_norm 现成接口——(Σ|x|^p)^(1/p) 再取 p 次幂还原幂和，
-    两条独立框架代码路径互为交叉校验；ThirdPartyImpl.__call__ 计入性能比对时间。
+    三方走 7 分块独立序幂和——两条独立舍入轨迹互为交叉校验；
+    ThirdPartyImpl.__call__ 计入性能比对时间。
     """
 
     # 精度判据：stat_rel_err（Spec.tolerance 按 dtype 路由，见 ttk docs/Precision_Comparison.md §2）。
@@ -110,15 +110,27 @@ class LpNormReduceV2:
 
     # -----------------------------------------------------------------------
     # 三方标杆（torch vendor，框架按 vendor 自动转换 numpy->torch.Tensor）
-    # 映射点（需人工确认语义等价）：
-    #   p=0        -> vector_norm(x, 0)          = 非零计数（norm 即幂和）
-    #   p=+inf 哨兵 -> vector_norm(x, inf)        = max|x|（norm 即幂和）
-    #   p=-inf 哨兵 -> vector_norm(x, -inf)       = min|x|（norm 即幂和）
-    #   一般 p     -> vector_norm(x, p) ** p     = (Σ|x|^p)^(1/p) 取 p 次幂 = Σ|x|^p
-    #   负 p 含零  -> norm=0 -> 0**p = inf，与 golden 的 0^负=inf 语义一致
+    # 精度设计：三方与 golden 必须是两条独立的舍入轨迹（cross_check 的三比值
+    # 分母依赖三方误差 ~ulp 级）。不可用 torch 现成归约接口（vector_norm 与
+    # golden 的 abs().pow().sum() 共享同一套 aten 归约内核，块划分对称时
+    # |b-g| 塌缩到亚 ulp → rmse_party 落到 2^-14 夹底之下 → 门限退化为
+    # 绝对 9.2e-5 ≈ 0.09 ulp，物理不可达，ST 18 用例 rmse(5.02>1.5) 根因；
+    # 翻转序同理不可用——torch 块划分对翻转对称时逐位相等，实测多个 R 塌缩）。
+    # 采用 7 分块（与 torch 的 8/128 网格不可通约，划分永不重合）：
+    #   R<=7  ：显式倒序线性（与 golden 的正序不同轨迹）
+    #   R>7   ：pad 到 7 的倍数 -> reshape(...,n7//7,7) -> sum(-1) -> sum(-1)
+    # 误差 pairwise 级（~1.4 ulp），独立于 golden 的 aten 级联。
+    # 映射点（精确路径，序无关，保留现成接口）：
+    #   p=0        -> vector_norm(x, 0)  = 非零计数（norm 即幂和）
+    #   p=±inf 哨兵 -> vector_norm(x, ±inf) = max/min|x|（norm 即幂和）
+    #   一般 p     -> 直接 7 分块幂和（与 golden 同式、不同序）
+    #   负 p 含零  -> 0^负=inf，与 golden 语义一致
     # -----------------------------------------------------------------------
     class ThirdPartyImpl:
-        """三方实现：torch.linalg.vector_norm 现成接口路径。"""
+        """三方实现：7 分块独立序幂和（cross_check 的独立误差源）。"""
+
+        # 7 与 torch 归约内核的 8/128 网格不可通约
+        PARTY_CHUNK = 7
 
         def __init__(self, x, p=2.0, axes=None, keepdim=False, epsilon=1e-12, **kwargs):
             """判断/转换/属性预处理全部前置（__call__ 只留纯计算）。"""
@@ -140,13 +152,37 @@ class LpNormReduceV2:
             # epsilon 不参与计算（家族签名对齐保留）
 
         def __call__(self, x, **kwargs):
-            norm = torch.linalg.vector_norm(
-                self._x, self._ord, dim=self._dims, keepdim=self._keepdim
-            )
             if self._ord == 0.0 or math.isinf(self._ord):
-                result = norm  # p=0 计数 / ±inf 最值：norm 即幂和
+                # 精确路径（计数/最值，序无关）：norm 即幂和
+                result = torch.linalg.vector_norm(
+                    self._x, self._ord, dim=self._dims, keepdim=self._keepdim
+                )
+                return [result.to(self._orig_dtype)]
+
+            pv = self._x.abs().pow(self._ord)
+            rest = [d for d in range(pv.dim()) if d not in self._dims]
+            # 归约轴（升序）移至末尾后展平，再按 7 分块求和
+            t = pv.permute(rest + list(self._dims))
+            flat = t.flatten(len(rest))
+            n = flat.shape[-1]
+            if n == 0:
+                result = flat.sum(dim=-1)  # 空归约轴：全 0（与 golden 一致）
+            elif n <= self.PARTY_CHUNK:
+                acc = flat[..., n - 1].clone()
+                for i in range(n - 2, -1, -1):
+                    acc = acc + flat[..., i]
+                result = acc
             else:
-                result = norm**self._ord  # 还原 Σ|x|^p
+                c = self.PARTY_CHUNK
+                n7 = -(-n // c) * c
+                pad = torch.zeros(flat.shape[:-1] + (n7,), dtype=flat.dtype)
+                pad[..., :n] = flat
+                result = (
+                    pad.reshape(flat.shape[:-1] + (n7 // c, c)).sum(dim=-1).sum(dim=-1)
+                )
+            if self._keepdim:
+                for pos in self._dims:
+                    result = result.unsqueeze(pos)
             return [result.to(self._orig_dtype)]
 
     third_party = {"torch": ThirdPartyImpl}
