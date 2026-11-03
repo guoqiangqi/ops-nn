@@ -54,9 +54,10 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    // Static mode runs the generic load-compute-store pipeline: one tile in
-    // flight plus the prefetched next tile, so two buffers cover both sides.
-    constexpr static int32_t X_BUFFER_NUM = 2;
+    // Static mode runs a deep MTE2 prefetch pipeline: more input buffers let
+    // the next tiles' DMAs issue while earlier ones compute. Depth is
+    // X_BUFFER_NUM - 1; the output side keeps a 1-tile delayed write.
+    constexpr static int32_t X_BUFFER_NUM = 4;
     constexpr static int32_t Y_BUFFER_NUM = 2;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
@@ -251,40 +252,38 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Process(
         }
 
         scaleValue_ = scaleLocal_.GetValue(g);
-        int64_t ubFactor = ubFactor_;
-        int64_t loopNum = segLen / ubFactor;
-        int64_t loopTail = segLen % ubFactor;
+        const int64_t ubFactor = ubFactor_;
+        const int64_t loopNum = segLen / ubFactor;
+        const int64_t loopTail = segLen % ubFactor;
 
-        // Seed one tile ahead to overlap MTE2 copies with vector work.
-        if (loopNum != 0) {
-            CopyInX(ubFactor, segStart);
+        // Deep prefetch: seed PREFETCH_DEPTH tiles ahead, then issue one more
+        // per iteration so the MTE2 pipe stays full across the group segment.
+        // (No lambdas in device code — tile lengths are explicit ternaries.)
+        constexpr int64_t PREFETCH_DEPTH = X_BUFFER_NUM - 1;
+        constexpr int64_t OUTPUT_DELAY = Y_BUFFER_NUM - 1;
+        const int64_t tileCount = loopNum + (loopTail != 0);
+        for (int64_t s = 0; s < tileCount && s < PREFETCH_DEPTH; ++s) {
+            const int64_t seedLen = (s == loopNum && loopTail != 0) ? loopTail : ubFactor;
+            CopyInX(seedLen, segStart + s * ubFactor);
         }
-        for (int64_t i = 0; i < loopNum; ++i) {
-            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
-                int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
-                CopyInX(nextLen, segStart + ubFactor);
-            } else if (i > 0 && i + 1 < loopNum) {
-                CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
-            } else if (i + 1 == loopNum && loopTail != 0) {
-                CopyInX(loopTail, segStart + loopNum * ubFactor);
+        for (int64_t i = 0; i < tileCount; ++i) {
+            if (i + PREFETCH_DEPTH < tileCount) {
+                const int64_t next = i + PREFETCH_DEPTH;
+                const int64_t nextLen = (next == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                CopyInX(nextLen, segStart + next * ubFactor);
             }
-            Compute(ubFactor, g);
-            if (i > 0) {
-                CopyOutY(ubFactor, segStart + (i - 1) * ubFactor);
+            const int64_t curLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+            Compute(curLen, g);
+            if (i >= OUTPUT_DELAY) {
+                const int64_t prev = i - OUTPUT_DELAY;
+                const int64_t prevLen = (prev == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                CopyOutY(prevLen, segStart + prev * ubFactor);
             }
         }
-        if (loopTail != 0) {
-            if (loopNum == 0) {
-                CopyInX(loopTail, segStart);
-                Compute(loopTail, g);
-                CopyOutY(loopTail, segStart);
-            } else {
-                Compute(loopTail, g);
-                CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
-                CopyOutY(loopTail, segStart + loopNum * ubFactor);
-            }
-        } else if (loopNum != 0) {
-            CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+        const int64_t drainFrom = tileCount > OUTPUT_DELAY ? tileCount - OUTPUT_DELAY : 0;
+        for (int64_t i = drainFrom; i < tileCount; ++i) {
+            const int64_t drainLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+            CopyOutY(drainLen, segStart + i * ubFactor);
         }
     }
 
