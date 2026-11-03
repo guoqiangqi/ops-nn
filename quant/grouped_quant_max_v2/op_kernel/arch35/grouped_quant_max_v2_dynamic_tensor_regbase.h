@@ -238,28 +238,22 @@ __aicore__ inline void GroupedQuantMaxV2DynamicTensorRegbase<T, U, RoundMode>::P
             ComputeDynamicBf16Max((i == loopNum) ? loopTail : ubFactor);
         }
     } else {
-        // Seed one tile ahead to overlap MTE2 copies with vector work.
-        if (loopNum != 0) {
-            CopyInX(ubFactor, segStart);
+        // X-B: depth-3 forward prefetch — the same seed/refill structure as
+        // the bf16 and reverse paths (buffers are already allocated 4-deep,
+        // the old depth-1 lookahead paid for 4 slots and used 2).
+        constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
+        const int64_t tileCount = loopNum + (loopTail != 0);
+        for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
+            const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
+            CopyInX(tileLen, segStart + i * ubFactor);
         }
-        for (int64_t i = 0; i < loopNum; ++i) {
-            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
-                int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
-                CopyInX(nextLen, segStart + ubFactor);
-            } else if (i > 0 && i + 1 < loopNum) {
-                CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
-            } else if (i + 1 == loopNum && loopTail != 0) {
-                CopyInX(loopTail, segStart + loopNum * ubFactor);
+        for (int64_t i = 0; i < tileCount; ++i) {
+            if (i + prefetchDepth < tileCount) {
+                const int64_t next = i + prefetchDepth;
+                const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
+                CopyInX(nextLen, segStart + next * ubFactor);
             }
-            Compute<false, true>(ubFactor);
-        }
-        if (loopTail != 0) {
-            if (loopNum == 0) {
-                CopyInX(loopTail, segStart);
-                Compute<false, true>(loopTail);
-            } else {
-                Compute<false, true>(loopTail);
-            }
+            Compute<false, true>((i == loopNum) ? loopTail : ubFactor);
         }
     }
 
