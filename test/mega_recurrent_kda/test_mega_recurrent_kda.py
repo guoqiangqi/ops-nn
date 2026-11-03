@@ -537,4 +537,3 @@ def test_typical_functional(case):
  for slot in range(conv.shape[0]):
   if slot not in chosen:assert torch.equal(after[slot*stride:slot*stride+payload],conv_before[slot*stride:slot*stride+payload])
   if slot<conv.shape[0]-1:assert torch.equal(after[slot*stride+payload:(slot+1)*stride],conv_before[slot*stride+payload:(slot+1)*stride])
-

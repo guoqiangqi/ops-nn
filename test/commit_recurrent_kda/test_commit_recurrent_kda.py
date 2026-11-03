@@ -346,4 +346,3 @@ def test_npu_commit_uses_each_batch_accepted_prefix(block_num):
         expected,
         block_num,
     )
-
