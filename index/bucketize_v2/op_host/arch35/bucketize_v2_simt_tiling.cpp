@@ -16,6 +16,7 @@
 #include "bucketize_v2_simt_tiling.h"
 #include "../../op_kernel/arch35/bucketize_v2_struct.h"
 #include "../../op_kernel/arch35/bucketize_v2_tiling_key.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
 
 namespace optiling {
@@ -31,6 +32,11 @@ static constexpr int64_t B64_VEC_BUND_THREHOLD = 8;
 using namespace BucketizeV2;
 bool BucketizeV2SimtTiling::IsCapable()
 {
+    static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr != nullptr && platform_ascendc::PlatformAscendC(platformPtr).GetCurNpuArch() == NPU_ARCH_DAV_5162) {
+        return false;
+    }
     if (boundSize_ == 0) {
         return true;
     }

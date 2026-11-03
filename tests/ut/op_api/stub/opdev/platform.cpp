@@ -92,7 +92,7 @@ ge::AscendString ToString(SocVersion socVersion)
         {SocVersion::ASCEND310P, "Ascend310P"},     {SocVersion::ASCEND310B, "Ascend310B"},
         {SocVersion::ASCEND310C, "Ascend310C"},     {SocVersion::ASCEND610LITE, "Ascend610LITE"},
         {SocVersion::KIRINX90, "KirinX90"},         {SocVersion::KIRIN9030, "Kirin9030"},
-        {SocVersion::ASCEND5162A, "Ascend5162A"},   {SocVersion::RESERVED_VERSION, "UnknowSocVersion"},
+        {SocVersion::ASCEND5162, "Ascend5162"},   {SocVersion::RESERVED_VERSION, "UnknowSocVersion"},
     };
     static const std::string reserved("UnknowSocVersion");
     const auto it = kSocVersionMap.find(socVersion);

@@ -14,6 +14,7 @@
  */
 
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "error_util.h"
@@ -81,6 +82,11 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
     if ((inputData_.outShape[H_DIM] > 1 && inputData_.stride[H_DIM] >= MAX_STRIDE * inputData_.kernelSize[H_DIM]) ||
         (inputData_.outShape[W_DIM] > 1 && inputData_.stride[W_DIM] >= MAX_STRIDE * inputData_.kernelSize[W_DIM])) {
         // stride 较大的离散场景不处理
+        auto davPlatformPtr = context_->GetPlatformInfo();
+        if (davPlatformPtr != nullptr) {
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
+                   static_cast<NpuArch>(5162);
+        }
         return false;
     }
     if (IsBufferCapable()) {
@@ -187,6 +193,11 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcDivisorMode()
     int64_t oneBatchOutElementNum = inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM];
     bool outNeedInt64 = oneBatchOutElementNum > maxInt32;
     int64_t needInt64 = static_cast<int64_t>(colNeedInt64 || rowNeedInt64 || outNeedInt64);
+    auto davPlatformPtr = context_->GetPlatformInfo();
+    if (davPlatformPtr != nullptr &&
+        platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == static_cast<NpuArch>(5162)) {
+        needInt64 = 0;
+    }
     int64_t includePad = inputData_.countIncludePad;
     int64_t oneRegDivElements = platform::GetVRegSize(context_) / B32;
     int64_t needMultiBatch = static_cast<int64_t>((oneRegDivElements >= DIGIT_TWO * oneBatchOutElementNum) &&

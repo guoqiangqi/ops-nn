@@ -17,6 +17,8 @@
 #define AVG_POOL_OP_HOST_ARCH35_PLATFORM_UTIL_H_
 
 #include <cstdint>
+#include "tiling/platform/platform_ascendc.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 namespace platform {
@@ -31,12 +33,14 @@ inline uint32_t GetUbBlockSize(T* context)
 }
 
 /**
- * Get the size of vector registers in bytes
+ * Get the size of vector registers in bytes.
+ * Query via platform info (AICoreSpec/vector_reg_width): 950/350=256B, Ascend5162=32B.
+ * Fallback to 256 if query fails (legacy behavior).
  */
 template <typename T>
 inline uint32_t GetVRegSize(T* context)
 {
-    return 256U;
+    return Ops::Base::GetVRegSize(context);
 }
 
 /**

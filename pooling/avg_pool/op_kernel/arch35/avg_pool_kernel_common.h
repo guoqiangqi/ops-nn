@@ -188,7 +188,15 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
         for (uint16_t j = 0; j < loopCols; j++) {
             auto curDstAddr = dstAddr2 + j * repeatElm;
             auto curSrcAddr = srcAddr1 + j * repeatElm;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+            uint32_t curSreg = static_cast<uint32_t>(cols) - static_cast<uint32_t>(j) * repeatElm;
+            if (curSreg > repeatElm) {
+                curSreg = repeatElm;
+            }
+            preg = Reg::UpdateMask<U>(curSreg);
+#else
             preg = Reg::UpdateMask<U>(sreg);
+#endif
             for (uint16_t k = 0; k < rows; k++) {
                 Reg::LoadAlign(v0, curSrcAddr + k * srcRowStride);
                 Reg::Scatter(curDstAddr + k * dstRowStride, v0, sIndex, preg);
@@ -1021,6 +1029,7 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
         case 3:
             ComputeDivisorImplB32<true, true>(dstAddr, param, start, num);
             break;
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5162)
         case 4:
             ComputeDivisorImplB64<false, false>(dstAddr, param, start, num);
             break;
@@ -1033,6 +1042,7 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
         case 7:
             ComputeDivisorImplB64<true, true>(dstAddr, param, start, num);
             break;
+#endif
     }
 }
 

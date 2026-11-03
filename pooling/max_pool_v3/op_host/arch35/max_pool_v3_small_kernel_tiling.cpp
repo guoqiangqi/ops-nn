@@ -16,6 +16,7 @@
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
+static constexpr int64_t DAV5162_UB_MARGIN = 4096;
 static constexpr uint64_t NO_PADDING_TILING_KEY = 300001;
 static constexpr uint64_t PADDING_TILING_KEY = 300002;
 static constexpr int64_t DOUBLE_BUFFER = 2;
@@ -58,20 +59,24 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     }
     if (dtypeSize == B8 || dtypeSize == B16) {
         // b8, b16使用uint16索引
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / B16;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / B16;
     } else if (dtypeSize == B32 || dtypeSize == B64) {
         // b32, b64 使用uint32索引
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / B32;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / B32;
     } else {
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / dtypeSize;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / dtypeSize;
     }
     indiceUbSize_ = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM],
                                        maxGatherScatterElm_) *
-                    Ops::Base::GetVRegSize(context_);
-    availableUb_ = static_cast<int64_t>(ubSize - UB_RESVERVED_SIZE - indiceUbSize_) / dtypeSize;
+                    GetVecRegWidthByPlatform(context_);
+    int64_t ubReservedSize = UB_RESVERVED_SIZE;
+    if (GetVecRegWidthByPlatform(context_) == 32) { // dav-516r2 (Ascend5162) 架构隔离：UB 仅 120KB，需安全余量
+        ubReservedSize += DAV5162_UB_MARGIN;
+    }
+    availableUb_ = static_cast<int64_t>(ubSize - ubReservedSize - indiceUbSize_) / dtypeSize;
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / dtypeSize;
     // 并发度
-    paraNum_ = Ops::Base::GetVRegSize(context_) / DIGIT_TWO / dtypeSize;
+    paraNum_ = GetVecRegWidthByPlatform(context_) / DIGIT_TWO / dtypeSize;
 }
 
 bool MaxPoolV3SmallKernelTiling::IsCapable()

@@ -14,6 +14,7 @@
  */
 
 #include "platform_util.h"
+#include "platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
@@ -45,6 +46,11 @@ bool AvgPoolCommonBigKernelTiling::IsCapable()
         (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] < SIMT_kSIZE_THREHOLD) &&
         (inputData_.batches * inputData_.channels * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] >
          NCHW_THREHOLD)) {
+        auto davPlatformPtr = context_->GetPlatformInfo();
+        if (davPlatformPtr != nullptr) {
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
+                   static_cast<NpuArch>(5162);
+        }
         return false;
     }
     if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
