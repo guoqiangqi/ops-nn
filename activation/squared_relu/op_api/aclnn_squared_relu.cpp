@@ -16,7 +16,7 @@
 #include "aclnn_squared_relu.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
-#include "squared_relu.h"
+#include "squared_relu_op_api.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"

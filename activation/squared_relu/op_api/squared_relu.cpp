@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "squared_relu.h"
+#include "squared_relu_op_api.h"
 #include "opdev/op_log.h"
 #include "opdev/op_executor.h"
 #include "opdev/make_op_executor.h"
