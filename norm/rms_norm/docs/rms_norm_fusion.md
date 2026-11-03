@@ -1,0 +1,131 @@
+# RMSNorm 小算子图融合
+
+JD 推荐业务的 GE 图可将平方、均值、epsilon、归一化和 gamma 乘法组成的
+RMSNorm 表达式替换为标准 `RmsNorm`。
+
+## 实现路径
+
+采用 GE 融合技能的实现路径 1：`pattern_base_pass`，具体基类为
+`ge::fusion::PatternFusionPassV2`，要求 CANN 9.1 或更新版本。
+`Patterns()`、`MeetRequirements()`、`Replacement()` 由框架调用，
+注册阶段是 `kAfterInferShape`，没有覆盖 `Run()`。
+
+16 个固定尾部 pattern 覆盖 Mul 的输入交换、Div/RealDiv，以及归一化后
+Cast 再乘 gamma 的形态。三个边界输入是计算用 X、RSTD/RMS 和 gamma。
+守卫从统计量输入沿有限的白名单算子回溯，证明完整 RMSNorm 语义。
+捕获的三个边界必须与证明结果逐一对应，避免交换输入后接错张量。
+
+替换图保留同样的三个输入，其中统计量输入不再使用；后续 GE 死代码清理
+删除原统计链。混合精度路径先证明计算用 X 来自同源 FP16/BF16 的精确
+FP32 提升，再恢复低精度 X 交给 `RmsNorm`。这避免将共享 Cast 纳入 pattern
+造成边界成环；后续 GE 消除精确的往返 Cast。
+
+replacement 在提交前经过 `InferShapeUtil::InferShape` 和
+`GeUtils::CheckNodeSupportOnAicore`，同时核对输出 shape/dtype/format。
+checker 错误或不支持时保留原图。生产代码没有 SoC 白名单。
+
+## 支持范围
+
+| 维度 | 默认支持 | 约束或拒绝条件 |
+| --- | --- | --- |
+| 平方 | Square、Mul(X,X)、Pow(X,2) | Mul 必须同源同端口；指数精确等于 2 |
+| 均值 | ReduceMean；ReduceSum×1/N；ReduceSum/N | 轴非空、无重复、合法且连续至尾维；A2 要求静态 shape、精确 dtype 常量 |
+| epsilon | Add/AddV2 双向、Adds 属性 | 标量/全 1 shape，有限、非负、可精确表示为 FP32；拒绝运行时 epsilon |
+| 根与归一化 | Rsqrt、Sqrt→Reciprocal、1/Sqrt、Pow(-0.5)；X/Sqrt、X/Pow(0.5) | 常量不使用近似容差；拒绝反向除法 |
+| gamma | 归一化后 Mul，双向输入 | 与连续尾维完全对应；允许等价单维广播并按需 Reshape；拒绝 batch 广播和 beta |
+| keepdims | true；false 后 Reshape/Unsqueeze/UnsqueezeV2/ExpandDims；可证明的直接广播 | 恢复结果必须与 keepdims=true 一致，不能仅凭元素总数相同判断 |
+| 精度 | FP32；T2/T4 的同源 FP32 提升；T3 的 FP32 归一化及 gamma、外部最终 Cast | T5 的 RSTD 提前降精度拒绝；FP64/整数拒绝 |
+| 边界 | 多个独立/串行候选、共享输入及常量 | 统计中间值有外部消费者或存在控制边时拒绝 |
+
+G0 的自动 gamma 注入和 G2/G3 的重结合未启用。全链路 FP16/BF16（T1）
+仅在兼容开关开启时尝试，使用者应对实际网络做精度回归。
+动态 A1 只接受已知 rank、已知归约尾维且广播可证明的形态；动态 A2 拒绝。
+
+切分语义沿用标准 `RmsNorm`：非归约前缀轴可按 Elementwise 方式独立切分，
+尾部归约轴不能按 Elementwise 方式切分。pass 不添加自定义切分属性，
+也不改变目标算子的 tiling 实现。
+
+## 开关与构建
+
+| GE option | 缺省 | 含义 |
+| --- | --- | --- |
+| `ge.rmsNormFusionEnable` | 开启 | 显式 `0` 关闭；提供值时仅 `1` 开启 |
+| `ge.rmsNormFusionLowPrecision` | 关闭 | `1` 允许尝试 T1 兼容路径 |
+
+源码由算子现有 `op_graph` CMake 自动收集到图插件中。UT 使用仓库入口：
+
+```bash
+export RMSNORM_TEST_SOC=Ascend950PR_9579 # 改为本机 CANN 支持的实际 SoC
+bash build.sh -u --opgraph --ops=rms_norm -j8
+```
+
+UT 初始化真实 GE registry 和支持性 checker。仓库生成的 ES 仅包含部分 IR，
+因此测试先加载当前 SDK 的完整 ES 库，以满足 GE 装载内置插件的符号依赖。
+不需要修改全局 CANN 安装。
+
+## 上板复现
+
+独立 runner 链接本次源码构建的 pass，使用 GE Session 编译和执行。
+构建入口及 TTK 适配器位于 `tests/st/fusion_pass`。
+
+```bash
+cmake -S norm/rms_norm/tests/st/fusion_pass -B /path/to/task/fusion-build
+cmake --build /path/to/task/fusion-build --parallel 8
+export RMSNORM_TEST_RUNNER=/path/to/task/fusion-build/rms_norm_ge_runner
+export RMSNORM_TEST_ARTIFACTS=/path/to/task/fusion-evidence
+export RMSNORM_TEST_SOC=Ascend950PR_9579
+export PYTHONPATH="$PWD/norm/rms_norm/tests/st/fusion_pass:/path/to/ops-test-kit:$PYTHONPATH"
+python3 -m ttk e2e -i norm/rms_norm/tests/st/fusion_pass/cases.csv \
+  --pc=1 --dev=1 --task-prof false --run 1 --warmup false \
+  --compare stat_rel_err --seed 12345 --input-dist normal -o /path/to/task/results.csv
+```
+
+baseline 是关闭此 pass 后在 NPU 执行的小算子图，fused 是同一图启用 pass 后的结果。
+两者输入来自同一 TTK 用例，保存输入哈希、命令、dump、输出和日志。
+适配器若没有观察到本 pass 的 Replacement 会直接报错，防止未融合的图蒙混通过。
+已有 `tests/assets/golden.py` 是 FP64 数学 golden，本场景要求小算子与融合图
+直接对比，因此没有使用或修改该 golden。
+
+统计精度判据为 `rel=abs(fused-baseline)/(abs(baseline)+1e-7)`，要求均值
+小于阈值且最大值小于 10 倍阈值；FP32/FP16/BF16 的阈值分别为
+`2^-13`、`2^-10`、`2^-7`。当前 TTK 将该判据命名为 `stat_rel_err`；
+NaN/Inf 位置或符号不一致判失败。
+
+TTK 适配层的耗时包含子进程与数据搬运，不能作为算子性能。
+设备性能应对相同 runner、输入和 SoC 分别采集 msprof，排除前 5 次预热，
+比较后续相同次数的设备任务序列。优化图必须确认统计链已删除，T2/T4 中
+冗余 Cast 已删除，不能仅凭 Replacement 日志宣称性能达标。
+
+## 验证记录
+
+2026-11-03，在 CANN 9.2、Ascend950PR_9579 上验证：
+
+- 仓库 `op_graph` UT：123/123 通过，覆盖 Q/A/R 组合、交换输入、恢复维度、
+  混合精度、多候选和拒绝路径，并检查重复执行幂等。
+- TTK：11/11 通过上述统计精度判据；包含 FP32、FP16/BF16 的 T2/T3/T4。
+- 11 对图 dump 的外部输出 shape/dtype/format 一致，优化图均包含一个
+  `RmsNorm`，统计链被移除，T2/T4 的冗余 Cast 被移除。
+
+设备耗时取 `msprof op_summary` 中每次执行的 `Task Duration(us)` 之和；
+两侧使用相同输入、runner 和 SoC，核对 15 次算子序列后剔除前 5 次预热，
+对剩余 10 次求中位数。baseline 的 FP32 图每次包含 6 个计算任务，
+T2 图包含 8 个计算任务；优化后均为一个 `RmsNorm` 任务。
+
+| 输入 | 小算子图 / μs | RmsNorm / μs | 加速比 |
+| --- | ---: | ---: | ---: |
+| FP32 `[2,64]` | 6.923 | 1.761 | 3.93 |
+| FP32 `[32,4096]` | 13.434 | 5.330 | 2.52 |
+| FP16 T2 `[8,1024]` | 11.850 | 2.437 | 4.86 |
+| BF16 T2 `[8,1024]` | 11.903 | 2.554 | 4.66 |
+
+例如，复用 TTK 保存的 FP32 `[2,64]` 输入，在各自输出目录分别执行：
+
+```bash
+msprof --application="$RMSNORM_TEST_RUNNER 0 0 2 64 0 0 0 0 0 x.bin gamma.bin baseline.bin 10" \
+  --output=profile_baseline --task-time=on --ai-core=on --aic-metrics=PipeUtilization --model-execution=on
+msprof --application="$RMSNORM_TEST_RUNNER 1 0 2 64 0 0 0 0 0 x.bin gamma.bin fused.bin 10" \
+  --output=profile_fused --task-time=on --ai-core=on --aic-metrics=PipeUtilization --model-execution=on
+```
+
+以上性能结论仅覆盖表中构造子图。未提供 JD 业务模型或 dump，尚未完成业务
+整网验收；T1 兼容模式及其他 SoC 也需补充对应精度和性能回归。

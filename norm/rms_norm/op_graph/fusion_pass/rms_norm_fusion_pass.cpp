@@ -1,0 +1,785 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include "rms_norm_fusion_pass.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "es_math_ops.h"
+#include "es_nn_ops.h"
+#include "ge/fusion/infer_shape_util.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "ge/ge_utils.h"
+
+namespace ops {
+namespace {
+constexpr const char* kPassName = "RmsNormFusionPass";
+using Edge = std::pair<ge::GNodePtr, int32_t>;
+using Dims = std::vector<int64_t>;
+using ge::fusion::NodeIo;
+
+std::string Name(const ge::GNode& node)
+{
+    ge::AscendString value;
+    return node.GetName(value) == ge::GRAPH_SUCCESS && value.GetString() != nullptr ? value.GetString() : "";
+}
+
+std::string Type(const ge::GNode& node)
+{
+    ge::AscendString value;
+    return node.GetType(value) == ge::GRAPH_SUCCESS && value.GetString() != nullptr ? value.GetString() : "";
+}
+
+bool Is(const Edge& edge, const char* type, size_t inputs)
+{
+    return edge.first != nullptr && edge.second == 0 && Type(*edge.first) == type &&
+           edge.first->GetInputsSize() == inputs && edge.first->GetOutputsSize() == 1;
+}
+
+Edge Input(const Edge& edge, int32_t index = 0)
+{
+    return edge.first == nullptr ? Edge{} : edge.first->GetInDataNodesAndPortIndexs(index);
+}
+
+bool Same(const Edge& lhs, const Edge& rhs)
+{
+    return lhs.first != nullptr && rhs.first != nullptr && lhs.second == rhs.second && !Name(*lhs.first).empty() &&
+           Name(*lhs.first) == Name(*rhs.first);
+}
+
+bool Describe(const Edge& edge, ge::TensorDesc& desc)
+{
+    return edge.first != nullptr && edge.second >= 0 &&
+           edge.first->GetOutputDesc(edge.second, desc) == ge::GRAPH_SUCCESS;
+}
+
+bool Half(ge::DataType type) { return type == ge::DT_FLOAT16 || type == ge::DT_BF16; }
+
+bool Floating(ge::DataType type) { return type == ge::DT_FLOAT || Half(type); }
+
+bool Option(const ge::CustomPassContext& context, const char* key, bool fallback)
+{
+    ge::AscendString value;
+    if (context.GetOptionValue(ge::AscendString(key), value) != ge::GRAPH_SUCCESS) {
+        return fallback;
+    }
+    return value.GetString() != nullptr && std::string(value.GetString()) == "1";
+}
+
+struct Match {
+    Edge x;
+    Edge computeX;
+    Edge gamma;
+    Edge output;
+    Edge reduction;
+    Edge scale;
+    std::map<std::string, ge::GNode> nodes;
+    std::vector<Edge> restores;
+    std::vector<Edge> moments;
+    Dims axes;
+    Dims gammaShape;
+    ge::DataType computeType = ge::DT_UNDEFINED;
+    ge::DataType fusedType = ge::DT_UNDEFINED;
+    float epsilon = 0.0F;
+    double factor = 0.0;
+    ge::DataType factorType = ge::DT_UNDEFINED;
+    bool sum = false;
+    bool divide = false;
+    bool downcast = false;
+
+    bool Add(const Edge& edge)
+    {
+        if (edge.first == nullptr || edge.second != 0 || Name(*edge.first).empty()) {
+            return false;
+        }
+        nodes.emplace(Name(*edge.first), *edge.first);
+        return true;
+    }
+};
+
+template <typename T>
+T Load(const uint8_t* data)
+{
+    T result;
+    std::memcpy(&result, data, sizeof(result));
+    return result;
+}
+
+double Decode16(uint16_t bits, ge::DataType dtype)
+{
+    if (dtype == ge::DT_BF16) {
+        const uint32_t wide = static_cast<uint32_t>(bits) << 16;
+        return Load<float>(reinterpret_cast<const uint8_t*>(&wide));
+    }
+    const int exponent = (bits >> 10) & 31;
+    const int mantissa = bits & 1023;
+    const double magnitude = exponent == 31 ? std::numeric_limits<double>::infinity() :
+                             exponent == 0  ? std::ldexp(static_cast<double>(mantissa), -24) :
+                                              std::ldexp(static_cast<double>(1024 + mantissa), exponent - 25);
+    return (bits & 32768) != 0 ? -magnitude : magnitude;
+}
+
+bool Constant(const Edge& edge, ge::Tensor& tensor, Match& match)
+{
+    return (Is(edge, "Const", 0) || Is(edge, "Constant", 0)) &&
+           edge.first->GetAttr("value", tensor) == ge::GRAPH_SUCCESS && match.Add(edge);
+}
+
+bool Scalar(const Edge& edge, double& value, ge::DataType& dtype, Match& match)
+{
+    ge::Tensor tensor;
+    if (!Constant(edge, tensor, match)) {
+        return false;
+    }
+    const auto desc = tensor.GetTensorDesc();
+    const auto dims = desc.GetShape().GetDims();
+    if (tensor.GetData() == nullptr || desc.GetFormat() != ge::FORMAT_ND ||
+        !std::all_of(dims.begin(), dims.end(), [](int64_t dim) { return dim == 1; })) {
+        return false;
+    }
+    dtype = desc.GetDataType();
+    if (dtype == ge::DT_FLOAT && tensor.GetSize() == sizeof(float)) {
+        value = Load<float>(tensor.GetData());
+    } else if (Half(dtype) && tensor.GetSize() == sizeof(uint16_t)) {
+        value = Decode16(Load<uint16_t>(tensor.GetData()), dtype);
+    } else {
+        return false;
+    }
+    return std::isfinite(value);
+}
+
+bool Exact(const Edge& edge, double expected, Match& match)
+{
+    double value = 0;
+    ge::DataType dtype;
+    return Scalar(edge, value, dtype, match) && value == expected;
+}
+
+bool Integers(const Edge& edge, Dims& values, Match& match)
+{
+    ge::Tensor tensor;
+    if (!Constant(edge, tensor, match)) {
+        return false;
+    }
+    const auto desc = tensor.GetTensorDesc();
+    const auto shape = desc.GetShape().GetDims();
+    const auto dtype = desc.GetDataType();
+    if (shape.size() > 1 || (dtype != ge::DT_INT32 && dtype != ge::DT_INT64)) {
+        return false;
+    }
+    const int64_t count = shape.empty() ? 1 : shape[0];
+    const size_t width = dtype == ge::DT_INT32 ? sizeof(int32_t) : sizeof(int64_t);
+    if (count <= 0 || count > 64 || tensor.GetData() == nullptr ||
+        tensor.GetSize() != static_cast<size_t>(count) * width) {
+        return false;
+    }
+    values.clear();
+    for (int64_t i = 0; i < count; ++i) {
+        const auto* p = tensor.GetData() + static_cast<size_t>(i) * width;
+        values.push_back(dtype == ge::DT_INT32 ? Load<int32_t>(p) : Load<int64_t>(p));
+    }
+    return true;
+}
+
+bool StripRestore(Edge& edge, Match& match)
+{
+    for (size_t count = 0; count < 4; ++count) {
+        const bool tensorAxes = Is(edge, "Reshape", 2) || Is(edge, "ExpandDims", 2);
+        const bool attributeAxes = Is(edge, "Unsqueeze", 1) || Is(edge, "UnsqueezeV2", 1);
+        if (!tensorAxes && !attributeAxes) {
+            return true;
+        }
+        Dims axes;
+        if (tensorAxes ? !Integers(Input(edge, 1), axes, match) :
+                         edge.first->GetAttr(Is(edge, "UnsqueezeV2", 1) ? "axis" : "axes", axes) != ge::GRAPH_SUCCESS ||
+                             axes.empty()) {
+            return false;
+        }
+        match.restores.push_back(edge);
+        if (!match.Add(edge)) {
+            return false;
+        }
+        edge = Input(edge);
+    }
+    return false;
+}
+
+bool Root(Edge edge, bool inverse, Edge& stable, Match& match)
+{
+    if (!StripRestore(edge, match)) {
+        return false;
+    }
+    match.moments.push_back(edge);
+    if ((inverse && Is(edge, "Rsqrt", 1)) || (!inverse && Is(edge, "Sqrt", 1))) {
+        stable = Input(edge);
+        return match.Add(edge);
+    }
+    if (Is(edge, "Pow", 2) && Exact(Input(edge, 1), inverse ? -0.5 : 0.5, match)) {
+        stable = Input(edge);
+        return match.Add(edge);
+    }
+    if (inverse && Is(edge, "Reciprocal", 1)) {
+        return match.Add(edge) && Root(Input(edge), false, stable, match);
+    }
+    if (inverse && (Is(edge, "Div", 2) || Is(edge, "RealDiv", 2)) && Exact(Input(edge), 1.0, match)) {
+        return match.Add(edge) && Root(Input(edge, 1), false, stable, match);
+    }
+    return false;
+}
+
+bool Epsilon(Edge edge, Edge& mean, Match& match)
+{
+    if (!StripRestore(edge, match)) {
+        return false;
+    }
+    match.moments.push_back(edge);
+    if (Is(edge, "Adds", 1)) {
+        mean = Input(edge);
+        return edge.first->GetAttr("value", match.epsilon) == ge::GRAPH_SUCCESS && std::isfinite(match.epsilon) &&
+               match.epsilon >= 0 && match.Add(edge);
+    }
+    if (!Is(edge, "Add", 2) && !Is(edge, "AddV2", 2)) {
+        return false;
+    }
+    for (int32_t port = 0; port < 2; ++port) {
+        auto candidate = match;
+        double epsilon = 0;
+        ge::DataType dtype;
+        if (Scalar(Input(edge, port), epsilon, dtype, candidate) && epsilon >= 0 &&
+            static_cast<double>(static_cast<float>(epsilon)) == epsilon) {
+            candidate.epsilon = static_cast<float>(epsilon);
+            mean = Input(edge, 1 - port);
+            candidate.Add(edge);
+            match = std::move(candidate);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Mean(Edge edge, Edge& square, Match& match)
+{
+    if (!StripRestore(edge, match)) {
+        return false;
+    }
+    match.moments.push_back(edge);
+    const bool div = Is(edge, "Div", 2) || Is(edge, "RealDiv", 2);
+    if (div || Is(edge, "Mul", 2)) {
+        bool found = false;
+        for (int32_t p = 1; p >= (div ? 1 : 0); --p) {
+            auto candidate = match;
+            if (Scalar(Input(edge, p), candidate.factor, candidate.factorType, candidate)) {
+                candidate.sum = true;
+                candidate.divide = div;
+                candidate.Add(edge);
+                edge = Input(edge, 1 - p);
+                match = std::move(candidate);
+                found = true;
+                break;
+            }
+        }
+        if (!found || !StripRestore(edge, match)) {
+            return false;
+        }
+        match.moments.push_back(edge);
+    }
+    const bool attrAxes = Is(edge, match.sum ? "ReduceSumD" : "ReduceMeanD", 1);
+    const bool inputAxes = Is(edge, match.sum ? "ReduceSum" : "ReduceMean", 2);
+    if ((!attrAxes && !inputAxes) || (attrAxes ? edge.first->GetAttr("axes", match.axes) != ge::GRAPH_SUCCESS :
+                                                 !Integers(Input(edge, 1), match.axes, match))) {
+        return false;
+    }
+    match.reduction = edge;
+    square = Input(edge);
+    return match.Add(edge);
+}
+
+bool Square(const Edge& edge, Edge& x, Match& match)
+{
+    if (Is(edge, "Square", 1) || (Is(edge, "Mul", 2) && Same(Input(edge), Input(edge, 1))) ||
+        (Is(edge, "Pow", 2) && Exact(Input(edge, 1), 2.0, match))) {
+        x = Input(edge);
+        return match.Add(edge);
+    }
+    return false;
+}
+
+bool Lift(Edge& edge, Match& match)
+{
+    if (!Is(edge, "Cast", 1)) {
+        return true;
+    }
+    ge::TensorDesc src;
+    ge::TensorDesc dst;
+    if (!Describe(Input(edge), src) || !Describe(edge, dst) || !Half(src.GetDataType()) ||
+        dst.GetDataType() != ge::DT_FLOAT || src.GetShape().GetDims() != dst.GetShape().GetDims() ||
+        src.GetFormat() != ge::FORMAT_ND || dst.GetFormat() != ge::FORMAT_ND) {
+        return false;
+    }
+    match.Add(edge);
+    edge = Input(edge);
+    return true;
+}
+
+bool Product(const Dims& dims, int64_t& size)
+{
+    size = 1;
+    for (int64_t dim : dims) {
+        if (dim <= 0 || size > std::numeric_limits<int64_t>::max() / dim) {
+            return false;
+        }
+        size *= dim;
+    }
+    return true;
+}
+
+// Round to the constant's dtype, with ties to even and no tolerance window.
+double Rounded(double value, ge::DataType dtype)
+{
+    if (dtype == ge::DT_FLOAT) {
+        return static_cast<float>(value);
+    }
+    if (!Half(dtype) || !std::isfinite(value) || value <= 0) {
+        return -1;
+    }
+    int exponent = 0;
+    std::frexp(value, &exponent);
+    const int precision = dtype == ge::DT_FLOAT16 ? 11 : 8;
+    const int minimum = dtype == ge::DT_FLOAT16 ? -24 : -133;
+    const double step = std::ldexp(1.0, std::max(exponent - precision, minimum));
+    const double scaled = value / step;
+    const double floor = std::floor(scaled);
+    const double fraction = scaled - floor;
+    return (floor + (fraction > 0.5 || (fraction == 0.5 && std::fmod(floor, 2.0) != 0.0))) * step;
+}
+
+bool SameDesc(const ge::TensorDesc& a, const ge::TensorDesc& b)
+{
+    return a.GetShape().GetDims() == b.GetShape().GetDims() && a.GetDataType() == b.GetDataType() &&
+           a.GetFormat() == b.GetFormat();
+}
+
+bool BroadcastScale(const Dims& actual, const Dims& expected)
+{
+    if (actual.size() > expected.size()) {
+        return false;
+    }
+    Dims padded(expected.size() - actual.size(), 1);
+    padded.insert(padded.end(), actual.begin(), actual.end());
+    // Unknown dimensions cannot prove equality after a right-alignment shift.
+    return padded == expected;
+}
+
+bool Shapes(Match& match)
+{
+    ge::TensorDesc x;
+    ge::TensorDesc gamma;
+    ge::TensorDesc y;
+    ge::TensorDesc scale;
+    if (!Describe(match.x, x) || !Describe(match.gamma, gamma) || !Describe(match.output, y) ||
+        !Describe(match.scale, scale) || x.GetFormat() != ge::FORMAT_ND || gamma.GetFormat() != ge::FORMAT_ND ||
+        y.GetFormat() != ge::FORMAT_ND || y.GetShape().GetDims() != x.GetShape().GetDims()) {
+        return false;
+    }
+    const auto dims = x.GetShape().GetDims();
+    if (dims.empty() || dims.size() > 64 || match.axes.empty() || match.axes.size() > dims.size() ||
+        std::any_of(dims.begin(), dims.end(), [](int64_t d) { return d == 0 || d < -1; })) {
+        return false;
+    }
+    for (auto& axis : match.axes) {
+        if (axis < -static_cast<int64_t>(dims.size()) || axis >= static_cast<int64_t>(dims.size())) {
+            return false;
+        }
+        if (axis < 0) {
+            axis += static_cast<int64_t>(dims.size());
+        }
+    }
+    std::sort(match.axes.begin(), match.axes.end());
+    const size_t begin = dims.size() - match.axes.size();
+    for (size_t i = 0; i < match.axes.size(); ++i) {
+        if (match.axes[i] != static_cast<int64_t>(begin + i)) {
+            return false;
+        }
+    }
+    match.gammaShape = Dims(dims.begin() + begin, dims.end());
+    int64_t count = 0;
+    if (!Product(match.gammaShape, count)) {
+        return false;
+    }
+    if (match.sum &&
+        (std::find(dims.begin(), dims.end(), -1) != dims.end() ||
+         match.factor != Rounded(match.divide ? static_cast<double>(count) : 1.0 / count, match.factorType))) {
+        return false;
+    }
+    const auto gammaDims = gamma.GetShape().GetDims();
+    if (gammaDims.size() > dims.size()) {
+        return false;
+    }
+    Dims padded(dims.size() - gammaDims.size(), 1);
+    padded.insert(padded.end(), gammaDims.begin(), gammaDims.end());
+    for (size_t i = 0; i < dims.size(); ++i) {
+        if (padded[i] != (i < begin ? 1 : dims[i])) {
+            return false;
+        }
+    }
+    Dims keep = dims;
+    std::fill(keep.begin() + begin, keep.end(), 1);
+    Dims reduced(dims.begin(), dims.begin() + begin);
+    bool keepdims = false;
+    ge::TensorDesc reductionDesc;
+    // The IR default is false; ES can omit attributes equal to their defaults.
+    (void)match.reduction.first->GetAttr("keep_dims", keepdims);
+    if (!Describe(match.reduction, reductionDesc) ||
+        reductionDesc.GetShape().GetDims() != (keepdims ? keep : reduced) ||
+        !BroadcastScale(scale.GetShape().GetDims(), keep)) {
+        return false;
+    }
+    // Every restored tensor must be precisely the keepdims representation of the reduction.
+    for (const auto& restore : match.restores) {
+        ge::TensorDesc before;
+        ge::TensorDesc after;
+        int64_t beforeSize = 0;
+        int64_t afterSize = 0;
+        if (!Describe(Input(restore), before) || !Describe(restore, after) || before.GetShape().GetDims() != reduced ||
+            after.GetShape().GetDims() != keep || !Product(reduced, beforeSize) || !Product(keep, afterSize) ||
+            beforeSize != afterSize) {
+            return false;
+        }
+    }
+    for (const auto& moment : match.moments) {
+        ge::TensorDesc desc;
+        if (!Describe(moment, desc) || desc.GetDataType() != match.computeType ||
+            (desc.GetShape().GetDims() != keep && desc.GetShape().GetDims() != reduced)) {
+            return false;
+        }
+    }
+    match.fusedType = match.downcast ? x.GetDataType() : match.computeType;
+    return Floating(match.fusedType) && y.GetDataType() == match.fusedType && gamma.GetDataType() == match.fusedType &&
+           (!match.downcast || (Half(x.GetDataType()) && match.computeType == ge::DT_FLOAT));
+}
+
+bool Closed(const Match& match)
+{
+    for (const auto& item : match.nodes) {
+        const auto& node = item.second;
+        // Candidate accepts only built-in arithmetic/shape primitives with fixed
+        // arity. Function and control-flow nodes are outside those IR contracts.
+        if (!node.GetInControlNodes().empty() || !node.GetOutControlNodes().empty()) {
+            std::cout << "[RmsNormFusionPass] skip: control dependency " << item.first << std::endl;
+            return false;
+        }
+        const bool constant = Type(node) == "Const" || Type(node) == "Constant";
+        if (constant) {
+            // Statistical constants are outside the pattern boundary and may be shared.
+        } else {
+            ge::TensorDesc desc;
+            if (node.GetOutputDesc(0, desc) != ge::GRAPH_SUCCESS || desc.GetFormat() != ge::FORMAT_ND ||
+                !Floating(desc.GetDataType()) ||
+                (Type(node) != "Cast" && Type(node) != "Mul" && desc.GetDataType() != match.computeType)) {
+                std::cout << "[RmsNormFusionPass] skip: node dtype " << item.first << std::endl;
+                return false;
+            }
+        }
+        for (int32_t i = 0; i < static_cast<int32_t>(node.GetInputsSize()); ++i) {
+            const auto source = node.GetInDataNodesAndPortIndexs(i);
+            ge::TensorDesc src;
+            ge::TensorDesc dst;
+            if (!Describe(source, src) || node.GetInputDesc(i, dst) != ge::GRAPH_SUCCESS || !SameDesc(src, dst) ||
+                (!Same(source, match.x) && !Same(source, match.gamma) && match.nodes.count(Name(*source.first)) == 0)) {
+                std::cout << "[RmsNormFusionPass] skip: input descriptor " << item.first << ":" << i << std::endl;
+                return false;
+            }
+        }
+        if (item.first == Name(*match.output.first)) {
+            // A beta path is outside standard RMSNorm and is intentionally not handled by this pass.
+            for (const auto& consumer : node.GetOutDataNodesAndPortIndexs(0)) {
+                if (consumer.first != nullptr && (Type(*consumer.first) == "Add" || Type(*consumer.first) == "AddV2")) {
+                    return false;
+                }
+                // T3 keeps its final Cast outside the pattern. A beta after that
+                // Cast is still outside the standard RMSNorm contract.
+                if (consumer.first != nullptr && Type(*consumer.first) == "Cast") {
+                    for (const auto& afterCast : consumer.first->GetOutDataNodesAndPortIndexs(0)) {
+                        if (afterCast.first != nullptr &&
+                            (Type(*afterCast.first) == "Add" || Type(*afterCast.first) == "AddV2")) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        if (constant) {
+            continue;
+        }
+        for (const auto& consumer : node.GetOutDataNodesAndPortIndexs(0)) {
+            if (consumer.first == nullptr || match.nodes.count(Name(*consumer.first)) == 0) {
+                std::cout << "[RmsNormFusionPass] skip: side consumer " << item.first << std::endl;
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool Candidate(const Edge& output, int32_t gammaPort, int32_t scalePort, bool lowPrecision, Match& match)
+{
+    match.output = output;
+    match.gamma = Input(output, gammaPort);
+    Edge normalized = Input(output, 1 - gammaPort);
+    ge::DataType normalizedType = ge::DT_UNDEFINED;
+    match.Add(output);
+    if (Is(normalized, "Cast", 1)) {
+        ge::TensorDesc in;
+        ge::TensorDesc out;
+        if (!Describe(Input(normalized), in) || !Describe(normalized, out) || in.GetDataType() != ge::DT_FLOAT ||
+            !Half(out.GetDataType()) || in.GetShape().GetDims() != out.GetShape().GetDims()) {
+            return false;
+        }
+        match.downcast = true;
+        normalizedType = out.GetDataType();
+        match.Add(normalized);
+        normalized = Input(normalized);
+    }
+    const bool divide = Is(normalized, "Div", 2) || Is(normalized, "RealDiv", 2);
+    if ((!divide && !Is(normalized, "Mul", 2)) || (divide && scalePort != 1)) {
+        return false;
+    }
+    ge::TensorDesc compute;
+    if (!Describe(normalized, compute) || !Floating(compute.GetDataType()) ||
+        (Half(compute.GetDataType()) && !lowPrecision)) {
+        return false;
+    }
+    match.computeType = compute.GetDataType();
+    match.scale = Input(normalized, scalePort);
+    Edge x = Input(normalized, 1 - scalePort);
+    match.computeX = x;
+    Edge stable;
+    Edge mean;
+    Edge square;
+    Edge squareX;
+    if (!match.Add(normalized) || !Root(match.scale, !divide, stable, match) || !Epsilon(stable, mean, match) ||
+        !Mean(mean, square, match) || !Square(square, squareX, match)) {
+        return false;
+    }
+    ge::TensorDesc xDesc;
+    ge::TensorDesc squareDesc;
+    ge::TensorDesc squareXDesc;
+    if (!Describe(x, xDesc) || !Describe(square, squareDesc) || !Describe(squareX, squareXDesc) ||
+        !SameDesc(xDesc, squareXDesc) || !SameDesc(xDesc, squareDesc) || xDesc.GetDataType() != match.computeType ||
+        !SameDesc(xDesc, compute) || !Lift(x, match) || !Lift(squareX, match) || !Same(x, squareX)) {
+        return false;
+    }
+    match.x = x;
+    ge::TensorDesc originalX;
+    if (match.downcast && (!Describe(x, originalX) || originalX.GetDataType() != normalizedType)) {
+        return false;
+    }
+    if (!Shapes(match)) {
+        std::cout << "[RmsNormFusionPass] skip: axes, gamma or precision shape contract" << std::endl;
+        return false;
+    }
+    if (!Closed(match)) {
+        std::cout << "[RmsNormFusionPass] skip: control, shared statistics or descriptor contract" << std::endl;
+        return false;
+    }
+    return true;
+}
+
+ge::fusion::PatternUniqPtr MakePattern(int kind, bool swapGamma, bool mixed)
+{
+    ge::es::EsGraphBuilder builder(kPassName);
+    // A complete tail pattern; the statistical chain is an external input whose semantics
+    // are proved in MeetRequirements. GE prunes that chain when its last use disappears.
+    const auto inputs = builder.CreateInputs<3>();
+    const auto x = inputs[0];
+    const auto scale = inputs[1];
+    auto normalized = kind == 0 ? ge::es::Mul(x, scale) :
+                      kind == 1 ? ge::es::Mul(scale, x) :
+                      kind == 2 ? ge::es::Div(x, scale) :
+                                  ge::es::RealDiv(x, scale);
+    if (mixed) {
+        normalized = ge::es::Cast(normalized, ge::DT_FLOAT16);
+    }
+    const auto y = swapGamma ? ge::es::Mul(inputs[2], normalized) : ge::es::Mul(normalized, inputs[2]);
+    std::vector<ge::es::EsTensorHolder> outputs{y};
+    std::vector<NodeIo> captures;
+    for (const auto& tensor : std::vector<ge::es::EsTensorHolder>{inputs[0], inputs[1], inputs[2], y}) {
+        if (tensor.GetProducer() == nullptr) {
+            return nullptr;
+        }
+        captures.push_back({*tensor.GetProducer(), tensor.GetProducerOutIndex()});
+    }
+    auto graph = builder.BuildAndReset(outputs);
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    auto pattern = std::make_unique<ge::fusion::Pattern>(std::move(*graph));
+    for (const auto& capture : captures) {
+        pattern->CaptureTensor(capture);
+    }
+    return pattern;
+}
+
+bool Captured(const ge::fusion::MatchResult& result, size_t index, Edge& edge)
+{
+    NodeIo capture;
+    if (result.GetCapturedTensor(index, capture) != ge::SUCCESS) {
+        return false;
+    }
+    edge = {std::make_shared<ge::GNode>(capture.node), static_cast<int32_t>(capture.index)};
+    return true;
+}
+
+ge::fusion::GraphUniqPtr MakeReplacement(const Match& match, const ge::fusion::MatchResult& result)
+{
+    ge::es::EsGraphBuilder builder(kPassName);
+    std::vector<ge::es::EsTensorHolder> inputs;
+    std::vector<ge::TensorDesc> descs(3);
+    for (size_t index = 0; index < descs.size(); ++index) {
+        Edge source;
+        if (!Captured(result, index, source) || !Describe(source, descs[index])) {
+            return nullptr;
+        }
+        inputs.push_back(builder.CreateInput(index, ("input" + std::to_string(index)).c_str(),
+                                             descs[index].GetDataType(), descs[index].GetFormat(),
+                                             descs[index].GetShape().GetDims()));
+        auto* inputNode = inputs.back().GetProducer();
+        if (inputNode == nullptr || inputNode->UpdateInputDesc(0, descs[index]) != ge::GRAPH_SUCCESS ||
+            inputNode->UpdateOutputDesc(0, descs[index]) != ge::GRAPH_SUCCESS) {
+            return nullptr;
+        }
+    }
+    auto gamma = inputs[2];
+    if (descs[2].GetShape().GetDims() != match.gammaShape) {
+        gamma = ge::es::Reshape(gamma, builder.CreateVector(match.gammaShape));
+    }
+    // A proven low -> FP32 input conversion is exact. Recover the low input for
+    // T2/T4 without including a shared Cast in the pattern's cyclic boundary.
+    // GE's cast cleanup subsequently removes the redundant round trip.
+    ge::TensorDesc originalX;
+    if (!Describe(match.x, originalX)) {
+        return nullptr;
+    }
+    const auto x = match.downcast ? ge::es::Cast(inputs[0], originalX.GetDataType()) : inputs[0];
+    const auto norm = ge::es::RmsNorm(x, gamma, match.epsilon);
+    if (norm.y.GetProducer() == nullptr) {
+        return nullptr;
+    }
+    const auto normNode = *norm.y.GetProducer();
+    std::vector<ge::es::EsTensorHolder> outputs{norm.y};
+    auto replacement = builder.BuildAndReset(outputs);
+    if (replacement == nullptr) {
+        return nullptr;
+    }
+    const auto infer = ge::fusion::InferShapeUtil::InferShape(*replacement, result);
+    if (infer != ge::SUCCESS) {
+        std::cout << '[' << kPassName << "] skip: replacement InferShape status=" << infer << std::endl;
+        return nullptr;
+    }
+    ge::TensorDesc expected;
+    ge::TensorDesc actual;
+    if (!Describe(match.output, expected) || normNode.GetOutputDesc(0, actual) != ge::GRAPH_SUCCESS ||
+        !SameDesc(expected, actual)) {
+        std::cout << '[' << kPassName << "] skip: replacement output descriptor differs" << std::endl;
+        return nullptr;
+    }
+    bool supported = false;
+    ge::AscendString reason;
+    const auto check = ge::GeUtils::CheckNodeSupportOnAicore(normNode, supported, reason);
+    if (check != ge::SUCCESS || !supported) {
+        std::cout << '[' << kPassName << "] skip: target checker status=" << check
+                  << ", reason=" << (reason.GetString() != nullptr ? reason.GetString() : "unavailable") << std::endl;
+        return nullptr;
+    }
+    return replacement;
+}
+} // namespace
+
+std::vector<ge::fusion::PatternUniqPtr> RmsNormFusionPass::Patterns()
+{
+    std::vector<ge::fusion::PatternUniqPtr> patterns;
+    for (bool mixed : {false, true}) {
+        for (bool swapGamma : {false, true}) {
+            for (int kind = 0; kind < 4; ++kind) {
+                auto pattern = MakePattern(kind, swapGamma, mixed);
+                if (pattern != nullptr) {
+                    patterns.push_back(std::move(pattern));
+                }
+            }
+        }
+    }
+    std::cout << '[' << kPassName << "] Patterns: AfterInferShape, count=" << patterns.size() << std::endl;
+    return patterns;
+}
+
+bool RmsNormFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& result,
+                                         ge::CustomPassContext& context)
+{
+    replacement_.reset();
+    outputName_.clear();
+    if (result == nullptr || !Option(context, "ge.rmsNormFusionEnable", true)) {
+        return false;
+    }
+    Edge output;
+    if (!Captured(*result, 3, output)) {
+        return false;
+    }
+    const bool lowPrecision = Option(context, "ge.rmsNormFusionLowPrecision", false);
+    for (int32_t gammaPort = 0; gammaPort < 2; ++gammaPort) {
+        for (int32_t scalePort = 0; scalePort < 2; ++scalePort) {
+            Match match;
+            if (!Candidate(output, gammaPort, scalePort, lowPrecision, match)) {
+                continue;
+            }
+            Edge x;
+            Edge scale;
+            Edge gamma;
+            if (!Captured(*result, 0, x) || !Captured(*result, 1, scale) || !Captured(*result, 2, gamma) ||
+                !Same(x, match.computeX) || !Same(scale, match.scale) || !Same(gamma, match.gamma)) {
+                continue;
+            }
+            replacement_ = MakeReplacement(match, *result);
+            if (replacement_ != nullptr) {
+                outputName_ = Name(*output.first);
+                std::cout << '[' << kPassName << "] guard accepted: " << outputName_ << std::endl;
+                return true;
+            }
+            return false;
+        }
+    }
+    std::cout << '[' << kPassName << "] skip: statistics/dtype/shape/boundary guard: " << Name(*output.first)
+              << std::endl;
+    return false;
+}
+
+ge::fusion::GraphUniqPtr RmsNormFusionPass::Replacement(const std::unique_ptr<ge::fusion::MatchResult>& result,
+                                                        ge::CustomPassContext& context)
+{
+    (void)context;
+    Edge output;
+    if (result == nullptr || !Captured(*result, 3, output) || Name(*output.first) != outputName_) {
+        return nullptr;
+    }
+    std::cout << '[' << kPassName << "] Replacement: " << outputName_ << std::endl;
+    outputName_.clear();
+    return std::move(replacement_);
+}
+
+REG_FUSION_PASS(RmsNormFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);
+} // namespace ops

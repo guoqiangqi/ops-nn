@@ -1,0 +1,248 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#ifndef RMS_NORM_FUSION_GRAPH_BUILDER_H_
+#define RMS_NORM_FUSION_GRAPH_BUILDER_H_
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "es_math_ops.h"
+#include "es_nn_ops.h"
+namespace rms_norm_test {
+using Dims = std::vector<int64_t>;
+using Tensor = ge::es::EsTensorHolder;
+
+struct Case {
+    std::string name = "canonical";
+    int square = 0;
+    int mean = 0;
+    int epsilon = 0;
+    int root = 0;
+    int restore = 0;
+    int casts = 0;
+    int swaps = 0;
+    int tail = 1;
+    int repeat = 0;
+    bool restoreAtRoot = false;
+    bool keep = true;
+    bool side = false;
+    bool beta = false;
+    bool differentX = false;
+    bool wrongOutput = false;
+    bool control = false;
+    bool sharedConstant = false;
+    bool downcastScale = false;
+    bool wrongNormalizedType = false;
+    bool valid = true;
+    bool dynamicEpsilon = false;
+    float eps = 1e-5F;
+    float exponent = 2.0F;
+    float rootExponent = -0.5F;
+    float divisor = 64.0F;
+    Dims dims{2, 64};
+    Dims gamma{64};
+    Dims axes{-1};
+    Dims epsilonShape{};
+    ge::DataType dtype = ge::DT_FLOAT;
+};
+
+inline std::string Type(const ge::GNode& node)
+{
+    ge::AscendString type;
+    node.GetType(type);
+    return type.GetString() == nullptr ? "" : type.GetString();
+}
+
+inline void Describe(const Tensor& tensor, const Dims& dims, ge::DataType dtype)
+{
+    auto* node = tensor.GetProducer();
+    if (node == nullptr)
+        throw std::runtime_error("null fixture node");
+    ge::TensorDesc desc(ge::Shape(dims), ge::FORMAT_ND, dtype);
+    desc.SetOriginShape(ge::Shape(dims));
+    desc.SetOriginFormat(ge::FORMAT_ND);
+    if ((Type(*node) == "Data" && node->UpdateInputDesc(0, desc) != ge::GRAPH_SUCCESS) ||
+        node->UpdateOutputDesc(tensor.GetProducerOutIndex(), desc) != ge::GRAPH_SUCCESS) {
+        throw std::runtime_error("fixture descriptor update failed");
+    }
+}
+
+inline Tensor Restore(ge::es::EsGraphBuilder& builder, const Tensor& input, int kind, const Dims& keep)
+{
+    switch (kind) {
+        case 1:
+            return ge::es::Reshape(input, builder.CreateVector(keep));
+        case 2:
+            return ge::es::Unsqueeze(input, {-1});
+        case 3:
+            return ge::es::ExpandDims(input, builder.CreateScalar(int64_t{-1}));
+        case 4:
+            return ge::es::UnsqueezeV2(input, {-1});
+        default:
+            return input;
+    }
+}
+
+inline ge::GraphPtr Build(const Case& c)
+{
+    ge::es::EsGraphBuilder builder(c.name.c_str());
+    auto x = builder.CreateInput(0, "x", c.dtype, ge::FORMAT_ND, c.dims);
+    auto gamma = builder.CreateInput(1, "gamma", c.casts == 3 ? ge::DT_FLOAT : c.dtype, ge::FORMAT_ND, c.gamma);
+    Describe(x, c.dims, c.dtype);
+    Describe(gamma, c.gamma, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+    auto computeX = c.casts != 0 ? ge::es::Cast(x, ge::DT_FLOAT) : x;
+    const auto computeType = c.casts != 0 ? ge::DT_FLOAT : c.dtype;
+    Describe(computeX, c.dims, computeType);
+    auto squareX = c.casts == 2 ? ge::es::Cast(x, ge::DT_FLOAT) : computeX;
+    Describe(squareX, c.dims, computeType);
+    if (c.differentX) {
+        squareX = builder.CreateInput(2, "other_x", computeType, ge::FORMAT_ND, c.dims);
+    }
+    auto square = c.square == 0 ? ge::es::Square(squareX) :
+                  c.square == 1 ? ge::es::Mul(squareX, squareX) :
+                                  ge::es::Pow(squareX, builder.CreateScalar(c.exponent));
+    Describe(square, c.dims, computeType);
+    Dims keep = c.dims;
+    for (int i = 0; i < c.tail; ++i)
+        keep[keep.size() - 1 - i] = 1;
+    Dims reduced(c.dims.begin(), c.dims.end() - c.tail);
+    const bool keepdims = c.restore == 0 && c.keep;
+    Dims statisticShape = keepdims ? keep : reduced;
+    const auto axes = builder.CreateVector(c.axes.empty() ? Dims{-1} : c.axes);
+    if (c.axes.empty()) {
+        ge::Tensor empty(ge::TensorDesc(ge::Shape({0}), ge::FORMAT_ND, ge::DT_INT64));
+        axes.GetProducer()->SetAttr("value", empty);
+        Describe(axes, {0}, ge::DT_INT64);
+    }
+    Tensor mean = c.mean == 0 ? ge::es::ReduceMean(square, axes, keepdims) : ge::es::ReduceSum(square, axes, keepdims);
+    Describe(mean, statisticShape, computeType);
+    if (c.mean != 0) {
+        auto factor = builder.CreateScalar(c.mean == 1 ? 1.0F / c.divisor : c.divisor);
+        mean = c.mean == 1 ? ((c.swaps & 1) ? ge::es::Mul(factor, mean) : ge::es::Mul(mean, factor)) :
+                             ge::es::Div(mean, factor);
+        Describe(mean, statisticShape, computeType);
+    }
+    if (c.restore != 0 && !c.restoreAtRoot) {
+        mean = Restore(builder, mean, c.restore, keep);
+        statisticShape = keep;
+        Describe(mean, statisticShape, computeType);
+    }
+    auto epsilon = c.dynamicEpsilon ? builder.CreateInput(2, "epsilon", ge::DT_FLOAT, ge::FORMAT_ND, {}) :
+                                      builder.CreateConst(std::vector<float>{c.eps}, c.epsilonShape);
+    const auto left = (c.swaps & 2) ? epsilon : mean;
+    const auto right = (c.swaps & 2) ? mean : epsilon;
+    auto stable = c.epsilon == 0 ? ge::es::Add(left, right) :
+                  c.epsilon == 1 ? ge::es::AddV2(left, right) :
+                                   ge::es::Adds(mean, c.eps);
+    Describe(stable, statisticShape, computeType);
+    Tensor scale;
+    switch (c.root) {
+        case 0:
+            scale = ge::es::Rsqrt(stable);
+            break;
+        case 1: {
+            auto rms = ge::es::Sqrt(stable);
+            Describe(rms, statisticShape, computeType);
+            scale = ge::es::Reciprocal(rms);
+            break;
+        }
+        case 2: {
+            auto rms = ge::es::Sqrt(stable);
+            Describe(rms, statisticShape, computeType);
+            scale = ge::es::Div(builder.CreateScalar(1.0F), rms);
+            break;
+        }
+        case 3:
+            scale = ge::es::Pow(stable, builder.CreateScalar(c.rootExponent));
+            break;
+        case 4:
+            scale = ge::es::Sqrt(stable);
+            break;
+        default:
+            scale = ge::es::Pow(stable, builder.CreateScalar(0.5F));
+            break;
+    }
+    Describe(scale, statisticShape, computeType);
+    if (c.restore != 0 && c.restoreAtRoot) {
+        scale = Restore(builder, scale, c.restore, keep);
+        statisticShape = keep;
+        Describe(scale, statisticShape, computeType);
+    }
+    if (c.downcastScale) {
+        scale = ge::es::Cast(scale, c.dtype);
+        Describe(scale, statisticShape, c.dtype);
+    }
+    auto normalized = c.root >= 4   ? ge::es::Div(computeX, scale) :
+                      (c.swaps & 4) ? ge::es::Mul(scale, computeX) :
+                                      ge::es::Mul(computeX, scale);
+    Describe(normalized, c.dims, computeType);
+    if (c.casts == 1 || c.casts == 2) {
+        const auto normalizedType = c.wrongNormalizedType ? ge::DT_BF16 : c.dtype;
+        normalized = ge::es::Cast(normalized, normalizedType);
+        Describe(normalized, c.dims, normalizedType);
+    }
+    auto y = (c.swaps & 8) ? ge::es::Mul(gamma, normalized) : ge::es::Mul(normalized, gamma);
+    Describe(y, c.dims, c.casts == 3 ? ge::DT_FLOAT : c.dtype);
+    if (c.wrongOutput)
+        Describe(y, {1, 64}, c.dtype);
+    if (c.casts == 3) {
+        y = ge::es::Cast(y, c.dtype);
+        Describe(y, c.dims, c.dtype);
+    }
+    if (c.beta) {
+        y = ge::es::Add(y, builder.CreateScalar(1.0F));
+        Describe(y, c.dims, c.dtype);
+    }
+    std::vector<Tensor> outputs{y};
+    if (c.repeat != 0) {
+        auto input = c.repeat == 2 ? y : x;
+        auto q = ge::es::Square(input);
+        Describe(q, c.dims, c.dtype);
+        auto m = ge::es::ReduceMean(q, builder.CreateVector(Dims{-1}), true);
+        Describe(m, keep, c.dtype);
+        auto s = ge::es::Add(m, builder.CreateScalar(c.eps));
+        Describe(s, keep, c.dtype);
+        auto r = ge::es::Rsqrt(s);
+        Describe(r, keep, c.dtype);
+        auto n = ge::es::Mul(input, r);
+        Describe(n, c.dims, c.dtype);
+        auto y2 = ge::es::Mul(n, gamma);
+        Describe(y2, c.dims, c.dtype);
+        if (c.repeat == 2)
+            outputs = {y2};
+        else
+            outputs.push_back(y2);
+    }
+    if (c.side)
+        outputs.push_back(scale);
+    if (c.sharedConstant)
+        outputs.push_back(epsilon);
+    auto squareNode = *square.GetProducer();
+    auto meanNode = *mean.GetProducer();
+    ge::GraphPtr graph = builder.BuildAndReset(outputs);
+    if (!graph)
+        return nullptr;
+    for (auto node : graph->GetAllNodes()) {
+        for (int i = 0; i < static_cast<int>(node.GetInputsSize()); ++i) {
+            auto source = node.GetInDataNodesAndPortIndexs(i);
+            if (source.first) {
+                ge::TensorDesc desc;
+                if (source.first->GetOutputDesc(source.second, desc) != ge::GRAPH_SUCCESS ||
+                    node.UpdateInputDesc(i, desc) != ge::GRAPH_SUCCESS)
+                    return nullptr;
+            }
+        }
+    }
+    if (c.control && graph->AddControlEdge(squareNode, meanNode) != ge::GRAPH_SUCCESS)
+        return nullptr;
+    return graph;
+}
+
+} // namespace rms_norm_test
+#endif
