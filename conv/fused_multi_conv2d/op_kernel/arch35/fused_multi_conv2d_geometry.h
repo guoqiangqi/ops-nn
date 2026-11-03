@@ -149,6 +149,7 @@ struct FlatGeom {
     int l0bElems;        // L0B 总元素容量。
     int l0cElems;        // L0C 总累加元素容量。
     int l0cStride;       // 第一层 L0C 交替槽元素跨距（0 为单槽）。
+    int l0cStride2;      // 第二层 L0C 交替槽元素跨距（0 为单槽）。
     int w1Stage;         // 第一层权重 L1 策略（0 完整区，1 环形区）。
     int w2Stage;         // 第二层权重 L1 策略（0 完整区，1 环形区）。
     int fmAddr;          // 输入 L1 字节地址。
@@ -223,6 +224,7 @@ struct FlatGeom {
     X(l0bElems, l0bElems)               \
     X(l0cElems, l0cElems)               \
     X(l0cStride, l0cStride)             \
+    X(l0cStride2, l0cStride2)           \
     X(w1Stage, w1Stage)                 \
     X(w2Stage, w2Stage)                 \
     X(fmAddr, fmAddr)                   \
@@ -271,7 +273,7 @@ struct BandLite {
 };
 
 // 反推当前输入窗口及补边；geometry 为整体几何，rowBand/columnSegment 为输出块坐标，window 为计算结果。
-FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
+FC2D_GEOM_FN void MakeBandWindow(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
 {
     window.outRow0 = rowBand * geometry.hb;
 
@@ -312,6 +314,12 @@ FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int column
     window.wIn = inputColumnEnd - window.xCol0;
 
     window.conv1MPerBand = window.midReal * window.wSub;
+}
+
+// 生成当前输出块的窗口和 M 分块；geometry 为整体几何，rowBand/columnSegment 为块坐标，window 为计算结果。
+FC2D_GEOM_FN void MakeBandLite(const FlatGeom& geometry, int rowBand, int columnSegment, BandLite& window)
+{
+    MakeBandWindow(geometry, rowBand, columnSegment, window);
     window.conv1Tile = MakeTileSpec(window.conv1MPerBand, geometry.mMax1, 1);
 
     // 完整输出宽度可连续跨行；切列后按单行执行，避免把行间空隙误当作连续 M。

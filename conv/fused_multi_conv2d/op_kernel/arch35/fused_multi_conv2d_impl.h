@@ -15,6 +15,7 @@
 
 #include "fused_multi_conv2d_tensorutils.h"
 #include "fused_multi_conv2d_geometry.h"
+#include "../fused_multi_conv2d_tiling_key.h"
 
 namespace FusedMultiConv2d {
 
@@ -139,7 +140,8 @@ constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFRE
 constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3, EVID_WREADY_A = 4,
               EVID_WREADY_B = 5;
 
-constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
+constexpr int EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
+constexpr int EVID_BAND_COMPUTE_DONE = 5;
 constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3, EVID_L0BREADY_B = 4;
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
@@ -159,6 +161,8 @@ static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B &
                   EVID_L0BFREE_B != EVID_L0BFREE && EVID_L0BFREE_B != EVID_L0FREE1_A &&
                   EVID_L0BFREE_B != EVID_L0FREE1_B && EVID_L0BFREE_B < EVID_MAX_PER_KIND,
               "Duplicate M_MTE1 event IDs");
+static_assert(EVID_BAND_COMPUTE_DONE > EVID_L0BFREE_B && EVID_BAND_COMPUTE_DONE < EVID_MAX_PER_KIND,
+              "Band completion event ID exceeds available M_MTE1 events");
 static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
                   EVID_L0READY1_A != EVID_L0READY1_B && EVID_L0BREADY_B != EVID_L0BREADY &&
                   EVID_L0BREADY_B != EVID_L0READY1_A && EVID_L0BREADY_B != EVID_L0READY1_B &&
@@ -200,6 +204,21 @@ __aicore__ inline void LoadFmChannels(LocalTensor<T> inputL1, GlobalTensor<T> in
     }
 }
 
+// 搬入整宽窗口中的连续行；inputL1/inputGlobal 为目标/源，batchOffset 为批次起点，band 为完整窗口，
+// inputHeight/inputWidth/channelBlock/channelCount 为输入尺寸，rowBegin/rowCount 为窗口内行范围。
+template <typename T>
+__aicore__ inline void LoadFmRows(LocalTensor<T> inputL1, GlobalTensor<T> inputGlobal, int batchOffset,
+                                  const S::BandLite& band, int inputHeight, int inputWidth, int channelBlock,
+                                  int channelCount, int rowBegin, int rowCount)
+{
+    if (rowCount <= 0) {
+        return;
+    }
+    GM2L1_DN2NZ(inputL1[rowBegin * inputWidth * channelBlock],
+                inputGlobal[batchOffset + (band.xRow0 + rowBegin) * inputWidth], channelCount, rowCount * inputWidth,
+                inputHeight * inputWidth, band.xRows * inputWidth);
+}
+
 // 推进到下一输出块；rowBandCount/columnSegmentCount 为行带/列段数，batchIndex/rowBandIndex/columnSegmentIndex
 // 为原地更新的批次/行带/列段索引。
 __aicore__ inline void AdvanceChunk(int rowBandCount, int columnSegmentCount, int& batchIndex, int& rowBandIndex,
@@ -224,8 +243,8 @@ struct KernelArgs {
     bool relu2;           // 第二层是否执行普通 ReLU。
 };
 
-// 保存同一核跨分块复用的张量、事件和流水计数；C 选择编译期数据通路。
-template <typename C>
+// 保存同一核跨分块复用的数据；C 选择数据通路，PROFILE 固定权重和 L0C 策略，-1 为通用路径。
+template <typename C, int PROFILE = -1>
 class KernelExecutor {
     using XT = typename C::XT;
     using FmT = typename C::FmT;
@@ -236,6 +255,13 @@ class KernelExecutor {
     using BiasT = typename C::BiasT;
     static constexpr bool MID_IS_FP16 = C::MID_IS_FP16;       // 中间结果是否为半精度。
     static constexpr int WEIGHT_BYTES = C::WEIGHT_ELEM_BYTES; // 权重元素字节数。
+    static constexpr bool SPECIALIZED = PROFILE >= 0;         // 是否使用整宽专用路径。
+    static constexpr bool FIRST_SEGMENTED = (PROFILE & FusedMultiConv2dTilingKey::FIRST_SEGMENTED) != 0; // 第一层分段。
+    static constexpr bool SECOND_SEGMENTED = (PROFILE & FusedMultiConv2dTilingKey::SECOND_SEGMENTED) !=
+                                             0;                                                    // 第二层分段。
+    static constexpr bool FIRST_L0C_PP = (PROFILE & FusedMultiConv2dTilingKey::FIRST_L0C_PP) != 0; // 第一层 L0C 双槽。
+    static constexpr bool SECOND_L0C_PP = (PROFILE & FusedMultiConv2dTilingKey::SECOND_L0C_PP) !=
+                                          0; // 第二层 L0C 双槽。
 
     struct MatrixTile {
         int tileIndex;                 // 当前 M 块索引。
@@ -283,10 +309,51 @@ public:
             accumulatorFree.set();
         }
         initialL1Free.set();
-        biasTableFree.set();
     }
 
 private:
+    // 两层槽地址与事件保持一致时，允许上一 band 尾部 Fixpipe 与下一 band 的矩阵乘重叠；无参数。
+    __aicore__ inline bool UsesSharedAccumulatorSlots() const
+    {
+        return geometry.l0cStride != 0 && geometry.l0cStride == geometry.l0cStride2;
+    }
+
+    // 判断当前层权重是否整套驻留 L0B；专用路径由 key 固定结果，无参数。
+    __aicore__ inline bool FirstWeightResident() const
+    {
+        if constexpr (SPECIALIZED) {
+            return !FIRST_SEGMENTED;
+        }
+        return geometry.l0bChunks1 == 1;
+    }
+
+    // 判断第二层权重是否整套驻留 L0B；无参数。
+    __aicore__ inline bool SecondWeightResident() const
+    {
+        if constexpr (SPECIALIZED) {
+            return !SECOND_SEGMENTED;
+        }
+        return geometry.l0bChunks2 == 1;
+    }
+
+    // 判断第一层是否使用 L1 环形权重区；无参数。
+    __aicore__ inline bool FirstWeightStreamed() const
+    {
+        if constexpr (SPECIALIZED) {
+            return false;
+        }
+        return geometry.w1Stage != 0;
+    }
+
+    // 判断第二层是否使用 L1 环形权重区；无参数。
+    __aicore__ inline bool SecondWeightStreamed() const
+    {
+        if constexpr (SPECIALIZED) {
+            return false;
+        }
+        return geometry.w2Stage != 0;
+    }
+
     // 绑定 GM 地址；inputAddress 为输入，weight1Address/weight2Address 为权重，bias1Address/bias2Address 为偏置，
     // dequant2Address/quant1Address/quant2Address 为定标表，outputAddress 为输出。
     __aicore__ inline void InitGlobalTensors(GM_ADDR inputAddress, GM_ADDR weight1Address, GM_ADDR bias1Address,
@@ -311,7 +378,8 @@ private:
         alignedCout1 = S::Align(geometry.cout1, S::MMAD_M0);
         alignedCout2 = S::Align(geometry.cout2, S::MMAD_M0);
         weight1SegmentElements = geometry.l0bChunkK1 * alignedCout1;
-        landFirstWeightsInPieces = (geometry.w1Stage == 0) && (geometry.l0bChunks1 > 1);
+        weight2SegmentElements = geometry.l0bChunkK2 * alignedCout2;
+        landFirstWeightsInPieces = !FirstWeightStreamed() && !FirstWeightResident();
         fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? arguments.fixedShift1 : 0;
         fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? arguments.fixedShift2 : 0;
 
@@ -358,7 +426,7 @@ private:
     {
         initialL1Free.wait();
 
-        if (geometry.w1Stage == 0 && !landFirstWeightsInPieces) {
+        if (!FirstWeightStreamed() && !landFirstWeightsInPieces) {
             GM2L1(weight1L1, weight1Global, 1, geometry.w1Elems * WEIGHT_BYTES / 32, 0, 0);
         }
 
@@ -382,8 +450,7 @@ private:
         initialL1Ready.set();
         initialL1Ready.wait();
 
-        biasTableFree.wait();
-
+        // BT 仅在首次 MMAD 前初始化一次，写完后通过 biasTableReady 通知 Cube。
         if (arguments.hasBias1) {
             L1_TO_BT(biasTable.get(0), bias1L1, geometry.cout1, biasShift1);
         }
@@ -415,14 +482,31 @@ private:
         }
     }
 
+    // 推导当前窗口和 M 分块；整宽专用路径的第二层分块由固定尺寸直接生成，无参数。
+    __aicore__ inline void MakeCurrentBand()
+    {
+        if constexpr (SPECIALIZED) {
+            S::MakeBandWindow(geometry, rowBandIndex, 0, currentBand);
+            currentBand.conv1Tile = S::MakeTileSpec(currentBand.conv1MPerBand, geometry.mMax1, 1);
+            // 整宽路径只有一组连续输出，第二层 M 划分仅由 tiling 值决定。
+            currentBand.rowsPerRun = geometry.hb;
+            currentBand.mRun = geometry.hb * geometry.wo2;
+            currentBand.nRun = 1;
+            currentBand.conv2Tile = S::MakeTileSpec(geometry.hb * geometry.wo2, geometry.mMax2, 1);
+        } else {
+            S::MakeBandLite(geometry, rowBandIndex, columnSegmentIndex, currentBand);
+        }
+    }
+
     // 计算当前窗口并等候输入就绪；首块仅按需要搬入首批通道，无参数。
     __aicore__ inline bool BeginBand()
     {
-        if (taskIndex > taskBegin) {
+        // 非共享布局仍需排空；共享布局仅在权重区复用前等候上一 band 的 Cube。
+        if (taskIndex > taskBegin && !UsesSharedAccumulatorSlots()) {
             PipeBarrier<PIPE_ALL>();
         }
 
-        S::MakeBandLite(geometry, rowBandIndex, columnSegmentIndex, currentBand);
+        MakeCurrentBand();
         if (currentBand.conv1Tile.n == 0) {
             return false;
         }
@@ -430,22 +514,61 @@ private:
         outputBatchOffset = batchIndex * geometry.yPlane;
 
         intermediatePositions = currentBand.conv1MPerBand;
+        PrepareNextInputWindow();
 
         splitFirstInputLoad = false;
+        initialInputRows = 0;
         inputLoadSpec = {1, geometry.ci};
         if (taskIndex == taskBegin) {
             inputL1Free.wait();
             inputLoadSpec = S::MakeFmLoadSpec(geometry.ci, geometry.c0, geometry.tileK1, geometry.l0bChunks1,
                                               geometry.nwseg, currentBand.conv1Tile.n);
             splitFirstInputLoad = inputLoadSpec.n == 2;
-            LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0,
-                           0, inputLoadSpec.firstC);
+            LoadInitialInput();
             inputL1Ready.set();
         }
 
         inputL1Ready.wait();
 
         return true;
+    }
+
+    // 保存下一块输入窗口和已预取行数，供中途预取及尾部补齐共用；无参数。
+    __aicore__ inline void PrepareNextInputWindow()
+    {
+        nextInputPrefixRows = 0;
+        hasNextInput = false;
+        if (taskIndex + 1 >= taskEnd) {
+            return;
+        }
+        int nextBatch = batchIndex;
+        int nextRowBand = rowBandIndex;
+        int nextColumnSegment = columnSegmentIndex;
+        AdvanceChunk(geometry.nchunk, geometry.nwseg, nextBatch, nextRowBand, nextColumnSegment);
+        S::MakeBandWindow(geometry, nextRowBand, SPECIALIZED ? 0 : nextColumnSegment, nextInputBand);
+        nextInputBatchOffset = nextBatch * geometry.xPlane;
+        hasNextInput = geometry.mMax1 > 0 && nextInputBand.conv1MPerBand > 0 &&
+                       nextInputBand.conv1MPerBand <= geometry.mMax1 * S::MAX_M_TILES;
+    }
+
+    // 首块先搬首个 M 块所需的输入行，其余行由首次 Load3D 启动后补齐；无参数。
+    __aicore__ inline void LoadInitialInput()
+    {
+        if constexpr (SPECIALIZED) {
+            if (currentBand.conv1Tile.n > 1 && currentBand.wIn == geometry.wi) {
+                const int lastOutputRow = (S::TileRows(currentBand.conv1Tile, 0) - 1) / currentBand.wSub;
+                // 首个 M 块的最后一个输出行需要读取到 stride×行号-pad+kernel 的位置。
+                const int requiredRows = geometry.stride1 * lastOutputRow - currentBand.padT1 + geometry.kh1;
+                if (requiredRows > 0 && requiredRows < currentBand.xRows) {
+                    initialInputRows = requiredRows;
+                    LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi,
+                               geometry.c0, geometry.ci, 0, initialInputRows);
+                    return;
+                }
+            }
+        }
+        LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0, 0,
+                       inputLoadSpec.firstC);
     }
 
     // 逐段补齐路径先搬两段到独立 L1 地址，后续段随消费继续补齐；无参数。
@@ -463,15 +586,46 @@ private:
         }
     }
 
+    // 切换当前层 L0C 槽数；slotCount 为单槽或双槽，事件许可与可用物理槽保持一致。
+    __aicore__ inline void SwitchAccumulatorSlots(int slotCount)
+    {
+        if (accumulatorSlotCount > slotCount) {
+            accumulatorFree.wait();
+            ++accumulatorSlotSequence;
+        } else if (accumulatorSlotCount < slotCount) {
+            accumulatorFree.set();
+        }
+        accumulatorSlotCount = slotCount;
+    }
+
     // 准备第一层 Load3D 和中间结果写区；多次矩阵乘时将第二层整套权重延后搬入，无参数。
     __aicore__ inline void PrepareFirstLayer()
     {
+        if (UsesSharedAccumulatorSlots()) {
+            // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
+            bandComputeDone.wait();
+        }
+        if constexpr (SPECIALIZED) {
+            if constexpr (FIRST_L0C_PP != SECOND_L0C_PP) {
+                if (taskIndex != taskBegin) {
+                    if constexpr (FIRST_L0C_PP) {
+                        accumulatorFree.set();
+                    } else {
+                        accumulatorFree.wait();
+                        ++accumulatorSlotSequence;
+                    }
+                }
+            }
+        } else {
+            SwitchAccumulatorSlots(geometry.l0cStride == 0 ? 1 : 2);
+        }
         PrimeFirstWeights();
         inputChannelsPending = false;
+        inputRowsPending = false;
 
-        deferSecondWeightLoad = geometry.w2Stage == 0 && taskIndex == taskBegin &&
+        deferSecondWeightLoad = !SecondWeightStreamed() && taskIndex == taskBegin &&
                                 currentBand.conv1Tile.n * geometry.l0bChunks1 * geometry.tilesPerChunk1 > 1;
-        if (geometry.w2Stage == 0 && taskIndex == taskBegin && !deferSecondWeightLoad) {
+        if (!SecondWeightStreamed() && taskIndex == taskBegin && !deferSecondWeightLoad) {
             GM2L1(weight2L1, weight2Global, 1, geometry.w2Elems * WEIGHT_BYTES / 32, 0, 0);
             weight2L1Ready.set();
         }
@@ -487,19 +641,23 @@ private:
     // 环形路径预填两段权重；一段即可容纳全权重时在当前层开始时搬入 L0B 一次，无参数。
     __aicore__ inline void PrimeFirstWeightStream()
     {
-        weight1StreamTotal = (geometry.w1Stage != 0) ? currentBand.conv1Tile.n * geometry.l0bChunks1 : 0;
+        weight1StreamTotal = FirstWeightStreamed() ? currentBand.conv1Tile.n * geometry.l0bChunks1 : 0;
         weight1StreamSent = 0;
         weight1StreamConsumed = 0;
+        weight1StreamSegment = 0;
         while (weight1StreamSent < 2 && weight1StreamSent < weight1StreamTotal) {
             weightSegmentFree.wait();
             GM2L1(weight1L1[(weight1StreamSent & 1) * weight1SegmentElements],
-                  weight1Global[(weight1StreamSent % geometry.l0bChunks1) * weight1SegmentElements], 1,
+                  weight1Global[weight1StreamSegment * weight1SegmentElements], 1,
                   weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
             weightSegmentReady.set();
             ++weight1StreamSent;
+            if (++weight1StreamSegment == geometry.l0bChunks1) {
+                weight1StreamSegment = 0;
+            }
         }
 
-        weight1Resident = (geometry.l0bChunks1 == 1);
+        weight1Resident = FirstWeightResident();
         if (weight1Resident) {
             weightL0BFree.wait();
             L0NZ2NZ(weightL0B, weight1L1, alignedCout1, geometry.k1, alignedCout1, geometry.k1);
@@ -524,6 +682,7 @@ private:
             tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * geometry.l0cStride];
             ComputeFirstTile(tile);
             StoreIntermediate(tile);
+            PrefetchNextInputPrefix(tileIdx + 1);
         }
         if (weight1Resident) {
             weightL0BFree.set();
@@ -533,6 +692,15 @@ private:
     // 累计一个 M 块；tile 为块的位置、长度、L0B 起始槽和 L0C 视图。
     __aicore__ inline void ComputeFirstTile(const MatrixTile& tile)
     {
+        LOAD3D_PREPARE<FmT>(load3dCtx1, tile.positionStart, geometry.tileK1, tile.positionCount);
+        if constexpr (SPECIALIZED) {
+            if constexpr (FIRST_SEGMENTED) {
+                ComputeFirstPingPongTile(tile);
+            } else {
+                ComputeFirstSegment<true>(tile, 0);
+            }
+            return;
+        }
         const int weightLoadAhead = geometry.l0bPP1 != 0 ? 1 : 0;
         const bool singleWeightSlot = geometry.l0bPP1 == 0 && !weight1Resident;
         if (singleWeightSlot) {
@@ -550,8 +718,10 @@ private:
             if (weightLoadAhead != 0 && !weight1Resident) {
                 weightL0BReady.wait();
             }
-            for (int kTileIdx = 0; kTileIdx < geometry.tilesPerChunk1; ++kTileIdx) {
-                ComputeFirstKTile(tile, weightSegmentIndex, kTileIdx);
+            if (weightSegmentIndex == 0) {
+                ComputeFirstSegment<true>(tile, weightSegmentIndex);
+            } else {
+                ComputeFirstSegment<false>(tile, weightSegmentIndex);
             }
             if (!weight1Resident) {
                 weightL0BFree.set();
@@ -559,6 +729,84 @@ private:
         }
         if (singleWeightSlot) {
             weightL0BFree.set();
+        }
+    }
+
+    // 分开首段、稳定流水与尾段；tile 为 M 块，主体只执行装入下一段和计算上一段。
+    __aicore__ inline void ComputeFirstPingPongTile(const MatrixTile& tile)
+    {
+        LoadFirstWeightSegment(0, tile.weightSlotParity, 1);
+        LoadFirstWeightSegment(1, tile.weightSlotParity, 1);
+        weightL0BReady.wait();
+        ComputeFirstSegment<true>(tile, 0);
+        weightL0BFree.set();
+        for (int nextSegment = 2; nextSegment < geometry.l0bChunks1; ++nextSegment) {
+            LoadFirstWeightSegment(nextSegment, tile.weightSlotParity, 1);
+            weightL0BReady.wait();
+            ComputeFirstSegment<false>(tile, nextSegment - 1);
+            weightL0BFree.set();
+        }
+        weightL0BReady.wait();
+        ComputeFirstSegment<false>(tile, geometry.l0bChunks1 - 1);
+        weightL0BFree.set();
+    }
+
+    // 顺序累计第一层权重段；FIRST_SEGMENT 表示首段，tile 为 M 块，weightSegmentIndex 为段号。
+    template <bool FIRST_SEGMENT>
+    __aicore__ inline void ComputeFirstSegment(const MatrixTile& tile, int weightSegmentIndex)
+    {
+        if constexpr (SPECIALIZED) {
+            if ((inputSlotSequence & 1) == 0) {
+                ComputeFirstSegmentSlots<FIRST_SEGMENT, 0>(tile, weightSegmentIndex);
+            } else {
+                ComputeFirstSegmentSlots<FIRST_SEGMENT, 1>(tile, weightSegmentIndex);
+            }
+            return;
+        }
+        int globalKOffset = weightSegmentIndex * geometry.l0bChunkK1;
+        int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot1Elems;
+        const int weightTileElements = geometry.tileK1 * alignedCout1;
+        int kTileIndex = 0;
+        if constexpr (FIRST_SEGMENT) {
+            ComputeFirstKTile<true>(tile, globalKOffset, weightElementOffset);
+            ++kTileIndex;
+            globalKOffset += geometry.tileK1;
+            weightElementOffset += weightTileElements;
+        }
+        // 同一段中的 K 和权重地址等步长递增，普通块只执行累加路径。
+        for (; kTileIndex < geometry.tilesPerChunk1; ++kTileIndex) {
+            ComputeFirstKTile<false>(tile, globalKOffset, weightElementOffset);
+            globalKOffset += geometry.tileK1;
+            weightElementOffset += weightTileElements;
+        }
+    }
+
+    // 固定首个 L0A 槽并成对累计 K；FIRST_SEGMENT 选择首次累加，INPUT_SLOT 为首槽，tile/segment 定位数据。
+    template <bool FIRST_SEGMENT, int INPUT_SLOT>
+    __aicore__ inline void ComputeFirstSegmentSlots(const MatrixTile& tile, int weightSegmentIndex)
+    {
+        int globalKOffset = weightSegmentIndex * geometry.l0bChunkK1;
+        int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot1Elems;
+        const int weightTileElements = geometry.tileK1 * alignedCout1;
+        int kTileIndex = 0;
+        if constexpr (FIRST_SEGMENT) {
+            ComputeFirstKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset);
+            ++kTileIndex;
+            globalKOffset += geometry.tileK1;
+            weightElementOffset += weightTileElements;
+        }
+        constexpr int FIRST_ACCUM_SLOT = FIRST_SEGMENT ? (INPUT_SLOT ^ 1) : INPUT_SLOT;
+        // 相邻 K 块的槽已知，循环内不再逐条选择 ping/pong 事件和张量视图。
+        for (; kTileIndex + 1 < geometry.tilesPerChunk1; kTileIndex += 2) {
+            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+            globalKOffset += geometry.tileK1;
+            weightElementOffset += weightTileElements;
+            ComputeFirstKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset);
+            globalKOffset += geometry.tileK1;
+            weightElementOffset += weightTileElements;
+        }
+        if (kTileIndex < geometry.tilesPerChunk1) {
+            ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
         }
     }
 
@@ -591,7 +839,7 @@ private:
     __aicore__ inline void LoadFirstWeightSegment(int loadSegmentIndex, int weightSlotParity, int weightLoadAhead)
     {
         weightL0BFree.wait();
-        if (geometry.w1Stage != 0) {
+        if (FirstWeightStreamed()) {
             weightSegmentReady.wait();
             L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * geometry.l0bSlot1Elems],
                     weight1L1[(weight1StreamConsumed & 1) * weight1SegmentElements], alignedCout1, geometry.l0bChunkK1,
@@ -606,20 +854,23 @@ private:
             weightL0BReady.wait();
         }
 
-        if (geometry.w1Stage != 0 && weight1StreamSent < weight1StreamTotal) {
+        if (FirstWeightStreamed() && weight1StreamSent < weight1StreamTotal) {
             weightSegmentFree.wait();
             GM2L1(weight1L1[(weight1StreamSent & 1) * weight1SegmentElements],
-                  weight1Global[(weight1StreamSent % geometry.l0bChunks1) * weight1SegmentElements], 1,
+                  weight1Global[weight1StreamSegment * weight1SegmentElements], 1,
                   weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
             weightSegmentReady.set();
             ++weight1StreamSent;
+            if (++weight1StreamSegment == geometry.l0bChunks1) {
+                weight1StreamSegment = 0;
+            }
         }
     }
 
-    // 在首个 Load3D 完成后启动剩余输入通道及第二层整套权重搬入；firstOperation 表示首个 K 块。
+    // 在首个 Load3D 完成后补齐剩余输入行或通道，并启动第二层权重搬入；firstOperation 表示首个 K 块。
     __aicore__ inline void LaunchDeferredTransfers(bool firstOperation)
     {
-        if (firstOperation && (deferSecondWeightLoad || splitFirstInputLoad)) {
+        if (firstOperation && (deferSecondWeightLoad || splitFirstInputLoad || initialInputRows > 0)) {
             deferredLoadReady.set();
             deferredLoadReady.wait();
 
@@ -629,6 +880,12 @@ private:
                 inputL1Ready.set();
                 inputChannelsPending = true;
             }
+            if (initialInputRows > 0) {
+                LoadFmRows(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0,
+                           geometry.ci, initialInputRows, currentBand.xRows - initialInputRows);
+                inputL1Ready.set();
+                inputRowsPending = true;
+            }
             if (deferSecondWeightLoad) {
                 GM2L1(weight2L1, weight2Global, 1, geometry.w2Elems * WEIGHT_BYTES / 32, 0, 0);
                 weight2L1Ready.set();
@@ -636,50 +893,69 @@ private:
         }
     }
 
-    // 搬入并计算一个 K 块；tile 指定 M 块，weightSegmentIndex 为权重段，kTileIdx 为段内 K 块。
-    __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int weightSegmentIndex, int kTileIdx)
+    // 归还上一矩阵乘使用的 L0A；INPUT_SLOT 为本次槽，-1 使用通用事件计数。
+    template <int INPUT_SLOT>
+    __aicore__ inline void ReleasePreviousInputSlot()
     {
-        const int weightSlotOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot1Elems;
-        const int segmentKOffset = kTileIdx * geometry.tileK1;
-        // 段号给出完整 K 轴起点，段内偏移同时定位 L0A 窗口与 L0B 权重。
-        const int globalKOffset = weightSegmentIndex * geometry.l0bChunkK1 + segmentKOffset;
-        const bool firstOperation = tile.tileIndex == 0 && weightSegmentIndex == 0 && kTileIdx == 0;
+        if constexpr (INPUT_SLOT < 0) {
+            inputL0AFree.set();
+        } else {
+            inputL0AFree.template set<INPUT_SLOT ^ 1>();
+        }
+    }
 
-        if (inputChannelsPending && !firstOperation) {
+    // 搬入并计算第一层 K 块；FIRST_K 表示首次累加，INPUT_SLOT 选择 L0A 槽，tile 为 M
+    // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素。
+    template <bool FIRST_K, int INPUT_SLOT = -1>
+    __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset)
+    {
+        if constexpr (FIRST_K) {
+            if (inputRowsPending && tile.tileIndex != 0) {
+                inputL1Ready.wait();
+                inputRowsPending = false;
+            }
+        }
+        if (inputChannelsPending && (!FIRST_K || tile.tileIndex != 0)) {
             inputL1Ready.wait();
             inputChannelsPending = false;
         }
 
-        if (!firstLoad3D) {
-            inputL0AFree.set();
+        if constexpr (FIRST_K) {
+            if (!firstLoad3D) {
+                ReleasePreviousInputSlot<INPUT_SLOT>();
+            }
+            firstLoad3D = false;
+        } else {
+            ReleasePreviousInputSlot<INPUT_SLOT>();
         }
-        firstLoad3D = false;
-        inputL0AFree.wait();
-        const int inputSlot = inputSlotSequence++;
+        inputL0AFree.template wait<INPUT_SLOT>();
+        LocalTensor<FmT> inputTile;
+        if constexpr (INPUT_SLOT < 0) {
+            inputTile = inputL0A.get(inputSlotSequence);
+        } else {
+            inputTile = inputL0A.template get<INPUT_SLOT>();
+        }
+        ++inputSlotSequence;
 
-        LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(inputSlot), inputL1, globalKOffset, tile.positionStart,
-                        geometry.tileK1, tile.positionCount);
-        inputL0AReady.set();
+        LOAD3D_RUN<FmT>(load3dCtx1, inputTile, inputL1, globalKOffset);
+        inputL0AReady.template set<INPUT_SLOT>();
 
-        LaunchDeferredTransfers(firstOperation);
-        inputL0AReady.wait();
+        if constexpr (FIRST_K) {
+            LaunchDeferredTransfers(tile.tileIndex == 0);
+        }
+        inputL0AReady.template wait<INPUT_SLOT>();
         // 仅首个 K 块清零或注入一次偏置，后续块保持同一 L0C 累加。
-        if (weightSegmentIndex == 0 && kTileIdx == 0) {
+        if constexpr (FIRST_K) {
             accumulatorFree.wait();
             ++accumulatorSlotSequence;
             if (arguments.hasBias1) {
-                MMAD_BIAS(tile.accumulator, inputL0A.get(inputSlot),
-                          weightL0B[weightSlotOffset + segmentKOffset * alignedCout1], biasTable.get(0),
+                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
                           tile.positionCount, geometry.tileK1, alignedCout1, fixShiftIn1);
-            } else {
-                MMAD(tile.accumulator, inputL0A.get(inputSlot),
-                     weightL0B[weightSlotOffset + segmentKOffset * alignedCout1], tile.positionCount, geometry.tileK1,
-                     alignedCout1, true, fixShiftIn1);
+                return;
             }
-        } else {
-            MMAD(tile.accumulator, inputL0A.get(inputSlot), weightL0B[weightSlotOffset + segmentKOffset * alignedCout1],
-                 tile.positionCount, geometry.tileK1, alignedCout1, false, fixShiftIn1);
         }
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, geometry.tileK1,
+             alignedCout1, FIRST_K, fixShiftIn1);
     }
 
     // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
@@ -699,25 +975,47 @@ private:
         accumulatorFree.set();
     }
 
-    // 第一层已不再读 fmap 时复用其单块 L1 区，预取下一输出块输入；无参数。
+    // 第一层前半 M 块读完后，复用不再读取的输入前缀；completedTiles 为已发出的 M 块数。
+    __aicore__ inline void PrefetchNextInputPrefix(int completedTiles)
+    {
+        if constexpr (SPECIALIZED) {
+            if (!hasNextInput || completedTiles >= currentBand.conv1Tile.n ||
+                completedTiles != (currentBand.conv1Tile.n + 1) / 2 || currentBand.wIn != geometry.wi ||
+                nextInputBand.wIn != geometry.wi || nextInputBand.xRows < currentBand.xRows) {
+                return;
+            }
+            const int nextPosition = S::TileRow0(currentBand.conv1Tile, completedTiles);
+            const int firstUnreadRow = S::MaxI(
+                0, geometry.stride1 * (nextPosition / currentBand.wSub) - currentBand.padT1);
+            // 新窗口的 C1 跨距可能变大；减去最后一个 C1 的地址偏移，保证所有写入都落在旧窗口已读区域。
+            const int channelBlocks = geometry.ci / geometry.c0;
+            const int pitchGrowth = (channelBlocks - 1) * (nextInputBand.xRows - currentBand.xRows);
+            nextInputPrefixRows = Min(nextInputBand.xRows, firstUnreadRow - pitchGrowth);
+            if (nextInputPrefixRows > 0) {
+                initialL1Free.set();
+                initialL1Free.wait();
+                LoadFmRows(inputL1, inputGlobal, nextInputBatchOffset, nextInputBand, geometry.hi, geometry.wi,
+                           geometry.c0, geometry.ci, 0, nextInputPrefixRows);
+            } else {
+                nextInputPrefixRows = 0;
+            }
+        }
+    }
+
+    // 第一层已不再读 fmap 时补齐下一块输入；前缀可已在当前第一层计算期间搬入，无参数。
     __aicore__ inline void PrefetchNextInput()
     {
         inputL1Free.set();
-
-        if (taskIndex + 1 < taskEnd) {
-            int nextBatch = batchIndex;
-            int nextRowBand = rowBandIndex;
-            int nextColumnSegment = columnSegmentIndex;
-            AdvanceChunk(geometry.nchunk, geometry.nwseg, nextBatch, nextRowBand, nextColumnSegment);
-            S::BandLite nextBand;
-            S::MakeBandLite(geometry, nextRowBand, nextColumnSegment, nextBand);
-
-            if (nextBand.conv1Tile.n != 0) {
-                inputL1Free.wait();
-                LoadFmChannels(inputL1, inputGlobal, nextBatch * geometry.xPlane, nextBand, geometry.hi, geometry.wi,
+        if (hasNextInput) {
+            inputL1Free.wait();
+            if (nextInputPrefixRows > 0) {
+                LoadFmRows(inputL1, inputGlobal, nextInputBatchOffset, nextInputBand, geometry.hi, geometry.wi,
+                           geometry.c0, geometry.ci, nextInputPrefixRows, nextInputBand.xRows - nextInputPrefixRows);
+            } else {
+                LoadFmChannels(inputL1, inputGlobal, nextInputBatchOffset, nextInputBand, geometry.hi, geometry.wi,
                                geometry.c0, 0, geometry.ci);
-                inputL1Ready.set();
             }
+            inputL1Ready.set();
         }
     }
 
@@ -726,8 +1024,19 @@ private:
     {
         intermediateReady.set();
         intermediateReady.wait();
+        if constexpr (SPECIALIZED) {
+            if constexpr (FIRST_L0C_PP && !SECOND_L0C_PP) {
+                accumulatorFree.wait();
+                ++accumulatorSlotSequence;
+            } else if constexpr (!FIRST_L0C_PP && SECOND_L0C_PP) {
+                accumulatorFree.set();
+            }
+            accumulatorSlotCount = SECOND_L0C_PP ? 2 : 1;
+        } else {
+            SwitchAccumulatorSlots(geometry.l0cStride2 == 0 ? 1 : 2);
+        }
 
-        if (geometry.w2Stage == 0 && taskIndex == taskBegin) {
+        if (!SecondWeightStreamed() && taskIndex == taskBegin) {
             weight2L1Ready.wait();
         }
 
@@ -735,22 +1044,24 @@ private:
                            geometry.kw2, currentBand.padL2, currentBand.padR2, currentBand.padT2, currentBand.padB2,
                            geometry.stride2, geometry.stride2, 1, 1);
 
-        weight2SegmentElements = geometry.l0bChunkK2 * alignedCout2;
-        weight2StreamTotal = (geometry.w2Stage != 0) ?
-                                 currentBand.nRun * currentBand.conv2Tile.n * geometry.l0bChunks2 :
-                                 0;
+        weight2StreamTotal = SecondWeightStreamed() ? currentBand.nRun * currentBand.conv2Tile.n * geometry.l0bChunks2 :
+                                                      0;
         weight2StreamSent = 0;
         weight2StreamConsumed = 0;
+        weight2StreamSegment = 0;
         while (weight2StreamSent < 2 && weight2StreamSent < weight2StreamTotal) {
             weightSegmentFree.wait();
             GM2L1(weight2L1[(weight2StreamSent & 1) * weight2SegmentElements],
-                  weight2Global[(weight2StreamSent % geometry.l0bChunks2) * weight2SegmentElements], 1,
+                  weight2Global[weight2StreamSegment * weight2SegmentElements], 1,
                   weight2SegmentElements * WEIGHT_BYTES / 32, 0, 0);
             weightSegmentReady.set();
             ++weight2StreamSent;
+            if (++weight2StreamSegment == geometry.l0bChunks2) {
+                weight2StreamSegment = 0;
+            }
         }
 
-        weight2Resident = (geometry.l0bChunks2 == 1);
+        weight2Resident = SecondWeightResident();
         if (weight2Resident) {
             weightL0BFree.wait();
             L0NZ2NZ(weightL0B, weight2L1, alignedCout2, geometry.l0bChunkK2, alignedCout2, geometry.l0bChunkK2);
@@ -771,7 +1082,7 @@ private:
                 segmentBase += geometry.l0bChunks2;
                 tile.positionStart = S::TileRow0(currentBand.conv2Tile, tileIdx);
                 tile.positionCount = S::TileRows(currentBand.conv2Tile, tileIdx);
-                tile.accumulator = accumulatorL0C;
+                tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * geometry.l0cStride2];
                 ComputeSecondTile(tile, runIndex);
                 StoreOutput(tile, runIndex);
             }
@@ -781,6 +1092,16 @@ private:
     // 累计第二层一个 M 块；tile 指定块信息，runIndex 指定当前连续输出行组。
     __aicore__ inline void ComputeSecondTile(const MatrixTile& tile, int runIndex)
     {
+        LOAD3D_PREPARE<MidT>(load3dCtx2, runIndex * currentBand.mRun + tile.positionStart, geometry.tileK2,
+                             tile.positionCount);
+        if constexpr (SPECIALIZED) {
+            if constexpr (SECOND_SEGMENTED) {
+                ComputeSecondPingPongTile(tile);
+            } else {
+                ComputeSecondSegment<true>(tile, 0);
+            }
+            return;
+        }
         const int weightLoadAhead = geometry.l0bPP2 != 0 ? 1 : 0;
         const bool singleWeightSlot = geometry.l0bPP2 == 0 && !weight2Resident;
         if (singleWeightSlot) {
@@ -797,8 +1118,10 @@ private:
             if (weightLoadAhead != 0 && !weight2Resident) {
                 weightL0BReady.wait();
             }
-            for (int kTileIdx = 0; kTileIdx < geometry.tilesPerChunk2; ++kTileIdx) {
-                ComputeSecondKTile(tile, runIndex, weightSegmentIndex, kTileIdx);
+            if (weightSegmentIndex == 0) {
+                ComputeSecondSegment<true>(tile, weightSegmentIndex);
+            } else {
+                ComputeSecondSegment<false>(tile, weightSegmentIndex);
             }
             if (!weight2Resident) {
                 weightL0BFree.set();
@@ -809,12 +1132,88 @@ private:
         }
     }
 
+    // 分开第二层双槽权重的首段、主体和尾段；tile 为当前 M 块。
+    __aicore__ inline void ComputeSecondPingPongTile(const MatrixTile& tile)
+    {
+        LoadSecondWeightSegment(0, tile.weightSlotParity, 1);
+        LoadSecondWeightSegment(1, tile.weightSlotParity, 1);
+        weightL0BReady.wait();
+        ComputeSecondSegment<true>(tile, 0);
+        weightL0BFree.set();
+        for (int nextSegment = 2; nextSegment < geometry.l0bChunks2; ++nextSegment) {
+            LoadSecondWeightSegment(nextSegment, tile.weightSlotParity, 1);
+            weightL0BReady.wait();
+            ComputeSecondSegment<false>(tile, nextSegment - 1);
+            weightL0BFree.set();
+        }
+        weightL0BReady.wait();
+        ComputeSecondSegment<false>(tile, geometry.l0bChunks2 - 1);
+        weightL0BFree.set();
+    }
+
+    // 顺序累计第二层权重段；FIRST_SEGMENT 表示首段，tile 为 M 块，weightSegmentIndex 为段号。
+    template <bool FIRST_SEGMENT>
+    __aicore__ inline void ComputeSecondSegment(const MatrixTile& tile, int weightSegmentIndex)
+    {
+        if constexpr (SPECIALIZED) {
+            if ((inputSlotSequence & 1) == 0) {
+                ComputeSecondSegmentSlots<FIRST_SEGMENT, 0>(tile, weightSegmentIndex);
+            } else {
+                ComputeSecondSegmentSlots<FIRST_SEGMENT, 1>(tile, weightSegmentIndex);
+            }
+            return;
+        }
+        int globalKOffset = weightSegmentIndex * geometry.l0bChunkK2;
+        int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot2Elems;
+        const int weightTileElements = geometry.tileK2 * alignedCout2;
+        int kTileIndex = 0;
+        if constexpr (FIRST_SEGMENT) {
+            ComputeSecondKTile<true>(tile, globalKOffset, weightElementOffset);
+            ++kTileIndex;
+            globalKOffset += geometry.tileK2;
+            weightElementOffset += weightTileElements;
+        }
+        for (; kTileIndex < geometry.tilesPerChunk2; ++kTileIndex) {
+            ComputeSecondKTile<false>(tile, globalKOffset, weightElementOffset);
+            globalKOffset += geometry.tileK2;
+            weightElementOffset += weightTileElements;
+        }
+    }
+
+    // 按固定 ping/pong 槽成对累计第二层 K；FIRST_SEGMENT/INPUT_SLOT 选择首块方式，tile/segment 定位数据。
+    template <bool FIRST_SEGMENT, int INPUT_SLOT>
+    __aicore__ inline void ComputeSecondSegmentSlots(const MatrixTile& tile, int weightSegmentIndex)
+    {
+        int globalKOffset = weightSegmentIndex * geometry.l0bChunkK2;
+        int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot2Elems;
+        const int weightTileElements = geometry.tileK2 * alignedCout2;
+        int kTileIndex = 0;
+        if constexpr (FIRST_SEGMENT) {
+            ComputeSecondKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset);
+            ++kTileIndex;
+            globalKOffset += geometry.tileK2;
+            weightElementOffset += weightTileElements;
+        }
+        constexpr int FIRST_ACCUM_SLOT = FIRST_SEGMENT ? (INPUT_SLOT ^ 1) : INPUT_SLOT;
+        for (; kTileIndex + 1 < geometry.tilesPerChunk2; kTileIndex += 2) {
+            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+            globalKOffset += geometry.tileK2;
+            weightElementOffset += weightTileElements;
+            ComputeSecondKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset);
+            globalKOffset += geometry.tileK2;
+            weightElementOffset += weightTileElements;
+        }
+        if (kTileIndex < geometry.tilesPerChunk2) {
+            ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset);
+        }
+    }
+
     // 装入第二层 L0B 段并补充环形 L1；loadSegmentIndex 为 K 段号，weightSlotParity 为首槽，weightLoadAhead
     // 为装载提前量。
     __aicore__ inline void LoadSecondWeightSegment(int loadSegmentIndex, int weightSlotParity, int weightLoadAhead)
     {
         weightL0BFree.wait();
-        if (geometry.w2Stage != 0) {
+        if (SecondWeightStreamed()) {
             weightSegmentReady.wait();
             L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * geometry.l0bSlot2Elems],
                     weight2L1[(weight2StreamConsumed & 1) * weight2SegmentElements], alignedCout2, geometry.l0bChunkK2,
@@ -830,54 +1229,49 @@ private:
         if (weightLoadAhead == 0) {
             weightL0BReady.wait();
         }
-        if (geometry.w2Stage != 0 && weight2StreamSent < weight2StreamTotal) {
+        if (SecondWeightStreamed() && weight2StreamSent < weight2StreamTotal) {
             weightSegmentFree.wait();
             GM2L1(weight2L1[(weight2StreamSent & 1) * weight2SegmentElements],
-                  weight2Global[(weight2StreamSent % geometry.l0bChunks2) * weight2SegmentElements], 1,
+                  weight2Global[weight2StreamSegment * weight2SegmentElements], 1,
                   weight2SegmentElements * WEIGHT_BYTES / 32, 0, 0);
             weightSegmentReady.set();
             ++weight2StreamSent;
+            if (++weight2StreamSegment == geometry.l0bChunks2) {
+                weight2StreamSegment = 0;
+            }
         }
     }
 
-    // 搬入并累计第二层 K 块；tile 为 M 块，runIndex 为行组，weightSegmentIndex/kTileIdx 为权重段及段内块。
-    __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int runIndex, int weightSegmentIndex,
-                                              int kTileIdx)
+    // 搬入并累计第二层 K 块；FIRST_K 表示首次累加，INPUT_SLOT 选择 L0A 槽，tile 为 M
+    // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素。
+    template <bool FIRST_K, int INPUT_SLOT = -1>
+    __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset)
     {
-        const int weightSlotOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot2Elems;
-        const int segmentKOffset = kTileIdx * geometry.tileK2;
-        const int globalKOffset = weightSegmentIndex * geometry.l0bChunkK2 + segmentKOffset;
-        if (!firstLoad3D) {
-            inputL0AFree.set();
-        }
-        firstLoad3D = false;
-        inputL0AFree.wait();
-        const int inputSlot = inputSlotSequence++;
-
-        LOAD3D_RUN<MidT>(load3dCtx2, intermediateL0A.get(inputSlot), intermediateL1, globalKOffset,
-                         runIndex * currentBand.mRun + tile.positionStart, geometry.tileK2, tile.positionCount);
-        inputL0AReady.set();
-        inputL0AReady.wait();
-        // 第二层使用 L0C 基址，首次累加前回收第一层所有物理槽。
-        if (weightSegmentIndex == 0 && kTileIdx == 0) {
-            for (int slotIndex = 0; slotIndex < accumulatorSlotCount; ++slotIndex) {
-                accumulatorFree.wait();
-                ++accumulatorSlotSequence;
-            }
-            if (arguments.hasBias2) {
-                MMAD_BIAS(accumulatorL0C, intermediateL0A.get(inputSlot),
-                          weightL0B[weightSlotOffset + segmentKOffset * alignedCout2], biasTable.get(1),
-                          tile.positionCount, geometry.tileK2, alignedCout2, fixShiftIn2);
-            } else {
-                MMAD(accumulatorL0C, intermediateL0A.get(inputSlot),
-                     weightL0B[weightSlotOffset + segmentKOffset * alignedCout2], tile.positionCount, geometry.tileK2,
-                     alignedCout2, true, fixShiftIn2);
-            }
+        ReleasePreviousInputSlot<INPUT_SLOT>();
+        inputL0AFree.template wait<INPUT_SLOT>();
+        LocalTensor<MidT> inputTile;
+        if constexpr (INPUT_SLOT < 0) {
+            inputTile = intermediateL0A.get(inputSlotSequence);
         } else {
-            MMAD(accumulatorL0C, intermediateL0A.get(inputSlot),
-                 weightL0B[weightSlotOffset + segmentKOffset * alignedCout2], tile.positionCount, geometry.tileK2,
-                 alignedCout2, false, fixShiftIn2);
+            inputTile = intermediateL0A.template get<INPUT_SLOT>();
         }
+        ++inputSlotSequence;
+
+        LOAD3D_RUN<MidT>(load3dCtx2, inputTile, intermediateL1, globalKOffset);
+        inputL0AReady.template set<INPUT_SLOT>();
+        inputL0AReady.template wait<INPUT_SLOT>();
+        // 每块仅等候自身 L0C 槽，上块写回可与当前矩阵乘重叠。
+        if constexpr (FIRST_K) {
+            accumulatorFree.wait();
+            ++accumulatorSlotSequence;
+            if (arguments.hasBias2) {
+                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
+                          tile.positionCount, geometry.tileK2, alignedCout2, fixShiftIn2);
+                return;
+            }
+        }
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, geometry.tileK2,
+             alignedCout2, FIRST_K, fixShiftIn2);
     }
 
     // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
@@ -892,18 +1286,16 @@ private:
                                  currentBand.outCol0 + tile.positionStart;
 
         if constexpr (C::NEEDS_DEQ_TABLE) {
-            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], accumulatorL0C, dequant2L1, tile.positionCount,
+            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], tile.accumulator, dequant2L1, tile.positionCount,
                                  geometry.cout2, geometry.yPlaneM, tile.positionCount, arguments.relu2);
         } else if constexpr (MID_IS_FP16) {
-            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], accumulatorL0C, tile.positionCount, geometry.cout2,
+            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], tile.accumulator, tile.positionCount, geometry.cout2,
                                 geometry.yPlaneM, tile.positionCount, fixShiftOut2, arguments.relu2);
         } else {
-            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], accumulatorL0C, quant2L1, tile.positionCount, geometry.cout2,
-                               geometry.yPlaneM, tile.positionCount, arguments.relu2);
+            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], tile.accumulator, quant2L1, tile.positionCount,
+                               geometry.cout2, geometry.yPlaneM, tile.positionCount, arguments.relu2);
         }
-        for (int slotIndex = 0; slotIndex < accumulatorSlotCount; ++slotIndex) {
-            accumulatorFree.set();
-        }
+        accumulatorFree.set();
     }
 
     // 归还第二层权重、中间结果与 L0A 使用许可，推进分块坐标；无参数。
@@ -917,10 +1309,14 @@ private:
 
         inputL0AFree.set();
 
+        if (UsesSharedAccumulatorSlots()) {
+            bandComputeDone.set();
+        }
+
         AdvanceChunk(geometry.nchunk, geometry.nwseg, batchIndex, rowBandIndex, columnSegmentIndex);
     }
 
-    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> initialL1Free;         // 初始 L1 装载区许可。
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> initialL1Free; // 初始装载及已读输入前缀的复用许可。
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> initialL1Ready;      // 初始 L1 数据就绪。
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> inputL1Free;           // 输入窗口复用许可。
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> deferredLoadReady; // 首个 Load3D 后启动搬运。
@@ -928,9 +1324,9 @@ private:
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> weight2L1Ready; // 第二层整套权重就绪。
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> weightSegmentReady; // 环形权重段就绪。
     DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> weightSegmentFree; // 环形权重段复用许可。
-    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> biasTableFree;                      // 偏置 BT 区许可。
-    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;                   // 偏置 BT 数据就绪。
-    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree;     // L0A ping/pong 复用许可。
+    SEvent<PIPE_M, PIPE_MTE1, true, EVID_BAND_COMPUTE_DONE> bandComputeDone;      // 跨 band 的 Cube 完成许可。
+    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;               // 偏置 BT 数据就绪。
+    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree; // L0A ping/pong 复用许可。
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> inputL0AReady; // L0A ping/pong 数据就绪。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> weightL0BFree;      // L0B ping/pong 复用许可。
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> weightL0BReady;  // L0B ping/pong 数据就绪。
@@ -965,6 +1361,7 @@ private:
     Load3DCtx<FmT> load3dCtx1;                  // 第一层窗口展开配置。
     Load3DCtx<MidT> load3dCtx2;                 // 第二层窗口展开配置。
     S::BandLite currentBand;                    // 当前输出块的输入窗口。
+    S::BandLite nextInputBand;                  // 下一输出块的输入窗口。
     S::FmLoadSpec inputLoadSpec;                // 首块通道分批搬入方式。
     int alignedCout1 = 0;                       // 第一层对齐输出通道数。
     int alignedCout2 = 0;                       // 第二层对齐输出通道数。
@@ -984,6 +1381,9 @@ private:
     int inputBatchOffset = 0;                   // 当前批次输入偏移。
     int outputBatchOffset = 0;                  // 当前批次输出偏移。
     int intermediatePositions = 0;              // 当前中间平面位置数。
+    int initialInputRows = 0;                   // 首次搬入的输入行数，零表示整块搬入。
+    int nextInputPrefixRows = 0;                // 已提前搬入下一窗口的前缀行数。
+    int nextInputBatchOffset = 0;               // 下一窗口在 GM 中的批次偏移。
     int inputSlotSequence = 0;                  // 两层共用的 L0A 交替计数。
     int accumulatorSlotSequence = 0;            // L0C 交替计数。
     int accumulatorSlotCount = 0;               // L0C 实际槽数。
@@ -992,25 +1392,30 @@ private:
     int weight1StreamTotal = 0;                 // 第一层环形装载总段数。
     int weight1StreamSent = 0;                  // 第一层环形已搬入段数。
     int weight1StreamConsumed = 0;              // 第一层环形已消费段数。
+    int weight1StreamSegment = 0;               // 第一层环形下次搬入的源段号。
     int weight2SegmentElements = 0;             // 第二层每段元素数。
     int weight2StreamTotal = 0;                 // 第二层环形装载总段数。
     int weight2StreamSent = 0;                  // 第二层环形已搬入段数。
     int weight2StreamConsumed = 0;              // 第二层环形已消费段数。
+    int weight2StreamSegment = 0;               // 第二层环形下次搬入的源段号。
     bool landFirstWeightsInPieces = false;      // 第一层是否逐段补齐完整 L1 区。
     bool splitFirstInputLoad = false;           // 首块是否分批搬入输入通道。
     bool inputChannelsPending = false;          // 剩余输入通道是否尚未等候就绪。
+    bool inputRowsPending = false;              // 首块剩余输入行是否尚未等候就绪。
+    bool hasNextInput = false;                  // 本核是否还有有效的下一输入窗口。
     bool deferSecondWeightLoad = false;         // 第二层整套权重是否延迟搬入。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
     bool firstLoad3D = false;                   // 当前块是否尚未发起首个 Load3D。
 };
 
-// 执行两层融合卷积；x/w1/b1/w2/b2 为输入与偏置，dq2/q1/q2 为定标表，y 为输出，args 为执行参数。
-template <typename C>
+// 执行两层融合卷积；C/PROFILE 选择数据与调度路径，x/w1/b1/w2/b2 为输入与偏置，
+// dq2/q1/q2 为定标表，y 为输出，args 为执行参数。
+template <typename C, int PROFILE = -1>
 __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x, GM_ADDR w1, GM_ADDR b1, GM_ADDR w2, GM_ADDR b2, GM_ADDR dq2,
                                               GM_ADDR q1, GM_ADDR q2, GM_ADDR y, const KernelArgs& args)
 {
-    KernelExecutor<C> executor(x, w1, b1, w2, b2, dq2, q1, q2, y, args);
+    KernelExecutor<C, PROFILE> executor(x, w1, b1, w2, b2, dq2, q1, q2, y, args);
     executor.Run();
 }
 

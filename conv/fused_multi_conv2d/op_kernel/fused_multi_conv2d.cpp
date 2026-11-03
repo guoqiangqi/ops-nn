@@ -81,6 +81,31 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
 
     const auto kernelArguments = BuildKernelArguments(tilingData);
 
-    FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg>(
-        x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, kernelArguments);
+    // key 固定两层的权重与 L0C 策略，避免在每个 K 段内兼顾所有执行路径。
+#define FC2D_RUN_PROFILE(key, mask)                                                                          \
+    if (TILING_KEY_IS(key)) {                                                                                \
+        FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg, mask>(                        \
+            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, kernelArguments); \
+    }
+    FC2D_RUN_PROFILE(1, 0)
+    FC2D_RUN_PROFILE(2, 1)
+    FC2D_RUN_PROFILE(3, 2)
+    FC2D_RUN_PROFILE(4, 3)
+    FC2D_RUN_PROFILE(5, 4)
+    FC2D_RUN_PROFILE(6, 5)
+    FC2D_RUN_PROFILE(7, 6)
+    FC2D_RUN_PROFILE(8, 7)
+    FC2D_RUN_PROFILE(9, 8)
+    FC2D_RUN_PROFILE(10, 9)
+    FC2D_RUN_PROFILE(11, 10)
+    FC2D_RUN_PROFILE(12, 11)
+    FC2D_RUN_PROFILE(13, 12)
+    FC2D_RUN_PROFILE(14, 13)
+    FC2D_RUN_PROFILE(15, 14)
+    FC2D_RUN_PROFILE(16, 15)
+#undef FC2D_RUN_PROFILE
+    if (TILING_KEY_IS(0)) {
+        FusedMultiConv2d::FusedMultiConv2dKernel<FusedMultiConv2d::DefaultCfg>(
+            x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y, kernelArguments);
+    }
 }

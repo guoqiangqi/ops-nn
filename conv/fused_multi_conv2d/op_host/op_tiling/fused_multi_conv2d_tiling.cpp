@@ -15,6 +15,7 @@
 #include "../fused_multi_conv2d_tiling.h"
 
 #include "../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
+#include "../../op_kernel/fused_multi_conv2d_tiling_key.h"
 
 #include "op_common/log/log.h"
 #include "register/op_def_registry.h"
@@ -25,7 +26,7 @@
 
 namespace FusedMultiConv2dShape {
 
-#define FC2D_GEOM_REV "geom13"
+#define FC2D_GEOM_REV "geom14"
 
 constexpr int L0B_BYTES = 64 * 1024;
 constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2;
@@ -39,6 +40,8 @@ constexpr int FIX_L1_COST_FACTOR = 290;
 constexpr int FIX_GM_COST_FACTOR = 105;
 constexpr int FIX_GM_REQUEST_COST_X2 = 19;
 constexpr int SCALAR_TILE_COST = 420;
+constexpr int SCALAR_K_COST = 256;
+constexpr int SCALAR_WEIGHT_SEGMENT_COST = 64;
 constexpr int SCALAR_BASE_COST = 4000;
 
 // 根据输入宽度选择默认偏置宽度；elemBytes 为输入元素字节数。
@@ -197,6 +200,7 @@ struct ConvTilingGeometry {
     int l0bElements;                // 共享 L0B 元素容量
     int l0cElements;                // 共享 L0C 累加元素容量
     int l0cSlotStride;              // 第一层 L0C 槽跨度，单位元素
+    int l0cSlotStride2;             // 第二层 L0C 槽跨度，单位元素
     int weightRing1;                // 第一层权重循环搬运开关
     int weightRing2;                // 第二层权重循环搬运开关
     int inputBufferElements;        // L1 输入缓冲元素数
@@ -235,8 +239,8 @@ struct ComputeTileChoice {
 
 // 选择 K 步长及 M 上限；reductionLength/kAlignment 为归约长度/粒度，inputBytes/weightBytes 为元素宽度，
 // outputChannels 为输出通道数，positions 为待划分的位置数。
-inline ComputeTileChoice PickTileK(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
-                                   int positions, int weightBytes)
+inline ComputeTileChoice PickCompactMTile(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
+                                          int positions, int weightBytes)
 {
     ComputeTileChoice best;
     best.tileK = 0;
@@ -332,6 +336,74 @@ inline bool PickL0bChunks(int outputChannels, int reductionLength, int weightByt
     return PickL0bChunksIn(outputChannels, reductionLength, weightBytes, tileK, L0B_BYTES, segmentCount, segmentK);
 }
 
+// 估算一层分块的计算、搬运和调度代价；tiles 为实际 M 划分，tileK 为 K 步长，
+// reductionLength/inputBytes/outputChannels/weightBytes 为归约及数据宽度，segmentCount 为权重段数，
+// pingPong/weightRing 为缓冲策略，outputToGm 指示最终写出。
+inline long long EstimateComputeTileCost(const TileSpec& tiles, int tileK, int reductionLength, int inputBytes,
+                                         int outputChannels, int weightBytes, int segmentCount, bool pingPong,
+                                         bool outputToGm, bool weightRing)
+{
+    long long alignedPositions = 0;
+    for (int tileIndex = 0; tileIndex < tiles.n; ++tileIndex) {
+        alignedPositions += Align(TileRows(tiles, tileIndex), MMAD_M0);
+    }
+    const int alignedChannels = Align(outputChannels, MMAD_M0);
+    const int cubeKFactor = inputBytes == 2 ? 16 : 32;
+    const long long dispatches = (long long)tiles.n * (reductionLength / tileK);
+    const long long weightLoads = segmentCount == 1 ? 1 : tiles.n;
+    const long long featureCost = alignedPositions * reductionLength * inputBytes / MTE1_COST_FACTOR;
+    const long long weightCost = weightLoads * alignedChannels * reductionLength * weightBytes / MTE1_COST_FACTOR;
+    const long long cubeCost = alignedPositions / MMAD_M0 * (alignedChannels / MMAD_M0) *
+                               (reductionLength / cubeKFactor);
+    const long long fixCost = outputToGm ? (long long)tiles.n * alignedChannels * FIX_GM_REQUEST_COST_X2 / 2 :
+                                           alignedPositions * alignedChannels * 4 / FIX_L1_COST_FACTOR;
+    // L0B ping/pong 允许后续权重搬运与计算重叠；单槽则单独计入权重搬运。
+    const long long operandCost = featureCost + (pingPong ? weightCost : 0);
+    const long long pipelineCost = (cubeCost > operandCost ? cubeCost : operandCost) + (pingPong ? 0 : weightCost);
+    const long long ringCost = weightRing ?
+                                   weightLoads * alignedChannels * reductionLength * weightBytes / MTE2_COST_FACTOR :
+                                   0;
+    return pipelineCost + ringCost + fixCost + (long long)tiles.n * SCALAR_TILE_COST + dispatches * SCALAR_K_COST +
+           weightLoads * segmentCount * SCALAR_WEIGHT_SEGMENT_COST;
+}
+
+// 联合选择 M/K 分块；归约、元素宽度及通道决定容量，positions 为位置数，
+// outputToGm 指示最终输出，weightRing 指示权重循环搬运，accumulatorCapacity 为单块累加容量。
+inline ComputeTileChoice PickComputeTile(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
+                                         int positions, int weightBytes, bool outputToGm, bool weightRing,
+                                         int accumulatorCapacity = L0C_ELEMS)
+{
+    ComputeTileChoice best{};
+    long long bestCost = 0;
+    if (reductionLength <= 0 || kAlignment <= 0 || outputChannels <= 0 || positions <= 0 || weightBytes <= 0) {
+        return best;
+    }
+    const int accumulatorLimit = accumulatorCapacity / Align(outputChannels, MMAD_M0);
+    const int weightKLimit = L0B_BYTES / (Align(outputChannels, MMAD_M0) * weightBytes);
+    for (int tileK = kAlignment; tileK <= MinI(reductionLength, weightKLimit); tileK += kAlignment) {
+        if ((reductionLength % tileK) != 0) {
+            continue;
+        }
+        const int operandLimit = L0A_SLOT_BYTES / (tileK * inputBytes);
+        const int maxPositions = MinI(MinI(operandLimit, accumulatorLimit) / MMAD_M0 * MMAD_M0, positions);
+        const TileSpec tiles = MakeTileSpec(positions, maxPositions, 1);
+        int segmentCount = 0, segmentK = 0, pingPong = 0;
+        if (tiles.n == 0 ||
+            !PickL0bChunks(outputChannels, reductionLength, weightBytes, tileK, segmentCount, segmentK, pingPong)) {
+            continue;
+        }
+        // 逐块计算 16 对齐开销，并计入 K 循环、权重重搬及输出请求，避免只追求较少 M 块。
+        const long long cost = EstimateComputeTileCost(tiles, tileK, reductionLength, inputBytes, outputChannels,
+                                                       weightBytes, segmentCount, pingPong != 0, outputToGm,
+                                                       weightRing);
+        if (!best.valid || cost < bestCost || (cost == bestCost && tileK > best.tileK)) {
+            best = {tileK, maxPositions, tiles.n, true};
+            bestCost = cost;
+        }
+    }
+    return best;
+}
+
 // 写入 kernel 共用参数；geometry 为推导结果，chunksPerCore 为每核任务上限，flat 接收扁平字段。
 inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatGeom& flat)
 {
@@ -391,6 +463,7 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.l0bElems = geometry.l0bElements;
     flat.l0cElems = geometry.l0cElements;
     flat.l0cStride = geometry.l0cSlotStride;
+    flat.l0cStride2 = geometry.l0cSlotStride2;
     flat.w1Stage = geometry.weightRing1;
     flat.w2Stage = geometry.weightRing2;
 
@@ -540,11 +613,11 @@ inline int SelectComputeTiles(const ConvTilingInputs& inputs, int mRunMax, ConvT
         Align(inputs.outputChannels2, MMAD_M0) * kBlock2 * weightBytes > L0B_BYTES) {
         return RJ_L0B;
     }
-    const ComputeTileChoice tileChoice1 = PickTileK(geometry.reductionLength1, kBlock1, inputs.inputElementBytes,
-                                                    inputs.outputChannels1, geometry.intermediatePositionsMax,
-                                                    weightBytes);
-    const ComputeTileChoice tileChoice2 = PickTileK(geometry.reductionLength2, kBlock2, MidElemBytes(inputs),
-                                                    inputs.outputChannels2, mRunMax, weightBytes);
+    const ComputeTileChoice tileChoice1 = PickCompactMTile(geometry.reductionLength1, kBlock1, inputs.inputElementBytes,
+                                                           inputs.outputChannels1, geometry.intermediatePositionsMax,
+                                                           weightBytes);
+    const ComputeTileChoice tileChoice2 = PickCompactMTile(geometry.reductionLength2, kBlock2, MidElemBytes(inputs),
+                                                           inputs.outputChannels2, mRunMax, weightBytes);
     if (!tileChoice1.valid || !tileChoice2.valid) {
         return RJ_TILE_K;
     }
@@ -625,9 +698,16 @@ inline int ConfigureAccumulatorBuffers(const ConvTilingInputs& inputs, ConvTilin
     if (MaxI(l0c1, l0c2) > L0C_ELEMS) {
         return RJ_L0C;
     }
-    // 第一层能容纳两份累加结果时启用 ping/pong，第二层仍复用 L0C 起始地址。
-    geometry.l0cSlotStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
-    geometry.l0cElements = MaxI(geometry.l0cSlotStride + l0c1, l0c2);
+    const int sharedStride = MaxI(l0c1, l0c2);
+    if (2 * sharedStride <= L0C_ELEMS) {
+        // 两层使用相同物理槽，跨行带时无需排空上一层写回。
+        geometry.l0cSlotStride = geometry.l0cSlotStride2 = sharedStride;
+        geometry.l0cElements = 2 * sharedStride;
+    } else {
+        geometry.l0cSlotStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
+        geometry.l0cSlotStride2 = (2 * l0c2 <= L0C_ELEMS) ? l0c2 : 0;
+        geometry.l0cElements = MaxI(geometry.l0cSlotStride + l0c1, geometry.l0cSlotStride2 + l0c2);
+    }
     return inputs.outputChannels1 > BT_SLOT_ELEMS || inputs.outputChannels2 > BT_SLOT_ELEMS ? RJ_BT : RJ_OK;
 }
 
@@ -693,6 +773,76 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
     geometry.inputImageElements = inputs.inputChannels * inputs.inputHeight * inputs.inputWidth;
     geometry.outputImageElements = inputs.outputChannels2 * geometry.outputHeight2 * geometry.outputWidth2;
     return RJ_OK;
+}
+
+// 在已选行带内优化 M/K 分块；inputs/l1Budget 为配置及容量，accumulatorCapacity 限制单块累加量，
+// geometry 接收结果，失败时保留原可行方案。
+inline void RefineComputeTiles(const ConvTilingInputs& inputs, int l1Budget, ConvTilingGeometry& geometry,
+                               int accumulatorCapacity = L0C_ELEMS)
+{
+    ConvTilingGeometry refined = geometry;
+    const int outputPositions = geometry.widthSegmentCount == 1 ? geometry.bandHeight * geometry.outputWidth2 :
+                                                                  geometry.segmentWidth;
+    const auto first = PickComputeTile(geometry.reductionLength1, MaxI(geometry.inputC0, geometry.weightC0),
+                                       inputs.inputElementBytes, inputs.outputChannels1,
+                                       geometry.intermediatePositionsMax, WeightElemBytes(inputs), false,
+                                       geometry.weightRing1 != 0, accumulatorCapacity);
+    const auto second = PickComputeTile(geometry.reductionLength2, MaxI(geometry.intermediateC0, geometry.weightC0),
+                                        MidElemBytes(inputs), inputs.outputChannels2, outputPositions,
+                                        WeightElemBytes(inputs), true, geometry.weightRing2 != 0, accumulatorCapacity);
+    if (!first.valid || !second.valid) {
+        return;
+    }
+    refined.tileK1 = first.tileK;
+    refined.tileMMax1 = first.maxPositions;
+    refined.tileK2 = second.tileK;
+    refined.tileMMax2 = second.maxPositions;
+    if (SelectWeightSegments(inputs, refined) != RJ_OK ||
+        ValidateBandTiles(inputs, outputPositions, refined) != RJ_OK ||
+        ConfigureOperandBuffers(inputs, refined) != RJ_OK || ConfigureAccumulatorBuffers(inputs, refined) != RJ_OK ||
+        SelectL1WeightLayout(inputs, l1Budget, refined) != RJ_OK || refined.weightRing1 > geometry.weightRing1 ||
+        refined.weightRing2 > geometry.weightRing2) {
+        return;
+    }
+    geometry = refined;
+}
+
+// 估算两层内部计算分块总开销；geometry 为保持同一行带和列段布局的候选。
+inline long long EstimateComputePairCost(const ConvTilingGeometry& geometry)
+{
+    const auto& inputs = geometry.inputs;
+    const int outputPositions = geometry.widthSegmentCount == 1 ? geometry.bandHeight * geometry.outputWidth2 :
+                                                                  geometry.segmentWidth;
+    const auto firstTiles = MakeTileSpec(geometry.intermediatePositionsMax, geometry.tileMMax1, 1);
+    const auto secondTiles = MakeTileSpec(outputPositions, geometry.tileMMax2, 1);
+    return EstimateComputeTileCost(firstTiles, geometry.tileK1, geometry.reductionLength1, inputs.inputElementBytes,
+                                   inputs.outputChannels1, WeightElemBytes(inputs), geometry.weightSegmentCount1,
+                                   geometry.l0bPingPong1 != 0, false, geometry.weightRing1 != 0) +
+           EstimateComputeTileCost(secondTiles, geometry.tileK2, geometry.reductionLength2, MidElemBytes(inputs),
+                                   inputs.outputChannels2, WeightElemBytes(inputs), geometry.weightSegmentCount2,
+                                   geometry.l0bPingPong2 != 0, true, geometry.weightRing2 != 0);
+}
+
+// 为连续行带选择共用 L0C 双槽；inputs/aicNum/l1Budget 为配置及资源，geometry 接收可接受的候选。
+inline void PreferSharedAccumulatorSlots(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
+                                         ConvTilingGeometry& geometry)
+{
+    if (geometry.widthSegmentCount != 1 || geometry.weightRing1 != 0 || geometry.weightRing2 != 0 ||
+        geometry.totalBandTasks <= MaxI(aicNum, 1) ||
+        (geometry.l0cSlotStride != 0 && geometry.l0cSlotStride == geometry.l0cSlotStride2)) {
+        return;
+    }
+    ConvTilingGeometry candidate = geometry;
+    RefineComputeTiles(inputs, l1Budget, candidate, L0C_ELEMS / 2);
+    if (candidate.l0cSlotStride == 0 || candidate.l0cSlotStride != candidate.l0cSlotStride2) {
+        return;
+    }
+    const long long originalCost = EstimateComputePairCost(geometry);
+    const long long candidateCost = EstimateComputePairCost(candidate);
+    // 限制新增分块开销，避免为写回重叠显著增加矩阵乘发射次数。
+    if (candidateCost <= originalCost + originalCost / 20) {
+        geometry = candidate;
+    }
 }
 
 struct BandCost {
@@ -991,7 +1141,7 @@ inline SplitBandChoice SearchSplitBands(const ConvTilingInputs& inputs, int outp
 }
 
 // 搜索行带高和列段数；inputs 为输入，aicNum/l1Budget 为资源，geometry 接收最终可执行几何。
-inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
+inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
 {
     if (aicNum <= 0) {
         aicNum = 1;
@@ -1018,6 +1168,17 @@ inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, Conv
         return DeriveWith(inputs, splitChoice.height, splitChoice.segments, l1Budget, geometry);
     }
     return rowChoice.height == 0 ? rowChoice.firstReject : DeriveWith(inputs, rowChoice.height, 1, l1Budget, geometry);
+}
+
+// 先确定行带和列段，再优化内部计算分块；inputs/aicNum/l1Budget 为输入及资源，geometry 接收结果。
+inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
+{
+    const int status = PickBandGeometry(inputs, aicNum, l1Budget, geometry);
+    if (status == RJ_OK) {
+        RefineComputeTiles(inputs, l1Budget, geometry);
+        PreferSharedAccumulatorSlots(inputs, aicNum, l1Budget, geometry);
+    }
+    return status;
 }
 
 } // namespace FusedMultiConv2dShape
@@ -1728,6 +1889,7 @@ static ge::graphStatus SaveTilingData(gert::TilingContext* context, const S::Con
     blockDim = (total + chunksPerCore - 1) / chunksPerCore;
     S::FlatGeom flat;
     S::Flatten(geometry, static_cast<int>(chunksPerCore), flat);
+    const uint64_t tilingKey = FusedMultiConv2dTilingKey::SelectKey(flat);
     FusedMultiConv2dTilingData tilingData;
 #define FC2D_SET_FIELD(member, name) tilingData.set_##name(static_cast<uint32_t>(flat.member));
     FC2D_FLAT_FIELDS(FC2D_SET_FIELD)
@@ -1742,15 +1904,16 @@ static ge::graphStatus SaveTilingData(gert::TilingContext* context, const S::Con
     OP_LOGI(context->GetNodeName(),
             "fused_multi_conv2d tiling[%s]: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u "
             "mid=%dx%d inputWindow=%dx%d tileK=%d/%d maxM=%d/%d L0BSegments=%d/%d "
-            "weightStage=%d/%d L0CStride=%d L1=%d/%d",
+            "weightStage=%d/%d L0CStride=%d/%d L1=%d/%d tilingKey=%lu",
             FC2D_GEOM_REV, geometry.bandHeight, geometry.heightBandCount, geometry.segmentWidth,
             geometry.widthSegmentCount, total, blockDim, platformInfo.aicNum, geometry.intermediateRows,
             geometry.intermediateWidthMax, geometry.inputWindowRows, geometry.inputWindowWidthMax, geometry.tileK1,
             geometry.tileK2, geometry.tileMMax1, geometry.tileMMax2, geometry.weightSegmentCount1,
             geometry.weightSegmentCount2, geometry.weightRing1, geometry.weightRing2, geometry.l0cSlotStride,
-            geometry.l1UsedBytes, platformInfo.l1Budget);
+            geometry.l0cSlotStride2, geometry.l1UsedBytes, platformInfo.l1Budget,
+            static_cast<unsigned long>(tilingKey));
     context->SetBlockDim(blockDim);
-    context->SetTilingKey(0);
+    context->SetTilingKey(tilingKey);
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     size_t* workspaces = context->GetWorkspaceSizes(1);

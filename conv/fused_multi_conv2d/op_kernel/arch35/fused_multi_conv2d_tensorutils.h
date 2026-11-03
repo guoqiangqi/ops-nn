@@ -100,6 +100,18 @@ public:
         }
     }
 
+    // 取得编译期指定槽；SLOT 为 ping（0）或 pong（1）。
+    template <int SLOT>
+    __aicore__ inline LocalTensor<T> get()
+    {
+        static_assert(SLOT == 0 || SLOT == 1, "Invalid buffer slot");
+        if constexpr (SLOT == 0) {
+            return ping;
+        } else {
+            return pong;
+        }
+    }
+
 private:
     LocalTensor<T> ping; // ping 物理槽视图。
     LocalTensor<T> pong; // pong 物理槽视图。
@@ -174,6 +186,21 @@ public:
         }
         waitSequence++;
     }
+    // 消费指定槽许可并推进交替序号；SLOT 为 ping（0）、pong（1）或交替选择（-1）。
+    template <int SLOT>
+    __aicore__ inline void wait()
+    {
+        static_assert(SLOT >= -1 && SLOT <= 1, "Invalid event slot");
+        if constexpr (SLOT == -1) {
+            wait();
+        } else if constexpr (SLOT == 0) {
+            wait_flag(sourcePipe, destinationPipe, pingEvent);
+            waitSequence++;
+        } else {
+            wait_flag(sourcePipe, destinationPipe, pongEvent);
+            waitSequence++;
+        }
+    }
     // 发布下一个就绪许可；无参数。
     __aicore__ inline void set()
     {
@@ -183,6 +210,21 @@ public:
             set_flag(sourcePipe, destinationPipe, pongEvent);
         }
         setSequence++;
+    }
+    // 发布指定槽许可并推进交替序号；SLOT 为 ping（0）、pong（1）或交替选择（-1）。
+    template <int SLOT>
+    __aicore__ inline void set()
+    {
+        static_assert(SLOT >= -1 && SLOT <= 1, "Invalid event slot");
+        if constexpr (SLOT == -1) {
+            set();
+        } else if constexpr (SLOT == 0) {
+            set_flag(sourcePipe, destinationPipe, pingEvent);
+            setSequence++;
+        } else {
+            set_flag(sourcePipe, destinationPipe, pongEvent);
+            setSequence++;
+        }
     }
     // 为所有事件预置许可；无参数。
     __aicore__ inline void setall()
@@ -302,15 +344,12 @@ __aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& context, int inputHeight, int 
     context.bitParams = Load3DBitModeParam(loadParams);
 }
 
-// 搬入一个卷积矩阵块；context 为窗口配置，destination/source 为 L0A/L1，
-// kStart/mStart 为展开矩阵起点，kLength/mLength 为有效 K/M 长度。
+// 准备一个 M 块的不变配置；context 为窗口配置，mStart 为起点，kLength/mLength 为有效 K/M 长度。
 template <typename T>
-__aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& context, LocalTensor<T> destination, LocalTensor<T> source, int kStart,
-                                  int mStart, int kLength, int mLength)
+__aicore__ inline void LOAD3D_PREPARE(Load3DCtx<T>& context, int mStart, int kLength, int mLength)
 {
     context.bitParams.SetMExtension((uint16_t)mLength);
     context.bitParams.SetKExtension((uint16_t)kLength);
-    context.bitParams.SetKStartPt((uint16_t)kStart);
     context.bitParams.SetMStartPt((uint16_t)mStart);
     // 整块展开连续 K 轴；相邻 C0 块按对齐后的 M 长度写入 L0A。
 #if defined(ASC_DEVKIT_VERSION_NUM) && ASC_DEVKIT_VERSION_NUM >= 90000000
@@ -320,6 +359,13 @@ __aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& context, LocalTensor<T> destinat
     LoadDataRepeatParam repeatParams = {0, 1, 0, (uint16_t)((mLength + 15) / 16)};
     SetLoadDataRepeat(repeatParams);
 #endif
+}
+
+// 搬入已配置 M 块的连续 K 段；context 为窗口配置，destination/source 为 L0A/L1，kStart 为 K 起点。
+template <typename T>
+__aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& context, LocalTensor<T> destination, LocalTensor<T> source, int kStart)
+{
+    context.bitParams.SetKStartPt((uint16_t)kStart);
     LoadData<TPosition::A2, TPosition::A1, T>(destination, source, context.bitParams);
 }
 

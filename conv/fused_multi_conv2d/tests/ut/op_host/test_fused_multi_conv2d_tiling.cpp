@@ -15,9 +15,10 @@
 #include "test_cube_util.h"
 #include "../../../op_host/fused_multi_conv2d_attrs.h"
 #include "../../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
+#include "../../../op_kernel/fused_multi_conv2d_tiling_key.h"
 
 namespace {
-struct TilingBlob {
+struct alignas(8) TilingBlob {
 #define DECLARE_FIELD(member, name) uint32_t name;
     FC2D_FLAT_FIELDS(DECLARE_FIELD)
 #undef DECLARE_FIELD
@@ -26,7 +27,7 @@ struct TilingBlob {
     uint32_t hasBias1, hasBias2;       // 每层偏置使能
     uint32_t relu1, relu2;             // 每层 ReLU 使能
 };
-static_assert(sizeof(TilingBlob) == 78 * sizeof(uint32_t));
+static_assert(sizeof(TilingBlob) == 320);
 
 struct TilingInvocation {
     ge::DataType xType = ge::DT_FLOAT16;               // 输入数据类型
@@ -36,8 +37,15 @@ struct TilingInvocation {
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0, 0, 0}; // 两层四边补边
     std::vector<int64_t> shifts{0, 0};                 // 两层定点定标参数
     std::vector<int64_t> groups{1, 1};                 // 两层分组数
+    int64_t inputHeight = 20;                          // 输入高度
+    int64_t inputWidth = 30;                           // 输入宽度
+    int64_t kernelHeight1 = 1;                         // 第一层卷积核高度
+    int64_t kernelWidth1 = 3;                          // 第一层卷积核宽度
+    int64_t kernelHeight2 = 3;                         // 第二层卷积核高度
+    int64_t kernelWidth2 = 1;                          // 第二层卷积核宽度
     int64_t inputChannels = 32;                        // 输入通道数
     int64_t intermediateChannels = 32;                 // 第一层输出通道数
+    int64_t filterOutputChannels = 2;                  // 第二层卷积核输出通道数
     int64_t outputChannels = 2;                        // 最终输出通道数
     bool cubeVectorFuse = true;                        // Cube/Vector 融合能力
 };
@@ -46,6 +54,7 @@ struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED; // tiling 返回状态
     uint32_t blockDim = 0;                     // 实际核数
     size_t dataSize = 0;                       // 序列化数据字节数
+    uint64_t tilingKey = 0;                    // 执行策略编号
     TilingBlob data{};                         // 序列化的 tiling 数据
 };
 
@@ -87,16 +96,35 @@ TilingResult RunTiling(const TilingInvocation& invocation)
 {
     const bool weightIsFp16 = invocation.weightType == ge::DT_FLOAT16;
     const int64_t weightChannelBlock = weightIsFp16 ? 16 : 32;
-    auto inputShape = MakeShape({1, invocation.inputChannels, 20, 30});
-    auto firstFilterShape = MakeShape({invocation.inputChannels / weightChannelBlock * 3,
-                                       invocation.intermediateChannels / 16, 16, weightChannelBlock},
-                                      {invocation.intermediateChannels, invocation.inputChannels, 1, 3});
+    auto inputShape = MakeShape({1, invocation.inputChannels, invocation.inputHeight, invocation.inputWidth});
+    auto firstFilterShape = MakeShape(
+        {invocation.inputChannels / weightChannelBlock * invocation.kernelHeight1 * invocation.kernelWidth1,
+         invocation.intermediateChannels / 16, 16, weightChannelBlock},
+        {invocation.intermediateChannels, invocation.inputChannels, invocation.kernelHeight1, invocation.kernelWidth1});
     auto secondFilterShape = MakeShape(
-        {invocation.intermediateChannels / weightChannelBlock * 3, 1, 16, weightChannelBlock},
-        {2, invocation.intermediateChannels, 3, 1});
+        {invocation.intermediateChannels / weightChannelBlock * invocation.kernelHeight2 * invocation.kernelWidth2,
+         (invocation.filterOutputChannels + 15) / 16, 16, weightChannelBlock},
+        {invocation.filterOutputChannels, invocation.intermediateChannels, invocation.kernelHeight2,
+         invocation.kernelWidth2});
     auto firstAuxiliaryShape = MakeShape({invocation.intermediateChannels});
-    auto secondAuxiliaryShape = MakeShape({2});
-    auto outputShape = MakeShape({1, invocation.outputChannels, 18, 28});
+    auto secondAuxiliaryShape = MakeShape({invocation.filterOutputChannels});
+    const int64_t intermediateHeight = (invocation.inputHeight + invocation.pads[0] + invocation.pads[1] -
+                                        invocation.kernelHeight1) /
+                                           invocation.strides[0] +
+                                       1;
+    const int64_t intermediateWidth = (invocation.inputWidth + invocation.pads[2] + invocation.pads[3] -
+                                       invocation.kernelWidth1) /
+                                          invocation.strides[1] +
+                                      1;
+    const int64_t outputHeight = (intermediateHeight + invocation.pads[4] + invocation.pads[5] -
+                                  invocation.kernelHeight2) /
+                                     invocation.strides[2] +
+                                 1;
+    const int64_t outputWidth = (intermediateWidth + invocation.pads[6] + invocation.pads[7] -
+                                 invocation.kernelWidth2) /
+                                    invocation.strides[3] +
+                                1;
+    auto outputShape = MakeShape({1, invocation.outputChannels, outputHeight, outputWidth});
     const auto attributes = MakeTilingAttributes(invocation);
     const char* compileInfoText = R"({"hardware_info": {
         "BT_SIZE": 4096, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
@@ -145,11 +173,12 @@ TilingResult RunTiling(const TilingInvocation& invocation)
     if (result.status == ge::GRAPH_SUCCESS) {
         result.blockDim = context->GetBlockDim();
         result.dataSize = context->GetRawTilingData()->GetDataSize();
+        result.tilingKey = context->GetTilingKey();
         EXPECT_EQ(result.dataSize, sizeof(TilingBlob));
         if (result.dataSize == sizeof(TilingBlob)) {
             std::memcpy(&result.data, context->GetRawTilingData()->GetData(), sizeof(TilingBlob));
         }
-        EXPECT_EQ(context->GetTilingKey(), 0U);
+        EXPECT_LE(result.tilingKey, FusedMultiConv2dTilingKey::PROFILE_COUNT);
         EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 16U * 1024 * 1024);
     }
     return result;
@@ -172,6 +201,8 @@ TEST(FusedMultiConv2dTiling, FourDataTypePaths)
         EXPECT_GE(result.blockDim, 1U);
         EXPECT_LE(result.blockDim, 8U);
         EXPECT_EQ(result.data.blockDim, result.blockDim);
+        EXPECT_NE(result.tilingKey, FusedMultiConv2dTilingKey::GENERAL);
+        EXPECT_EQ(result.tilingKey, FusedMultiConv2dTilingKey::SelectKey(result.data));
         EXPECT_EQ(result.data.elemBytes, types[0] == ge::DT_FLOAT16 ? 2U : 1U);
         EXPECT_EQ(result.data.weightElemBytes, types[1] == ge::DT_FLOAT16 ? 2U : 1U);
         EXPECT_EQ(result.data.midElemBytes, types[1] == ge::DT_FLOAT16 ? 2U : 1U);
@@ -189,6 +220,40 @@ TEST(FusedMultiConv2dTiling, FourDataTypePaths)
         EXPECT_EQ(result.data.relu1, 1U);
         EXPECT_EQ(result.data.relu2, 0U);
     }
+}
+
+// 验证十六种专用策略互不重叠，未满足前提的场景回退到通用路径。
+TEST(FusedMultiConv2dTiling, ExecutionProfileKeys)
+{
+    using namespace FusedMultiConv2dTilingKey;
+    FusedMultiConv2dShape::FlatGeom geometry{};
+    geometry.nwseg = 1;
+    for (uint32_t profileMask = 0; profileMask < PROFILE_COUNT; ++profileMask) {
+        geometry.l0bPP1 = (profileMask & FIRST_SEGMENTED) != 0;
+        geometry.l0bPP2 = (profileMask & SECOND_SEGMENTED) != 0;
+        geometry.l0bChunks1 = geometry.l0bPP1 ? 3 : 1;
+        geometry.l0bChunks2 = geometry.l0bPP2 ? 2 : 1;
+        geometry.l0cStride = (profileMask & FIRST_L0C_PP) != 0 ? 1024 : 0;
+        geometry.l0cStride2 = (profileMask & SECOND_L0C_PP) != 0 ? 2048 : 0;
+        EXPECT_EQ(SelectKey(geometry), 1U + profileMask);
+    }
+    geometry.nwseg = 2;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.nwseg = 1;
+    geometry.w1Stage = 1;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.w1Stage = 0;
+    geometry.w2Stage = 1;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.w2Stage = 0;
+    geometry.l0bPP1 = 0;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.l0bPP1 = 1;
+    geometry.l0bPP2 = 0;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
+    geometry.l0bPP2 = 1;
+    geometry.l0bChunks1 = 1;
+    EXPECT_EQ(SelectKey(geometry), GENERAL);
 }
 
 // 验证每层私有定标参数及其取值范围。
@@ -256,4 +321,110 @@ TEST(FusedMultiConv2dTiling, KTileAndL0bReuse)
     EXPECT_EQ(result.data.tileK1, 96U);
     EXPECT_EQ(result.data.l0bChunks1, 1U);
     EXPECT_EQ(result.data.l0bPP1, 0U);
+}
+
+// 验证宽图分块减少 K 指令发射，并保持每块操作数和累加器容量合法。
+TEST(FusedMultiConv2dTiling, ComputeTileDispatchAndCapacity)
+{
+    using namespace FusedMultiConv2dShape;
+    TilingInvocation invocation;
+    invocation.weightType = ge::DT_INT8;
+    invocation.inputChannels = 64;
+    invocation.intermediateChannels = 96;
+    invocation.inputWidth = 112;
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    FlatGeom geometry{};
+#define COPY_FIELD(member, name) geometry.member = result.data.name;
+    FC2D_FLAT_FIELDS(COPY_FIELD)
+#undef COPY_FIELD
+    const int minimumK = MaxI(geometry.c0, geometry.weightC0);
+    const int baselineMMax = L0A_SLOT_BYTES / (minimumK * geometry.elemBytes) / MMAD_M0 * MMAD_M0;
+    ASSERT_LE(baselineMMax * Align(geometry.cout1, MMAD_M0), 256 * 1024 / 4);
+    int baselineDispatches = 0, selectedDispatches = 0;
+    for (int bandIndex = 0; bandIndex < geometry.nchunk; ++bandIndex) {
+        for (int segmentIndex = 0; segmentIndex < geometry.nwseg; ++segmentIndex) {
+            BandLite band;
+            MakeBandLite(geometry, bandIndex, segmentIndex, band);
+            baselineDispatches += MakeTileSpec(band.conv1MPerBand, baselineMMax, 1).n * geometry.k1 / minimumK;
+            selectedDispatches += band.conv1Tile.n * geometry.k1 / geometry.tileK1;
+            for (int tileIndex = 0; tileIndex < band.conv1Tile.n; ++tileIndex) {
+                const int alignedRows = Align(TileRows(band.conv1Tile, tileIndex), MMAD_M0);
+                EXPECT_LE(alignedRows * geometry.tileK1 * geometry.elemBytes, L0A_SLOT_BYTES);
+                EXPECT_LE(alignedRows * Align(geometry.cout1, MMAD_M0), 256 * 1024 / 4);
+            }
+        }
+    }
+    EXPECT_LT(selectedDispatches, baselineDispatches);
+}
+
+// 验证两层独立选择 L0C 双槽，容量不足时保留单槽。
+TEST(FusedMultiConv2dTiling, IndependentAccumulatorSlots)
+{
+    using namespace FusedMultiConv2dShape;
+    TilingInvocation invocation;
+    invocation.xType = ge::DT_INT8;
+    invocation.weightType = ge::DT_INT8;
+    invocation.yType = ge::DT_INT8;
+    invocation.inputChannels = 512;
+    invocation.intermediateChannels = 512;
+    constexpr uint32_t accumulatorCapacity = 256 * 1024 / sizeof(int32_t);
+    for (int64_t outputChannels : {2, 512}) {
+        invocation.filterOutputChannels = outputChannels;
+        invocation.outputChannels = outputChannels;
+        const auto result = RunTiling(invocation);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        const auto& data = result.data;
+        const uint32_t firstElements = Align(data.mMax1, MMAD_M0) * Align(data.cout1, MMAD_M0);
+        const uint32_t secondElements = Align(data.mMax2, MMAD_M0) * Align(data.cout2, MMAD_M0);
+        EXPECT_EQ(data.l0cStride, 0U);
+        if (outputChannels == 2) {
+            EXPECT_EQ(data.l0cStride2, secondElements);
+        } else {
+            EXPECT_EQ(data.l0cStride2, 0U);
+            EXPECT_GT(2 * secondElements, accumulatorCapacity);
+        }
+        EXPECT_GE(data.l0cElems, data.l0cStride + firstElements);
+        EXPECT_GE(data.l0cElems, data.l0cStride2 + secondElements);
+        EXPECT_LE(data.l0cElems, accumulatorCapacity);
+    }
+}
+
+// 验证跨行带的共用 L0C 双槽保持发射次数，并保留私有定标参数。
+TEST(FusedMultiConv2dTiling, SharedAccumulatorSlotsAcrossBands)
+{
+    using namespace FusedMultiConv2dShape;
+    TilingInvocation invocation;
+    invocation.weightType = ge::DT_INT8;
+    invocation.inputChannels = 64;
+    invocation.intermediateChannels = 96;
+    invocation.filterOutputChannels = invocation.outputChannels = 96;
+    invocation.inputHeight = 448;
+    invocation.inputWidth = 224;
+    invocation.kernelHeight1 = invocation.kernelWidth1 = 3;
+    invocation.kernelHeight2 = invocation.kernelWidth2 = 3;
+    invocation.strides = {2, 2, 1, 1};
+    invocation.pads.assign(8, 1);
+    invocation.shifts = {13, 0};
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    const auto& data = result.data;
+    EXPECT_GT(data.chunksPerCore, 1U);
+    EXPECT_EQ(data.hb, 7U);
+    EXPECT_EQ(data.nwseg, 1U);
+    EXPECT_EQ(data.tileK1, 64U);
+    EXPECT_EQ(data.tileK2, 96U);
+    EXPECT_EQ(data.mMax1, 256U);
+    EXPECT_EQ(data.mMax2, 336U);
+    EXPECT_EQ(data.l0cStride, 32256U);
+    EXPECT_EQ(data.l0cStride2, data.l0cStride);
+    EXPECT_EQ(data.l0cElems, 2 * data.l0cStride);
+    EXPECT_LE(data.l0cElems, 256U * 1024 / sizeof(int32_t));
+    EXPECT_EQ(result.tilingKey, 15U);
+    EXPECT_EQ(data.fixedShift1, 13U);
+    EXPECT_EQ(data.fixedShift2, 0U);
+    const int intermediatePositions = data.midRows * data.wo1;
+    const int previousDispatches = MakeTileSpec(intermediatePositions, 512, 1).n * data.k1 / 32;
+    const int selectedDispatches = MakeTileSpec(intermediatePositions, data.mMax1, 1).n * data.k1 / data.tileK1;
+    EXPECT_EQ(selectedDispatches, previousDispatches);
 }

@@ -76,7 +76,8 @@ TILING_DATA_FIELD_DEF(uint32_t, l0bSlot2Elems);  // 第二层 L0B 缓冲槽元�
 TILING_DATA_FIELD_DEF(uint32_t, l0bElems);       // L0B 视图元素数
 TILING_DATA_FIELD_DEF(uint32_t, l0cElems);       // L0C 视图元素数
 
-TILING_DATA_FIELD_DEF(uint32_t, l0cStride); // 第一层 L0C 缓冲槽元素间距
+TILING_DATA_FIELD_DEF(uint32_t, l0cStride);  // 第一层 L0C 缓冲槽元素间距
+TILING_DATA_FIELD_DEF(uint32_t, l0cStride2); // 第二层 L0C 缓冲槽元素间距
 
 TILING_DATA_FIELD_DEF(uint32_t, w1Stage); // 第一层权重使用 L1 循环缓存的标志
 TILING_DATA_FIELD_DEF(uint32_t, w2Stage); // 第二层权重使用 L1 循环缓存的标志
