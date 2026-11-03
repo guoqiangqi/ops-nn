@@ -803,6 +803,8 @@ private:
             sParams.srcStride = 0;
             sParams.dstStride = 0;
             DataCopyPad(deqCompact, x2ScaleGm_[static_cast<uint64_t>(n0)], sParams, DataCopyPadExtParams<int64_t>());
+            SetFlag<HardEvent::MTE2_S>(EVT_NV_BIAS);
+            WaitFlag<HardEvent::MTE2_S>(EVT_NV_BIAS);
             DataCopyParams ub2l1;
             ub2l1.blockCount = 1;
             ub2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / 32U);
