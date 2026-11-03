@@ -17,9 +17,8 @@ The operator computes only the root step: x is the LpNormReduce output.
 Kernel and GEIR share the same operator name, so one spec covers both.
 """
 
-import importlib
-
 import numpy as np
+import torch
 
 __spec__ = {
     "lp_norm_update": "LpNormUpdateTestSpec",
@@ -31,24 +30,38 @@ P_NEG_INF = -2147483648
 FP16_EPS_THRESHOLD = 1e-7
 
 
-def _eps_eff(dtype, epsilon):
-    if dtype == "float16" and float(epsilon) <= FP16_EPS_THRESHOLD:
-        return 0.0 if float(epsilon) == 0.0 else FP16_EPS_THRESHOLD
-    return float(epsilon)
+class TorchLpNormUpdate:
+    """Native Torch reference used by cross_check/third_party."""
 
+    def __init__(self, *, p=2, epsilon=1e-12, **kwargs):
+        self.p = int(p)
+        self.epsilon = float(epsilon)
+        if self.epsilon == 0.0:
+            self.epsilon_fp16 = 0.0
+        elif self.epsilon <= FP16_EPS_THRESHOLD:
+            self.epsilon_fp16 = FP16_EPS_THRESHOLD
+        else:
+            self.epsilon_fp16 = self.epsilon
+        self.identity = self.p in (0, 1, P_POS_INF, P_NEG_INF)
+        self.inv_p = None if self.identity or self.p == 2 else 1.0 / float(self.p)
 
-def _torch_reference(x, p, epsilon, torch):
-    """Independent torch composition of the README formula."""
-    calc = x.to(torch.float32) if x.dtype in (torch.float16, torch.bfloat16) else x
-    eps_eff = _eps_eff(str(x.dtype).replace("torch.", ""), epsilon)
-    std_no = torch.tensor(eps_eff, dtype=calc.dtype, device=calc.device)
+    def __call__(self, x, **kwargs):
+        if not isinstance(x, torch.Tensor):
+            x = torch.as_tensor(x)
+        dtype = x.dtype
+        calc = x.to(torch.float32) if dtype in (torch.float16, torch.bfloat16) else x
+        eps_eff = self.epsilon_fp16 if dtype == torch.float16 else self.epsilon
+        std_no = torch.tensor(eps_eff, dtype=calc.dtype, device=calc.device)
 
-    if p in (0, 1, P_POS_INF, P_NEG_INF):
-        return torch.max(calc, std_no)
-    clamped = torch.clamp(calc, min=0.0)
-    if p == 2:
-        return torch.max(torch.sqrt(clamped), std_no)
-    return torch.max(torch.pow(clamped, 1.0 / float(p)), std_no)
+        if self.identity:
+            y = torch.max(calc, std_no)
+        else:
+            clamped = torch.clamp(calc, min=0.0)
+            if self.p == 2:
+                y = torch.max(torch.sqrt(clamped), std_no)
+            else:
+                y = torch.max(torch.pow(clamped, self.inv_p), std_no)
+        return [y.to(dtype)]
 
 
 def lp_norm_update_golden(x, p, epsilon):
@@ -62,31 +75,10 @@ def lp_norm_update_golden(x, p, epsilon):
     Returns:
         y: output tensor, same shape and dtype as x
     """
-    torch = importlib.import_module("torch")
-    if isinstance(x, np.ndarray):
-        x_torch = torch.from_numpy(x)
-    else:
-        x_torch = x
-
-    y = _torch_reference(x_torch, int(p), epsilon, torch).to(x_torch.dtype)
-    return y.numpy() if isinstance(x, np.ndarray) else y
-
-
-class TorchLpNormUpdate:
-    """Native Torch reference used by cross_check/third_party."""
-
-    def __init__(self, *, p=2, epsilon=1e-12, **kwargs):
-        self.p = int(p)
-        self.epsilon = float(epsilon)
-
-    def __call__(self, x, **kwargs):
-        # Dynamic import: a literal ``import torch`` here makes TTK's worker
-        # preload import torch inside a forkserver child, which segfaults in
-        # this environment. The remote third_party server imports torch itself.
-        torch = importlib.import_module("torch")
-        if not isinstance(x, torch.Tensor):
-            x = torch.as_tensor(x)
-        return [_torch_reference(x, self.p, self.epsilon, torch).to(x.dtype)]
+    is_numpy = isinstance(x, np.ndarray)
+    x_torch = torch.from_numpy(x) if is_numpy else x
+    y = TorchLpNormUpdate(p=p, epsilon=epsilon)(x_torch)[0]
+    return y.numpy() if is_numpy else y
 
 
 class LpNormUpdateTestSpec:
