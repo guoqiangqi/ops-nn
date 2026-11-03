@@ -100,6 +100,11 @@ ge::graphStatus HeavisideTiling::RunBigKernelTiling()
     auto srcShape1 = tilingContext->GetInputShape(1);
     inputShape = srcShape0->GetOriginShape();
     inputShapeSize = inputShape.GetShapeSize();
+    if (inputShape.GetDimNum() == 0) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "Heaviside", "input", "0", "the input of heaviside must be 1~8 dims, but got a scalar (0-dim) input");
+        return ge::GRAPH_FAILED;
+    }
     valuesShape = srcShape1->GetOriginShape();
     valuesShapeSize = valuesShape.GetShapeSize();
     if (GetValuesType() == false) {
