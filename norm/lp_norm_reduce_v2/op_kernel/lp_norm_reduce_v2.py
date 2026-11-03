@@ -117,13 +117,18 @@ VA_MASK_1 = VA_MASK_0 + IN_BYTES
 VA_ONE = VA_MASK_1 + IN_BYTES  # all-ones fp32 [TR,W] (P0)
 VA_ONE_I32 = VA_ONE + IN_BYTES  # int32 scratch for the deterministic ones
 VA_BLK_ACC = VA_ONE_I32 + IN_BYTES  # path1 block accumulator ([1,TR] RM fp32)
+VA_GRP_ACC = VA_BLK_ACC + RED_BYTES  # path1 group accumulator ([1,TR] RM fp32)
+VA_SUP_ACC = VA_GRP_ACC + RED_BYTES  # path1 super accumulator ([1,TR] RM fp32)
 
 
-# path1 三级归约的第 2 级块长（见 path 1 注释）：跨 tile 累加由纯线性改为
-# "块内 <=ACC_BLOCK 线性 + 块间线性"，舍入误差 sqrt(r_blocks)*u ->
-# sqrt(ACC_BLOCK + r_blocks/ACC_BLOCK)*u。ACC_BLOCK=8 时 r_blocks<=8 的
-# 归约顺序与纯线性版逐位一致（主流小 R 场景零行为变化）。
+# path1 三级归约的块长参数（见 path 1 注释）：
+#   L2 块内 ACC_BLOCK 线性 —— r_blocks<=8 时与纯线性版逐位一致；
+#   L3 块间层级（组内线性 -> 组间 ACC_GRP -> 超块间 ACC_SUP）—— 长链从
+#   S 量级挪到 S/64 量级，误差 sqrt(n_t)*u -> ~sqrt(3)*u（R=5e7 时
+#   104u -> 1u）。n_t<=64（bpg=1）时层级退化为与扁平单链逐位一致。
 ACC_BLOCK = 8
+ACC_GRP = 8
+ACC_SUP = 8
 
 
 @pl.jit(
@@ -544,12 +549,24 @@ def lp_norm_reduce_v2(
             blk_group = pl.make_tile_group(
                 type=rm_type, addrs=[VA_BLK_ACC], mutex_ids=[16]
             )
+            grp_group = pl.make_tile_group(
+                type=rm_type, addrs=[VA_GRP_ACC], mutex_ids=[17]
+            )
+            sup_group = pl.make_tile_group(
+                type=rm_type, addrs=[VA_SUP_ACC], mutex_ids=[18]
+            )
             out_group = pl.make_tile_group(
                 type=out_type, addrs=[VA_OUT], mutex_ids=[13]
             )
 
-            # 三级归约的块数：ceil(r_blocks / ACC_BLOCK)
-            outer_blocks = (r_blocks + ACC_BLOCK - 1) // ACC_BLOCK
+            # 四级归约的块数：n_t = ceil(r_blocks / ACC_BLOCK)
+            n_t = (r_blocks + ACC_BLOCK - 1) // ACC_BLOCK
+            # L3 层级划分：64 组（8 超块 × 8 组/超块），每组 bpg 块。
+            # bounds 全部 ceil 推导，无零长循环；bpg=1（n_t<=64）时层级
+            # 退化为扁平单链，与旧版逐位一致（存量用例 R<=65536 零行为变化）。
+            bpg = (n_t + ACC_GRP * ACC_SUP - 1) // (ACC_GRP * ACC_SUP)
+            total_groups = (n_t + bpg - 1) // bpg
+            supers = (total_groups + ACC_GRP - 1) // ACC_GRP
 
             # All-ones tile for the P0 indicator, built once per launch. The
             # int32 intermediate is mandatory: int arithmetic has no NaN, so
@@ -573,98 +590,147 @@ def lp_norm_reduce_v2(
             for row_tile in pl.range(core_id, row_tiles, num_cores):
                 row_off = row_tile * TILE_ROWS
                 valid_rows = pl.min(TILE_ROWS, outer - row_off)
-                # 三级归约（精度设计）：
+                # 四级归约（精度设计）：
                 #   L1 tile 内：[TR,128] 128 列 pl.sum 硬件树（不动）
                 #   L2 块内：<=ACC_BLOCK 个 tile 部分和线性累加进 blk_acc
-                #   L3 块间：outer_blocks 个块部分和线性累加进 acc
-                # 误差 ~sqrt(ACC_BLOCK + r_blocks/ACC_BLOCK)*u，1e-4 容差越界
-                # 边界由 R≈4e8 推至 R≈3e9（11GB fp32 全归约）。r_blocks<=8 时
-                # outer_blocks==1，归约顺序与旧版逐位一致。确定性保持：固定
-                # 块序 + 固定块内序；PInf/PNegInf 经块级 max/min 合并语义不变。
-                for ob in pl.range(0, outer_blocks, 1):
-                    # 尾块自动截短（运行时 bound，避免块内条件跳过——tile 组
-                    # next() 必须无条件调用）
-                    tiles_this_block = pl.min(ACC_BLOCK, r_blocks - ob * ACC_BLOCK)
-                    for s in pl.range(0, tiles_this_block, 1):
-                        rb = ob * ACC_BLOCK + s
-                        col_off = rb * TILE_W
-                        valid_cols = pl.min(TILE_W, r_total - col_off)
+                #   L3a 组内：bpg 个块部分和线性累加进 grp_acc（长链，S/64 量级）
+                #   L3b/L3c：组->超块(8) ->acc(8)，链长固定 8
+                # 层级化把唯一随 R 增长的链从 S 量级挪到 S/64 量级：
+                # 误差 sqrt(n_t)*u -> sqrt(8/3 + 8/24 + n_t/12288)*u，
+                # R=5e7 时 104u -> 0.8u（pairwise 级）。确定性保持：固定
+                # 层级序；PInf/PNegInf 经各层 max/min 合并语义不变。
+                for j in pl.range(0, supers, 1):
+                    groups_this_super = pl.min(ACC_GRP, total_groups - j * ACC_GRP)
+                    for k in pl.range(0, groups_this_super, 1):
+                        gid = j * ACC_GRP + k
+                        blocks_this_group = pl.min(bpg, n_t - gid * bpg)
+                        for lb in pl.range(0, blocks_this_group, 1):
+                            ob = gid * bpg + lb
+                            # 尾块自动截短（运行时 bound，避免块内条件跳过——
+                            # tile 组 next() 必须无条件调用）
+                            tiles_this_block = pl.min(
+                                ACC_BLOCK, r_blocks - ob * ACC_BLOCK
+                            )
+                            for s in pl.range(0, tiles_this_block, 1):
+                                rb = ob * ACC_BLOCK + s
+                                col_off = rb * TILE_W
+                                valid_cols = pl.min(TILE_W, r_total - col_off)
 
-                        in_slot = in_group.next()
-                        f32_slot = f32_group.next()
-                        term_slot = term_group.next()
-                        tmp_slot = tmp_group.next()
-                        red_slot = red_group.next()
-                        mask_slot = mask_group.next()
+                                in_slot = in_group.next()
+                                f32_slot = f32_group.next()
+                                term_slot = term_group.next()
+                                tmp_slot = tmp_group.next()
+                                red_slot = red_group.next()
+                                mask_slot = mask_group.next()
 
-                        pl.set_validshape(in_slot, [valid_rows, valid_cols])
-                        pl.load(in_slot, x_tensor, [row_off, col_off], order=[0, 1])
+                                pl.set_validshape(in_slot, [valid_rows, valid_cols])
+                                pl.load(
+                                    in_slot, x_tensor, [row_off, col_off], order=[0, 1]
+                                )
 
-                        pl.set_validshape(f32_slot, [valid_rows, valid_cols])
-                        if data_dtype == pl.DT_FP32:
-                            pl.move(f32_slot, in_slot)
-                        else:
-                            pl.cast(f32_slot, in_slot, mode=pl.RoundMode.CAST_NONE)
+                                pl.set_validshape(f32_slot, [valid_rows, valid_cols])
+                                if data_dtype == pl.DT_FP32:
+                                    pl.move(f32_slot, in_slot)
+                                else:
+                                    pl.cast(
+                                        f32_slot,
+                                        in_slot,
+                                        mode=pl.RoundMode.CAST_NONE,
+                                    )
 
-                        pl.set_validshape(term_slot, [valid_rows, valid_cols])
-                        pl.set_validshape(tmp_slot, [valid_rows, valid_cols])
-                        pl.set_validshape(mask_slot, [valid_rows, valid_cols])
-                        pl.set_validshape(red_slot, [valid_rows, 1])
+                                pl.set_validshape(term_slot, [valid_rows, valid_cols])
+                                pl.set_validshape(tmp_slot, [valid_rows, valid_cols])
+                                pl.set_validshape(mask_slot, [valid_rows, valid_cols])
+                                pl.set_validshape(red_slot, [valid_rows, 1])
 
-                        if Mode == MODE_P0:
-                            # count(x != 0): bool mask from ne, then select the
-                            # ones tile. ne into an fp32 tile writes garbage
-                            # (measured), and bool->fp32 cast has no codegen path.
-                            pl.ne(mask_slot, f32_slot, 0.0)
-                            pl.select(term_slot, mask_slot, one_slot, 0.0, tmp_slot)
-                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
-                        elif Mode == MODE_P1:
-                            pl.abs(term_slot, f32_slot)
-                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
-                        elif Mode == MODE_P2:
-                            pl.abs(term_slot, f32_slot)
-                            pl.mul(term_slot, term_slot, term_slot)
-                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
-                        elif Mode == MODE_PINF:
-                            pl.abs(term_slot, f32_slot)
-                            pl.maximum(red_slot, term_slot, tmp_slot, dim=0)
-                        elif Mode == MODE_PNEGINF:
-                            pl.abs(term_slot, f32_slot)
-                            pl.minimum(red_slot, term_slot, tmp_slot, dim=0)
-                        else:
-                            # PGen: |x|^p = exp(p * ln|x|), p from TilingData.
-                            pl.abs(term_slot, f32_slot)
-                            pl.log(term_slot, term_slot)
-                            pl.mul(term_slot, term_slot, tiling.p_val)
-                            pl.exp(term_slot, term_slot)
-                            pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                                if Mode == MODE_P0:
+                                    # count(x != 0): bool mask from ne, then select
+                                    # the ones tile. ne into an fp32 tile writes
+                                    # garbage (measured), and bool->fp32 cast has
+                                    # no codegen path.
+                                    pl.ne(mask_slot, f32_slot, 0.0)
+                                    pl.select(
+                                        term_slot,
+                                        mask_slot,
+                                        one_slot,
+                                        0.0,
+                                        tmp_slot,
+                                    )
+                                    pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                                elif Mode == MODE_P1:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                                elif Mode == MODE_P2:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.mul(term_slot, term_slot, term_slot)
+                                    pl.sum(red_slot, term_slot, tmp_slot, dim=0)
+                                elif Mode == MODE_PINF:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.maximum(red_slot, term_slot, tmp_slot, dim=0)
+                                elif Mode == MODE_PNEGINF:
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.minimum(red_slot, term_slot, tmp_slot, dim=0)
+                                else:
+                                    # PGen: |x|^p = exp(p * ln|x|), p from
+                                    # TilingData.
+                                    pl.abs(term_slot, f32_slot)
+                                    pl.log(term_slot, term_slot)
+                                    pl.mul(term_slot, term_slot, tiling.p_val)
+                                    pl.exp(term_slot, term_slot)
+                                    pl.sum(red_slot, term_slot, tmp_slot, dim=0)
 
-                        red_rm = redrm_group.next()
-                        pl.set_validshape(red_rm, [1, valid_rows])
-                        blk_rm = blk_group.next()
-                        pl.set_validshape(blk_rm, [1, valid_rows])
-                        if s == 0:
-                            pl.move(blk_rm, red_rm)
+                                red_rm = redrm_group.next()
+                                pl.set_validshape(red_rm, [1, valid_rows])
+                                blk_rm = blk_group.next()
+                                pl.set_validshape(blk_rm, [1, valid_rows])
+                                if s == 0:
+                                    pl.move(blk_rm, red_rm)
+                                else:
+                                    if Mode == MODE_PINF:
+                                        pl.maximum(blk_rm, blk_rm, red_rm)
+                                    elif Mode == MODE_PNEGINF:
+                                        pl.minimum(blk_rm, blk_rm, red_rm)
+                                    else:
+                                        pl.add(blk_rm, blk_rm, red_rm)
+
+                            # L3a 组内累加（固定 lb 顺序，长链 @S/64 量级）
+                            grp_rm = grp_group.next()
+                            pl.set_validshape(grp_rm, [1, valid_rows])
+                            if lb == 0:
+                                pl.move(grp_rm, blk_group.current())
+                            else:
+                                if Mode == MODE_PINF:
+                                    pl.maximum(grp_rm, grp_rm, blk_group.current())
+                                elif Mode == MODE_PNEGINF:
+                                    pl.minimum(grp_rm, grp_rm, blk_group.current())
+                                else:
+                                    pl.add(grp_rm, grp_rm, blk_group.current())
+
+                        # L3b 超块内累加（固定 k 顺序，链长 8）
+                        sup_rm = sup_group.next()
+                        pl.set_validshape(sup_rm, [1, valid_rows])
+                        if k == 0:
+                            pl.move(sup_rm, grp_group.current())
                         else:
                             if Mode == MODE_PINF:
-                                pl.maximum(blk_rm, blk_rm, red_rm)
+                                pl.maximum(sup_rm, sup_rm, grp_group.current())
                             elif Mode == MODE_PNEGINF:
-                                pl.minimum(blk_rm, blk_rm, red_rm)
+                                pl.minimum(sup_rm, sup_rm, grp_group.current())
                             else:
-                                pl.add(blk_rm, blk_rm, red_rm)
+                                pl.add(sup_rm, sup_rm, grp_group.current())
 
-                    # L3 块间累加（固定 ob 顺序）
+                    # L3c 超块间累加（固定 j 顺序，链长 8）
                     acc_rm = acc_group.next()
                     pl.set_validshape(acc_rm, [1, valid_rows])
-                    if ob == 0:
-                        pl.move(acc_rm, blk_group.current())
+                    if j == 0:
+                        pl.move(acc_rm, sup_group.current())
                     else:
                         if Mode == MODE_PINF:
-                            pl.maximum(acc_rm, acc_rm, blk_group.current())
+                            pl.maximum(acc_rm, acc_rm, sup_group.current())
                         elif Mode == MODE_PNEGINF:
-                            pl.minimum(acc_rm, acc_rm, blk_group.current())
+                            pl.minimum(acc_rm, acc_rm, sup_group.current())
                         else:
-                            pl.add(acc_rm, acc_rm, blk_group.current())
+                            pl.add(acc_rm, acc_rm, sup_group.current())
 
                 if data_dtype == pl.DT_FP32:
                     pl.store(y_tensor, acc_group.current(), [0, row_off], order=[0, 1])
