@@ -90,7 +90,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>x (aclTensorList*)</td>
       <td>Input</td>
       <td>Input tensor list for the maximum computation, corresponding to `x` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256.</li><li>All tensors in this parameter must have the same data type.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -100,8 +100,8 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>scalars (aclScalarList*)</td>
       <td>Input</td>
       <td>Input scalar list for the maximum computation, corresponding to `scalars` in the formula.</td>
-      <td><ul><li>The number of elements equals the number of tensors in `x`.</li><li>The data type corresponds to the data type of input parameter `x` as follows:<ul><li>If the data type of input parameter `x` is FLOAT32, FLOAT16, or BFLOAT16, the data type of `scalars` supports FLOAT32 and DOUBLE.</li><li>If the data type of input parameter `x` is INT32, the data type of `scalars` supports only INT64.</li></ul></li></ul></td>
-      <td>FLOAT32, INT64, DOUBLE</td>
+      <td><ul><li>The number of elements equals the number of tensors in `x`, and the maximum length is 256; only the number of elements is constrained, and the rank is not limited.</li><li>The data type corresponds to the data type of input parameter `x` as follows:<ul><li>If the data type of input parameter `x` is FLOAT32, FLOAT16, or BFLOAT16, `scalars` supports FLOAT32; the aclnn API additionally supports DOUBLE (converted to FLOAT32 internally before computation).</li><li>If the data type of input parameter `x` is INT32, `scalars` supports INT64; the aclnn API additionally supports INT32 (converted to INT64 internally before computation).</li></ul></li></ul></td>
+      <td>FLOAT32, DOUBLE, INT32, INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -110,7 +110,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Represents the output tensor list for the maximum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the number of elements (shape size) is greater than or equal to that of input parameter `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>The maximum length is 256, and the tensor list length must be the same as that of `x`.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the number of elements (shape size) of each tensor must be greater than or equal to that of the tensor at the corresponding position in `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -164,17 +164,18 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>x, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>The data types of x, scalars, or out are not supported.</td>
     </tr>
     <tr>
       <td>The data types of x and out are inconsistent.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>The shapes of x and out do not meet the constraints (the number of elements of each out tensor must be greater than or equal to that of the corresponding x tensor).</td>
+      <td>The tensor list lengths of x and out are inconsistent.</td>
+    </tr>
+    <tr>
+      <td>The length of the scalars scalar list is not equal to the tensor list length of x.</td>
     </tr>
     <tr>
       <td>The data types of tensors in x or out are inconsistent.</td>
@@ -182,7 +183,17 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td>The dimensions of tensors in x or out exceed 8.</td>
     </tr>
+    <tr>
+      <td>The shapes of x and out do not meet the constraints (the number of elements of each out tensor must be greater than or equal to that of the corresponding x tensor).</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>The tensor list length of x or out exceeds 256.</td>
+    </tr>
   </tbody></table>
+
+> Note: The preceding table lists the return codes of the aclnn API. For non-aclnn paths such as graph mode and direct operator invocation, the preceding length, dtype, and shape constraints are uniformly verified by tiling, and a tiling error is returned on failure (corresponding to ACLNN_ERR_INNER_TILING_ERROR); ACLNN_ERR_PARAM_INVALID is not returned.
 
 ## aclnnForeachMaximumScalarList
 
@@ -231,7 +242,10 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 - Deterministic computation:
   - aclnnForeachMaximumScalarList defaults to a deterministic implementation.
+- The number of tensors in input `x` and output `out` must be less than or equal to 256, and the tensor list length of `out` must be the same as that of `x`.
 - The number of elements (shape size) of each tensor in `out` must be greater than or equal to that of the corresponding tensor in `x`; `out` may have a different shape from `x` when this constraint is met.
+- The scalar list length of input `scalars` must be the same as the tensor list length of `x`, and the maximum number of elements is 256.
+- Input `x` and output `out` support non-contiguous tensors; non-contiguous inputs are converted to contiguous tensors before computation, and non-contiguous outputs are written back from the contiguous result.
 
 ## Example
 
