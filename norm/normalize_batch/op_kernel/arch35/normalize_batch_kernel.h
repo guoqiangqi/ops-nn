@@ -208,7 +208,7 @@ private:
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<float>(cnt);
                 AscendC::Reg::LoadAlign(xReg, base + static_cast<uint32_t>(i) * NB_VL_F32);
                 AscendC::Reg::Select(xReg, xReg, zeroReg, m); // 掩码外 lane 置 0，垃圾不入和
-                AscendC::Reg::Adds(xReg, xReg, negShift, m);  // 平移到 c 邻域（掩码外已为 0，保持 0−c 后再清）
+                AscendC::Reg::Adds(xReg, xReg, negShift, m); // 平移到 c 邻域（掩码外已为 0，保持 0−c 后再清）
                 AscendC::Reg::Select(xReg, xReg, zeroReg, m); // 再清掩码外 lane（Adds 只该动有效 lane）
                 AscendC::Reg::Add(sumAcc, xReg, sumAcc, allMask);
                 AscendC::Reg::Mul(sqReg, xReg, xReg, allMask);
@@ -220,9 +220,9 @@ private:
             // 累进标量槽：首段直接写，后续段 BRC 广播读槽 + lane0 加 + 写回（V 域跨段累加）
             if (isFirst) {
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumSlot, dstSumReg,
-                                                                                                  oneMask);
+                                                                                                 oneMask);
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumsqSlot, dstSqReg,
-                                                                                                  oneMask);
+                                                                                                 oneMask);
             } else {
                 // 跨 __VEC_SCOPE__ 的 VF store→VF load（前段 StoreAlign 写槽 → 本段 BRC 读槽）
                 // 必须显式内存屏障（范式同 l2_normalize_grad 的 LocalMemBar）：
@@ -231,11 +231,11 @@ private:
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(accReg, sumSlot);
                 AscendC::Reg::Add(accReg, accReg, dstSumReg, oneMask);
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumSlot, accReg,
-                                                                                                  oneMask);
+                                                                                                 oneMask);
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(accReg, sumsqSlot);
                 AscendC::Reg::Add(accReg, accReg, dstSqReg, oneMask);
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(sumsqSlot, accReg,
-                                                                                                  oneMask);
+                                                                                                 oneMask);
             }
         }
     }
@@ -278,9 +278,9 @@ private:
         const float mean = shift + s1c / nF;
         float var = 0.0f;
         if (n >= 2) {
-            var = s2c / nF - (s1c / nF) * (s1c / nF);         // 平移域：两项与 var 同量级，无抵消
-            var = (var < 0.0f) ? -var : var;                  // abs 防负（对齐 TIK vabs）
-            var = var * (nF / static_cast<float>(n - 1));     // 无偏修正 N/(N-1)
+            var = s2c / nF - (s1c / nF) * (s1c / nF);     // 平移域：两项与 var 同量级，无抵消
+            var = (var < 0.0f) ? -var : var;              // abs 防负（对齐 TIK vabs）
+            var = var * (nF / static_cast<float>(n - 1)); // 无偏修正 N/(N-1)
         }
         const float stdDev = sqrt(var);
         rstd = 1.0f / (stdDev + epsilon_); // ★ eps 加在 sqrt 之后（对齐 TIK）
