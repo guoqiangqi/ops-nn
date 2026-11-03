@@ -431,12 +431,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
                     OP_LOGE(context_->GetNodeName(), "Failed to size BF16 tile max scratch."), return ge::GRAPH_FAILED);
     }
 
-    // TEMP(X-A UB table export, removed after capture)
-    fprintf(stderr, "GQMV2_UBT hasScale=%d dtypeX=%d dtypeY=%d G=%ld tmpBuffer=%ld ubFactor=%ld ubPerElem=%ld "
-            "yNum=%ld scratch=%ld\n",
-            static_cast<int>(hasScale_), static_cast<int>(xDtype_), static_cast<int>(yDtype_), numGroups_, tmpBuffer,
-            ubFactor_, ubPerElement, yBufferNum, bf16TileMaxBufferSize_);
-
     return ge::GRAPH_SUCCESS;
 }
 
