@@ -1723,26 +1723,17 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
             CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut),
                           nOff, tiling_->nL0);
         }
-        // Last N tile (tail-clamped N). Group-boundary order: the last
-        // CopyOutResult goes first, then the NEXT group's bias/scale reload (the
-        // GBD handshake covers this group's BT reads, the per-table FIX drains
-        // cover its fixpipes — including the CopyOutResult just issued), and the
-        // unit+2 fmap/weight prefetch behind them.
+        // Last N tile (tail-clamped N); the unit+2 prefetch fires behind its last
+        // L0 loads on the M-last tile only.
         uint32_t curN = actualCo_ - nOff;
         uint32_t curMmadNTile = AlignB(curN, GN0);
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
         MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
-        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
-                      curN);
-        if (isMLast && innerBatchIter_ + 1 == singleCoreBatch_ && groupIter + 1 < singleGroupIter_ &&
-            this->IsGroupIterValid(groupIter + 1)) {
-            LoadBiasL1ForGroup(bias, groupIter + 1);
-            LoadScaleL1ForGroup(extendParams, groupIter + 1);
-            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        }
         if (isMLast) {
             PrefetchL1UnitForDB(x, filter, groupIter, totalUnits, singleGroupIter_);
         }
+        CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
+                      curN);
     }
 }
 
@@ -1807,9 +1798,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t curMmadN = AlignB(curActualCo, GN0);
         curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                            static_cast<uint64_t>(groupCoutStep_);
-        // Bias/scale for groups >= 1 were reloaded at the previous group's
-        // boundary (right after its last CopyOutResult, see
-        // ProcessMModeBatchForDB); only group 0's came from the prologue.
+        if (groupIter > 0) {
+            // Group-head update, bias first (single region, GBD gated) and then
+            // the FIX-drain-gated scale/relu tables; group 0's came from the
+            // prologue.
+            LoadBiasL1ForGroup(bias, groupIter);
+            LoadScaleL1ForGroup(extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        }
         SetupLoad3DBase();
 
         for (innerBatchIter_ = 0; innerBatchIter_ < batchCount; innerBatchIter_++) {
