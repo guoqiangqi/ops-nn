@@ -22,6 +22,7 @@
 #include "pooling/avg_pool/op_host/avg_pool_tiling_common.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 #include "avg_pool_common_nhwc_small_kernel_tiling.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -82,12 +83,7 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
     if ((inputData_.outShape[H_DIM] > 1 && inputData_.stride[H_DIM] >= MAX_STRIDE * inputData_.kernelSize[H_DIM]) ||
         (inputData_.outShape[W_DIM] > 1 && inputData_.stride[W_DIM] >= MAX_STRIDE * inputData_.kernelSize[W_DIM])) {
         // stride 较大的离散场景不处理
-        auto davPlatformPtr = context_->GetPlatformInfo();
-        if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
-                   static_cast<NpuArch>(5162);
-        }
-        return false;
+        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
     if (IsBufferCapable()) {
         return true;

@@ -19,6 +19,7 @@
 
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_common_nchw_small_kernel_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 static constexpr int64_t UB_RESVERVED_SIZE = 512;
@@ -193,12 +194,7 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
         strideSize <= SIMT_STRIDE_SIZE_THREHOLD2 && inputData.batches >= SIMT_BATCHES_THREHOLD &&
         (inputData.kernelSize[H_DIM] / inputData.stride[H_DIM] >= OVERLEAP_THREHOULD ||
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
-        auto davPlatformPtr = context_->GetPlatformInfo();
-        if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
-                   static_cast<NpuArch>(5162);
-        }
-        return false;
+        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
 
     InitializationVars();

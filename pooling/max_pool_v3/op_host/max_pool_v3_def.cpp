@@ -20,11 +20,10 @@ public:
     const std::vector<ge::DataType> maxPoolV3XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                           ge::DT_INT32,   ge::DT_INT64, ge::DT_UINT8,
                                                           ge::DT_INT16,   ge::DT_INT8,  ge::DT_UINT16};
-    const std::vector<ge::DataType> maxPoolV3XDataType5162 = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
-                                                               ge::DT_INT32,   ge::DT_UINT8, ge::DT_INT16,
-                                                               ge::DT_INT8,    ge::DT_UINT16};
+    const std::vector<ge::DataType> maxPoolV3XDataType5162 = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32,
+                                                              ge::DT_UINT8,   ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16};
     const std::vector<ge::Format> maxPoolV3XFormat5162 = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                                           ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+                                                          ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
     const std::vector<ge::Format> maxPoolV3XFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                       ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
