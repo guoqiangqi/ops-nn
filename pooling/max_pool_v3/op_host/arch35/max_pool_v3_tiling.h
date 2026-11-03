@@ -41,11 +41,6 @@ const uint32_t RIGHT_PAD_INDEX = 3;
 const int32_t INPUT_KSIZE_IDX = 1;
 const int32_t INPUT_STRIDES_IDX = 2;
 
-inline uint32_t GetVecRegWidthByPlatform(const gert::TilingContext* context)
-{
-    return Ops::Base::GetVRegSize(context);
-}
-
 BEGIN_TILING_DATA_DEF(MaxPoolV3TilingData)
 TILING_DATA_FIELD_DEF(int64_t, hInDim);
 TILING_DATA_FIELD_DEF(int64_t, wInDim);

@@ -251,7 +251,7 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
-    isAscend5162_ = ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
+    isAscend5162_ = ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_5162;
     return ge::GRAPH_SUCCESS;
 }
 

@@ -20,6 +20,7 @@
 #include "op_host/tiling_key.h"
 #include "util/const_util.h"
 #include "op_common/op_host/util/math_util.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 
@@ -751,12 +752,7 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
 
 static bool IsSimtUnsupportedSoc(const gert::TilingContext* context)
 {
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return false;
-    }
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    return ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162);
+    return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetCurNpuArch());
 }
 
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()

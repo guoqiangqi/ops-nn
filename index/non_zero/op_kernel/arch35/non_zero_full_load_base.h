@@ -485,11 +485,19 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
                      static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
     auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
+#else
+    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
+#endif
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
     uint32_t addMask = VF_LEN_INT64 * 2;
+#else
+    uint32_t addMask = VF_LEN_INT64;
+#endif
     __VEC_SCOPE__
     {
         MaskReg preg, addComReg, cmpReg;
@@ -497,12 +505,20 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
         RegTensor<uint64_t> src1Reg;
         RegTensor<uint64_t> src0Reg;
         RegTensor<uint64_t> selectReg;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         RegTensor<uint32_t> addReg;
+#else
+        RegTensor<uint64_t> addReg;
+#endif
 
         AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint64_t)1);
         Duplicate(src0Reg, (uint64_t)0);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         addComReg = UpdateMask<uint32_t>(addMask);
+#else
+        addComReg = UpdateMask<uint64_t>(addMask);
+#endif
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<uint64_t>(sreg);
             AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, repeatElm);
@@ -511,7 +527,11 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
             Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
             AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
             Add(addReg, (RegTensor<uint32_t>&)selectReg, addReg, addComReg);
+#else
+            Add(addReg, selectReg, addReg, addComReg);
+#endif
         }
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }

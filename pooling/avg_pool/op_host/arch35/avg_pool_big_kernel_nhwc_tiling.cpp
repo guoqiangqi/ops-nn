@@ -20,6 +20,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "avg_pool_big_kernel_nhwc_tiling.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 
@@ -49,12 +50,7 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
     }
     if (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * inputData_.channels * inputData_.dtypeSize <
         MIN_KERNEL) {
-        auto davPlatformPtr = context_->GetPlatformInfo();
-        if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
-                   static_cast<NpuArch>(5162);
-        }
-        return false;
+        return !Ops::NN::OpTiling::IsSimtSupportedNpuArch(platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
     return true;
 }

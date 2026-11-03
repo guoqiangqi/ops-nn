@@ -383,7 +383,7 @@ __aicore__ inline void NHWCGenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         UintDivs(vd1, v0, (U)channels, p0);
 #else
-        AscendC::Reg::Div(vd1, v0, v5, p0);  // i / channels
+        AscendC::Reg::Div(vd1, v0, v5, p0); // i / channels
 #endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         UintDivs(vd2, vd1, (U)wFactorOut, p0);
@@ -454,7 +454,7 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         UintDivs(vd1, v0, (U)batchElemtsOut, p0);
 #else
-        AscendC::Reg::Div(vd1, v0, v7, p0);  // i / (rows * cols * channels)
+        AscendC::Reg::Div(vd1, v0, v7, p0); // i / (rows * cols * channels)
 #endif
         AscendC::Reg::Mul(vd2, vd1, v6, p0); // i / (rows * cols * channels) * batchElemtsIn       n
 
@@ -487,7 +487,7 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
         UintDivs(vd17, v0, (U)channels, p0);
 #else
-        AscendC::Reg::Div(vd17, v0, v5, p0);   // i / channels
+        AscendC::Reg::Div(vd17, v0, v5, p0); // i / channels
 #endif
         AscendC::Reg::Mul(vd17, vd17, v5, p0); // i / channels * channels
         AscendC::Reg::Sub(vd17, v0, vd17, p0); // i % channels

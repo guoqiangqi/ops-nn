@@ -23,6 +23,7 @@
 #include "op_common/op_host/util/math_util.h"
 #include "error_util.h"
 #include "../../../../common/inc/op_host/op_const_def_nn.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 namespace optiling {
@@ -81,7 +82,7 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isSimtUnsupported_ = (ascendcPlatform.GetCurNpuArch() == static_cast<NpuArch>(5162));
+    isSimtUnsupported_ = !Ops::NN::OpTiling::IsSimtSupportedNpuArch(ascendcPlatform.GetCurNpuArch());
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "ScatterNdUpdateTiling fail to get totalCoreNum_."),
                 return ge::GRAPH_FAILED);
