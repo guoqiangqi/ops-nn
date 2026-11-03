@@ -141,7 +141,7 @@ ge::graphStatus GroupNormGradTilingBase::InputCheck(gert::Shape& dyShape)
 ge::graphStatus GroupNormGradTilingBase::ParamsCheck()
 {
     // C / G must not be zero, and C must be an integer multiple of G.
-    // 各模板承载能力由自身IsCapable动态判定（bigNG重计算模板按CpgFactor分块承接任意
+    // 各模板承载能力由自身IsCapable动态判定（batch_group_recompute重计算模板按CpgFactor分块承接任意
     // 超大CperG），此处不再做静态CperG上限拦截。
     auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();
     if (commonParams.CPerG == 0 || commonParams.C % commonParams.G != 0) {

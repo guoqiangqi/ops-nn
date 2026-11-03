@@ -9,21 +9,28 @@
  */
 
 /* !
- * \file group_norm_grad_g_full_load_perf_tiling_arch35.cpp
- * \brief gFullLoadPerf模板（FuseStage123）tiling（优先级110，tilingKey 631~635）：
- * 名义门限已放开（2026-11-03）：CPerG/HxW/NG不再在IsCapable拦截，准入完全由DoOpTiling的
- * 能力校验决定（empty=100空tensor兜底之后、bigNG=120之前）——①融合VF行归约HxW<=2*VL单/两段、HxW>2*VL折叠双流VF（foldPoint<=2*VL校验+折叠暂存[fusedCpgChunk,Aligned(foldPoint,8)]双流按最终档tile推导下发fusedFoldTmpElems并记账）；
+ * \file group_norm_grad_batch_group_full_load_tiling_arch35.cpp
+ * \brief BatchGroupFullLoad模板（原gFullLoadPerf，2026-11-04按模板定位更名并重设路由）tiling
+ * （优先级110，tilingKey 631~635）：
+ * 路由链（2026-11-04重设计）：empty(100) → BatchGroupFullLoad(110) → BatchGroupRecompute(120)
+ * → mix(200)兜底。本模板只承接批全载甜点域（IsCapable三条门限，简化版）：NG>512（批载
+ * 摊薄下界）+ Cpg<=4096 + HxW<=2*VL（融合VF单/两段直通域，未对齐HxW直通域实测无劣化，
+ * 折叠路径不在本域）。gPerTile>=1可载性由DoOpTiling结构校验承接。域外回落
+ * BatchGroupRecompute(120)/mix(200)。
+ * 域内准入仍由DoOpTiling能力校验决定——①融合VF行归约HxW<=2*VL单/两段（HxW>2*VL的
+ * 折叠双流VF已随路由重设计移出本模板域，代码保留）——foldPoint<=2*VL校验+折叠暂存
+ * [fusedCpgChunk,Aligned(foldPoint,8)]双流按最终档tile推导下发fusedFoldTmpElems并记账；
  * ②HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g；两遍求解后按最终档tile校验）；
  * ③gFactor UB精确口径校验（g批全加载[gF,CpgAlign]各块放不下则gFactor一路收缩到1，仍放不下
  * 返回GRAPH_PARAM_INVALID）；④stage4的NCreduceTiling校验。不满足返回失败，框架按优先级自动
- * 回落bigNG/mix兜底。CPerG>2*VL时stage2走LastReduceSum折叠路径（折叠临时[gFAlignBlock,
+ * 回落BatchGroupRecompute/mix兜底。CPerG>2*VL时stage2走LastReduceSum折叠路径（折叠临时[gFAlignBlock,
  * Aligned(foldPoint,8)]按gFactor/CPerG推导下发fusedReduceTmpElems，与FusedGFactorUbBytes
  * 同口径记账）。
- * kernel主体为FuseStage123架构（bigNG的stage1~stage3融合为单loop：每核NGLoop块loop，块=
+ * kernel主体为FuseStage123架构（BatchGroupRecompute的stage1~stage3融合为单loop：每核NGLoop块loop，块=
  * [fusedGFactor]组，块内一遍完成ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx；per-g tile按
  * fusedCpgChunk行Cpg方向分块搬运），stage4复用ra_reduce_common公共件做dgamma/dbeta的N轴
  * reduce。
- * tiling职责（bigNG stage2样式）：两遍求解——第一遍gFactor优先（tile按TILE_FLOOR_BYTES保底
+ * tiling职责（BatchGroupRecompute stage2样式）：两遍求解——第一遍gFactor优先（tile按TILE_FLOOR_BYTES保底
  * 档预留，三重上限UB精确口径最大值∩G∩并行度上限G/ceil(coreNum/N)，与原固定8K行为一致）；
  * 第二遍tile按UB剩余预算自适应放大到TILE_CAP_BYTES封顶（域条件：HW=1全域与多g可整批域
  * gFactor不动tile吃余额——HW=1大Cpg的gFactor是稀缺资源；HW>1且保底tile装不下整g的per-g
@@ -46,9 +53,15 @@ constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
 constexpr uint16_t DIM0 = 0;
 constexpr uint16_t DIM1 = 1;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-// 名义门限（2026-10-30晚扩域拍板）：CPerG<=128且HxW<=8→128（两轴各自判定，名义域）；
-// 真正准入为DoOpTiling内UB精确口径校验（g批全加载[gF,CpgAlign]各块放不下则gFactor一路
-// 收缩到1，仍放不下返回GRAPH_PARAM_INVALID，框架按优先级自动回落bigNG(120)/mix兜底）
+// ---- 模板定位域门限常量（2026-11-04 路由重设计简化版，A5=56核/VL=64实测标定） ----
+// 单g尺寸上限：Cpg>4096为大Cpg域（归BatchGroupRecompute/mix）；HxW>2*VL为折叠路径域
+// （归BatchGroupRecompute/mix）——未对齐HxW在折叠路径实测劣化1.13~1.73×，直通域
+// （HxW<=2*VL=128）未对齐实测无劣化（128case对齐网格全赢+fuzz未对齐hw<=128全赢），
+// 域界即直通/折叠的结构边界，无需对齐性判别
+constexpr int64_t FULL_LOAD_MAX_CPERG = 4096;
+// NG批载摊薄下界（单一门限）：NG<=512的hw1/小单g族实测1.08~1.9×劣化（块数少批摊薄
+// 不足，为旧g_full/c_full one-pass强域）；gPerTile>=1的可载性由DoOpTiling结构校验承接
+constexpr int64_t FULL_LOAD_MIN_NXG = 512;
 // per-g tile的Cpg方向分块行数两档口径（单tile buffer，fp32字节基准）：
 // TILE_FLOOR_BYTES保底档——第一遍gFactor优先求解的tile预留（HW=1/多g可整批域的最终档，
 // 与原固定8K行为一致）；TILE_CAP_BYTES上限档——第二遍tile按UB剩余预算自适应放大的封顶
@@ -58,7 +71,7 @@ constexpr int64_t TILE_CAP_BYTES = 32 * 1024;
 // G/Cpg方向blocksize对齐粒度（元素，与kernel侧GF_CPG_ALIGN_ELEMS一致）：同时满足fp32(8)
 // 与b16(16)的32B对齐
 constexpr int64_t FUSED_GF_ALIGN = 16;
-// UB预留（与bigNG同款：pool分配余量）
+// UB预留（与batch_group_recompute同款：pool分配余量）
 constexpr uint32_t UB_RESERVE_SIZE = 1024;
 // workspace段数：wsDb/wsDg两段[NC]（stage4输入）
 constexpr int64_t WS_NC_BUF_COUNT = 2;
@@ -87,19 +100,20 @@ int64_t FindNearestPower2(const int64_t value)
 }
 } // namespace
 
-// gFullLoadPerf模板 tiling（优先级110，tilingKey 631~635）：小CPG×小HW域FuseStage123。
-// 独立模板实现（不与mix/full_load/bigNG系列共用tilingdata），stage4复用ra_reduce_common。
-// 覆盖范围：CPerG<=8 && HxW<=8（两轴各自判定）&& NG<=2M（非空输入；门限外回落bigNG）。
+// BatchGroupFullLoad模板 tiling（优先级110，tilingKey 631~635）：批全载甜点域FuseStage123。
+// 独立模板实现（不与mix/full_load/BatchGroupRecompute系列共用tilingdata），stage4复用ra_reduce_common。
+// 甜点域（IsCapable域门限，2026-11-04路由重设计简化版）：NG>512 && Cpg<=4096 && HxW<=2*VL，
+// 域外回落BatchGroupRecompute(120)/mix(200)兜底。
 // 计算划分2段：FuseStage（融合stage1~3：per-g ds/db→dgamma/dbeta→sum1/sum2→c2/c3→dx，
 // NGLoop分核） + stage4（NC reduce成C，复用ra_reduce_common）
-class GroupNormGradGFullLoadPerfTiling : public GroupNormGradTilingBase {
+class GroupNormGradBatchGroupFullLoadTiling : public GroupNormGradTilingBase {
 public:
-    explicit GroupNormGradGFullLoadPerfTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
+    explicit GroupNormGradBatchGroupFullLoadTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
 
 protected:
     // 1、获取INPUT/OUTPUT/ATTR信息（含HxW/require开关解析与dtype合法性校验）
     ge::graphStatus GetShapeAttrsInfo() override;
-    // 3、模板能力自判（小CPG×小HW门限；平台sanity）
+    // 3、模板能力自判（批全载甜点域门限；平台sanity）
     bool IsCapable() override;
     // 4、计算数据切分TilingData（FuseStage的gFactor与NGLoop分核 + stage4的ra_reduce切分）
     ge::graphStatus DoOpTiling() override;
@@ -111,7 +125,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    // dtype字节数（fp32=4/fp16=2/bf16=2；非法dtype输出详细错误日志并返回0；与bigNG同源）
+    // dtype字节数（fp32=4/fp16=2/bf16=2；非法dtype输出详细错误日志并返回0；与batch_group_recompute同源）
     static inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dtypeStr)
     {
         constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
@@ -140,7 +154,7 @@ private:
 
 private:
     const char* opName = "GroupNormGrad";
-    GroupNormGradGFullLoadPerfTilingData tilingData;
+    GroupNormGradBatchGroupFullLoadTilingData tilingData;
     // shape派生量
     int64_t NxG_ = 0;
     int64_t NxC_ = 0;
@@ -166,8 +180,38 @@ private:
     uint32_t modeKey_ = 640;
 };
 
-ge::graphStatus GroupNormGradGFullLoadPerfTiling::GetShapeAttrsInfo()
+ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::GetShapeAttrsInfo()
 {
+    // ---- 域外早退（多模板共存host开销最小化，2026-11-04 A5实测标定） ----
+    // 本模板优先级110先于BatchGroupRecompute(120)/mix(200)被尝试，域外case若走完整
+    // GetShapeAttrsInfo+GetPlatformInfo+IsCapable才退出，mix兜底case每次执行白付两遍
+    // 全量解析（A5实测mix小case整体+1~2.5us、最深1.46×）——三条域门限只依赖dy shape
+    // 三个维、num_groups与compileInfo的vectorLen，域外直接GRAPH_PARAM_INVALID回落
+    // （约7次gert调用），判定与IsCapable逐字同口径（quick gate通过集==IsCapable通过集）
+    do {
+        auto quickInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
+        if (quickInfo == nullptr) {
+            break; // compileInfo异常交由后续完整流程报错
+        }
+        auto quickShape = context_->GetInputShape(INPUT_IDX_DY);
+        const int64_t* quickG = context_->GetAttrs()->GetAttrPointer<int64_t>(0);
+        if (quickShape == nullptr || quickG == nullptr || *quickG <= 0) {
+            break; // 入参异常交由后续完整流程报详细错误
+        }
+        auto dyQuick = quickShape->GetStorageShape();
+        const int64_t quickN = dyQuick.GetDim(DIM0);
+        const int64_t quickCpg = dyQuick.GetDim(DIM1) / (*quickG);
+        int64_t quickHw = 1;
+        for (uint32_t dimIdx = 2; dimIdx < dyQuick.GetDimNum(); dimIdx++) {
+            quickHw *= dyQuick.GetDim(dimIdx);
+        }
+        const int64_t quickVl = static_cast<int64_t>(quickInfo->vectorLen) / FLOAT_DTYPE_BYTES;
+        if (quickN * (*quickG) <= FULL_LOAD_MIN_NXG || quickCpg > FULL_LOAD_MAX_CPERG ||
+            quickHw > 2 * quickVl) {
+            return ge::GRAPH_PARAM_INVALID; // 域外早退：跳过本模板，框架按优先级回落
+        }
+    } while (false);
+
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
     commonParams.tTypeStr = dyDesc->GetDataType();
@@ -213,11 +257,11 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::GetShapeAttrsInfo()
     // float32/float16/bfloat16，直接失败
     OP_TILING_CHECK(
         GetTypeSize(context_, commonParams.tTypeStr) == 0 || GetTypeSize(context_, commonParams.uTypeStr) == 0,
-        OP_LOGE(context_->GetNodeName(), "g_full_load_perf dtype not supported."), return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "batch_group_full_load dtype not supported."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-bool GroupNormGradGFullLoadPerfTiling::IsCapable()
+bool GroupNormGradBatchGroupFullLoadTiling::IsCapable()
 {
     // 平台信息 sanity（compile info异常时不可用）
     if (commonParams.ubSizePlatForm == 0 || commonParams.coreNum == 0 || commonParams.blockSize == 0 ||
@@ -225,16 +269,30 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
         return false;
     }
 
-    // 架构门限：本模板仅在DAV_3510/DAV_5102验证（其余regbase架构回落bigNG/mix既有模板，
+    // 架构门限：本模板仅在DAV_3510/DAV_5102验证（其余regbase架构回落batch_group_recompute/mix既有模板，
     // 避免未验证路径）
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_5102) {
         return false;
     }
-    // 名义门限已放开（2026-11-03）：不再在此拦截CPerG/HxW/NG，准入完全由DoOpTiling的能力
-    // 校验决定（HxW<=2VL融合VF两段式上限、HW=1 flat批整g容量、gFactor UB精确校验、stage4
-    // NCreduceTiling校验，不满足返回失败，框架按优先级自动回落bigNG/mix兜底）
+    // ---- 模板定位域门限（2026-11-04 路由重设计简化版：empty=100 → 本模板110 →
+    // BatchGroupRecompute=120 → mix=200兜底，按模板特性划分case从属） ----
+    // 本模板（单核gTile+单次gFactor批载全载+one pass）甜点域三条门限，域外回落后续：
+    // (1) NG>512：批载摊薄下界——NG<=512时NGLoop块数少批摊薄不足（NG<=56小形状族
+    //     实测1.1~1.9×、NG=64~512的hw1大cpg与小单g族实测1.08~1.28×），均为旧mix
+    //     g_full/c_full one-pass强域；
+    // (2) Cpg<=4096：更大Cpg为大Cpg域（归BatchGroupRecompute/mix）；
+    // (3) HxW<=2*VL：融合VF单/两段直通域——未对齐HxW直通域实测无劣化（128case对齐
+    //     网格全赢+fuzz未对齐hw<=128全赢），(2VL,256]折叠路径未对齐实测1.13~1.73×
+    //     劣化（折叠路径整体不进本域，后续排查折叠未对齐性能后可扩）。
+    // gPerTile>=1的可载性约束由DoOpTiling结构校验承接（HW=1 flat批整g容量
+    // gPerTile>=1、gFactor UB精确口径收缩到1仍放不下则拒绝），不满足时框架按
+    // 优先级自动回落BatchGroupRecompute(120)/mix(200)兜底。
+    if (NxG_ <= FULL_LOAD_MIN_NXG || commonParams.CPerG > FULL_LOAD_MAX_CPERG ||
+        commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen)) {
+        return false;
+    }
     return true;
 }
 
@@ -244,8 +302,8 @@ bool GroupNormGradGFullLoadPerfTiling::IsCapable()
 // buffer[U]与fp32块(dx) + dgamma/db块双buffer + ds/db块 + sum1/sum2与
 // c2/c3行(dx) + LastReduceSum折叠临时（CPerG>2*VL折叠/否则[VecLen]占位）。
 // cpgChunk为入参（两遍求解的当前tile档；传0即tile项清零=非tile项精确占用）
-int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFactor,
-                                                              const int64_t cpgChunk) const
+int64_t GroupNormGradBatchGroupFullLoadTiling::FusedGFactorUbBytes(const int64_t gFactor,
+                                                                   const int64_t cpgChunk) const
 {
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
@@ -303,7 +361,7 @@ int64_t GroupNormGradGFullLoadPerfTiling::FusedGFactorUbBytes(const int64_t gFac
     return bytes;
 }
 
-ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
+ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::DoOpTiling()
 {
     // ---------- 能力校验（第二层拦截，名义门限放开后由此承接全部准入） ----------
     // 融合VF行AR reduce：HxW<=2*VL走单/两段；HxW>2*VL走折叠双流VF（魔改LastReduceSum双流），
@@ -315,7 +373,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         hwFoldPoint = FindNearestPower2(
             Ops::Base::CeilDiv(commonParams.HxW, static_cast<int64_t>(commonParams.vectorLen)));
         OP_TILING_CHECK(hwFoldPoint > 2 * static_cast<int64_t>(commonParams.vectorLen),
-                        OP_LOGI(context_->GetNodeName(), "g_full_load_perf fold 2VL limit. HxW: %ld",
+                        OP_LOGI(context_->GetNodeName(), "batch_group_full_load fold 2VL limit. HxW: %ld",
                                 commonParams.HxW),
                         return ge::GRAPH_PARAM_INVALID);
     }
@@ -392,7 +450,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
         gFactor--;
     }
     OP_TILING_CHECK(gFactor < CONST_ONE,
-                    OP_LOGI(context_->GetNodeName(), "g_full_load_perf fused gFactor not feasible. CPerG: %ld, G: %ld",
+                    OP_LOGI(context_->GetNodeName(), "batch_group_full_load fused gFactor not feasible. CPerG: %ld, G: %ld",
                             commonParams.CPerG, commonParams.G),
                     return ge::GRAPH_PARAM_INVALID);
 
@@ -447,7 +505,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     }
     // HW=1 flat批整g容量（gPerTile>=1，flat批不跨tile拆g）：按最终档tile校验，超限回落
     OP_TILING_CHECK(commonParams.HxW == CONST_ONE && cpgChunk * hwAlign < commonParams.CPerG,
-                    OP_LOGI(context_->GetNodeName(), "g_full_load_perf flat tile capacity. CPerG: %ld",
+                    OP_LOGI(context_->GetNodeName(), "batch_group_full_load flat tile capacity. CPerG: %ld",
                             commonParams.CPerG),
                     return ge::GRAPH_PARAM_INVALID);
     fusedCpgChunk_ = static_cast<uint32_t>(cpgChunk);
@@ -482,7 +540,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
 
     // ---------- stage4（NC reduce成C，复用ra_reduce_common公共件） ----------
     // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数；
-    // UB预算按平台全量UB对半分再双buffer，块对齐（bigNG stage4同款，无SIMT DataCache预留）
+    // UB预算按平台全量UB对半分再双buffer，块对齐（batch_group_recompute stage4同款，无SIMT DataCache预留）
     RaReduceCommonParam raParam;
     raParam.c = commonParams.C;
     raParam.reduceNCnt = commonParams.N;
@@ -492,13 +550,13 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::DoOpTiling()
     raParam.coreNum = commonParams.coreNum;
     raParam.blockSize = commonParams.blockSize;
     OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
-                    OP_LOGI(context_->GetNodeName(), "g_full_load_perf stage4 not capable"),
+                    OP_LOGI(context_->GetNodeName(), "batch_group_full_load stage4 not capable"),
                     return ge::GRAPH_PARAM_INVALID);
     stage4UsedCoreNum_ = raReduce_.get_coreNum();
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t GroupNormGradGFullLoadPerfTiling::GetTilingKey() const
+uint64_t GroupNormGradBatchGroupFullLoadTiling::GetTilingKey() const
 {
     uint64_t tilingKey = this->modeKey_;
     if (commonParams.tTypeStr == ge::DataType::DT_FLOAT) {
@@ -516,11 +574,11 @@ uint64_t GroupNormGradGFullLoadPerfTiling::GetTilingKey() const
             tilingKey += static_cast<uint64_t>(GNGDtypeKey::BF16_FLOAT);
         }
     }
-    OP_LOGD(opName, "g_full_load_perf tilingKey = %lld.", tilingKey);
+    OP_LOGD(opName, "batch_group_full_load tilingKey = %lld.", tilingKey);
     return tilingKey;
 }
 
-ge::graphStatus GroupNormGradGFullLoadPerfTiling::GetWorkspaceSize()
+ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::GetWorkspaceSize()
 {
     // workspace布局（float元素）：wsDb[NC] | wsDg[NC]（FuseStage块内直写，stage4按[N][C]行读）
     workSpaceSize_ = WS_NC_BUF_COUNT * NxC_;
@@ -531,7 +589,7 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradGFullLoadPerfTiling::PostTiling()
+ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::PostTiling()
 {
     SetTilingData();
     PrintTilingData();
@@ -545,28 +603,28 @@ ge::graphStatus GroupNormGradGFullLoadPerfTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void GroupNormGradGFullLoadPerfTiling::SetTilingData()
+void GroupNormGradBatchGroupFullLoadTiling::SetTilingData()
 {
-    tilingData.gFullLoadPerfBase.set_N(commonParams.N);
-    tilingData.gFullLoadPerfBase.set_C(commonParams.C);
-    tilingData.gFullLoadPerfBase.set_G(commonParams.G);
-    tilingData.gFullLoadPerfBase.set_HW(commonParams.HxW);
-    tilingData.gFullLoadPerfBase.set_ubSize(static_cast<int32_t>(commonParams.ubSizePlatForm));
-    tilingData.gFullLoadPerfBase.set_dxIsRequire(commonParams.dxIsRequire ? 1 : 0);
-    tilingData.gFullLoadPerfBase.set_dgammaIsRequire(commonParams.dgammaIsRequire ? 1 : 0);
-    tilingData.gFullLoadPerfBase.set_dbetaIsRequire(commonParams.dbetaIsRequire ? 1 : 0);
-    tilingData.gFullLoadPerfBase.set_fusedUsedCoreNum(fusedUsedCoreNum_);
-    tilingData.gFullLoadPerfBase.set_fusedGFactor(fusedGFactor_);
-    tilingData.gFullLoadPerfBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
-    tilingData.gFullLoadPerfBase.set_fusedCpgChunk(fusedCpgChunk_);
-    tilingData.gFullLoadPerfBase.set_fusedGFactorAlignBlock(static_cast<uint32_t>(fusedGFactorAlignBlock_));
-    tilingData.gFullLoadPerfBase.set_fusedGLoopCnt(static_cast<uint32_t>(fusedGLoopCnt_));
-    tilingData.gFullLoadPerfBase.set_fusedGTailBlockLen(static_cast<uint32_t>(fusedGTailBlockLen_));
-    tilingData.gFullLoadPerfBase.set_fusedCpgAlignBlock(static_cast<uint32_t>(fusedCpgAlignBlock_));
-    tilingData.gFullLoadPerfBase.set_fusedHwAlign(static_cast<uint32_t>(fusedHwAlign_));
-    tilingData.gFullLoadPerfBase.set_fusedReduceTmpElems(fusedReduceTmpElems_);
-    tilingData.gFullLoadPerfBase.set_fusedFoldTmpElems(fusedFoldTmpElems_);
-    tilingData.gFullLoadPerfBase.set_sInv(sInv_);
+    tilingData.batchGroupFullLoadBase.set_N(commonParams.N);
+    tilingData.batchGroupFullLoadBase.set_C(commonParams.C);
+    tilingData.batchGroupFullLoadBase.set_G(commonParams.G);
+    tilingData.batchGroupFullLoadBase.set_HW(commonParams.HxW);
+    tilingData.batchGroupFullLoadBase.set_ubSize(static_cast<int32_t>(commonParams.ubSizePlatForm));
+    tilingData.batchGroupFullLoadBase.set_dxIsRequire(commonParams.dxIsRequire ? 1 : 0);
+    tilingData.batchGroupFullLoadBase.set_dgammaIsRequire(commonParams.dgammaIsRequire ? 1 : 0);
+    tilingData.batchGroupFullLoadBase.set_dbetaIsRequire(commonParams.dbetaIsRequire ? 1 : 0);
+    tilingData.batchGroupFullLoadBase.set_fusedUsedCoreNum(fusedUsedCoreNum_);
+    tilingData.batchGroupFullLoadBase.set_fusedGFactor(fusedGFactor_);
+    tilingData.batchGroupFullLoadBase.set_fusedNGLoopPerCore(fusedNGLoopPerCore_);
+    tilingData.batchGroupFullLoadBase.set_fusedCpgChunk(fusedCpgChunk_);
+    tilingData.batchGroupFullLoadBase.set_fusedGFactorAlignBlock(static_cast<uint32_t>(fusedGFactorAlignBlock_));
+    tilingData.batchGroupFullLoadBase.set_fusedGLoopCnt(static_cast<uint32_t>(fusedGLoopCnt_));
+    tilingData.batchGroupFullLoadBase.set_fusedGTailBlockLen(static_cast<uint32_t>(fusedGTailBlockLen_));
+    tilingData.batchGroupFullLoadBase.set_fusedCpgAlignBlock(static_cast<uint32_t>(fusedCpgAlignBlock_));
+    tilingData.batchGroupFullLoadBase.set_fusedHwAlign(static_cast<uint32_t>(fusedHwAlign_));
+    tilingData.batchGroupFullLoadBase.set_fusedReduceTmpElems(fusedReduceTmpElems_);
+    tilingData.batchGroupFullLoadBase.set_fusedFoldTmpElems(fusedFoldTmpElems_);
+    tilingData.batchGroupFullLoadBase.set_sInv(sInv_);
 
     // stage4公共件切分量逐字段拷贝（tilingData.raReduceCommon初值为全0，不拷贝则kernel侧
     // stage4读到N=0/C=0直接空转，dgamma/dbeta不落盘）
@@ -585,33 +643,33 @@ void GroupNormGradGFullLoadPerfTiling::SetTilingData()
     tilingData.raReduceCommon.set_cacheBufferCount(raReduce_.get_cacheBufferCount());
 }
 
-void GroupNormGradGFullLoadPerfTiling::PrintTilingData()
+void GroupNormGradBatchGroupFullLoadTiling::PrintTilingData()
 {
-    OP_LOGD(opName, "g_full_load_perf N:                 %ld.", commonParams.N);
-    OP_LOGD(opName, "g_full_load_perf C:                 %ld.", commonParams.C);
-    OP_LOGD(opName, "g_full_load_perf G:                 %ld.", commonParams.G);
-    OP_LOGD(opName, "g_full_load_perf HW:                %ld.", commonParams.HxW);
-    OP_LOGD(opName, "g_full_load_perf CPerG:             %ld.", commonParams.CPerG);
-    OP_LOGD(opName, "g_full_load_perf ubSize:            %ld.", static_cast<int64_t>(commonParams.ubSizePlatForm));
-    OP_LOGD(opName, "g_full_load_perf dxIsRequire:       %d.", commonParams.dxIsRequire ? 1 : 0);
-    OP_LOGD(opName, "g_full_load_perf dgammaIsRequire:   %d.", commonParams.dgammaIsRequire ? 1 : 0);
-    OP_LOGD(opName, "g_full_load_perf dbetaIsRequire:    %d.", commonParams.dbetaIsRequire ? 1 : 0);
-    OP_LOGD(opName, "g_full_load_perf fusedUsedCoreNum:  %u.", fusedUsedCoreNum_);
-    OP_LOGD(opName, "g_full_load_perf fusedGFactor:      %u.", fusedGFactor_);
-    OP_LOGD(opName, "g_full_load_perf fusedNGLoopPerCore:%u.", fusedNGLoopPerCore_);
-    OP_LOGD(opName, "g_full_load_perf fusedCpgChunk:     %u.", fusedCpgChunk_);
-    OP_LOGD(opName, "g_full_load_perf fusedGFactorAlignBlock: %ld.", fusedGFactorAlignBlock_);
-    OP_LOGD(opName, "g_full_load_perf fusedGLoopCnt:          %ld.", fusedGLoopCnt_);
-    OP_LOGD(opName, "g_full_load_perf fusedGTailBlockLen:     %ld.", fusedGTailBlockLen_);
-    OP_LOGD(opName, "g_full_load_perf fusedCpgAlignBlock:     %ld.", fusedCpgAlignBlock_);
-    OP_LOGD(opName, "g_full_load_perf fusedHwAlign:           %ld.", fusedHwAlign_);
-    OP_LOGD(opName, "g_full_load_perf fusedReduceTmpElems:    %u.", fusedReduceTmpElems_);
-    OP_LOGD(opName, "g_full_load_perf fusedFoldTmpElems:      %u.", fusedFoldTmpElems_);
-    OP_LOGD(opName, "g_full_load_perf sInv:                  %f.", sInv_);
-    OP_LOGD(opName, "g_full_load_perf stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
+    OP_LOGD(opName, "batch_group_full_load N:                 %ld.", commonParams.N);
+    OP_LOGD(opName, "batch_group_full_load C:                 %ld.", commonParams.C);
+    OP_LOGD(opName, "batch_group_full_load G:                 %ld.", commonParams.G);
+    OP_LOGD(opName, "batch_group_full_load HW:                %ld.", commonParams.HxW);
+    OP_LOGD(opName, "batch_group_full_load CPerG:             %ld.", commonParams.CPerG);
+    OP_LOGD(opName, "batch_group_full_load ubSize:            %ld.", static_cast<int64_t>(commonParams.ubSizePlatForm));
+    OP_LOGD(opName, "batch_group_full_load dxIsRequire:       %d.", commonParams.dxIsRequire ? 1 : 0);
+    OP_LOGD(opName, "batch_group_full_load dgammaIsRequire:   %d.", commonParams.dgammaIsRequire ? 1 : 0);
+    OP_LOGD(opName, "batch_group_full_load dbetaIsRequire:    %d.", commonParams.dbetaIsRequire ? 1 : 0);
+    OP_LOGD(opName, "batch_group_full_load fusedUsedCoreNum:  %u.", fusedUsedCoreNum_);
+    OP_LOGD(opName, "batch_group_full_load fusedGFactor:      %u.", fusedGFactor_);
+    OP_LOGD(opName, "batch_group_full_load fusedNGLoopPerCore:%u.", fusedNGLoopPerCore_);
+    OP_LOGD(opName, "batch_group_full_load fusedCpgChunk:     %u.", fusedCpgChunk_);
+    OP_LOGD(opName, "batch_group_full_load fusedGFactorAlignBlock: %ld.", fusedGFactorAlignBlock_);
+    OP_LOGD(opName, "batch_group_full_load fusedGLoopCnt:          %ld.", fusedGLoopCnt_);
+    OP_LOGD(opName, "batch_group_full_load fusedGTailBlockLen:     %ld.", fusedGTailBlockLen_);
+    OP_LOGD(opName, "batch_group_full_load fusedCpgAlignBlock:     %ld.", fusedCpgAlignBlock_);
+    OP_LOGD(opName, "batch_group_full_load fusedHwAlign:           %ld.", fusedHwAlign_);
+    OP_LOGD(opName, "batch_group_full_load fusedReduceTmpElems:    %u.", fusedReduceTmpElems_);
+    OP_LOGD(opName, "batch_group_full_load fusedFoldTmpElems:      %u.", fusedFoldTmpElems_);
+    OP_LOGD(opName, "batch_group_full_load sInv:                  %f.", sInv_);
+    OP_LOGD(opName, "batch_group_full_load stage4UsedCoreNum: %u.", stage4UsedCoreNum_);
 }
 
-// 注册 gFullLoadPerf 模板 tiling（优先级110：empty=100空tensor兜底之后、bigNG=120之前，
-// 小CPG×小HW极小组场景由本类接管，门限外回落bigNG/mix）
-REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradGFullLoadPerfTiling, 110);
+// 注册 BatchGroupFullLoad 模板 tiling（优先级110：empty=100空tensor兜底之后、BatchGroupRecompute=120之前，
+// 批全载甜点域由本类接管，域外回落BatchGroupRecompute(120)/mix(200)兜底）
+REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradBatchGroupFullLoadTiling, 110);
 } // namespace optiling

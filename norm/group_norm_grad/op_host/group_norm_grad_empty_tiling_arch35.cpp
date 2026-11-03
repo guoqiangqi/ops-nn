@@ -162,7 +162,7 @@ void GroupNormGradEmptyTiling::CalcRowsAndCols(gert::Shape& gammaShape)
 ge::graphStatus GroupNormGradEmptyTiling::CheckInputAndOutput()
 {
     // C / G must not be zero, and C must be an integer multiple of G.
-    // 各模板承载能力由自身IsCapable动态判定（bigNG重计算模板按CpgFactor分块承接任意
+    // 各模板承载能力由自身IsCapable动态判定（batch_group_recompute重计算模板按CpgFactor分块承接任意
     // 超大CperG），此处不再做静态CperG上限拦截。
     if (commonParams.C != 0 && (commonParams.CPerG == 0 || commonParams.C % commonParams.G != 0)) {
         std::string errMsg = "num_groups is invalid. C / num_groups must not be zero and C must be an integer "

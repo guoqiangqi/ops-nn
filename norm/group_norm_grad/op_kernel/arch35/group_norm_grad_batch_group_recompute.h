@@ -9,8 +9,9 @@
  */
 
 /* !
- * \file group_norm_grad_big_ng_recompute_cperg_hw.h
- * \brief bigNG重计算模板（BigNGRecomputeCpergHW）kernel（tilingKey 621~625）：NGLoop/NGCpgLoop
+ * \file group_norm_grad_batch_group_recompute.h
+ * \brief BatchGroupRecompute模板kernel（原bigNG重计算模板，2026-11-04按模板定位更名并重设路由：
+ * 只承接大Cpg域Cpg>8000与小NG大Cpg分核域，其余回落mix）（tilingKey 621~625）：NGLoop/NGCpgLoop
  * 分核重计算CperG/HW（stage1~stage4四段计算），承接全部计算shape（含split_cperg设计所覆盖的
  * CperG/HW/NG全域）。独立模板实现（不与mix/full_load系列共用基类/tilingdata）；lngv3提取件
  * （LastReduceSum/UpdateCache/VectorAdd/FindNearestPower2）与搬运类函数均已上移master公共
@@ -65,10 +66,10 @@ namespace GroupNormGrad {
 using namespace AscendC;
 
 template <typename T, typename U>
-class GroupNormGradBigNGRecomputeCpergHw : public GroupNormGradBase {
+class GroupNormGradBatchGroupRecompute : public GroupNormGradBase {
 public:
-    __aicore__ inline GroupNormGradBigNGRecomputeCpergHw() : GroupNormGradBase(){};
-    __aicore__ inline ~GroupNormGradBigNGRecomputeCpergHw(){};
+    __aicore__ inline GroupNormGradBatchGroupRecompute() : GroupNormGradBase(){};
+    __aicore__ inline ~GroupNormGradBatchGroupRecompute(){};
 
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx,
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace, GM_ADDR tilingData, TPipe* pipeIn);
@@ -76,13 +77,13 @@ public:
 
 private:
     // 总体
-    __aicore__ inline void BigNGBaseInit();
+    __aicore__ inline void BatchGroupRecomputeBaseInit();
     // ==================== stage1：reduce HW得ds/db（NC分核、HW二分折叠分块） ====================
-    __aicore__ inline void BigNGStage1Init();
-    __aicore__ inline void BigNGStage1Process();
+    __aicore__ inline void BatchGroupRecomputeStage1Init();
+    __aicore__ inline void BatchGroupRecomputeStage1Process();
     // 单个HW分块搬入：dy/x [ncOff起curNC行]x[hwOff起curHw列]（按行pitch=HwAlign对齐搬入，
     // GM行距整行HxW），主块/折叠块共用
-    __aicore__ inline void BigNGStage1LoadBlock(int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHw,
+    __aicore__ inline void BatchGroupRecomputeStage1LoadBlock(int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHw,
                                                 LocalTensor<T>& dyBlock, LocalTensor<T>& xBlock);
     // 主块乘法物化：ds=x*dy、db=dy物化到fp32数据块（b16在寄存器内cast；不reduce，
     // reduce统一在折叠块加到主块之后进行）
@@ -95,17 +96,17 @@ private:
                                                      const LocalTensor<float>& dsBlock,
                                                      const LocalTensor<float>& dbBlock, int64_t curNC, int64_t foldHw);
     // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
-    __aicore__ inline void BigNGStage1CopyOutResult(TQue<QuePosition::VECOUT, 2>& outQueue,
+    __aicore__ inline void BatchGroupRecomputeStage1CopyOutResult(TQue<QuePosition::VECOUT, 2>& outQueue,
                                                     const GlobalTensor<float>& dstGM,
                                                     const LocalTensor<float>& cacheRow, int64_t curNC);
     // ==================== HW=1高速分支：stage1 flat直出（[NC,1]元素连续） ====================
     // stage1整体flat化：dy/x按[curNC]1D直搬→ds=x*dy/db=dy双流elementwise VF直写outQue→1D搬出
     // wsDs/wsDb；N=1时db流值即dbeta直接cast写出dbetaOut；dbeta-only（N=1且无stage2消费者）时
     // wsDs/wsDb不落GM、x不搬入（dy单流直落U）
-    __aicore__ inline void BigNGStage1ProcessHw1();
+    __aicore__ inline void BatchGroupRecomputeStage1ProcessHw1();
     // N=1 dbeta直出（通用stage1路径共用）：db二分树结果行cast到U经outQueueDb（fp32口径buffer，
     // U半量富余）1D搬出dbetaOut（db行和即最终输出，NC reduce恒等；原wsDb落GM+stage4读回退化）
-    __aicore__ inline void BigNGStage1CopyOutDbetaDirect(const LocalTensor<float>& dbCacheRow,
+    __aicore__ inline void BatchGroupRecomputeStage1CopyOutDbetaDirect(const LocalTensor<float>& dbCacheRow,
                                                          int64_t ncOff,
                                                          int64_t curNC);
     // HW=1 flat双流elementwise VF：ds=x*dy、db=dy（装载即cast，HW=1行和=元素本身）直写dsOut/dbOut
@@ -121,27 +122,27 @@ private:
     __aicore__ inline void Stage1Hw1DyToUVF(const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU,
                                             int64_t curNC);
     // ==================== stage2：NC reduce成NG + dgamma中间量 + c2/c3（NGLoop分核） ====================
-    __aicore__ inline void BigNGStage2Init();
-    __aicore__ inline void BigNGStage2Process();
+    __aicore__ inline void BatchGroupRecomputeStage2Init();
+    __aicore__ inline void BatchGroupRecomputeStage2Process();
     // 单个NGLoop数据块处理：mean/rstd整行搬入 -> Cpg方向二分折叠分块=轮（dgamma分支+乘gamma+
     // 折叠Add+AR reduce+UpdataCache）-> 块末二分树结果行vector计算c2/c3搬出workspace
-    __aicore__ inline void BigNGStage2ComputeBlock(int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG,
+    __aicore__ inline void BatchGroupRecomputeStage2ComputeBlock(int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG,
                                                    const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
                                                    const LocalTensor<float>& dsSumCache,
                                                    const LocalTensor<float>& dbSumCache,
                                                    const LocalTensor<float>& sumPart,
                                                    const LocalTensor<float>& reduceSumTmp);
     // mean/rstd整行搬入（ngOffset，长度curG）并落到fp32行（块内dgamma/c2c3共用，vector方式）
-    __aicore__ inline void BigNGStage2LoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
+    __aicore__ inline void BatchGroupRecomputeStage2LoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
                                                 int64_t curG, const LocalTensor<float>& f32Row);
     // [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactorAlign），主块/折叠块共用
     template <typename V>
-    __aicore__ inline LocalTensor<V> BigNGStage2LoadBlock(TQue<QuePosition::VECIN, 2>& inQueue,
+    __aicore__ inline LocalTensor<V> BatchGroupRecomputeStage2LoadBlock(TQue<QuePosition::VECIN, 2>& inQueue,
                                                           const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg);
     // dgamma中间量：dgamma[g][c] = (ds[g][c] - db[g][c]*mean[g]) * rstd[g]（mean/rstd按行取单元素
     // BRC广播；Neg + MulAddDst构成FMA结构，括号次序与标量版逐序一致；先于乘gamma用原始
     // ds/db计算）并搬出GM
-    __aicore__ inline void BigNGStage2ComputeDgammaBlock(
+    __aicore__ inline void BatchGroupRecomputeStage2ComputeDgammaBlock(
         const GlobalTensor<float>& dgammaGM, int64_t cStart, const LocalTensor<float>& dsBlock,
         const LocalTensor<float>& dbBlock, const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
         int64_t curG, int64_t curCpg);
@@ -149,35 +150,35 @@ private:
     // 直接StoreOneTensorForDtypeT落U经outQueueDgamma（fp32口径buffer，U半量富余）搬出dgammaOut
     // （cStart行基址、GM行距CPerG与wsDgamma逐字同构——N=1时NC偏移即C偏移）；cast与stage4的
     // VFCastFloat2T同castTrait位级等价，wsDgamma不再落GM
-    __aicore__ inline void BigNGStage2DgammaN1Direct(int64_t cStart,
+    __aicore__ inline void BatchGroupRecomputeStage2DgammaN1Direct(int64_t cStart,
                                                       const LocalTensor<float>& dsBlock,
                                                       const LocalTensor<float>& dbBlock,
                                                       const LocalTensor<float>& meanF32,
                                                       const LocalTensor<float>& rstdF32, int64_t curG,
                                                       int64_t curCpg);
     // 数据块乘gamma（逐行物化乘积，reduce阶段纯求和）：block[g][:] *= gammaBlock[g][:]
-    __aicore__ inline void BigNGStage2MulBlockByGamma(const LocalTensor<float>& block, const LocalTensor<U>& gammaBlock,
+    __aicore__ inline void BatchGroupRecomputeStage2MulBlockByGamma(const LocalTensor<float>& block, const LocalTensor<U>& gammaBlock,
                                                       int64_t curG, int64_t curCpg);
     // c2/c3行计算（块末二分树结果行sum1/sum2 + mean/rstd行）：显式使用vector的Neg + MulAddDst
     // 构成FMA结构，括号与标量版逐序一致（用户已做诱导fma的括号，不得改写结合方式）：
     //   c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
     //   c3 = (0 - c2) * mean + (0 - sum2*rstd*s)
-    __aicore__ inline void BigNGComputeC2C3Rows(const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res,
+    __aicore__ inline void BatchGroupRecomputeComputeC2C3Rows(const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res,
                                                 const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
                                                 const LocalTensor<float>& c2Res, const LocalTensor<float>& c3Res,
                                                 const int64_t ngCount, const float s);
     // ==================== stage3：计算dx（NGCpgLoop分核、cpg切UB） ====================
-    __aicore__ inline void BigNGStage3Init();
-    __aicore__ inline void BigNGStage3Process();
+    __aicore__ inline void BatchGroupRecomputeStage3Init();
+    __aicore__ inline void BatchGroupRecomputeStage3Process();
     // 单个NGCpg数据块处理：gamma搬入+rstd*gamma行驻留UB -> HW方向分块内循环（dy/x搬入+
     // VF计算dx+搬出）；c2/c3/rstd标量按ngIdx取一次（块内共享）
-    __aicore__ inline void BigNGStage3ComputeBlock(int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar,
+    __aicore__ inline void BatchGroupRecomputeStage3ComputeBlock(int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar,
                                                    float c2, float c3, const LocalTensor<float>& rstdMulGamma);
     // ==================== HW=1高速分支：stage3 flat dx（[Cpg,1]元素连续） ====================
     // stage3单块整体flat化：gamma搬入+rstd*gamma行（与通用路径共用RstdMulGammaRow，已是cpg轴
     // 向量化）→dy/x按[curCpg]1D直搬→flat dx VF→dx按[curCpg]1D直搬（GM的[Cpg,HW=1]块即连续
     // [curCpg]元素；通用路径逐行BRC+逐行1/64掩码替代为全VL向量化）
-    __aicore__ inline void BigNGStage3ComputeBlockHw1(int64_t nIdx, int64_t cpgOffset,
+    __aicore__ inline void BatchGroupRecomputeStage3ComputeBlockHw1(int64_t nIdx, int64_t cpgOffset,
                                                        int64_t curCpg,
                                                       float rstdScalar, float c2, float c3,
                                                       const LocalTensor<float>& rstdMulGamma);
@@ -340,9 +341,9 @@ private:
 
 // ============================ 总体 ============================
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGBaseInit()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeBaseInit()
 {
-    GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, cPerGBase, baseTd, tilingDataAddr_);
+    GET_TILING_DATA_MEMBER(GroupNormGradBatchGroupRecomputeTilingData, cPerGBase, baseTd, tilingDataAddr_);
     N = baseTd.N;
     C = baseTd.C;
     G = baseTd.G;
@@ -362,7 +363,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGBaseInit()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
                                                                       GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,
                                                                       GM_ADDR dbeta, GM_ADDR workspace,
                                                                       GM_ADDR tilingData, TPipe* pipeIn)
@@ -372,7 +373,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Init(GM_ADDR dy
     curBlockIdx_ = GetBlockIdx();
     tilingDataAddr_ = tilingData;
     workspaceAddr_ = workspace;
-    BigNGBaseInit();
+    BatchGroupRecomputeBaseInit();
 
     dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy, allEleNum);
     xInTensorGM.SetGlobalBuffer((__gm__ T*)x, allEleNum);
@@ -393,13 +394,13 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Init(GM_ADDR dy
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Process()
 {
     // stage1：reduce HW得ds/db（NC分核、HW二分折叠分块；单核处理完整HW，结果直接从cache层
     // 搬出GM）；stage1完成后SyncAll（stage2读wsDs/wsDb需全核可见）
     if (curBlockIdx_ < static_cast<int32_t>(stage1UsedCoreNum)) {
-        BigNGStage1Init();
-        BigNGStage1Process();
+        BatchGroupRecomputeStage1Init();
+        BatchGroupRecomputeStage1Process();
     }
     SyncAll();
 
@@ -408,8 +409,8 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     // 条件外全核参与，stage3读c2/c3需全核可见）
     if (dxIsRequire || dgammaIsRequire) {
         if (curBlockIdx_ < static_cast<int32_t>(stage2UsedCoreNum)) {
-            BigNGStage2Init();
-            BigNGStage2Process();
+            BatchGroupRecomputeStage2Init();
+            BatchGroupRecomputeStage2Process();
         }
     }
     SyncAll();
@@ -417,8 +418,8 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     // stage3：计算dx（NGCpgLoop分核：[CpgFactor,HW]数据块均分各核，cpg切UB）
     if (dxIsRequire) {
         if (curBlockIdx_ < static_cast<int32_t>(stage3UsedCoreNum)) {
-            BigNGStage3Init();
-            BigNGStage3Process();
+            BatchGroupRecomputeStage3Init();
+            BatchGroupRecomputeStage3Process();
         }
     }
 
@@ -429,15 +430,15 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     }
     if (N == 1) {
         // N=1高速分支：NC reduce退化为恒等——dbeta已由stage1直接cast写出dbetaOut（通用路径
-        // BigNGStage1CopyOutDbetaDirect/HW=1路径flat直出）、dgamma由stage2直出dgammaOut
-        // （BigNGStage2DgammaN1Direct），stage4整体跳过（省末尾SyncAll与wsDgamma/wsDb读回；
+        // BatchGroupRecomputeStage1CopyOutDbetaDirect/HW=1路径flat直出）、dgamma由stage2直出dgammaOut
+        // （BatchGroupRecomputeStage2DgammaN1Direct），stage4整体跳过（省末尾SyncAll与wsDgamma/wsDb读回；
         // N为全核一致量，各核同分支无同步问题）
         return;
     }
     // 前置屏障：stage2/stage3的buffer/queue未释放（free/reset收敛在stage4的Init），需等
     // 全部搬出落地后才能进入pool reset，同时隔离相邻stage的MTE并发；SyncAll需全核参与
     SyncAll();
-    GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, raReduceCommon, stage4Td, tilingDataAddr_);
+    GET_TILING_DATA_MEMBER(GroupNormGradBatchGroupRecomputeTilingData, raReduceCommon, stage4Td, tilingDataAddr_);
     // 双流三段式：dgamma/dbeta的搬运/计算/搬出段由公共件内各自判断require并交织推进（两流
     // 互为流水掩盖），kernel侧不再分输出两次串行调用
     nlaseReduce_.Init(&stage4Td, pipe_, ubSize, baseBufPool, dgammaIsRequire, dbetaIsRequire);
@@ -446,9 +447,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
 
 // ============================ stage1: reduce HW得ds/db（NC分核、HW二分折叠分块） ============================
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1Init()
 {
-    GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, cPerGStage1, stage1Td, tilingDataAddr_);
+    GET_TILING_DATA_MEMBER(GroupNormGradBatchGroupRecomputeTilingData, cPerGStage1, stage1Td, tilingDataAddr_);
     stage1NcFactor = stage1Td.stage1NcFactor;
     stage1HwFactor = stage1Td.stage1HwFactor;
     // HW分块行pitch派生（行首32B对齐，冗余量不下发tilingdata）
@@ -508,11 +509,11 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init
 // UB切分层：NC块外层loop + HW主块轮内层loop，单块物化到数据块后按lngv3顺序执行：
 // 先把折叠块加到主块上，再LastReduceSum，再UpdataCache
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Process()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1Process()
 {
     if (HxW == 1) {
         // HW=1高速分支：行和=元素本身，物化/折叠/缓存链路整体跳过，flat双流直出
-        BigNGStage1ProcessHw1();
+        BatchGroupRecomputeStage1ProcessHw1();
         return;
     }
     LocalTensor<float> dsBlock = dsBlockBuf.Get<float>();
@@ -537,7 +538,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
             // 1. 主块：搬入dy/x并物化ds=x*dy、db=dy到fp32数据块（不reduce）
             LocalTensor<T> dyMain;
             LocalTensor<T> xMain;
-            BigNGStage1LoadBlock(ncOff, hwLoopIdx * stage1HwFactor, curNC, curHW, dyMain, xMain);
+            BatchGroupRecomputeStage1LoadBlock(ncOff, hwLoopIdx * stage1HwFactor, curNC, curHW, dyMain, xMain);
             Stage1ComputeMainBlock(dyMain, xMain, dsBlock, dbBlock, curNC, curHW);
             inQueueDy.FreeTensor(dyMain);
             inQueueX.FreeTensor(xMain);
@@ -550,7 +551,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
                 int64_t foldHwOff = (hwLoopIdx + stage1BasicBlockLoopCnt) * stage1HwFactor;
                 LocalTensor<T> dyFold;
                 LocalTensor<T> xFold;
-                BigNGStage1LoadBlock(ncOff, foldHwOff, curNC, foldHw, dyFold, xFold);
+                BatchGroupRecomputeStage1LoadBlock(ncOff, foldHwOff, curNC, foldHw, dyFold, xFold);
                 Stage1ComputeFoldAddBlock(dyFold, xFold, dsBlock, dbBlock, curNC, foldHw);
                 inQueueDy.FreeTensor(dyFold);
                 inQueueX.FreeTensor(xFold);
@@ -565,14 +566,14 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
         }
         // 单核持有完整HW，无需多核同步：直接取二分树结果cache层搬出到GM
         if (wsWriteNeeded) {
-            BigNGStage1CopyOutResult(outQueueDs, dsWorkspaceGMStage1[ncOff],
+            BatchGroupRecomputeStage1CopyOutResult(outQueueDs, dsWorkspaceGMStage1[ncOff],
                                      dsCache[stage1ResultCacheId * stage1RowsAlign], curNC);
-            BigNGStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff],
+            BatchGroupRecomputeStage1CopyOutResult(outQueueDb, dbWorkspaceGMStage1[ncOff],
                                      dbCache[stage1ResultCacheId * stage1RowsAlign], curNC);
         }
         if (N == 1 && dbetaIsRequire) {
             // N=1高速分支：db结果行即dbeta（NC reduce恒等），直接cast写出dbetaOut
-            BigNGStage1CopyOutDbetaDirect(dbCache[stage1ResultCacheId * stage1RowsAlign], ncOff, curNC);
+            BatchGroupRecomputeStage1CopyOutDbetaDirect(dbCache[stage1ResultCacheId * stage1RowsAlign], ncOff, curNC);
         }
     }
 }
@@ -580,7 +581,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
 // 单个HW分块搬入：dy/x [ncOff起curNC行]x[hwOff起curHw列]（按行pitch=HwAlign对齐搬入，GM行距
 // 整行HxW），主块/折叠块共用
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1LoadBlock(int64_t ncOff, int64_t hwOff,
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1LoadBlock(int64_t ncOff, int64_t hwOff,
                                                                                       int64_t curNC, int64_t curHw,
                                                                                       LocalTensor<T>& dyBlock,
                                                                                       LocalTensor<T>& xBlock)
@@ -599,7 +600,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Load
 // 主块乘法物化：ds=x*dy、db=dy物化到fp32数据块（b16在寄存器内cast到fp32；不reduce，
 // reduce统一在折叠块加到主块之后进行）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1ComputeMainBlock(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeMainBlock(
     const LocalTensor<T>& dyBlock, const LocalTensor<T>& xBlock, const LocalTensor<float>& dsBlock,
     const LocalTensor<float>& dbBlock, int64_t curNC, int64_t curHw)
 {
@@ -633,7 +634,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1ComputeMa
 // 折叠块计算并加到主块数据块上：ds += x*dy、db += dy（lngv3 ComputeDyMulXNormFold样式，
 // b16在寄存器内cast；折叠值驻留主块前foldHw列，随主块一并reduce）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1ComputeFoldAddBlock(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1ComputeFoldAddBlock(
     const LocalTensor<T>& dyBlock, const LocalTensor<T>& xBlock, const LocalTensor<float>& dsBlock,
     const LocalTensor<float>& dbBlock, int64_t curNC, int64_t foldHw)
 {
@@ -672,7 +673,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1ComputeFo
 
 // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1CopyOutResult(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1CopyOutResult(
     TQue<QuePosition::VECOUT, 2>& outQueue, const GlobalTensor<float>& dstGM, const LocalTensor<float>& cacheRow,
     int64_t curNC)
 {
@@ -691,7 +692,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Copy
 // N=1时db流值即dbeta（NC reduce恒等）：同块内直接cast落U写出dbetaOut；N=1且dbeta-only
 // （stage2无消费者）时wsDs/wsDb不落GM、x不搬入（dy单流直落U）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1ProcessHw1()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1ProcessHw1()
 {
     bool wsWriteNeeded = (N != 1) || (dxIsRequire || dgammaIsRequire); // wsDs/wsDb仅stage2消费
     int64_t ncLoopCnt = stage1NcBasicBlockCnt + ((stage1NcTailBlockLen != 0) ? 1 : 0);
@@ -757,7 +758,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
 // U半量富余）1D搬出dbetaOut（db行和即最终输出，NC reduce恒等；原wsDb落GM+stage4读回退化；
 // cast与stage4的VFCastFloat2T同castTrait位级等价）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1CopyOutDbetaDirect(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage1CopyOutDbetaDirect(
     const LocalTensor<float>& dbCacheRow, int64_t ncOff, int64_t curNC)
 {
     LocalTensor<U> dbetaOut = outQueueDb.AllocTensor<U>();
@@ -771,7 +772,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Copy
 // HW=1 flat双流elementwise VF：ds=x*dy、db=dy（装载即cast，HW=1行和=元素本身）直写dsOut/dbOut
 // 两个fp32 outQue tensor（段masked，全VL向量化）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1Hw1FlatDualVF(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1FlatDualVF(
     const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsOut,
     const LocalTensor<float>& dbOut, int64_t curNC)
 {
@@ -799,7 +800,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1Hw1FlatDu
 // fp32结果行cast到U的flat VF（N=1 dbeta直出共用）：读fp32源行，StoreOneTensorForDtypeT落U
 // （与stage4的VFCastFloat2T同castTrait位级等价）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1CastRowToUVF(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1CastRowToUVF(
     const LocalTensor<float>& srcRow, const LocalTensor<U>& dstU, int64_t curNC)
 {
     __ubuf__ float* ubSrc = (__ubuf__ float*)srcRow.GetPhyAddr();
@@ -819,7 +820,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1CastRowTo
 
 // HW=1 N=1 dbeta-only单流直出VF：dy直接cast落U（x不搬入；db=dy且无ws消费者）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1Hw1DyToUVF(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage1Hw1DyToUVF(
     const LocalTensor<T>& dyTile, const LocalTensor<U>& dstU, int64_t curNC)
 {
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
@@ -839,9 +840,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1Hw1DyToUV
 
 // ============================ stage2: NC reduce成NG + dgamma中间量 + c2/c3（NGLoop分核） ============================
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Init()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2Init()
 {
-    GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, cPerGStage2, stage2Td, tilingDataAddr_);
+    GET_TILING_DATA_MEMBER(GroupNormGradBatchGroupRecomputeTilingData, cPerGStage2, stage2Td, tilingDataAddr_);
     stage2GFactor = stage2Td.stage2GFactor;
     stage2CpgFactor = stage2Td.stage2CpgFactor;
     stage2CpgBasicBlockLoopCnt = stage2Td.stage2CpgBasicBlockLoopCnt;
@@ -900,7 +901,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Init
 
 // UB切分层：本核NGLoop块loop（块序号取余/取商定位g/n），单块交给ComputeBlock完整处理；块间串行
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Process()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2Process()
 {
     if (!dxIsRequire && !dgammaIsRequire) {
         return;
@@ -926,7 +927,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Proc
         int64_t curG = (gIdx == stage2GLoopCnt - 1 && stage2GTailBlockLen != 0) ? stage2GTailBlockLen : stage2GFactor;
         int64_t gOffset = gIdx * stage2GFactor;
         int64_t ngOffset = nIdx * G + gOffset;
-        BigNGStage2ComputeBlock(nIdx, gOffset, ngOffset, curG, meanF32, rstdF32, dsSumCache, dbSumCache, sumPart,
+        BatchGroupRecomputeStage2ComputeBlock(nIdx, gOffset, ngOffset, curG, meanF32, rstdF32, dsSumCache, dbSumCache, sumPart,
                                 reduceSumTmp);
     }
 }
@@ -935,14 +936,14 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Proc
 // 折叠Add+AR reduce+UpdataCache，lngv3顺序：先把fold加到main上，再LastReduceSum，再UpdataCache）
 // -> 块末二分树结果行vector计算c2/c3搬出workspace
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2ComputeBlock(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2ComputeBlock(
     int64_t nIdx, int64_t gOffset, int64_t ngOffset, int64_t curG, const LocalTensor<float>& meanF32,
     const LocalTensor<float>& rstdF32, const LocalTensor<float>& dsSumCache, const LocalTensor<float>& dbSumCache,
     const LocalTensor<float>& sumPart, const LocalTensor<float>& reduceSumTmp)
 {
     // 搬入mean rstd（ngOffset，长度curG，vector方式整行搬入并落fp32行）
-    BigNGStage2LoadNgRow(inQueueMean, meanInTensorGM[ngOffset], curG, meanF32);
-    BigNGStage2LoadNgRow(inQueueRstd, rstdInTensorGM[ngOffset], curG, rstdF32);
+    BatchGroupRecomputeStage2LoadNgRow(inQueueMean, meanInTensorGM[ngOffset], curG, meanF32);
+    BatchGroupRecomputeStage2LoadNgRow(inQueueRstd, rstdInTensorGM[ngOffset], curG, rstdF32);
     // 计算循环的数量：没有主块也至少处理1个尾块
     int64_t cpgLoopCnt = (stage2CpgBasicBlockLoopCnt != 0) ? stage2CpgBasicBlockLoopCnt : 1;
     for (int64_t cpgLoopIdx = 0; cpgLoopIdx < cpgLoopCnt; cpgLoopIdx++) {
@@ -952,22 +953,22 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
         int64_t cStart = gOffset * CPerG + cpgOff; // gamma与wsDs/wsDb共同的组内C起点
         int64_t ncStart = nIdx * C + cStart;       // wsDs/wsDb/wsDgamma的NC偏移
         // 1. 主块：搬入ds/db/gamma [curG, curCpg]（GM行距CPerG）
-        LocalTensor<float> dsMain = BigNGStage2LoadBlock(inQueueDs, dsWorkspaceGM[ncStart], curG, curCpg);
-        LocalTensor<float> dbMain = BigNGStage2LoadBlock(inQueueDb, dbWorkspaceGM[ncStart], curG, curCpg);
+        LocalTensor<float> dsMain = BatchGroupRecomputeStage2LoadBlock(inQueueDs, dsWorkspaceGM[ncStart], curG, curCpg);
+        LocalTensor<float> dbMain = BatchGroupRecomputeStage2LoadBlock(inQueueDb, dbWorkspaceGM[ncStart], curG, curCpg);
         LocalTensor<U> gammaMain;
         if (dxIsRequire) {
-            gammaMain = BigNGStage2LoadBlock(inQueueGamma, gammaInTensorGM[cStart], curG, curCpg);
+            gammaMain = BatchGroupRecomputeStage2LoadBlock(inQueueGamma, gammaInTensorGM[cStart], curG, curCpg);
         }
         // 2. dgamma中间量：用原始ds/db先行计算搬出（先于乘gamma，mean/rstd按行BRC广播）；
         // N=1高速分支内部直出dgammaOut（直出行基址cStart一并下发）
         if (dgammaIsRequire) {
-            BigNGStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain, meanF32, rstdF32, curG,
+            BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[ncStart], cStart, dsMain, dbMain, meanF32, rstdF32, curG,
                                           curCpg);
         }
         // 3. 主块乘gamma（物化乘积到数据块本体，reduce阶段纯求和）
         if (dxIsRequire) {
-            BigNGStage2MulBlockByGamma(dsMain, gammaMain, curG, curCpg);
-            BigNGStage2MulBlockByGamma(dbMain, gammaMain, curG, curCpg);
+            BatchGroupRecomputeStage2MulBlockByGamma(dsMain, gammaMain, curG, curCpg);
+            BatchGroupRecomputeStage2MulBlockByGamma(dbMain, gammaMain, curG, curCpg);
             inQueueGamma.FreeTensor(gammaMain);
         }
         // 4. 折叠块：与主块配对（整长折叠块或组内尾块），dgamma分支+乘gamma后Add到主块上
@@ -979,19 +980,19 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
             int64_t foldCOff = (cpgLoopIdx + stage2CpgBasicBlockLoopCnt) * stage2CpgFactor;
             int64_t foldCStart = gOffset * CPerG + foldCOff;
             int64_t foldNcStart = nIdx * C + foldCStart;
-            LocalTensor<float> dsFold = BigNGStage2LoadBlock(inQueueDs, dsWorkspaceGM[foldNcStart], curG, foldCpg);
-            LocalTensor<float> dbFold = BigNGStage2LoadBlock(inQueueDb, dbWorkspaceGM[foldNcStart], curG, foldCpg);
+            LocalTensor<float> dsFold = BatchGroupRecomputeStage2LoadBlock(inQueueDs, dsWorkspaceGM[foldNcStart], curG, foldCpg);
+            LocalTensor<float> dbFold = BatchGroupRecomputeStage2LoadBlock(inQueueDb, dbWorkspaceGM[foldNcStart], curG, foldCpg);
             LocalTensor<U> gammaFold;
             if (dxIsRequire) {
-                gammaFold = BigNGStage2LoadBlock(inQueueGamma, gammaInTensorGM[foldCStart], curG, foldCpg);
+                gammaFold = BatchGroupRecomputeStage2LoadBlock(inQueueGamma, gammaInTensorGM[foldCStart], curG, foldCpg);
             }
             if (dgammaIsRequire) {
-                BigNGStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold, dbFold, meanF32,
+                BatchGroupRecomputeStage2ComputeDgammaBlock(dgammaWorkspaceGM[foldNcStart], foldCStart, dsFold, dbFold, meanF32,
                                               rstdF32, curG, foldCpg);
             }
             if (dxIsRequire) {
-                BigNGStage2MulBlockByGamma(dsFold, gammaFold, curG, foldCpg);
-                BigNGStage2MulBlockByGamma(dbFold, gammaFold, curG, foldCpg);
+                BatchGroupRecomputeStage2MulBlockByGamma(dsFold, gammaFold, curG, foldCpg);
+                BatchGroupRecomputeStage2MulBlockByGamma(dbFold, gammaFold, curG, foldCpg);
                 inQueueGamma.FreeTensor(gammaFold);
                 // 把折叠块加到主块上
                 VectorAdd(dsMain, dsMain, dsFold, curG, foldCpg, stage2CpgFactorAlign);
@@ -1019,7 +1020,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
         float s = 1.0f / d;
         LocalTensor<float> c2Row = outQueueNgRow.AllocTensor<float>();
         LocalTensor<float> c3Row = outQueueNgRow.AllocTensor<float>();
-        BigNGComputeC2C3Rows(dsSumCache[stage2ResultCacheId * stage2GFactorAlign],
+        BatchGroupRecomputeComputeC2C3Rows(dsSumCache[stage2ResultCacheId * stage2GFactorAlign],
                              dbSumCache[stage2ResultCacheId * stage2GFactorAlign], meanF32, rstdF32, c2Row, c3Row, curG,
                              s);
         outQueueNgRow.EnQue(c2Row);
@@ -1036,7 +1037,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
 // mean/rstd整行搬入并落到fp32行：U=fp32时CopyUB2UB过渡（CastToFp32From对fp32为空操作，
 // 直接写入独立行前需经Que tensor过渡——家族ReinterpretCast范式的等价落地），U=b16时cast
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2LoadNgRow(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2LoadNgRow(
     TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM, int64_t curG, const LocalTensor<float>& f32Row)
 {
     LocalTensor<U> ngRow = inQueue.AllocTensor<U>();
@@ -1054,7 +1055,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Load
 // [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactorAlign），主块/折叠块共用
 template <typename T, typename U>
 template <typename V>
-__aicore__ inline LocalTensor<V> GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2LoadBlock(
+__aicore__ inline LocalTensor<V> GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2LoadBlock(
     TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg)
 {
     LocalTensor<V> block = inQueue.AllocTensor<V>();
@@ -1065,16 +1066,16 @@ __aicore__ inline LocalTensor<V> GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNG
 
 // dgamma中间量：dgamma[g][c] = (ds[g][c] - db[g][c]*mean[g]) * rstd[g]（mean/rstd按行取单元素
 // BRC广播；Neg + MulAddDst构成FMA结构，括号次序与标量版逐序一致），计算直接写入outQue
-// tensor后搬出GM（GM行距CPerG）；N=1高速分支直出dgammaOut（BigNGStage2DgammaN1Direct）
+// tensor后搬出GM（GM行距CPerG）；N=1高速分支直出dgammaOut（BatchGroupRecomputeStage2DgammaN1Direct）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2ComputeDgammaBlock(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2ComputeDgammaBlock(
     const GlobalTensor<float>& dgammaGM, int64_t cStart, const LocalTensor<float>& dsBlock,
     const LocalTensor<float>& dbBlock, const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
     int64_t curG, int64_t curCpg)
 {
     if (N == 1) {
         // N=1高速分支：中间量即最终输出（NC reduce恒等），直出dgammaOut跳过wsDgamma落GM
-        BigNGStage2DgammaN1Direct(cStart, dsBlock, dbBlock, meanF32, rstdF32, curG, curCpg);
+        BatchGroupRecomputeStage2DgammaN1Direct(cStart, dsBlock, dbBlock, meanF32, rstdF32, curG, curCpg);
         return;
     }
     LocalTensor<float> dgammaBlock = outQueueDgamma.AllocTensor<float>();
@@ -1118,7 +1119,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
 // 富余）搬出dgammaOut（cStart行基址、GM行距CPerG与wsDgamma逐字同构——N=1时NC偏移即C偏移）；
 // cast与stage4的VFCastFloat2T同castTrait位级等价，wsDgamma不再落GM
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2DgammaN1Direct(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2DgammaN1Direct(
     int64_t cStart, const LocalTensor<float>& dsBlock, const LocalTensor<float>& dbBlock,
     const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32, int64_t curG, int64_t curCpg)
 {
@@ -1162,7 +1163,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Dgam
 // 数据块乘gamma（逐行物化乘积，reduce阶段纯求和）：block[g][:] *= gammaBlock[g][:]，
 // b16 gamma在寄存器内cast（无需独立gammaF32 buffer，规避U=fp32空cast陷阱）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2MulBlockByGamma(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage2MulBlockByGamma(
     const LocalTensor<float>& block, const LocalTensor<U>& gammaBlock, int64_t curG, int64_t curCpg)
 {
     __ubuf__ float* ubBlock = (__ubuf__ float*)block.GetPhyAddr();
@@ -1191,7 +1192,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2MulB
 //   c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
 //   c3 = (0 - c2) * mean + (0 - sum2*rstd*s)
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGComputeC2C3Rows(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeComputeC2C3Rows(
     const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res, const LocalTensor<float>& meanF32,
     const LocalTensor<float>& rstdF32, const LocalTensor<float>& c2Res, const LocalTensor<float>& c3Res,
     const int64_t ngCount, const float s)
@@ -1240,9 +1241,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGComputeC2C
 
 // ============================ stage3: 计算dx（NGCpgLoop分核、cpg切UB） ============================
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Init()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage3Init()
 {
-    GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, cPerGStage3, stage3Td, tilingDataAddr_);
+    GET_TILING_DATA_MEMBER(GroupNormGradBatchGroupRecomputeTilingData, cPerGStage3, stage3Td, tilingDataAddr_);
     stage3CpgFactor = stage3Td.stage3CpgFactor;
     stage3HwFactor = stage3Td.stage3HwFactor;
     // HW分块行pitch派生（行首32B对齐，冗余量不下发tilingdata）
@@ -1281,7 +1282,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Init
 
 // rstd标量读取（按GM标量读并cast到fp32；NG可超核数不做[NG]全载）
 template <typename T, typename U>
-__aicore__ inline float GroupNormGradBigNGRecomputeCpergHw<T, U>::LoadRstdScalar(int64_t ngIdx)
+__aicore__ inline float GroupNormGradBatchGroupRecompute<T, U>::LoadRstdScalar(int64_t ngIdx)
 {
     if constexpr (IsSameType<U, bfloat16_t>::value) {
         return ToFloat(rstdInTensorGM.GetValue(ngIdx));
@@ -1294,7 +1295,7 @@ __aicore__ inline float GroupNormGradBigNGRecomputeCpergHw<T, U>::LoadRstdScalar
 
 // UB切分层：本核NGCpg块loop（块序号取余/取商定位cpg/ng），单块交给ComputeBlock完整处理
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Process()
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage3Process()
 {
     LocalTensor<float> rstdMulGamma = rstdMulGammaBuf.Get<float>();
     for (int64_t ngcpgLoopIdx = 0; ngcpgLoopIdx < stage3NGCpgLoopCurCore; ngcpgLoopIdx++) {
@@ -1310,21 +1311,21 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Proc
         int64_t gIdx = ngIdx % G;
         int64_t nIdx = ngIdx / G;
         int64_t cpgOffset = gIdx * CPerG + cpgIdx * stage3CpgFactor;
-        BigNGStage3ComputeBlock(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
+        BatchGroupRecomputeStage3ComputeBlock(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
     }
 }
 
 // 单个NGCpg数据块计算：gamma搬入cast -> rstd广播乘出rstd*gamma行驻留UB -> HW方向分块内循环
 // （dy/x按[curCpg, curHw]搬入 + VF计算dx + 搬出）；HW=1高速分支flat直出
-// （BigNGStage3ComputeBlockHw1：[Cpg,1]块元素连续，dy/x/dx 1D直搬+全VL向量化）
+// （BatchGroupRecomputeStage3ComputeBlockHw1：[Cpg,1]块元素连续，dy/x/dx 1D直搬+全VL向量化）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3ComputeBlock(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage3ComputeBlock(
     int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar, float c2, float c3,
     const LocalTensor<float>& rstdMulGamma)
 {
     if (HxW == 1) {
         // HW=1高速分支：[Cpg,1]块行列为元素连续flat向量，逐行BRC/1/64掩码替代为全VL向量化
-        BigNGStage3ComputeBlockHw1(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
+        BatchGroupRecomputeStage3ComputeBlockHw1(nIdx, cpgOffset, curCpg, rstdScalar, c2, c3, rstdMulGamma);
         return;
     }
     // 搬入stage3CpgFactor的gamma（GM源cpgOffset无对齐限制），rstd brc到一个VL乘出中间结果写UB
@@ -1367,7 +1368,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Comp
 // 已是cpg轴向量化）→dy/x按[curCpg]1D直搬→flat dx VF→dx按[curCpg]1D直搬（GM的[Cpg,HW=1]块即
 // 连续[curCpg]元素；通用路径逐行BRC+逐行1/64掩码替代为全VL向量化）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3ComputeBlockHw1(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::BatchGroupRecomputeStage3ComputeBlockHw1(
     int64_t nIdx, int64_t cpgOffset, int64_t curCpg, float rstdScalar, float c2, float c3,
     const LocalTensor<float>& rstdMulGamma)
 {
@@ -1403,7 +1404,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Comp
 // Stage3ComputeDxBlock逐序一致）——rstd*gamma行改为向量装载（通用路径按行BRC广播），
 // c2/c3标量brc到vl（块内共用），段masked全VL向量化
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage3Hw1FlatDxVF(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage3Hw1FlatDxVF(
     const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
     const LocalTensor<float>& prodRow, float c2, float c3, int64_t curCpg)
 {
@@ -1440,7 +1441,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage3Hw1FlatDx
 // rstd*gamma行：rstd标量brc到一个VL（Duplicate广播），乘gamma（b16在寄存器内cast到fp32），
 // 中间结果按VL长度写回UB（[curCpg]行，块内各HW分块共享）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage3ComputeRstdMulGammaRow(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage3ComputeRstdMulGammaRow(
     const LocalTensor<float>& prodRow, const LocalTensor<U>& gammaRow, float rstdScalar, int64_t curCpg)
 {
     __ubuf__ U* ubGamma = (__ubuf__ U*)gammaRow.GetPhyAddr();
@@ -1467,7 +1468,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage3ComputeRs
 // brc到vl（行元素BRC广播），hw轴步长VL：
 //   dx = x*c2 + dy*(rstd*gamma) + c3（Mul + MulAddDst + Add，FMA结构与家族ComputeDxRows逐序一致）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage3ComputeDxBlock(
+__aicore__ inline void GroupNormGradBatchGroupRecompute<T, U>::Stage3ComputeDxBlock(
     const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
     const LocalTensor<float>& prodRow, float c2, float c3, int64_t rows, int64_t hw, int64_t pitch)
 {
