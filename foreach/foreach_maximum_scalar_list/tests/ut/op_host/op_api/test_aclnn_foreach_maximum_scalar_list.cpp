@@ -110,6 +110,62 @@ TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_for
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
+// 正向：out 元素个数大于 x（8 vs 12），shape 不同，应校验成功
+TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_numel_larger_than_x)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({3, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xList = TensorListDesc({x});
+    auto outList = TensorListDesc({out});
+
+    uint64_t workspaceSize = 0;
+    auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
+                                                   &workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 正向：out 与 x 元素个数相同（8）但 shape 不同，应校验成功
+TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_same_numel_diff_shape)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xList = TensorListDesc({x});
+    auto outList = TensorListDesc({out});
+
+    uint64_t workspaceSize = 0;
+    auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
+                                                   &workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 反向：out 元素个数小于 x（8 vs 6），应返回参数错误
+TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_numel_smaller_than_x)
+{
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({3, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xList = TensorListDesc({x});
+    auto outList = TensorListDesc({out});
+
+    uint64_t workspaceSize = 0;
+    auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
+                                                   &workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 反向：out 维度超过 8 维，应返回参数错误
+TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_out_dim_exceeds_max)
+{
+    auto x = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto out = TensorDesc({1, 1, 1, 1, 1, 1, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto xList = TensorListDesc({x});
+    auto outList = TensorListDesc({out});
+
+    uint64_t workspaceSize = 0;
+    auto getWorkspaceResult = CallGetWorkspaceSize(DescToAclContainer(xList), {1.0f}, DescToAclContainer(outList),
+                                                   &workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
 // x 非空、scalars 为空时，应在访问 scalars[0] 前返回参数错误，避免越界
 TEST_F(l2_foreach_maximum_scalar_list_test, foreach_maximum_scalar_list_test_empty_scalars)
 {

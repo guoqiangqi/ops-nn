@@ -64,7 +64,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型、数据格式和shape与入参`x`一致。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最大值运算的输出张量列表，对应公式中的`y`。数据类型、数据格式与入参`x`一致，且每个Tensor的元素个数（shape size）需大于等于`x`中对应位置Tensor的元素个数。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -75,6 +75,7 @@
 ## 约束说明
 
 - 输入`x`、输出`y`支持包含的最大Tensor个数均为256，且`y`的TensorList长度需要与`x`的TensorList长度相等。
+- 输出`y`中每个Tensor的元素个数（shape size）需大于等于`x`中对应位置Tensor的元素个数；`y`在满足该约束时可以与`x`的shape不同。
 - 输入`scalars`的ScalarList长度需要与`x`的TensorList长度相等，支持的最大元素个数为256。
 - `scalars` 仅约束元素个数（ScalarList 长度）与 dtype，不限制其 Tensor rank；kernel 按扁平下标读取第 i 个元素。
 - 支持空 TensorList：当 `x`、`y` 的 TensorList 长度均为 0 时，aclnn 接口与 kernel/图模式直调均直接返回成功（no-op）。

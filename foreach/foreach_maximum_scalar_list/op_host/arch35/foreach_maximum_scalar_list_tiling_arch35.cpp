@@ -191,8 +191,16 @@ static ge::graphStatus ForeachMaximumScalarListTilingFunc(gert::TilingContext* c
                          "th tensor in tensor list y must be less than or equal to " + std::to_string(MAX_DIM_NUM))
                             .c_str()),
                     return ge::GRAPH_FAILED);
-        // 校验 y 与 x 的 storage shape 完全一致，Kernel 按 x 的 shape/numel 写 y
-        OP_CHECK_IF(outputStorageShape != storageShape, OP_LOGE(context, "y[%lu] storage shape != x storage shape", i),
+        // 校验 y 的元素个数不小于对应位置的 x，Kernel 按 x 的 numel 写 y，y 过小会越界写
+        int64_t outShapeSize = outputStorageShape.GetShapeSize();
+        OP_CHECK_IF(outShapeSize < numel,
+                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                        context->GetNodeName(), "x and y",
+                        (std::to_string(numel) + " and " + std::to_string(outShapeSize)).c_str(),
+                        ("The shape size of the " + std::to_string(i) +
+                         "th tensor in tensor list y should be greater than or equal to that of the tensor "
+                         "in the same position of the another tensor list x")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = numel;
         totalElements += numel;

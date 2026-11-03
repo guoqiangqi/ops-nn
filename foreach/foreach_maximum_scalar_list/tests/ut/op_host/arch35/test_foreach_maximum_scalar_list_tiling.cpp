@@ -110,7 +110,7 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_bf16_001)
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, EMPTY_EXPECT_TILING_DATA, expectWorkspaces);
 }
 
-// 反向：x shape size 为 16，y shape size 为 4，y 小于 x，Tiling 应失败
+// 反向：x shape size 为 16，y shape size 为 4，y 元素个数小于 x，Tiling 应失败
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_smaller_than_input_001)
 {
     ForeachMaximumScalarListCompileInfo compileInfo;
@@ -126,7 +126,7 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_smaller_than
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
-// 反向：x shape size 为 16，y shape size 为 20，y 比 x 大，storage shape 不一致，Tiling 应失败
+// 正向：x shape size 为 16，y shape size 为 20，y 大于 x，Tiling 应成功
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_larger_than_input_001)
 {
     ForeachMaximumScalarListCompileInfo compileInfo;
@@ -139,10 +139,20 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_larger_than_
                                                   {{{5, 4}, {5, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
                                               },
                                               &compileInfo, 64, 262144, 4096);
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+
+    TilingInfo tilingInfo;
+    ASSERT_TRUE(ExecuteTiling(tilingContextPara, tilingInfo));
+    EXPECT_EQ(tilingInfo.tilingKey, TILING_KEY_FLOAT);
+    ASSERT_GE(tilingInfo.tilingDataSize, sizeof(ForeachMaximumScalarListTilingData));
+    auto tilingData = reinterpret_cast<const ForeachMaximumScalarListTilingData*>(tilingInfo.tilingData.get());
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tensorCount, 1);
+    // totalElements/tensorElements 按 x 的元素个数统计，而非 y
+    EXPECT_EQ(tilingData->totalElements, 16);
+    EXPECT_EQ(tilingData->tensorElements[0], 16);
 }
 
-// 反向：x (4,4) 与 y (16,) 元素数同为 16 但 shape 不同，需按完整 storage shape 比较，Tiling 应失败
+// 正向：x (4,4) 与 y (16,) 元素数同为 16 但 shape 不同，按元素个数比较，Tiling 应成功
 TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_same_numel_diff_shape_001)
 {
     ForeachMaximumScalarListCompileInfo compileInfo;
@@ -155,7 +165,34 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_same_numel_d
                                                   {{{16}, {16}}, ge::DT_FLOAT, ge::FORMAT_ND},
                                               },
                                               &compileInfo, 64, 262144, 4096);
-    ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
+    uint64_t expectTilingKey = TILING_KEY_FLOAT;
+    vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, EMPTY_EXPECT_TILING_DATA, expectWorkspaces);
+}
+
+// 正向：x (4,4) 元素数 16，y (3,6) 元素数 18 且 shape 不同，y 大于 x，Tiling 应成功
+TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_output_shape_larger_and_diff_shape_001)
+{
+    ForeachMaximumScalarListCompileInfo compileInfo;
+    gert::TilingContextPara tilingContextPara("ForeachMaximumScalarList",
+                                              {
+                                                  {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                  {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              {
+                                                  {{{3, 6}, {3, 6}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                              },
+                                              &compileInfo, 64, 262144, 4096);
+
+    TilingInfo tilingInfo;
+    ASSERT_TRUE(ExecuteTiling(tilingContextPara, tilingInfo));
+    EXPECT_EQ(tilingInfo.tilingKey, TILING_KEY_FLOAT);
+    ASSERT_GE(tilingInfo.tilingDataSize, sizeof(ForeachMaximumScalarListTilingData));
+    auto tilingData = reinterpret_cast<const ForeachMaximumScalarListTilingData*>(tilingInfo.tilingData.get());
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tensorCount, 1);
+    EXPECT_EQ(tilingData->totalElements, 16);
+    EXPECT_EQ(tilingData->tensorElements[0], 16);
 }
 
 // 反向：x 为 9 维，超过 8 维上限，Tiling 应失败

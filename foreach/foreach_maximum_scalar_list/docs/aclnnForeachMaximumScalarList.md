@@ -108,7 +108,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示取最大值运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持的最大长度为256个，且TensorList长度需要与`x`的TensorList长度相等。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>支持的最大长度为256个，且TensorList长度需要与`x`的TensorList长度相等。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式与入参`x`一致，且每个Tensor的元素个数（shape size）需大于等于`x`中对应位置Tensor的元素个数。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -182,7 +182,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x与out的shape不满足约束。</td>
+      <td>x与out的shape不满足约束（out中每个Tensor的元素个数需大于等于x中对应位置Tensor的元素个数）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -241,6 +241,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
 - 确定性计算：
   - aclnnForeachMaximumScalarList默认确定性实现。
 - 输入`x`、输出`out`支持包含的最大Tensor个数均为256，且`out`的TensorList长度需要与`x`的TensorList长度相等。
+- 输出`out`中每个Tensor的元素个数（shape size）需大于等于`x`中对应位置Tensor的元素个数；`out`在满足该约束时可以与`x`的shape不同。
 - 输入`scalars`的ScalarList长度需要与`x`的TensorList长度相等，支持的最大元素个数为256。
 - 输入`x`、输出`out`支持非连续Tensor；非连续输入会先转换为连续Tensor参与计算，非连续输出通过连续结果回写。
 

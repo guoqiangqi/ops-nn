@@ -110,7 +110,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Represents the output tensor list for the maximum operation, corresponding to `y` in the formula.</td>
-      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the shape size is greater than or equal to that of input parameter `x`.</li></ul></td>
+      <td><ul><li>Empty tensors are supported.</li><li>All tensors in this parameter have the same data type.</li><li>The data type and data format are the same as those of input parameter `x`, and the number of elements (shape size) is greater than or equal to that of input parameter `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -174,7 +174,7 @@ aclnnStatus aclnnForeachMaximumScalarList(
     <tr>
       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="3">561002</td>
-      <td>The shapes of x and out do not meet the constraints.</td>
+      <td>The shapes of x and out do not meet the constraints (the number of elements of each out tensor must be greater than or equal to that of the corresponding x tensor).</td>
     </tr>
     <tr>
       <td>The data types of tensors in x or out are inconsistent.</td>
@@ -231,6 +231,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 - Deterministic computation:
   - aclnnForeachMaximumScalarList defaults to a deterministic implementation.
+- The number of elements (shape size) of each tensor in `out` must be greater than or equal to that of the corresponding tensor in `x`; `out` may have a different shape from `x` when this constraint is met.
 
 ## Example
 
