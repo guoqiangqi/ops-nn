@@ -134,6 +134,9 @@ __aicore__ inline void PNormV3ND<T>::Compute(int64_t dataCount)
     (void)tileNum;
     (void)tileTail;
     (void)param;
+    // Pair with the MTE3_V flag set in CopyOut(): wait until the previous round's
+    // DataCopyPad has finished reading yOut before any V write touches that range.
+    WaitFlag<HardEvent::MTE3_V>(eventId);
     Cast(xf, xbuf0, RoundMode::CAST_NONE, dataCount);
     PipeBarrier<PIPE_V>();
     Abs(tmp1, xf, dataCount);
@@ -161,7 +164,9 @@ __aicore__ inline void PNormV3ND<T>::CopyOut(int64_t offset, DataCopyExtParams d
         PipeBarrier<PIPE_V>();
     }
     DataCopyPad(outputGm[offset], yOut, dataCopyParams);
-    SetFlag<HardEvent::MTE3_MTE2>(eventId);
+    // yOut shares the same UB range as yf rewritten by the next Compute round; guard
+    // the MTE3 read with an MTE3_V pair so the next V writes wait until the copy drains.
+    SetFlag<HardEvent::MTE3_V>(eventId);
 }
 
 } // namespace PNormV3
