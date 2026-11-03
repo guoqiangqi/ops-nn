@@ -516,9 +516,27 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeSc
         const float amax = merged.GetValue(0);
         quantScale.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
     } else if (numGroups_ >= FLOAT_ALIGN_ELEM) {
-        asc_vf_call<GroupedQuantMergeScaleVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
-                                              (__ubuf__ float*)merged.GetPhyAddr(), numGroups_,
-                                              static_cast<uint16_t>(actualCoreNum_), groupStride_, vectorLength_);
+        // D-3: on-demand VF merge — cores 2..63 only reduce their covered
+        // group range instead of all groups. core0 (MergeAmax) and core1
+        // (EmitYScale) still need the full range for their respective [0..G)
+        // outputs. The MTE2 copy remains full-range (a simplified variant
+        // that only reduces the VF cross-stride Load count).
+        const bool needFullRange = (coreIdx_ == 0) ||
+                                   (coreIdx_ == 1 && actualCoreNum_ > 1);
+        const int64_t vfStart = needFullRange ? 0 : firstGroupForCore_;
+        const int64_t vfLen = needFullRange ? numGroups_ : (lastGroupForCore_ - firstGroupForCore_ + 1);
+        // The VF reads from the full-stride matrix but only processes vfLen
+        // groups starting at column vfStart; pass groupStride_ unchanged and
+        // offset the source by vfStart columns.
+        // Align vfStart down to a vectorLength boundary: the VF loads VL
+        // elements per iteration from groupMaxAddr + core*stride + i*VL, so
+        // an unaligned start would read past the row end into the next row.
+        const int64_t alignedStart = (vfStart / vectorLength_) * vectorLength_;
+        const int64_t adjustedLen = vfStart + vfLen - alignedStart;
+        asc_vf_call<GroupedQuantMergeScaleVf>(
+            (__ubuf__ float*)groupMax.GetPhyAddr() + alignedStart,
+            (__ubuf__ float*)merged.GetPhyAddr() + alignedStart, adjustedLen,
+            static_cast<uint16_t>(actualCoreNum_), groupStride_, vectorLength_);
         int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
         SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
