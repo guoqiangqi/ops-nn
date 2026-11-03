@@ -113,6 +113,23 @@ static ge::graphStatus CheckScatterReduceShapes(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
     }
+    // var 是原地写回目标, 无法经 AutoContiguous 物化(写回会丢失)。视图 stride 非连续时
+    // (含 stride-0 广播视图, 写入位置全部重叠)超出 kernel 的连续布局假设, 结果静默错
+    // (用例 aclnnScatterMul_L1_nc_varRef_broadcast); storage 偏移但 stride 连续的视图
+    // 不受影响。参照 scatter_nd_update 的 non-indexed 轴检查, 在 tiling 层显式拒绝。
+    auto varViewStride = context->GetInputStride(VAR_IDX);
+    if (context->InputIsView(VAR_IDX) && varViewStride != nullptr && varViewStride->GetDimNum() != 0) {
+        int64_t expectedStride = 1;
+        for (int64_t dim = static_cast<int64_t>(varDimNum) - 1; dim >= 0; --dim) {
+            const int64_t dimSize = static_cast<int64_t>(varShape.GetDim(dim));
+            if (dimSize > 1 && varViewStride->GetStride(dim) != expectedStride) {
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "var", "broadcast or non-contiguous strides",
+                                                      "var must have contiguous strides (in-place update target)");
+                return ge::GRAPH_FAILED;
+            }
+            expectedStride *= (dimSize > 0 ? dimSize : 1);
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 

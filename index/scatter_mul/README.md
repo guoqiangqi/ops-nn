@@ -40,7 +40,7 @@
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>支持空Tensor。表示待被更新的张量，Device侧的aclTensor，原地更新。shape支持1维及以上，数据类型需与updates一致。</td>
+      <td>支持空Tensor。表示待被更新的张量，Device侧的aclTensor，原地更新。shape支持1维及以上，数据类型需与updates一致。stride需连续，支持storage偏移的连续视图，不支持广播视图与跨步视图。</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8</td>
       <td>ND</td>
     </tr>
@@ -77,7 +77,7 @@
 ## 约束说明
 
 - 确定性计算：默认确定性实现。
-- var、indices、updates每个维度的维度值不能超过INT32_MAX（2147483647）。
+- var、indices、updates每个维度的维度值不能超过INT32_MAX。
 
 ## 调用说明
 

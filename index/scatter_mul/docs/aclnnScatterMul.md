@@ -80,7 +80,7 @@ aclnnStatus aclnnScatterMul(
     <tr>
       <td>varRef</td>
       <td>输入/输出</td>
-      <td>公式中的输入varRef，要进行更新的初始张量，原地更新。</td>
+      <td>公式中的输入varRef，要进行更新的初始张量，原地更新。stride需连续，支持storage偏移的连续视图，不支持广播视图与跨步视图。</td>
       <td>-</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8</td>
       <td>ND</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnScatterMul(
 
 - varRef与updates的数据类型需一致。
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
-- varRef、indices、updates每个维度的维度值不能超过INT32_MAX（2147483647）。
+- varRef、indices、updates每个维度的维度值不能超过INT32_MAX。
 - 确定性计算：
   - aclnnScatterMul默认确定性实现。
 
