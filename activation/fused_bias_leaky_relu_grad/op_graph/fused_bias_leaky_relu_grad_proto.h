@@ -49,6 +49,6 @@ REG_OP(FusedBiasLeakyReluGrad)
     .OUTPUT(x_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
     .OP_END_FACTORY_REG(FusedBiasLeakyReluGrad)
 
-}
+} // namespace ge
 
 #endif // FUSED_BIAS_LEAKY_RELU_GRAD_PROTO_H_
