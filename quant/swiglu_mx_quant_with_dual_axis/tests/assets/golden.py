@@ -27,9 +27,11 @@ Math core (torch, CPU fp32):
              [floor(M/64)+G, N, 2] with per-group pair gaps) are encoding /
              layout steps.
 
-E2E note: the local torch_npu build has no npu_swiglu_mx_quant_with_dual_axis
-binding; the E2E registration is delivered but its on-device execution is an
-explicitly recorded gap (requires an op-plugin version with the binding).
+E2E note: torch_npu exposes no npu_swiglu_mx_quant_with_dual_axis binding, so
+the framework-layer entry is the in-repo torch extension
+(quant/swiglu_mx_quant_with_dual_axis/torch_extension), reached as
+cann_ops_nn.swiglu_mx_quant_with_dual_axis. dst_type there uses the CANN codes
+(35/36/40/41) rather than torch ScalarType enums.
 """
 
 import math
@@ -44,21 +46,19 @@ __golden__ = {
         "aclnnSwigluMxQuantWithDualAxis": "aclnn_swiglu_mx_quant_with_dual_axis_golden"
     },
     "e2e": {
-        "torch_npu.npu_swiglu_mx_quant_with_dual_axis": "npu_swiglu_mx_quant_with_dual_axis_golden"
+        "cann_ops_nn.swiglu_mx_quant_with_dual_axis": "swiglu_mx_quant_with_dual_axis_e2e_golden"
     },
 }
 
 __input__ = {
     "aclnn": {"aclnnSwigluMxQuantWithDualAxis": "dual_axis_group_index_input"},
-    "e2e": {
-        "torch_npu.npu_swiglu_mx_quant_with_dual_axis": "dual_axis_group_index_input"
-    },
+    "e2e": {"cann_ops_nn.swiglu_mx_quant_with_dual_axis": "dual_axis_group_index_input"},
 }
 
 __spec__ = {
     "swiglu_mx_quant_with_dual_axis": "SwigluMxQuantWithDualAxisKernelSpec",
     "aclnnSwigluMxQuantWithDualAxis": "AclnnSwigluMxQuantWithDualAxisSpec",
-    "torch_npu.npu_swiglu_mx_quant_with_dual_axis": "SwigluMxQuantWithDualAxisE2ESpec",
+    "cann_ops_nn.swiglu_mx_quant_with_dual_axis": "SwigluMxQuantWithDualAxisE2ESpec",
 }
 
 
@@ -460,28 +460,29 @@ def aclnn_swiglu_mx_quant_with_dual_axis_golden(
 
 
 # ---------------------------------------------------------------------------
-# E2E golden (torch_npu python signature; device representations)
+# E2E golden (torch extension signature; device representations)
 # ---------------------------------------------------------------------------
-def npu_swiglu_mx_quant_with_dual_axis_golden(
+def swiglu_mx_quant_with_dual_axis_e2e_golden(
     x,
     group_index=None,
     *,
     activate_left=True,
     round_mode="rint",
     scale_alg=0,
-    dst_type=296,
+    dst_type=40,
     max_dtype_value=0.0,
     **kwargs,
 ):
-    """E2E golden for torch_npu.npu_swiglu_mx_quant_with_dual_axis.
+    """E2E golden for cann_ops_nn.swiglu_mx_quant_with_dual_axis.
 
-    dst_type arrives as a torch ScalarType enum. Returns the four outputs in
-    the device-side representation: y1/y2 as fp8 native dtypes or FP4 packed
-    uint8, mx_scale1/2 as uint8 bit-views of E8M0.
-    NOTE: the local torch_npu build has no binding for this API — the golden
-    is registered for completeness; on-device validation is a recorded gap.
+    dst_type accepts both the CANN codes used by the torch extension and the
+    torch ScalarType enums. Returns the four outputs in the device-side
+    representation: y1/y2 as fp8 native dtypes or FP4 packed uint8,
+    mx_scale1/2 as uint8 bit-views of E8M0.
     """
-    dst = TORCH_DTYPE_ENUM_TO_DST_TYPE.get(int(dst_type), 40)
+    dst = TORCH_DTYPE_ENUM_TO_DST_TYPE.get(int(dst_type), int(dst_type))
+    if dst not in _DST_TYPE_MAP:
+        raise ValueError(f"Unsupported dst_type: {dst_type}")
     y1_t, s1_np, y2_t, s2_np, dst_dtype = _torch_dual_axis(
         x,
         group_index,
@@ -800,9 +801,9 @@ class AclnnSwigluMxQuantWithDualAxisSpec:
 
 
 class SwigluMxQuantWithDualAxisE2ESpec:
-    """E2E spec (device representations; local binding gap recorded)."""
+    """E2E spec for the in-repo torch extension entry (device representations)."""
 
-    golden = npu_swiglu_mx_quant_with_dual_axis_golden
+    golden = swiglu_mx_quant_with_dual_axis_e2e_golden
     compare = swiglu_mx_quant_with_dual_axis_compare
     third_party = {"torch": SwigluMxQuantWithDualAxisTorchRef}
     tolerance = SwigluMxQuantWithDualAxisKernelSpec.tolerance
