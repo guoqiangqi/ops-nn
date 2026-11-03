@@ -23,7 +23,7 @@
  *   标准    : var' = var + accum'
  *   Nesterov: var' = (var + accum' * momentum) - grad_lr
  *
- * FP16：CopyIn → Cast(CAST_NONE)升FP32 → 全程FP32 → Cast(CAST_ROUND)还原FP16 → DataCopyPad 写回。
+ * FP16：CopyIn → Cast(CAST_NONE)升FP32 → 全程FP32 → Cast(CAST_RINT)还原FP16 → DataCopyPad 写回。
  * FP32：全程 FP32，无 Cast。in-place 更新 var/accum。
  *
  * GM 输入索引: 0=var 1=accum 2=lr 3=x1 4=momentum 5=x2
@@ -266,17 +266,17 @@ public:
                 // B3 复用（f→f，grad_lr 已消费）：var' = var + accum'
                 AscendC::Cast(b3f, b2h, AscendC::RoundMode::CAST_NONE, count);
                 AscendC::Add(b3f, b3f, b4f, count);
-                AscendC::Cast(b0h, b3f, AscendC::RoundMode::CAST_ROUND, count); // var'(h) → B0
+                AscendC::Cast(b0h, b3f, AscendC::RoundMode::CAST_RINT, count); // var'(h) → B0
             } else {
                 auto b5f = buf_[B_T2].template Get<float>(); // 仅 Nesterov 需要第 3 个 float temp
                 // var' = (var - grad_lr) + accum' * momentum
-                AscendC::Cast(b5f, b2h, AscendC::RoundMode::CAST_NONE, count);  // B5 = var_f
-                AscendC::Sub(b5f, b5f, b3f, count);                             // var - grad_lr
-                AscendC::Muls(b3f, b4f, mom_, count);                           // B3 = accum'*mom（f→f）
-                AscendC::Add(b5f, b5f, b3f, count);                             // B5 = var'
-                AscendC::Cast(b0h, b5f, AscendC::RoundMode::CAST_ROUND, count); // var'(h) → B0
+                AscendC::Cast(b5f, b2h, AscendC::RoundMode::CAST_NONE, count); // B5 = var_f
+                AscendC::Sub(b5f, b5f, b3f, count);                            // var - grad_lr
+                AscendC::Muls(b3f, b4f, mom_, count);                          // B3 = accum'*mom（f→f）
+                AscendC::Add(b5f, b5f, b3f, count);                            // B5 = var'
+                AscendC::Cast(b0h, b5f, AscendC::RoundMode::CAST_RINT, count); // var'(h) → B0
             }
-            AscendC::Cast(b1h, b4f, AscendC::RoundMode::CAST_ROUND, count); // accum'(h) → B1
+            AscendC::Cast(b1h, b4f, AscendC::RoundMode::CAST_RINT, count); // accum'(h) → B1
         } else {
             // ---------------- FP32 路径（全程 FP32）----------------
             auto b0 = buf_[B_X1].template Get<T>();
@@ -284,19 +284,24 @@ public:
             auto b2 = buf_[B_VAR].template Get<T>();
             auto b3 = buf_[B_T0].template Get<T>();
             auto b4 = buf_[B_T1].template Get<T>();
-
+            auto b5 = buf_[B_T2].template Get<T>();
             // B0 = grad_lr = (x1 * x2) * lr（原地标量乘）
             AscendC::Muls(b0, b0, (T)x2_, count);
             AscendC::Muls(b0, b0, (T)lr_, count);
+            AscendC::Muls(b3, b1, (T)mom_, count);
             // B1 = accum' = accum * momentum - grad_lr
-            AscendC::Muls(b1, b1, (T)mom_, count);
-            AscendC::Sub(b1, b1, b0, count);
+            // AscendC::Muls(b1, b1, (T)mom_, count);
+            AscendC::Sub(b1, b3, b0, count);
 
             if (td_->use_nesterov == 0) {
                 AscendC::Add(b0, b2, b1, count); // B0 = var' = var + accum'（grad_lr 已消费）
+            } else if (mom_ == -1.0f) {
+                AscendC::Muls(b5, b3, (T)mom_, count);
+                AscendC::Add(b0, b2, b5, count);
+                varOutSlot = B_X1;
             } else {
-                AscendC::Muls(b3, b1, (T)mom_, count); // B3 = accum'*mom
-                AscendC::Add(b4, b2, b3, count);       // B4 = var + accum'*mom
+                AscendC::Muls(b4, b1, (T)mom_, count); // B3 = accum'*mom
+                AscendC::Add(b4, b2, b4, count);       // B4 = var + accum'*mom
                 AscendC::Sub(b4, b4, b0, count);       // B4 = var'
                 varOutSlot = B_T1;                     // var' 驻 B4（B0 的 grad_lr 存活到末步 Sub）
             }
