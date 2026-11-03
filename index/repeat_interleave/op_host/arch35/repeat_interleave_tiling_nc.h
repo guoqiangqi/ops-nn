@@ -67,6 +67,7 @@ protected:
     void DumpTilingInfo() override;
 
 private:
+    bool CanHandleNc();
     ge::graphStatus ParseViewInfo();
     ge::graphStatus ValidateNcParams();
     void ComputeTailDims();

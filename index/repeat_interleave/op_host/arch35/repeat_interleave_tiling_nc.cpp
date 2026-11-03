@@ -27,12 +27,62 @@ static constexpr int64_t NC_CACHELINE_SIZE = 128;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t NC_STRIDE_LIMIT = (1LL << 40);
 
-bool RepeatInterleaveTilingKernelNc::IsCapable() { return context_->InputIsView(INDEX_X_INPUT); }
+// 判断给定 shape+stride 是否为连续布局(从最后一维向前连乘)。size==1 的维不破坏连续性。
+static bool IsContiguousStride(const gert::Shape& shape, const gert::Stride& stride)
+{
+    int64_t expected = 1;
+    for (int64_t i = static_cast<int64_t>(shape.GetDimNum()) - 1; i >= 0; --i) {
+        if (shape.GetDim(i) > 1) {
+            if (stride.GetStride(i) != expected) {
+                return false;
+            }
+            expected *= shape.GetDim(i);
+        }
+    }
+    return true;
+}
+
+bool RepeatInterleaveTilingKernelNc::IsCapable() { return CanHandleNc(); }
+
+// 判定本模板能否处理当前输入: 仅 dav-3510/5102 + 元数据自洽 + 真非连续。
+// 供 GetShapeAttrsInfo(早于 IsCapable 执行) 与 IsCapable 共用, 条件须与
+// op_api/aclnn_repeat_interleave.cpp 的 IsNcDirectReadSupported 保持一致, 改动需两处同步。
+bool RepeatInterleaveTilingKernelNc::CanHandleNc()
+{
+    // ① 仅 dav-3510/5102 存在 NDDMA 指令, 其余架构(如 dav-2201)交还存量模板
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    if (platformInfoPtr == nullptr) {
+        return false;
+    }
+    const auto curArch = platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch();
+    if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102) {
+        return false;
+    }
+    // ② 输入元数据自洽: stride 缺失或与 viewShape 维度不一致时不可直读
+    //    (op_api 内部 reshape/contiguous 中间节点可能携带 view 标记但无有效 stride)
+    auto shapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
+    auto stridePtr = context_->GetInputStride(INDEX_X_INPUT);
+    if (shapePtr == nullptr || stridePtr == nullptr) {
+        return false;
+    }
+    const auto viewShape = shapePtr->GetShape();
+    const int64_t dimNum = static_cast<int64_t>(viewShape.GetDimNum());
+    if (dimNum < 1 || dimNum > NC_DIM_NUM) {
+        return false;
+    }
+    if (static_cast<int64_t>(stridePtr->GetDimNum()) != dimNum) {
+        return false;
+    }
+    // ③ 连续布局交还存量模板, 仅真非连续视图才走 NC 直读
+    return !IsContiguousStride(viewShape, *stridePtr);
+}
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::GetShapeAttrsInfo()
 {
-    if (!context_->InputIsView(INDEX_X_INPUT)) {
-        // 非视图输入由存量模板处理
+    // 注意: TilingBaseClass::DoTiling 中 GetShapeAttrsInfo 先于 IsCapable 执行,
+    // 且此处的 GRAPH_FAILED 会中止整个 tiling(不 fallthrough)。
+    // 因此未通过 CanHandleNc 的输入必须走 base 实现并让后续 IsCapable 返回 false。
+    if (!CanHandleNc()) {
         return RepeatInterleaveBaseTiling::GetShapeAttrsInfo();
     }
     return ParseViewInfo();
