@@ -12,13 +12,15 @@
  * \file sparse_apply_ftrl_tf_plugin.cpp
  * \brief
  */
+#include <vector>
 #include "register/register.h"
 
 namespace domi {
-// SparseApplyFtrl maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
+// SparseApplyFtrl maps directly from the TensorFlow op of the same name; the resource variant
+// shares the same C++ interface and must also be registered.
 REGISTER_CUSTOM_OP("SparseApplyFtrl")
     .FrameworkType(TENSORFLOW)
-    .OriginOpType("SparseApplyFtrl")
+    .OriginOpType(std::vector<ge::AscendString>{"SparseApplyFtrl", "ResourceSparseApplyFtrl"})
     .ParseParamsByOperatorFn(AutoMappingByOpFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

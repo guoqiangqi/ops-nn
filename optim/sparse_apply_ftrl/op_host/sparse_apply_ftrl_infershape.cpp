@@ -25,7 +25,7 @@
  *   R-01: var/accum/linear must have the same shape
  *   R-02: grad.shape[0] == indices.shape[0], grad.shape[1:] == var.shape[1:]
  *   R-03: indices must be 1-D
- *   R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape size 1
+ *   R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape [1]
  *   R-07: var must be >= 2-D
  */
 
@@ -165,7 +165,7 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
                     return GRAPH_FAILED);
     }
 
-    // R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape size 1
+    // R-04: lr/l1/l2/lr_power must be scalar (0-D) or 1-D tensor with shape [1]
     const std::vector<std::pair<int32_t, const char*>> scalarInputs = {
         {IDX_LR, "lr"}, {IDX_L1, "l1"}, {IDX_L2, "l2"}, {IDX_LR_POWER, "lr_power"}};
     for (const auto& item : scalarInputs) {
@@ -176,15 +176,13 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
             continue;
         }
         auto scalarDimNum = scalarShape->GetDimNum();
-        // 动态 shape 下，标量输入的 unknown dim(-1) 合法，元素个数由运行时校验
-        if (scalarDimNum == 1 && scalarShape->GetDim(0) == UNKNOWN_DIM) {
-            continue;
-        }
-        auto scalarShapeSize = scalarShape->GetShapeSize();
+        // 允许 rank 0，或 rank 1 且 dim 为 1 / 动态未知(-1)；显式拒绝 (1,1) 等高维形态
+        bool scalarShapeValid = scalarDimNum == 0 || (scalarDimNum == 1 && (scalarShape->GetDim(0) == 1 ||
+                                                                            scalarShape->GetDim(0) == UNKNOWN_DIM));
         OP_CHECK_IF(
-            scalarDimNum != 0 && scalarShapeSize != 1,
+            !scalarShapeValid,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, item.second, Ops::Base::ToString(*scalarShape).c_str(),
-                                                  "The param must be a scalar(0D) or have shape size 1"),
+                                                  "The param must be a scalar(0D) or have shape [1]"),
             return GRAPH_FAILED);
     }
 
