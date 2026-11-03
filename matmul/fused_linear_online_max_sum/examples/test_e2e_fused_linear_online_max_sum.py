@@ -12,7 +12,7 @@
 
 Requires PyTorch and torch_npu (the operator must be included in the active
 CANN operator package). Run from the repository root:
-python matmul/fused_linear_online_max_sum/examples/arch35/test_e2e_fused_linear_online_max_sum.py
+python matmul/fused_linear_online_max_sum/examples/test_e2e_fused_linear_online_max_sum.py
 """
 
 import numpy as np
