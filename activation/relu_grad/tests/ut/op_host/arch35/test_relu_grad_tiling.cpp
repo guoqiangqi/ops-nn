@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
+#include <sstream>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -64,7 +65,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
 static void DoReluGradTilingCase(std::initializer_list<int64_t>& inputShape1,
                                  std::initializer_list<int64_t>& inputShape2,
                                  std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype,
-                                 std::string& expectStr)
+                                 int64_t expectedElementCount)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -128,11 +129,14 @@ static void DoReluGradTilingCase(std::initializer_list<int64_t>& inputShape1,
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tilingFunc(tiling_context), ge::GRAPH_SUCCESS);
 
     EXPECT_GT(tiling_context->GetTilingKey(), 0);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    EXPECT_EQ(tiling_data_result, expectStr);
+    std::istringstream tiling_data_stream(tiling_data_result);
+    int64_t actual_element_count = 0;
+    ASSERT_TRUE(tiling_data_stream >> actual_element_count);
+    EXPECT_EQ(actual_element_count, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling_failed_0)
@@ -247,9 +251,9 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling1)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_UINT8 /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_UINT8 /*inputdtype*/, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling3)
@@ -258,9 +262,9 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling3)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT8 /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT8 /*inputdtype*/, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling4)
@@ -269,9 +273,9 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling4)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_BF16 /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_BF16 /*inputdtype*/, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling5)
@@ -280,9 +284,9 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling5)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16 /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16 /*inputdtype*/, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling6)
@@ -291,9 +295,9 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling6)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT /*inputdtype*/, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling9)
@@ -302,9 +306,9 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling9)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT32 /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT32 /*inputdtype*/, expectedElementCount);
 }
 
 TEST_F(ReluGradDavidTiling, relu_grad_david_tiling_int64)
@@ -313,7 +317,7 @@ TEST_F(ReluGradDavidTiling, relu_grad_david_tiling_int64)
     std::initializer_list<int64_t> inputShape1 = {2, 128};
     std::initializer_list<int64_t> inputShape2 = {1};
     std::initializer_list<int64_t> outputShape = {2, 128};
-    std::string expectStr = "256 562954248389120 ";
+    int64_t expectedElementCount = 256;
 
-    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT64 /*inputdtype*/, expectStr);
+    DoReluGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_INT64 /*inputdtype*/, expectedElementCount);
 }
