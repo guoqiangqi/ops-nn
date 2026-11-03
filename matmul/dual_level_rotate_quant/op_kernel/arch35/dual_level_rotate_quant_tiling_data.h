@@ -1,0 +1,73 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#pragma once
+
+#include <cstdint>
+
+namespace DualLevelRotateQuantNS {
+// Enable only after the device kernel, workspace layout and numerical policies are implemented.
+constexpr bool DEVICE_KERNEL_IMPLEMENTED = false;
+constexpr uint32_t LEVEL0_BLOCK_SIZE = 512;
+constexpr uint32_t LEVEL1_BLOCK_SIZE = 32;
+constexpr uint32_t SCALE_PAIR_SIZE = 2;
+constexpr uint32_t TILING_ABI_VERSION = 2;
+constexpr uint64_t ORDINARY_TILING_KEY = 0;
+constexpr uint64_t GROUPED_TILING_KEY = 1;
+constexpr uint32_t ROTATION_TILE_ROWS = 16;
+constexpr uint32_t CUBE_ALIGNMENT = 16;
+constexpr uint32_t ROTATION_BUFFER_COUNT = 2;
+constexpr uint32_t MIN_EPILOGUE_UB_BYTES = 64 * 1024;
+
+// Host/device contract for the proposed ops-tensor components. A scheduler task owns
+// mL1 original rows and one 512-wide column block; each Cube micro-tile is only rotK wide.
+#pragma pack(push, 8)
+struct alignas(8) DualLevelRotateQuantTilingData {
+    uint32_t abiVersion = TILING_ABI_VERSION;
+    uint32_t M = 0; // Product of input dimensions preceding the last dimension.
+    uint32_t N = 0;
+    uint32_t rotK = 0;
+    uint32_t rotationBlocksPerRow = 0;     // N / rotK.
+    uint32_t rotationMatricesPerGroup = 1; // Shared rotation or N/rotK rotations.
+    uint32_t level0BlockSize = LEVEL0_BLOCK_SIZE;
+    uint32_t level1BlockSize = LEVEL1_BLOCK_SIZE;
+    uint32_t level0ScalesPerRow = 0;     // CeilDiv(N, 512).
+    uint32_t level1ScalePairsPerRow = 0; // CeilDiv(N, 64).
+    uint32_t level1ScalesPerRow = 0;     // Includes the possible padding byte.
+    uint32_t lastLevel0BlockSize = 0;
+    uint32_t groupMode = 0;
+    uint32_t groupNum = 0;
+    int32_t groupListType = 0;
+    int32_t yDtype = 0;
+    int32_t axis = -1;
+    int32_t roundMode = 4; // AscendC CAST_RINT=4, CAST_ROUND=0, CAST_FLOOR=1.
+    int32_t scaleAlg = 0;
+    uint32_t hasAlpha = 0;
+    uint32_t usedCoreNum = 0;
+    uint32_t aivNumRatio = 2;
+    uint32_t mL1 = 0;
+    uint32_t nL1 = 0;
+    uint32_t kL1 = 0;
+    uint32_t baseM = 0;
+    uint32_t baseN = 0;
+    uint32_t baseK = 0;
+    uint32_t rotationUbBytes = 0; // Two FP32 SplitM Fixpipe slots, private to each AIV.
+    uint32_t epilogueUbOffset = 0;
+    uint32_t epilogueUbBytes = 0; // Includes the 512-wide gather and all quantization temporaries.
+    float level0MaxValue = 6.0f;  // Actual destination maximum: 6, 448 or 57344.
+    float level0InvMaxValue = 1.0f / 6.0f;
+    float dstTypeMax = 0.0f; // Existing V2 attribute; applies ONLY to level1 quantization.
+    float invDstTypeMax = 0.0f;
+    uint64_t logicalBlockCount = 0;
+    uint64_t userWorkspaceSize = 0; // Proposed inner kernel uses local UB and no user GM scratch.
+};
+#pragma pack(pop)
+
+static_assert(sizeof(DualLevelRotateQuantTilingData) % 8 == 0, "Tiling data must be 8-byte aligned");
+} // namespace DualLevelRotateQuantNS
