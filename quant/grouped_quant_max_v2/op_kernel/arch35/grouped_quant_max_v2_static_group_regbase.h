@@ -152,7 +152,15 @@ __aicore__ inline void GroupedQuantMaxV2StaticGroupRegbase<T, U, RoundMode>::Ini
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
-    pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
+    // S4-2: size the merge queue to the hierarchical reality — the slab heads
+    // copy at most ceil(cores/8) rows and the final merge at most 8 — instead
+    // of the pre-split full [cores][groupStride] matrix. The host mirror in
+    // CalcUbFactor sizes the same way (predicate identical, using the total
+    // core count conservatively).
+    const bool mergeHierarchical = numGroups_ >= MERGE_SLAB_MIN_GROUPS && actualCoreNum_ > MERGE_SLAB_COUNT;
+    const int64_t mergeRows =
+        mergeHierarchical ? (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT : actualCoreNum_;
+    pipe_.InitBuffer(inQueueGroupMax_, NUM_ONE_QUEUE, mergeRows * groupStride_ * sizeof(float) + VF_BYTES);
     pipe_.InitBuffer(outQueueAmax_, NUM_ONE_QUEUE,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(T));
 
