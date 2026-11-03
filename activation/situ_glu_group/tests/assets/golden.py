@@ -10,7 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-"""situ_glu_group 的 TTK 多通路 TestSpec golden（kernel/geir + aclnnSituGluGroup）。
+"""situ_glu_group 的 TTK 多通路 TestSpec golden。
+
+覆盖通路：
+  kernel / geir           -> SituGluGroupKernelSpec（输入 numpy.ndarray）
+  aclnnSituGluGroup       -> SituGluGroupAclnnSpec（aclnn 接口）
+  cann_ops_nn.situ_glu_group（单算子 / TorchAir） -> SituGluGroupE2ESpec（输入 torch.Tensor）
 
 语义（见 docs/aclnnSituGluGroup.md / op_graph/situ_glu_group_proto.h）：
   x 沿 dim 合轴为 [pre, cut]，h = cut/2；activate_left=true 时 gate=前半、up=后半，否则对调。
@@ -35,6 +40,8 @@ except ImportError:  # pragma: no cover
 __spec__ = {
     "situ_glu_group": "SituGluGroupKernelSpec",
     "aclnnSituGluGroup": "SituGluGroupAclnnSpec",
+    "cann_ops_nn.situ_glu_group": "SituGluGroupE2ESpec",
+    "torch.ops.cann_ops_nn.situ_glu_group": "SituGluGroupE2ESpec",
 }
 
 
@@ -185,3 +192,42 @@ class SituGluGroupAclnnSpec:
             x, groupIndexOptional, int(dim), kwargs.get("testcase_name", "")
         )
         return (x, weightOptional, groupIndexOptional)
+
+
+class SituGluGroupE2ESpec:
+    """cann_ops_nn.situ_glu_group E2E（单算子 / TorchAir），输入为 torch.Tensor。"""
+
+    def golden(
+        x,
+        weight=None,
+        group_index=None,
+        dim=-1,
+        beta=1.0,
+        linear_beta=0.0,
+        activate_left=True,
+        **kwargs,
+    ):
+        del group_index
+        target = x.dtype if hasattr(x, "dtype") else _to_np(x).dtype
+        return _ref(
+            x,
+            weight,
+            int(dim),
+            float(beta),
+            float(linear_beta),
+            bool(activate_left),
+            target,
+        )
+
+    def customize_inputs(
+        x,
+        weight=None,
+        group_index=None,
+        dim=-1,
+        beta=1.0,
+        linear_beta=0.0,
+        activate_left=True,
+        **kwargs,
+    ):
+        del weight, beta, linear_beta, activate_left
+        _fill_group_index(x, group_index, int(dim), kwargs.get("testcase_name", ""))
