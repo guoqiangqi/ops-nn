@@ -138,7 +138,7 @@ aclnnStatus aclnnSituGlu(
       <td><ul><li>支持空Tensor（输出为对应空Tensor）。</li><li>shape必须在入参dim对应的维度上为偶数。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-25</td>
       <td>√</td>
     </tr>
     <tr>
@@ -188,7 +188,7 @@ aclnnStatus aclnnSituGlu(
       <td><ul><li>支持空Tensor。</li><li>shape在入参dim对应的维度上为x的一半，其他维度与x一致。</li><li>数据类型与x一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>1-25</td>
       <td>×</td>
     </tr>
     <tr>
@@ -243,16 +243,11 @@ aclnnStatus aclnnSituGlu(
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_INFERSHAPE_ERROR</td>
-      <td rowspan="2">561001</td>
-      <td>x或out的shape维度不在支持的范围之内。</td>
-    </tr>
-    <tr>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>dim不在指定的取值范围内或x在dim对应维度上不能被2整除。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="2">561002</td>
       <td>out的维度数与x不一致，或out在dim对应维度上的大小不等于x的一半。</td>
     </tr>
     <tr>
@@ -306,6 +301,8 @@ aclnnStatus aclnnSituGlu(
 ## 约束说明
 
 - 确定性说明：aclnnSituGlu默认确定性实现。
+- x的维度数支持范围为1-25，超出该范围时接口行为未定义。
+- 受框架shape表示能力限制（单张量最多25维），x的维度数超过25时两段式接口返回成功但不执行计算（workspaceSize为0、输出不写入），请避免传入维度数大于25的Tensor。
 
 ## 调用示例
 
