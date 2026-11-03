@@ -30,12 +30,25 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--impl-root", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True, help="Reusable root for per-run output directories")
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+        help="Reusable root for per-run output directories",
+    )
     parser.add_argument("--soc", default="Ascend910B2")
-    parser.add_argument("--dtype", default="float32", choices=["float32", "float16", "bfloat16", "int32"])
+    parser.add_argument(
+        "--dtype",
+        default="float32",
+        choices=["float32", "float16", "bfloat16", "int32"],
+    )
     parser.add_argument("--indices-dtype", default="int32", choices=["int32", "int64"])
     parser.add_argument("--axis", type=int, default=1, choices=[0, 1])
-    parser.add_argument("--reduction", default="none", choices=["none", "add", "mul", "min", "max", "mean"])
+    parser.add_argument(
+        "--reduction",
+        default="none",
+        choices=["none", "add", "mul", "min", "max", "mean"],
+    )
     args = parser.parse_args()
     impl_root = args.impl_root.resolve(strict=True)
     output_root = args.output_dir.resolve()
@@ -56,19 +69,38 @@ def main():
     os.chdir(output_dir)
 
     def descriptor(dtype):
-        return dict(shape=[4, 8], ori_shape=[4, 8], format="ND", ori_format="ND", dtype=dtype)
+        return dict(
+            shape=[4, 8], ori_shape=[4, 8], format="ND", ori_format="ND", dtype=dtype
+        )
 
     kernel_name = "scatter_static_compile"
-    with build_config(kernel_meta_parent_dir=str(output_dir), op_debug_config="save_temp_cce_file"):
+    with build_config(
+        kernel_meta_parent_dir=str(output_dir), op_debug_config="save_temp_cce_file"
+    ):
         module.scatter_elements_v2(
-            descriptor(args.dtype), descriptor(args.indices_dtype), descriptor(args.dtype), descriptor(args.dtype),
-            axis=args.axis, reduction=args.reduction, kernel_name=kernel_name,
+            descriptor(args.dtype),
+            descriptor(args.indices_dtype),
+            descriptor(args.dtype),
+            descriptor(args.dtype),
+            axis=args.axis,
+            reduction=args.reduction,
+            kernel_name=kernel_name,
         )
-    metadata = json.loads((output_dir / "kernel_meta" / f"{kernel_name}.json").read_text())
-    binary = output_dir / "kernel_meta" / (metadata["binFileName"] + metadata["binFileSuffix"])
+    metadata = json.loads(
+        (output_dir / "kernel_meta" / f"{kernel_name}.json").read_text()
+    )
+    binary = (
+        output_dir
+        / "kernel_meta"
+        / (metadata["binFileName"] + metadata["binFileSuffix"])
+    )
     if not binary.is_file() or binary.stat().st_size == 0:
-        raise RuntimeError(f"Compiler did not produce a nonempty kernel binary: {binary}")
-    print(f"STATIC_COMPILE_PASS {args.soc} {args.dtype}/{args.indices_dtype} {args.reduction}: {binary}")
+        raise RuntimeError(
+            f"Compiler did not produce a nonempty kernel binary: {binary}"
+        )
+    print(
+        f"STATIC_COMPILE_PASS {args.soc} {args.dtype}/{args.indices_dtype} {args.reduction}: {binary}"
+    )
 
 
 if __name__ == "__main__":

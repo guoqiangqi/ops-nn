@@ -68,7 +68,8 @@ __aicore__ inline void ExecScatterOpImpl(GM_ADDR var, GM_ADDR indices, GM_ADDR u
 
 template <typename T, typename U, bool IsScalar>
 __aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
-                                     const ScatterElementsV2TilingData* tiling_data, AscendC::TPipe* pipe, GM_ADDR workspace)
+                                     const ScatterElementsV2TilingData* tiling_data, AscendC::TPipe* pipe,
+                                     GM_ADDR workspace)
 {
     ExecScatterOpImpl<T, U, IsScalar>(var, indices, updates, tiling_data, pipe, workspace);
 }
