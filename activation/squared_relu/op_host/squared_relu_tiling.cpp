@@ -102,8 +102,9 @@ ge::graphStatus SquaredReluTiling::RunBigKernelTiling()
     inputShape = srcShape->GetOriginShape();
     inputShapeSize = inputShape.GetShapeSize();
 
-    // kernel 按 input 的元素数对 out 连续写，out 与 input shape 不一致时会越界写坏相邻内存，
-    // 接口资料要求 out 的 shape 与 input 保持一致，此处拦截不满足该约束的入参
+    // kernel 按 input 的元素数对 out 线性写，此处兜底校验 out 的元素容量不小于写入量，防止越界写坏相邻内存。
+    // 注意：aclnn 直写路径下 tiling 看到的 out shape 是底层存储声明（storageDims），可能大于逻辑视图，
+    // 精确的 shape 一致性（view 语义）由 aclnn L1 的参数检查保证，此处只做容量兜底。
     auto outShapePtr = tilingContext->GetOutputShape(0);
     OP_CHECK_IF(outShapePtr == nullptr,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
@@ -112,19 +113,12 @@ ge::graphStatus SquaredReluTiling::RunBigKernelTiling()
                 return ge::GRAPH_FAILED);
     const gert::Shape& outOriginShape = outShapePtr->GetOriginShape();
     if (!Ops::Base::IsUnknownRank(inputShape) && !Ops::Base::IsUnknownRank(outOriginShape)) {
-        const char* opName = (tilingContext->GetNodeName() == nullptr) ? "squared_relu" : tilingContext->GetNodeName();
-        const char* reason = "the shape of out should be the same as the shape of input";
-        OP_CHECK_IF(outOriginShape.GetDimNum() != inputShape.GetDimNum(),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "input,out",
-                                                           Ops::Base::ToString(outOriginShape).c_str(), reason),
+        OP_CHECK_IF(outOriginShape.GetShapeSize() < inputShapeSize,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        (tilingContext->GetNodeName() == nullptr) ? "squared_relu" : tilingContext->GetNodeName(),
+                        "input,out", Ops::Base::ToString(outOriginShape).c_str(),
+                        "the element capacity of out should not be less than the element num of input"),
                     return ge::GRAPH_FAILED);
-        for (int64_t i = 0; i < inputShape.GetDimNum(); ++i) {
-            OP_CHECK_IF(inputShape.GetDim(i) >= 0 && outOriginShape.GetDim(i) >= 0 &&
-                            inputShape.GetDim(i) != outOriginShape.GetDim(i),
-                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "input,out",
-                                                               Ops::Base::ToString(outOriginShape).c_str(), reason),
-                        return ge::GRAPH_FAILED);
-        }
     }
 
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
