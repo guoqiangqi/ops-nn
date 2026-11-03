@@ -42,6 +42,7 @@ from cannbotdsl.ops.sync import (
 )
 from cannbotdsl.ops.sync import onchip_rewind
 from cannbotdsl.ops import reg as rr
+from cannbotdsl.aot import export
 
 # Query hardware directly; the attention entry does not require a metadata kernel.
 AIC_CORE_MAX_NUM = 36
@@ -3035,3 +3036,57 @@ def _kv_quant_sparse_flash_attention_impl(
         else (N2, rows, num_heads_q)
     )
     return out, stats[0].view(lse_shape), stats[1].view(lse_shape)
+
+
+VARIANTS = (
+    (False, 'local', 64, 'bfloat16', 'fp8', 'BSND'),
+    (False, 'local', 64, 'bfloat16', 'fp8', 'TND'),
+    (False, 'local', 64, 'bfloat16', 'int8', 'TND'),
+    (False, 'local', 64, 'float16', 'fp8', 'BSND'),
+    (False, 'local', 64, 'float16', 'int8', 'BSND'),
+    (False, 'local', 96, 'bfloat16', 'fp8', 'BSND'),
+    (False, 'local', 96, 'bfloat16', 'fp8', 'TND'),
+    (False, 'local', 96, 'bfloat16', 'int8', 'BSND'),
+    (False, 'local', 96, 'float16', 'fp8', 'TND'),
+    (False, 'local', 96, 'float16', 'int8', 'TND'),
+    (False, 'local', 128, 'bfloat16', 'fp8', 'BSND'),
+    (False, 'local', 128, 'bfloat16', 'fp8', 'TND'),
+    (False, 'local', 128, 'bfloat16', 'int8', 'TND'),
+    (False, 'local', 128, 'float16', 'fp8', 'BSND'),
+    (False, 'local', 128, 'float16', 'int8', 'BSND'),
+    (False, 'off', 64, 'bfloat16', 'fp8', 'TND'),
+    (False, 'off', 96, 'bfloat16', 'fp8', 'TND'),
+    (False, 'off', 128, 'bfloat16', 'fp8', 'TND'),
+    (False, 'pipe', 64, 'bfloat16', 'fp8', 'TND'),
+    (False, 'pipe', 96, 'bfloat16', 'fp8', 'TND'),
+    (False, 'pipe', 128, 'bfloat16', 'fp8', 'BSND'),
+    (False, 'pipe', 128, 'bfloat16', 'fp8', 'TND'),
+    (True, 'local', 64, 'bfloat16', 'fp8', 'BSND'),
+    (True, 'local', 64, 'bfloat16', 'fp8', 'TND'),
+    (True, 'local', 64, 'bfloat16', 'int8', 'BSND'),
+    (True, 'local', 64, 'float16', 'fp8', 'TND'),
+    (True, 'local', 64, 'float16', 'int8', 'TND'),
+    (True, 'local', 96, 'bfloat16', 'fp8', 'BSND'),
+    (True, 'local', 96, 'bfloat16', 'fp8', 'TND'),
+    (True, 'local', 96, 'bfloat16', 'int8', 'BSND'),
+    (True, 'local', 96, 'float16', 'fp8', 'BSND'),
+    (True, 'local', 96, 'float16', 'int8', 'BSND'),
+    (True, 'local', 128, 'bfloat16', 'fp8', 'BSND'),
+    (True, 'local', 128, 'bfloat16', 'fp8', 'TND'),
+    (True, 'local', 128, 'bfloat16', 'int8', 'BSND'),
+    (True, 'local', 128, 'float16', 'fp8', 'TND'),
+    (True, 'local', 128, 'float16', 'int8', 'TND'),
+    (True, 'off', 64, 'bfloat16', 'fp8', 'TND'),
+    (True, 'off', 96, 'bfloat16', 'fp8', 'TND'),
+    (True, 'off', 128, 'bfloat16', 'fp8', 'TND'),
+)
+
+
+@export("kv_quant_sparse_flash_attention")
+def _export_kv_quant_sparse_flash_attention():
+    """Precompile the QSFA variants exercised by the source white-box suite."""
+    for has_lse, addr_mode, heads, q_dtype, kv_dtype, q_layout in VARIANTS:
+        program = _get_compiled_variant(
+            False, has_lse, addr_mode, heads, q_dtype, kv_dtype, q_layout
+        )
+        program.close()
