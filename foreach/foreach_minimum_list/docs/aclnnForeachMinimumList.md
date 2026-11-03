@@ -223,7 +223,9 @@ aclnnStatus aclnnForeachMinimumList(
 
 ## 约束说明
 
+<!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：单次调用支持1至256组张量；超过256组时需分批调用。
+<!-- end id7 -->
 - 确定性计算：
   - aclnnForeachMinimumList默认确定性实现。
 
