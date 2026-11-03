@@ -344,8 +344,7 @@ TEST_F(ForeachMaximumScalarListTilingTest, test_tiling_empty_x_nonempty_scalars_
                                               {
                                                   {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
                                               },
-                                              {},
-                                              {0, 1}, {0}, &compileInfo, 64, 262144, 4096);
+                                              {}, {0, 1}, {0}, &compileInfo, 64, 262144, 4096);
     ExecuteTestCase(tilingContextPara, ge::GRAPH_FAILED);
 }
 
