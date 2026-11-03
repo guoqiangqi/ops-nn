@@ -240,6 +240,14 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if (opType.empty() && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        // Empty fusion uses the non-full-load, on-the-fly MM template.
+        ge::graphStatus status = MatMulV3AswTiling::DoOpTiling();
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        runInfo_.splitKBase = args_.kValue;
+        return status;
+    }
     if (IsGeluOpType(opType)) {
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),

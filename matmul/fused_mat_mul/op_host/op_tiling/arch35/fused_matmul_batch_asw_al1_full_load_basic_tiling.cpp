@@ -45,7 +45,7 @@ bool FusedMatMulBatchAswAL1FullLoadBasicTiling::IsCapable()
     if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
         return false;
     }
-    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
+    if (opType != "relu" && opType != "add" && opType != "mul") {
         return false;
     }
     return BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable();
