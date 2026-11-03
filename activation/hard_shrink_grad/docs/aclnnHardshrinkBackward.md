@@ -35,6 +35,8 @@
   \end{cases}
   $$
 
+  公式中的分段条件按IEEE 754浮点比较语义求值：死区判定条件为|x|≤λ，NaN与任何值比较的结果均为假，因此x为NaN时不落入死区。当x为NaN时，对应位置输出grad值；当grad为NaN且|x|>λ时，对应位置输出NaN。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnHardshrinkBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnHardshrinkBackward”接口执行计算。
@@ -87,7 +89,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，作为本反向算子的输入，公式中的grad。</td>
-      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>支持空Tensor。</li><li>gradOutput与self的数据类型可以不同，不同时内部转换为数据类型提升后的数据类型进行计算。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,7 +99,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入的Tensor、公式中的x。</td>
-      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradOutput与self的shape满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>支持空Tensor。</li><li>gradOutput与self的数据类型可以不同，不同时内部转换为数据类型提升后的数据类型进行计算。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -107,8 +109,8 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的λ。</td>
-      <td>当λ小于0时，按0计算。</td>
-      <td>FLOAT</td>
+      <td>取值无限制；当λ小于0时，按0计算；当λ为+inf时，非NaN元素输出0；当λ为NaN时，梯度全部透传。</td>
+      <td>FLOAT、DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -117,7 +119,7 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的HardshrinkBackward(x,grad)。</td>
-      <td><ul><li>gradInput与self和gradOutput的broadcast后的Tensor的shape一致。</li><li>支持空Tensor传入。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradInput与self和gradOutput的broadcast后的Tensor的shape一致。</li><li>支持空Tensor。</li><li>gradInput的数据类型须支持从gradOutput与self数据类型提升后的数据类型转换。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
@@ -175,15 +177,21 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>传入的gradOutput、self、lambd或gradInput是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
-      <td>self、lambd和gradInput的数据类型和数据格式不在支持的范围之内。</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>gradOutput、self、lambd或gradInput的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>gradOutput与self的数据类型提升后的数据类型不能转换为gradInput的数据类型。</td>
+    </tr>
+    <tr>
+      <td>gradOutput、self或gradInput的维度大于8。</td>
     </tr>
     <tr>
       <td>self和gradOutput的shape不满足broadcast条件。</td>
     </tr>
     <tr>
-      <td>gradInput、shape与self和gradOutput的broadcast结果不一致。</td>
+      <td>gradInput的shape与self和gradOutput的broadcast结果不一致。</td>
     </tr>
   </tbody></table>
 
@@ -232,6 +240,7 @@ aclnnStatus aclnnHardshrinkBackward(
 
 ## 约束说明
 
+- `-1`（动态维度）与`-2`（动态Rank）标记由Host推导阶段按框架约定处理；执行阶段shape须已具体化。
 - 确定性计算：
   - aclnnHardshrinkBackward默认确定性实现。
 
