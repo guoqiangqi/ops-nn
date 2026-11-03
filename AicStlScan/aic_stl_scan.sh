@@ -22,8 +22,10 @@
 #   3. 结束后恢复 RESTORE_VOLT 并输出各档位 Warn 统计表.
 #
 # 用法(先按下方常量区修改实际路径, 并 source CANN 环境):
-#   bash aic_stl_scan.sh [-d <device_id>]
+#   bash aic_stl_scan.sh [-d <device_id>] [--run <count>]
 #     device_id 默认 0(常量区 DEVICE_ID), 可被 -d 命令行选项覆盖;
+#     --run 控制整体流程循环次数(默认 1): 每次整体循环完整执行一遍全部电压档位扫描,
+#     各档位的 asys 执行次数与 Warn 计数跨循环累计(统计表反映累计值);
 #     asys 从 CANN 包定位(优先环境变量 ASYS 覆盖, 其次 ${ASCEND_TOOLKIT_HOME}/tools/
 #     ascend_system_advisor/asys/asys, 最后 PATH); lptest 按 device_id 命名并前置检查存在.
 #   注意: asys diagnose 不能在 VM/docker 中执行, 需在物理机环境运行.
@@ -43,17 +45,23 @@ AML_LOG_DIR="/root/ascend/log/debug" # AML Warn 日志目录(grep 对象), 其�
 WARN_PATTERN="Warn"                  # asys 输出中 Warn 行的匹配模式
 # ====================================================================
 
-# ------------------------- 参数解析: -d <device_id> 覆盖默认 -------------------------
+RUN_COUNT=1  # 整体流程循环次数(默认 1, 可被 --run 命令行选项覆盖)
+
+# ------------------------- 参数解析: -d <device_id> / --run <count> -------------------------
 while [ $# -ge 1 ]; do
     case "$1" in
         -d|--device)
             [ $# -ge 2 ] || { echo "[scan][ERROR] option $1 requires a value"; exit 1; }
             [[ "$2" =~ ^[0-9]+$ ]] || { echo "[scan][ERROR] invalid device id: $2 (expected a non-negative integer)"; exit 1; }
             DEVICE_ID="$2"; shift 2 ;;
+        --run)
+            [ $# -ge 2 ] || { echo "[scan][ERROR] option $1 requires a value"; exit 1; }
+            [[ "$2" =~ ^[1-9][0-9]*$ ]] || { echo "[scan][ERROR] invalid run count: $2 (expected a positive integer)"; exit 1; }
+            RUN_COUNT="$2"; shift 2 ;;
         -h|--help)
-            sed -n '12,32p' "$0"; exit 0 ;;
+            sed -n '12,35p' "$0"; exit 0 ;;
         *)
-            echo "[scan][ERROR] unknown argument: $1 (usage: bash aic_stl_scan.sh [-d <device_id>])"; exit 1 ;;
+            echo "[scan][ERROR] unknown argument: $1 (usage: bash aic_stl_scan.sh [-d <device_id>] [--run <count>])"; exit 1 ;;
     esac
 done
 
@@ -140,7 +148,10 @@ for ((v = START_VOLT; v <= MAX_VOLT; v += VOLT_STEP)); do
     VOLTS+=("${v}")
 done
 
-declare -a STAT_VOLTS STAT_WARNS
+declare -A WARN_ACC RUNS_ACC  # 各档位跨整体循环的累计统计(key=电压值)
+for run in $(seq 1 "${RUN_COUNT}"); do
+echo ""
+echo "======================== RUN ${run}/${RUN_COUNT} ========================"
 for volt in "${VOLTS[@]}"; do
     echo ""
     echo "################ voltage ${volt} mV ################"
@@ -159,8 +170,8 @@ for volt in "${VOLTS[@]}"; do
         warnTotal=$((warnTotal + WARN_CNT))
     done
     echo "[scan] [v${volt}] total Warn count in ${LOOP_COUNT} runs: ${warnTotal}"
-    STAT_VOLTS+=("${volt}")
-    STAT_WARNS+=("${warnTotal}")
+    WARN_ACC[$volt]=$(( ${WARN_ACC[$volt]:-0} + warnTotal ))
+    RUNS_ACC[$volt]=$(( ${RUNS_ACC[$volt]:-0} + LOOP_COUNT ))
 
     # 抓取 AML Warn 信息并删除 plog 日志
     echo ""
@@ -174,14 +185,16 @@ for volt in "${VOLTS[@]}"; do
     fi
 done
 
-# 结束: 恢复正常电压并汇总
+done
+
+# 结束: 恢复正常电压并汇总(跨整体循环累计)
 restore_init
 echo ""
-echo "==================== AIC STL SCAN SUMMARY ===================="
+echo "==================== AIC STL SCAN SUMMARY (${RUN_COUNT} run(s), accumulated) ===================="
 printf "%-10s | %-14s | %-12s\n" "voltage" "asys_runs" "warn_count"
 printf "%-10s-+-%-14s-+-%-12s\n" "----------" "--------------" "------------"
-for i in "${!STAT_VOLTS[@]}"; do
-    printf "%-10s | %-14s | %-12s\n" "${STAT_VOLTS[$i]}" "${LOOP_COUNT}" "${STAT_WARNS[$i]}"
+for volt in "${VOLTS[@]}"; do
+    printf "%-10s | %-14s | %-12s\n" "${volt}" "${RUNS_ACC[$volt]:-0}" "${WARN_ACC[$volt]:-0}"
 done
 echo "------------------------------------------------"
 echo "[scan] finished at $(date '+%F %T'), all logs in ${MAIN_LOG}, asys outputs in ${LOG_PATH}/v*/"

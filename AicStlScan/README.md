@@ -18,8 +18,9 @@
 source /path/to/cann/set_env.sh     # asys 从 CANN 包定位
 # 按脚本头部常量区修改 TOOL_DIR(lptest 工具目录)等实际路径
 cd /path/to/AicStlScan
-bash aic_stl_scan.sh                # device 默认 0
+bash aic_stl_scan.sh                # device 默认 0, 整体循环 1 次
 bash aic_stl_scan.sh -d 1           # 指定 device id(asys -d= 与 lptest<device_id>d0/d1 联动)
+bash aic_stl_scan.sh --run 3        # 整体流程循环 3 次(各档位 asys 次数与 Warn 计数跨循环累计)
 ```
 
 注意: **asys diagnose 不能在 VM/docker 中执行, 需在物理机环境运行**.
