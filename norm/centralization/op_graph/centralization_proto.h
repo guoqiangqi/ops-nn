@@ -26,8 +26,8 @@ namespace ge {
  * x: An ND tensor of type float16 or float32.
 
  * @par Attributes:
- * axes: The dimensions to reduce. A list of unique dimensions in the range [-rank(x), rank(x)).
- * Negative dimensions are accepted. Defaults to {-1}.
+ * axes: The dimensions to reduce, in the range [-rank(x), rank(x)). Negative dimensions are accepted.
+ * Duplicate dimensions are deduplicated. An empty list means no reduction (output is zero). Defaults to {-1}.
 
  * @par Outputs:
  * y: A tensor with the same shape and type as x.
