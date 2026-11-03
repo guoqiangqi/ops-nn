@@ -1,0 +1,26 @@
+{
+  "componentGroups" : {},
+  "components" : {},
+  "errorOnAbsoluteInstallDestination" : false,
+  "formatVersionMajor" : 1,
+  "formatVersionMinor" : 0,
+  "installationTypes" : {},
+  "packageDescriptionFile" : "/usr/share/cmake-3.28/Templates/CPack.GenericDescription.txt",
+  "packageDescriptionSummary" : "CPack opp project",
+  "packageName" : "nn",
+  "packageVersion" : "1.0.0",
+  "projects" : 
+  [
+    {
+      "component" : "ALL",
+      "components" : [],
+      "directory" : "/home/c00947812/ops-nn/build",
+      "installationTypes" : [],
+      "projectName" : "nn",
+      "subDirectory" : "/"
+    }
+  ],
+  "setDestdir" : false,
+  "stripFiles" : false,
+  "warnOnAbsoluteInstallDestination" : false
+}
