@@ -88,8 +88,9 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_mixed_out_layouts)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
 
-// out is rejected with PARAM_INVALID only when its element count is fewer than the corresponding x1.
-// x1/x2/weight are {2,4} (8 elements) while out is {2,3} (6 elements), so out has too few elements.
+// out is rejected with PARAM_INVALID when its view shape differs from the corresponding x1.
+// x1/x2/weight are {2,4} while out is {2,3}, so out's view shape does not match and it also holds
+// fewer elements.
 TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_smaller_out_shape_size)
 {
     auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -106,9 +107,9 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_smaller_out_shape_size)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
-// Under the "out >= x1" contract, out is accepted as long as its element count is >= x1's;
-// the shapes themselves may differ. x1/x2/weight are {2,4} (8 elements) while out is {2,5} (10 elements).
-TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_larger_out_shape_size)
+// out must keep the same view shape as x1. x1/x2/weight are {2,4} while out is {2,5}; even though
+// out holds more elements (10 > 8), its view shape ({2,5}) differs from x1's ({2,4}) and is rejected.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_larger_out_view_shape_mismatch)
 {
     auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
@@ -121,12 +122,12 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_larger_out_shape_size)
 
     auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
     uint64_t workspaceSize = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
-// out may differ in shape from x1 as long as the element count matches:
-// x1/x2/weight are {2,4} and out is {1,8}; both hold 8 elements.
-TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_same_numel_diff_shape)
+// out must keep the same view shape as x1 even when the element count matches:
+// x1/x2/weight are {2,4} and out is {1,8}; both hold 8 elements, but out's view shape is not {2,4}.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_same_numel_diff_view_shape)
 {
     auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
@@ -139,7 +140,7 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_same_numel_diff_shape)
 
     auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
     uint64_t workspaceSize = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
 // Even with enough elements, out rank above 8 is rejected with PARAM_INVALID.

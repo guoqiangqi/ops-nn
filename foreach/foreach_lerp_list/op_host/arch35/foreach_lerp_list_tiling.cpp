@@ -75,10 +75,10 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
 // The kernel indexes x1/x2/weight with the same tensorId and interprets both x2 and weight with DTYPE_X1,
 // so all three tensor lists must have the same instance count, per-element dtype and storage shape, and x1
 // must stay within the supported dimension limit. The output y is also written with DTYPE_X1, so its
-// per-element dtype must equal the x1 dtype and its element count must be greater than or equal to that of
-// x1; y may use a different shape, since the kernel only writes the first numel(x1) elements into y and
-// leaves the remaining elements untouched. A smaller y would still cause out-of-bounds writes, so the
-// element count is checked here.
+// per-element dtype must equal the x1 dtype, and its origin/view shape must be identical to that of x1.
+// y's storage shape may be larger than its view shape, but its storage shape size must be greater than or
+// equal to that of x1, because the kernel only writes numel(x1) elements into y. A smaller y storage would
+// still cause out-of-bounds writes, so the storage shape size is checked here.
 // GE/IR tiling does not validate this by itself.
 static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context)
 {
@@ -144,6 +144,10 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
             return ge::GRAPH_FAILED);
         auto yShapePtr = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+        const gert::Shape& x1OriginShape = x1ShapePtr->GetOriginShape();
+        const gert::Shape& yOriginShape = yShapePtr->GetOriginShape();
+        OP_CHECK_IF((x1OriginShape != yOriginShape),
+                    OP_LOGE(context, "y[%lu] view shape != x1 view shape", i), return ge::GRAPH_FAILED);
         auto yShape = yShapePtr->GetStorageShape();
         OP_CHECK_IF((yShape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
                     OP_LOGE(context, "y[%lu] dim num %zu exceeds max %d", i, yShape.GetDimNum(), MAX_SUPPORT_DIMS_NUMS),

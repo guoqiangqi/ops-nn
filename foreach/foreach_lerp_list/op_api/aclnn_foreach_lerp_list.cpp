@@ -116,16 +116,17 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
         OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*weight)[i], return false);
     }
 
-    // out may use a different shape, but must hold at least as many elements as x1; the kernel writes the
-    // first numel(x1) elements into out and leaves the remaining elements untouched.
+    // out must keep the same view shape as x1. Its storage may be larger, but must hold at least as many
+    // elements as x1's storage because the kernel writes numel(x1) elements into out.
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        int64_t x1ShapeSize = (*x1)[i]->GetViewShape().GetShapeSize();
-        int64_t outShapeSize = (*out)[i]->GetViewShape().GetShapeSize();
-        if (outShapeSize < x1ShapeSize) {
+        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return false);
+        int64_t x1StorageSize = (*x1)[i]->GetStorageShape().GetShapeSize();
+        int64_t outStorageSize = (*out)[i]->GetStorageShape().GetShapeSize();
+        if (outStorageSize < x1StorageSize) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The shape size of the %lu th tensor in tensor list out should be greater than or equal to that "
-                    "of the tensor in the same position of x1, x1 is %ld, out is %ld.",
-                    i, x1ShapeSize, outShapeSize);
+                    "The storage shape size of the %lu th tensor in tensor list out should be greater than or equal "
+                    "to that of the tensor in the same position of x1, x1 is %ld, out is %ld.",
+                    i, x1StorageSize, outStorageSize);
             return false;
         }
     }
