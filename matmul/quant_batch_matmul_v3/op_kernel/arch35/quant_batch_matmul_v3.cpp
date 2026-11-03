@@ -122,7 +122,7 @@ using namespace matmul;
 #define CUBE_TEMPLATE_ND                                                                              \
     (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
      ORIG_DTYPE_SCALE == DT_BF16) &&                                                                  \
-        FORMAT_X2 == FORMAT_ND
+        FORMAT_X2 != FORMAT_FRACTAL_NZ
 #else
 #define CUBE_TEMPLATE_ND false
 #endif
@@ -403,7 +403,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #if SUPPORT_MIX_TILING_KEY
-#if FORMAT_X2 == FORMAT_ND
+#if FORMAT_X2 != FORMAT_FRACTAL_NZ
     using TeBLayout = TeBLayoutNd;
 #else
     using TeBLayout = TeBLayoutNz;
