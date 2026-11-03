@@ -248,8 +248,10 @@ private:
         sumsq = scalarUb_.GetValue(NB_UB_BLOCK_BYTES / sizeof(float));
     }
 
-    // ─── 归一化：base[0:cnt) 原位 (x+neMean)*rstd（整行 d 都处理，含 [L, d) 段）───
-    __aicore__ inline void NormalizeInUb(__ubuf__ T* base, uint32_t cnt, float neMean, float rstd)
+    // ─── 归一化：base[0:cnt) 原位 (x+neMeanHi+neMeanLo)*rstd（整行 d 都处理，含 [L, d) 段）───
+    // 双 float 补偿加：近常量数据下 (x−mean) 强消没，单条 Adds 的舍入在半 ULP(mean) 量级，
+    // 拆 hi/lo 两连 Adds 后舍入降到 ULP(x−mean) 量级（误差随 rstd 放大前先压 3~4 个数量级）。
+    __aicore__ inline void NormalizeInUb(__ubuf__ T* base, uint32_t cnt, float neMeanHi, float neMeanLo, float rstd)
     {
         const uint16_t chunkCnt = static_cast<uint16_t>((cnt + NB_VL_F32 - 1) / NB_VL_F32);
         __VEC_SCOPE__
@@ -260,7 +262,8 @@ private:
                 uint32_t c = (remain > NB_VL_F32) ? NB_VL_F32 : remain;
                 AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<float>(c);
                 AscendC::Reg::LoadAlign(xReg, base + static_cast<uint32_t>(i) * NB_VL_F32);
-                AscendC::Reg::Adds(xReg, xReg, neMean, m);
+                AscendC::Reg::Adds(xReg, xReg, neMeanHi, m);
+                AscendC::Reg::Adds(xReg, xReg, neMeanLo, m); // Fast2Sum 残差补偿
                 AscendC::Reg::Muls(xReg, xReg, rstd, m);
                 AscendC::Reg::StoreAlign(base + static_cast<uint32_t>(i) * NB_VL_F32, xReg, m);
             }
@@ -269,13 +272,19 @@ private:
 
     // ─── 标量统计（平移域收口）：mean = c + S1c/N；var = (S2c − S1c²/N)·N/(N−1) ───
     // abs 防负 + N<2 保护 / rstd = 1/(std+eps)（★ eps 加在 sqrt 之后，对齐 TIK）───
-    __aicore__ inline void ComputeMeanRstd(float shift, float s1c, float s2c, int64_t n, float& neMean, float& rstd)
+    // mean 以 hi/lo 双 float 返回：近常量数据（std≪|mean|）时 rstd 极大，mean 的
+    // fp32 表示误差（半 ULP）会被放大数万倍（TTK ST 实测 near-const 族 matched_ratio
+    // 92%~97%），Fast2Sum 残差消除该误差（范式同 l2_normalize_grad double-float）。
+    __aicore__ inline void ComputeMeanRstd(float shift, float s1c, float s2c, int64_t n, float& neMeanHi,
+                                           float& neMeanLo, float& rstd)
     {
         if (n < 1) {
             n = 1; // ClampSeqLen 已保证 ≥1，双保险
         }
         const float nF = static_cast<float>(n);
-        const float mean = shift + s1c / nF;
+        const float r = s1c / nF;
+        const float meanHi = shift + r;
+        const float meanLo = (shift - meanHi) + r; // Fast2Sum 残差（|shift| ≥ |r| 时精确）
         float var = 0.0f;
         if (n >= 2) {
             var = s2c / nF - (s1c / nF) * (s1c / nF);     // 平移域：两项与 var 同量级，无抵消
@@ -284,7 +293,8 @@ private:
         }
         const float stdDev = sqrt(var);
         rstd = 1.0f / (stdDev + epsilon_); // ★ eps 加在 sqrt 之后（对齐 TIK）
-        neMean = -mean;
+        neMeanHi = -meanHi;
+        neMeanLo = -meanLo;
     }
 
     // ─── seq_len 运行时钳制 [1, d]（TIK 无防御，950 版补上）───
@@ -317,10 +327,11 @@ private:
         float s1c = 0.0f;
         float s2c = 0.0f;
         ReadStatsSlots(s1c, s2c);
-        float neMean = 0.0f;
+        float neMeanHi = 0.0f;
+        float neMeanLo = 0.0f;
         float rstd = 0.0f;
-        ComputeMeanRstd(shift, s1c, s2c, len, neMean, rstd);
-        NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr(), static_cast<uint32_t>(dDim_), neMean, rstd);
+        ComputeMeanRstd(shift, s1c, s2c, len, neMeanHi, neMeanLo, rstd);
+        NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr(), static_cast<uint32_t>(dDim_), neMeanHi, neMeanLo, rstd);
         PipeVMte3();
         CopyOutRange(buf, 0, gmRow, static_cast<uint32_t>(dDim_));
         dataQue_.FreeTensor(buf);
@@ -350,9 +361,10 @@ private:
         float s1c = 0.0f;
         float s2c = 0.0f;
         ReadStatsSlots(s1c, s2c);
-        float neMean = 0.0f;
+        float neMeanHi = 0.0f;
+        float neMeanLo = 0.0f;
         float rstd = 0.0f;
-        ComputeMeanRstd(shift, s1c, s2c, len, neMean, rstd);
+        ComputeMeanRstd(shift, s1c, s2c, len, neMeanHi, neMeanLo, rstd);
         // 归一化趟：[0, d) 分段变换并写回
         for (int64_t off = 0; off < dDim_; off += eachLoopDNum_) {
             const uint32_t cnt = static_cast<uint32_t>((dDim_ - off) > eachLoopDNum_ ? eachLoopDNum_ : (dDim_ - off));
@@ -360,7 +372,7 @@ private:
             CopyInRange(buf, 0, gmRow + off, cnt);
             dataQue_.EnQue(buf);
             buf = dataQue_.DeQue<T>();
-            NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr(), cnt, neMean, rstd);
+            NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr(), cnt, neMeanHi, neMeanLo, rstd);
             PipeVMte3();
             CopyOutRange(buf, 0, gmRow + off, cnt);
             dataQue_.FreeTensor(buf);
@@ -391,11 +403,13 @@ private:
         float s1c = 0.0f;
         float s2c = 0.0f;
         ReadStatsSlots(s1c, s2c);
-        float neMean = 0.0f;
+        float neMeanHi = 0.0f;
+        float neMeanLo = 0.0f;
         float rstd = 0.0f;
-        ComputeMeanRstd(shift, s1c, s2c, nCnt, neMean, rstd);
+        ComputeMeanRstd(shift, s1c, s2c, nCnt, neMeanHi, neMeanLo, rstd);
         for (int64_t r = 0; r < cDim_; ++r) {
-            NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr() + r * rowStride_, static_cast<uint32_t>(dDim_), neMean, rstd);
+            NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr() + r * rowStride_, static_cast<uint32_t>(dDim_), neMeanHi,
+                          neMeanLo, rstd);
         }
         PipeVMte3();
         for (int64_t r = 0; r < cDim_; ++r) {
@@ -433,9 +447,10 @@ private:
         float s1c = 0.0f;
         float s2c = 0.0f;
         ReadStatsSlots(s1c, s2c);
-        float neMean = 0.0f;
+        float neMeanHi = 0.0f;
+        float neMeanLo = 0.0f;
         float rstd = 0.0f;
-        ComputeMeanRstd(shift, s1c, s2c, nCnt, neMean, rstd);
+        ComputeMeanRstd(shift, s1c, s2c, nCnt, neMeanHi, neMeanLo, rstd);
         // 归一化趟：逐行分段变换并写回
         for (int64_t r = 0; r < cDim_; ++r) {
             const int64_t rowBase = planeBase + r * dDim_;
@@ -446,7 +461,7 @@ private:
                 CopyInRange(buf, 0, rowBase + off, cnt);
                 dataQue_.EnQue(buf);
                 buf = dataQue_.DeQue<T>();
-                NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr(), cnt, neMean, rstd);
+                NormalizeInUb((__ubuf__ T*)buf.GetPhyAddr(), cnt, neMeanHi, neMeanLo, rstd);
                 PipeVMte3();
                 CopyOutRange(buf, 0, rowBase + off, cnt);
                 dataQue_.FreeTensor(buf);
