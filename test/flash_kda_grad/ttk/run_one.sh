@@ -7,51 +7,167 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-# flash_kda_grad × ttk —— 同缓存对比 + L2 误差比（一条命令）
-#
-# golden  = CPU FP32 逐 token 递推后 autograd
-# 判据    = ttk 自带 cross_check，level 由 spec.py 声明为 L2
-# 三方    = 同机 CPU（xpu-server），没起会自动拉起
-#
-# 用法：
-#   bash run_one.sh                        # 5 条用例全跑
-#   bash run_one.sh -t bnsd_s130           # 只跑一条（后续参数透传给 ttk）
-#   KDA_DEVICES=0,1 bash run_one.sh        # device 0 恢复后再放开
-#   KDA_OUT=/tmp/l2.csv bash run_one.sh    # 结果换路径
+# FlashKDAGrad TTK entry. Activate CANN/Conda before invoking this script.
+# Examples:
+#   bash run_one.sh validate
+#   bash run_one.sh -t kdag_stc_109
+#   KDA_MANUAL_DATA=/path/to/data bash run_one.sh replay -t kdag_stc_109
+#   KDA_PROF=true bash run_one.sh -t kdag_stc_109
+set -euo pipefail
 
-export KDA_ROOT=${KDA_ROOT:-/home/c00947324/CODE/cannbot-dsl_1883}
-export KDA_ASSETS=${KDA_ROOT}/test/flash_kda_grad/ttk
-export KDA_CASES=${KDA_CASES:-${KDA_ASSETS}/cases/cases_bnsd.csv}
-export KDA_OUT=${KDA_OUT:-$(pwd)/findbug.csv}
-export KDA_DEVICES=${KDA_DEVICES:-1}      # device 0 当前异常（TsdOpen failed），先只用 1
-export KDA_SEED=${KDA_SEED:-20261027}     # 固定 seed：同 CSV 可复现同一份输入，否则每次随机、比值抖动
-
-export PATH=/opt/conda/envs/wk_py312/bin:$PATH     # 唯一带 torch/torch_npu 的 python
-source /usr/local/Ascend/cann/set_env.sh           # 不 source：torch 导入 / xpu-server 子进程都会失败
-export PYTHONPATH=${KDA_ASSETS}:${PYTHONPATH:-}
-
-# ttk 根：优先 /root/ttk-tool（CODE 目录下的副本被清理过）
-if [ -d /root/ttk-tool/ttk ]; then TTK_REPO=/root/ttk-tool; else TTK_REPO=/home/c00947324/CODE/ops-test-kit; fi
-cd "${TTK_REPO}" || exit 2
-
-# cross_check 需要三方服务（同机 CPU 即可）；端口不通就起一个
-if ! (exec 3<>/dev/tcp/127.0.0.1/9090) 2>/dev/null; then
-    echo "[xpu] 启动 xpu-server 127.0.0.1:9090"
-    setsid nohup python3 -m ttk.remote.server.xpu_server --port 9090 \
-        > /tmp/xpu_9090.log 2>&1 < /dev/null &
-    sleep 8
+usage() {
+    cat <<'HELP'
+Usage: bash run_one.sh [run|l2|validate|list|exec|dump|replay|xpu] [TTK arguments]
+Default mode: run, using native cross_check L2 and all 130 STC cases.
+KDA_CASES: CSV; KDA_CASE: case filter; KDA_DEVICES: device IDs (default 0).
+KDA_OUT: result CSV; KDA_MANUAL_DATA: input/golden directory for dump/replay.
+KDA_PY (or TTK_PY): Python from the active environment.
+TTK_REPO: optional ops-test-kit source directory; otherwise use installed ttk.
+KDA_PC=1, KDA_RUN=1, KDA_PROF=false, KDA_SEED=20261027, KDA_XPU_PORT=9090.
+KDA_XPU_LOG: optional CPU peer log path; xpu services remain running afterward.
+HELP
+}
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+    usage
+    exit 0
 fi
+MODE=run
+if [[ $# -gt 0 && "$1" != -* ]]; then
+    MODE=$1
+    shift
+fi
+case "$MODE" in
+    run|l2|validate|list|exec|dump|replay|xpu) ;;
+    *) echo "ERROR: unknown mode: $MODE" >&2; usage >&2; exit 2 ;;
+esac
 
-python3 -m ttk e2e \
-  -i "${KDA_CASES}" \
-  --plugin "${KDA_ASSETS}/flash_kda_grad_ttk/spec.py" \
-  --config "${KDA_ASSETS}/ttk.conf.yaml" \
-  --devices "${KDA_DEVICES}" \
-  --pc 1 \
-  --proc-no-reuse \
-  --proc-timeout 3000 \
-  --warmup=false \
-  --run 1 \
-  --seed "${KDA_SEED}" \
-  -o "${KDA_OUT}" \
-  "$@"
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+KDA_ROOT=$(cd "${KDA_ROOT:-$HERE/../../..}" && pwd)
+KDA_ASSETS=$(cd "${KDA_ASSETS:-$KDA_ROOT/test/flash_kda_grad/ttk}" && pwd)
+KDA_PY=$(command -v "${KDA_PY:-${TTK_PY:-python3}}") || {
+    echo 'ERROR: select an available Python with KDA_PY.' >&2
+    exit 2
+}
+KDA_CASES=${KDA_CASES:-$KDA_ASSETS/cases/flash_kda_grad_stc.csv}
+KDA_OUT=${KDA_OUT:-$PWD/kda_result.csv}
+KDA_MANUAL_DATA=${KDA_MANUAL_DATA:-$PWD/kda_manual_data}
+# Resolve caller-relative paths before changing to a TTK source checkout.
+[[ "$KDA_CASES" == /* ]] || KDA_CASES="$PWD/$KDA_CASES"
+[[ "$KDA_OUT" == /* ]] || KDA_OUT="$PWD/$KDA_OUT"
+[[ "$KDA_MANUAL_DATA" == /* ]] || KDA_MANUAL_DATA="$PWD/$KDA_MANUAL_DATA"
+KDA_DEVICES=${KDA_DEVICES:-0}
+KDA_SEED=${KDA_SEED:-20261027}
+KDA_PC=${KDA_PC:-1}
+KDA_RUN=${KDA_RUN:-1}
+KDA_PROF=${KDA_PROF:-false}
+KDA_XPU_PORT=${KDA_XPU_PORT:-9090}
+KDA_XPU_LOG=${KDA_XPU_LOG:-${TMPDIR:-/tmp}/kda_xpu_${KDA_XPU_PORT}.log}
+[[ "$KDA_XPU_LOG" == /* ]] || KDA_XPU_LOG="$PWD/$KDA_XPU_LOG"
+[[ "$KDA_PROF" == true || "$KDA_PROF" == false ]] || {
+    echo 'ERROR: KDA_PROF must be true or false.' >&2
+    exit 2
+}
+[[ "$KDA_XPU_PORT" =~ ^[0-9]+$ ]] && ((10#$KDA_XPU_PORT >= 1 && 10#$KDA_XPU_PORT <= 65535)) || {
+    echo 'ERROR: KDA_XPU_PORT must be 1..65535.' >&2
+    exit 2
+}
+KDA_XPU_PORT=$((10#$KDA_XPU_PORT))
+if [[ -z "${TTK_REPO:-}" && -f "$KDA_ROOT/../ops-test-kit/ttk/__init__.py" ]]; then
+    TTK_REPO="$KDA_ROOT/../ops-test-kit"
+fi
+if [[ -n "${TTK_REPO:-}" ]]; then
+    TTK_REPO=$(cd "$TTK_REPO" && pwd)
+    [[ -f "$TTK_REPO/ttk/__init__.py" ]] || {
+        echo "ERROR: TTK_REPO must contain ttk/: $TTK_REPO" >&2
+        exit 2
+    }
+fi
+export KDA_ROOT KDA_ASSETS KDA_PY
+export PYTHONPATH="$KDA_ASSETS${TTK_REPO:+:$TTK_REPO}${PYTHONPATH:+:$PYTHONPATH}"
+[[ -z "${TTK_REPO:-}" ]] || cd "$TTK_REPO"
+
+peer_ready() {
+    (exec 3<>/dev/tcp/127.0.0.1/"$KDA_XPU_PORT") 2>/dev/null
+}
+ensure_xpu() {
+    if peer_ready; then
+        echo "[xpu] reuse 127.0.0.1:$KDA_XPU_PORT"
+        return 0
+    fi
+    mkdir -p "$(dirname "$KDA_XPU_LOG")"
+    setsid nohup "$KDA_PY" -m ttk.remote.server.xpu_server \
+        --port "$KDA_XPU_PORT" --devices cpu \
+        > "$KDA_XPU_LOG" 2>&1 < /dev/null &
+    local peer_pid=$!
+    echo "[xpu] started pid=$peer_pid log=$KDA_XPU_LOG"
+    for ((attempt=0; attempt<30; attempt++)); do
+        if peer_ready; then return 0; fi
+        kill -0 "$peer_pid" 2>/dev/null || break
+        sleep 1
+    done
+    echo "ERROR: CPU peer did not start; see $KDA_XPU_LOG" >&2
+    return 3
+}
+
+CONFIG_DIR=
+cleanup() {
+    if [[ -n "$CONFIG_DIR" ]]; then
+        rm -f -- "$CONFIG_DIR/peer.yaml"
+        rmdir -- "$CONFIG_DIR"
+    fi
+}
+trap cleanup EXIT
+peer_config() {
+    CONFIG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/kda_ttk.XXXXXX")
+    printf 'remote:\n  endpoints:\n    - host: 127.0.0.1\n      port: %s\n' \
+        "$KDA_XPU_PORT" > "$CONFIG_DIR/peer.yaml"
+}
+SPEC="$KDA_ASSETS/flash_kda_grad_ttk/spec.py"
+TTK_ARGS=(
+    -i "$KDA_CASES" --plugin "$SPEC" --device-whitelist "$KDA_DEVICES"
+    --seed "$KDA_SEED" --pc "$KDA_PC" --proc-no-reuse --proc-timeout 3000
+    --warmup=false --run "$KDA_RUN" --task-prof "$KDA_PROF" -o "$KDA_OUT"
+)
+[[ -z "${KDA_CASE:-}" ]] || TTK_ARGS+=(-t "$KDA_CASE")
+run_ttk() {
+    local status=0
+    mkdir -p "$(dirname "$KDA_OUT")"
+    printf '[ttk] mode=%s cases=%s result=%s\n' "$MODE" "$KDA_CASES" "$KDA_OUT"
+    "$KDA_PY" -m ttk e2e "${TTK_ARGS[@]}" "$@" || status=$?
+    [[ ! -f "$KDA_OUT" ]] || printf '[result] %s\n' "$KDA_OUT"
+    return "$status"
+}
+case "$MODE" in
+    validate)
+        "$KDA_PY" -m ttk e2e -i "$KDA_CASES" --plugin "$SPEC" --validate "$@"
+        ;;
+    list)
+        "$KDA_PY" -m ttk list -i "$KDA_CASES" "$@"
+        ;;
+    xpu)
+        ensure_xpu
+        ;;
+    run|l2)
+        ensure_xpu
+        peer_config
+        run_ttk --config "$CONFIG_DIR/peer.yaml" "$@"
+        ;;
+    exec)
+        run_ttk --golden-mode Disable "$@"
+        ;;
+    dump)
+        mkdir -p "$KDA_MANUAL_DATA"
+        run_ttk --no-prof --dump in,golden --dump-format bin \
+            --manual-data-dirs "$KDA_MANUAL_DATA" "$@"
+        ;;
+    replay)
+        [[ -d "$KDA_MANUAL_DATA" ]] || {
+            echo "ERROR: manual data directory does not exist: $KDA_MANUAL_DATA" >&2
+            exit 2
+        }
+        ensure_xpu
+        peer_config
+        run_ttk --config "$CONFIG_DIR/peer.yaml" \
+            --manual-data-dirs "$KDA_MANUAL_DATA" "$@"
+        ;;
+esac

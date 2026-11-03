@@ -41,14 +41,9 @@ test/flash_kda_grad/ttk/
 │   ├── spec.py                     # golden / peer 与 TTK 默认 cross_check L2
 │   └── __init__.py                 # 导出 npu
 ├── cases/
-│   ├── cases_bnsd.csv              # 默认 E2E 用例
 │   ├── flash_kda_grad_stc.csv      # 130 条 STC，含 30 条新增重算专项
 │   └── flash_kda_grad_exception.csv # 异常用例，单独维护
-├── ttk.conf.yaml                   # XPU 服务地址
-├── ttk.conf.yaml.example           # 配置示例
-├── run_kda.sh                      # 运行、落盘和回放
-├── run_ttk.sh                      # validate / list / l2
-└── run_one.sh                      # 固定环境的 L2 快捷入口
+└── run_one.sh                      # 唯一启动入口，按需生成临时 peer 配置
 ```
 
 被测入口为 `flash_kda_grad_ttk.npu`，接受 PyTorch 张量，因此使用 E2E 通路。
@@ -57,14 +52,14 @@ NPU 分支优先加载当前仓库 `samples/flash_kda_grad` 中的算子，再�
 
 ## 2. 输入、输出与缓存
 
-[`api.py`](flash_kda_grad_ttk/api.py) 的输入顺序如下，BSND 布局交换 S/N 轴：
+[`api.py`](flash_kda_grad_ttk/api.py) 的输入顺序如下，BSND 布局交换 S/N 轴，TND 使用 `[T,N,D]`：
 
 | 顺序 | 张量 | shape（BNSD） | dtype |
 |---|---|---|---|
 | 1–2 | `q`, `k` | `[B,Nq,S,128]` | BF16 |
 | 3 | `v` | `[B,Nv,S,128]` | BF16 |
-| 4 | `g` | `[B,Nv,S,128]` | BF16 |
-| 5 | `beta` | `[B,Nv,S]` | BF16 |
+| 4 | `g` | `[B,Nv,S,128]` | BF16 / FP32 |
+| 5 | `beta` | `[B,Nv,S]` | BF16 / FP32 |
 | 6 | `A_log` | `[Nv]` | FP32 |
 | 7 | `dt_bias` | `[Nv,128]` | FP32 |
 | 8 | `initial_state` | `[B,Nv,128,128]` | FP32 |
@@ -72,7 +67,7 @@ NPU 分支优先加载当前仓库 `samples/flash_kda_grad` 中的算子，再�
 | 10 | `dht` | `[B,Nv,128,128]` | FP32 |
 
 属性包括 `scale`、`gate_mode`（bounded/softplus）、`lower_bound`、
-`allow_neg_eigval`、`layout`（BNSD/BSND）、`cache_source`（ref/fwd）及三个
+`allow_neg_eigval`、`layout`（BNSD/BSND/TND）、`cache_source`（ref/fwd）及三个
 `use_*_in_kernel` 开关。
 
 输出顺序固定为 `dq, dk, dv, dh0, dg, dbeta, dA, dBias`。
@@ -118,16 +113,11 @@ STC 共 130 条，统一放在 `flash_kda_grad_stc.csv`，编号连续为 001–
 当前 `api.py:npu()` 已接入并透传该参数，无须另外设置环境变量。
 CPU golden 和 peer 仍使用原有实现及 cross_check L2，不能用放宽门限来使新路径通过。
 
-按第 4、5 节配置好环境和 XPU 服务后，可从 TTK 目录执行：
+激活环境后，从任意目录执行；默认读取全部 130 条 STC：
 
 ```bash
-"$KDA_PY" -m ttk e2e \
-  -i "$KDA_ASSETS/cases/flash_kda_grad_stc.csv" \
-  --plugin "$KDA_ASSETS/flash_kda_grad_ttk/spec.py" \
-  --config "$KDA_ASSETS/ttk.conf.yaml" \
-  --devices "$KDA_DEVICES" --seed "$KDA_SEED" \
-  --pc 1 --proc-no-reuse --proc-timeout 3000 \
-  --warmup=false --run 1 --task-prof false -o "$KDA_OUT"
+bash "$KDA_ASSETS/run_one.sh"
+bash "$KDA_ASSETS/run_one.sh" -t kdag_stc_109
 ```
 
 每条用例按 CSV 的 `disable_recompute` 属性选择保存缓存或重算，显式属性不会被
@@ -180,8 +170,7 @@ tolerance = {
 ```
 
 门限和小值域参数均由 TTK 的 L2 预设提供，项目不覆盖这些参数。
-`run_kda.sh` 的默认运行、`l2` 和 `replay` 均使用同一配置；`run_ttk.sh`、
-`run_one.sh` 也使用该配置，无其他验收档位或环境变量切换。
+`run_one.sh` 的默认运行、`l2` 和 `replay` 均使用该配置，不覆盖精度门限。
 
 `cross_check` 比较被测实现和 peer 各自相对 golden 的误差，需关注
 `mare_ratio`、`mere_ratio`、`rmse_ratio`。L2 使用比值门限 2.0 / 1.2 / 1.2。
@@ -189,96 +178,75 @@ tolerance = {
 
 ## 4. 环境准备
 
-以下路径均需替换为运行机器上的实际路径。`KDA_ROOT` 是算子仓库，`TTK_REPO`
-是包含 `ttk/` 包的 ops-test-kit 目录。Python 环境需安装 PyTorch、torch_npu、
-CANNBotDSL、算子依赖及 TTK 依赖。
+使用当前机器已经激活的 Conda/CANN 环境，Python 中需安装 PyTorch、torch_npu、
+CANNBotDSL 0.8 及 TTK 依赖。脚本不切换 Conda、不 source 固定的 CANN 路径。
 
 ```bash
-source /usr/local/Ascend/cann/set_env.sh
-export KDA_ROOT=/path/to/cannbot-dsl
+export KDA_ROOT=/path/to/cannbot-dsl_8
 export KDA_ASSETS="$KDA_ROOT/test/flash_kda_grad/ttk"
+# 使用 TTK 源码时设置；当前 Python 已安装 ttk 时可以省略。
 export TTK_REPO=/path/to/ops-test-kit
-export KDA_PY=/path/to/python3
-export TTK_PY="$KDA_PY"
-export PYTHONPATH="$KDA_ASSETS:${PYTHONPATH:-}"
-
-# 结果与 manual data 放在代码仓库之外
-export KDA_OUT=/tmp/flash_kda_grad_result.csv
-export KDA_MANUAL_DATA=/tmp/flash_kda_grad_manual_data
 export KDA_DEVICES=0
-export KDA_SEED=20261027
-
-cd "$TTK_REPO"
-"$KDA_PY" -c 'import torch, torch_npu; print(torch.__version__, torch.npu.device_count())'
-"$KDA_PY" -m ttk info
+export KDA_MANUAL_DATA=/path/to/your/input_and_golden
+export KDA_OUT=/path/to/your/results.csv
 ```
 
-TTK worker 和 XPU server 都必须能导入 `flash_kda_grad_ttk`，因此两端都要设置
-`PYTHONPATH`。脚本中的 Python、CANN 和仓库默认路径来自特定运行环境；换机器时
-先覆盖环境变量，CANN 安装位置不同则使用下文手工命令。
+`KDA_ROOT` / `KDA_ASSETS` 默认从脚本位置推导；Python 默认取当前环境的 `python3`，
+可通过 `KDA_PY` 或兼容变量 `TTK_PY` 覆盖。未设置 `TTK_REPO` 时先查找仓库同级的
+`ops-test-kit`，否则使用环境中已安装的 TTK。worker 和 CPU peer 均继承资产目录的
+`PYTHONPATH`。结果和 manual data 建议放在自建目录，避免写入代码目录。
 
-## 5. 运行方法
-
-### 常用脚本
-
-沿用上一节的环境变量，从任意目录使用绝对路径调用：
+## 5. 唯一运行入口
 
 ```bash
-bash "$KDA_ASSETS/run_kda.sh" validate       # CSV / API 签名校验
-bash "$KDA_ASSETS/run_kda.sh" list           # 列出用例
-bash "$KDA_ASSETS/run_kda.sh" run --devices "$KDA_DEVICES" --seed "$KDA_SEED"
-KDA_CASE=bnsd_s130 bash "$KDA_ASSETS/run_kda.sh" run --devices "$KDA_DEVICES" --seed "$KDA_SEED"
-bash "$KDA_ASSETS/run_kda.sh" exec --devices "$KDA_DEVICES"       # 执行，不比较 golden
-bash "$KDA_ASSETS/run_kda.sh" l2 --devices "$KDA_DEVICES"         # TTK 默认 L2
-bash "$KDA_ASSETS/run_kda.sh" dump --seed "$KDA_SEED"             # 输入 / golden 落盘
-bash "$KDA_ASSETS/run_kda.sh" replay --devices "$KDA_DEVICES"     # 读取 manual data，按 L2 回放
-
-bash "$KDA_ASSETS/run_ttk.sh" l2             # spec.py 的 L2 配置，自动启动 XPU
-bash "$KDA_ASSETS/run_ttk.sh" l2 -t bnsd_s130
+bash "$KDA_ASSETS/run_one.sh" --help
+bash "$KDA_ASSETS/run_one.sh" validate       # CSV / 接口校验，不执行算子
+bash "$KDA_ASSETS/run_one.sh" list           # 列出用例
+bash "$KDA_ASSETS/run_one.sh" -t kdag_stc_109 # 默认 cross_check L2
+bash "$KDA_ASSETS/run_one.sh" exec -t kdag_stc_109   # 执行但不比较 golden
+bash "$KDA_ASSETS/run_one.sh" dump -t kdag_stc_109   # 在新目录生成输入/golden
+bash "$KDA_ASSETS/run_one.sh" replay -t kdag_stc_109 # 读取已有输入/golden
+KDA_PROF=true bash "$KDA_ASSETS/run_one.sh" replay -t kdag_stc_109
+bash "$KDA_ASSETS/run_one.sh" xpu            # 单独启动 CPU peer
 ```
 
-`run_kda.sh` 还支持 `xpu` 模式，可单独启动本机 CPU peer 服务。
-常用变量及脚本差异：
+`run` 与 `l2` 是默认模式的别名。`-t` 等额外参数透传给 TTK；`KDA_CASE` 也可筛选
+单个用例。`dump` 只准备数据，不能作为 NPU 精度通过的依据；已有缓存使用 `replay`。
+四条替换用例必须使用与当前 CSV 一致的新数据，不能套用旧定义的 golden。
 
-| 变量 | 用途 |
+| 变量 | 默认值及用途 |
 |---|---|
-| `KDA_CASES` | 替换 CSV，默认 `cases/cases_bnsd.csv` |
-| `KDA_OUT` | 结果 CSV；建议显式指定仓库外路径 |
-| `KDA_CASE` | `run_kda.sh` 的用例筛选，等价于 `-t` |
-| `KDA_PC` / `KDA_RUN` | `run_kda.sh` 的每卡进程数 / 执行次数，均默认 1 |
-| `KDA_PROF=true` | 为 `run_kda.sh` 开启 profiling，默认关闭 |
-| `KDA_MANUAL_DATA` | `run_kda.sh` 的落盘 / 回放目录 |
-| `KDA_XPU_PORT` | `run_kda.sh` 的本机 XPU 端口，默认 9090 |
-| `KDA_PY` / `TTK_PY` | 分别指定 `run_kda.sh` / `run_ttk.sh` 的 Python |
-| `KDA_DEVICES` / `KDA_SEED` | `run_ttk.sh`、`run_one.sh` 读取；`run_kda.sh` 用 `--devices` / `--seed` 传入 |
-| `TTK_CONFIG` | `run_ttk.sh` 使用的 XPU 配置，默认本目录 `ttk.conf.yaml` |
+| `KDA_CASES` | `cases/flash_kda_grad_stc.csv` |
+| `KDA_OUT` | 调用目录的 `kda_result.csv` |
+| `KDA_MANUAL_DATA` | 调用目录的 `kda_manual_data`，用于 dump/replay |
+| `KDA_CASE` | 用例筛选，等价于 `-t` |
+| `KDA_DEVICES` | `0`，传给 TTK 客户端的 `--device-whitelist` |
+| `KDA_SEED` | `20261027` |
+| `KDA_PC` / `KDA_RUN` | 每卡进程数 / 执行次数，均为 `1` |
+| `KDA_PROF` | `false`；设为 `true` 开启性能采集 |
+| `KDA_XPU_PORT` | `9090`，本机 CPU peer 端口 |
+| `KDA_XPU_LOG` | `$TMPDIR/kda_xpu_<端口>.log`，未设 TMPDIR 时使用 `/tmp` |
 
-`run_kda.sh` 的 cross_check 模式生成本机端口配置；远端 XPU 使用手工命令和自定义
-配置。`run_ttk.sh` 的自动启动逻辑固定检查本机 9090 端口。
-`run_one.sh` 保留为固定环境快捷入口，使用前需检查其中的路径和设备设置。
+默认运行、`l2`、`replay` 会检查 peer 端口，未启动时自动启动 CPU 服务。服务会保留，
+脚本不会重启或终止已有服务；切换代码目录时，使用独立的 `KDA_XPU_PORT`，避免复用
+另一份代码的 peer。客户端临时 YAML 在脚本结束时清理，不再维护固定配置文件。
 
-### 手工运行与 XPU 服务
-
-以下命令沿用第 4 节环境，工作目录为 `$TTK_REPO`：
+需要一个连续批跑日志时，可以在调用处保存完整输出：
 
 ```bash
-"$KDA_PY" -m ttk e2e -i "$KDA_ASSETS/cases/cases_bnsd.csv" --validate
-"$KDA_PY" -m ttk list -i "$KDA_ASSETS/cases/cases_bnsd.csv"
-
-# cross_check 需要 XPU；服务未启动时执行一次
-setsid nohup "$KDA_PY" -m ttk.remote.server.xpu_server --port 9090 \
-  > /tmp/flash_kda_grad_xpu.log 2>&1 < /dev/null &
-pgrep -af xpu_server
-
-# 确认服务日志显示就绪后运行，使用 spec.py 声明的 TTK 默认 L2
-"$KDA_PY" -m ttk e2e -i "$KDA_ASSETS/cases/cases_bnsd.csv" \
-  --plugin "$KDA_ASSETS/flash_kda_grad_ttk/spec.py" --config "$KDA_ASSETS/ttk.conf.yaml" \
-  --devices "$KDA_DEVICES" --seed "$KDA_SEED" --pc 1 --proc-no-reuse \
-  --proc-timeout 3000 --warmup=false --run 1 --task-prof false -o "$KDA_OUT"
+set -o pipefail
+bash "$KDA_ASSETS/run_one.sh" replay 2>&1 | tee /path/to/your/batch.log
 ```
 
-远端 XPU 的 host/port 写入自定义配置，并让 `--config` 指向该文件；可参考
-[`ttk.conf.yaml.example`](ttk.conf.yaml.example)。
+远端 peer 可通过 TTK 原生命令和自建配置使用，例如已有 `peer.yaml` 时：
+
+```bash
+python3 -m ttk e2e -i "$KDA_ASSETS/cases/flash_kda_grad_stc.csv" \
+  --plugin "$KDA_ASSETS/flash_kda_grad_ttk/spec.py" --config /path/to/peer.yaml \
+  --device-whitelist "$KDA_DEVICES" --seed 20261027 --pc 1 \
+  --proc-no-reuse --proc-timeout 3000 --warmup=false --run 1 \
+  --task-prof false -o "$KDA_OUT"
+```
 
 ## 6. 结果解读与排障
 
