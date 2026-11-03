@@ -120,7 +120,7 @@ aclnnStatus aclnnForeachLerpList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Output tensor list for the linear interpolation computation. Corresponds to <code>y</code> in the formula.</td>
-      <td><ul><li>Does not support empty tensor.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format are consistent with input parameter <code>x1</code>, the view shape is the same as that of input parameter <code>x1</code>, and the storage shape size is greater than or equal to the storage shape size of input parameter <code>x1</code>.</li></ul></td>
+      <td><ul><li>Does not support empty tensor.</li><li>All tensors in this parameter must have the same data type.</li><li>The data type and data format are consistent with input parameter <code>x1</code>, the shape is the same as that of input parameter <code>x1</code>, and the storage shape size is greater than or equal to the storage shape size of input parameter <code>x1</code>.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="3">561002</td>
-      <td>The view shapes or storage shape sizes of x1, x2, weight, and out do not meet the constraints.</td>
+      <td>The shapes or storage shape sizes of x1, x2, weight, and out do not meet the constraints.</td>
     </tr>
     <tr>
       <td>The data types of tensors in x1, x2, weight, or out are inconsistent.</td>
@@ -239,7 +239,7 @@ aclnnStatus aclnnForeachLerpList(
 
 ## Constraints
 
-- The view shape of out must be the same as that of x1. When the view shapes are the same, the storage shape size of out must be greater than or equal to the storage shape size of x1.
+- The shape of out must be the same as that of x1, and the storage shape size of out must be greater than or equal to that of x1.
 - Deterministic computation:
   - aclnnForeachLerpList defaults to a deterministic implementation.
 

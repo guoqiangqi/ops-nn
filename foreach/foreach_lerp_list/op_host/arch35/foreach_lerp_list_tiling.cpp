@@ -72,13 +72,8 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
     return ge::GRAPH_FAILED;
 }
 
-// The kernel indexes x1/x2/weight with the same tensorId and interprets both x2 and weight with DTYPE_X1,
-// so all three tensor lists must have the same instance count, per-element dtype and storage shape, and x1
-// must stay within the supported dimension limit. The output y is also written with DTYPE_X1, so its
-// per-element dtype must equal the x1 dtype, and its origin/view shape must be identical to that of x1.
-// y's storage shape may be larger than its view shape, but its storage shape size must be greater than or
-// equal to that of x1, because the kernel only writes numel(x1) elements into y. A smaller y storage would
-// still cause out-of-bounds writes, so the storage shape size is checked here.
+// x1/x2/weight must have the same instance count, dtype and storage shape. y must have the same
+// origin shape as x1; its storage may be larger but must hold numel(x1) elements.
 // GE/IR tiling does not validate this by itself.
 static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context)
 {
@@ -146,7 +141,7 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
         OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
         const gert::Shape& x1OriginShape = x1ShapePtr->GetOriginShape();
         const gert::Shape& yOriginShape = yShapePtr->GetOriginShape();
-        OP_CHECK_IF((x1OriginShape != yOriginShape), OP_LOGE(context, "y[%lu] view shape != x1 view shape", i),
+        OP_CHECK_IF((x1OriginShape != yOriginShape), OP_LOGE(context, "y[%lu] origin shape != x1 origin shape", i),
                     return ge::GRAPH_FAILED);
         auto yShape = yShapePtr->GetStorageShape();
         OP_CHECK_IF((yShape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
