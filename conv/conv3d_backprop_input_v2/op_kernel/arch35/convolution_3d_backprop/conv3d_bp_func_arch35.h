@@ -1096,34 +1096,22 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 跨块预取特性门控(供块类在调用PrefetchNextRoundA1Head之前前置判断):
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
 // 与ArmCrossBlockPreload内部的完整门控保持一致(在相同时间点读相同ctx字段)。
+// [准入] loadB2Condition为REVERSE_ONLY时B侧MTE2快(连续布局), 仅L0C乒乓(fixpipe短)
+// 才可能暴露MTE2边界, 否则跳过; 转置布局(TRANSPOSE_AND_REVERSE/ONLY)B侧MTE2慢, 放开。
 template <class Intf>
 static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
-    // 功能状态(2026-10-27): 两个精度缺陷, 一个已修复, 一个先保守门控:
-    // 1) [已修复] A1头预取 mExtension 覆写: M尾块消费头预取时 xblkLoad3d_ 快照的
-    //    mExtension(武装块残留)整体拷贝覆盖尾块自身值(ci0024_fp32: 256覆盖160,
-    //    ~0.26%元素首K窗贡献错误); 消费端保留本块 ComputeStart 值后修复。
-    // 2) [保守门控] b1Keep 双组驻留(kIter_>stepKb_): m1_co128(1x1,fp32,stepKb=4)约3%
-    //    元素超差, 根因未定位; 单组驻留(kIter_==stepKb_, din8_1x1形态)验证正确,
-    //    先限定单组; Magvit2(kIter=18)不走keep, 主用例性能无影响。
-    // 性能背景: KR12+跨块预取组合在 Magvit2 背靠背 A/B 实测 61.8 vs HEAD 70.4µs(-12%),
-    // 重构/预取单独均无收益, 组合是收益的必要条件, 故此处恢复预取启用。
-    // [KS放宽] 允许 KS-HW: 块尾 IterateForKernelSplit 的收尾推进使 splitH/WIndex_/splitIndex_/
-    // load3d_.filterW/H 在块边界自同步回首子kernel状态(武装点所见即下一块首iterate状态),
-    // A1 头参数由 CalcA1Dn2NzLoadParams 的 4KernelSplit 分支自动处理; KS-H 块循环
-    // (CalBasicBlockCoreForSplitH)无预取挂点, 保持不适用
-    // [B1布局收窄] 与 V2 dispatch 一致排除 DHWCN/FRACTAL_Z 与 int8(A16W8): 这些布局的
-    // B 头预取路径(IssueB1HeadCopy 有对应分支)从未真机验证, 保守回退原路径不武装
     constexpr bool preloadXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && preloadXTypeOk &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        // vecTrans放开: B1 head预取的IssueB1HeadCopy已有enableVecTrans分支(前置转置
-        // 布局走 Nd2NzTranspose/ForKernelSplit, 原经ForDn2Nz绕过vecTrans分支为缺陷已修),
-        // 转置在首块前完成(j==0 CrossCoreWaitVecTrans), 预取在块尾触发无时序竞争;
-        // dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
+        if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
+            if (self->ctx.tiling_->cl0Pbuffer <= 1) {
+                return false;
+            }
+        }
         return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                  self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                  self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
@@ -1148,6 +1136,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                   Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && armXTypeOk &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+        if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
+            if (self->ctx.tiling_->cl0Pbuffer <= 1) {
+                return;
+            }
+        }
         if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                      self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                      self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||

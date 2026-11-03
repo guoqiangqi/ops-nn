@@ -139,12 +139,8 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     }
     uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
     if (nextKIdx >= self->ctx.kIter_) {
-        // 仅最后iterate+最后kd的末K窗口头触发跨块预取: dk>1时每kd的K循环末都达此条件,
-        // 非尾kd触发会被后续kd错消费; isLastKd经传参链传入(不加ctx字段, 布局敏感UB规避)
-        // [跨子kernel预取] KS-HW 的预取粒度是块内子kernel交界: 末K窗触发下一子kernel的
-        // A1/B1头(同块同GM基址, 触发点现算参数); 块内每个非末子kernel交界都预取, 无需
-        // isLastIter_ 守卫(不跨iterate)。walk末尾(末子kernel→下一块)为跨块场景, 残留
-        // 缺陷回退中不预取; NO_SPLIT 保持跨块预取(isLastIter_ 守卫)。
+        // Only fire at last kd's last K window; dk>1 non-tail fires would be
+        // consumed by later kds. KS-HW prefetches next sub-kernel head instead.
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             bool isWalkEnd = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
                              (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW);

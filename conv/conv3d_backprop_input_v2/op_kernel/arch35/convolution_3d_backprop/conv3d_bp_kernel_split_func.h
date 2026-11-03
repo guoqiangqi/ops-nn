@@ -292,18 +292,15 @@ static __aicore__ inline bool IterateForKernelSplit(Intf* self)
     return AdvanceSubKernelState<Intf>(self);
 }
 
-// KS-HW 块内子kernel间 A1/B1 头预取(K循环末A窗口耗尽点调用):
-// [跨子kernel而非跨块] 块内下一子kernel与本子kernel同块同GM基址(outBackPropGlobal_/
-// weightGlobal_不变), 仅K侧状态(splitIndex walk/kIter/stepK/filterW/H/curHoIdx/curHoSize)
-// 变化 — save后调用与真实推进完全相同的AdvanceSubKernelState换入下一子kernel状态,
-// 现算其kIdx=0的A1/B1头搬运参数(同一套Calc函数, 无建模误差), 发出拷贝后恢复当前子kernel
-// 状态。块回绕(末子kernel→下一块首子kernel)需跨块M状态建模, 不走本函数(残留缺陷回退中)。
-// 消费端沿用 a1HeadPreloaded_/b1HeadPreloaded_ + xblkLoad3d_ 快照恢复机制。
+// L0C单缓冲时fixpipe覆盖MTE2, 预取无收益, 仅L0C乒乓时可能有效
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void SubKernelHeadPreload(Intf* self, uint64_t kIdx)
 {
+    if (self->ctx.tiling_->cl0Pbuffer <= 1) {
+        return;
+    }
     if ASCEND_IS_AIC_SCALAR {
-        // save 当前子kernel的K侧状态(Advance+Calc会覆写的全部字段)
+        // save/restore K-state around the sub-kernel advance
         auto savedSplitWIdx = self->ctx.splitWIndex_;
         auto savedSplitHIdx = self->ctx.splitHIndex_;
         auto savedRearrangeW = self->ctx.rearrangeWIndex_;
@@ -326,7 +323,7 @@ static __aicore__ inline void SubKernelHeadPreload(Intf* self, uint64_t kIdx)
         auto savedRealWoSize = self->ctx.realWoSize_;
 
         bool advanced = AdvanceSubKernelState<Intf>(self);
-        if (likely(advanced && self->ctx.needComputeFlag_)) {
+        if (likely(advanced && self->ctx.needComputeFlag_)) { // skip empty tail sub-kernels
             int64_t nextDoutIdx = 0;
             if (likely(CalcCurDoutIdx<Intf>(self, 0, nextDoutIdx))) {
                 uint64_t srcOff = 0;
@@ -360,8 +357,7 @@ static __aicore__ inline void SubKernelHeadPreload(Intf* self, uint64_t kIdx)
                     }
                     self->ctx.inQueL1A_.EnQue(useA1Buf);
                     self->ctx.a1HeadPreloaded_ = 1;
-                    // B1头: 分派内部读推进后的split状态, 必须在restore前执行;
-                    // 槽位安全条件与块回绕一致(kIdx+stepKb>=kIter, 同迭代B预载已耗尽)
+                    // B head must be issued before restore (reads advanced split state)
                     if (likely(kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
                         uint32_t cinSize = CalcCurCinSizeB1(self, 0);
                         uint32_t nextCoutIdx = 0;

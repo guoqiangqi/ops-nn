@@ -313,11 +313,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                         IssueA1LoadFast<Intf>(self, kp[ni].srcAOff, kp[ni].coutSizeA, dn2NzA, dstAOff, needZeroInit);
                     } else if (isLastKd) {
                         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                            // [跨子kernel预取] KS-HW 的预取粒度是块内子kernel交界(非跨块):
-                            // 末K窗触发下一子kernel的A1/B1头(同块同GM基址, 仅K侧状态切换,
-                            // 触发点现算参数, 无建模误差); 块内每个(m,n)迭代的每个非末子kernel
-                            // 交界都预取, 无需 isLastIter_ 守卫(不跨iterate)。
-                            // walk末尾(末子kernel→下一块)需跨块M状态建模, 残留缺陷回退中不预取
+                            // KS-HW: prefetch next sub-kernel head (same block, same GM base)
                             bool isWalkEnd = (self->ctx.rearrangeHIndex_ + 1 >= self->ctx.tiling_->strideH) &&
                                              (self->ctx.rearrangeWIndex_ + 1 >= self->ctx.tiling_->strideW);
                             if (!isWalkEnd) {
