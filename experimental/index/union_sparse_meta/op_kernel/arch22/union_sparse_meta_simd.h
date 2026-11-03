@@ -42,7 +42,7 @@ constexpr int32_t kMetaWindow = 128;
 constexpr int32_t kMetaStride = 136;
 constexpr int32_t kMaxRows = 32;
 
-template<int32_t GroupWidth = 0, int32_t VectorWidth = 0, bool OptimizedBackend = true> class UnionSparseMeta {
+template<int32_t GroupWidth = 0, int32_t VectorWidth = 0, bool OptimizedBackend = true, bool SmallK = false> class UnionSparseMeta {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuQ, GM_ADDR cuKv,
         GM_ADDR usedQ, GM_ADDR usedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask,
@@ -66,7 +66,7 @@ public:
         window_ = t.simdInputWindow; tile_ = t.simdTileBlocks;
         algorithmBytes_ = t.simdAlgorithmBytes;
         pipe_.InitBuffer(metaBuf_, 4 * kMetaStride * sizeof(int32_t));
-        pipe_.InitBuffer(inputBuf_, Width() * window_ * sizeof(int32_t));
+        pipe_.InitBuffer(inputBuf_, (SmallK ? kMaxRows : Width()) * window_ * sizeof(int32_t));
         pipe_.InitBuffer(countBuf_, kMaxRows * sizeof(int32_t));
         pipe_.InitBuffer(pairBuf_, 2 * tile_ * 2 * sizeof(int32_t));
         pipe_.InitBuffer(outputBuf_, 2 * tile_ * by_ * sizeof(int32_t));
@@ -435,6 +435,10 @@ private:
     {
         const int32_t aligned = (logicalBlocks_ + 63) / 64 * 64 + 64;
         auto selected = table[aligned].ReinterpretCast<uint8_t>();
+        if constexpr (SmallK) {
+            Duplicate(selected.ReinterpretCast<uint16_t>(), uint16_t(0), uint32_t(16));
+            PipeBarrier<PIPE_V>();
+        }
         // The input windows are dead after the table update. Reuse their UB for
         // exact int32 IDs; no full-L sequence or additional persistent buffer.
         const int32_t chunk = tile_ < Width() * window_ ? tile_ : Width() * window_;
@@ -682,6 +686,7 @@ private:
         // a CPU inspection of NPU data. Avoid paying a preprocessing pass merely
         // to collect D: that pass regressed the random/unique priority cases.
         // Require >=10% predicted benefit; uncovered/small work uses the tree.
+        if constexpr (SmallK) return logicalBlocks_ <= 128;
         if (entries < 512) return false;
         const int64_t treeWork = 2 * entries;
         const int64_t tableWork = entries + (logicalBlocks_ + 7) / 8 + 64 * active;
@@ -709,6 +714,7 @@ private:
         // Vector preprocessing validates and deduplicates its own input. Avoid
         // priming scalar cursors (and re-reading their first GM windows) first.
         bool vectorDone = entries == 0;
+        if constexpr (!SmallK) {
         const bool residentVector = OptimizedBackend && UNION_SPARSE_META_SIMD_VECTOR_PATH && CanVectorResident();
         if (OptimizedBackend && UNION_SPARSE_META_SIMD_VECTOR_PATH && entries >= 512 && countActive > 1) {
             for (int32_t r = 0; r < Width(); ++r) {
@@ -725,6 +731,7 @@ private:
                 VectorStream(); vectorDone = true;
             }
         }
+        } // existing vector dispatch
         if (!vectorDone) {
         const int64_t preloadBytes = Width() * ((topK_ + 7) / 8 * 8) * 4;
         if (UNION_SPARSE_META_SIMD_ALGORITHM >= 4 && UNION_SPARSE_META_SIMD_ALGORITHM <= 8 &&
@@ -755,11 +762,11 @@ private:
             // A table-ineligible request may use exact resident proposals only
             // when both proposal buffers fit. The ordinary table/tree region
             // keeps its previously measured dispatch; no preprocessing pass.
-            else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 2 || UNION_SPARSE_META_SIMD_ALGORITHM == 6 ||
+            else if (!SmallK && (UNION_SPARSE_META_SIMD_ALGORITHM == 2 || UNION_SPARSE_META_SIMD_ALGORITHM == 6 ||
                 (UNION_SPARSE_META_SIMD_ALGORITHM == 15 && tableBytes > algorithmBytes_ && entries >= 512)) &&
                 proposals * 16 <= algorithmBytes_ &&
                 proposals < 65536) VectorMerge();
-            else if ((UNION_SPARSE_META_SIMD_ALGORITHM == 3 || UNION_SPARSE_META_SIMD_ALGORITHM == 7) &&
+            else if (!SmallK && (UNION_SPARSE_META_SIMD_ALGORITHM == 3 || UNION_SPARSE_META_SIMD_ALGORITHM == 7) &&
                 algorithmBytes_ - residentWords_ * 4 >= Width() * 32 * 8 * (Width() <= 16 ? 3 : 4))
                 StreamingMerge();
             else Tree();

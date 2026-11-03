@@ -36,6 +36,11 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
         op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
             unionCount, exactMask, workspace, tilingData);
         op.Process();
+    } else if (TILING_KEY_IS(216)) {
+        UnionSparseMetaArch22::UnionSparseMeta<8,256,true,true> op;
+        op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx,
+            unionCount, exactMask, workspace, tilingData);
+        op.Process();
     } else if (TILING_KEY_IS(108)) {
         // W8/Y8 gets the calibrated large-batch specialization. Other Y
         // values keep the smaller scratch budget and resident eligibility.
