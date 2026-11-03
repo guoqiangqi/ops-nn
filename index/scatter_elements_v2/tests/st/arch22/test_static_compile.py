@@ -10,23 +10,27 @@
 
 After sourcing CANN and preparing build/tbe with the single-op build, run:
   python index/scatter_elements_v2/tests/st/arch22/test_static_compile.py \
-      --impl-root build/tbe --output-dir /tmp/scatter-static-new
+      --impl-root build/tbe --output-dir /tmp/scatter-static
 
-Use a new output directory for each case. This exercises constexpr tiling and
-INFERCHANNEL, which the package's dynamic-shape binaries do not cover.
+The output root can be reused. Each invocation retains its artifacts in a new
+run-* subdirectory, so previous binaries cannot make a failed compile pass.
+This exercises constexpr tiling and INFERCHANNEL, which the package's
+dynamic-shape binaries do not cover. Parameter choices define smoke-test
+coverage, not the operator's complete support matrix.
 """
 
 import argparse
 import importlib.util
 import json
 import os
+import tempfile
 from pathlib import Path
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--impl-root", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True, help="Reusable root for per-run output directories")
     parser.add_argument("--soc", default="Ascend910B2")
     parser.add_argument("--dtype", default="float32", choices=["float32", "float16", "bfloat16", "int32"])
     parser.add_argument("--indices-dtype", default="int32", choices=["int32", "int64"])
@@ -34,8 +38,10 @@ def main():
     parser.add_argument("--reduction", default="none", choices=["none", "add", "mul", "min", "max", "mean"])
     args = parser.parse_args()
     impl_root = args.impl_root.resolve(strict=True)
-    output_dir = args.output_dir.resolve()
-    output_dir.mkdir(parents=True, exist_ok=False)
+    output_root = args.output_dir.resolve()
+    output_root.mkdir(parents=True, exist_ok=True)
+    output_dir = Path(tempfile.mkdtemp(prefix="run-", dir=output_root))
+    print(f"Compile output directory: {output_dir}", flush=True)
 
     # Import after argument validation so --help works without CANN installed.
     from asc_op_compile_base.common.buildcfg import build_config
