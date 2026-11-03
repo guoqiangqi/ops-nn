@@ -19,6 +19,7 @@
 #include "conv3d_v2_config.h"
 #include "conv3d_v2_util.h"
 #include "../../common/arch35/conv_instr_fz_impl.h"
+#include "../conv3d_v2_tiling_data.h"
 
 namespace Conv3dFunc {
 using namespace AscendC;
@@ -253,6 +254,51 @@ public:
         } else {
             LoadBigKernelToBL1Dn2nz(currentNBL1, dkIter, bL1Pos, bL1Offset);
         }
+    }
+
+    // Weight 5HD 模式（M 模式 NCDHW）：从 GM workspace 的 5HD-3D 区域 Nd2Nz 搬运本 block 的 n 窗口到 BL1。
+    // 一次 Nd2Nz 转整个 kBL1 切片（源 5HD-3D [n][dk][c1][hw][c0] 的 K 维 dk×c1×hw×c0 展平后按 kBL1 切，
+    // dk 最外层，与 FZ-3D 的 k1 顺序 dk→c1→hw 一致），
+    // 目的 BL1 FZ-3D [k1][n][c0]（与现有 LoadBL1DataDn2nz 契约一致）。
+    __aicore__ inline void LoadBL1From5HD(uint64_t kBL1Iter, uint64_t nBL1Iter)
+    {
+        const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self_->ctx.convTilingData;
+        const uint64_t hw = td->kernelHxkernelW;
+        const uint64_t kd = td->kernelD;
+        const uint64_t k0 = Intf::k0;
+        const uint64_t c1Total = CeilDiv(static_cast<uint64_t>(td->cin), k0);   // 原 cin/k0 为 floor，尾 c1 丢失
+        const uint64_t totalK = c1Total * kd * hw * k0;   // = AlignB(cin,k0) × kd × hw，一个 n 的 K 跨度
+
+        // 尾块收敛：nBL1 / kBL1
+        uint64_t curNBL1;
+        if constexpr (Intf::hasNL1IterFlag) {
+            curNBL1 = (nBL1Iter == self_->ctx.maxNBL1Iter) ? self_->ctx.nBL1Tail : td->nBL1;
+        } else {
+            curNBL1 = self_->ctx.nBL1Tail;
+        }
+        // host 传的 kBL1Tail 按真实 singleCoreCi 计算（api_tiling.cpp:177，与同函数 kAL1Tail 的 AlignB 口径不一致），
+        // 直接作 Nd2Nz dValue 会跨不完整 k1 单元打乱 NZ 布局——5HD 路径内部自算对齐尾块，不改共享字段
+        // （标准 Dn2Nz 路径按真实口径 + 指令补零工作正常）。maxKBL1Iter/kL0Tail kernel 侧本就按对齐 extent 计算，
+        // K 循环天然覆盖补零 c1（conv3d_v2_common_func.h:46-63）；补零 c1 参与 mmad 无害（fmap 侧同样补零）。
+        const uint64_t alignTail = (c1Total * kd * hw * k0) % static_cast<uint64_t>(td->kBL1);
+        const uint64_t kBL1TailAligned = (alignTail == 0) ? static_cast<uint64_t>(td->kBL1) : alignTail;
+        const uint64_t curKBL1 = (kBL1Iter == self_->ctx.maxKBL1Iter) ? kBL1TailAligned : static_cast<uint64_t>(td->kBL1);
+
+        // 本次 n 窗口（weight5hdNStart + nBL1Iter×nBL1）的 K 起点 + 本次 k-sweep 的 K 偏移
+        const uint64_t nBase = (self_->ctx.weight5hdNStart + nBL1Iter * td->nBL1) * totalK + kBL1Iter * td->kBL1;
+
+        Nd2NzParams nd2nzParams;
+        nd2nzParams.ndNum = 1;
+        nd2nzParams.nValue = curNBL1;          // 行 N = 一次装载的 COUT（尾块收敛）
+        nd2nzParams.dValue = curKBL1;          // 列 D = 一次装载的 K 量（尾块收敛）
+        nd2nzParams.srcNdMatrixStride = 0;
+        nd2nzParams.srcDValue = totalK;        // = CIN × kd × hw，5HD-3D 一个 n 的 K 跨度
+        nd2nzParams.dstNzC0Stride = td->nBL1;  // 相邻 hw → k1 步距（32B 块单位）
+        nd2nzParams.dstNzNStride = 1;
+        nd2nzParams.dstNzMatrixStride = 0;
+        // 3510/5102 的 Nd2NzParams 是 64 位 stride（srcDValue uint64、dValue uint32），totalK 不超 16 位限制；
+        // 仅当扩展到 16 位 stride 芯片（srcDValue uint16）且 totalK 超 65535 时，才需用 ndNum/srcNdMatrixStride 拆矩阵。
+        DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.weight5hdGM[nBase], nd2nzParams);
     }
 
 private:

@@ -109,9 +109,8 @@ bool Conv3dTiling::CheckInputFormat()
 {
     std::set<std::pair<ConvFormat, ConvFormat>> conv3dSupportFormatSet;
     if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
+        // 960（9201/9202）只收 NCDHW weight（5HD 通路）与 INT8 FRACTAL_Z_3D（预转置），NDHWC/DHWCN weight 不支持
         conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
-                                  {ConvFormat::NCDHW, ConvFormat::NDHWC},
-                                  {ConvFormat::NDHWC, ConvFormat::DHWCN},
                                   {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D}};
     } else {
         conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
@@ -314,6 +313,45 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
     tiling.hf32Enable = static_cast<uint8_t>(this->hf32Enable);
     tiling.hf32TransMode = static_cast<uint8_t>(this->hf32TransMode);
     tiling.outputOrder = static_cast<uint8_t>(this->outputOrder);
+
+    // Weight 5HD 模式（M 模式 NCDHW weight）：host 侧路由，命中时写入 bUbKStep/bUbNStep（真实 UB 切分尺寸），
+    // 未命中置 0 回退 Dn2Nz 路径。bUbKStep/bUbNStep 由 tilingkey 的 GetWeightUbTransVal 反推 WeightUbTrans=OPEN。
+    if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
+        uint64_t kernelHxkernelW = static_cast<uint64_t>(shapeInfo.orgkH) * shapeInfo.orgkW;
+        uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * shapeInfo.orgkD * kernelHxkernelW;
+        bool is5HD = IsWeight5HDMode3D(platformInfo.npuArch, static_cast<uint64_t>(attrInfo.groups),
+                                        descInfo.weightType.format, descInfo.weightType.dtype, kernelHxkernelW,
+                                        shapeInfo.orgCi, shapeInfo.orgCo,
+                                        l1TilingInfo.kBL1, weightKSize, dbValue.pbBL1, platformInfo.ubSize);
+        OP_LOGI(nodeType,
+                "conv3d weight 5hd mode check: selected=%d, kBL1=%lu, weightKSize=%lu, pbBL1=%u, khkw=%lu, "
+                "orgCi=%lu, orgCo=%lu, dtype=%d, format=%d.",
+                static_cast<int>(is5HD), l1TilingInfo.kBL1, weightKSize, dbValue.pbBL1, kernelHxkernelW,
+                shapeInfo.orgCi, shapeInfo.orgCo, static_cast<int>(descInfo.weightType.dtype),
+                static_cast<int>(descInfo.weightType.format));
+        if (is5HD) {
+            uint32_t bUbKStep = 0;
+            uint32_t bUbNStep = 0;
+            if (CalcWeight5HDUbTiling(kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo, cubeInfo.k0,
+                                      l1TilingInfo.kBL1, descInfo.weightType.dtype, platformInfo.ubSize, bUbKStep,
+                                      bUbNStep)) {
+                tiling.bUbKStep = bUbKStep;
+                tiling.bUbNStep = bUbNStep;
+                // kBL1 不覆盖：kBL1 是 L1 tiling 的 chunk 粒度（CV 同步一次 = cout × kBL1），
+                // 与 UB 的 bUbKStep 独立；一个 chunk 内按 bUbKStep 分多个 UB tile。
+                OP_LOGI(nodeType, "conv3d weight 5hd: bUbKStep=%u, bUbNStep=%u, kBL1=%lu.", bUbKStep, bUbNStep,
+                        l1TilingInfo.kBL1);
+            } else {
+                // UB 连最小 K 切分都塞不下，回退 Dn2Nz
+                tiling.bUbKStep = 0;
+                tiling.bUbNStep = 0;
+            }
+        } else {
+            tiling.bUbKStep = 0;
+            tiling.bUbNStep = 0;
+        }
+    }
+
     SetScalarParams(tiling);
 }
 

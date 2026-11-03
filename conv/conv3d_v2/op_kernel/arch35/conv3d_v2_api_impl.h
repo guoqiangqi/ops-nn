@@ -143,6 +143,17 @@ public:
         uint32_t currentNUb = 0;
         uint32_t fixpTimes = 0;
         uint32_t fixpTimesTotal = 0;
+
+        // Used in weight 5HD 模式（M 模式 NCDHW：AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）
+        Conv3dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
+        GlobalTensor<typename Intf::WeightT> weight5hdFilterGM;  // 原始 NCDHW filter 基址（未按 block 偏移）
+        GlobalTensor<typename Intf::WeightT> weight5hdGM;        // workspace 5HD 区域基址
+        uint64_t weight5hdAivIdx = 0;                            // 本 AIV 全局索引
+        uint64_t weight5hdAivNum = 0;                            // launch 内全部 AIV 数量
+        uint64_t weight5hdNStart = 0;                            // 本 block 的 cout 起点（AIC 读 n 窗口用）
+        uint64_t weight5hdChunkNum = 0;                          // R = weight dk 方向 kBL1 切分次数（Init 算一次存 ctx）
+        uint64_t weight5hdLoadCount = 0;                         // C 侧 BL1 载入计数，到 R 后停 CV 同步
+        // in 半区/out 半区复用共享 ctx 的 ndUbBuf(VECIN)/nzUbBuf(VECOUT)（conv_config.h），不新增字段
     };
 
     struct ImplDataType {

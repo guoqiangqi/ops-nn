@@ -24,6 +24,79 @@
 #include "conv/conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
 #include "conv3d_v2_tiling.h"
 namespace conv_tiling {
+// Weight 5HD 模式判定（960，NCDHW weight）：
+// AIV 把 NCDHW 转成 5HD 写 GM workspace，AIC 再 Nd2Nz 读回 L1。api/repo tiling 复用同一判定。
+// 使能条件：960 芯片（npuArch 为 DAV_9201/DAV_9202）+ 非 1×1（无 kh*kw 上界，hw 的预算由 UB 条件承担）
+//           + NCDHW + groups==1 + cout>64 + cin>64 + kBL1 fullload 或双缓冲
+//           + 最小转置组装进半块 UB：c0 × AlignB(kh*kw×dtype, 32B) <= ubSize/2（c0 为 5HD 的 C0：
+//             16/32 位档 =16 通道一组，8 位档 =32 通道一组；AlignB 后每行 = m 个 32B DB，m 无上界）。
+// kernel 侧门控：conv3d_v2_tilingkey.h 的 CONV3D_WEIGHT_5HD_SEL 同样只在 __NPU_ARCH__ 9201/9202 展开。
+inline bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvDtype weightDtype,
+                              uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo,
+                              uint64_t kBL1, uint64_t weightKSize, uint64_t pbBL1, uint64_t ubSize)
+{
+    const uint64_t dtypeSize = DTYPE_SIZE_TAB.at(weightDtype);
+    const uint64_t c0 = (dtypeSize == 1U) ? 32U : 16U;   // 5HD C0：16/32 位=16，8 位=32
+    const uint64_t alignHwByte = ConvCeilDiv(kernelHxkernelW * dtypeSize + 31U, 32U) * 32U;  // AlignB 到 32B
+    return (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) &&
+           groups == 1 && weightFormat == ConvFormat::NCDHW &&
+           kernelHxkernelW >= 2 &&
+           orgCo > 64 && orgCi > 64 &&
+           (kBL1 == weightKSize || pbBL1 == DOUBLE_BUFFER_NUM) &&
+           c0 * alignHwByte <= ubSize / 2U;
+}
+
+// Weight 5HD 模式的 UB 切分搜索（在 IsWeight5HDMode3D 命中后调用）：api tiling 与 repo tiling 复用同一实现，
+// 保证两条通路行为一致。命中返回 true 并写入 bUbKStep/bUbNStep；UB 连最小 K 切分都塞不下返回 false 并置 0（回退 Dn2Nz）。
+inline bool CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t k0,
+                                  uint64_t kBL1, ConvDtype weightDtype, uint64_t ubSize, uint32_t& bUbKStep,
+                                  uint32_t& bUbNStep)
+{
+    bUbKStep = 0;
+    bUbNStep = 0;
+    // in 半区 tile = [coutSplit][effCinSplit × kdSplit][hw]（effCinSplit = 16 对齐后的 cinSplit，fp32 专用），
+    // 字节 = coutSplit * effCinSplit * kdSplit * alignHwByte <= halfUb。
+    // K 方向分两种情况：case1 切 cin（kd=1）、case2 cin 完整切 kd；先缩 kd 再缩 cin。
+    uint64_t alignHwByte = AlignB(kernelHxkernelW * DTYPE_SIZE_TAB.at(weightDtype), 32);
+    uint64_t halfUb = ubSize / 2;
+
+    // 1) K 方向（cin×dk）倒着搜：UB tile 是 chunk 内的再细分。chunk 按 dk 切、cin 完整（kBL1 = dk_sub × AlignB(cin,k0) × hw），
+    //    上界 = 完整 cin（AlignB(cin,k0) 通道）× chunk 的深度片数 dk_sub；要么切 cin（dk 逐片，kdSplit=1）要么切 kd（cin 完整，kdSplit>1）；尾块由 kernel 处理。
+    uint64_t cinSplit = AlignB(orgCi, k0);                  // 完整 cin 通道数（对齐 k0）
+    // cinSplit 递减步长 = LCM(k0, 16)：保证 tile 通道数同时为 16 的倍数（TransDataTo5HD 转置组完整）和 k0 的倍数（c1 完整）；
+    // fp32 的尾组不足 2 c1 时由 kernel ZeroPadTail 补零凑满 16 行。
+    const uint64_t cinSplitStep = k0 > 16 ? k0 : 16;
+    // effCinSplit = ceil(cinSplit/16)*16（fp32：in 半区行步长按 16 对齐后计——尾组补零凑满 16 行也占 UB）；
+    // fp16（k0=16）/int8（k0=32）下 cinSplit 本就是 16/32 倍数，恒等。预算按 effCinSplit 算防 in 半区溢出。
+    const auto effCinSplit = [&cinSplit]() { return (cinSplit + 15U) / 16U * 16U; };
+    uint64_t kdSplit = kBL1 / (cinSplit * kernelHxkernelW);        // chunk 的深度片数 dk_sub
+    while (effCinSplit() * kdSplit * alignHwByte > halfUb) {
+        if (kdSplit > 1) {
+            kdSplit--;  // case2：先缩 kd（cin 保持完整）
+        } else {
+            cinSplit = cinSplit >= cinSplitStep ? cinSplit - cinSplitStep : 0;  // case1：kd 已 1，缩 cin
+        }
+        if (cinSplit == 0) {
+            break;
+        }
+    }
+
+    if (cinSplit == 0) {
+        return false;
+    }
+
+    // 2) N 方向（cout）独立搜：每个 vec 核负责的 cout 数（bUbNStep），
+    //    只受 UB 容量约束（effCinSplit × kdSplit × coutSplit × alignHwByte <= halfUb），不依赖 singleCo/nDim。
+    //    K 方向搜索已保证 effCinSplit × kdSplit × alignHwByte <= halfUb，故 coutSplit >= 1。
+    uint64_t coutSplit = halfUb / (effCinSplit() * kdSplit * alignHwByte);
+    coutSplit = coutSplit > orgCo ? orgCo : coutSplit;
+
+    // bUbKStep = cin_split × kd_split（不乘 kh*kw）：vec 每次搬入的处理量（一个 chunk 内的 UB 细分）
+    bUbKStep = static_cast<uint32_t>(cinSplit * kdSplit);
+    bUbNStep = static_cast<uint32_t>(coutSplit);
+    return true;
+}
+
 class __attribute__((visibility("default"))) Conv3dTiling : public ConvTilingBase {
 public:
     Conv3dTiling(){};
