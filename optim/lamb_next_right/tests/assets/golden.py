@@ -96,6 +96,15 @@ def lamb_next_right_golden(
     kernel under test, which would disguise a precision shortfall as a pass.
     """
     dt = input_square.dtype
+    # 混合 dtype 输入：GE 在算子前插入 auto_cast 把全部输入统一到 input_square 的 dtype
+    # （含 FP32→FP16 的降档舍入），内核随后按统一 dtype unpack 到计算类型 U=float 计算并
+    # 窄回该 dtype 输出。golden 先做同样的 dtype 统一再计算，保证与被测全链路逐位一致；
+    # 全部输入 dtype 一致时此分支为空操作，常规档行为不变。
+    mixed_inputs = [input_square, input_mul2, mul2_x, mul3_x, truediv1_recip, add2_y]
+    if any(np.asarray(x).dtype != dt for x in mixed_inputs):
+        input_square, input_mul2, mul2_x, mul3_x, truediv1_recip, add2_y = (
+            np.asarray(x).astype(dt) for x in mixed_inputs
+        )
     g, v = _t(input_square), _t(input_mul2)
     b2, omb2, recip, eps = _scalars(mul2_x, mul3_x, truediv1_recip, add2_y)
     # 两步(先乘后加)拼接,不用 addcmul 的融合形式:后者可能走 FMA 单次舍入,与算子定义的
@@ -149,24 +158,20 @@ def _tp_t(x):
 
 
 def _tp_widen(t):
-    """按 NPU 的加宽行为把三方入参落到**内核计算类型 U = float32**。
+    """未用于当前三方注册路径的浮点转换辅助函数。
 
-    规范依据 ttk_golden_logic.md §四/§五「浮点 + 三方」一格: 三方腿"按 NPU 加宽行为同步 cast"。
-    内核对 fp16 输入 unpack 成 fp32 计算(dag.h 的 `Cast<U, T, 0>`, U = float), 对 fp32 输入
-    原生 fp32, 两种情况计算类型都是 fp32, 故此处一律落到 fp32。
-
-    **不能只处理 fp16**: cross_check 下 TTK 会把 fp32 Promote 成 fp64 下发, 原样透传会让三方腿
-    在 fp64 上算 —— 内核 fp32 溢出/下溢的地方它都不溢出, 两条腿不在同一精度上, 比值无意义。
-    整型不动: 内核对 int 是原生/int32 累加, 走 fp32 会抹掉 >2^24 的低位。
+    当前三方入口 _TpKernelFaithful 使用 _kf_widen：对本算子支持的输入，fp16 加宽至
+    fp32 计算，fp32 保持原类型。TTK Promote 仅作用于 CPU golden 生成链路，
+    不会将三方腿的 fp32 输入提升为 fp64。
     """
     return t.to(torch.float32) if t.is_floating_point() else t
 
 
 def _tp_narrow(outs, dt):
-    """出口复刻内核的 `Cast<T, U, 1>`: 窄回算子**声明**的 dtype T(不是 Promote 后的 dtype)。
+    """未用于当前三方注册路径的输出 dtype 转换辅助函数。
 
-    少了这一步或窄错目标, 三方腿会与走 Promote 的 golden 逐位相等 —— 双标杆塌成单标杆,
-    三比值分母被 safe_div 的 small_value 夹底, mare/rmse 恒为 1.0, 阈值永不触发。
+    当前三方入口 _TpKernelFaithful 使用 _kf_narrow 将输出恢复为原始输入 dtype：
+    fp16 输入的计算结果窄回 fp16，fp32 输入的计算结果保持 fp32。
     """
     return [o.to(dt) if o.is_floating_point() else o for o in outs]
 

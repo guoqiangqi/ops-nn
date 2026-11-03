@@ -22,9 +22,21 @@ namespace ge {
 *@brief A fusion operator for bert lamb (variance moment + denominator). \n
 
 *@par Inputs:
-* Six inputs (input_square, input_mul2 are full tensors; the rest are scalar coefficients):
+* Six broadcast-compatible ND tensors; mul2_x, mul3_x, truediv1_recip and add2_y are coefficient tensors
+* that may also be scalars:
 *@li input_square: g. @li input_mul2: v. @li mul2_x: beta2. @li mul3_x: 1-beta2.
 *@li truediv1_recip: 1/(1-beta2^t). @li add2_y: epsilon. \n
+
+*@par Dynamic input shapes on Ascend 950PR&950DT:
+* Each input supports unknown dimensions represented by -1 and an unknown rank represented by shape [-2].
+* Before execution, bind concrete input tensors with nonnegative dimensions and ranks from 0 to 8.
+* All six input shapes must be broadcast-compatible; each input accepts either FLOAT16 or FLOAT
+* independently (aligned with the canndev baseline registration). In graph mode mixed dtypes are allowed:
+* GE inserts an automatic cast that unifies all inputs to the dtype of input_square before the operator,
+* and both outputs take that dtype; non-graph paths require all inputs and outputs to share one dtype.
+* Both output shapes are the broadcast result of all six inputs;
+* when all inputs are scalars, both output shapes are (1,).
+* Shape [-2] denotes an unknown rank, not a concrete dimension of size -2.
 
 *@par Outputs:
 *@li y1: next_v = v*beta2 + g^2*(1-beta2). @li y2: sqrt(next_v/(1-beta2^t)) + epsilon. \n

@@ -18,6 +18,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <memory>
 #include "graph.h"
 #include "types.h"
 #include "tensor.h"
@@ -37,11 +38,14 @@ using std::vector;
     vector<int64_t> ph##idx##_shape = shape;                                              \
     auto ph##idx = op::Data(std::string("ph") + #idx).set_attr_index(0);                  \
     TensorDesc ph##idx##_desc = TensorDesc(ge::Shape(ph##idx##_shape), FORMAT_ND, dtype); \
-    float* d##idx = new (std::nothrow) float[1024];                                       \
+    std::unique_ptr<float[]> d##idx(new (std::nothrow) float[1024]);                      \
+    if (d##idx == nullptr) {                                                              \
+        return FAILED;                                                                    \
+    }                                                                                     \
     for (int i = 0; i < 1024; ++i) {                                                      \
         d##idx[i] = 1.0f;                                                                 \
     }                                                                                     \
-    Tensor t##idx(ph##idx##_desc, (uint8_t*)d##idx, 1024 * sizeof(float));                \
+    Tensor t##idx(ph##idx##_desc, (uint8_t*)d##idx.get(), 1024 * sizeof(float));          \
     ph##idx.update_input_desc_x(ph##idx##_desc);                                          \
     ph##idx.update_output_desc_y(ph##idx##_desc);                                         \
     input.push_back(t##idx);                                                              \
@@ -69,7 +73,8 @@ int main(int argc, char* argv[])
 {
     Graph graph("test_lamb_next_right");
     std::vector<ge::Tensor> input;
-    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    const char* deviceId = argc > 1 ? argv[1] : "0";
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", deviceId}, {"ge.graphRunMode", "1"}};
     if (ge::GEInitialize(global_options) != SUCCESS) {
         return FAILED;
     }

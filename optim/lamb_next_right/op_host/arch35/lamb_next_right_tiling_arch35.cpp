@@ -39,25 +39,66 @@ static ge::graphStatus TilingPrepareForLambNextRight(gert::TilingParseContext* c
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
+    uint64_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    // 对齐 canndev TilingParse 同类实践（如 fused_cross_entropy_loss_with_max_sum）：平台参数写入编译信息前拦截异常 0
+    // 值
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context->GetNodeName(), "Failed to get core num, coreNum is 0"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context->GetNodeName(), "Failed to get ub size, ubSize is 0"),
+                return ge::GRAPH_FAILED);
+    compileInfoPtr->coreNum = coreNum;
+    compileInfoPtr->ubSize = ubSize;
     return ge::GRAPH_SUCCESS;
+}
+
+// 本算子 TilingKey 声明集合（BRC_NDDMA_SCH_MODE_KEY_DECL）覆盖的合法 schMode；kernelType 固定
+// KERNEL_TYPE_NDDMA，Host 侧推导只会产生该集合内的档位，此处对推导结果做白名单拦截，
+// 防止未来调度策略变化产生非法 tilingKey 被按成功返回。
+static bool IsValidSchModeForLambNextRight(uint64_t schMode)
+{
+    return schMode == 1 || schMode == 2 || schMode == 201 || schMode == 202 || schMode == 301 || schMode == 303 ||
+           schMode == 304 || schMode == 305;
 }
 
 ge::graphStatus LambNextRightTiling::GetShapeAttrsInfo()
 {
+    // Reject FRACTAL_NZ when it reaches the kernel without a layout conversion.
+    for (int32_t i = 0; i < INPUT_NUM; ++i) {
+        auto desc = context_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
+        OP_CHECK_IF(desc->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ,
+                    OP_LOGE(context_->GetNodeName(), "input %d storage format FRACTAL_NZ is unsupported", i),
+                    return ge::GRAPH_FAILED);
+    }
+    for (int32_t i = 0; i < OUTPUT_NUM; ++i) {
+        auto desc = context_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
+        OP_CHECK_IF(desc->GetStorageFormat() == ge::FORMAT_FRACTAL_NZ,
+                    OP_LOGE(context_->GetNodeName(), "output %d storage format FRACTAL_NZ is unsupported", i),
+                    return ge::GRAPH_FAILED);
+    }
+
     auto input0Desc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, input0Desc);
     ge::DataType input0DType = input0Desc->GetDataType();
+    if (input0DType != ge::DT_FLOAT16 && input0DType != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input_square", Ops::Base::ToString(input0DType).c_str(),
+                                  "fp16 or fp32");
+        return ge::GRAPH_FAILED;
+    }
     static const char* kInputNames[] = {"input_square", "input_mul2", "mul2_x", "mul3_x", "truediv1_recip", "add2_y"};
     static const char* kOutputNames[] = {"y1", "y2"};
+    // 混合 dtype 图调用由 GE auto_cast 在 tiling 前统一到 input_square 的 dtype（图级校验已按
+    // canndev 基线放开为逐输入域检查），本处一致性校验仅作为非图直调路径的防御：按单一 dtype
+    // 模板分派前确认全部输入输出已统一，避免直调混合 dtype 被按 input_square 模板错误解读。
     for (int32_t inputIdx = 1; inputIdx < INPUT_NUM; inputIdx++) {
         auto inputDesc = context_->GetInputDesc(inputIdx);
         OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
-
         auto curDtype = inputDesc->GetDataType();
         if (curDtype != input0DType) {
-            std::string paramNames = std::string(kInputNames[inputIdx]) + " and input0";
+            std::string paramNames = std::string(kInputNames[inputIdx]) + " and " + kInputNames[0];
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context_->GetNodeName(), paramNames.c_str(),
                 (Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType)).c_str(),
@@ -68,10 +109,9 @@ ge::graphStatus LambNextRightTiling::GetShapeAttrsInfo()
     for (int32_t outputIdx = 0; outputIdx < OUTPUT_NUM; outputIdx++) {
         auto outputDesc = context_->GetOutputDesc(outputIdx);
         OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
-
         auto curDtype = outputDesc->GetDataType();
         if (curDtype != input0DType) {
-            std::string paramNames = std::string(kOutputNames[outputIdx]) + " and input0";
+            std::string paramNames = std::string(kOutputNames[outputIdx]) + " and " + kInputNames[0];
             std::string incorrectDtypes = Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType);
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
                                                    "Their dtypes should be the same");
@@ -115,12 +155,20 @@ ge::graphStatus LambNextRightTiling::DoOpTiling()
         OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
                     OP_LOGE(context_->GetNodeName(), "Do tiling failed. Please check the detailed log."),
                     return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsValidSchModeForLambNextRight(brcBaseTiling.GetSchMode()),
+                    OP_LOGE(context_->GetNodeName(), "Unsupported broadcast schMode %lu for LambNextRight",
+                            brcBaseTiling.GetSchMode()),
+                    return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else if (input0DType == ge::DT_FLOAT) {
         BroadcastBaseTiling<LambNextRightOp::LambNextRightCompute<float, float>::OpDag> brcBaseTiling(
             context_, static_cast<uint32_t>(BROADCAST_KERNEL_TYPE::KERNEL_TYPE_NDDMA));
         OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
                     OP_LOGE(context_->GetNodeName(), "Do tiling failed. Please check the detailed log."),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsValidSchModeForLambNextRight(brcBaseTiling.GetSchMode()),
+                    OP_LOGE(context_->GetNodeName(), "Unsupported broadcast schMode %lu for LambNextRight",
+                            brcBaseTiling.GetSchMode()),
                     return ge::GRAPH_FAILED);
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
