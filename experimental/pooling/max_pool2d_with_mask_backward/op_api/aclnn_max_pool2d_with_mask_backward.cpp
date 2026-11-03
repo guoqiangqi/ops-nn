@@ -653,9 +653,9 @@ static bool CheckTupleArrayNullptr(TupleArrayInput tensorTupleArray)
             (std::get<TUPLE_INX_INDICES>(tensorTupleArray) != nullptr));
 }
 
-static const aclTensor* CreateIndicesView(const aclTensor* indices, const Shape& storageShape,
-                                         const Shape& viewShape, DataType dtype, Format storageFormat,
-                                         Format viewFormat, aclOpExecutor* executor)
+static const aclTensor* CreateIndicesView(const aclTensor* indices, const Shape& storageShape, const Shape& viewShape,
+                                          DataType dtype, Format storageFormat, Format viewFormat,
+                                          aclOpExecutor* executor)
 {
     constexpr int64_t indexAlignment = 32;
     int64_t offset = indices->GetViewOffset();
