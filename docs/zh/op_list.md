@@ -5580,16 +5580,6 @@
   </tr>
   <tr>
     <td>rnn</td>
-    <td><a href="../../rnn/dynamic_gru/README.md">dynamic_gru</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>单层单向GRU（门控循环单元）前向整段循环算子，一次调用完成全部时间步的双门GEMM、候选门GEMM与门控逐元素更新；吸收变长序列掩码能力（seq_length传入即激活冻结式掩码）。仅支持GEIR/GE图模式调用，不提供aclnn接口。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
     <td><a href="../../rnn/block_lstm_grad/README.md">block_lstm_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5637,16 +5627,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>实现门控循环单元（Gated Recurrent Unit, GRU）计算，支持多层堆叠、双向、定长序列和不定长序列（PackedSequence）两种输入模式。训练模式下可输出各门控中间结果（r、z、n、hn、h），用于反向传播。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/gru_block_cell/README.md">gru_block_cell</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>GRU单步前向全融合算子（reset_before语义），对标TensorFlow的GRUBlockCell：单次调用融合门控GEMM、候选GEMM、sigmoid/tanh门控激活与隐状态更新，输出r/u/c/h四个[B, H]张量。仅支持float32与ND格式，GEIR-only交付。</td>
   </tr>
   <tr>
     <td>rnn</td>
