@@ -9,10 +9,12 @@
  */
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <numeric>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include "acl/acl.h"
@@ -77,6 +79,34 @@ std::string Type(const ge::GNode& node)
     ge::AscendString type;
     node.GetType(type);
     return type.GetString() == nullptr ? "" : type.GetString();
+}
+
+EsTensorHolder Scalar(ge::es::EsGraphBuilder& builder, float value, ge::DataType dtype, const Dims& shape = {})
+{
+    if (dtype == ge::DT_FLOAT) {
+        return builder.CreateConstV2(std::vector<float>{value}, shape, dtype);
+    }
+    uint16_t bits = 0;
+    if (dtype == ge::DT_FLOAT16) {
+        const _Float16 half = static_cast<_Float16>(value);
+        std::memcpy(&bits, &half, sizeof(bits));
+    } else {
+        uint32_t fp32 = 0;
+        std::memcpy(&fp32, &value, sizeof(fp32));
+        bits = static_cast<uint16_t>((fp32 + 0x7fffU + ((fp32 >> 16) & 1U)) >> 16);
+    }
+    return builder.CreateConstV2(std::vector<uint16_t>{bits}, shape, dtype);
+}
+
+void SaveSourceNodes(const ge::Graph& graph, const std::string& path)
+{
+    std::ofstream file(path);
+    for (const auto& node : graph.GetAllNodes()) {
+        ge::AscendString name;
+        Require(node.GetName(name) == ge::GRAPH_SUCCESS && name.GetString() != nullptr, "source node name missing");
+        file << name.GetString() << '\t' << Type(node) << '\n';
+    }
+    Require(file.good(), "source node list write failed");
 }
 class QualificationPass : public ops::RmsNormFusionPass {
     bool CheckTarget(const ge::GNode& node) const override
@@ -173,13 +203,42 @@ int main(int argc, char** argv)
             return 1;
         }
     }
-    if (argc != 13) {
+    if (argc != 13 && argc != 14) {
         std::cerr << "usage: runner DIR small|fused|native|auto T float32|float16|bfloat16 X_SHAPE GAMMA_SHAPE Q A R K "
-                     "EPS SWITCH_JSON\n";
+                     "EPS SWITCH_JSON [GRAPH_VARIANT]\n";
         return 2;
     }
     const std::string directory = argv[1];
     const std::string mode = argv[2];
+    const std::string variant = argc == 14 ? argv[13] : "standard";
+    const std::set<std::string> variants{"standard",
+                                         "swap",
+                                         "addv2",
+                                         "adds",
+                                         "epsilon_vector",
+                                         "epsilon_ones",
+                                         "axes_negative",
+                                         "axes_int32",
+                                         "unsqueeze",
+                                         "expand_dims",
+                                         "direct_broadcast",
+                                         "gamma_leading",
+                                         "pow_near_two",
+                                         "pow_near_half",
+                                         "wrong_denominator",
+                                         "reverse_mean_div",
+                                         "distinct_x",
+                                         "live_square",
+                                         "beta",
+                                         "batch_gamma",
+                                         "non_tail_axis",
+                                         "runtime_epsilon",
+                                         "reassociate",
+                                         "rstd_downcast"};
+    if (variants.count(variant) == 0) {
+        std::cerr << "unknown graph variant\n";
+        return 2;
+    }
     const int precision = std::stoi(argv[3]);
     const std::string dtype = argv[4];
     const auto inputType = dtype == "float32" ? ge::DT_FLOAT : dtype == "float16" ? ge::DT_FLOAT16 : ge::DT_BF16;
@@ -219,7 +278,9 @@ int main(int argc, char** argv)
                 "operator replay requires a dynamic graph and no application profiling");
         Require(!embedded || mode != "auto", "use fused mode for profiling with graph control edges");
         Require(gammaShape.size() <= shape.size(), "gamma rank");
-        const size_t begin = shape.size() - gammaShape.size();
+        const size_t begin = (variant == "gamma_leading" || variant == "batch_gamma") ?
+                                 shape.size() - 1 :
+                                 shape.size() - gammaShape.size();
         Require(!dynamic || begin > 0, "dynamic prefix requires a non-normalized axis");
         auto graphShape = shape;
         if (dynamic) {
@@ -230,6 +291,7 @@ int main(int argc, char** argv)
         EsGraphBuilder builder("RmsNormQualification");
         auto x = builder.CreateInput(0, "x", inputType, ge::FORMAT_ND, graphShape);
         auto gamma = builder.CreateInput(1, "gamma", gammaType, ge::FORMAT_ND, gammaShape);
+        EsTensorHolder auxiliary(nullptr);
         Dims axes;
         Dims restored = graphShape;
         int64_t count = 1;
@@ -238,45 +300,98 @@ int main(int argc, char** argv)
             restored[i] = 1;
             count *= shape[i];
         }
+        if (variant == "non_tail_axis") {
+            Require(shape.size() >= 2 && k == 0, "non-tail fixture requires rank >= 2 and keepdims");
+            axes = {static_cast<int64_t>(shape.size()) - 2};
+        } else if (variant == "axes_negative") {
+            for (auto& axis : axes) {
+                axis -= static_cast<int64_t>(shape.size());
+            }
+        }
         auto y = x;
         if (mode == "native") {
-            y = RmsNorm(x, gamma, epsilon).y;
+            auto weight = variant == "gamma_leading" ? Reshape(gamma, builder.CreateVector(Dims{shape.back()})) : gamma;
+            y = RmsNorm(x, weight, epsilon).y;
         } else {
-            Require(precision != 1, "T1 requires separate workload qualification");
+            Require(precision != 1 || mode != "fused", "T1 manual fusion is not qualified");
+            const auto computeType = precision == 1 ? inputType : ge::DT_FLOAT;
+            auto scalar = [&](float value) { return Scalar(builder, value, computeType); };
             auto work = precision >= 2 ? Cast(x, ge::DT_FLOAT) : x;
             auto squareX = precision == 4 ? Cast(x, ge::DT_FLOAT) : work;
-            auto squared = q == 0 ? Square(squareX) : q == 1 ? Mul(squareX, squareX) : Pow(squareX, 2.0f);
-            auto mean = a == 0 ? ReduceMean(squared, builder.CreateVector(axes), k == 0) :
-                                 ReduceSum(squared, builder.CreateVector(axes), k == 0);
-            if (a == 1) {
-                mean = Mul(mean, 1.0f / static_cast<float>(count));
-            } else if (a == 2) {
-                mean = RealDiv(mean, static_cast<float>(count));
+            if (variant == "distinct_x") {
+                squareX = builder.CreateInput(2, "other_x", computeType, ge::FORMAT_ND, graphShape);
             }
-            auto stable = Add(mean, epsilon);
+            auto squared = q == 0 ? Square(squareX) :
+                           q == 1 ? Mul(squareX, squareX) :
+                                    Pow(squareX, scalar(variant == "pow_near_two" ? 2.0001f : 2.0f));
+            if (variant == "live_square") {
+                auxiliary = squared;
+            }
+            auto axisTensor = variant == "axes_int32" ?
+                                  builder.CreateVector(std::vector<int32_t>(axes.begin(), axes.end())) :
+                                  builder.CreateVector(axes);
+            auto mean = a == 0 ? ReduceMean(squared, axisTensor, k == 0) : ReduceSum(squared, axisTensor, k == 0);
+            if (a == 1) {
+                auto scale = scalar(1.0f / static_cast<float>(count + (variant == "wrong_denominator" ? 1 : 0)));
+                mean = variant == "swap" ? Mul(scale, mean) : Mul(mean, scale);
+            } else if (a == 2) {
+                auto scale = scalar(static_cast<float>(count + (variant == "wrong_denominator" ? 1 : 0)));
+                mean = variant == "reverse_mean_div" ? RealDiv(scale, mean) : RealDiv(mean, scale);
+            }
+            const Dims epsShape = variant == "epsilon_vector" ? Dims{1} :
+                                  variant == "epsilon_ones"   ? Dims{1, 1, 1} :
+                                                                Dims{};
+            auto eps = variant == "runtime_epsilon" ?
+                           builder.CreateInput(2, "epsilon", computeType, ge::FORMAT_ND, {}) :
+                           Scalar(builder, epsilon, computeType, epsShape);
+            auto stable = variant == "adds"  ? Adds(mean, epsilon) :
+                          variant == "addv2" ? AddV2(mean, eps) :
+                          variant == "swap"  ? Add(eps, mean) :
+                                               Add(mean, eps);
             auto factor = r == 0 ? Rsqrt(stable) :
-                          r == 3 ? Pow(stable, -0.5f) :
-                          r == 5 ? Pow(stable, 0.5f) :
+                          r == 3 ? Pow(stable, scalar(variant == "pow_near_half" ? -0.4999f : -0.5f)) :
+                          r == 5 ? Pow(stable, scalar(variant == "pow_near_half" ? 0.4999f : 0.5f)) :
                                    Sqrt(stable);
             if (r == 1) {
                 factor = Reciprocal(factor);
             } else if (r == 2) {
-                factor = RealDiv(1.0f, factor);
+                factor = RealDiv(scalar(1.0f), factor);
             }
-            if (k != 0) {
-                factor = Reshape(factor, builder.CreateVector(restored));
+            if (k != 0 && variant != "direct_broadcast") {
+                factor = variant == "unsqueeze"   ? Unsqueeze(factor, axes) :
+                         variant == "expand_dims" ? ExpandDims(factor, builder.CreateScalar(int64_t{-1})) :
+                                                    Reshape(factor, builder.CreateVector(restored));
             }
-            y = r >= 4 ? RealDiv(work, factor) : Mul(work, factor);
+            if (variant == "rstd_downcast") {
+                factor = Cast(Cast(factor, inputType), ge::DT_FLOAT);
+            }
+            if (variant == "reassociate") {
+                work = Mul(work, gamma);
+            }
+            y = r >= 4 ? RealDiv(work, factor) : variant == "swap" ? Mul(factor, work) : Mul(work, factor);
             if (precision == 2 || precision == 4) {
                 y = Cast(y, inputType);
             }
-            y = Mul(y, gamma);
+            if (variant != "reassociate") {
+                y = variant == "swap" ? Mul(gamma, y) : Mul(y, gamma);
+            }
             if (precision == 3) {
                 y = Cast(y, inputType);
+            }
+            if (variant == "beta") {
+                y = Add(y, Scalar(builder, 0.25f, inputType));
             }
         }
         std::vector<EsTensorHolder> graphOutputs{y};
         std::vector<ge::Shape> graphShapes{ge::Shape(graphShape), ge::Shape(gammaShape)};
+        if (variant == "live_square") {
+            graphOutputs.push_back(auxiliary);
+        }
+        if (variant == "distinct_x") {
+            graphShapes.emplace_back(graphShape);
+        } else if (variant == "runtime_epsilon") {
+            graphShapes.emplace_back(Dims{});
+        }
         ge::GNode warmupNode;
         if (embedded) {
             const auto warmup = AddWarmup(builder, 2);
@@ -287,6 +402,7 @@ int main(int argc, char** argv)
         ge::GraphPtr graph = builder.BuildAndReset(graphOutputs);
         Require(graph != nullptr, "BuildAndReset failed");
         Require(ge::GeUtils::InferShape(*graph, graphShapes) == ge::SUCCESS, "source InferShape failed");
+        SaveSourceNodes(*graph, directory + "/" + mode + "_source_nodes.tsv");
         if (mode == "fused") {
             ge::CustomPassContext context;
             context.SetPassName("RmsNormFusionQualification");
@@ -307,6 +423,11 @@ int main(int argc, char** argv)
         graph->SaveToFile((directory + "/" + mode + "_graph").c_str());
         std::vector<ge::Tensor> inputs{Input(directory + "/x.bin", shape, inputType, deviceInputs),
                                        Input(directory + "/gamma.bin", gammaShape, gammaType, deviceInputs)};
+        if (variant == "distinct_x") {
+            inputs.push_back(Input(directory + "/other_x.bin", shape, ge::DT_FLOAT, deviceInputs));
+        } else if (variant == "runtime_epsilon") {
+            inputs.push_back(Input(directory + "/epsilon.bin", {}, ge::DT_FLOAT, deviceInputs));
+        }
         if (embedded) {
             inputs.push_back(WarmupInput());
         }
@@ -316,7 +437,7 @@ int main(int argc, char** argv)
         const auto first = session.RunGraph(0, inputs, outputs);
         std::cout << "RUN_STATUS=" << first << std::endl;
         Require(first == ge::SUCCESS, "RunGraph failed");
-        Require(outputs.size() == (embedded ? 2U : 1U) && outputs[0].GetTensorDesc().GetDataType() == inputType &&
+        Require(outputs.size() == graphOutputs.size() && outputs[0].GetTensorDesc().GetDataType() == inputType &&
                     outputs[0].GetTensorDesc().GetShape().GetDims() == shape,
                 "external output contract changed");
         if (opProfile) {
@@ -343,13 +464,21 @@ int main(int argc, char** argv)
                 Require(aclrtSynchronizeDevice() == ACL_SUCCESS, "target synchronization failed");
             }
         }
-        Require(outputs.size() == (embedded ? 2U : 1U) && outputs[0].GetTensorDesc().GetDataType() == inputType &&
+        Require(outputs.size() == graphOutputs.size() && outputs[0].GetTensorDesc().GetDataType() == inputType &&
                     outputs[0].GetTensorDesc().GetShape().GetDims() == shape,
                 "final output contract changed");
         // Validate the result after profiling too; a successful preparation run is insufficient.
         std::ofstream output(directory + "/" + mode + ".bin", std::ios::binary);
         output.write(reinterpret_cast<const char*>(outputs[0].GetData()), outputs[0].GetSize());
         Require(output.good(), "output write failed");
+        if (variant == "live_square") {
+            Require(outputs[1].GetTensorDesc().GetShape().GetDims() == shape &&
+                        outputs[1].GetTensorDesc().GetDataType() == ge::DT_FLOAT,
+                    "shared output contract changed");
+            std::ofstream side(directory + "/" + mode + "_side.bin", std::ios::binary);
+            side.write(reinterpret_cast<const char*>(outputs[1].GetData()), outputs[1].GetSize());
+            Require(side.good(), "shared output write failed");
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         result = 1;

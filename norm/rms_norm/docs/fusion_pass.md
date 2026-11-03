@@ -113,6 +113,32 @@ Golden 复用本算子 `tests/assets/golden.py`，将已量化的输入提升为
 另检查融合结果与同环境原生 RmsNorm 的字节一致性。所有结果、命令、版本与输入 SHA 写入
 `report.json`，任一用例失败返回非零。
 
+### 原始图 GEIR 自动融合验证
+
+`validate_geir.py` 构造原始小算子图，经 C++ GEIR `Session::AddGraph/RunGraph` 编译执行。
+auto 路径不手动调用 `Pass::Run`，由 GE 根据注册阶段和融合开关调用生产 Pass。
+当前 TTK 的单算子 CSV geir 模板不能表达这一多节点链，因此本入口使用 GEIR 图 runner，
+复用指定 TTK 的精度 2.0 比较器。
+
+```bash
+python3 norm/rms_norm/tests/st/fusion_pass/validate_geir.py \
+  --runner build-rms-fusion/rms_norm_fusion_runner \
+  --ttk-root /path/to/ops-test-kit --pc=1 --output /path/to/new-geir-results
+```
+
+默认 64 个场景：48 个预期融合、16 个预期保留原图。覆盖 Q/A/R 两两组合、epsilon 表达、
+交换输入、正负/INT32 轴、keepdims 恢复、安全广播、多轴及 gamma 前导单维，
+以及 FP16/BF16 混合精度和动态非归约维。
+负例包括近似指数、错误/反向分母、不同源输入、共享中间输出、beta、非尾轴、动态 epsilon、
+gamma 重结合、RSTD 降精度、默认关闭的 T1 和动态 Shape 的常量分母。
+
+每例保存原始图节点列表、输入 SHA、完整命令和日志、GE `fusion_result.json`、编译图及输出。
+通过条件同时要求：源图未预置 RmsNorm、Pass 生效次数正确、编译图目标节点数量正确、
+输出 shape/dtype 保持。正例再检查精度 2.0 L2 和 auto/native 字节一致；负例比较开/关 Pass
+后的全部输出字节，共享平方分支的额外输出也必须保持。任一失败返回非零并保留失败证据。
+支持重复传入 `--case` 选择用例；串行执行并在 NPU 0 有其他进程时等待自然空闲。
+本入口用于功能和融合验证，执行耗时不作为性能验收数据。
+
 性能需分别采集小算子、融合及原生图的完整设备 kernel 序列，不能使用主机调用耗时代替。
 runner 支持 `--probe-warmup-op ArgMax` 探测和 `RMS_NORM_PROFILE=1` 采集：先执行一次
 目标图完成准备，再执行固定 10 组“256 MiB FP16 ArgMax 预热 → 同步 → 目标图 → 同步”。
