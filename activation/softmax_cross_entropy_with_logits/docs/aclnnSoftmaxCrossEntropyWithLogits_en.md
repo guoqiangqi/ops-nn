@@ -109,7 +109,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <tr>
       <td>loss (aclTensor*)</td>
       <td>Output</td>
-      <td>Represents the cross-entropy loss of softmax and cross entropy, that is, loss in the formula.</td>
+      <td>Represents the cross-entropy loss of softmax and cross entropy, that is, loss in the formula. The shape must be [features dimension 0 size].</td>
       <td><ul><li>The data type is the same as that of features.</li><li>Supports empty tensors.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <tr>
       <td>backprop (aclTensor*)</td>
       <td>Output</td>
-      <td>Represents the backward gradient of input logits, that is, backprop in the formula.</td>
+      <td>Represents the backward gradient of input logits, that is, backprop in the formula. The shape must be the same as that of features.</td>
       <td><ul><li>The data type is the same as that of features.</li><li>Supports empty tensors.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
