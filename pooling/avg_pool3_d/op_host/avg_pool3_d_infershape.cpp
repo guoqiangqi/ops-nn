@@ -44,6 +44,7 @@ constexpr size_t kAvgPool3DKSizeIdx = 0;
 constexpr size_t kAvgPool3DStridesIdx = 1;
 constexpr size_t kAvgPool3DPadsIdx = 2;
 constexpr size_t kAvgPool3DCeilModeIdx = 3;
+constexpr size_t kAvgPool3DDataFormatIdx = 6;
 constexpr size_t kAvgPool3DPaddingIdx = 7;
 
 // DHWCN
@@ -389,6 +390,20 @@ static bool CalcAvgPool3DOutputShape(const char* op_name, const Conv3DInputShape
     return true;
 }
 
+static ge::Format ResolveAvgPool3DFormat(const InferShapeContext* context, ge::Format format)
+{
+    if (format != ge::FORMAT_ND) {
+        return format;
+    }
+    const auto runtime_attrs = context->GetAttrs();
+    const auto data_format = runtime_attrs == nullptr ? nullptr :
+                                                        runtime_attrs->GetAttrPointer<char>(kAvgPool3DDataFormatIdx);
+    if (data_format != nullptr && strcmp(data_format, "NCDHW") == 0) {
+        return ge::FORMAT_NCDHW;
+    }
+    return ge::FORMAT_NDHWC;
+}
+
 static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext* context)
 {
     if (context == nullptr) {
@@ -416,7 +431,7 @@ static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext* context)
         x_desc == nullptr,
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "required input x descriptor is missing"),
         return ge::GRAPH_FAILED);
-    const auto x_format = x_desc->GetOriginFormat();
+    const auto x_format = ResolveAvgPool3DFormat(context, x_desc->GetOriginFormat());
 
     const auto y_shape = context->GetOutputShape(0);
     OP_CHECK_IF(
@@ -440,7 +455,7 @@ static ge::graphStatus InferShapeForAvgPool3D(InferShapeContext* context)
             "EZ1014", (std::vector<const char*>{"opName", "reason"}),
             (std::vector<const char*>{context->GetNodeName(), "y_desc is null; shape/type inference cannot continue"})),
         return ge::GRAPH_FAILED);
-    const auto y_format = y_desc->GetOriginFormat();
+    const auto y_format = ResolveAvgPool3DFormat(context, y_desc->GetOriginFormat());
 
     Conv3DInputShapesForAvgPool3d shapes;
     Conv3DAttrsForAvgPool3d attrs;
