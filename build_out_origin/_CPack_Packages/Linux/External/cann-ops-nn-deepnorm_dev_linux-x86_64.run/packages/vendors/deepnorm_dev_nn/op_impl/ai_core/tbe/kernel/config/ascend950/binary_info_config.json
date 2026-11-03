@@ -1,0 +1,99 @@
+{
+  "DeepNorm": {
+    "dynamicRankSupport": true,
+    "simplifiedKeyMode": 0,
+    "optionalInputMode": "gen_placeholder",
+    "optionalOutputMode": "gen_placeholder",
+    "params": {
+      "inputs": [
+        {
+          "name": "x",
+          "index": 0,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        },
+        {
+          "name": "gx",
+          "index": 1,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        },
+        {
+          "name": "beta",
+          "index": 2,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        },
+        {
+          "name": "gamma",
+          "index": 3,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mean",
+          "index": 0,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        },
+        {
+          "name": "rstd",
+          "index": 1,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        },
+        {
+          "name": "y",
+          "index": 2,
+          "paramType": "required",
+          "formatMode": "static_nd_agnostic"
+        }
+      ],
+      "attrs": [
+        {
+          "name": "alpha"
+        },
+        {
+          "name": "epsilon"
+        }
+      ]
+    },
+    "binaryList": [
+      {
+        "coreType": 2,
+        "simplifiedKey": [
+          "DeepNorm/d=0,p=1/1,2/1,2/1,2/1,2/0,2/0,2/1,2",
+          "DeepNorm/d=0,p=0/1,2/1,2/1,2/1,2/0,2/0,2/1,2",
+          "DeepNorm/d=1,p=1/1,2/1,2/1,2/1,2/0,2/0,2/1,2",
+          "DeepNorm/d=1,p=0/1,2/1,2/1,2/1,2/0,2/0,2/1,2"
+        ],
+        "binPath": "ascend950/deep_norm/DeepNorm_01_high_performance.o",
+        "jsonPath": "ascend950/deep_norm/DeepNorm_01_high_performance.json"
+      },
+      {
+        "coreType": 2,
+        "simplifiedKey": [
+          "DeepNorm/d=0,p=1/27,2/27,2/27,2/27,2/0,2/0,2/27,2",
+          "DeepNorm/d=0,p=0/27,2/27,2/27,2/27,2/0,2/0,2/27,2",
+          "DeepNorm/d=1,p=1/27,2/27,2/27,2/27,2/0,2/0,2/27,2",
+          "DeepNorm/d=1,p=0/27,2/27,2/27,2/27,2/0,2/0,2/27,2"
+        ],
+        "binPath": "ascend950/deep_norm/DeepNorm_02_high_performance.o",
+        "jsonPath": "ascend950/deep_norm/DeepNorm_02_high_performance.json"
+      },
+      {
+        "coreType": 2,
+        "simplifiedKey": [
+          "DeepNorm/d=0,p=1/0,2/0,2/0,2/0,2/0,2/0,2/0,2",
+          "DeepNorm/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2",
+          "DeepNorm/d=1,p=1/0,2/0,2/0,2/0,2/0,2/0,2/0,2",
+          "DeepNorm/d=1,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2"
+        ],
+        "binPath": "ascend950/deep_norm/DeepNorm_03_high_performance.o",
+        "jsonPath": "ascend950/deep_norm/DeepNorm_03_high_performance.json"
+      }
+    ]
+  }
+}

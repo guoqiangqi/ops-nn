@@ -47,9 +47,9 @@ _KERNEL_TOLERANCE = {
 }
 
 _ACLNN_TOLERANCE = {
-    "float32": {"standard": "stat_rel_err"},
-    "float16": {"standard": "stat_rel_err"},
-    "bfloat16": {"standard": "stat_rel_err"},
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
 }
 
 
@@ -188,18 +188,9 @@ def deep_norm_golden(
             x, gamma, output_dtypes, output_ori_shapes or output_shapes
         )
 
-    y_dtype = _dtype_name(np.asarray(x).dtype)
-    mean_dtype = "float32"
-    rstd_dtype = "float32"
-    if output_dtypes and len(output_dtypes) >= 3:
-        y_dtype = _dtype_name(output_dtypes[2])
-        mean_dtype = _dtype_name(output_dtypes[0])
-        rstd_dtype = _dtype_name(output_dtypes[1])
-    return (
-        _torch_to_numpy(mean, mean_dtype),
-        _torch_to_numpy(rstd, rstd_dtype),
-        _torch_to_numpy(y, y_dtype),
-    )
+    # Keep the FP64 reference for cross_check error ratios; only the NPU and
+    # third-party outputs are narrowed to the operator's declared output dtype.
+    return mean.numpy(), rstd.numpy(), y.numpy()
 
 
 def deep_norm_aclnn_golden(
@@ -220,13 +211,11 @@ def deep_norm_aclnn_golden(
     except ValueError:
         return _fallback_aclnn_outputs(mean_out, rstd_out, y_out)
 
-    if _is_torch_tensor(y_out):
-        return mean.to(mean_out.dtype), rstd.to(rstd_out.dtype), y.to(y_out.dtype)
-    return (
-        mean.numpy().astype(np.asarray(mean_out).dtype, copy=False),
-        rstd.numpy().astype(np.asarray(rstd_out).dtype, copy=False),
-        _torch_to_numpy(y, _dtype_name(np.asarray(y_out).dtype)),
-    )
+    # Output buffers describe the API dtype, not the precision of the reference.
+    # Preserve FP64 so NPU and third-party errors share a high-precision anchor.
+    if _is_torch_tensor(x):
+        return mean, rstd, y
+    return mean.numpy(), rstd.numpy(), y.numpy()
 
 
 def _set_first(value, target):
@@ -360,10 +349,12 @@ class _DeepNormCompose:
 
     def __call__(self, x, gx, beta, gamma, **kwargs):
         out_dtype = x.dtype
-        x_work = x.to(torch.float64)
-        gx_work = gx.to(torch.float64)
-        beta_work = beta.to(torch.float64)
-        gamma_work = gamma.to(torch.float64)
+        # DeepNorm uses FP32 intermediate computation for FP16/BF16/FP32 inputs.
+        # The competitor follows that compute dtype and narrows only its output.
+        x_work = x.to(torch.float32)
+        gx_work = gx.to(torch.float32)
+        beta_work = beta.to(torch.float32)
+        gamma_work = gamma.to(torch.float32)
         gamma_ndim = gamma_work.dim()
         reduce_axes = tuple(range(x_work.dim() - gamma_ndim, x_work.dim()))
         hidden = x_work * self.alpha + gx_work
@@ -390,3 +381,5 @@ class DeepNormAclnnSpec:
 
 
 # 【不存在】e2e 通路: 未发现 torch_npu eager/aten 绑定到 aclnnDeepNorm.
+
+
