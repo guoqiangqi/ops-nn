@@ -166,8 +166,8 @@ static aclnnStatus ExecForeachSigmoidGetWorkspaceSize(const aclTensorList* x, co
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachSigmoidGetWorkspaceSize(const aclTensorList* x, aclTensorList* out, uint64_t* workspaceSize,
-                                                aclOpExecutor** executor)
+aclnnStatus aclnnForeachSigmoidGetWorkspaceSize(const aclTensorList* x, const aclTensorList* out,
+                                                uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnForeachSigmoid, DFX_IN(x), DFX_OUT(out));
     return ExecForeachSigmoidGetWorkspaceSize(x, out, workspaceSize, executor);
