@@ -100,6 +100,18 @@ public:
         }
     }
 
+    // 取得编译期指定槽；SLOT 为 ping（0）或 pong（1）。
+    template <int SLOT>
+    __aicore__ inline LocalTensor<T> get()
+    {
+        static_assert(SLOT == 0 || SLOT == 1, "Invalid buffer slot");
+        if constexpr (SLOT == 0) {
+            return ping;
+        } else {
+            return pong;
+        }
+    }
+
 private:
     LocalTensor<T> ping; // ping 物理槽视图。
     LocalTensor<T> pong; // pong 物理槽视图。
@@ -174,6 +186,21 @@ public:
         }
         waitSequence++;
     }
+    // 消费指定槽许可并推进交替序号；SLOT 为 ping（0）、pong（1）或交替选择（-1）。
+    template <int SLOT>
+    __aicore__ inline void wait()
+    {
+        static_assert(SLOT >= -1 && SLOT <= 1, "Invalid event slot");
+        if constexpr (SLOT == -1) {
+            wait();
+        } else if constexpr (SLOT == 0) {
+            wait_flag(sourcePipe, destinationPipe, pingEvent);
+            waitSequence++;
+        } else {
+            wait_flag(sourcePipe, destinationPipe, pongEvent);
+            waitSequence++;
+        }
+    }
     // 发布下一个就绪许可；无参数。
     __aicore__ inline void set()
     {
@@ -183,6 +210,21 @@ public:
             set_flag(sourcePipe, destinationPipe, pongEvent);
         }
         setSequence++;
+    }
+    // 发布指定槽许可并推进交替序号；SLOT 为 ping（0）、pong（1）或交替选择（-1）。
+    template <int SLOT>
+    __aicore__ inline void set()
+    {
+        static_assert(SLOT >= -1 && SLOT <= 1, "Invalid event slot");
+        if constexpr (SLOT == -1) {
+            set();
+        } else if constexpr (SLOT == 0) {
+            set_flag(sourcePipe, destinationPipe, pingEvent);
+            setSequence++;
+        } else {
+            set_flag(sourcePipe, destinationPipe, pongEvent);
+            setSequence++;
+        }
     }
     // 为所有事件预置许可；无参数。
     __aicore__ inline void setall()
