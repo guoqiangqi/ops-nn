@@ -30,7 +30,10 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "level0/split_v.h"
+#include "level0/squeeze.h"
 #include "index/index_check/op_api/index_check.h"
+#include "index/non_zero/op_api/nonzero.h"
 
 /* AdvancedIndex operator's flow as:
  *      self          indexed_sizes     indexed_strides     indices_0                 indices_1   ...
@@ -65,6 +68,8 @@ struct IndicesInfo {
     int64_t masksNum = 0;
     int64_t dim = 0;
     size_t indicesDim = 0;
+    bool hasBoolIndices = false;
+    bool isValid = true;
 };
 struct ChooseInfo {
     size_t outputDim = 0;
@@ -188,6 +193,39 @@ static inline bool CheckShapeDim(const aclTensor* self, const aclTensorList* ind
     return true;
 }
 
+static bool CheckBoolIndicesShape(const aclTensor* self, const aclTensorList* indices)
+{
+    size_t selfDim = 0;
+    const size_t selfDimNum = self->GetViewShape().GetDimNum();
+    for (size_t i = 0; i < indices->Size(); i++) {
+        const aclTensor* index = (*indices)[i];
+        const size_t indexDimNum = index->GetViewShape().GetDimNum();
+        if (index->GetDataType() != op::DataType::DT_BOOL || index->IsEmpty()) {
+            selfDim++;
+            continue;
+        }
+        if (indexDimNum == 0 || selfDim + indexDimNum > selfDimNum) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "Bool index at position %zu covers %zu dimensions from self dimension %zu, but self has %zu "
+                    "dimensions.",
+                    i, indexDimNum, selfDim, selfDimNum);
+            return false;
+        }
+        for (size_t j = 0; j < indexDimNum; j++) {
+            if (index->GetViewShape().GetDim(j) != self->GetViewShape().GetDim(selfDim + j)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The shape of bool index at position %zu must match self dimensions starting at %zu, but "
+                        "got index dimension %zu with size %ld and self dimension %zu with size %ld.",
+                        i, selfDim, j, index->GetViewShape().GetDim(j), selfDim + j,
+                        self->GetViewShape().GetDim(selfDim + j));
+                return false;
+            }
+        }
+        selfDim += indexDimNum;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indices, const aclTensor* out)
 {
     // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
@@ -200,6 +238,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indic
     // 4. 检查shape是否支持
     CheckShape(self, indices);
     CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBoolIndicesShape(self, indices), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -393,6 +432,50 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     return check_index_aicore(self, allDefinedIndices, masks);
 }
 
+static bool AppendBoolIndices(const aclTensor* index, IndicesInfo& indicesInfo, aclOpExecutor* executor)
+{
+    auto indexContiguous = l0op::Contiguous(index, executor);
+    CHECK_RET(indexContiguous != nullptr, false);
+
+    const int64_t indexDimNum = static_cast<int64_t>(index->GetViewShape().GetDimNum());
+    op::Shape nonzeroShape;
+    op::ShapeVector nonzeroShapeVector = {index->GetViewShape().GetShapeSize(), indexDimNum};
+    ToShape(nonzeroShapeVector, nonzeroShape);
+    auto nonzeroOut = executor->AllocTensor(nonzeroShape, op::DataType::DT_INT64, op::Format::FORMAT_ND);
+    CHECK_RET(nonzeroOut != nullptr, false);
+    nonzeroOut = l0op::Nonzero(indexContiguous, nonzeroOut, executor);
+    CHECK_RET(nonzeroOut != nullptr, false);
+
+    if (indexDimNum == 1) {
+        auto squeezedIndex = l0op::SqueezeNd(nonzeroOut, 1, executor);
+        CHECK_RET(squeezedIndex != nullptr, false);
+        indicesInfo.allDefinedIndices.emplace_back(squeezedIndex);
+    } else {
+        FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> splitSize;
+        for (int64_t i = 0; i < indexDimNum; i++) {
+            splitSize.emplace_back(1);
+        }
+        auto splitSizeArray = executor->AllocIntArray(splitSize.data(), splitSize.size());
+        CHECK_RET(splitSizeArray != nullptr, false);
+        auto splitResult = l0op::SplitV(nonzeroOut, splitSizeArray, 1, executor);
+        CHECK_RET(splitResult != nullptr, false);
+        CHECK_RET(splitResult->Size() == static_cast<size_t>(indexDimNum), false);
+        for (int64_t i = 0; i < indexDimNum; i++) {
+            auto squeezedIndex = l0op::SqueezeNd((*splitResult)[i], 1, executor);
+            CHECK_RET(squeezedIndex != nullptr, false);
+            indicesInfo.allDefinedIndices.emplace_back(squeezedIndex);
+        }
+    }
+
+    for (int64_t i = 0; i < indexDimNum; i++) {
+        indicesInfo.masks.emplace_back(1);
+    }
+    indicesInfo.indicesNum += indexDimNum;
+    indicesInfo.masksNum += indexDimNum;
+    indicesInfo.hasBoolIndices = true;
+    return true;
+}
+
 IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* executor, bool isNonContiguous)
 {
     IndicesInfo indicesInfo;
@@ -402,6 +485,14 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         const aclTensor* curIndice = (*indices)[i];
         int64_t curMask = 0;
         if (curIndice->GetViewShape().GetShapeSize() != 0) {
+            if (curIndice->GetDataType() == op::DataType::DT_BOOL) {
+                indicesInfo.isValid = AppendBoolIndices(curIndice, indicesInfo, executor);
+                if (!indicesInfo.isValid) {
+                    return indicesInfo;
+                }
+                indicesInfo.dim = i;
+                continue;
+            }
             indicesInfo.indicesNum += 1;
             if (isNonContiguous) {
                 auto indexNonContiguous = executor->CreateView(curIndice, curIndice->GetViewShape(),
@@ -455,7 +546,8 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
     }
     chooseInfo.tailSize = tailSize;
 
-    chooseInfo.isAicore = check_index_aicore(self, indicesInfo.allDefinedIndices, indicesInfo.masks);
+    chooseInfo.isAicore = !indicesInfo.hasBoolIndices &&
+                          check_index_aicore(self, indicesInfo.allDefinedIndices, indicesInfo.masks);
     // small tail size will use transpose
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum &&
@@ -589,6 +681,7 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor* self, const aclTensorLis
     OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
 
     IndicesInfo indicesInfo = ProcessIndicesAndMasks(indices, uniqueExecutor.get(), isNonContiguous);
+    CHECK_RET(indicesInfo.isValid, ACLNN_ERR_INNER_NULLPTR);
 
     ChooseInfo chooseInfo = CalculateOutputShapeAndTransposeFlag(self, indicesInfo);
     chooseInfo.isNonContiguous = isNonContiguous;

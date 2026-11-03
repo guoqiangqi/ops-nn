@@ -41,6 +41,42 @@ TEST_F(l2_index_test, l2_test_success_fp32)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
+TEST_F(l2_index_test, l2_test_success_bool_index_out_shape_larger_than_true_count)
+{
+    vector<int64_t> self_shape = {6, 4};
+    vector<int64_t> indices_shape = {6};
+    vector<int64_t> out_shape = {6, 4};
+
+    auto self_desc = TensorDesc(self_shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 4);
+    auto indices_desc = TensorDesc(indices_shape, ACL_BOOL, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto tensor_list_desc = TensorListDesc({indices_desc});
+    auto out_desc = TensorDesc(out_shape, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), OUTPUT(out_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_test, l2_test_failed_bool_index_shape_mismatch)
+{
+    vector<int64_t> self_shape = {6, 4};
+    vector<int64_t> indices_shape = {5};
+    vector<int64_t> out_shape = {6, 4};
+
+    auto self_desc = TensorDesc(self_shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 4);
+    auto indices_desc = TensorDesc(indices_shape, ACL_BOOL, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto tensor_list_desc = TensorListDesc({indices_desc});
+    auto out_desc = TensorDesc(out_shape, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), OUTPUT(out_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_index_test, l2_test_self_empty_fp32)
 {
     vector<int64_t> self_shape = {0, 10};
