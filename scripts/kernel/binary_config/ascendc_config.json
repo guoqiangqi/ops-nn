@@ -94,7 +94,7 @@
     {"name":"BinaryCrossEntropy", "compute_units": ["ascend950", "ascend960dt", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend960dt": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
     {"name":"AngleV2", "compute_units": ["ascend910", "ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"LpLoss", "compute_units": ["ascend950", "ascend960dt", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend960dt": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
-    {"name":"FakeQuantAffineCachemask", "compute_units": ["ascend910", "ascend910b", "ascend910_93", "kirinx90", "kirin9030"], "auto_sync" : true},
+    {"name":"FakeQuantAffineCachemask", "compute_units": ["ascend910", "ascend910b", "ascend910_93", "kirinx90", "kirin9030", "ascend950", "ascend350"], "auto_sync" : true},
     {"name":"HistogramV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
     {"name":"Range", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"OneHot", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
