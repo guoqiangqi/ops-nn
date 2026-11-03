@@ -74,7 +74,8 @@ ge::graphStatus SoftmaxV2TilingArSmallR::DoOpTiling()
         // non-target-soc: original greedy logic.
         a0TileNum = a0TileNumMax < a0TileNumTmp ? a0TileNumMax : a0TileNumTmp;
     }
-    int64_t tileA0Len = a0TileNum * a0TileBase;  // UB内能放下的tiling块，UB块
+    // UB内能放下的tiling块，UB块，需要按DATA_BLOCK_COUNT对齐
+    int64_t tileA0Len = CeilAlign((a0TileNum * a0TileBase), DATA_BLOCK_COUNT);
     int64_t a0Outer = CeilDiv(a0New, tileA0Len); // UB块的数量
     int64_t tileA0Tail = a0New - tileA0Len * (a0Outer - 1);
 
