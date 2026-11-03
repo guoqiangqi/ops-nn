@@ -39,21 +39,31 @@ namespace Foreach {
  * \param scalar 输入标量，不能为空
  * \param xDtype x（tensorList 首元素）的 dtype，决定提升目标
  * \param executor 当前 executor，用于 ConvertToTensor
- * \param allowInt64 整型通路是否允许 DT_INT64（默认 false，转为 DT_INT32）
+ * \param upcastFloat16Scalar FP16 x 时是否把标量提升为 FLOAT32（默认 true）。非 regbase 平台
+ *                            （ascend910b 等）二进制只注册 {F16/F16} 组合，须传 false 保留原样。
  * \return 转换后的标量 tensor；输入非法或转换失败返回 nullptr
  */
 inline const aclTensor* ForeachConvertScalarTensor(const aclScalar* scalar, op::DataType xDtype,
-                                                   aclOpExecutor* executor, bool allowInt64 = false)
+                                                   aclOpExecutor* executor, bool upcastFloat16Scalar = true)
 {
     OP_CHECK_NULL(scalar, return nullptr);
     OP_CHECK_NULL(executor, return nullptr);
 
     op::DataType scalarDtype;
     switch (xDtype) {
-        case op::DataType::DT_BF16:
         case op::DataType::DT_FLOAT16:
-            // BF16/FLOAT16 通路：标量提升为 FP32 参与计算，避免 DOUBLE/FLOAT 标量被截断成
-            // 低精度（超出 FP16 范围时静默变 inf，见各 aclnnForeach*ScalarV2 文档 scalar 行）
+            // FLOAT16 通路：仅 regbase 平台（ascend950 等）把标量提升为 FLOAT32——其 tiling
+            // SUPPORT_DTYPE_COMB 含 {F16/F32}；DOUBLE/FLOAT 标量若按 x dtype 下发会先被截成
+            // FP16（超出 FP16 范围时静默变 inf，见各 aclnnForeach*ScalarV2 文档 scalar 行）。
+            // 非 regbase 平台（ascend910b 等）二进制只注册 {F16/F16} 组合、kernel 按
+            // DTYPE_SCALAR=FP16 读标量，提升会下发未注册组合，故按 x dtype 原样保留。
+            if (!upcastFloat16Scalar) {
+                scalarDtype = xDtype;
+                break;
+            }
+            // FALLTHROUGH
+        case op::DataType::DT_BF16:
+            // BF16 通路：标量提升为 FP32 参与计算避免双重舍入（910b 注册组合即为 BF16/F32）
             scalarDtype = op::DataType::DT_FLOAT;
             break;
         case op::DataType::DT_INT8:
@@ -67,7 +77,6 @@ inline const aclTensor* ForeachConvertScalarTensor(const aclScalar* scalar, op::
             scalarDtype = xDtype;
             break;
     }
-    (void)allowInt64; // 预留：INT64 通路目前各算子均按 x dtype 原样下发
     return executor->ConvertToTensor(scalar, scalarDtype);
 }
 

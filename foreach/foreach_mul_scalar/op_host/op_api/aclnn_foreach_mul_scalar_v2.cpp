@@ -211,8 +211,8 @@ static aclnnStatus ExecForeachMulScalarV2GetWorkspaceSize(const aclTensorList* x
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // scalar to tensor
-    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(scalar, (*x)[0]->GetDataType(),
-                                                                              uniqueExecutor.get());
+    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(
+        scalar, (*x)[0]->GetDataType(), uniqueExecutor.get(), Ops::NN::AclnnUtil::IsRegbase());
     CHECK_RET(otherTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用l0算子ForeachMulScalarV2进行计算

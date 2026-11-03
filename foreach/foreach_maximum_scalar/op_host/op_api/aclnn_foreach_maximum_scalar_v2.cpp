@@ -268,8 +268,8 @@ static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorLis
     CHECK_RET(ret_2 == ACLNN_SUCCESS, ret_2);
 
     // scalar to tensor
-    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(scalar, (*x)[0]->GetDataType(),
-                                                                              uniqueExecutor.get());
+    const aclTensor* otherTensor = OpCmd::Foreach::ForeachConvertScalarTensor(
+        scalar, (*x)[0]->GetDataType(), uniqueExecutor.get(), Ops::NN::AclnnUtil::IsRegbase());
 
     // 调用l0算子ForeachMaximumScalarV2进行计算，输出到连续buffer
     auto result = l0op::ForeachMaximumScalarV2(contiguousTensors, otherTensor, contiguousOut, uniqueExecutor.get());
