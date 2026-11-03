@@ -1,86 +1,107 @@
-# FlashKDAGrad DSL 0.8 migration checkpoint
+# FlashKDAGrad: DSL 0.7 to 0.8 migration
 
-This remains a work-in-progress checkpoint, not a validated operator release.
-The latest candidate passes one complete persistent full-and-tail transform
-and 120 Host/static checks. It has not been executed on an NPU. Earlier
-intermediate candidates passed four standalone accuracy checks; those results
-must not be attributed to the final source or to the 130-case STC suite.
+The operator now runs on the official DSL 0.8.0 SDK. The migration preserves
+its public Python signature, saved-cache/recompute modes, and persistent/staged
+schedules. It includes device correctness fixes for resource lifetime, physical
+layout, cache reconstruction precision, and per-head synchronization.
 
 ## Source and environment
 
-- Destination: `anfan/cannbot-dsl_8`, following checkpoint `b4acf17`.
-- Imported operator/tests: `anfan/cannbot-dsl`, commit
+- Destination repository: `anfan/cannbot-dsl_8`, based on `5bcb33e`.
+- DSL 0.7 operator/test source: `anfan/cannbot-dsl`, commit
   `ccd56f77d3b965569105588eefa69f1c2f31b485`.
-- Official `cannbot-dsl==0.8.0`, CPython 3.12, x86_64 wheel SHA256:
+- SDK: official `cannbot-dsl==0.8.0`, CPython 3.12, x86_64 wheel SHA256
   `f9481b882b7290956cee09dfc3014ad1c62bba77c802288271ecfa0cf5359f99`.
-- Validation environment: CANN 9.3.0, Ascend 950, PyTorch/Torch NPU 2.12.
-  Earlier builds also called 0.8.0 have different interfaces; check the actual
-  Buffer/RingBuffer API and wheel identity.
-- No SDK or TTK framework changes are included in this migration.
+- Device validation: CANN 9.3.0, Ascend 950, NPU0, PyTorch 2.13.0 and
+  torch_npu 2.13.0.rc1 in a private Conda environment.
+- Earlier packages also reported 0.8.0 with different interfaces; verify the
+  installed wheel and actual Buffer/RingBuffer API when reproducing results.
+- SDK source and the TTK framework were not modified.
 
-## Changes since the preceding checkpoint
+## Interface and data-movement adaptation
 
-- Preserve synchronization counter lifetimes at Cube/Vector phase boundaries,
-  while rewinding resources at explicit retired-phase joins.
-- Share sequential L0A/L0B storage across contractions. Keep two disjoint NZ
-  L0C panels because W and U coexist during reconstruction.
-- Group disjoint typed UB temporaries to fit the 32-buffer-ID namespace.
-  Full and masked Stage 1 branches use a common scratch declaration after
-  Stage 2; reserve only the capacity required by resident gradient storage.
-- Retain the existing per-branch arithmetic and add a common Stage 2 retirement
-  handoff before declaring shared Stage 1 resources.
-- Omit the softplus-only sensitivity epilogue from full-chunk specializations:
-  public dispatch enables full chunks only for a bounded gate. Softplus uses
-  the masked specialization and retains its epilogue.
-- Clip the source as well as the destination of the three reconstruction
-  L0C-to-GM tail stores. Without the source clip, the generated Fixpipe could
-  store 64 rows into a shorter cache and overwrite neighboring caches.
+- Replace `Channel` with `RingBuffer`, `produce/consume` with
+  `next_write/next_read`, and channel rewind with `onchip_rewind`.
+- Supply explicit `make_layout` objects to Buffer/RingBuffer and reinterpret
+  operations. Describe padded NZ storage through `physical_layout`.
+- Replace saved copy-engine descriptors and legacy copy keyword arguments with
+  `copy_options`, explicit partitions, `permute`, and conversion views. Preserve
+  the physical strides of transposed Cube operands.
+- Express unsupported dynamic tail padding as zero initialization followed by
+  copying the valid rectangle. Clip both source and destination rows of tail
+  Fixpipe stores so a short cache cannot overwrite adjacent data.
+- Use Torch `transpose` for the host-side TND dbeta tensor view; DSL layout
+  operations apply to DSL tensors.
+- Import metadata, UT and native TTK assets and register the operator's modules
+  in the Native packaging catalog. Catalog registration is not a full wheel
+  build verification.
 
-Golden arithmetic, CSV cases and acceptance thresholds are unchanged. The
-golden module AST still matches the imported implementation. This checkpoint
-does not claim a performance improvement.
+## Resource lifetime and synchronization
 
-## Validation evidence and limits (2026-11-03)
+- Share sequential L0A/L0B scratch and keep W/U results in disjoint NZ L0C
+  panels while they coexist.
+- Group disjoint UB temporaries into typed storage views to fit the 32-buffer-ID
+  namespace. Reuse scratch only after the preceding phase has retired.
+- Preserve synchronization counter lifetimes across Cube/Vector phase joins;
+  rewind on-chip allocation at explicit safe joins.
+- After the Stage 2 allocation rewind, reserve the live dQg/dR/dW UB slots again
+  before allocating Stage 1 scratch. Otherwise scratch can overwrite gradients
+  that the persistent path still needs.
+- Preserve the full physical NZ panel stride when publishing a slice of a
+  stacked L0C result; a logical slice must not acquire a compact physical stride.
+- During recomputation, finish previous Vector reads before replacing the plain
+  UB A_log/bias buffers, and finish DMA loads before their VF consumers. Skip
+  parameter loads for unowned or empty staged tasks. STC 109 exposed this race:
+  a head-0 gate prefix matched head-1 bias, making repeated results unstable.
 
-- Latest source: 120 Host/static tests passed, 1026 deselected.
-- Latest source: complete persistent transform and synchronization verification
-  passed for `(beta_fp32, full, masked, gate_fp32, staged, beta_grad_fp32,
-  cube_causal) = (True, True, True, False, False, False, True)`.
-  Transform-only success does not establish device execution or precision.
-- Intermediate source: saved-cache BNSD lengths 1, 16 and 64, plus recompute
-  length 16, passed all eight output checks against CPU staged and FP64 autograd
-  references using the existing UT precision helper. Rerun after this checkpoint.
-- A standalone NPU microtest verified that two simultaneously retained L0C
-  results occupy disjoint storage. This is not a complete-operator test.
-- Three native TTK attempts (`002`, `015`, `040`) reached input loading but
-  failed at NPU initialization with `507033 / TsdOpen failed`. An independent
-  allocation/arithmetic preflight also failed. No STC precision PASS is claimed.
-- The current server exposes only NPU0. No device reset or driver change was
-  attempted. Native packaging, all export variants, full STC precision and
-  performance remain unvalidated.
+## Recompute precision
 
-## Resume on the next server
+The W/U reconstruction retains a third BF16 remainder of the FP32 weighted K/V
+operands. All three products accumulate in FP32 before the cache is rounded.
+The previous two-component representation lost low bits before that boundary;
+STC 014 exposed the resulting dA error. This adds two Cube accumulations per
+W/U pair. The cache ABI and output dtypes remain unchanged.
 
-1. Activate that server's CANN/Conda environment and verify SDK identity. Check
-   a real NPU allocation and arithmetic operation before starting the suite.
-2. Rerun small saved-cache and recompute cases, including persistent full,
-   tail and mixed chunks, softplus, BNSD/BSND and variable-length TND.
-3. Rerun the existing frontend/lowering checks for representative saved and
-   recompute variants. Only the specialization listed above is confirmed for
-   this latest source.
-4. Run native TTK `002`, `015`, `040`, then all 130 STC cases serially with
-   seed `20261027` and the unchanged native cross_check L2 preset.
-5. Reuse the user-provided cache only after checking inputs, shape and dtype.
-   It contains 96 original cases, excluding the replaced `022/065/066/067`,
-   and no `101..130` recompute cases. Generate missing data in a new directory.
-   Never substitute the former oversized definitions for the four replacements.
-6. The available TTK snapshot requires regular case directories and the bin
-   golden suffix `__shape_...`; the supplied cache uses `_shape_...`.
-   Make private copies with compatible filenames and verify identical payload
-   hashes. Do not rename or overwrite the supplied cache or patch the framework.
-7. Run the 60 exception cases after device correctness is established. Run local
-   pre-commit before a subsequent push; commit/push from the local checkout.
+No changes were made to golden arithmetic or native TTK cross_check L2
+thresholds. The golden module AST, all 130 STC rows, all 60 exception rows, and
+the public `flash_kda_grad_npu` signature were checked against the DSL 0.7 source
+commit and remain equivalent.
 
-Operator and TTK assets remain under `samples/flash_kda_grad` and
-`test/flash_kda_grad/ttk`. Diagnostic scripts, IR, CPU reference caches and
-temporary TTK copies are outside the repository and are not runtime dependencies.
+## Validation status (2026-11-03)
+
+- All 130 STC case IDs have passing results across successive device runs.
+  This is cumulative coverage, not one full 130-case run of this final revision.
+- The final synchronization fix passed native TTK cross_check L2 on 53 cases:
+  all 49 recompute cases plus four saved-cache controls. Existing input/golden
+  files were reused with seed `20261027`.
+- STC 109 passed all eight outputs. Its dA MERE ratio decreased from 2.20748 to
+  1.01290 against the unchanged 1.2 limit. In 80 consecutive calls, head-0 dA
+  was bitwise stable and head-1 variation stayed below 2e-10.
+- The earlier STC 014 fix passed 19/19 cases and remained passing in the final
+  53-case regression. Its earlier dA MERE ratio improved from 1.3073 to 0.9872.
+- All 60 exception CSV cases passed 117 existing contract-test instances before
+  the final synchronization-only fix. Those contract tests were not rerun after
+  this final fix; input validation code did not change.
+- The 34 newly prepared input/golden datasets retained identical SHA256 hashes
+  for all 680 files. Private replay copies adapted legacy filename suffixes to
+  `__shape_...`; the supplied caches and TTK framework were not edited.
+- Earlier migration checkpoints passed 120 Host/static checks and selected
+  transform/synchronization probes. Those checkpoints alone did not establish
+  device precision; the device results above supersede their pending status.
+- Full Native packaging, every export variant, and comparative kernel
+  performance have not been validated as part of this migration. No device
+  performance gain or 0.7/0.8 performance parity is claimed.
+
+## Main checkpoints
+
+| Revision | Main change |
+| --- | --- |
+| `b4acf17` | Import operator/tests and adapt the DSL APIs |
+| `0ba959d` | Share scratch and repair phase lifetime/tail-store handling |
+| `49928da` | Protect resident gradients, preserve NZ strides, fix host transpose |
+| `5eeb89a` | Retain the third BF16 remainder during recomputation |
+| This revision | Prevent per-head parameter buffer races; refresh validation status |
+
+Operator sources remain in `samples/flash_kda_grad`; TTK assets remain in
+`test/flash_kda_grad/ttk`. Diagnostic scripts, private source snapshots, and
+cached inputs/golden are validation artifacts rather than runtime dependencies.

@@ -250,6 +250,10 @@ class _Preprocess:
 
     @jit
     def load_head(self, a_log, dt_bias, value_head_idx):
+        # These plain UB buffers stay live through the preceding gate/operand
+        # VFs. Unowned staged tasks can advance to the next head without a
+        # Cube handoff; retire those reads before MTE2 replaces A_log/bias.
+        vec_sync_all()
         mem_copy(self.ub_neg_exp_a, tile_slice(a_log, (1,), (value_head_idx,)))
         if self.has_dt_bias:
             mem_copy(
@@ -258,6 +262,8 @@ class _Preprocess:
                     dt_bias[value_head_idx, None], (D_HALF,), (self.subblock_idx,)
                 ),
             )
+        # A_log and bias must both be ready before their first VF consumer.
+        vec_sync_all()
         with vf(mode="simd"):
             lane_mask, _ = update_mask(D_HALF, elem_bits=32)
             exp_a = vexp(vload_broadcast(self.ub_neg_exp_a, 0), mask=lane_mask)
@@ -1482,7 +1488,8 @@ def recompute_staged_tracks(
             caches.kg = kg[batch, head, origin:stop, None]
             cube.saved_w = w[batch, head, origin:stop, None]
             cube.saved_u = u[batch, head, origin:stop, None]
-            if fused_gate:
+            # Unowned/empty tasks must not replace a live head's parameters.
+            if fused_gate and first < chunks:
                 prep.load_head(a_log, bias, head)
             for chunk in range(first, chunks, cores):
                 rows = min(C, length - chunk * C)
