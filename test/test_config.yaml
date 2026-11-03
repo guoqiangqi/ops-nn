@@ -167,6 +167,22 @@ commit_recurrent_kda:
   options:
     - commit_recurrent_kda
 
+mega_recurrent_kda_replayssm:
+  module: false
+  src:
+    - samples/mega_recurrent_kda_replayssm
+    - test/mega_recurrent_kda_replayssm
+  options:
+    - mega_recurrent_kda_replayssm
+
+commit_recurrent_kda_replayssm:
+  module: True
+  src:
+    - samples/commit_recurrent_kda_replayssm
+    - test/commit_recurrent_kda_replayssm
+  options:
+    - commit_recurrent_kda_replayssm
+
 quant_mla_prolog:
   module: True
   src:
