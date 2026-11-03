@@ -42,7 +42,7 @@ public:
     __aicore__ inline void ProcessWithL0(GM_ADDR y)
     {
         // david上数据量为128B对齐搬运效率最高，因此需对齐到128B，由于搬运的是fp32，因此搬运数量为32的倍数
-        uint64_t clearSizePerCore = AlignUp(Ceil(outputSize_, GetBlockNum()), ONE_BLK_SIZE);
+        uint64_t clearSizePerCore = AlignUp(Ceil(outputSize_, coreNum_), ONE_BLK_SIZE);
         if (GetBlockIdx() >= Ceil(outputSize_, clearSizePerCore)) {
             SyncAllCores();
             return;
@@ -98,6 +98,7 @@ public:
 
 protected:
     uint64_t outputSize_;
+    uint32_t coreNum_ = 1;
     TPipe pipe_;
 
     __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData& tilingData)
@@ -105,6 +106,7 @@ protected:
         uint64_t mSize = static_cast<uint64_t>(tilingData.hi) * tilingData.wi;
         uint64_t nSize = static_cast<uint64_t>(tilingData.cin);
         outputSize_ = mSize * nSize * tilingData.di * tilingData.batch;
+        coreNum_ = static_cast<uint32_t>(tilingData.coreNum);
     }
 };
 } // namespace AscendC
