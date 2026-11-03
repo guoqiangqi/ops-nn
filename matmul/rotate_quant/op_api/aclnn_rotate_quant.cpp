@@ -31,6 +31,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/contiguous.h"
+#include "level0/zero_op.h"
 
 using namespace op;
 using namespace Ops::NN;
@@ -720,7 +721,16 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     CHECK_RET(CheckTransValid(trans), ACLNN_ERR_PARAM_INVALID);
 
     if (x->IsEmpty() || rotation->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
-        *workspaceSize = 0;
+        // For x(M, 0), yOut is empty but scaleOut(M) still needs to be written.
+        if (!scaleOut->IsEmpty()) {
+            auto scale = uniqueExecutor->AllocTensor(scaleOut->GetViewShape(), scaleOut->GetDataType());
+            CHECK_RET(scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto zeroScale = l0op::ZerosLike(scale, uniqueExecutor.get());
+            CHECK_RET(zeroScale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto scaleResult = l0op::ViewCopy(zeroScale, scaleOut, uniqueExecutor.get());
+            CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
