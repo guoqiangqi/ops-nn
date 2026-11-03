@@ -151,7 +151,8 @@ __aicore__ inline void ScatterListTransposeMore<T1, T2>::TransposeB2(LocalTensor
     copyParams.srcStride = 0;
     copyParams.dstStride = m_tilingData.varDim3Stride;
     this->VToMte3();
-    DataCopy(varGm[dstGmOffset], dataUbSize, copyParams);
+    this->CopyTransposeOut(varGm[dstGmOffset], dataUbSize, copyParams,
+                           m_tilingData.varDim3Count - dstGmOffset % m_tilingData.varDim3Count);
 }
 
 template <typename T1, typename T2>
@@ -188,7 +189,8 @@ __aicore__ inline void ScatterListTransposeMore<T1, T2>::TransposeB4(LocalTensor
     copyParams.srcStride = 0;
     copyParams.dstStride = m_tilingData.varDim3Stride;
     this->VToMte3();
-    DataCopy(varGm[dstGmOffset], dataUbSize, copyParams);
+    this->CopyTransposeOut(varGm[dstGmOffset], dataUbSize, copyParams,
+                           m_tilingData.varDim3Count - dstGmOffset % m_tilingData.varDim3Count);
 }
 
 template <typename T1, typename T2>
@@ -225,7 +227,8 @@ __aicore__ inline void ScatterListTransposeMore<T1, T2>::TransposeB1(LocalTensor
     copyParams.srcStride = 0;
     copyParams.dstStride = m_tilingData.varDim3Stride;
     this->VToMte3();
-    DataCopy(varGm[dstGmOffset], dataUbSize, copyParams);
+    this->CopyTransposeOut(varGm[dstGmOffset], dataUbSize, copyParams,
+                           m_tilingData.varDim3Count - dstGmOffset % m_tilingData.varDim3Count);
 }
 
 template <typename T1, typename T2>
@@ -242,7 +245,7 @@ __aicore__ inline void ScatterListTransposeMore<T1, T2>::CopyOutMore(
     copyParams.blockLen = 1;
     copyParams.srcStride = m_tilingData.varDim3Stride;
     copyParams.dstStride = 0;
-    DataCopy(dataUbSize, varGm[dstGmOffset], copyParams);
+    this->CopyTransposeIn(dataUbSize, varGm[dstGmOffset], copyParams, m_tilingData.varDim3Count - dim2OffsetIdx);
     this->Mte2ToV();
     if (sizeof(T1) == 2) {
         TransposeB2(dataUbSize, transposeUbSize, updatesUb, dstGmOffset);

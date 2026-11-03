@@ -92,39 +92,39 @@ aclnnStatus aclnnScatterList(
   <tbody>
     <tr>
       <td>varRef（aclTensorList*）</td>
-      <td>输入/输出</td>
-      <td>待被更新的张量列表。</td>
-      <td>张量列表中的各tensor的shape与updates满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>各tensor的数据类型需与updates数据类型相同。</td>
+      <td>输入</td>
+      <td>待被更新的张量列表。计算结果原地写回varRef各成员所引用的存储，shape和数据类型保持不变。调用完成并完成流同步后，从原varRef读取更新结果，无需另行提供输出张量列表。</td>
+      <td>不支持空TensorList，列表中各tensor均须为非空Tensor。列表长度B满足1≤B≤256。张量列表中各tensor的shape需相同，数据类型需与updates相同。<br>与updates的维度对应关系须满足下文“约束说明”，不支持广播扩展。</td>
       <td>INT8、INT16、INT32、UINT8、UINT16、UINT32、FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1-7</td>
       <td>√</td>
     </tr>
     <tr>
       <td>indice（aclTensor*）</td>
       <td>输入</td>
       <td>写入位置张量，逐varRef列表元素给出写入的起始位置（1维时）或起始位置与长度（2维时）。<br>1维：indice[i]为第i个张量在axis轴上的写入起始位置，写入长度为updates在axis轴上的大小。<br>2维：indice[i][0]为起始位置，indice[i][1]为写入长度。</td>
-      <td>-</td>
+      <td>不支持空Tensor。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>1或2，shape为(B,)或(B,2)，B为varRef列表长度</td>
       <td>√</td>
     </tr>
     <tr>
       <td>updates（aclTensor*）</td>
       <td>输入</td>
       <td>需要更新到var上的值张量。</td>
-      <td>数据类型需与var中的tensor数据类型相同。<br>shape需要与var中各tensor的shape满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</td>
+      <td>不支持空Tensor。数据类型需与varRef中各tensor的数据类型相同。<br>第一维大小等于varRef列表长度；除第一维外，各维与varRef中单个tensor逐维对应，其中更新轴长度不大于目标轴长度，其余维度必须相等，不支持广播扩展。</td>
       <td>INT8、INT16、INT32、UINT8、UINT16、UINT32、FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-8</td>
+      <td>2-8，且等于varRef中单个tensor的维度数加1</td>
       <td>√</td>
     </tr>
     <tr>
       <td>maskOptional（aclTensor*）</td>
-      <td>可选参数</td>
+      <td>可选输入</td>
       <td>掩码张量。</td>
-      <td>取值仅支持0和1：0表示该列表元素不执行写入，1表示执行写入。其余取值行为未定义。<br>值位于Device侧，第一段接口无法校验，由调用方保证。</td>
+      <td>可传nullptr，表示不使用掩码，所有列表成员均执行更新，等价于各项均为1的掩码；nullptr表示省略参数，不表示传入空Tensor。传入mask Tensor时，必须为非空的一维Tensor，长度等于B。<br>非空时，取值仅支持0和1：0表示该列表元素不执行写入，1表示执行写入。其余取值行为未定义。<br>值位于Device侧，第一段接口无法校验，由调用方保证。</td>
       <td>UINT8</td>
       <td>ND</td>
       <td>1</td>
@@ -132,9 +132,9 @@ aclnnStatus aclnnScatterList(
     </tr>
     <tr>
       <td>reduceOptional（char*）</td>
-      <td>属性</td>
+      <td>可选输入</td>
       <td>应用的reduction操作类型。</td>
-      <td>当前仅支持"update"。</td>
+      <td>非空时仅支持字符串"update"；传nullptr时使用默认值"update"。</td>
       <td>string</td>
       <td>-</td>
       <td>-</td>
@@ -142,9 +142,9 @@ aclnnStatus aclnnScatterList(
     </tr>
     <tr>
       <td>axis（int64_t）</td>
-      <td>属性</td>
+      <td>输入</td>
       <td>用来scatter的维度。</td>
-      <td>默认值为-2。</td>
+      <td>本参数须显式传入；对应IR属性的默认值为-2。使用-2要求updates至少3维；varRef成员为1维时，应传入1或-1。归一化规则见下文“约束说明”。</td>
       <td>int64_t</td>
       <td>-</td>
       <td>-</td>
@@ -195,7 +195,7 @@ aclnnStatus aclnnScatterList(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的tensor或tensorList是空指针。</td>
+      <td>必需输入varRef、indice或updates为空指针。可选输入maskOptional允许为nullptr。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
@@ -206,10 +206,15 @@ aclnnStatus aclnnScatterList(
       <td>indice的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>reduceOptional参数不在支持的范围之内。</td>
+      <td>非空的reduceOptional参数不在支持的范围之内（Ascend 950PR&amp;950DT系列产品除外，该系列在tiling阶段校验并返回561002）。</td>
     </tr>
     <tr>
       <td>varRef中tensor与updates的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>内部tiling错误。Ascend 950PR&amp;950DT系列产品在tiling阶段因输入维度、shape、axis、maskOptional数据类型或reduceOptional约束校验失败时，第一段接口返回该错误码。具体输入约束见下文“约束说明”。</td>
     </tr>
   </tbody></table>
 
@@ -257,15 +262,17 @@ aclnnStatus aclnnScatterList(
 
 ## 约束说明
 
+- 不支持空TensorList及零元素Tensor。varRef各成员、indice和updates均须为非空Tensor；maskOptional可传nullptr，若提供maskOptional Tensor，则须为非空的一维Tensor，长度等于B。元素值全为0不属于空Tensor。
+
 - 确定性计算：
   - aclnnScatterList默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 - <term>Ascend 950PR&950DT系列产品</term>：各输入的shape需满足以下关系，不满足时第一段接口返回561002。记varRef列表中的张量个数为B。
-  - varRef：列表中每个张量的shape需相同，每个张量的维度数需大于等于1。
-  - updates：维度数等于varRef中单个张量的维度数加1；第一维大小等于B；axis轴的大小不大于varRef对应轴；其余维度与varRef一致。
+  - varRef：列表中每个张量的shape需相同，每个张量的维度数为1～7。
+  - updates：维度数为2～8，且等于varRef中单个张量的维度数加1；第一维大小等于B；axis轴的大小不大于varRef对应轴；其余维度与varRef一致。
   - indice：shape支持1维或2维。1维时shape为(B,)，只给出写入起始位置；2维时shape为(B, 2)，给出写入起始位置与长度。
   - maskOptional：shape支持1维，第一维大小等于B。
-  - axis：归一化（负数按updates的维度数折算）后的取值必须落在开区间(0, updates的维度数)内，即不能指向第0维，也不能越界。默认值-2要求updates的维度数大于等于3。
+  - axis：归一化（负数按updates的维度数折算）后的取值必须落在开区间(0, updates的维度数)内，即不能指向第0维，也不能越界。默认值-2要求updates的维度数大于等于3；varRef成员为1维时，应显式传入axis=1或-1。
 
 - indice语义与取值范围（取值由调用方保证，算子不做校验）：indice给出的是**写入起始位置**，不是散射目标下标。写入是从该位置开始的一段连续区间，需保证整段不越出axis轴。
   - 1维：`indice[i]`为第i个张量的写入起始位置，写入长度为updates在axis轴上的大小。

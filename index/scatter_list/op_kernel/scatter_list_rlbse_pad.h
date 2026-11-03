@@ -142,8 +142,20 @@ template <typename T1, typename T2>
 __aicore__ inline void ScatterListRLBSEPad<T1, T2>::CopyIn(const int64_t& eachCoreBatchIdx)
 {
     LocalTensor<T1> updatesUb = updatesInQueue.AllocTensor<T1>();
-    DataCopy(updatesUb, updatesGm[(preCoreBatchIdx + eachCoreBatchIdx) * m_tilingData.srcBatchStride],
-             m_tilingData.updatesCount);
+    const int64_t copyCount = m_tilingData.srcBatchStride;
+    const int64_t srcOffset = (preCoreBatchIdx + eachCoreBatchIdx) * copyCount;
+    if constexpr (IsDataCopyPadSupport()) {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyCount * sizeof(T1)), 0, 0, 0};
+        DataCopyPadExtParams<T1> padParams{false, 0, 0, 0};
+        DataCopyPad(updatesUb, updatesGm[srcOffset], copyParams, padParams);
+    } else {
+        const int64_t alignedCount = copyCount / m_tilingData.updatesOneBlock * m_tilingData.updatesOneBlock;
+        DataCopy(updatesUb, updatesGm[srcOffset], alignedCount);
+        this->Mte2ToS();
+        for (int64_t i = alignedCount; i < copyCount; ++i) {
+            updatesUb.SetValue(i, updatesGm.GetValue(srcOffset + i));
+        }
+    }
     updatesInQueue.EnQue(updatesUb);
 
     LocalTensor<T2> indiceUb = indiceInQueue.AllocTensor<T2>();

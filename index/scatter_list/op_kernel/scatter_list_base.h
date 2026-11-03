@@ -52,6 +52,10 @@ protected:
     __aicore__ inline void Mte3ToMte2();
     __aicore__ inline void VToMte3();
     __aicore__ inline void Mte2ToV();
+    __aicore__ inline void CopyTransposeIn(LocalTensor<T>& dst, const GlobalTensor<T>& src,
+                                           const DataCopyParams& params, const int64_t& rowRemaining);
+    __aicore__ inline void CopyTransposeOut(const GlobalTensor<T>& dst, LocalTensor<T>& src,
+                                            const DataCopyParams& params, const int64_t& rowRemaining);
     __aicore__ inline void TransposeB8(const TransposeParams& params, LocalTensor<T>& srcUbSize,
                                        LocalTensor<T>& dstUbSize);
     __aicore__ inline void TransposeB16(const TransposeParams& params, LocalTensor<T>& srcUbSize,
@@ -61,6 +65,39 @@ protected:
     __aicore__ inline void TransposeB32Back(const TransposeParams& params, LocalTensor<T>& srcUbSize,
                                             LocalTensor<T>& dstUbSize);
 };
+
+template <typename T>
+__aicore__ inline void ScatterListBase<T>::CopyTransposeIn(LocalTensor<T>& dst, const GlobalTensor<T>& src,
+                                                           const DataCopyParams& params, const int64_t& rowRemaining)
+{
+    if constexpr (IsDataCopyPadSupport()) {
+        if (rowRemaining * sizeof(T) < 32) {
+            const uint32_t copyBytes = static_cast<uint32_t>(rowRemaining * sizeof(T));
+            DataCopyExtParams copyParams{params.blockCount, copyBytes,
+                                         static_cast<uint32_t>((params.srcStride + 1) * 32 - copyBytes), 0, 0};
+            DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+            DataCopyPad(dst, src, copyParams, padParams);
+            return;
+        }
+    }
+    DataCopy(dst, src, params);
+}
+
+template <typename T>
+__aicore__ inline void ScatterListBase<T>::CopyTransposeOut(const GlobalTensor<T>& dst, LocalTensor<T>& src,
+                                                            const DataCopyParams& params, const int64_t& rowRemaining)
+{
+    if constexpr (IsDataCopyPadSupport()) {
+        if (rowRemaining * sizeof(T) < 32) {
+            const uint32_t copyBytes = static_cast<uint32_t>(rowRemaining * sizeof(T));
+            DataCopyExtParams copyParams{params.blockCount, copyBytes, 0,
+                                         static_cast<uint32_t>((params.dstStride + 1) * 32 - copyBytes), 0};
+            DataCopyPad(dst, src, copyParams);
+            return;
+        }
+    }
+    DataCopy(dst, src, params);
+}
 
 template <typename T>
 __aicore__ inline void ScatterListBase<T>::ParseTilingData(const ScatterListTilingData* tilingData,

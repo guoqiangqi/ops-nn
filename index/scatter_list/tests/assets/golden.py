@@ -144,8 +144,11 @@ _TOL_KERNEL = {
     "float16": {"standard": "binary_equal"},
     "bfloat16": {"standard": "binary_equal"},
     "int32": {"standard": "binary_equal"},
-    "int64": {"standard": "binary_equal"},
+    "int16": {"standard": "binary_equal"},
     "int8": {"standard": "binary_equal"},
+    "uint8": {"standard": "binary_equal"},
+    "uint16": {"standard": "binary_equal"},
+    "uint32": {"standard": "binary_equal"},
 }
 
 
@@ -245,7 +248,7 @@ class _ScatterListCompose:
             if n_rows <= 0 or start < 0 or start + n_rows > vt.shape[var_nax]:
                 continue  # 契约外(越界)不比对, 见类注释
             vt.narrow(var_nax, start, n_rows).copy_(upd[i].narrow(var_nax, 0, n_rows))
-        return outs
+        return _keep_dtype(outs, var_list)
 
 
 _GOLDEN_FN = __golden_scatter_list

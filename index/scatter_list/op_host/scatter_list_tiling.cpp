@@ -220,6 +220,12 @@ ge::graphStatus ScatterListTiling::ReShape(const gert::Shape& updatesShape, cons
                                                               Ops::Base::ToString(varTensorShape).c_str(),
                                                               "var tensor can't be empty tensor"),
                         return ge::GRAPH_FAILED);
+            OP_CHECK_IF(i != newAxis - 1 && updatesShape.GetDim(i + 1) != varTensorShape.GetDim(i),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            context->GetNodeName(), "var, updates",
+                            (Ops::Base::ToString(varTensorShape) + ", " + Ops::Base::ToString(updatesShape)).c_str(),
+                            "non-axis dimensions of var and updates must be equal"),
+                        return ge::GRAPH_FAILED);
             varShape.push_back(varTensorShape.GetDim(i));
         }
     }
@@ -410,12 +416,11 @@ ge::graphStatus ScatterListTiling::GetMaskData()
         return ReportTilingFailure(context->GetNodeName(), "mask desc is null");
     }
     auto maskDtype = maskDescPtr->GetDataType();
+    OP_CHECK_IF(maskDtype != ge::DT_UINT8,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "mask", Ops::Base::ToString(maskDtype).c_str(), "mask only supports uint8"),
+                return ge::GRAPH_FAILED);
     int64_t maskDtypeSize = ge::GetSizeByDataType(maskDtype);
-    OP_CHECK_IF(
-        maskDtypeSize <= 0,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "mask", Ops::Base::ToString(maskDtype).c_str(),
-                                              "dtype byte size must be positive"),
-        return ge::GRAPH_FAILED);
     auto maskOneBlock = BLOCK_SIZE / maskDtypeSize;
     maskCount = Ops::Base::CeilAlign(maskCount, maskOneBlock);
     maskUbSize = maskCount * maskDtypeSize;

@@ -149,10 +149,11 @@ __aicore__ inline void ScatterListRLBLE<T1, T2>::CopyIn(const int64_t& eachCoreB
                                                         const int64_t& eachBatchInnerLoopIdx)
 {
     LocalTensor<T1> updatesUb = updatesInQueue.AllocTensor<T1>();
-    DataCopy(updatesUb,
-             updatesGm[(preCoreBatchIdx + eachCoreBatchIdx) * m_tilingData.srcBatchStride +
-                       eachBatchInnerLoopIdx * m_tilingData.eachPreLoopEle],
-             m_tilingData.updatesCount);
+    const int64_t copyCount = eachBatchInnerLoopIdx == m_tilingData.eachLoopNum - 1 ? m_tilingData.eachLastLoopEle :
+                                                                                      m_tilingData.eachPreLoopEle;
+    const int64_t srcOffset = (preCoreBatchIdx + eachCoreBatchIdx) * m_tilingData.srcBatchStride +
+                              eachBatchInnerLoopIdx * m_tilingData.eachPreLoopEle;
+    DataCopy(updatesUb, updatesGm[srcOffset], copyCount);
     updatesInQueue.EnQue(updatesUb);
 
     LocalTensor<T2> indiceUb = indiceInQueue.AllocTensor<T2>();
