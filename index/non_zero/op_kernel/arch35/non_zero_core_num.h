@@ -36,10 +36,9 @@ __aicore__ inline int32_t GetReduceRegionSize(int32_t realCoreNum, int32_t slotN
     return coreNum * slotNumPerCore;
 }
 
-__aicore__ inline void Mull(AscendC::Reg::RegTensor<uint32_t>& dstReg0,
-                                   AscendC::Reg::RegTensor<uint32_t>& dstReg1,
-                                   AscendC::Reg::RegTensor<uint32_t>& srcReg0,
-                                   AscendC::Reg::RegTensor<uint32_t>& srcReg1, AscendC::Reg::MaskReg& mask)
+__aicore__ inline void Mull(AscendC::Reg::RegTensor<uint32_t>& dstReg0, AscendC::Reg::RegTensor<uint32_t>& dstReg1,
+                            AscendC::Reg::RegTensor<uint32_t>& srcReg0, AscendC::Reg::RegTensor<uint32_t>& srcReg1,
+                            AscendC::Reg::MaskReg& mask)
 {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
     using AscendC::Reg::MaskReg;

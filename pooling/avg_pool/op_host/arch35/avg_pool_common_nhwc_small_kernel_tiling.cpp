@@ -84,8 +84,7 @@ bool AvgPoolCommonNHWCSmallKernelTiling::IsCapable()
         // stride 较大的离散场景不处理
         auto davPlatformPtr = context_->GetPlatformInfo();
         if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
-                   static_cast<NpuArch>(5162);
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == static_cast<NpuArch>(5162);
         }
         return false;
     }

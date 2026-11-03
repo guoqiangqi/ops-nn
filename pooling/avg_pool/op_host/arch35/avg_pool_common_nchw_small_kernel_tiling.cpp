@@ -195,8 +195,7 @@ bool AvgPoolCommonNCHWSmallKernelTiling::IsCapable()
          inputData.kernelSize[W_DIM] / inputData.stride[W_DIM] >= OVERLEAP_THREHOULD)) {
         auto davPlatformPtr = context_->GetPlatformInfo();
         if (davPlatformPtr != nullptr) {
-            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() ==
-                   static_cast<NpuArch>(5162);
+            return platform_ascendc::PlatformAscendC(davPlatformPtr).GetCurNpuArch() == static_cast<NpuArch>(5162);
         }
         return false;
     }
