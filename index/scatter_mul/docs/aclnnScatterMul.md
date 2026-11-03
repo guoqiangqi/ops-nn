@@ -225,6 +225,7 @@ aclnnStatus aclnnScatterMul(
 
 - varRef与updates的数据类型需一致。
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
+- varRef、indices、updates每个维度的维度值不能超过INT32_MAX（2147483647）。
 - 确定性计算：
   - aclnnScatterMul默认确定性实现。
 
