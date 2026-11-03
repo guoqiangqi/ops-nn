@@ -655,48 +655,6 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(int
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
-                                                                             LocalTensor<T1>& xUbSize,
-                                                                             LocalTensor<uint32_t>& maskUbSize,
-                                                                             LocalTensor<uint32_t>& addUbSize)
-{
-    auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
-    auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
-                     static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    auto dstUbPtr = (__ubuf__ uint32_t*)addUbSize.GetPhyAddr();
-    uint32_t sreg = (uint32_t)computeNum;
-    uint32_t repeatElm = (uint32_t)vfLenT1_;
-    uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
-    uint32_t addMask = VF_LEN_INT64 * DIM2;
-    __VEC_SCOPE__
-    {
-        MaskReg preg;
-        MaskReg addComReg;
-        RegTensor<T1> xSrcReg;
-        RegTensor<uint64_t> src1Reg;
-        RegTensor<uint64_t> src0Reg;
-        RegTensor<uint64_t> selectReg;
-        MaskReg cmpReg;
-        RegTensor<uint32_t> addReg;
-
-        AscendC::Reg::LoadAlign(addReg, dstUbPtr);
-        Duplicate(src1Reg, (uint64_t)1);
-        Duplicate(src0Reg, (uint64_t)0);
-        addComReg = UpdateMask<uint32_t>(addMask);
-        for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
-            preg = UpdateMask<uint64_t>(sreg);
-            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, repeatElm);
-            AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, 4);
-            AscendC::Reg::LoadAlign(xSrcReg, xUbPtr, srcOffset);
-            Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
-            Select(selectReg, src1Reg, src0Reg, cmpReg);
-            AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
-            Add(addReg, (RegTensor<uint32_t>&)selectReg, addReg, addComReg);
-        }
-        AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
-    }
-#else
 __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
                                                                              LocalTensor<T1>& xUbSize,
                                                                              LocalTensor<uint32_t>& maskUbSize,
@@ -737,7 +695,6 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int
         }
         AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
-#endif
 }
 
 template <typename T1, typename T2, int TILING_KEY>
