@@ -310,10 +310,6 @@ bool ReadTransposeAttributes(FusionMatch& match)
 
 bool PrepareFusionDescriptors(FusionMatch& match, DataType outputType)
 {
-    if (!match.isThreeNodePattern && IsNodeType(match.dequantOrRequant, "AscendDequant")) {
-        // The fused operator uses FP16 output for the two-node AscendDequant pattern.
-        outputType = DT_FLOAT16;
-    }
     // Take the output shape from MatMul and the dtype from the selected quantization pattern.
     match.outputDesc = TensorDesc(match.outputDesc.GetShape(), FORMAT_ND, outputType);
     match.outputDesc.SetOriginShape(match.outputDesc.GetShape());
