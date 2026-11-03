@@ -48,6 +48,7 @@ constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
 constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
+constexpr int64_t MERGE_SLAB_WORKSPACE_FLOATS = 8; // N-1: [8][groupStride] slab-max area
 
 ge::graphStatus GroupedQuantMaxV2Regbase::DoTiling()
 {
@@ -470,8 +471,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     context_->SetBlockDim(coreNum_);
     context_->SetScheduleMode(1);
     // amax is mandatory, so the cross-core merge workspace is always required.
+    // The hierarchical static merge (N-1) appends a [8][groupStride] slab-max
+    // area after the [core][group] matrix.
     context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ + SYNC_RESERVE_BYTES +
-                                        coreNum_ * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float);
+                                        coreNum_ * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float) +
+                                        MERGE_SLAB_WORKSPACE_FLOATS * ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float);
 
     GroupedQuantMaxV2TilingData* tilingData_ = context_->GetTilingData<GroupedQuantMaxV2TilingData>();
 

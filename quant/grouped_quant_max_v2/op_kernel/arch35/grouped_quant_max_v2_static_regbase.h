@@ -44,6 +44,11 @@ public:
     __aicore__ inline void MergeAmax();
 
 private:
+    // N-1: hierarchical merge slab head. Each of the first 8 cores reduces a
+    // contiguous slab of the [core][group] matrix; results go to slabMaxGm_.
+    __aicore__ inline void MergeAmaxSlab();
+
+private:
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
@@ -58,6 +63,10 @@ private:
     constexpr static int64_t ALIGN_BYTES = 32;
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float); // 8
+    // N-1: hierarchical merge uses 8 slab heads; workspace gains a
+    // [8][groupStride] slab-max area right after the [core][group] matrix.
+    constexpr static int32_t MERGE_SLAB_COUNT = 8;
+    constexpr static int64_t MERGE_SLAB_MIN_GROUPS = 64;
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, X_BUFFER_NUM> inQueueX_;
@@ -74,6 +83,8 @@ private:
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
     GlobalTensor<float> coreGroupMaxGm_;
+    // N-1: slab-max area = [8][groupStride] floats after the core matrix.
+    GlobalTensor<float> slabMaxGm_;
     LocalTensor<float> scaleLocal_;
     LocalTensor<int64_t> groupListLocal_;
     LocalTensor<float> maxLocal_;
@@ -131,6 +142,10 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::Init(GM_
     amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax));
     coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
                                     groupStride_ * totalCoreNum_);
+    // N-1: slab-max area lives right after the core matrix in the workspace.
+    slabMaxGm_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE + groupStride_ * totalCoreNum_ * sizeof(float)),
+        MERGE_SLAB_COUNT * groupStride_);
 
     pipe_.InitBuffer(inQueueX_, X_BUFFER_NUM, ubFactor_ * sizeof(T));
     pipe_.InitBuffer(outQueueY_, Y_BUFFER_NUM, ubFactor_ * sizeof(U));
@@ -341,16 +356,128 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::CopyOutY
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAmaxSlab()
+{
+    // N-1: each of the first MERGE_SLAB_COUNT cores reduces one contiguous
+    // slab of the [core][group] matrix to per-group partial maxima in GM.
+    if (coreIdx_ >= MERGE_SLAB_COUNT || coreIdx_ >= actualCoreNum_) {
+        return;
+    }
+    const int64_t slabCores = (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT;
+    const int64_t slabStart = coreIdx_ * slabCores;
+    int64_t slabEnd = slabStart + slabCores;
+    if (slabEnd > actualCoreNum_) {
+        slabEnd = actualCoreNum_;
+    }
+    const int64_t slabLen = slabEnd - slabStart;
+    if (slabLen <= 0) {
+        return;
+    }
+
+    LocalTensor<float> slabLocal = maxBuf_.Get<float>();
+    LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+    DataCopy<float>(groupMax, coreGroupMaxGm_[slabStart * groupStride_], slabLen * groupStride_);
+    inQueueGroupMax_.EnQue(groupMax);
+    groupMax = inQueueGroupMax_.DeQue<float>();
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+
+    if (numGroups_ >= FLOAT_ALIGN_ELEM) {
+        asc_vf_call<GroupedQuantMergeAmaxVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                             (__ubuf__ float*)slabLocal.GetPhyAddr(), numGroups_,
+                                             static_cast<uint16_t>(slabLen), groupStride_, vectorLength_);
+        int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+    } else {
+        for (int64_t g = 0; g < numGroups_; ++g) {
+            float maximum = 0.0f;
+            for (int64_t core = 0; core < slabLen; ++core) {
+                const float part = groupMax.GetValue(core * groupStride_ + g);
+                maximum = part > maximum ? part : maximum;
+            }
+            slabLocal.SetValue(g, maximum);
+        }
+    }
+    inQueueGroupMax_.FreeTensor(groupMax);
+
+    int32_t vectorToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+    DataCopyExtParams slabCopyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(slabMaxGm_[coreIdx_ * groupStride_], slabLocal, slabCopyParams);
+    // Drain before the second SyncAll (KERNEL-10 WAR on slabMaxGm_).
+    int32_t mte3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+    SetFlag<AscendC::HardEvent::MTE3_V>(mte3ToV);
+    WaitFlag<AscendC::HardEvent::MTE3_V>(mte3ToV);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAmax()
 {
+    // N-1: hierarchical 8-slab merge. Gated on numGroups >= 64 to avoid
+    // overhead for small G (slab merge cost dominates the single-core tail).
+    const bool useHierarchical = numGroups_ >= MERGE_SLAB_MIN_GROUPS && actualCoreNum_ > MERGE_SLAB_COUNT;
+
+    if (useHierarchical) {
+        if (coreIdx_ == 0) {
+            MergeAmaxSlab(); // core 0 is also a slab head
+        } else {
+            MergeAmaxSlab();
+        }
+        // All cores reach the second barrier; non-slab cores just pass through.
+        SyncAll();
+
+        if (coreIdx_ >= 1) {
+            return;
+        }
+        // Final: core0 reads [8][groupStride] slab maxima (contiguous) and
+        // does a MERGE_SLAB_COUNT-way max per group.
+        LocalTensor<float> merged = maxBuf_.Get<float>();
+        LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+        int32_t slabCount = (actualCoreNum_ + MERGE_SLAB_COUNT - 1) / MERGE_SLAB_COUNT;
+        // Effective slabs with data (some may be empty at the tail).
+        int32_t effSlabs = static_cast<int32_t>((actualCoreNum_ + slabCount - 1) / slabCount);
+        DataCopy<float>(groupMax, slabMaxGm_, effSlabs * groupStride_);
+        inQueueGroupMax_.EnQue(groupMax);
+        groupMax = inQueueGroupMax_.DeQue<float>();
+        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+
+        asc_vf_call<GroupedQuantMergeAmaxVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
+                                             (__ubuf__ float*)merged.GetPhyAddr(), numGroups_,
+                                             static_cast<uint16_t>(effSlabs), groupStride_, vectorLength_);
+        int32_t reductionToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(reductionToScalar);
+        inQueueGroupMax_.FreeTensor(groupMax);
+
+        int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
+        SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
+        WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
+
+        LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
+        asc_vf_call<GroupedQuantCastAmaxVf<T, U, RoundMode>>((__ubuf__ float*)merged.GetPhyAddr(),
+                                                             (__ubuf__ T*)amaxLocal.GetPhyAddr(), numGroups_,
+                                                             vectorLength_);
+        outQueueAmax_.EnQue(amaxLocal);
+        amaxLocal = outQueueAmax_.DeQue<T>();
+        DataCopyExtParams amaxCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};
+        DataCopyPad(amaxGm_, amaxLocal, amaxCopyParams);
+        outQueueAmax_.FreeTensor(amaxLocal);
+        return;
+    }
+
+    // Original single-core path (small G or few cores).
     if (coreIdx_ >= 1) {
         return;
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     // D-2: coreGroupMaxGm_ is a dense [core][group] matrix, so one contiguous
-    // copy replaces actualCoreNum_ descriptors (the descriptor count, not the
-    // byte count, was the cost). groupStride_ is 8-float aligned.
+    // copy replaces actualCoreNum_ descriptors. groupStride_ is 8-float aligned.
     DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
@@ -358,8 +485,6 @@ __aicore__ inline void GroupedQuantMaxV2StaticRegbase<T, U, RoundMode>::MergeAma
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     if (numGroups_ == 1) {
-        // T-2: single group reuses the contiguous reduce (all padded lanes of
-        // every core's group row are zero), replacing the scalar core loop.
         asc_vf_call<GroupedQuantMergeSingleGroupVf>((__ubuf__ float*)groupMax.GetPhyAddr(),
                                                     (__ubuf__ float*)merged.GetPhyAddr(),
                                                     static_cast<uint32_t>(actualCoreNum_ * groupStride_), vectorLength_);

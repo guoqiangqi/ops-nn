@@ -21,7 +21,8 @@ __aicore__ inline void RunStaticKernel(const GroupedQuantMaxV2TilingData* tiling
 {
     GroupedQuantMaxV2StaticRegbase<T, U, RoundMode> op(tilingData);
     op.Init(x, scale, groupList, y, amax, yScale, workspace);
-    // amax is a mandatory output: always reduce and emit it.
+    // amax is a mandatory output: always reduce and emit it. The hierarchical
+    // path (N-1) performs its own second SyncAll inside MergeAmax.
     op.Process();
     SyncAll();
     op.MergeAmax();
