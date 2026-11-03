@@ -1,26 +1,28 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software and you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * You should refer to the License for details on how to use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /**
- * @file grouped_quant_max_v2_dynamic_regbase.h
- * @brief GroupedQuantMaxV2 dynamic-quantization kernel base
+ * @file grouped_quant_max_v2_dynamic_group_regbase.h
+ * @brief GroupedQuantMaxV2 dynamic per-group kernel base (scene 3, main scene)
  *
- * Dynamic mode only: no xScale input, scale is derived from per-group amax.
- * Two fixed phases exposed as Process<false> (pass 1: per-core partial max,
- * including the BF16 bit-level fast path) and Process<true> (pass 2: reverse
- * traversal quantize-write that reuses the L2-hot tail from pass 1).
- * The static path uses grouped_quant_max_v2_static_regbase.h.
+ * Dynamic mode + groupList present: no xScale input, scale is derived from
+ * per-group amax. Two fixed phases exposed as Process<false> (pass 1:
+ * per-core partial max, including the BF16 bit-level fast path) and
+ * Process<true> (pass 2: reverse traversal quantize-write that reuses the
+ * L2-hot tail from pass 1). Selected by TilingKey hasGroup=GROUP; groupList
+ * is unconditionally loaded. The per-tensor scene uses
+ * grouped_quant_max_v2_dynamic_tensor_regbase.h.
  */
 
-#ifndef GROUPED_QUANT_MAX_V2_DYNAMIC_REGBASE_H
-#define GROUPED_QUANT_MAX_V2_DYNAMIC_REGBASE_H
+#ifndef GROUPED_QUANT_MAX_V2_DYNAMIC_GROUP_REGBASE_H
+#define GROUPED_QUANT_MAX_V2_DYNAMIC_GROUP_REGBASE_H
 #ifndef FLOAT_OVERFLOW_MODE_CTRL
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 #endif
@@ -35,9 +37,9 @@ namespace NsGroupedQuantMaxV2 {
 using namespace AscendC;
 
 template <typename T, typename U, uint64_t RoundMode>
-class GroupedQuantMaxV2DynamicRegbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
+class GroupedQuantMaxV2DynamicGroupRegbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
 public:
-    __aicore__ inline explicit GroupedQuantMaxV2DynamicRegbase(const GroupedQuantMaxV2TilingData* tilingData)
+    __aicore__ inline explicit GroupedQuantMaxV2DynamicGroupRegbase(const GroupedQuantMaxV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                 GM_ADDR yScale, GM_ADDR workspace);
@@ -57,9 +59,10 @@ private:
 
 private:
     // Deep MTE2 prefetch for all dtypes: bf16 has a dedicated bit-level path;
-    // the generic path now also uses 4/3 buffers so fp16/fp32 pass2 gets
-    // depth-3 reverse prefetch (the forward loop structure stays depth-1
-    // but the reverse loop automatically scales with BUFFER_NUM).
+    // the generic path also uses 4/3 buffers so fp16/fp32 pass2 gets depth-3
+    // reverse prefetch (the forward loop structure stays depth-1 but the
+    // reverse loop automatically scales with BUFFER_NUM). Depth 4 confirmed
+    // optimal by the D=2..6 sweep (perf_depth_sweep_20261103).
     constexpr static int32_t BUFFER_NUM = 4;
     constexpr static int32_t OUTPUT_BUFFER_NUM = 3;
     constexpr static int32_t NUM_ONE_QUEUE = 1;
@@ -97,9 +100,7 @@ private:
     int64_t groupStride_ = 0;
     int64_t dim1_ = 0;
     uint16_t vectorLength_ = 0;
-    // S-3: hoisted per-tile invariants — the tiling flag is read once instead
-    // of per tile, and full-tile copies reuse prebuilt descriptor params.
-    bool hasGroupList_ = false;
+    // S-3: full-tile copies reuse prebuilt descriptor params.
     DataCopyExtParams fullInParams_;
     DataCopyExtParams fullOutParams_;
     int64_t totalCoreNum_;
@@ -114,11 +115,12 @@ private:
 };
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale,
-                                                                              GM_ADDR groupList, GM_ADDR y,
-                                                                              GM_ADDR amax, GM_ADDR yScale,
-                                                                              GM_ADDR workspace)
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale,
+                                                                                   GM_ADDR groupList, GM_ADDR y,
+                                                                                   GM_ADDR amax, GM_ADDR yScale,
+                                                                                   GM_ADDR workspace)
 {
+    (void)scale;
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
     coreIdx_ = GetBlockIdx();
     numGroups_ = tilingData_->numGroups;
@@ -135,10 +137,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
     vectorLength_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
-    hasGroupList_ = tilingData_->hasGroupList;
-    if (hasGroupList_) {
-        groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList));
-    }
+    // Scene 3: groupList is always present in this base.
+    groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
     // amax is a mandatory output.
     amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax));
@@ -175,14 +175,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
     maxLocal_ = maxBuf_.Get<float>();
 
     DataCopyExtParams groupListCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(int64_t)), 0, 0, 0};
-    if (hasGroupList_) {
-        DataCopyPad(groupListLocal_, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
-    } else {
-        groupListLocal_.SetValue(0, tilingData_->dim1 == 0 ? 0 :
-                                                            (tilingData_->blockFactor * tilingData_->actualCoreNum -
-                                                             tilingData_->blockTailCoreNum) /
-                                                                tilingData_->dim1);
-    }
+    DataCopyPad(groupListLocal_, groupListGm_[0], groupListCopyParams, {false, 0, 0, 0});
 
     Duplicate<float>(maxLocal_, 0.0f, groupStride_);
 
@@ -198,7 +191,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Init(GM
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool Reverse>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process()
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Process()
 {
     if (coreIdx_ >= actualCoreNum_) {
         return;
@@ -292,7 +285,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
             // Prefetch depth must track the input queue depth: with 2 buffers a
             // third in-flight AllocTensor blocks until a Compute that has not
             // been reached yet, deadlocking fp16/fp32 dynamic quantization
-            // deadlock hazard. bf16 keeps depth 3 / delay 2 exactly as before.
+            // (P0-1). bf16 keeps depth 3 / delay 2 exactly as before.
             constexpr int64_t prefetchDepth = BUFFER_NUM - 1;
             constexpr int64_t outputDelay = OUTPUT_BUFFER_NUM - 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
@@ -393,8 +386,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Process
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Compute(int64_t dataCount,
-                                                                                 int64_t groupIndex)
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::Compute(int64_t dataCount,
+                                                                                      int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
@@ -420,7 +413,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Compute
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::FinalizeDynamicBf16GroupMax(
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::FinalizeDynamicBf16GroupMax(
     int64_t groupIndex)
 {
     uint32_t count = static_cast<uint32_t>(tileMaxCount_);
@@ -437,7 +430,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Finaliz
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::ComputeDynamicBf16Max(
+    int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -451,15 +445,14 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::Compute
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyInX(int64_t xLen,
+                                                                                      int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
-    constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
-    // Fast path kept for performance (measured): requires xLen and xInOffset
-    // to be 32-byte aligned, guaranteed by the guard below.
-    if (!hasGroupList_ && xLen % alignElements == 0 && xInOffset % alignElements == 0) {
-        DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
-    } else if (xLen == ubFactor_) {
+    // Group segments can start at unaligned offsets, so every copy goes through
+    // the pad path (the 32B-aligned DataCopy fast path lives in the per-tensor
+    // base only).
+    if (xLen == ubFactor_) {
         DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
         DataCopyPad<T>(xLocal, xGm_[xInOffset], fullInParams_, padParams);
     } else {
@@ -471,7 +464,8 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::CopyInX
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::CopyOutY(int64_t yLen,
+                                                                                       int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
     if (yLen == ubFactor_) {
@@ -484,7 +478,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::CopyOut
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeScale()
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) {
         return;
@@ -561,7 +555,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeSc
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeAmax()
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::MergeAmax()
 {
     if (coreIdx_ >= 1) {
         return;
@@ -584,7 +578,7 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::MergeAm
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYScale()
+__aicore__ inline void GroupedQuantMaxV2DynamicGroupRegbase<T, U, RoundMode>::EmitYScale()
 {
     // MergeScale produces the complete per-group maxima on every active core.
     // Let core 1 write y_scale while core 0 converts and writes amax.
@@ -617,4 +611,4 @@ __aicore__ inline void GroupedQuantMaxV2DynamicRegbase<T, U, RoundMode>::EmitYSc
 }
 
 } // namespace NsGroupedQuantMaxV2
-#endif // GROUPED_QUANT_MAX_V2_DYNAMIC_REGBASE_H
+#endif // GROUPED_QUANT_MAX_V2_DYNAMIC_GROUP_REGBASE_H

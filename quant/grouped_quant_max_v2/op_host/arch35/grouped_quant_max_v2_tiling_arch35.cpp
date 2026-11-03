@@ -463,7 +463,10 @@ void GroupedQuantMaxV2Regbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
     const uint32_t quantModeKey = hasScale_ ? TPL_QUANT_MODE_STATIC : TPL_QUANT_MODE_DYNAMIC;
-    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, quantModeKey);
+    // Scene split: hasGroup selects the dedicated Tensor/Group kernel base so the
+    // per-tensor path carries no group-loop bookkeeping at all.
+    const uint32_t hasGroupKey = hasGroupList_ ? TPL_GROUP_MODE_GROUP : TPL_GROUP_MODE_TENSOR;
+    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, quantModeKey, hasGroupKey);
     OP_LOGD(context_->GetNodeName(), "roundMode is %ld", roundMode_);
     context_->SetTilingKey(tilingKey_);
 }
