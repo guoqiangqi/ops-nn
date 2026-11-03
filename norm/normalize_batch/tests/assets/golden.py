@@ -51,10 +51,12 @@ class NormalizeBatchTestSpec:
         """TTK golden 入口：输入/属性按算子原型名关键字传入，返回 float64 真值。"""
         return normalize_batch_golden(input_x, seq_len, normalize_type, epsilon)
 
-    # Reduction 计算类算子浮点输出 -> stat_rel_err（官方枚举，
-    # 以 $TTK/ttk/test_spec/validator.py 为准，范式同 l2_normalize）
+    # 逐元素归一化输出（非归约标量）→ mix_tolerance：|a−g| ≤ atol + rtol·|g|。
+    # 不用 stat_rel_err：其默认 threshold=2⁻¹³（mare 上限 ~1.2e-3），而 fp32 kernel 在
+    # |golden|→0 的近均值元素上固有 ~1 ULP(x)/|x−mean| 量级相对噪声（0.3%~2%），
+    # 任何 fp32 实现都无法通过；atol=1e-6 天然覆盖该噪声（实测 |diff|≤2e-7）。
     tolerance = {
-        "float32": {"standard": "stat_rel_err"},
+        "float32": {"standard": "mix_tolerance", "rtol": 1e-3, "atol": 1e-6},
     }
 
 
