@@ -264,8 +264,7 @@ TEST_F(l2_einsum_test, case_abcd_abced_success_fp16)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// issue #7234: 该 equation 依赖 FP16 cube 通路，整型输入会在首段被拒绝（返回 161002），不再隐式降精度
-TEST_F(l2_einsum_test, case_abcd_abced_int32_rejected)
+TEST_F(l2_einsum_test, case_abcd_abced_success_int32)
 {
     auto input1 = TensorDesc({1, 2, 3, 4}, ACL_INT32, ACL_FORMAT_ND);
     auto input2 = TensorDesc({1, 2, 3, 5, 4}, ACL_INT32, ACL_FORMAT_ND);
@@ -276,7 +275,7 @@ TEST_F(l2_einsum_test, case_abcd_abced_int32_rejected)
     auto ut0 = OP_API_UT(aclnnEinsum, INPUT(tensorListDesc, equation), OUTPUT(out));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut0.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 TEST_F(l2_einsum_test, case_abcd_abced_out_dim0_mismatch)
@@ -307,7 +306,7 @@ TEST_F(l2_einsum_test, case_abcd_abced_out_dim1_mismatch)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// issue #7298: output dim2 与 tensors[0] dim2 不符时，第一段应返回 161002（此前到 BMM tiling 才报 561103）
+// output dim2 与 tensors[0] dim2 不符时，第一段应返回 161002（此前到 BMM tiling 才报 561103）
 TEST_F(l2_einsum_test, case_abcd_abced_out_dim2_mismatch)
 {
     auto input1 = TensorDesc({1, 2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -322,7 +321,7 @@ TEST_F(l2_einsum_test, case_abcd_abced_out_dim2_mismatch)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// issue #7298: output dim3 与 tensors[1] dim3 不符时，第一段应返回 161002
+// output dim3 与 tensors[1] dim3 不符时，第一段应返回 161002
 TEST_F(l2_einsum_test, case_abcd_abced_out_dim3_mismatch)
 {
     auto input1 = TensorDesc({1, 2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND);

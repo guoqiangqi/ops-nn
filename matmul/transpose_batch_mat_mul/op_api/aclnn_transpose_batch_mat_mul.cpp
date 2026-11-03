@@ -140,7 +140,7 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, con
     }
     // DTYPE_SUPPORT_LIST_WEIGHTNZ 已覆盖 {fp16,bf16/int8 出} 等组合，且计算图末端由 l0op::Cast 转换到
     // out dtype；此前 DAV_2201 上的 x1==out 硬校验与组合白名单自相矛盾，导致资料声明的
-    // bf16/int8 出参通路不可用（issue #7460），此处移除该冗余校验
+    // bf16/int8 出参通路不可用，此处移除该冗余校验
     return true;
 }
 
@@ -221,8 +221,8 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             return false;
         }
         // weightNZ 场景 kernel 仅支持 permX1=[1,0,2]、permX2=[0,1,2]（与 tiling 的 weightNZ 分支一致）；
-        // 此前 [0,1,2] 的 permX1 在 tiling 才被拒（issue #7459），[0,2,1] 的 permX2 被放行后
-        // 返回成功但 out 全量未写（issue #7457），此处提前按参数非法拒绝
+        // 此前 [0,1,2] 的 permX1 在 tiling 才被拒，[0,2,1] 的 permX2 被放行后
+        // 返回成功但 out 全量未写，此处提前按参数非法拒绝
         if (isWeightNz && (!x1_need_transpose || x2_need_transpose)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "When x2 is FRACTAL_NZ, permX1 only supports [1, 0, 2] and permX2 only supports [0, 1, 2].");
@@ -243,7 +243,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
                             "batch_split_factor != 1 are not supported.");
                 } else {
                     // B*K 超过 65535 即使 scale 为空且 bsf=1 也不支持，此前被放行导致
-                    // 返回成功但 out 全量未写（issue #7458）
+                    // 返回成功但 out 全量未写
                     OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                             "When x1 is transposed([M,B,K]), Batch * K should be less than 65536, now is [%ld].",
                             batchMulK);

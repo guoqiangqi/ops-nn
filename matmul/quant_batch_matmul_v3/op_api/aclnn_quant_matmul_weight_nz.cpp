@@ -292,7 +292,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
         return ACLNN_ERR_PARAM_INVALID;
     }
     // A2 的 WeightNz 公共流程走 quant_matmul_v4_checker 旧校验，不会进入 QuantMatmulChecker 的
-    // INT8-out x2Offset 拒绝分支；必须在实际 API 入口拦截，否则独立 offset 仍会被静默忽略（issue #7408）。
+    // INT8-out x2Offset 拒绝分支；必须在实际 API 入口拦截，否则独立 offset 仍会被静默忽略。
     if (out->GetDataType() == op::DataType::DT_INT8 && x2Offset != nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "When the dtype of out is INT8, x2Offset must be null; pack the offset into x2Scale by "
@@ -305,7 +305,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    // A8W8 的 WeightNz 在原始 ND 后两维任一为 1 时首段返回 161002（issue #7411）；
+    // A8W8 的 WeightNz 在原始 ND 后两维任一为 1 时首段返回 161002；
     // A8W4Int/A8W4Float 保持既有通路，避免误伤已支持的 1x1 场景。
     if (!isA8W4Float(x1, x2) && !isA8W4Int(x1, x2) &&
         (x2->GetViewShape().GetDim(viewDimNum - PENULTIMATE_DIM) == 1 ||

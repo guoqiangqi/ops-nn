@@ -236,8 +236,6 @@ aclnnStatus aclnnEinsum(
 
 - equation "a,b->ab": supports FLOAT16, FLOAT, INT16, UINT16, INT32, UINT32, INT64, UINT64.
 
-- equation "abcd,abced->abce": only supports FLOAT16 and FLOAT; integer data types are not supported (161002 is returned for integer inputs).
-
 ## Example
 
 The following sample code is for reference only. For details about the compilation and execution process, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).

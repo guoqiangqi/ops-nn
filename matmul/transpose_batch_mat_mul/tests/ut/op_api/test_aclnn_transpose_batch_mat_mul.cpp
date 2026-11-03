@@ -952,7 +952,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_bias_not_null)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// issue #7460: DAV_2201 上移除 x1==out 硬校验，fp16 入 + bf16 出为 DTYPE_SUPPORT_LIST_WEIGHTNZ 声明组合，
+// DAV_2201 上移除 x1==out 硬校验，fp16 入 + bf16 出为 DTYPE_SUPPORT_LIST_WEIGHTNZ 声明组合，
 // 由计算图末端 l0op::Cast 完成转换
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_out_dtype_cast_bf16)
 {
@@ -1364,7 +1364,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_scale)
                               cubeMathType, batch_split_factor),
                         OUTPUT(out_desc));
     uint64_t workspace_size = 0;
-    // issue #7460: {fp16, fp16, INT64, INT8} 为 DTYPE_SUPPORT_LIST_WEIGHTNZ 声明组合，不再被 DAV_2201 的
+    // {fp16, fp16, INT64, INT8} 为 DTYPE_SUPPORT_LIST_WEIGHTNZ 声明组合，不再被 DAV_2201 的
     // x1==out 硬校验拒绝
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -1431,7 +1431,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_storage_dim_4)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// issue #7459: weightNZ 场景 permX1 仅支持 [1,0,2]，[0,1,2] 应在第一段被拒绝（此前到 tiling 才失败）
+// weightNZ 场景 permX1 仅支持 [1,0,2]，[0,1,2] 应在第一段被拒绝（此前到 tiling 才失败）
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_perm_x1_no_transpose)
 {
     int64_t M = 32;
@@ -1463,7 +1463,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_perm_x1_no_tra
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// issue #7457: weightNZ 场景 permX2 仅支持 [0,1,2]，[0,2,1] 应在第一段被拒绝（此前被放行且 out 全量未写）
+// weightNZ 场景 permX2 仅支持 [0,1,2]，[0,2,1] 应在第一段被拒绝（此前被放行且 out 全量未写）
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_perm_x2_transposed)
 {
     int64_t M = 32;
@@ -1495,7 +1495,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_perm_x2_transp
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// issue #7458: x1 为 (M,B,K) 且 B*K 超过 65535 时，即使 scale 为空且 bsf=1 也应在第一段被拒绝
+// x1 为 (M,B,K) 且 B*K 超过 65535 时，即使 scale 为空且 bsf=1 也应在第一段被拒绝
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weightnz_batch_k_over_limit)
 {
     int64_t M = 8;

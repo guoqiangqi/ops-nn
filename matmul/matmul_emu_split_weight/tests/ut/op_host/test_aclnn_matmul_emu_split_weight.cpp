@@ -332,7 +332,7 @@ TEST_F(l2_matmul_emu_split_weight_test, ascend910B_matmul_emu_split_weight_small
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// issue #7392: wHigh 为转置视图、wLow 为连续 tensor（两权重布局不一致）时，
+// wHigh 为转置视图、wLow 为连续 tensor（两权重布局不一致）时，
 // wLow 需按自身布局做转置物化后再参与计算，首段应正常构图成功
 TEST_F(l2_matmul_emu_split_weight_test, ascend910B_matmul_emu_split_weight_mixed_layout_success)
 {

@@ -1602,7 +1602,7 @@ bool QuantMatmulChecker::CheckL0c2outAndL0c2ubPertensorPerchannel() const
         if (x2Offset_ != nullptr) {
             // out 为 INT8 时 x2Scale 为 UINT64/INT64 打包格式，offset 应由 aclnnTransQuantParamV2 打包进
             // x2Scale 的 37..45 位随路生效；独立 x2Offset 入参 kernel 不消费，此前仅校验 dtype 后被
-            // 静默忽略（issue #7408），改为显式拒绝
+            // 静默忽略，改为显式拒绝
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 apiName_, GetX2OffsetName().c_str(), "not null",
                 FormatString("when the dtype of out is INT8, %s must be null, and the offset should be packed into "
@@ -1657,7 +1657,7 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
         return false;
     }
     if (x2Offset_ != nullptr && !isA4W4_) {
-        // INT8 per-token 的非空 x2Offset 在 kernel 中不参与计算，首段显式拒绝（issue #7422）；
+        // INT8 per-token 的非空 x2Offset 在 kernel 中不参与计算，首段显式拒绝；
         // A4W4 per-group 非对称量化需要独立 x2Offset，保持原有合法通路。
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, GetX2OffsetName().c_str(), "not null",
