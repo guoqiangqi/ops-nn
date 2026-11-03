@@ -182,7 +182,7 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_dtype_
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
 }
 
-// Negative 6: y shape/element count differs from x1 -> must be rejected.
+// Negative 6: y has fewer elements than x1 -> must be rejected.
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_shape_mismatch)
 {
     ForeachLerpListCompileInfo compileInfo{48, 196608};
@@ -200,8 +200,8 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_shape_
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
 }
 
-// Negative 7: y has the same element count as x1 but a different storage shape -> must be rejected.
-TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_same_numel_diff_shape)
+// Positive: y has the same element count as x1 but a different storage shape -> now allowed.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_pos_y_same_numel_diff_shape)
 {
     ForeachLerpListCompileInfo compileInfo{48, 196608};
     gert::TilingContextPara para(
@@ -215,5 +215,43 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_same_n
             {{{1, 6}, {1, 6}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // same 6 elements as x1, different shape
         },
         std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608, 4096);
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, 0, EMPTY_EXPECT_TILING_DATA, {0});
+}
+
+// Positive: y has more elements than x1 ({2,4} -> 8 >= 6) -> accepted; shapes may differ.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_pos_y_larger_shape_size)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{2, 4}, {2, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // 8 elements >= x1's 6
+                                 },
+                                 std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608,
+                                 4096);
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, 0, EMPTY_EXPECT_TILING_DATA, {0});
+}
+
+// Negative 7: y rank exceeds the supported maximum (8) -> must be rejected even with enough elements.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_dim_too_high)
+{
+    ForeachLerpListCompileInfo compileInfo{48, 196608};
+    gert::TilingContextPara para("ForeachLerpList",
+                                 {
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                     {{{2, 3}, {2, 3}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+                                 },
+                                 {
+                                     {{{1, 1, 1, 1, 1, 1, 1, 1, 6}, {1, 1, 1, 1, 1, 1, 1, 1, 6}},
+                                      ge::DT_FLOAT16,
+                                      ge::FORMAT_ND}, // 9-D, same 6 elements as x1
+                                 },
+                                 std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608,
+                                 4096);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
 }

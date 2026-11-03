@@ -88,8 +88,8 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_mixed_out_layouts)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
 
-// out must match the corresponding x1 shape exactly; fewer elements are rejected with PARAM_INVALID.
-// x1/x2/weight are {2,4} while out is {2,3}, so the shapes (and element counts) differ.
+// out is rejected with PARAM_INVALID only when its element count is fewer than the corresponding x1.
+// x1/x2/weight are {2,4} (8 elements) while out is {2,3} (6 elements), so out has too few elements.
 TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_smaller_out_shape_size)
 {
     auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -106,15 +106,50 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_smaller_out_shape_size)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
-// Regression guard for the strict shape contract restored by the "out >= x1" rollback:
-// out must match the corresponding x1 shape exactly, so more elements alone are not accepted.
-// x1/x2/weight are {2,4} (8 elements) while out is {2,5} (10 elements); the shapes differ.
+// Under the "out >= x1" contract, out is accepted as long as its element count is >= x1's;
+// the shapes themselves may differ. x1/x2/weight are {2,4} (8 elements) while out is {2,5} (10 elements).
 TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_larger_out_shape_size)
 {
     auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
     auto weight = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
     auto out = TensorDesc({2, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x1List = TensorListDesc({x1});
+    auto x2List = TensorListDesc({x2});
+    auto weightList = TensorListDesc({weight});
+    auto outList = TensorListDesc({out});
+
+    auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+}
+
+// out may differ in shape from x1 as long as the element count matches:
+// x1/x2/weight are {2,4} and out is {1,8}; both hold 8 elements.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_same_numel_diff_shape)
+{
+    auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto weight = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto out = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x1List = TensorListDesc({x1});
+    auto x2List = TensorListDesc({x2});
+    auto weightList = TensorListDesc({weight});
+    auto outList = TensorListDesc({out});
+
+    auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+}
+
+// Even with enough elements, out rank above 8 is rejected with PARAM_INVALID.
+// x1/x2/weight are {2,4} (8 elements) while out is a 9-D tensor holding the same 8 elements.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_out_exceeds_max_dim)
+{
+    auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto weight = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto out = TensorDesc({1, 1, 1, 1, 1, 1, 1, 1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto x1List = TensorListDesc({x1});
     auto x2List = TensorListDesc({x2});
     auto weightList = TensorListDesc({weight});
