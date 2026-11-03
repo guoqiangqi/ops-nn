@@ -26,9 +26,13 @@ repos:
     rev: v0.14.14
     hooks:
       - id: ruff-check
+        # The verbatim ASC comparator is a SHA256-pinned test input.
+        exclude: ^test/kv_quant_sparse_flash_attention/asc_source/result_compare_method\.py$
         args: ["--output-format", "github", "--fix", "--unsafe-fixes", "--ignore", "E501,RUF001,RUF002,RUF003,E402,E701,E702,N815,F821"]
         types: [python]
       - id: ruff-format
+        # The verbatim ASC comparator is a SHA256-pinned test input.
+        exclude: ^test/kv_quant_sparse_flash_attention/asc_source/result_compare_method\.py$
         types: [python]
 
   # 拼写检查
