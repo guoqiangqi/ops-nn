@@ -53,6 +53,12 @@ void MaxPoolV3GradNCHWBigKernelTilingHelper::DoBufferCalculate()
     if (fullKernelBytes <= forwardInputAvailableBytes) {
         splitData.inputBufferSize = fullKernelBytes;
     } else {
+        // 整窗放不下需分块加载: 前向stage为inputBufferSize双缓冲, 若按全部可用UB取值
+        // 则totalBufferSize(≈2×可用UB)必然超UB, CheckUBSize恒失败、split路径不可达。
+        // 故按双缓冲约束取半, 使前向stage恒不超过可用UB。
+        const int64_t stageAvailBytes =
+            std::max<int64_t>(0, (forwardInputAvailableBytes - BIG_MERGE_BUF_ALIGN) / BIG_DOUBLE_BUFFER);
+        const int64_t maxLoadCount = std::max<int64_t>(1, stageAvailBytes / baseData.inputBytes);
         splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
     }
 
