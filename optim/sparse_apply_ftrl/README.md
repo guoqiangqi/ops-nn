@@ -157,7 +157,7 @@ $$
 1. var/accum/linear必须具有相同的shape和dtype（float32）。
 2. grad.shape[1:] 必须等于var.shape[1:]，grad.shape[0] 必须等于indices.shape[0]。
 3. indices必须为1-D tensor。
-4. lr/l1/l2/lr\_power为标量tensor（0-D）。
+4. lr/l1/l2/lr\_power为标量tensor：shape为[]（0-D）或[1]（1-D单元素）；动态shape的(-1,)、(-2)在编译期允许，运行时必须解析为单元素。
 5. **lr为学习率，作为输入时不能为0**。
 6. **indices必须唯一**（不可有重复值）。当前实现按(i,j)元素并行更新，重复indices会对同一行产生并发写，结果不可预测；TensorFlow CPU 对重复indices按顺序处理，本实现的重复indices行为不等同于TF语义，重复indices不属于当前实现的支持范围。
 7. **indices取值范围必须满足0 <= indices[i] < var.shape[0]**。kernel不做运行时越界检查，越界将导致内存越界读写。
