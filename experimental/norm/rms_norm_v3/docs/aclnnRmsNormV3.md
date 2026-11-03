@@ -27,6 +27,7 @@
 aclnnStatus aclnnRmsNormV3GetWorkspaceSize(
   const aclTensor *x,
   aclTensor       *out,
+  float            param,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
