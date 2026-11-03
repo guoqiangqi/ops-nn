@@ -29,7 +29,9 @@ from cannbotdsl.lang.host import host
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.lang.kernel import kernel
 from cannbotdsl.ops import reg as reg_ops
-from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id
+from cannbotdsl.ops.arch import get_block_idx, get_block_num, get_subblock_id, get_system_cycle, is_aiv
+from cannbotdsl.ops.scalar import cube_store_bypass
+from cannbotdsl.ops.sync import cube_busy_wait, vec_busy_wait
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import copy_options, mem_copy
 from cannbotdsl.ops.reg import vpack, vreinterpret, vreinterpret_lanes, vstore_strided
@@ -80,8 +82,10 @@ import torch
 from .flash_kda_metadata import (
     ABI_VERSION,
     HEADER_ABI_VERSION,
+    HEADER_BATCH,
     HEADER_CORE_NUM,
     HEADER_MAGIC,
+    HEADER_HAS_CU,
     HEADER_STAGE12_ROUND_NUM,
     HEADER_STATUS,
     HEADER_TEMPLATE,
@@ -90,6 +94,13 @@ from .flash_kda_metadata import (
     MAX_AIC_CORES,
     STATUS_OK,
     TEMPLATE_STAGED,
+    TEMPLATE_WARPED,
+    WARPED_GROUP_CHUNKS,
+    WARPED_SEQUENCE_LENGTH,
+    WARPED_WORDS,
+    WARPED_PRODUCER_CORES,
+    WARPED_VALUE_SPLITS,
+    WORKSPACE_SLOTS,
 )
 
 
@@ -173,6 +184,20 @@ def nd2nz_tile(dst, src, elem_bits: int = 16):
                 values = reg_ops.vload(src, row * src_stride + col)
                 offset = row * n0 + col // n0 * dst_stride
                 reg_ops.vstore_strided(dst, offset, values, mask, block_stride=block_stride, repeat_stride=0)
+
+
+@jit
+def cast_fp32_state_to_bf16_nz(dst, src):
+    rows, cols = src.shape
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
+    with vf(mode="simd"):
+        lane_mask, _ = update_mask(D_HALF, elem_bits=32)
+        store_mask, _ = update_mask(D_HALF, elem_bits=16)
+        for row in dsl_range(0, rows, 1, unroll=4):
+            value = vload(src, row * src_stride)
+            packed = cast_and_pack_bf16(value, lane_mask)
+            vstore_strided(dst, row * 16, packed, store_mask, block_stride=dst_stride // 16)
 
 
 class _Stage1Constants(NamedTuple):
@@ -335,7 +360,7 @@ class StageOneMatmul:
             MemLoc.L1, dtypes.bfloat16, make_layout((14 * NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM)), depth=1
         ).next_write()
         score_alias0 = self.raw_l0b_db.next_write()
-        self.raw_l0b_db.next_write()
+        score_alias1 = self.raw_l0b_db.next_write()
         self.shared_rhs_cache = self.per_d_shared_right_cache + (
             reinterpret(
                 score_alias0,
@@ -1214,6 +1239,8 @@ class StageOneVector:
         with vf(mode="simd"):
             row_mask, _ = update_mask(VL, elem_bits=32)
             zero_reg = vdups(0.0, dtypes.float32, mask=row_mask)
+            store_mask, _ = update_mask(CHUNK_SIZE, elem_bits=16)
+            nz_stride = self.ub_kkt_nz.physical_layout.stride[0]
             for row in dsl_range(0, HALF_CHUNK_SIZE, 1, unroll=4):
                 row_off = row * CHUNK_SIZE
                 t_true = vload(self.ub_kkt, row_off)
@@ -1223,8 +1250,9 @@ class StageOneVector:
                 t_tril = vselect_raw(t_beta, zero_reg, cond_mask=tril_mask)
                 neg_t = vmuls(t_tril, -1.0, mask=row_mask)
                 neg_t_fp16 = vcast(neg_t, dtypes.float16, mask=row_mask)
-                vstore_pack(self.ub_kkt_fp16, row_off, neg_t_fp16, row_mask, pack_mode="b32_to_b16")
-        nd2nz_tile(self.ub_kkt_nz, self.ub_kkt_fp16)
+                packed = vpack(vreinterpret_lanes(neg_t_fp16, dtypes.uint32), dtypes.uint16)
+                packed_half = vreinterpret(packed, dtypes.float16)
+                vstore_strided(self.ub_kkt_nz, row * 16, packed_half, store_mask, block_stride=nz_stride // 16)
         self._store_neumann_tmp_to_handoff_l1(power_handoff_l1, subblock_base)
 
     @jit
@@ -2094,6 +2122,29 @@ class StageTwoVector:
                 state_next = vadd(state_scaled, delta_v, mask=mask)
                 vstore(ub_state, base, state_next, mask)
 
+    @jit
+    def update_and_publish_state(self, tmp_delta, gamma_ub, state_l1, subblock_idx):
+        gamma = gamma_ub.next_read()
+        state = self.ub_state_fp32.flatten()[0:self.dv_base * self.half_dk,].reshape((self.dv_base, self.half_dk))
+        nz = reinterpret(self.state_nz, layout=make_layout((self.dv_base, self.half_dk)), data_format="nz", physical_layout=make_layout(((self.half_dk + 15) // 16, (self.dv_base + 15) // 16, 16, 16), stride=(((self.dv_base + 15) // 16) * 256 + 16, 256, 16, 1)))
+        nz_stride = nz.physical_layout.stride[0]
+        with vf(mode="simd"):
+            lane_mask, _ = update_mask(D_HALF, elem_bits=32)
+            store_mask, _ = update_mask(D_HALF, elem_bits=16)
+            gamma_value = vload(gamma, 0)
+            for row in dsl_range(0, self.dv_base, 1, unroll=4):
+                offset = row * D_HALF
+                state_value = vload(state, offset)
+                delta_value = vload(tmp_delta, offset)
+                scaled_state = vmul(state_value, gamma_value, mask=lane_mask)
+                next_state = vadd(scaled_state, delta_value, mask=lane_mask)
+                vstore(state, offset, next_state, lane_mask)
+                packed = cast_and_pack_bf16(next_state, lane_mask)
+                vstore_strided(nz, row * 16, packed, store_mask, block_stride=nz_stride // 16)
+        slot = reinterpret(state_l1.next_write(), layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format="nz")
+        rows = tile_slice(slot, (self.dv_base, self.half_dk), (0, subblock_idx))
+        mem_copy(rows, nz)
+
     def issue_u_rows(self, gm_u_tile, subblock_idx):
         gm_u_rows = tile_slice(gm_u_tile, (self.u_row_block, self.dv_base), (subblock_idx, 0))
         slot = self.u_in.next_write().flatten()[0:self.u_row_block * self.dv_base,].reshape((self.u_row_block, self.dv_base))
@@ -2124,6 +2175,31 @@ class StageTwoVector:
         u_nz_read = self.u_nz[0:self.u_row_block, 0:self.dv_base]
         mem_copy(u_l1_rows, u_nz_read)
 
+    @jit
+    def finish_u_delta_direct_nz(self, u_l1, tmp_u_delta, subblock_idx):
+        u_l1_rows = tile_slice(u_l1.next_write(), (self.u_row_block, self.dv_base), (subblock_idx, 0))
+        u_in = self.u_in.next_read().flatten()[0:self.u_row_block * self.dv_base,].reshape((self.u_row_block, self.dv_base))
+        nz = self.u_nz[0:self.u_row_block, 0:self.dv_base]
+        nz_stride = nz.physical_layout.stride[0]
+        with vf(mode="simd"):
+            for col_block in range_constexpr((self.dv_base + VL - 1) // VL):
+                cols = self.dv_base - col_block * VL
+                if const_expr(cols > VL):
+                    cols = VL
+                lane_mask, _ = update_mask(cols, elem_bits=32)
+                store_mask, _ = update_mask(cols, elem_bits=16)
+                for row in dsl_range(0, self.u_row_block, 1, unroll=4):
+                    offset = row * self.dv_base + col_block * VL
+                    raw = vload_unpack(u_in, offset, unpack_mode=UnpackMode.B16_TO_B32)
+                    value = vcast(raw, dtypes.float32, mask=lane_mask)
+                    delta = vload(tmp_u_delta, offset)
+                    next_u = vadd(value, delta, mask=lane_mask)
+                    packed = cast_and_pack_bf16(next_u, lane_mask)
+                    nz_offset = row * 16 + col_block * (VL // 16) * nz_stride
+                    vstore_strided(nz, nz_offset, packed, store_mask, block_stride=nz_stride // 16)
+        mem_copy(u_l1_rows, nz)
+
+
     def store_state_to_gm(self, gm_state_rows):
         """末态 ub_state_fp32 → GM（FP32）。累加在 V pipe、写 GM 在 MTE3，跨 pipe，经 RingBuffer 交接。"""
         ub_state = self.ub_state_fp32.flatten()[0:self.dv_base * self.half_dk,].reshape((self.dv_base, self.half_dk))
@@ -2134,13 +2210,10 @@ class StageTwoVector:
 
     def _produce_state_l1(self, state_l1, subblock_idx):
         ub_state = self.ub_state_fp32.flatten()[0:self.dv_base * self.half_dk,].reshape((self.dv_base, self.half_dk))
-        nd_slot = self.state_nd
-        cast_tile(nd_slot, ub_state)
-        nd_read = self.state_nd
         # This shared slot is repacked at the active DV height. A slice
         # would retain the maximum-height N1 pitch instead.
         nz_slot = reinterpret(self.state_nz, layout=make_layout((self.dv_base, self.half_dk)), data_format="nz", physical_layout=make_layout(((self.half_dk + 15) // 16, (self.dv_base + 15) // 16, 16, 16), stride=(((self.dv_base + 15) // 16) * 256 + (16), 256, 16, 1)))
-        nd2nz_tile(nz_slot, nd_read)
+        cast_fp32_state_to_bf16_nz(nz_slot, ub_state)
         nz_read = reinterpret(self.state_nz, layout=make_layout((self.dv_base, self.half_dk)), data_format="nz", physical_layout=make_layout(((self.half_dk + 15) // 16, (self.dv_base + 15) // 16, 16, 16), stride=(((self.dv_base + 15) // 16) * 256 + (16), 256, 16, 1)))
         slot = reinterpret(state_l1.next_write(), layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format="nz")
         state_l1_rows = tile_slice(slot, (self.dv_base, self.half_dk), (0, subblock_idx))
@@ -2205,6 +2278,8 @@ def _run_stage2_body(
     item_end: int,
     resources,
     state_batch,
+    direct_u_nz: bool = False,
+    early_u_delta: bool = False,
 ):
     block_idx = get_block_idx()
     subblock_idx = get_subblock_id()
@@ -2226,7 +2301,13 @@ def _run_stage2_body(
         for item in range(item_start, item_end):
             head_id, dv_idx = idx2crd(item, [head_count, num_dv_base])
             seq_idx = head_base + head_id
-            write_state_ref = gm_state_out[state_batch, seq_idx, None, None]
+            state_head_idx = seq_idx
+            actual_state_batch = dtypes.int64(state_batch)
+            if state_batch < 0:
+                state_heads = gm_state_out.shape[1]
+                actual_state_batch = seq_idx // state_heads
+                state_head_idx = seq_idx - actual_state_batch * state_heads
+            write_state_ref = gm_state_out[actual_state_batch, state_head_idx, None, None]
             first_linear = workspace_task_base + seq_idx * eff_group
             first_w_chunk = tile_slice(gm_w, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
             first_q_chunk = tile_slice(gm_q_decayed, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (first_linear, 0))
@@ -2241,7 +2322,7 @@ def _run_stage2_body(
             s2_matmul.load_k_restored(k_restored_l1, first_k_restored_chunk)
             s2_matmul.load_mqk(mqk_l1, first_mqk_tile)
             if group_start == 0:
-                in_state_ref = gm_state_in[state_batch, seq_idx, None, None]
+                in_state_ref = gm_state_in[actual_state_batch, state_head_idx, None, None]
                 first_state_rows = tile_slice(in_state_ref, (dv_base, half_dk), (dv_idx, subblock_idx))
                 s2_vector.load_initial_state_and_write_l1(first_state_rows, state_l1, subblock_idx)
             else:
@@ -2256,11 +2337,6 @@ def _run_stage2_body(
                 if k + 1 == chunks_total:
                     valid_rows = seq_len - k * CHUNK_SIZE
                 o_chunk = _o_head_chunk_tile(gm_O, seq_idx, k, dv_base, dv_idx, valid_rows)
-                s2_matmul.load_state(state_l1)
-                s2_matmul.compute_w_state(w_l1)
-                s2_matmul.compute_q_state(q_l1)
-                s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
-                s2_matmul.load_mqk_operand(mqk_l1, valid_rows)
                 if chunk_id + 1 < group_count:
                     next_linear = linear + 1
                     next_q_chunk = tile_slice(gm_q_decayed, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
@@ -2273,25 +2349,32 @@ def _run_stage2_body(
                     next_u_tile_full = tile_slice(gm_U, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
                     next_u_tile = tile_slice(next_u_tile_full, (CHUNK_SIZE, dv_base), (0, dv_idx))
                     s2_vector.issue_u_rows(next_u_tile, subblock_idx)
-                s2_matmul.store_u_delta(tmp_u_delta)
-                s2_vector.finish_u_delta_to_l1(u_l1, tmp_u_delta, subblock_idx)
+                    next_k_restored_chunk = tile_slice(gm_k_restored, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0))
+                    next_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (next_linear, 0))
+                    s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
+                    s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
+                s2_matmul.load_state(state_l1)
+                s2_matmul.compute_w_state(w_l1)
+                if early_u_delta:
+                    s2_matmul.store_u_delta(tmp_u_delta)
+                s2_matmul.compute_q_state(q_l1)
+                s2_matmul.load_k_restored_operand(k_restored_l1, valid_rows)
+                s2_matmul.load_mqk_operand(mqk_l1, valid_rows)
+                if not early_u_delta:
+                    s2_matmul.store_u_delta(tmp_u_delta)
+                if direct_u_nz and dv_base == 64:
+                    s2_vector.finish_u_delta_direct_nz(u_l1, tmp_u_delta, subblock_idx)
+                else:
+                    s2_vector.finish_u_delta_to_l1(u_l1, tmp_u_delta, subblock_idx)
                 u_slot = u_l1.next_read()
                 s2_matmul.update_state(u_slot, valid_rows)
                 s2_matmul.store_state_delta(tmp_delta)
                 s2_matmul.accumulate_mqk_u(u_slot, valid_rows)
-                if chunk_id + 1 < group_count:
-                    next_linear = linear + 1
-                    next_k_restored_chunk = tile_slice(
-                        gm_k_restored, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (next_linear, 0),
-                    )
-                    next_mqk_tile = tile_slice(gm_Mqk, (CHUNK_SIZE, CHUNK_SIZE), (next_linear, 0))
-                    s2_matmul.load_k_restored(k_restored_l1, next_k_restored_chunk)
-                    s2_matmul.load_mqk(mqk_l1, next_mqk_tile)
                 s2_matmul.store_output(o_chunk)
-                s2_vector.scale_and_add_delta(tmp_delta, gamma_ub)
                 if chunk_id + 1 < group_count:
-                    s2_vector.write_state_l1_snapshot(state_l1, subblock_idx)
+                    s2_vector.update_and_publish_state(tmp_delta, gamma_ub, state_l1, subblock_idx)
                 else:
+                    s2_vector.scale_and_add_delta(tmp_delta, gamma_ub)
                     state_rows = tile_slice(write_state_ref, (dv_base, half_dk), (dv_idx, subblock_idx))
                     s2_vector.store_state_to_gm(state_rows)
 
@@ -2468,8 +2551,63 @@ def _run_stage2_dynamic(
         )
 
 
+# Two producer/consumer teams overlap consecutive chunk groups.
+# The metadata producer publishes template 3 and its group/sequence descriptor.
+WARPED_FLAG_WORDS = MAX_AIC_CORES * 2
+
+
 @jit
-def run_staged_flash_kda(
+def _warped_clear_flags(flags):
+    zeros = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((WARPED_FLAG_WORDS,)), depth=1).next_write()
+    with vf(mode="simd"):
+        mask, _ = update_mask(VL, elem_bits=32)
+        value = vdups(0, dtypes.int32, mask=mask)
+        for offset in range(0, WARPED_FLAG_WORDS, VL):
+            vstore(zeros, offset, value, mask)
+    if get_subblock_id() == 0:
+        mem_copy(flags, zeros)
+
+
+@jit
+def _warped_pair_finish():
+    # Local pair only: never issue a mode-0 all-core barrier inside either team.
+    cube_sync_all()
+    vec_sync_all()
+    vec_sync_block_arrive(PIPE.MTE3, 2, mode=2)
+    cube_sync_block_wait(PIPE.S, 2, mode=2)
+    cube_sync_block_arrive(PIPE.MTE3, 3, mode=2)
+    vec_sync_block_wait(PIPE.S, 3, mode=2)
+
+
+@jit
+def _warped_wait_all(flags, start, count, generation):
+    # One aligned flag line for the normal case; two only if the interval crosses it.
+    poll = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((WARPED_FLAG_WORDS,)), depth=1)
+    first_word = start // VL * VL
+    local_start = start - first_word
+    matched = 0
+    while matched != count:
+        slot = poll.next_write()
+        mem_copy(slot[0:VL,], flags[first_word:first_word + VL,], options=copy_options(l2_cache_ctl=0))
+        if local_start + count > VL:
+            mem_copy(slot[VL:2 * VL,], flags[first_word + VL:first_word + 2 * VL,], options=copy_options(l2_cache_ctl=0))
+        current = poll.next_read()
+        matched = 0
+        for offset in range(0, count):
+            if current[local_start + offset] == dtypes.int32(generation):
+                matched = matched + 1
+        if is_aiv():
+            if matched != count:
+                pause_start = get_system_cycle()
+                while get_system_cycle() - pause_start < 1024:
+                    pass
+    vec_sync_block_arrive(PIPE.MTE2, 4, mode=2)
+    cube_sync_block_wait(PIPE.S, 4, mode=2)
+
+
+
+@jit
+def _run_staged_serial(
     gm_K: Tensor,
     gm_V: Tensor,
     gm_Q: Tensor,
@@ -2575,6 +2713,240 @@ def run_staged_flash_kda(
                 _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
             cube_sync_all()
             vec_sync_all()
+
+
+@jit
+def _run_warped_groups(
+    gm_K: Tensor,
+    gm_V: Tensor,
+    gm_Q: Tensor,
+    gm_beta: Tensor,
+    gm_g: Tensor,
+    gm_qk_exchange: Tensor,
+    gm_A_log: Tensor,
+    gm_dt_bias: Tensor,
+    gm_k_restored: Tensor,
+    gm_gamma: Tensor,
+    gm_q_decayed: Tensor,
+    gm_w: Tensor,
+    gm_Mqk: Tensor,
+    gm_U: Tensor,
+    gm_O: Tensor,
+    gm_state_in: Tensor,
+    gm_state_out: Tensor,
+    gm_identity16: Tensor,
+    gm_metadata: Tensor,
+    scale_value: float,
+    lower_bound: float,
+):
+    block_idx = get_block_idx()
+    block_num = get_block_num()
+    seq_len = gm_V.shape[2]
+    chunks_total = (seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE
+    batch_count = gm_V.shape[0]
+    head_total = batch_count * gm_V.shape[1]
+    group_chunks = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
+    groups_total = dtypes.int64(gm_metadata[HEADER_STAGE12_ROUND_NUM])
+    slot_stride = head_total * group_chunks
+    producer_core_num = dtypes.int64(gm_metadata[WARPED_PRODUCER_CORES])
+    consumer_core_num = block_num - producer_core_num
+    dv_splits = dtypes.int64(gm_metadata[WARPED_VALUE_SPLITS])
+    consumer_items = head_total * dv_splits
+    # Consumer blocks do not use Q/K exchange; reserve only that unused suffix.
+    flags = gm_qk_exchange[producer_core_num, 0, None, None].flatten().view(dtype=dtypes.int32)
+    if block_idx == 0:
+        _warped_clear_flags(flags)
+    # Exactly one all-core initialization barrier before the teams diverge.
+    _stage_boundary_reset(STAGE2_BOUNDARY_FLAG_ID)
+    if block_idx < producer_core_num:
+        onchip_rewind(reset_sync_id=False)
+        for group_idx in range(0, groups_total):
+            slot = group_idx % 2
+            if group_idx >= 2:
+                release_first = 0
+                release_end = consumer_core_num
+                # A shortened final group repacks head slots. Release the whole old window:
+                # it protects both old ready-flag generations and every overwritten byte.
+                if consumer_items >= consumer_core_num and head_total * group_chunks >= producer_core_num and (group_idx + 1) * group_chunks <= chunks_total:
+                    old_first_task = block_idx * (head_total * group_chunks) // producer_core_num
+                    old_end_task = (block_idx + 1) * (head_total * group_chunks) // producer_core_num
+                    first_item = (old_first_task // group_chunks) * dv_splits
+                    end_item = ((old_end_task - 1) // group_chunks + 1) * dv_splits
+                    release_first = ((first_item + 1) * consumer_core_num - 1) // consumer_items
+                    release_end = (end_item * consumer_core_num + consumer_items - 1) // consumer_items
+                _warped_wait_all(flags, 2 * producer_core_num + slot * consumer_core_num + release_first, release_end - release_first, group_idx - 1)
+            group_start = group_idx * group_chunks
+            group_count = group_chunks
+            if group_start + group_count > chunks_total:
+                group_count = chunks_total - group_start
+            workspace_base = slot * slot_stride
+            task_count = head_total * group_count
+            task_start = block_idx * task_count // producer_core_num
+            task_end = (block_idx + 1) * task_count // producer_core_num
+            tail_group = group_start + group_count == chunks_total
+            tail_rows = seq_len - (chunks_total - 1) * CHUNK_SIZE
+            _run_stage1_body(
+                tail_group, tail_rows, gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange,
+                gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
+                gm_U, gm_w, gm_identity16, workspace_base, batch_count,
+                head_total, chunks_total, seq_len, 0, group_start, group_count,
+                group_count, producer_core_num, task_start, task_end, scale_value, lower_bound,
+            )
+            _warped_pair_finish()
+            cube_store_bypass(flags.ptr(slot * producer_core_num + block_idx), dtypes.int32(group_idx + 1))
+            _rewind_buffers()
+    else:
+        onchip_rewind(reset_sync_id=False)
+        consumer = block_idx - producer_core_num
+        for group_idx in range(0, groups_total):
+            slot = group_idx % 2
+            group_start = group_idx * group_chunks
+            group_count = group_chunks
+            if group_start + group_count > chunks_total:
+                group_count = chunks_total - group_start
+            ready_first = 0
+            ready_end = producer_core_num
+            if consumer_items >= consumer_core_num and head_total * group_count >= producer_core_num:
+                item_first = consumer * consumer_items // consumer_core_num
+                item_end = (consumer + 1) * consumer_items // consumer_core_num
+                first_task = (item_first // dv_splits) * group_count
+                end_task = ((item_end - 1) // dv_splits + 1) * group_count
+                ready_first = ((first_task + 1) * producer_core_num - 1) // (head_total * group_count)
+                ready_end = (end_task * producer_core_num + head_total * group_count - 1) // (head_total * group_count)
+            _warped_wait_all(flags, slot * producer_core_num + ready_first, ready_end - ready_first, group_idx + 1)
+            resources = _StageTwoResources()
+            if dv_splits == 4:
+                _run_stage2_body(
+                    gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                    gm_state_in, gm_state_out, gm_Mqk,
+                    workspace_task_base=slot * slot_stride, dv_base=32, head_base=0,
+                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
+                    group_start=group_start, group_count=group_count, eff_group=group_count,
+                    logical_core_num=block_num, item_start=consumer * (head_total * 4) // consumer_core_num, item_end=(consumer + 1) * (head_total * 4) // consumer_core_num,
+                    resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                )
+            elif dv_splits == 2:
+                _run_stage2_body(
+                    gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                    gm_state_in, gm_state_out, gm_Mqk,
+                    workspace_task_base=slot * slot_stride, dv_base=64, head_base=0,
+                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
+                    group_start=group_start, group_count=group_count, eff_group=group_count,
+                    logical_core_num=block_num, item_start=consumer * (head_total * 2) // consumer_core_num, item_end=(consumer + 1) * (head_total * 2) // consumer_core_num,
+                    resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                )
+            else:
+                _run_stage2_body(
+                    gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_U, gm_O,
+                    gm_state_in, gm_state_out, gm_Mqk,
+                    workspace_task_base=slot * slot_stride, dv_base=128, head_base=0,
+                    head_count=head_total, chunks_total=chunks_total, seq_len=seq_len,
+                    group_start=group_start, group_count=group_count, eff_group=group_count,
+                    logical_core_num=block_num, item_start=consumer * head_total // consumer_core_num, item_end=(consumer + 1) * head_total // consumer_core_num,
+                    resources=resources, state_batch=-1, direct_u_nz=True, early_u_delta=True,
+                )
+            _warped_pair_finish()
+            release_index = 2 * producer_core_num + slot * consumer_core_num + consumer
+            cube_store_bypass(flags.ptr(release_index), dtypes.int32(group_idx + 1))
+            _rewind_buffers()
+
+
+@jit
+def _warped_required_workspace(gm_V, gm_metadata):
+    heads = gm_V.shape[0] * gm_V.shape[1]
+    required = dtypes.int64(862)
+    if heads >= 1 and heads <= 384:
+        group = dtypes.int64(gm_metadata[WARPED_GROUP_CHUNKS])
+        chunks = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
+        first = chunks
+        if first > group:
+            first = group
+        required = heads * first
+        if chunks > group:
+            second = chunks - group
+            if second > group:
+                second = group
+            required = heads * (group + second)
+    return required
+
+
+@jit
+def run_staged_flash_kda(
+    gm_K: Tensor,
+    gm_V: Tensor,
+    gm_Q: Tensor,
+    gm_beta: Tensor,
+    gm_g: Tensor,
+    gm_qk_exchange: Tensor,
+    gm_A_log: Tensor,
+    gm_dt_bias: Tensor,
+    gm_k_restored: Tensor,
+    gm_gamma: Tensor,
+    gm_q_decayed: Tensor,
+    gm_w: Tensor,
+    gm_Mqk: Tensor,
+    gm_U: Tensor,
+    gm_O: Tensor,
+    gm_state_in: Tensor,
+    gm_state_out: Tensor,
+    gm_identity16: Tensor,
+    gm_metadata: Tensor,
+    scale_value: float,
+    lower_bound: float,
+):
+    onchip_rewind(reset_sync_id=True)
+    _run_staged_serial(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
+
+
+@jit
+def run_warped_flash_kda(
+    gm_K: Tensor,
+    gm_V: Tensor,
+    gm_Q: Tensor,
+    gm_beta: Tensor,
+    gm_g: Tensor,
+    gm_qk_exchange: Tensor,
+    gm_A_log: Tensor,
+    gm_dt_bias: Tensor,
+    gm_k_restored: Tensor,
+    gm_gamma: Tensor,
+    gm_q_decayed: Tensor,
+    gm_w: Tensor,
+    gm_Mqk: Tensor,
+    gm_U: Tensor,
+    gm_O: Tensor,
+    gm_state_in: Tensor,
+    gm_state_out: Tensor,
+    gm_identity16: Tensor,
+    gm_metadata: Tensor,
+    scale_value: float,
+    lower_bound: float,
+):
+    head_count = gm_V.shape[0] * gm_V.shape[1]
+    chunks_total = (gm_V.shape[2] + CHUNK_SIZE - 1) // CHUNK_SIZE
+    if (
+        get_block_num() >= 2 and get_block_num() <= MAX_AIC_CORES
+        and head_count >= 1 and head_count <= 384
+        and gm_state_in.shape[0] == gm_V.shape[0] and gm_state_in.shape[1] == gm_V.shape[1]
+        and gm_Q.shape[1] == gm_K.shape[1] and gm_K.shape[1] > 0 and gm_V.shape[1] % gm_K.shape[1] == 0
+        and gm_metadata.shape[0] >= WARPED_WORDS
+        and gm_metadata[HEADER_MAGIC] == MAGIC
+        and gm_metadata[HEADER_ABI_VERSION] == ABI_VERSION
+        and gm_metadata[HEADER_STATUS] == STATUS_OK
+        and gm_metadata[HEADER_CORE_NUM] == get_block_num()
+        and gm_metadata[HEADER_BATCH] == gm_V.shape[0]
+        and gm_metadata[HEADER_TEMPLATE] == TEMPLATE_WARPED
+        and gm_metadata[WARPED_SEQUENCE_LENGTH] == gm_V.shape[2]
+        and gm_metadata[WARPED_PRODUCER_CORES] >= 1
+        and gm_metadata[WARPED_PRODUCER_CORES] < get_block_num()
+        and (gm_metadata[WARPED_VALUE_SPLITS] == 1 or gm_metadata[WARPED_VALUE_SPLITS] == 2 or gm_metadata[WARPED_VALUE_SPLITS] == 4)
+        and gm_metadata[WARPED_GROUP_CHUNKS] >= 1
+        and gm_metadata[WARPED_GROUP_CHUNKS] <= (WORKSPACE_SLOTS // (2 * gm_metadata[WARPED_PRODUCER_CORES]) * gm_metadata[WARPED_PRODUCER_CORES]) // head_count
+        and gm_metadata[HEADER_STAGE12_ROUND_NUM] == (chunks_total - 1) // gm_metadata[WARPED_GROUP_CHUNKS] + 1
+        and gm_w.shape[0] >= _warped_required_workspace(gm_V, gm_metadata) * CHUNK_SIZE
+    ):
+        onchip_rewind(reset_sync_id=True)
+        _run_warped_groups(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
 
 
 @kernel(
