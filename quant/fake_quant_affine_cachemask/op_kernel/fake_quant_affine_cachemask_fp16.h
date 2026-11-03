@@ -97,7 +97,7 @@ private:
         maskTemp = maskBuf.Get<uint8_t>();
 
         Cast(curTemp, xLocal, RoundMode::CAST_NONE, calCount);
-        Muls(curTemp, curTemp, static_cast<float>(1.0f / scaleValue), calCount);
+        Div(curTemp, curTemp, static_cast<float>(scaleValue), calCount);
         if constexpr (IsSameType<DTYPE_ZERO_POINT, int32_t>::value) {
             // tmp = x / scale + zero_point
             Cast(curInt32Temp, curTemp, RoundMode::CAST_RINT, calCount);
