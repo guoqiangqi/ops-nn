@@ -329,10 +329,12 @@ def _torch_quant_last_axis(
     import torch
 
     if not is_dynamic:
-        # device semantics (verified on Ascend950PR): y * quantScale + quantOffset
+        # device divides by quantScale (op_kernel/arch35/dequant_swiglu_quant_common.h
+        # StaticQuant* use Reg::Div; the comments there read "*" but the
+        # instruction is a divide, confirmed byte-exact on Ascend950PR)
         qs = quant_scale_part if quant_scale_part is not None else 1.0
         qo = quant_offset_part if quant_offset_part is not None else 0.0
-        return yv * qs + qo, None
+        return yv / qs + qo, None
     if quant_scale_part is not None:
         yv = yv * quant_scale_part
     row_max = torch.max(torch.abs(yv), dim=-1, keepdim=True).values
@@ -429,13 +431,22 @@ def _torch_run(
             offset += g
         y = torch.cat(y_rows, dim=0)
         scale = torch.cat(scale_rows, dim=0) if scale_rows else None
+        # same N-D restore as the plain last-axis path: the device emits
+        # y (X1..Xn-1, W/2) and scale (X1..Xn-1), not the 2D row view
+        grouped_shape = raw_shape[:-1] + (y.shape[-1],)
+        if y.numel() == int(np.prod(grouped_shape)):
+            y = y.reshape(grouped_shape)
+            scale = scale.reshape(grouped_shape[:-1]) if scale is not None else None
         return y, scale
 
     # non-grouped / non-last-axis path
     xf = _torch_dequant(x2, bias_t, weight_scale_t, activation_scale_t)
     if last_axis:
         x_glu, x_linear = _torch_split_glu_linear(xf, swiglu_mode, activate_left)
-        out_raw_shape = None
+        # y/scale must carry the input's leading axes: the device emits
+        # y (X1..Xn-1, W/2) and scale (X1..Xn-1), not the flattened row view
+        # used for the computation (2D inputs made the flattening invisible).
+        out_raw_shape = raw_shape[:-1] + (x_glu.shape[-1],)
     else:
         # restore raw shape and split along activate_dim; compute on a 2D row
         # view (each row = one last-axis line), then restore the raw shape
@@ -453,10 +464,10 @@ def _torch_run(
     )
 
     if not is_dynamic:
-        # device semantics (verified on Ascend950PR): y * quantScale + quantOffset
+        # static quant divides by quantScale (see _torch_quant_last_axis)
         qs = quant_scale_t if quant_scale_t is not None else 1.0
         qo = quant_offset_t if quant_offset_t is not None else 0.0
-        y = yv * qs + qo
+        y = yv / qs + qo
         scale = None
     else:
         if quant_scale_t is not None:
@@ -831,9 +842,29 @@ def npu_dequant_swiglu_quant_golden(
 # ---------------------------------------------------------------------------
 # Input normalization (group_index hygiene, shared by aclnn/e2e)
 # ---------------------------------------------------------------------------
+def _group_row_counts(values, rows):
+    """Map generated values onto a valid per-group row partition.
+
+    The kernel reads groupIndex[i] as the row count of group i and advances its
+    row offset by it (op_kernel/arch35/dequant_swiglu_quant_static.h), and the
+    API doc requires the element sum to stay within the row count: output rows
+    beyond that sum are left as uninitialized memory. Randomly generated values
+    break the constraint, so they are rescaled into a partition summing to
+    exactly `rows`, which keeps every output element defined and comparable.
+    Zero-count groups are kept (the kernel skips them) to cover that branch.
+    """
+    weights = np.abs(np.asarray(values).astype(np.int64).reshape(-1)) % 997
+    if int(weights.sum()) == 0:
+        weights = np.ones_like(weights)
+    counts = (weights * int(rows)) // int(weights.sum())
+    short = int(rows) - int(counts.sum())
+    if short > 0:
+        counts[np.argsort(-weights, kind="stable")[:short]] += 1
+    return counts
+
+
 def dequant_swiglu_quant_group_index_input(x, *extra, **kwargs):
-    """Normalize group_index in place: sort ascending, clamp to [0, rows],
-    force the last element to cover the remaining rows (kernel contract).
+    """Rewrite group_index in place as a valid row partition (see above).
 
     extra follows the C header order after x:
     (weightScale, activationScale, bias, quantScale, quantOffset, groupIndex,
@@ -858,15 +889,17 @@ def dequant_swiglu_quant_group_index_input(x, *extra, **kwargs):
     if hasattr(gi, "copy_"):
         import torch
 
-        gi.copy_(torch.sort(gi).values)
-        gi.clamp_(0, dim_s)
-        gi[-1] = dim_s
+        counts = _group_row_counts(gi.detach().cpu().numpy(), dim_s)
+        gi.copy_(torch.as_tensor(counts, dtype=gi.dtype))
     else:
-        arr = np.asarray(gi)
-        arr2 = np.sort(arr)
-        arr2 = np.clip(arr2, 0, dim_s)
-        arr2[-1] = dim_s
-        gi[...] = arr2
+        gi[...] = _group_row_counts(gi, dim_s).astype(np.asarray(gi).dtype)
+
+
+def dequant_swiglu_quant_kernel_input(*args, **kwargs):
+    """Kernel/GEIR variant: same normalization, but the sequence is returned
+    (the kernel path consumes the returned inputs, not the in-place write)."""
+    dequant_swiglu_quant_group_index_input(*args, **kwargs)
+    return list(args)
 
 
 # ---------------------------------------------------------------------------
@@ -996,6 +1029,131 @@ def _scale_compare(actual, expected, output_name):
     }
 
 
+# ---------------------------------------------------------------------------
+# Boundary-aware quant comparison
+# ---------------------------------------------------------------------------
+# The device computes the swish division and the dynamic-quant division with
+# hardware instructions that are accurate to about 1 ULP but are not correctly
+# rounded (Reg::Exp -> vexp; Reg::Div default mode -> vdiv + exponent rebuild
+# without a sticky bit, see op_kernel/arch35/dequant_swiglu_quant_common.h and
+# the CANN dav_3510 reg-compute implementation). A pre-cast value that sits on
+# a rounding boundary can therefore legitimately land on either neighbouring
+# code, while every value away from a boundary must match bit-exactly.
+QUANT_BOUNDARY_ULPS = 4.0
+
+# attribute spellings differ per path (kernel CSV / ACLNN C names / op-plugin)
+_ATTR_ALIASES = {
+    "quant_mode": ("quant_mode", "quantModeOptional", "quantMode"),
+    "activate_left": ("activate_left", "activateLeft"),
+    "round_mode": ("round_mode", "roundModeOptional", "roundMode"),
+    "activate_dim": ("activate_dim", "activateDim"),
+    "swiglu_mode": ("swiglu_mode", "swigluMode"),
+    "clamp_limit": ("clamp_limit", "clampLimit"),
+    "glu_alpha": ("glu_alpha", "gluAlpha"),
+    "glu_bias": ("glu_bias", "gluBias"),
+}
+
+
+def _attr(attrs, name, default):
+    for key in _ATTR_ALIASES.get(name, (name,)):
+        if key in attrs and attrs[key] is not None:
+            return attrs[key]
+    return default
+
+
+def _dst_type_of(golden_array):
+    """dst_type code implied by the golden y dtype (None when ambiguous)."""
+    name = str(_ensure_np(golden_array).dtype)
+    for code, dtype_name in DATA_TYPE_INT_TO_STR.items():
+        if dtype_name == name:
+            return code
+    return None
+
+
+def _recompute_pre_cast(compare_context, dst_type):
+    """Pre-cast fp32 y rebuilt from the compare context (None when unavailable).
+
+    The first seven tensor slots are the op inputs in definition order on every
+    path (kernel CSV, ACLNN V1/V2 C order, op-plugin signature), so the shared
+    torch core can be replayed here.
+    """
+    if compare_context is None or dst_type is None:
+        return None
+    tensors = getattr(compare_context, "input_tensors", None)
+    if not tensors:
+        return None
+    slots = list(tensors)[:7]
+    if not slots or slots[0] is None or not hasattr(slots[0], "shape"):
+        return None
+    slots += [None] * (7 - len(slots))
+    attrs = dict(getattr(compare_context, "attributes", None) or {})
+    norm = _normalize_attrs(
+        _attr(attrs, "quant_mode", "static"),
+        dst_type,
+        _attr(attrs, "round_mode", "rint"),
+        _attr(attrs, "activate_dim", -1),
+        _attr(attrs, "swiglu_mode", 0),
+        _attr(attrs, "clamp_limit", 7.0),
+        _attr(attrs, "glu_alpha", 1.702),
+        _attr(attrs, "glu_bias", 1.0),
+    )
+    params_t = _torch_params_from(*slots)
+    y_scaled, _ = _torch_run(
+        *params_t,
+        norm[4],
+        bool(_attr(attrs, "activate_left", False)),
+        norm[5],
+        norm[6],
+        norm[7],
+        norm[0],
+        SCALAR_MAX_NUM.get(dst_type, 127.0),
+        norm[3],
+    )
+    return y_scaled.cpu().numpy().astype(np.float32)
+
+
+def _quant_boundary_compare(actual, expected, pre, dst_type, round_mode, output_name):
+    """Bit-exact except on rounding boundaries reachable within a few ULP.
+
+    An element may differ from the golden code only if perturbing its pre-cast
+    value by +/- QUANT_BOUNDARY_ULPS ULP reproduces exactly the device code.
+    """
+    a = _raw_uint8(_ensure_np(actual))
+    e = _raw_uint8(_ensure_np(expected))
+    if a.size != e.size:
+        return {
+            "pass": False,
+            "precision": 0.0,
+            "error_info": f"{output_name} size mismatch: {a.size} vs {e.size}",
+        }
+    neq = a != e
+    total = int(a.size)
+    if not neq.any():
+        return {"pass": True, "precision": 100.0, "error_info": None}
+    eps = np.float32(2.0**-24 * QUANT_BOUNDARY_ULPS)
+    tolerated = np.zeros_like(neq)
+    for factor in (np.float32(1.0) - eps, np.float32(1.0) + eps):
+        cand = _cast_quant(np.asarray(pre, dtype=np.float32) * factor, dst_type, round_mode)
+        cand_raw = _raw_uint8(cand)
+        if cand_raw.size != total:
+            return {
+                "pass": False,
+                "precision": 0.0,
+                "error_info": f"{output_name} boundary replay size mismatch: {cand_raw.size} vs {total}",
+            }
+        tolerated |= a == cand_raw
+    bad = int(np.count_nonzero(neq & ~tolerated))
+    boundary = int(np.count_nonzero(neq & tolerated))
+    precision = (total - bad) / total * 100.0
+    return {
+        "pass": bad == 0,
+        "precision": precision,
+        "error_info": None
+        if bad == 0
+        else f"{output_name} mismatch: {bad}/{total} elements off the rounding boundary "
+        f"({boundary} tolerated within {QUANT_BOUNDARY_ULPS:g} ULP)",
+    }
+
 def dequant_swiglu_quant_compare(
     y_npu, scale_npu, y_gold, scale_gold, compare_context=None, **kwargs
 ):
@@ -1025,7 +1183,25 @@ def dequant_swiglu_quant_compare(
 
     results = []
     y_dtype = str(_ensure_np(y_gold).dtype)
-    if "int8" in y_dtype:
+    dst_type = _dst_type_of(y_gold)
+    round_mode = _attr(attrs, "round_mode", "rint")
+    if isinstance(round_mode, int):
+        round_mode = E2E_ROUND_MODE_ENUM.get(round_mode, "rint")
+    # boundary-aware standard needs the pre-cast value; it is only replayable
+    # for one-byte-per-element dtypes (fp4 reaches compare nibble-packed)
+    pre = None
+    if dst_type is not None and dst_type != 40 and dst_type != 41:
+        try:
+            pre = _recompute_pre_cast(compare_context, dst_type)
+        except Exception:  # replay is best-effort: fall back to the bit standard
+            pre = None
+    if pre is not None:
+        results.append(
+            _quant_boundary_compare(
+                y_npu, y_gold, pre, dst_type, round_mode, f"y({DATA_TYPE_INT_TO_STR[dst_type]})"
+            )
+        )
+    elif y_dtype.startswith("int8"):
         results.append(_bin_compare(y_npu, y_gold, "y"))
     elif "float4" in y_dtype:
         # golden already packed; compare packed bytes
@@ -1150,7 +1326,7 @@ class DequantSwigluQuantTorchRef:
         else:
             qs = f32(quant_scale) if quant_scale is not None else torch.tensor(1.0)
             qo = f32(quant_offset) if quant_offset is not None else torch.tensor(0.0)
-            yq = y * qs + qo  # device: y * quantScale + quantOffset
+            yq = y / qs + qo  # device: y / quantScale + quantOffset
             scale = torch.zeros(yq.shape[:-1], dtype=torch.float32)
 
         # saturating cast via torch ops
@@ -1184,6 +1360,7 @@ class DequantSwigluQuantKernelSpec:
 
     golden = dequant_swiglu_quant_golden
     compare = dequant_swiglu_quant_compare
+    customize_inputs = dequant_swiglu_quant_kernel_input
     third_party = {"torch": DequantSwigluQuantTorchRef}
     tolerance = {
         "int8": {"standard": "binary_equal"},
