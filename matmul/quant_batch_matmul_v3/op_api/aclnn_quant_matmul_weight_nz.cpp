@@ -262,6 +262,14 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
     if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), x1Scale, yScale, x1Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
+    // A2 的 WeightNz 公共流程走 quant_matmul_v4_checker 旧校验，不会进入 QuantMatmulChecker 的
+    // INT8-out x2Offset 拒绝分支；必须在实际 API 入口拦截，否则独立 offset 仍会被静默忽略（issue #7408）。
+    if (out->GetDataType() == op::DataType::DT_INT8 && x2Offset != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When the dtype of out is INT8, x2Offset must be null; pack the offset into x2Scale by "
+                "aclnnTransQuantParamV2.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     auto ret = quant_matmul_v4::internal::CheckWeightNzParamsDAV3510(x1, x2, x1Scale, x2Scale, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (x2 == nullptr) {
@@ -272,6 +280,18 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
     int64_t viewDimNum = x2->GetViewShape().GetDimNum();
     if (viewDimNum < MIN_DIM_NUM_ND) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2's view dimNum should greater than 1, but is %ld.", viewDimNum);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // A8W8 的 WeightNz 在原始 ND 后两维任一为 1 时首段返回 161002（issue #7411）；
+    // A8W4Int/A8W4Float 保持既有通路，避免误伤已支持的 1x1 场景。
+    if (!isA8W4Float(x1, x2) && !isA8W4Int(x1, x2) &&
+        (x2->GetViewShape().GetDim(viewDimNum - PENULTIMATE_DIM) == 1 ||
+         x2->GetViewShape().GetDim(viewDimNum - 1) == 1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When x2 uses the weightNz feature, the k dimension and n dimension of x2 can not be 1, now are %ld "
+                "and %ld.",
+                x2->GetViewShape().GetDim(viewDimNum - PENULTIMATE_DIM), x2->GetViewShape().GetDim(viewDimNum - 1));
         return ACLNN_ERR_PARAM_INVALID;
     }
 

@@ -1600,8 +1600,16 @@ bool QuantMatmulChecker::CheckL0c2outAndL0c2ubPertensorPerchannel() const
             CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, BIAS_NAME, bias_, op::DataType::DT_INT32, apiName_), false);
         }
         if (x2Offset_ != nullptr) {
-            CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2OFFSET_NAME, x2Offset_, op::DataType::DT_FLOAT, apiName_),
-                      false);
+            // out 为 INT8 时 x2Scale 为 UINT64/INT64 打包格式，offset 应由 aclnnTransQuantParamV2 打包进
+            // x2Scale 的 37..45 位随路生效；独立 x2Offset 入参 kernel 不消费，此前仅校验 dtype 后被
+            // 静默忽略（issue #7408），改为显式拒绝
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                apiName_, GetX2OffsetName().c_str(), "not null",
+                FormatString("when the dtype of out is INT8, %s must be null, and the offset should be packed into "
+                             "%s by aclnnTransQuantParamV2",
+                             GetX2OffsetName().c_str(), GetX2ScaleName().c_str())
+                    .c_str());
+            return false;
         }
     } else if (outType_ == op::DataType::DT_FLOAT16) {
         CHECK_RET(
@@ -1648,16 +1656,15 @@ bool QuantMatmulChecker::CheckOnlyL0c2outPertoken() const
                 .c_str());
         return false;
     }
-    if (x2Offset_ != nullptr) {
-        if (x1_->GetDataType() == op::DataType::DT_INT8 && x2_->GetDataType() == op::DataType::DT_INT8 &&
-            x1Scale_->GetDataType() != op::DataType::DT_FLOAT && x2Scale_->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                apiName_, GetX2OffsetName().c_str(), "not null",
-                FormatString("when x1 and x2 are INT8 and the dtypes of %s and %s are outside FLOAT, %s must be null",
-                             GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX2OffsetName().c_str())
-                    .c_str());
-            return false;
-        }
+    if (x2Offset_ != nullptr && !isA4W4_) {
+        // INT8 per-token 的非空 x2Offset 在 kernel 中不参与计算，首段显式拒绝（issue #7422）；
+        // A4W4 per-group 非对称量化需要独立 x2Offset，保持原有合法通路。
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, GetX2OffsetName().c_str(), "not null",
+            FormatString("in the per-token scenario, %s does not participate in the computation and must be null",
+                         GetX2OffsetName().c_str())
+                .c_str());
+        return false;
     }
     return true;
 }

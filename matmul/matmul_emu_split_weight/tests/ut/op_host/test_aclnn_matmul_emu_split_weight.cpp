@@ -332,6 +332,46 @@ TEST_F(l2_matmul_emu_split_weight_test, ascend910B_matmul_emu_split_weight_small
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
+// issue #7392: wHigh 为转置视图、wLow 为连续 tensor（两权重布局不一致）时，
+// wLow 需按自身布局做转置物化后再参与计算，首段应正常构图成功
+TEST_F(l2_matmul_emu_split_weight_test, ascend910B_matmul_emu_split_weight_mixed_layout_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x_desc = TensorDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND);
+    // wHigh 转置视图：view [256,128]，列主序存储 [128,256]
+    TensorDesc wHigh_desc = TensorDesc({256, 128}, ACL_BF16, ACL_FORMAT_ND, {1, 256}, 0, {128, 256});
+    TensorDesc wLow_desc = TensorDesc({256, 128}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({128, 128}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    float wLowScale = 0.00390625f;
+    int8_t yDtype = 0;
+
+    auto ut = OP_API_UT(aclnnMatmulEmuSplitWeight, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype),
+                        OUTPUT());
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_matmul_emu_split_weight_test, ascend910B_matmul_emu_split_weight_mixed_layout_reverse_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x_desc = TensorDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc wHigh_desc = TensorDesc({256, 128}, ACL_BF16, ACL_FORMAT_ND);
+    // wLow 转置视图：逻辑 view 仍为 [256,128]，直接连续化后即可与 wHigh 对齐
+    TensorDesc wLow_desc = TensorDesc({256, 128}, ACL_BF16, ACL_FORMAT_ND, {1, 256}, 0, {128, 256});
+    TensorDesc y_desc = TensorDesc({128, 128}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    float wLowScale = 0.00390625f;
+    int8_t yDtype = 0;
+
+    auto ut = OP_API_UT(aclnnMatmulEmuSplitWeight, INPUT(x_desc, wHigh_desc, wLow_desc, y_desc, wLowScale, yDtype),
+                        OUTPUT());
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
 TEST_F(l2_matmul_emu_split_weight_test, ascend910_93_matmul_emu_split_weight_bf16_fp32_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND910_93);

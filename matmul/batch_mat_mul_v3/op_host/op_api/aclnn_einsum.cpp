@@ -104,6 +104,16 @@ aclnnStatus CheckABCDxABCED2ABCE(const aclTensorList* tensors, const aclTensor* 
                 outputShape.GetDim(DIM_ONE), tensor0Shape.GetDim(DIM_ONE));
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (outputShape.GetDim(DIM_TWO) != tensor0Shape.GetDim(DIM_TWO)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output shape dim2 [%ld] and tensor0 shape dim2 [%ld] should be same",
+                outputShape.GetDim(DIM_TWO), tensor0Shape.GetDim(DIM_TWO));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (outputShape.GetDim(DIM_THREE) != tensor1Shape.GetDim(DIM_THREE)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output shape dim3 [%ld] and tensor1 shape dim3 [%ld] should be same",
+                outputShape.GetDim(DIM_THREE), tensor1Shape.GetDim(DIM_THREE));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     for (size_t i = 0; i < tensor0Shape.GetDimNum(); i++) {
         if (tensor0Shape.GetDim(i) == DIM_ZERO) {
@@ -147,25 +157,20 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList* tensors, aclTensor* outpu
     CHECK_RET(tensor0Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(tensor1Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    const aclTensor* tensor0Cast = tensor0Contiguous;
-    const aclTensor* tensor1Cast = tensor1Contiguous;
-    const aclTensor* outputCast = output;
-
+    // 该 equation 依赖 BMM cube 通路，非 FLOAT/FLOAT16 输入会被静默降精度到 FP16
+    // （>2048 失精、>65504 溢出饱和，issue #7234），首段直接拒绝，不再隐式 Cast。
     auto inputDtype = (*tensors)[0]->GetDataType();
     if (inputDtype != op::DataType::DT_FLOAT && inputDtype != op::DataType::DT_FLOAT16) {
-        tensor0Cast = l0op::Cast(tensor0Contiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
-        CHECK_RET(tensor0Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensor1Cast = l0op::Cast(tensor1Contiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
-        CHECK_RET(tensor1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto outputContiguous = l0op::Contiguous(output, uniqueExecutor.get());
-        CHECK_RET(outputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        outputCast = l0op::Cast(outputContiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
-        CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "equation [abcd,abced->abce] only supports FLOAT or FLOAT16 input, but got [%s].",
+                op::ToString(inputDtype).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
     }
-    auto expandA = l0op::UnsqueezeNd(tensor0Cast, DIM_FOUR, uniqueExecutor.get());
+
+    auto expandA = l0op::UnsqueezeNd(tensor0Contiguous, DIM_FOUR, uniqueExecutor.get());
     CHECK_RET(expandA != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto matmulOut = ExecBmmOp(tensor1Cast, expandA, outputCast, cubeMathType, uniqueExecutor.get());
+    auto matmulOut = ExecBmmOp(tensor1Contiguous, expandA, output, cubeMathType, uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto castResult = l0op::Cast(matmulOut, inputDtype, uniqueExecutor.get());
     CHECK_RET(castResult != nullptr, ACLNN_ERR_INNER_NULLPTR);

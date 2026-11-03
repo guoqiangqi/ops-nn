@@ -701,7 +701,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | ------------------------- | ------------------------- | ----------- | -----------     | ----------- | -------  | ------------ | -----------| -------------------------------------- |
     | INT8                      | INT32                     | FLOAT32     | UINT64/INT64    | null        | null     | null         | FLOAT32    | FLOAT16/BFLOAT16                       |
     | INT8                      | INT8                      | null        | UINT64/INT64    | null        | null     | null/INT32   | null       | FLOAT16                                |
-    | INT8                      | INT8                      | null        | UINT64/INT64    | null/FLOAT32| null     | null/INT32   | null       | INT8                                   |
+    | INT8                      | INT8                      | null        | UINT64/INT64    | null        | null     | null/INT32   | null       | INT8                                   |
     | INT8                      | INT8                      | null/FLOAT32| FLOAT32/BFLOAT16| null        | null     | null/INT32/BFLOAT16/FLOAT32   | null       | BFLOAT16              |
     | INT8                      | INT8                      | FLOAT32     | FLOAT32         | null        | null     | null/INT32/FLOAT16/FLOAT32    | null       | FLOAT16               |
     | INT4/INT32                | INT4/INT32                | null        | UINT64/INT64    | null        | null     | null/INT32   | null       | FLOAT16                                |
@@ -726,7 +726,7 @@ aclnnStatus aclnnQuantMatmulV5(
        - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个INT32在0~3bit位存储1个INT4）到INT32（1个INT32存储8个INT4）或INT4（1个INT4表示1个INT4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
   - x1Scale的约束：数据格式支持ND，shape是1维(t,)，t = m，其中m与x1的m一致。
   - x2Scale的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致，当x1数据类型为INT8，x2数据类型为INT32时，t只支持为n。
-  - x2Offset的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致。
+  - x2Offset的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致。当x2Scale为INT64/UINT64（out为INT8/FLOAT16）时，x2Offset仅支持null，此时公式中的x2Offset需要通过[aclnnTransQuantParamV2](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_quant_param/docs/aclnnTransQuantParamV2.md)打包进x2Scale参与计算，传入非空x2Offset返回161002。
   - bias的约束：
       - 数据格式支持ND。shape支持1维(n,)或3维(batch, 1, n)，n与x2的n一致。
       - 当x1和x2为INT32、INT4时，bias的shape只支持1维(n,)。
