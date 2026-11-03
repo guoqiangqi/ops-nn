@@ -397,6 +397,10 @@ static inline bool CheckMxAntiquantScaleShapeSoc96(const aclTensor* weight, cons
                                        (ANTIQUANT_GRP_SIZE32 * MX_SCALE_LAST_DIM_SIZE_SOC96);
     int64_t groupDimK = (kWeight + mxScaleKFactor - 1) / mxScaleKFactor;
 
+    if (transposeWeight) {
+        // 2 and 3 select the second and third dimensions from the end; keep the last packing dimension unchanged.
+        const_cast<aclTensor*>(antiquantScale)->SetViewShape(SwapLastTwoDimValue(antiquantScale->GetViewShape(), 2, 3));
+    }
     int64_t mxScaleNDim = transposeWeight ? antiquantScale->GetViewShape().GetDim(0) :
                                             antiquantScale->GetViewShape().GetDim(1);
     int64_t mxScaleGroupDim = transposeWeight ? antiquantScale->GetViewShape().GetDim(1) :
@@ -2158,29 +2162,6 @@ aclnnStatus CheckContiguous(const aclTensor*& x, const aclTensor*& weight, const
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus MxAntiquantScalePreProcessSoc96(const aclTensor* weight, const aclTensor*& antiquantScale,
-                                                   aclOpExecutor* executor)
-{
-    if (!IsSupportV9201()) {
-        return ACLNN_SUCCESS;
-    }
-    bool a16MxFp4 = weight->GetDataType() == DataType::DT_FLOAT4_E2M1 &&
-                    antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0;
-    bool a16Hif4 = weight->GetDataType() == Ops::NN::DT_HIFLOAT4;
-    if (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ || !(a16MxFp4 || a16Hif4) ||
-        antiquantScale->GetViewShape().GetDimNum() != MX_SCALE_DIM_MAX_VALUE_SOC96) {
-        return ACLNN_SUCCESS;
-    }
-    // Swap the second and third dimensions from the end (N and K groups), keeping the last packing dimension.
-    auto scaleView = executor->CreateView(
-        antiquantScale, SwapLastTwoDimValue(antiquantScale->GetViewShape(), SECOND_LAST_DIM, THIRD_LAST_DIM),
-        antiquantScale->GetStorageShape(), antiquantScale->GetViewStrides(), antiquantScale->GetViewOffset());
-    CHECK_RET(scaleView != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    scaleView->SetOriginalShape(antiquantScale->GetOriginalShape());
-    antiquantScale = scaleView;
-    return ACLNN_SUCCESS;
-}
-
 static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optionalTensor, int& antiquantGroupSize,
                                bool& transposeWeight)
 {
@@ -2265,9 +2246,6 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor
                           true :
                           IsTransposeLastTwoDims(tensorWeight);
     OP_LOGD("transposeX is %d, transposeWeight is %d", transposeX, transposeWeight);
-    res = MxAntiquantScalePreProcessSoc96(tensorWeight, antiquantScaleRef, executor);
-    CHECK_RET(res == ACLNN_SUCCESS, res);
-
     res = CheckParams(mandatoryTensors, optionalTensors, antiquantGroupSize, transposeWeight);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
