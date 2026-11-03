@@ -601,4 +601,19 @@ TEST_F(SquaredReluTilingData, SquaredReluTilingData_07_out_shape_mismatch)
     // out 元素容量小于 input 元素数
     gert::StorageShape y_shape_dims = {{8}, {8}};
     RunCase(x_shape, y_shape_dims);
+
+    // input 维度数超过8（与aclnn L1的维度上限约束对齐，覆盖graph路径）
+    const std::vector<int64_t> dims9(9, 1);
+    gert::Shape rank9Shape;
+    rank9Shape.SetDimNum(dims9.size());
+    for (size_t i = 0; i < dims9.size(); ++i) {
+        rank9Shape.SetDim(i, dims9[i]);
+    }
+    gert::StorageShape x_shape_rank9;
+    x_shape_rank9.MutableOriginShape() = rank9Shape;
+    x_shape_rank9.MutableStorageShape() = rank9Shape;
+    gert::StorageShape y_shape_rank9;
+    y_shape_rank9.MutableOriginShape() = rank9Shape;
+    y_shape_rank9.MutableStorageShape() = rank9Shape;
+    RunCase(x_shape_rank9, y_shape_rank9);
 }

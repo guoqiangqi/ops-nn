@@ -138,7 +138,8 @@ TEST_F(l2_squared_relu_test, case_9)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 非连续input（input支持非连续）
+// 非连续input（input支持非连续）。stub不模拟kernel执行，仅校验首段通过；
+// 非连续场景的端到端写正确性由真机验证覆盖（910B3 repro：连续/非连续逻辑视图结果均正确）
 TEST_F(l2_squared_relu_test, case_10)
 {
     auto self_desc = TensorDesc({5, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 5}, 0, {4, 5}).ValueRange(-1000, 1000);
@@ -151,7 +152,8 @@ TEST_F(l2_squared_relu_test, case_10)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-// 非连续out（计算结果按out逻辑视图回写，issue #7757）
+// 非连续out（计算结果按out逻辑视图回写）。stub不模拟kernel执行，仅校验首段通过；
+// 端到端写正确性由真机验证覆盖（910B3 repro：strides [8,1] 视图写后逐元素比对正确）
 TEST_F(l2_squared_relu_test, case_11)
 {
     auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -165,7 +167,8 @@ TEST_F(l2_squared_relu_test, case_11)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-// bf16
+// bf16，平台判据与L1实现保持一致（DAV_2201或regbase架构支持bf16；
+// 当前SDK的NpuArch枚举仅含DAV_3510，为regbase架构代表）
 TEST_F(l2_squared_relu_test, case_12)
 {
     auto tensor_desc = TensorDesc({2, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -174,7 +177,8 @@ TEST_F(l2_squared_relu_test, case_12)
     auto ut = OP_API_UT(aclnnSquaredRelu, INPUT(tensor_desc), OUTPUT(out_tensor_desc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || curArch == NpuArch::DAV_3510) {
         EXPECT_EQ(aclRet, ACL_SUCCESS);
     } else {
         EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
