@@ -16,7 +16,7 @@
  *        无转置）。单核内数据流：
  *        V 路径: GM(int4 NZ + fp16 scale) -> UB -> 反量化(F16) -> MTE3 -> L1(TSCM) B 区
  *        C 路径: GM(x) -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad(F16xF16) -> L0C -> Fixpipe(NoQuant) -> GM。
- *        A 侧流水 / L0C 乒乓 / bias / 尾块 / 多 batch 逻辑与 ASW kernel 一致；
+ *        A 侧按 kL1_ 整 chunk 搬运；L0C 乒乓 / bias / 尾块 / 多 batch 逻辑与 ASW kernel 一致；
  *        B 区"反量化写入(MTE3) <-> LoadData2D 读取(MTE1)"的就绪与复用由核内硬事件
  *        （MTE3_MTE1 / MTE1_MTE3）同步，参考 weight_nz_performance 的 CV 耦合写法。
  */
@@ -177,7 +177,6 @@ private:
     uint64_t l1LoopCnt_ = 0;
     uint64_t l0LoopCnt_ = 0;
     uint64_t l0cPingPong_ = 0;  // L0C乒乓计数，每完成一个tile的搬出自增
-    bool isFirstTile_ = true;   // 当前核首个tile标记，用于首轮K减半流水预热
     bool enableL0cDb_ = false;  // L0C双缓冲使能，来自tiling l0cDB
     bool hasBias_ = false;
 #if __NPU_ARCH__ == 5102
@@ -226,7 +225,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     // 与 reg_base 模板一致）
     aL1_ = AscendC::LocalTensor<xType>(AscendC::TPosition::TSCM, 0, aL1Bytes);
     bL1_ = AscendC::LocalTensor<dequantType>(AscendC::TPosition::TSCM, bL1ByteOffset_, bL1Bytes);
-    isFirstTile_ = true;
     block_.Init(tiling_, blockIdx_);
     // V 路径：反量化模块（weight/scale GM 地址）
     vecCompute_.Init(tiling_);
@@ -540,21 +538,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     uint64_t kGmOffset = 0;
     bool biasLoaded = false;
     bool needCInit = true;
-    // 首个tile流水线预热：前两轮L1搬运量减半，提前首条Mmad发射。
-    bool firstKL1Half = isFirstTile_ && kL1Iter >= 2 && kL1_ / baseK_ >= 2;
-    if (firstKL1Half) {
-        kL1Iter++;
-    }
     for (uint64_t kIter = 0; kIter < kL1Iter; ++kIter) {
         uint64_t curK = (kIter + 1 == kL1Iter) ? (singleK_ - kGmOffset) : kL1_;
-        // 前两轮搬运量减半：首轮取kL1_的一半（16对齐），次轮补齐该完整chunk的余量
-        if (firstKL1Half) {
-            if (kIter == 0) {
-                curK = CeilAlign(kL1_ / 2, BLOCK_CUBE_SIZE);
-            } else if (kIter == 1) {
-                curK = kL1_ - kGmOffset;
-            }
-        }
         uint64_t l1BufId = l1LoopCnt_ & (l1BufNum_ - 1);
         // 1. 等 l1BufNum_ 轮前占用该 B buffer 的 LoadData2D(MTE1) 读完（首轮经构造函数预设flag直接通过），
         //    随后发射本 chunk 的 V 流水反量化（GM->UB->V->MTE3->L1 B 区），与 A 搬运流水并行
@@ -606,7 +591,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
         kGmOffset += curK;
         biasLoaded = biasLoaded || needBias;
     }
-    isFirstTile_ = false;
     if (enableL0cDb_) {
         // 5. 等待该半区全部Mmad完成
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
