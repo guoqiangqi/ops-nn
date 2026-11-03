@@ -95,6 +95,11 @@ __aicore__ inline void FrobeniusNormV2ND<T>::Process()
     int32_t fullTiles = myTotal / PPMaxCalNum;
     int32_t remain = myTotal % PPMaxCalNum;
 
+    // Single-buffer pipeline: yOut is rewritten by every Compute round, so the
+    // MTE3_V handshake uses one fixed event id (not the ping-pong ids). Preset the
+    // flag so the first Compute()'s WaitFlag pairs with a completed (no-op) MTE3.
+    SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
+
     for (int32_t i = 0; i < fullTiles; i++) {
         int64_t offset = static_cast<int64_t>(myStart) + static_cast<int64_t>(i) * PPMaxCalNum;
         eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;
@@ -135,9 +140,18 @@ __aicore__ inline void FrobeniusNormV2ND<T>::Compute(int64_t dataCount)
     (void)tileNum;
     (void)tileTail;
     (void)param;
+    // Pair with the MTE3_V flag set in CopyOut(): wait until the previous round's
+    // DataCopyPad has finished reading yOut before any V write touches that range.
+    // Fixed EVENT_ID0: the buffer is single-buffered, ping-pong event ids would make
+    // this Wait target the round-before-last instead of the immediately previous copy.
+    WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
     Cast(xf, xbuf0, RoundMode::CAST_NONE, dataCount);
     PipeBarrier<PIPE_V>();
     Mul(yf, xf, xf, dataCount);
+    PipeBarrier<PIPE_V>();
+    // out = sqrt(x^2) = |x| per README/docs; without Sqrt the kernel outputs x^2
+    // (wrong for negative inputs, e.g. x=-2 -> 4 instead of 2).
+    Sqrt(yf, yf, dataCount);
     PipeBarrier<PIPE_V>();
 
     SetFlag<HardEvent::V_MTE3>(eventId);
@@ -156,7 +170,9 @@ __aicore__ inline void FrobeniusNormV2ND<T>::CopyOut(int64_t offset, DataCopyExt
         PipeBarrier<PIPE_V>();
     }
     DataCopyPad(outputGm[offset], yOut, dataCopyParams);
-    SetFlag<HardEvent::MTE3_MTE2>(eventId);
+    // yOut shares the same UB range as yf rewritten by the next Compute round; guard
+    // the MTE3 read with an MTE3_V pair so the next V writes wait until the copy drains.
+    SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
 }
 
 } // namespace FrobeniusNormV2

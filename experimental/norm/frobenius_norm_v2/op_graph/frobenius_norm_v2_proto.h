@@ -20,7 +20,7 @@
 
 namespace ge {
 /**
-    * @brief out = x^2 elementwise (reduce wrapper) \n
+    * @brief out = sqrt(x^2) = |x| elementwise (Frobenius surrogate, reduce wrapper) \n
 
     * @par Inputs:
     * x: A tensor of type float, float16 or bfloat16. Shape support 1D ~ 8D. The format must be ND.
