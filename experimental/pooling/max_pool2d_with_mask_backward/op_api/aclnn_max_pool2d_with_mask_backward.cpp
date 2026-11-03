@@ -27,6 +27,7 @@
 #include "aclnn_max_pool2d_with_mask_backward.h"
 #include "max_pool2d_with_mask_backward.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/slice.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
 #include "aclnn_kernels/transdata.h"
@@ -652,6 +653,54 @@ static bool CheckTupleArrayNullptr(TupleArrayInput tensorTupleArray)
             (std::get<TUPLE_INX_INDICES>(tensorTupleArray) != nullptr));
 }
 
+static const aclTensor* CreateIndicesView(const aclTensor* indices, const Shape& storageShape,
+                                         const Shape& viewShape, DataType dtype, Format storageFormat,
+                                         Format viewFormat, aclOpExecutor* executor)
+{
+    constexpr int64_t indexAlignment = 32;
+    int64_t offset = indices->GetViewOffset();
+    if (!indices->IsFromWorkspace()) {
+        offset += indices->GetStorageOffset();
+        const int64_t byteOffset = offset * TypeSize(indices->GetDataType());
+        if (byteOffset % indexAlignment == 0) {
+            auto view = executor->AllocTensor(storageShape, viewShape, dtype, storageFormat, viewFormat);
+            CHECK_RET(view != nullptr, nullptr);
+            view->SetFromWorkspace(false);
+            view->SetStorageAddr(indices->GetData());
+            return view;
+        }
+    }
+
+    // Copy bytes before reinterpreting an unaligned slice, keeping the new view on the same workspace storage.
+    if (offset != 0) {
+        const int64_t size = indices->Numel();
+        const Shape flatShape{offset + size};
+        aclTensor* flat = nullptr;
+        if (indices->IsFromWorkspace()) {
+            flat = executor->CreateView(indices, flatShape, 0);
+        } else {
+            flat = executor->AllocTensor(flatShape, indices->GetDataType());
+            CHECK_RET(flat != nullptr, nullptr);
+            flat->SetFromWorkspace(false);
+            flat->SetStorageAddr(indices->GetStorageAddr());
+        }
+        CHECK_RET(flat != nullptr, nullptr);
+        auto offsets = executor->AllocIntArray(&offset, 1);
+        auto sizes = executor->AllocIntArray(&size, 1);
+        CHECK_RET(offsets != nullptr && sizes != nullptr, nullptr);
+        indices = l0op::Slice(flat, offsets, sizes, executor);
+        CHECK_RET(indices != nullptr && indices->IsFromWorkspace() && indices->GetViewOffset() == 0, nullptr);
+    }
+    auto view = executor->CreateView(indices, viewShape, 0);
+    CHECK_RET(view != nullptr, nullptr);
+    view->SetStorageShape(storageShape);
+    view->SetStorageFormat(storageFormat);
+    view->SetOriginalFormat(viewFormat);
+    view->SetViewFormat(viewFormat);
+    view->SetDataType(dtype);
+    return view;
+}
+
 static const aclTensor* IndicesInputProcess(const aclTensor* indices, aclOpExecutor* executor)
 {
     const bool isIndices3D = indices->GetViewShape().GetDimNum() == DIMENTION_3;
@@ -665,13 +714,8 @@ static const aclTensor* IndicesInputProcess(const aclTensor* indices, aclOpExecu
     op::Shape dimsStorageShape = {
         n_batch, n_plane, indices_height, indices_height, indices_width / INDICES_TYPE_CONVERT / BLOCKSIZE, BLOCKSIZE};
 
-    auto indicesNew = executor->AllocTensor(dimsStorageShape, dimsViewShape, op::DataType::DT_UINT16,
-                                            op::Format::FORMAT_NC1HWC0, op::Format::FORMAT_NCHW);
-    CHECK_RET(indicesNew != nullptr, nullptr);
-    indicesNew->SetFromWorkspace(false);
-    indicesNew->SetStorageAddr(indices->GetStorageAddr());
-
-    return indicesNew;
+    return CreateIndicesView(indices, dimsStorageShape, dimsViewShape, DataType::DT_UINT16, Format::FORMAT_NC1HWC0,
+                             Format::FORMAT_NCHW, executor);
 }
 
 static const aclTensor* IndicesInputProcess3D(const aclTensor* indices, const aclTensor* gradOutput,
@@ -687,13 +731,8 @@ static const aclTensor* IndicesInputProcess3D(const aclTensor* indices, const ac
     op::Shape dimsViewShape = {n_batch, n_plane, indices_depth, indices_height, indices_width};
     op::Shape dimsStorageShape = {n_batch, n_plane, indices_depth, indices_height, indices_width};
 
-    auto indicesNew = executor->AllocTensor(dimsStorageShape, dimsViewShape, op::DataType::DT_INT32,
-                                            op::Format::FORMAT_NCDHW, op::Format::FORMAT_NCDHW);
-    CHECK_RET(indicesNew != nullptr, nullptr);
-    indicesNew->SetFromWorkspace(false);
-    indicesNew->SetStorageAddr(indices->GetStorageAddr());
-
-    return indicesNew;
+    return CreateIndicesView(indices, dimsStorageShape, dimsViewShape, DataType::DT_INT32, Format::FORMAT_NCDHW,
+                             Format::FORMAT_NCDHW, executor);
 }
 
 static TupleArrayInput InputProcess(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices,
@@ -744,12 +783,10 @@ static TupleArrayInput InputProcess(const aclTensor* gradOutput, const aclTensor
         const int64_t widthOut = isGrad3D ? gradViewShape.GetDim(DIM_INX_2) : gradViewShape.GetDim(DIM_INX_3);
         op::Shape dimsViewShape = {nBatch, nPlane, heightOut, widthOut};
         op::Shape dimsStorageShape = {nBatch, nPlane, heightOut, widthOut};
-        auto indicesNew = executor->AllocTensor(dimsStorageShape, dimsViewShape, op::DataType::DT_INT32,
-                                                op::Format::FORMAT_NCHW, op::Format::FORMAT_NCHW);
+        auto indicesNew = CreateIndicesView(indices, dimsStorageShape, dimsViewShape, DataType::DT_INT32,
+                                            Format::FORMAT_NCHW, Format::FORMAT_NCHW, executor);
         OP_CHECK(indicesNew != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The indices process return nullptr."),
                  return nullptrArray);
-        indicesNew->SetFromWorkspace(false);
-        indicesNew->SetStorageAddr(indices->GetStorageAddr());
         return std::tuple<const aclTensor*, const aclTensor*, const aclTensor*>(castGradOutput, castSelf, indicesNew);
     }
 }
