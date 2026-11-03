@@ -1140,12 +1140,6 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
                 }
             }
         }
-        // Unit+2 prefetch, strictly behind this tile's last L0 loads and ahead of
-        // the MMAD: the adjacent drain Set lands in MTE1 right behind them, so
-        // the copies overlap this beat's MMAD and the whole remaining unit.
-        if (kl0Iter == kL0MaxIter - 1 && isL1Last) {
-            PrefetchL1UnitForDB(x, filter, groupIter, totalUnits, singleGroupIter_);
-        }
         needLoadBias = false;
         SetFlag<HardEvent::M_MTE1>(ev);
         WaitFlag<HardEvent::M_MTE1>(ev);
@@ -1836,6 +1830,9 @@ Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, 
         LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
         MmadAccumulateTileForDB(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff, x, filter, bias,
                                 groupIter, totalUnits, isMLast);
+        if (isMLast) {
+            PrefetchL1UnitForDB(x, filter, groupIter, totalUnits, singleGroupIter_);
+        }
         CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut), nOff,
                       curN);
     }
