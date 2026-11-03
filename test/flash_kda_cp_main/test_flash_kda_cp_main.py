@@ -20,7 +20,10 @@ metadata_sample = load_sample("flash_kda_cp_main/flash_kda_cp_main_metadata.py")
 def test_metadata_capacity_and_decoder_cover_shared_cp_abi():
     assert metadata_sample.round_record_words(1) == 142
     assert metadata_sample.chunk_capacity_upper_bound(1, 64) == 1
-    assert metadata_sample.metadata_capacity_upper_bound(1, 64, is_packed=False) > metadata_sample.HEADER_WORDS
+    assert (
+        metadata_sample.metadata_capacity_upper_bound(1, 64, is_packed=False)
+        > metadata_sample.HEADER_WORDS
+    )
     with pytest.raises(ValueError, match="positive"):
         metadata_sample.round_record_words(0)
 
@@ -71,7 +74,9 @@ def test_main_matches_chunk_recurrence(seq_len, layout, n_v):
     shape = (seq_len, n_v, width) if layout == "TND" else (1, n_v, seq_len, width)
     qg, kg, u, w = (random_bf16(shape) for _ in range(4))
     if layout == "TND":
-        qg_bnsd, kg_bnsd, u_bnsd, w_bnsd = (tensor.transpose(0, 1).unsqueeze(0) for tensor in (qg, kg, u, w))
+        qg_bnsd, kg_bnsd, u_bnsd, w_bnsd = (
+            tensor.transpose(0, 1).unsqueeze(0) for tensor in (qg, kg, u, w)
+        )
     else:
         qg_bnsd, kg_bnsd, u_bnsd, w_bnsd = qg, kg, u, w
     mqk_cpu = torch.randn((1, n_v, chunks, 64, 64), generator=generator) * 0.02
@@ -86,10 +91,25 @@ def test_main_matches_chunk_recurrence(seq_len, layout, n_v):
         .npu()
     )
     state_ext = torch.zeros_like(initial)
-    cu_seqlens = torch.tensor([0, seq_len], dtype=torch.int32).npu() if layout == "TND" else None
-    metadata = metadata_sample.flash_kda_cp_main_metadata(qg, initial, layout, cu_seqlens)
+    cu_seqlens = (
+        torch.tensor([0, seq_len], dtype=torch.int32).npu() if layout == "TND" else None
+    )
+    metadata = metadata_sample.flash_kda_cp_main_metadata(
+        qg, initial, layout, cu_seqlens
+    )
     output, final_state = sample.flash_kda_cp_main(
-        transition, state_ext, decay, qg, kg, u, w, mqk, initial, layout, metadata, cu_seqlens
+        transition,
+        state_ext,
+        decay,
+        qg,
+        kg,
+        u,
+        w,
+        mqk,
+        initial,
+        layout,
+        metadata,
+        cu_seqlens,
     )
     torch.npu.synchronize()
 
@@ -106,10 +126,17 @@ def test_main_matches_chunk_recurrence(seq_len, layout, n_v):
         # stage12w reloads the recurrent state through BF16 L1 at every
         # chunk boundary and stores the U correction back to BF16.
         state_for_mm = state.bfloat16().float()
-        delta = (value + torch.matmul(weight, state_for_mm.transpose(-1, -2))).bfloat16().float()
+        delta = (
+            (value + torch.matmul(weight, state_for_mm.transpose(-1, -2)))
+            .bfloat16()
+            .float()
+        )
         mqk_chunk = mqk_cpu_npu[:, chunk_idx, : end - start, : end - start]
         expected_chunks.append(
-            (torch.matmul(query, state_for_mm.transpose(-1, -2)) + torch.matmul(mqk_chunk, delta)).bfloat16()
+            (
+                torch.matmul(query, state_for_mm.transpose(-1, -2))
+                + torch.matmul(mqk_chunk, delta)
+            ).bfloat16()
         )
         state_next = state_for_mm * decay_cpu[:, chunk_idx].unsqueeze(-2)
         state_next = state_next + torch.matmul(delta.transpose(-1, -2), key)
@@ -123,3 +150,89 @@ def test_main_matches_chunk_recurrence(seq_len, layout, n_v):
         actual_output = output.cpu().transpose(0, 1)
     torch.testing.assert_close(actual_output, expected_output, atol=3e-3, rtol=3e-2)
     torch.testing.assert_close(final_state.cpu()[0], state, atol=3e-3, rtol=3e-2)
+
+
+@pytest.mark.npu
+@pytest.mark.whitebox
+def test_main_tnd_ragged_batch_matches_independent_recurrences():
+    pytest.importorskip("torch_npu")
+    if not torch.npu.is_available():
+        pytest.skip("NPU runtime is unavailable")
+    lengths = (63, 64, 65)
+    offsets = [0]
+    for length in lengths:
+        offsets.append(offsets[-1] + length)
+    total, n_v, dim = offsets[-1], 3, 128
+    capacity = (total + 63) // 64 + len(lengths) - 1
+    generator = torch.Generator().manual_seed(37)
+
+    def random_bf16(shape):
+        return (torch.randn(shape, generator=generator) * 0.02).bfloat16().npu()
+
+    qg, kg = random_bf16((total, n_v, dim)), random_bf16((total, n_v, dim))
+    u, w = random_bf16((total, n_v, dim)), random_bf16((total, n_v, dim))
+    mqk = (
+        torch.tril(
+            torch.randn((len(lengths), n_v, capacity, 64, 64), generator=generator)
+        )
+        .bfloat16()
+        .npu()
+    )
+    decay = torch.full(
+        (len(lengths), n_v, capacity, dim), 0.99, dtype=torch.float32
+    ).npu()
+    initial = (
+        torch.randn((len(lengths), n_v, dim, dim), generator=generator) * 0.02
+    ).npu()
+    transition = (
+        torch.eye(dim, dtype=torch.float32)
+        .reshape(1, 1, dim, dim)
+        .expand(len(lengths), n_v, dim, dim)
+        .contiguous()
+        .npu()
+    )
+    state_ext = torch.zeros_like(initial)
+    cu = torch.tensor(offsets, dtype=torch.int32).npu()
+    metadata = metadata_sample.flash_kda_cp_main_metadata(qg, initial, "TND", cu)
+    output, final_state = sample.flash_kda_cp_main(
+        transition, state_ext, decay, qg, kg, u, w, mqk, initial, "TND", metadata, cu
+    )
+    qg_cpu, kg_cpu, u_cpu, w_cpu = (x.cpu().float() for x in (qg, kg, u, w))
+    mqk_cpu, decay_cpu, state_cpu = (
+        mqk.cpu().float(),
+        decay.cpu().float(),
+        initial.cpu().float(),
+    )
+    expected_parts = []
+    for batch_idx, (start, end) in enumerate(zip(offsets, offsets[1:])):
+        state = state_cpu[batch_idx]
+        sequence_outputs = []
+        for chunk_idx in range((end - start + 63) // 64):
+            row_start, row_end = (
+                start + chunk_idx * 64,
+                min(end, start + (chunk_idx + 1) * 64),
+            )
+            query = qg_cpu[row_start:row_end].transpose(0, 1)
+            key = kg_cpu[row_start:row_end].transpose(0, 1)
+            value = u_cpu[row_start:row_end].transpose(0, 1)
+            weight = w_cpu[row_start:row_end].transpose(0, 1)
+            delta = value + torch.matmul(weight, state.transpose(-1, -2))
+            mqk_chunk = mqk_cpu[
+                batch_idx, :, chunk_idx, : row_end - row_start, : row_end - row_start
+            ]
+            sequence_outputs.append(
+                torch.matmul(query, state.transpose(-1, -2))
+                + torch.matmul(mqk_chunk, delta)
+            )
+            state = state * decay_cpu[batch_idx, :, chunk_idx].unsqueeze(-2)
+            state = state + torch.matmul(delta.transpose(-1, -2), key)
+        expected_parts.append(torch.cat(sequence_outputs, dim=1))
+        torch.testing.assert_close(
+            final_state.cpu()[batch_idx], state, atol=3e-3, rtol=3e-2
+        )
+    torch.testing.assert_close(
+        output.cpu().float(),
+        torch.cat(expected_parts, dim=1).transpose(0, 1),
+        atol=3e-3,
+        rtol=3e-2,
+    )
