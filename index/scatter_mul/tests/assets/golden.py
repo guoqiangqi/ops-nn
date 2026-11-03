@@ -54,6 +54,9 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     # 宽档用例一例也验不了。逐元素结果与全量计算相同。
     out = var.copy()
     var_first = var.shape[0] if var.ndim >= 1 else 1
+    # 0 维 var: 唯一标量槽按 (1,) 参与行索引(numpy 不允许对 0 维数组下非空索引), 写回走同源视图
+    var_rows = var.reshape(1) if var.ndim == 0 else var
+    out_rows = out.reshape(1) if var.ndim == 0 else out
     idx_flat = indices.reshape(-1).astype(np.int64)
     n_idx = idx_flat.shape[0]
     slice_shape = tuple(var.shape[1:])
@@ -69,7 +72,7 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     # touched 为去重后的真实行号(有序), inverse 是各条目在 touched 中的下标。
     # 行号重标号不改变归约结果 —— prod 对重复索引顺序无关。
     touched, inverse = np.unique(idx_flat[pos], return_inverse=True)
-    sub = np.ascontiguousarray(var[touched]).astype(acc_dtype, copy=False)
+    sub = np.ascontiguousarray(var_rows[touched]).astype(acc_dtype, copy=False)
     upd_sel = np.ascontiguousarray(updates.reshape((n_idx,) + slice_shape)[pos]).astype(
         acc_dtype, copy=False
     )
@@ -87,7 +90,7 @@ def __golden_scatter_mul(*input_arrays, **kwargs):
     res = sub_t.numpy()
     if need_narrow:
         res = res.astype(var.dtype)  # 复刻 NarrowStore
-    out[touched] = res
+    out_rows[touched] = res
     return [out]
 
 
