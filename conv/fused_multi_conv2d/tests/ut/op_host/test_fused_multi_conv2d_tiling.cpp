@@ -37,7 +37,12 @@ struct TilingInvocation {
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0, 0, 0}; // 两层四边补边
     std::vector<int64_t> shifts{0, 0};                 // 两层定点定标参数
     std::vector<int64_t> groups{1, 1};                 // 两层分组数
+    int64_t inputHeight = 20;                          // 输入高度
     int64_t inputWidth = 30;                           // 输入宽度
+    int64_t kernelHeight1 = 1;                         // 第一层卷积核高度
+    int64_t kernelWidth1 = 3;                          // 第一层卷积核宽度
+    int64_t kernelHeight2 = 3;                         // 第二层卷积核高度
+    int64_t kernelWidth2 = 1;                          // 第二层卷积核宽度
     int64_t inputChannels = 32;                        // 输入通道数
     int64_t intermediateChannels = 32;                 // 第一层输出通道数
     int64_t filterOutputChannels = 2;                  // 第二层卷积核输出通道数
@@ -91,16 +96,35 @@ TilingResult RunTiling(const TilingInvocation& invocation)
 {
     const bool weightIsFp16 = invocation.weightType == ge::DT_FLOAT16;
     const int64_t weightChannelBlock = weightIsFp16 ? 16 : 32;
-    auto inputShape = MakeShape({1, invocation.inputChannels, 20, invocation.inputWidth});
-    auto firstFilterShape = MakeShape({invocation.inputChannels / weightChannelBlock * 3,
-                                       invocation.intermediateChannels / 16, 16, weightChannelBlock},
-                                      {invocation.intermediateChannels, invocation.inputChannels, 1, 3});
-    auto secondFilterShape = MakeShape({invocation.intermediateChannels / weightChannelBlock * 3,
-                                        (invocation.filterOutputChannels + 15) / 16, 16, weightChannelBlock},
-                                       {invocation.filterOutputChannels, invocation.intermediateChannels, 3, 1});
+    auto inputShape = MakeShape({1, invocation.inputChannels, invocation.inputHeight, invocation.inputWidth});
+    auto firstFilterShape = MakeShape(
+        {invocation.inputChannels / weightChannelBlock * invocation.kernelHeight1 * invocation.kernelWidth1,
+         invocation.intermediateChannels / 16, 16, weightChannelBlock},
+        {invocation.intermediateChannels, invocation.inputChannels, invocation.kernelHeight1, invocation.kernelWidth1});
+    auto secondFilterShape = MakeShape(
+        {invocation.intermediateChannels / weightChannelBlock * invocation.kernelHeight2 * invocation.kernelWidth2,
+         (invocation.filterOutputChannels + 15) / 16, 16, weightChannelBlock},
+        {invocation.filterOutputChannels, invocation.intermediateChannels, invocation.kernelHeight2,
+         invocation.kernelWidth2});
     auto firstAuxiliaryShape = MakeShape({invocation.intermediateChannels});
     auto secondAuxiliaryShape = MakeShape({invocation.filterOutputChannels});
-    auto outputShape = MakeShape({1, invocation.outputChannels, 18, invocation.inputWidth - 2});
+    const int64_t intermediateHeight = (invocation.inputHeight + invocation.pads[0] + invocation.pads[1] -
+                                        invocation.kernelHeight1) /
+                                           invocation.strides[0] +
+                                       1;
+    const int64_t intermediateWidth = (invocation.inputWidth + invocation.pads[2] + invocation.pads[3] -
+                                       invocation.kernelWidth1) /
+                                          invocation.strides[1] +
+                                      1;
+    const int64_t outputHeight = (intermediateHeight + invocation.pads[4] + invocation.pads[5] -
+                                  invocation.kernelHeight2) /
+                                     invocation.strides[2] +
+                                 1;
+    const int64_t outputWidth = (intermediateWidth + invocation.pads[6] + invocation.pads[7] -
+                                 invocation.kernelWidth2) /
+                                    invocation.strides[3] +
+                                1;
+    auto outputShape = MakeShape({1, invocation.outputChannels, outputHeight, outputWidth});
     const auto attributes = MakeTilingAttributes(invocation);
     const char* compileInfoText = R"({"hardware_info": {
         "BT_SIZE": 4096, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
@@ -364,4 +388,43 @@ TEST(FusedMultiConv2dTiling, IndependentAccumulatorSlots)
         EXPECT_GE(data.l0cElems, data.l0cStride2 + secondElements);
         EXPECT_LE(data.l0cElems, accumulatorCapacity);
     }
+}
+
+// 验证跨行带的共用 L0C 双槽保持发射次数，并保留私有定标参数。
+TEST(FusedMultiConv2dTiling, SharedAccumulatorSlotsAcrossBands)
+{
+    using namespace FusedMultiConv2dShape;
+    TilingInvocation invocation;
+    invocation.weightType = ge::DT_INT8;
+    invocation.inputChannels = 64;
+    invocation.intermediateChannels = 96;
+    invocation.filterOutputChannels = invocation.outputChannels = 96;
+    invocation.inputHeight = 448;
+    invocation.inputWidth = 224;
+    invocation.kernelHeight1 = invocation.kernelWidth1 = 3;
+    invocation.kernelHeight2 = invocation.kernelWidth2 = 3;
+    invocation.strides = {2, 2, 1, 1};
+    invocation.pads.assign(8, 1);
+    invocation.shifts = {13, 0};
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    const auto& data = result.data;
+    EXPECT_GT(data.chunksPerCore, 1U);
+    EXPECT_EQ(data.hb, 7U);
+    EXPECT_EQ(data.nwseg, 1U);
+    EXPECT_EQ(data.tileK1, 64U);
+    EXPECT_EQ(data.tileK2, 96U);
+    EXPECT_EQ(data.mMax1, 256U);
+    EXPECT_EQ(data.mMax2, 336U);
+    EXPECT_EQ(data.l0cStride, 32256U);
+    EXPECT_EQ(data.l0cStride2, data.l0cStride);
+    EXPECT_EQ(data.l0cElems, 2 * data.l0cStride);
+    EXPECT_LE(data.l0cElems, 256U * 1024 / sizeof(int32_t));
+    EXPECT_EQ(result.tilingKey, 15U);
+    EXPECT_EQ(data.fixedShift1, 13U);
+    EXPECT_EQ(data.fixedShift2, 0U);
+    const int intermediatePositions = data.midRows * data.wo1;
+    const int previousDispatches = MakeTileSpec(intermediatePositions, 512, 1).n * data.k1 / 32;
+    const int selectedDispatches = MakeTileSpec(intermediatePositions, data.mMax1, 1).n * data.k1 / data.tileK1;
+    EXPECT_EQ(selectedDispatches, previousDispatches);
 }

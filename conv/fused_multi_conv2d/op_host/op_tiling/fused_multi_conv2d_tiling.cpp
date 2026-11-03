@@ -368,16 +368,17 @@ inline long long EstimateComputeTileCost(const TileSpec& tiles, int tileK, int r
 }
 
 // 联合选择 M/K 分块；归约、元素宽度及通道决定容量，positions 为位置数，
-// outputToGm 指示最终输出，weightRing 指示权重需从 GM 循环搬运。
+// outputToGm 指示最终输出，weightRing 指示权重循环搬运，accumulatorCapacity 为单块累加容量。
 inline ComputeTileChoice PickComputeTile(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
-                                         int positions, int weightBytes, bool outputToGm, bool weightRing)
+                                         int positions, int weightBytes, bool outputToGm, bool weightRing,
+                                         int accumulatorCapacity = L0C_ELEMS)
 {
     ComputeTileChoice best{};
     long long bestCost = 0;
     if (reductionLength <= 0 || kAlignment <= 0 || outputChannels <= 0 || positions <= 0 || weightBytes <= 0) {
         return best;
     }
-    const int accumulatorLimit = L0C_ELEMS / Align(outputChannels, MMAD_M0);
+    const int accumulatorLimit = accumulatorCapacity / Align(outputChannels, MMAD_M0);
     const int weightKLimit = L0B_BYTES / (Align(outputChannels, MMAD_M0) * weightBytes);
     for (int tileK = kAlignment; tileK <= MinI(reductionLength, weightKLimit); tileK += kAlignment) {
         if ((reductionLength % tileK) != 0) {
@@ -697,10 +698,16 @@ inline int ConfigureAccumulatorBuffers(const ConvTilingInputs& inputs, ConvTilin
     if (MaxI(l0c1, l0c2) > L0C_ELEMS) {
         return RJ_L0C;
     }
-    // 各层独立判断能否容纳两份累加结果，两层执行阶段复用同一片 L0C。
-    geometry.l0cSlotStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
-    geometry.l0cSlotStride2 = (2 * l0c2 <= L0C_ELEMS) ? l0c2 : 0;
-    geometry.l0cElements = MaxI(geometry.l0cSlotStride + l0c1, geometry.l0cSlotStride2 + l0c2);
+    const int sharedStride = MaxI(l0c1, l0c2);
+    if (2 * sharedStride <= L0C_ELEMS) {
+        // 两层使用相同物理槽，跨行带时无需排空上一层写回。
+        geometry.l0cSlotStride = geometry.l0cSlotStride2 = sharedStride;
+        geometry.l0cElements = 2 * sharedStride;
+    } else {
+        geometry.l0cSlotStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
+        geometry.l0cSlotStride2 = (2 * l0c2 <= L0C_ELEMS) ? l0c2 : 0;
+        geometry.l0cElements = MaxI(geometry.l0cSlotStride + l0c1, geometry.l0cSlotStride2 + l0c2);
+    }
     return inputs.outputChannels1 > BT_SLOT_ELEMS || inputs.outputChannels2 > BT_SLOT_ELEMS ? RJ_BT : RJ_OK;
 }
 
@@ -768,8 +775,10 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
     return RJ_OK;
 }
 
-// 在已选行带内优化 M/K 分块；inputs/l1Budget 为配置及容量，失败时保留 geometry 的原可行方案。
-inline void RefineComputeTiles(const ConvTilingInputs& inputs, int l1Budget, ConvTilingGeometry& geometry)
+// 在已选行带内优化 M/K 分块；inputs/l1Budget 为配置及容量，accumulatorCapacity 限制单块累加量，
+// geometry 接收结果，失败时保留原可行方案。
+inline void RefineComputeTiles(const ConvTilingInputs& inputs, int l1Budget, ConvTilingGeometry& geometry,
+                               int accumulatorCapacity = L0C_ELEMS)
 {
     ConvTilingGeometry refined = geometry;
     const int outputPositions = geometry.widthSegmentCount == 1 ? geometry.bandHeight * geometry.outputWidth2 :
@@ -777,10 +786,10 @@ inline void RefineComputeTiles(const ConvTilingInputs& inputs, int l1Budget, Con
     const auto first = PickComputeTile(geometry.reductionLength1, MaxI(geometry.inputC0, geometry.weightC0),
                                        inputs.inputElementBytes, inputs.outputChannels1,
                                        geometry.intermediatePositionsMax, WeightElemBytes(inputs), false,
-                                       geometry.weightRing1 != 0);
+                                       geometry.weightRing1 != 0, accumulatorCapacity);
     const auto second = PickComputeTile(geometry.reductionLength2, MaxI(geometry.intermediateC0, geometry.weightC0),
                                         MidElemBytes(inputs), inputs.outputChannels2, outputPositions,
-                                        WeightElemBytes(inputs), true, geometry.weightRing2 != 0);
+                                        WeightElemBytes(inputs), true, geometry.weightRing2 != 0, accumulatorCapacity);
     if (!first.valid || !second.valid) {
         return;
     }
@@ -796,6 +805,44 @@ inline void RefineComputeTiles(const ConvTilingInputs& inputs, int l1Budget, Con
         return;
     }
     geometry = refined;
+}
+
+// 估算两层内部计算分块总开销；geometry 为保持同一行带和列段布局的候选。
+inline long long EstimateComputePairCost(const ConvTilingGeometry& geometry)
+{
+    const auto& inputs = geometry.inputs;
+    const int outputPositions = geometry.widthSegmentCount == 1 ? geometry.bandHeight * geometry.outputWidth2 :
+                                                                  geometry.segmentWidth;
+    const auto firstTiles = MakeTileSpec(geometry.intermediatePositionsMax, geometry.tileMMax1, 1);
+    const auto secondTiles = MakeTileSpec(outputPositions, geometry.tileMMax2, 1);
+    return EstimateComputeTileCost(firstTiles, geometry.tileK1, geometry.reductionLength1, inputs.inputElementBytes,
+                                   inputs.outputChannels1, WeightElemBytes(inputs), geometry.weightSegmentCount1,
+                                   geometry.l0bPingPong1 != 0, false, geometry.weightRing1 != 0) +
+           EstimateComputeTileCost(secondTiles, geometry.tileK2, geometry.reductionLength2, MidElemBytes(inputs),
+                                   inputs.outputChannels2, WeightElemBytes(inputs), geometry.weightSegmentCount2,
+                                   geometry.l0bPingPong2 != 0, true, geometry.weightRing2 != 0);
+}
+
+// 为连续行带选择共用 L0C 双槽；inputs/aicNum/l1Budget 为配置及资源，geometry 接收可接受的候选。
+inline void PreferSharedAccumulatorSlots(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
+                                         ConvTilingGeometry& geometry)
+{
+    if (geometry.widthSegmentCount != 1 || geometry.weightRing1 != 0 || geometry.weightRing2 != 0 ||
+        geometry.totalBandTasks <= MaxI(aicNum, 1) ||
+        (geometry.l0cSlotStride != 0 && geometry.l0cSlotStride == geometry.l0cSlotStride2)) {
+        return;
+    }
+    ConvTilingGeometry candidate = geometry;
+    RefineComputeTiles(inputs, l1Budget, candidate, L0C_ELEMS / 2);
+    if (candidate.l0cSlotStride == 0 || candidate.l0cSlotStride != candidate.l0cSlotStride2) {
+        return;
+    }
+    const long long originalCost = EstimateComputePairCost(geometry);
+    const long long candidateCost = EstimateComputePairCost(candidate);
+    // 限制新增分块开销，避免为写回重叠显著增加矩阵乘发射次数。
+    if (candidateCost <= originalCost + originalCost / 20) {
+        geometry = candidate;
+    }
 }
 
 struct BandCost {
@@ -1129,6 +1176,7 @@ inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, Conv
     const int status = PickBandGeometry(inputs, aicNum, l1Budget, geometry);
     if (status == RJ_OK) {
         RefineComputeTiles(inputs, l1Budget, geometry);
+        PreferSharedAccumulatorSlots(inputs, aicNum, l1Budget, geometry);
     }
     return status;
 }

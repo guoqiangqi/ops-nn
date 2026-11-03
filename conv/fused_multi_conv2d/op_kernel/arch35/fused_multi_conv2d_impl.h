@@ -141,6 +141,7 @@ constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_
               EVID_WREADY_B = 5;
 
 constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
+constexpr int EVID_BAND_COMPUTE_DONE = 5;
 constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3, EVID_L0BREADY_B = 4;
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
@@ -160,6 +161,8 @@ static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B &
                   EVID_L0BFREE_B != EVID_L0BFREE && EVID_L0BFREE_B != EVID_L0FREE1_A &&
                   EVID_L0BFREE_B != EVID_L0FREE1_B && EVID_L0BFREE_B < EVID_MAX_PER_KIND,
               "Duplicate M_MTE1 event IDs");
+static_assert(EVID_BAND_COMPUTE_DONE > EVID_L0BFREE_B && EVID_BAND_COMPUTE_DONE < EVID_MAX_PER_KIND,
+              "Band completion event ID exceeds available M_MTE1 events");
 static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
                   EVID_L0READY1_A != EVID_L0READY1_B && EVID_L0BREADY_B != EVID_L0BREADY &&
                   EVID_L0BREADY_B != EVID_L0READY1_A && EVID_L0BREADY_B != EVID_L0READY1_B &&
@@ -295,6 +298,12 @@ public:
     }
 
 private:
+    // 两层槽地址与事件保持一致时，允许上一 band 尾部 Fixpipe 与下一 band 的矩阵乘重叠；无参数。
+    __aicore__ inline bool UsesSharedAccumulatorSlots() const
+    {
+        return geometry.l0cStride != 0 && geometry.l0cStride == geometry.l0cStride2;
+    }
+
     // 判断当前层权重是否整套驻留 L0B；专用路径由 key 固定结果，无参数。
     __aicore__ inline bool FirstWeightResident() const
     {
@@ -479,7 +488,8 @@ private:
     // 计算当前窗口并等候输入就绪；首块仅按需要搬入首批通道，无参数。
     __aicore__ inline bool BeginBand()
     {
-        if (taskIndex > taskBegin) {
+        // 非共享布局仍需排空；共享布局仅在权重区复用前等候上一 band 的 Cube。
+        if (taskIndex > taskBegin && !UsesSharedAccumulatorSlots()) {
             PipeBarrier<PIPE_ALL>();
         }
 
@@ -539,6 +549,10 @@ private:
     // 准备第一层 Load3D 和中间结果写区；多次矩阵乘时将第二层整套权重延后搬入，无参数。
     __aicore__ inline void PrepareFirstLayer()
     {
+        if (UsesSharedAccumulatorSlots()) {
+            // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
+            bandComputeDone.wait();
+        }
         if constexpr (SPECIALIZED) {
             if constexpr (FIRST_L0C_PP != SECOND_L0C_PP) {
                 if (taskIndex != taskBegin) {
@@ -1209,6 +1223,10 @@ private:
 
         inputL0AFree.set();
 
+        if (UsesSharedAccumulatorSlots()) {
+            bandComputeDone.set();
+        }
+
         AdvanceChunk(geometry.nchunk, geometry.nwseg, batchIndex, rowBandIndex, columnSegmentIndex);
     }
 
@@ -1221,8 +1239,9 @@ private:
     DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> weightSegmentReady; // 环形权重段就绪。
     DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> weightSegmentFree; // 环形权重段复用许可。
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> biasTableFree;                      // 偏置 BT 区许可。
-    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;                   // 偏置 BT 数据就绪。
-    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree;     // L0A ping/pong 复用许可。
+    SEvent<PIPE_M, PIPE_MTE1, true, EVID_BAND_COMPUTE_DONE> bandComputeDone;      // 跨 band 的 Cube 完成许可。
+    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;               // 偏置 BT 数据就绪。
+    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree; // L0A ping/pong 复用许可。
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> inputL0AReady; // L0A ping/pong 数据就绪。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> weightL0BFree;      // L0B ping/pong 复用许可。
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> weightL0BReady;  // L0B ping/pong 数据就绪。
