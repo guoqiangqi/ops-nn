@@ -205,38 +205,25 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_scale_absent_shift_present_
     std::string opType("ModulateGrad");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
 
     string compileInfoString = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                                                        "Intrinsic_data_move_l12ub": true,
                                                        "Intrinsic_data_move_l0c2ub": true,
-                                                       "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                                                       "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                                                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                                                       "CORE_NUM": 48}
+                                                       "CORE_NUM": 72, "socVersion": "Ascend950"}
                                     })";
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+    map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     struct ModulateGradCompileInfo {
-        int32_t totalCoreNum = 48;
+        int32_t totalCoreNum = 72;
         uint64_t ubSizePlatForm = 0;
     } compileInfo;
-    auto kernelHolder = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs(
-                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
-    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                           intrinsics);
-    ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -244,20 +231,22 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_scale_absent_shift_present_
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
     gert::StorageShape gradoutputShape = {{128, 256, 512}, {128, 256, 512}};
     gert::StorageShape inputShape = {{128, 256, 512}, {128, 256, 512}};
+    gert::StorageShape scaleShape = {{}, {}};
     gert::StorageShape shiftShape = {{128, 512}, {128, 512}};
     // 压缩后的运行时输出：仅 grad_input 与 grad_shift，grad_scale 未实例化。
     gert::StorageShape gradinputShape = {{128, 256, 512}, {128, 256, 512}};
     gert::StorageShape gradshiftShape = {{128, 512}, {128, 512}};
     auto holder = gert::TilingContextFaker()
                       .SetOpType("ModulateGrad")
-                      .NodeIoNum(4, 3)
+                      .NodeIoNum(4, 2)
                       .IrInstanceNum({1, 1, 1, 1}, {1, 0, 1})
-                      .InputShapes({&gradoutputShape, &inputShape, nullptr, &shiftShape})
+                      .InputShapes({&gradoutputShape, &inputShape, &scaleShape, &shiftShape})
                       .OutputShapes({&gradinputShape, &gradshiftShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -270,6 +259,7 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_scale_absent_shift_present_
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersion);
 
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 }

@@ -294,8 +294,10 @@ static ge::graphStatus ValidateModulateGradTilingInputs(gert::TilingContext* con
         return ge::GRAPH_SUCCESS;
     };
     if (checkOutput(0, inputShape, true, "grad_input") != ge::GRAPH_SUCCESS ||
-        checkOutput(gradScaleIdx, scaleShape, scalePresent, "grad_scale") != ge::GRAPH_SUCCESS ||
-        checkOutput(gradShiftIdx, shiftShape, shiftPresent, "grad_shift") != ge::GRAPH_SUCCESS) {
+        checkOutput(gradScaleIdx, scalePresent ? scaleShape : nullptr, scalePresent, "grad_scale") !=
+            ge::GRAPH_SUCCESS ||
+        checkOutput(gradShiftIdx, shiftPresent ? shiftShape : nullptr, shiftPresent, "grad_shift") !=
+            ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
