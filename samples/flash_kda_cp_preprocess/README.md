@@ -1,7 +1,5 @@
 # flash_kda_cp_preprocess
 
-依赖版本：PyPI 正式发布的 `cannbot-dsl==0.8.0`。
-
 ## 产品支持情况
 
 - Ascend 950：支持。
@@ -205,39 +203,13 @@ python -m pytest -q test/flash_kda_cp_preprocess/test_flash_kda_cp_preprocess.py
 
 ## 性能
 
-测量环境：Ascend 950 PR、CANN 9.2.0、PyPI 正式发布的 `cannbot-dsl==0.8.0`，32 AIC / 64 AIV。
-preprocess 冷编译约 47.9 秒；main 的独立测量见 [main README](../flash_kda_cp_main/README.md#性能)。
-下表对照分组调整前后的完整 preprocess kernel，双方均已包含精确零 Phi 优化，main 固定。
-按 ABBAABBA 顺序交错 8 组（每版 4 组），每组预热 3 次、采样 12 次；先取组中位数，再取每版组中位数。
-每次校验、预热和计时下发前都完成 1 GiB 软件 L2 驱逐与同步，驱逐不计入目标耗时。
-metadata、编译、Host 分配和外部跨 rank prefix scan 不计入 kernel Task Duration。
+测量环境：Ascend 950 PR、CANN 9.2.0，32 AIC / 64 AIV。
+下表为独立 kernel 的 Task Duration 中位数，单位为 μs。
+每次预热和采样前完成 1 GiB 软件 L2 驱逐并同步；驱逐、metadata、Host 和外部 prefix scan 不计入耗时。
 
-| 布局 | B | S | Nv=Nqk | D | 原分组（μs） | 当前分组（μs） | 延迟变化 |
-|:---|--:|--:|--:|--:|--:|--:|:---|
-| BSND | 1 | 16384 | 6 | 128 | 1048.110 | 1041.067 | 下降 0.67% |
-| BSND | 1 | 16384 | 12 | 128 | 1976.612 | 1967.625 | 下降 0.45% |
-| BSND | 1 | 1024 | 96 | 128 | 1006.804 | 1007.239 | 增加 0.04% |
-| BNSD | 1 | 577 | 5 | 128 | 62.203 | 62.494 | 增加 0.47% |
-
-无门控衰减对照（`lower_bound=0, beta=-10`）为 1328.236→1321.374 μs，下降 0.52%。
-S1024/N96 和 S577/N5 的分组及其他有效 metadata 字段未变，核内运行代码相同；表中仍保留实测的小幅增减。
-
-Stage1 复用 head 门控不变量，交叠 gate 搬运与 Q/K 归一化，融合激活和前缀和；Q/K 通过 BF16 workspace 交换半列，score 保留四个参考点和原有舍入。
-局部转移矩阵并行计算一次，摘要按原 chunk 顺序递推。Stage1 到本核 local-P 使用配对交接，local-P 到摘要仍保留全核边界；没有 local-P 的路径保留完整交接。
-`W.T @ kg`、`U.T @ kg` 和跨 chunk 仿射连乘使用 FP32 操作数与累加，转移矩阵暂存约 53.8 MiB/stream。
-
-metadata 在仅剩一个活跃序列时，按可用核数与 head 数计算完整核波的 chunk 对齐单位。
-仅当不增加剩余轮数、不超 workspace 容量时向下对齐分组，减少 Stage1/local-P 的任务取整尾部。
-多活跃序列、分组不足一个对齐单位或会增加轮数时沿用原策略；公开接口、workspace 容量和 chunk 递推顺序不变。
-
-摘要在设备端逐 word 确认 Phi 行片为精确正零，并检查当前 P 的有限值、幅值及零符号条件后，省去重复的 Phi 乘法和中间发布。
-不满足条件时继续原 FP32 递推；Psi 的计算顺序与输出保存语义保持一致，不作近零截断。
-整数标志采用 DCache bypass 读取，配对就绪和消费确认约束可见性与复用；没有新增 Host 同步或 persistent 模板。
-检查缓冲为 16 KiB/AIV，32 核时附加标志约 56 KiB/stream；无门控衰减路径省去检查。
-
-同一对设备程序覆盖上述代表 shape、不遗忘与弱衰减、28 AIC / 56 AIV 配额、S1025/N96 一行尾、
-S64/N1、S128/N1、S9216/N6、S4097/N1，以及 TND 长度 `[13184,16384]` 和 BNSD B2/S4097/N12。
-八个 preprocess 输出、main 输出和末态均有限且与冻结的 FP32 仿射实现逐字节一致，包含零符号；仅比较契约定义的有效范围。
-Arena 原有 13 个、私仓原有 10 个 NPU 用例及独立 Torch golden 均按原容差通过，无失败或跳过，没有新增生产测试。
-核内计算源码和运行时代码、数据、重定位及符号保持一致，分组变化由设备侧 metadata 生成器完成。
-preprocess 与 main 的独立耗时不相加作为包含外部 prefix scan 的完整 CP 端到端时间。
+| 布局 | B | S | Nv=Nqk | D | 耗时（μs） |
+|:---|--:|--:|--:|--:|--:|
+| BSND | 1 | 16384 | 6 | 128 | 1041.067 |
+| BSND | 1 | 16384 | 12 | 128 | 1967.625 |
+| BSND | 1 | 1024 | 96 | 128 | 1007.239 |
+| BNSD | 1 | 577 | 5 | 128 | 62.494 |
