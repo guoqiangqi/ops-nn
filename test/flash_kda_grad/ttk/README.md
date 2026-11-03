@@ -6,9 +6,13 @@ CPU 参考实现、验收配置、CSV 资产和运行脚本。单元测试、met
 在仓库根目录运行：
 
 ```bash
-python -m pytest test/flash_kda_grad/ut/test_flash_kda_grad_ut.py
-python -m pytest test/flash_kda_grad/ut/test_flash_kda_grad_ut.py --whitebox
+python -m pytest -o markers=whitebox -m 'not whitebox' test/flash_kda_grad/ut/test_flash_kda_grad_ut.py
+python -m pytest -o markers=whitebox test/flash_kda_grad/ut/test_flash_kda_grad_ut.py
 ```
+
+不再提供自定义白盒开关或默认过滤。`-o markers=whitebox` 用 pytest 原生选项声明
+分组；`-m 'not whitebox'` 选择常规用例，`-m whitebox` 只选择白盒用例，不加 `-m`
+则收集全部用例。需要组合条件时写在同一个 `-m` 表达式中。
 
 需要只运行 CPU 测试时添加 `-m 'not npu and not ascendc_toolchain'`；仅检查 TTK
 参考实现可添加 `-k test_ttk_reference`。仍需安装该测试模块依赖的 PyTorch 和
@@ -137,7 +141,7 @@ bash "$KDA_ASSETS/run_one.sh" -t kdag_stc_109
 运行失败直接当成异常拦截成功。从算子仓库根目录运行 CPU 契约测试：
 
 ```bash
-python -m pytest -q -s --whitebox -m 'not npu' \
+python -m pytest -q -s -o markers=whitebox -m 'not npu' \
   test/flash_kda_grad/ut/test_flash_kda_grad_ut.py \
   -k 'exception_csv_host_contract or exception_csv_special_contract'
 ```
