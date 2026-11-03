@@ -30,7 +30,7 @@ namespace ge {
 *@li count_include_pad: Bool, default value is false.  \n
 
 *@par Outputs:
-*y_tensor: A  tensor with the same types as "x" .  \n
+*y: A  tensor with the same types as "x" .  \n
 */
 REG_OP(AvgPool1DAvgMatrix)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT16, DT_UINT8, DT_INT32, DT_INT64, DT_DOUBLE}))

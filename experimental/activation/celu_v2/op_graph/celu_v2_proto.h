@@ -40,7 +40,7 @@ namespace ge {
 * @li a: A Float. The alpha value for the CELU formulation. Defaults to 1.0. \n
 
 *@par Outputs:
-*z: A Tensor. Has the same type and format as input "x".
+*y: A Tensor. Has the same type and format as input "x".
 *@par Third-party framework compatibility
 *Compatible with the PyTorch operator CELU.
 */
