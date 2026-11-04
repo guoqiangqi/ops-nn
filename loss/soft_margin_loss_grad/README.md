@@ -86,7 +86,7 @@
 
 - 数据类型约束：通过GE图模式调用时，predict、label、dout与gradient的数据类型必须相同（同为FLOAT16、FLOAT32或BFLOAT16之一）；通过aclnn API调用时，输入数据类型需满足互转换关系，按共同数据类型规则转换后计算，输出gradient的数据类型与out一致。
 - 支持shape broadcast：predict、label、dout三者的shape相互broadcast（低维在前补1，各维非1值需一致，否则不支持），输出shape为三者broadcast的结果。
-- 图模式支持动态shape；A5未知rank（-2）的完整符号推导暂不保证。
+- 图模式支持动态shape（-1）和未知rank（-2）；运行时根据实际输入shape完成tiling选档。
 - 空tensor：完成参数、broadcast及输出shape校验后，若输出元素数为0，ACLNN直接成功返回，workspace为0，不再执行广播搬运或数值kernel。A2/A3本轮未上板验证。
 - reduction为"mean"时，图模式的N取输入predict的元素数；aclnn接口的N取广播后的元素数。
 
