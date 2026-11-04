@@ -26,6 +26,7 @@
 #include "../../op_kernel/arch35/add_rms_norm_dynamic_quant_tiling_data.h"
 #include "../../op_kernel/arch35/add_rms_norm_dynamic_quant_tiling_key.h"
 #include "tiling/tiling_api.h"
+#include "op_host/util/op_const_def.h"
 
 namespace optiling {
 
@@ -104,7 +105,7 @@ private:
 };
 
 struct AddRmsNormDynamicQuantCompileInfo {
-    platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND950;
+    NpuArch curNpuArch = Ops::Base::DAV_3510;
     uint64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
 };

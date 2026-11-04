@@ -534,7 +534,7 @@ ge::graphStatus TilingPrepare4AddRmsNormDynamicQuant(gert::TilingParseContext* c
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "CompileInfoPtr is null");
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->curSocVersion = ascendcPlatform.GetSocVersion();
+    compileInfoPtr->curNpuArch = ascendcPlatform.GetCurNpuArch();
     compileInfoPtr->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->maxUbSize);
     return ge::GRAPH_SUCCESS;
