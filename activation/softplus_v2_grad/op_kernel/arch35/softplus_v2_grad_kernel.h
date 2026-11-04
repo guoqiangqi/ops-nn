@@ -189,7 +189,7 @@ class SoftplusV2GradKernel {
     AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
+    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots]{};
     int64_t nddmaOuterIters_[kMaxInputSlots];
     int64_t nddma_dims_;
     bool compactBroadcast_ = false;
