@@ -408,23 +408,11 @@ ge::graphStatus LpNormV2Tiling::RunTiling(const ReduceOpCompileInfo* compileInfo
     return SetTilingData();
 }
 
-ge::graphStatus Tiling4LpNormV2Func(gert::TilingContext* context)
+// individual-op supplies platform information directly without a TilingParse phase.
+// Keep both entry paths on the same hardware queries and validation rules.
+template <typename Context>
+static ge::graphStatus InitLpNormV2CompileInfo(Context* context, ReduceOpCompileInfo* compileInfo)
 {
-    OP_LOGD(context->GetNodeName(), "Tiling4LpNormV2Func running begin");
-
-    auto compileInfo = context->GetCompileInfo<ReduceOpCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-
-    OP_LOGD(context->GetNodeName(), "Tiling4LpNormV2Func enter LpNormV2 tiling.");
-    LpNormV2Tiling tiling(context);
-    return tiling.RunTiling(compileInfo);
-}
-
-ge::graphStatus TilingPrepare4LpNormV2(gert::TilingParseContext* context)
-{
-    auto compileInfo = context->GetCompiledInfo<ReduceOpCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -465,6 +453,32 @@ ge::graphStatus TilingPrepare4LpNormV2(gert::TilingParseContext* context)
             compileInfo->vRegSize);
 
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Tiling4LpNormV2Func(gert::TilingContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Tiling4LpNormV2Func running begin");
+
+    auto compileInfo = context->GetCompileInfo<ReduceOpCompileInfo>();
+    ReduceOpCompileInfo localCompileInfo{};
+    if (compileInfo == nullptr) {
+        OP_CHECK_IF(InitLpNormV2CompileInfo(context, &localCompileInfo) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "Initialize LpNormV2 compile info from platform failed."),
+                    return ge::GRAPH_FAILED);
+        compileInfo = &localCompileInfo;
+        OP_LOGD(context->GetNodeName(), "Initialized compile info from runtime platform for LpNormV2 tiling.");
+    }
+
+    OP_LOGD(context->GetNodeName(), "Tiling4LpNormV2Func enter LpNormV2 tiling.");
+    LpNormV2Tiling tiling(context);
+    return tiling.RunTiling(compileInfo);
+}
+
+ge::graphStatus TilingPrepare4LpNormV2(gert::TilingParseContext* context)
+{
+    auto compileInfo = context->GetCompiledInfo<ReduceOpCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    return InitLpNormV2CompileInfo(context, compileInfo);
 }
 
 IMPL_OP_OPTILING(LpNormV2).Tiling(Tiling4LpNormV2Func).TilingParse<ReduceOpCompileInfo>(TilingPrepare4LpNormV2);
