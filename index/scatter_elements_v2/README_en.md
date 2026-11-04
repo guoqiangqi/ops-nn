@@ -105,3 +105,11 @@ None
 | Invocation method | Invocation sample                                                                   | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_scatter](./examples/test_aclnn_scatter.cpp) | Invokes the ScatterElementsV2 operator through the [aclnnScatter&aclnnInplaceScatter](./docs/aclnnScatter&aclnnInplaceScatter_en.md) API. |
+
+## ScatterReduce Internal Workspace Optimization
+
+On A2/A3, FP32 sum with `include_self=false` along the first axis is split into feature-column tiles. Each tile contains all updates for its output columns and reuses the first-hit state in ScatterElementsV2. Output positions without updates retain self. The tile width is selected based on the number of output rows, the device Vector Core count, and the temporary tensor budget.
+
+This path supports contiguous two-dimensional ND self/src/out tensors and INT32/INT64 indices that are either contiguous or expanded with strides `[1,0]`. The index and src shapes must match, and their column count must match self. The output must have at least 32768 rows, and the number of update elements must be at least 8×1024². Partially overlapping storage and other layouts use the generic path. Support for the public API parameter combination is provided by subsequent PRs associated with [requirement #7692](https://gitcode.com/cann/ops-nn/issues/7692).
+
+Workspace tiling boundary cases are included in `tests/ut/op_api/test_aclnn_scatter_reduce.cpp` and run together with the ScatterReduce API tests. System tests use the existing ATK configuration and executor in `tests/st/aclnnScatterReduce/`.
