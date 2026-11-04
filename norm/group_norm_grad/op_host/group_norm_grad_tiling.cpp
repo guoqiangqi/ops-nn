@@ -617,7 +617,8 @@ ge::graphStatus TilingGroupNormGrad(gert::TilingContext* context)
 {
     auto compileInfo = context->GetCompileInfo<GroupNormGradCompileInfo>();
     if (compileInfo->isRegBase) {
-        // regbase 场景由注册路由机制按优先级调度（empty=100 优先，mix=200 兜底）
+        // regbase 场景由注册路由机制按优先级调度（empty=100 → BatchGroupFullLoad=110 →
+        // BatchGroupRecompute=120 → mix=200 兜底，2026-11-04 按模板定位重设路由）
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     context->SetScheduleMode(SCHEDULE_MODE);

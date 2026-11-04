@@ -28,7 +28,6 @@ static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
 static constexpr uint16_t DIM0 = 0;
 static constexpr uint16_t DIM1 = 1;
 static constexpr uint16_t MIN_X_DIM = 2;
-static constexpr uint32_t UPPER_CARRYING_LIMIT = 8000;
 static constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 
 static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
@@ -141,17 +140,15 @@ ge::graphStatus GroupNormGradTilingBase::InputCheck(gert::Shape& dyShape)
 
 ge::graphStatus GroupNormGradTilingBase::ParamsCheck()
 {
-    // C / G must not be zero, and C must be an integer multiple of G
-    // while also not exceeding the operator's current carrying capacity.
+    // C / G must not be zero, and C must be an integer multiple of G.
+    // 各模板承载能力由自身IsCapable动态判定（batch_group_recompute重计算模板按CpgFactor分块承接任意
+    // 超大CperG），此处不再做静态CperG上限拦截。
     auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();
-    if (commonParams.CPerG == 0 || commonParams.C % commonParams.G != 0 || commonParams.CPerG > UPPER_CARRYING_LIMIT) {
+    if (commonParams.CPerG == 0 || commonParams.C % commonParams.G != 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
             ("The C axis(first axis) of parameter dy must can be completely divided into num_groups(" +
-             std::to_string(commonParams.G) +
-             ") uniform groups, "
-             "and each group must not be empty or exceed the operator's current carrying capacity( " +
-             std::to_string(UPPER_CARRYING_LIMIT) + ")")
+             std::to_string(commonParams.G) + ") uniform groups, and each group must not be empty")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
