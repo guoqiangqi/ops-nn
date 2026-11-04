@@ -74,6 +74,22 @@ TEST_F(GeluQuant, GeluQuant_infershape_scalar_x_fail)
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_FAILED);
 }
 
+TEST_F(GeluQuant, GeluQuant_infershape_static_rank_one_x)
+{
+    ge::op::GeluQuant op;
+    op.UpdateInputDesc("x", create_desc({8}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("input_scale", create_desc({1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("input_offset", create_desc({1}, ge::DT_FLOAT));
+    op.SetAttr("approximate", "none");
+    op.SetAttr("quant_mode", "static");
+    op.SetAttr("dst_type", 2);
+    op.SetAttr("round_mode", "rint");
+
+    ASSERT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({8}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({}));
+}
+
 TEST_F(GeluQuant, GeluQuant_InferDtype_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GeluQuant"), nullptr);
