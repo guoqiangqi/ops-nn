@@ -18,6 +18,7 @@ import csv
 import json
 import os
 import re
+import select
 import shutil
 import statistics
 import subprocess
@@ -42,27 +43,74 @@ def load_cfg(path):
         return json.load(f)
 
 
+class Tee(object):
+    """Duplicate stdout to a log file (append, line buffered)."""
+
+    def __init__(self, path):
+        self.f = open(path, "a", encoding="utf-8", buffering=1)
+        self.stdout = sys.stdout
+
+    def write(self, s):
+        self.stdout.write(s)
+        self.f.write(s)
+
+    def flush(self):
+        self.stdout.flush()
+        self.f.flush()
+
+
 def run_shell(cmd, cwd, timeout, check=True, env=None):
+    """Run cmd, stream its output line by line (visible live + into tee'd log).
+
+    Timeout is silence-based: killed only if NO output for `timeout` seconds,
+    so long but progressing builds never get killed.
+    """
     print("    $ %s   (cwd=%s)%s" % (cmd, cwd, "  [env: %s]" % env if env else ""))
     full_env = None
     if env:
         full_env = dict(os.environ)
         full_env.update(env)
-    try:
-        r = subprocess.run(["bash", "-c", cmd], cwd=cwd, timeout=timeout, env=full_env,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    except subprocess.TimeoutExpired:
-        print("    [TIMEOUT] %ds exceeded" % timeout)
+    proc = subprocess.Popen(["bash", "-c", cmd], cwd=cwd, env=full_env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    fd = proc.stdout.fileno()
+    pending = b""
+    lines = []
+    silence = 0
+    start = time.time()
+    while True:
+        r, _, _ = select.select([fd], [], [], 5.0)
+        if not r:
+            silence += 5
+            if silence >= timeout:
+                proc.kill()
+                proc.wait()
+                print("    [TIMEOUT] no output for %ds (total %.0fs), killed" % (
+                    silence, time.time() - start))
+                if check:
+                    raise RuntimeError("command timeout: %s" % cmd)
+                return None
+            continue
+        silence = 0
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            break
+        pending += chunk
+        while b"\n" in pending:
+            raw, pending = pending.split(b"\n", 1)
+            txt = raw.decode("utf-8", "replace").rstrip()
+            lines.append(txt)
+            print("      | %s" % txt)
+    if pending:
+        txt = pending.decode("utf-8", "replace").rstrip()
+        lines.append(txt)
+        print("      | %s" % txt)
+    rc = proc.wait()
+    if rc != 0:
+        print("    [FAILED rc=%d] see lines above" % rc)
         if check:
-            raise
-        return None
-    out = r.stdout.decode("utf-8", "replace")
-    if r.returncode != 0:
-        print("    [FAILED rc=%d] tail:\n%s" % (r.returncode, "\n".join(out.splitlines()[-15:])))
-        if check:
-            raise RuntimeError("command failed: %s" % cmd)
-        return out
-    return out
+            raise RuntimeError("command failed (rc=%d): %s" % (rc, cmd))
+        return "\n".join(lines)
+    return "\n".join(lines)
 
 
 # ---------------- case parsing ----------------
@@ -319,12 +367,24 @@ def read_duration(cfg):
     return float(m.group()) if m else None
 
 
-def evaluate(bm, bn, cfg, sp, case, done):
+def evaluate(bm, bn, cfg, sp, case, done, progress=None):
     key = (bm, bn)
     reps_want = int(cfg.get("reps", 3))
     if key in done and done[key][1] >= reps_want:
         print("  [cache] %s = %s (%d reps)" % (key, done[key][0], done[key][1]))
         return done[key][0]
+    head = "[%d/%d] " % progress if progress else ""
+    best_s = ""
+    cand = [(v[0], k) for k, v in done.items() if v[0] != float("inf")]
+    if cand:
+        bd, bk = min(cand)
+        best_s = " | best %.6g @ %s" % (bd, bk)
+    eta_s = ""
+    t0 = cfg.get("_t0")
+    if progress and t0:
+        el = time.time() - t0
+        eta_s = " | %.0fmin elapsed, ETA ~%.0fmin" % (el / 60.0, el / progress[0] * (progress[1] - progress[0]) / 60.0)
+    print("== %sbaseM=%d baseN=%d%s%s" % (head, bm, bn, best_s, eta_s))
     ref = ref_metrics(bm, bn, sp, case, cfg)
     print("  ref: mCnt=%d nCnt=%d totalCnt=%d coreStreamK=%s usedCoreNum=%d" % (
         ref["mCnt"], ref["nCnt"], ref["totalCnt"],
@@ -396,8 +456,10 @@ def order_space(space, sp, cfg):
 
 def grid_search(sp, cfg, case, done):
     best, best_d = None, float("inf")
-    for p in order_space(sp["space"], sp, cfg):
-        d = evaluate(p[0], p[1], cfg, sp, case, done)
+    ordered = order_space(sp["space"], sp, cfg)
+    total = len(ordered)
+    for i, p in enumerate(ordered):
+        d = evaluate(p[0], p[1], cfg, sp, case, done, progress=(i + 1, total))
         if d < best_d:
             best, best_d = p, d
     return best, best_d
@@ -453,6 +515,11 @@ def main():
     args = ap.parse_args()
 
     cfg = load_cfg(args.config)
+    log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), cfg.get("log_file", "tune.log"))
+    sys.stdout = Tee(log_path)
+    print("\n" + "=" * 20 + " run %s: %s " % (time.strftime("%F %T"), " ".join(sys.argv[1:]) or "(default)")
+          + "=" * 20)
+    print("== log file: %s" % log_path)
     if args.mode:
         cfg["mode"] = args.mode
     if args.trials:
@@ -510,6 +577,7 @@ def main():
     if mode == "auto":
         mode = "grid" if len(sp["space"]) <= int(cfg.get("max_grid", 64)) else "tpe"
     print("== search mode: %s (reps=%d, already measured=%d)" % (mode, cfg.get("reps", 3), len(done)))
+    cfg["_t0"] = time.time()
 
     try:
         if mode == "grid":
@@ -533,6 +601,7 @@ def main():
     else:
         print("\n== no valid measurement; check run commands / result csv")
     print("== details in %s" % cfg.get("out_log", "tuning_result.csv"))
+    print("== full log  in %s" % log_path)
 
 
 if __name__ == "__main__":
