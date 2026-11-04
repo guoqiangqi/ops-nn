@@ -360,28 +360,13 @@ def fmt_cmd(tpl, cfg):
                       genetic=cfg.get("genetic", ""))
 
 
-def csv_snapshot(cfg):
-    """Content fingerprint: (size, last-matching-row raw). None if file/rows missing."""
-    path = os.path.join(cfg["aclnn_root"], cfg["result_csv"])
-    if not os.path.exists(path):
-        return None
+def remove_file(path):
+    """Best-effort delete (sync barrier: next run must produce a fresh file)."""
     try:
-        st = os.stat(path)
-        with open(path, "r", encoding="utf-8-sig", newline="") as f:
-            rows = list(csv.DictReader(f))
-    except Exception:
-        return None
-    if not rows:
-        return None
-    want = cfg.get("case_name", "")
-    matched = [r for r in rows if want and want in str(r.values())] or rows
-    if not matched:
-        return None
-    field = cfg.get("duration_field", "duration")
-    if field not in matched[0]:
-        cands = [k for k in matched[0] if k and "duration" in k.strip().lower()]
-        field = cands[0] if cands else field
-    return (st.st_size, "%s|%s" % (matched[-1].get("case_name", ""), matched[-1].get(field, "")))
+        if os.path.exists(path):
+            os.remove(path)
+    except OSError as e:
+        print("    [warn] failed to remove %s: %s" % (path, e))
 
 
 def read_duration(cfg):
@@ -435,23 +420,29 @@ def evaluate(bm, bn, cfg, sp, case, done, progress=None):
         apply_source_patch(cfg, bm, bn)
         build_and_deploy(cfg)
     durs = []
+    csv_path = os.path.join(cfg["aclnn_root"], cfg["result_csv"])
     for tpl in cfg.get("per_candidate_cmds", []):
+        # blocking: run_shell waits for process exit (proc.wait), fully synchronous
         run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
     wait_s = int(cfg.get("csv_wait_sec", 60))
     for rep in range(reps_want):
-        snap_before = csv_snapshot(cfg)
+        # sync barrier 1: remove stale csv so any file seen below MUST come from this rep
+        remove_file(csv_path)
         for tpl in cfg.get("per_rep_cmds", []):
+            # blocking: waits for the npu_off process tree to exit before continuing
             run_shell(fmt_cmd(tpl, cfg), cfg["aclnn_root"], run_to, env=env, check=False)
         d = None
         deadline = time.time() + wait_s
         while time.time() < deadline:
-            snap_now = csv_snapshot(cfg)
-            if snap_now is not None and snap_now != snap_before:
-                d = read_duration(cfg)  # content actually changed by this rep
+            if os.path.exists(csv_path):
+                time.sleep(2)  # let the writer finish the row, avoid partial read
+                d = read_duration(cfg)
                 break
             time.sleep(2)
+        # sync barrier 2: delete after read; next rep starts from a clean slate
+        remove_file(csv_path)
         if d is None:
-            print("    [stale] csv content unchanged after %ds wait -> measurement dropped" % wait_s)
+            print("    [no-result] csv not produced within %ds -> measurement dropped" % wait_s)
         print("    rep%d duration=%s" % (rep, d))
         if d is not None:
             durs.append(d)
