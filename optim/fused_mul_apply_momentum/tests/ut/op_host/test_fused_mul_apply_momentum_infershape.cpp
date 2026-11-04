@@ -111,3 +111,69 @@ TEST_F(FusedMulApplyMomentumInferShape, known_dynamic_dimension_conflict)
 {
     CheckDynamicRanks({-1, 3}, {2, 4}, ge::GRAPH_FAILED);
 }
+
+static void CheckScalarBoundary(std::initializer_list<int64_t> dims, int scalarIndex, ge::graphStatus expected,
+                                int missingIndex = -1)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMulApplyMomentum");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape tensor = {{2, 0, 3}, {2, 0, 3}};
+    gert::StorageShape scalar = {{1}, {1}};
+    gert::StorageShape candidate = {dims, dims};
+    gert::StorageShape outVar = {{}, {}};
+    gert::StorageShape outAccum = {{}, {}};
+    std::vector<gert::StorageShape*> inputs = {&tensor, &tensor, &scalar, &tensor, &scalar, &scalar};
+    if (scalarIndex >= 0) {
+        inputs[scalarIndex] = &candidate;
+    }
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes(inputs)
+                      .OutputShapes({&outVar, &outAccum})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(context->GetComputeNodeInfo()->GetInputsNum(), 6U);
+    if (missingIndex >= 0) {
+        reinterpret_cast<gert::KernelContext*>(context)->MutableInput(missingIndex)->Set(nullptr, nullptr);
+        ASSERT_EQ(context->GetInputShape(missingIndex), nullptr);
+    }
+    EXPECT_EQ(impl->infer_shape(context), expected);
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, invalid_scalars_rejected_before_empty_graph_folding)
+{
+    for (int index : {2, 4, 5}) {
+        CheckScalarBoundary({0}, index, ge::GRAPH_FAILED);
+        CheckScalarBoundary({2}, index, ge::GRAPH_FAILED);
+        CheckScalarBoundary({1, 2}, index, ge::GRAPH_FAILED);
+        CheckScalarBoundary({-1, 2}, index, ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, scalar_dynamic_shapes_and_singletons_preserved)
+{
+    for (int index : {2, 4, 5}) {
+        CheckScalarBoundary({}, index, ge::GRAPH_SUCCESS);
+        CheckScalarBoundary({1, 1}, index, ge::GRAPH_SUCCESS);
+        CheckScalarBoundary({-1}, index, ge::GRAPH_SUCCESS);
+        CheckScalarBoundary({-2}, index, ge::GRAPH_SUCCESS);
+        CheckScalarBoundary({1, -1}, index, ge::GRAPH_SUCCESS);
+    }
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, all_required_shape_pointers_are_checked)
+{
+    for (int index = 0; index < 6; ++index) {
+        CheckScalarBoundary({1}, -1, ge::GRAPH_FAILED, index);
+    }
+}
+
+TEST_F(FusedMulApplyMomentumInferShape, null_infer_context_is_rejected)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedMulApplyMomentum");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    EXPECT_EQ(impl->infer_shape(nullptr), ge::GRAPH_FAILED);
+}

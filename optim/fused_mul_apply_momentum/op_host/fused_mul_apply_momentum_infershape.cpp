@@ -47,8 +47,25 @@ static bool ShapeConsistentWithVar(const gert::Shape& varShape, const gert::Shap
     return true;
 }
 
+static bool ScalarShapeCanHaveOneElement(const gert::Shape& shape)
+{
+    if (IsUnknownRankShape(shape)) {
+        return true;
+    }
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim != 1 && dim != -1) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum begin.");
     const auto inShape = context->GetInputShape(0);
     if (inShape == nullptr) {
@@ -74,6 +91,17 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMulApplyMomentum", "var, x1", "var shape != x1 shape",
                                                "var, accum and x1 must have identical shapes");
         return ge::GRAPH_FAILED;
+    }
+    for (size_t inputIndex : {size_t{2}, size_t{4}, size_t{5}}) {
+        const auto* scalarShape = context->GetInputShape(inputIndex);
+        if (scalarShape == nullptr) {
+            OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "scalar input shape");
+            return ge::GRAPH_FAILED;
+        }
+        if (!ScalarShapeCanHaveOneElement(*scalarShape)) {
+            OP_LOGE(context->GetNodeName(), "lr, momentum and x2 must each contain exactly one element");
+            return ge::GRAPH_FAILED;
+        }
     }
     static const std::vector<int64_t> outIdxs{0, 1};
     for (int64_t idx : outIdxs) {
