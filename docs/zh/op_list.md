@@ -5810,6 +5810,16 @@
   </tr>
   <tr>
     <td>vfusion</td>
+    <td><a href="../../vfusion/modulate/README.md">modulate</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现特征的自适应缩放（scale）和平移（shift）。</td>
+  </tr>
+  <tr>
+    <td>vfusion</td>
     <td><a href="../../vfusion/modulate_grad/README.md">modulate_grad</a></td>
     <td>✓</td>
     <td>✓</td>
