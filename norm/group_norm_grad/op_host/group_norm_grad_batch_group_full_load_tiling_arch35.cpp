@@ -61,6 +61,10 @@ constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 // hwAlign改HxW会破坏LoadAlign行首对齐）
 constexpr int64_t FULL_LOAD_MAX_CPERG = 4096;
 constexpr int64_t FULL_LOAD_MAX_HW = 256;
+// 折叠带(2VL,256]的cpg上限：未对齐HxW折叠走padded 2D拷贝有MTE慢路径，cpg大(数据量大)时
+// 惩罚超赢面（fzp_n32_g32_c64_h129 cpg=64实测1.71×回归）；bc33全量cpg=1不受影响，
+// 赢面case cpg≤12（fzu_n46_g33_c7_h167 0.66×/fzu_n135_g41_c12_h156f 0.57×）
+constexpr int64_t FULL_LOAD_FOLD_MAX_CPERG = 16;
 // NG批载摊薄下界（单一门限）：NG<=512的hw1/小单g族实测1.08~1.9×劣化（块数少批摊薄
 // 不足，为旧g_full/c_full one-pass强域）；gPerTile>=1的可载性由DoOpTiling结构校验承接
 constexpr int64_t FULL_LOAD_MIN_NXG = 512;
@@ -207,8 +211,10 @@ ge::graphStatus GroupNormGradBatchGroupFullLoadTiling::GetShapeAttrsInfo()
         for (uint32_t dimIdx = 2; dimIdx < dyQuick.GetDimNum(); dimIdx++) {
             quickHw *= dyQuick.GetDim(dimIdx);
         }
-        if (quickN * (*quickG) <= FULL_LOAD_MIN_NXG || quickCpg > FULL_LOAD_MAX_CPERG ||
-            quickHw > FULL_LOAD_MAX_HW) {
+        const int64_t quickVl = static_cast<int64_t>(quickInfo->vectorLen) / FLOAT_DTYPE_BYTES;
+        if (quickN * (*quickG) <= FULL_LOAD_MIN_NXG || quickHw > FULL_LOAD_MAX_HW ||
+            (quickHw > 2 * quickVl && quickCpg > FULL_LOAD_FOLD_MAX_CPERG) ||
+            quickCpg > FULL_LOAD_MAX_CPERG) {
             return ge::GRAPH_PARAM_INVALID; // 域外早退：跳过本模板，框架按优先级回落
         }
     } while (false);
@@ -289,8 +295,15 @@ bool GroupNormGradBatchGroupFullLoadTiling::IsCapable()
     // gPerTile>=1的可载性约束由DoOpTiling结构校验承接（HW=1 flat批整g容量
     // gPerTile>=1、gFactor UB精确口径收缩到1仍放不下则拒绝），不满足时框架按
     // 优先级自动回落BatchGroupRecompute(120)/mix(200)兜底。
-    if (NxG_ <= FULL_LOAD_MIN_NXG || commonParams.CPerG > FULL_LOAD_MAX_CPERG ||
-        commonParams.HxW > FULL_LOAD_MAX_HW) {
+    if (NxG_ <= FULL_LOAD_MIN_NXG || commonParams.HxW > FULL_LOAD_MAX_HW) {
+        return false;
+    }
+    // 折叠带(2VL,256]cpg分档：未对齐HxW的padded 2D拷贝MTE慢路径在cpg大时惩罚超赢面
+    if (commonParams.HxW > 2 * static_cast<int64_t>(commonParams.vectorLen) &&
+        commonParams.CPerG > FULL_LOAD_FOLD_MAX_CPERG) {
+        return false;
+    }
+    if (commonParams.CPerG > FULL_LOAD_MAX_CPERG) {
         return false;
     }
     return true;
