@@ -409,4 +409,4 @@ class DeepNormAclnnSpec:
     tolerance = _ACLNN_TOLERANCE
 
 
-# 【不存在】e2e 通路: 未发现 torch_npu eager/aten 绑定到 aclnnDeepNorm.
+# 本插件当前注册 kernel 和 aclnn 通路，尚未注册 torch_npu e2e 通路。

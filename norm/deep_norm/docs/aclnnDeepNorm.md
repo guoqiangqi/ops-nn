@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量x的元素进行深度归一化，通过计算其均值和标准差，将每个元素标准化为具有零均值和单位方差的输出张量。
+- 接口功能：对输入张量x的元素进行深度归一化，先对`alpha * x + gx`沿归一化维度计算均值和方差，再使用`epsilon`归一化，并通过`gamma`缩放、`beta`偏置得到`y`。同时输出`mean`和`rstd`；最终输出`y`不保证零均值和单位方差。
 - 计算公式：
 
   $$
@@ -62,6 +62,8 @@ aclnnStatus aclnnDeepNorm(
 ```
 
 - 空Tensor约束：Atlas A2、Atlas A3及其他采用arch22实现的产品不支持空Tensor，`x`的各维度长度必须大于0；Ascend 950PR&950DT系列产品（A5，arch35）支持满足参数shape关系的空Tensor，维度长度允许为0。前导维度包含0时，三个输出均为空；仅归一化维度包含0时，`yOut`为空，`meanOut`、`rstdOut`按前导维度输出NaN。`gx`、`yOut`的shape仍须与`x`一致，`beta`、`gamma`的shape仍须与归一化维度一致。
+
+- 维度约束：`1 ≤ rank(gamma) = rank(beta) < rank(x) ≤ 8`，其中`rank(gamma)`最大为7；`beta`、`gamma`的shape必须与`x`的归一化尾部维度完全一致，不支持与`x`同秩的归一化参数。
 
 ## aclnnDeepNormGetWorkspaceSize
 
@@ -102,7 +104,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>gx（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入数据的梯度，用于反向传播，对应公式中的`gx`。</td>
+      <td>表示与加权后的`x`逐元素相加的输入数据，对应公式中的`gx`。</td>
       <td><ul><li>空Tensor支持情况见“空Tensor约束”。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape维度和输入`x`的维度相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -152,7 +154,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>meanOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示计算输出的均值，用于归一化操作，对应公式中的`mean`。</td>
+      <td>表示中间张量`alpha * x + gx`沿归一化维度的均值，对应公式中的`mean`。</td>
       <td><ul><li>空Tensor支持情况见“空Tensor约束”。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -162,7 +164,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示计算输出的标准差倒数，用于归一化操作，对应公式中`rstd`。</td>
+      <td>表示中间张量`alpha * x + gx`沿归一化维度的方差加上`epsilon`后开平方的倒数，对应公式中的`rstd`。</td>
       <td><ul><li>空Tensor支持情况见“空Tensor约束”。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和输入`x`前几维的维度相同，前几维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -301,8 +303,8 @@ aclnnStatus aclnnDeepNorm(
   DOUBLE：指令不支持DOUBLE。
 
 - 边界值场景说明：
-  - 当输入是Inf时，输出为Inf。
-  - 当输入是NaN时，输出为NaN。
+  - Inf按计算公式传播，三个输出不保证均为Inf。例如，某归一化组的中间张量含正Inf，其余元素及属性为有限值时，均值为正Inf，中心化涉及Inf减Inf，可能使`rstdOut`和`yOut`产生NaN；实际结果取决于Inf所在参数、符号及运算过程。仅`beta`或`gamma`含Inf时，不影响`meanOut`和`rstdOut`，对应的`yOut`可能为Inf或NaN。
+  - 若中间张量`alpha * x + gx`的某归一化组含NaN，则该组的`meanOut`、`rstdOut`和`yOut`为NaN；仅`beta`或`gamma`含NaN时，影响对应的`yOut`元素，不影响`meanOut`和`rstdOut`。
 
 - 确定性计算：
   - aclnnDeepNorm默认确定性实现。

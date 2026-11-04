@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Performs deep normalization on the elements of the input tensor x by computing its mean and standard deviation, normalizing each element to an output tensor with zero mean and unit variance.
+- Description: Performs deep normalization on the elements of the input tensor x by computing the mean and variance of `alpha * x + gx` over the normalized dimensions, normalizing using `epsilon`, and applying scale `gamma` and bias `beta` to produce `y`. It also returns `mean` and `rstd`. The final output `y` is not guaranteed to have zero mean or unit variance.
 - Formula:
 
   $$
@@ -64,6 +64,8 @@ aclnnStatus aclnnDeepNorm(
 ```
 
 - Empty tensor constraints: Atlas A2, Atlas A3, and other products using arch22 do not support empty tensors; every dimension size of `x` must be greater than 0. Ascend 950PR&950DT products (A5, arch35) support empty tensors that satisfy the parameter shape relationships; dimension sizes may be 0. If a leading dimension is 0, all three outputs are empty. If only a normalized dimension is 0, `yOut` is empty, while `meanOut` and `rstdOut` contain NaN for each leading index. The shapes of `gx` and `yOut` must still match `x`, and the shapes of `beta` and `gamma` must still match the normalized dimensions.
+
+- Rank constraints: `1 ≤ rank(gamma) = rank(beta) < rank(x) ≤ 8`, with `rank(gamma)` at most 7. The shapes of `beta` and `gamma` must exactly match the normalized trailing dimensions of `x`; normalization parameters with the same rank as `x` are not supported.
 
 ## aclnnDeepNormGetWorkspaceSize
 
@@ -104,7 +106,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>gx (aclTensor*)</td>
       <td>Input</td>
-      <td>Gradient of the input data, used for backward propagation, corresponding to `gx` in the formula.</td>
+      <td>Input added elementwise to the weighted `x`, corresponding to `gx` in the formula.</td>
       <td><ul><li>See the empty tensor constraints.</li><li>The data type is the same as the data type of `x`.</li><li>The shape dimensions are the same as those of input `x`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
@@ -154,7 +156,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>meanOut (aclTensor*)</td>
       <td>Output</td>
-      <td>Mean of the computed output, used for normalization. Corresponds to `mean` in the formula.</td>
+      <td>Mean of the intermediate tensor `alpha * x + gx` over the normalized dimensions, corresponding to `mean` in the formula.</td>
       <td><ul><li>See the empty tensor constraints.</li><li>The shape satisfies the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with input `x` (the leading dimensions have the same sizes as those of input `x`, where the leading dimensions are the ones that do not need normalization, and the remaining dimensions are of size 1).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -164,7 +166,7 @@ aclnnStatus aclnnDeepNorm(
     <tr>
       <td>rstdOut (aclTensor*)</td>
       <td>Output</td>
-      <td>Reciprocal of the standard deviation in the computation output, used for normalization, corresponding to `rstd` in the formula.</td>
+      <td>Reciprocal square root of the variance of `alpha * x + gx` over the normalized dimensions plus `epsilon`, corresponding to `rstd` in the formula.</td>
       <td><ul><li>See the empty tensor constraints.</li><li>The shape satisfies the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with input `x` (the leading dimensions have the same sizes as those of input `x`, where the leading dimensions are the ones that do not need normalization, and the remaining dimensions are of size 1).</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -303,8 +305,8 @@ aclnnStatus aclnnDeepNorm(
   DOUBLE: The instruction does not support DOUBLE.
 
 - Boundary value scenario description:
-  - When the input is Inf, the output is Inf.
-  - When the input is NaN, the output is NaN.
+  - Inf propagates according to the formula; the three outputs are not necessarily Inf. For example, if an intermediate normalization group contains positive Inf and its other elements and the attributes are finite, its mean is positive Inf. Centering involves Inf minus Inf, which may produce NaN in `rstdOut` and `yOut`; actual results depend on the parameter containing Inf, its sign, and the operations. Inf only in `beta` or `gamma` does not affect `meanOut` or `rstdOut`, while the corresponding `yOut` may be Inf or NaN.
+  - If a normalization group of `alpha * x + gx` contains NaN, its `meanOut`, `rstdOut`, and `yOut` are NaN. NaN only in `beta` or `gamma` affects the corresponding `yOut` elements without affecting `meanOut` or `rstdOut`.
 
 - Deterministic computation:
   - aclnnDeepNorm defaults to a deterministic implementation.

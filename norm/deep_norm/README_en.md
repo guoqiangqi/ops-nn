@@ -17,7 +17,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Performs deep normalization on the elements of input tensor x. By computing the mean and standard deviation, it normalizes each element into an output tensor with zero mean and unit variance. Specifically, the input tensor `x` is first multiplied by the weight `alpha` and then added to `gx` to obtain the intermediate tensor `x'`. Then the mean `mean` and the reciprocal of the standard deviation `rstd` of `x'` are computed along the normalization dimensions to complete the normalization, and the output tensor `y` is obtained through `gamma` scaling and `beta` bias. The operator outputs `mean`, `rstd`, and `y` at the same time.
+- Operator function: Performs deep normalization on the elements of input tensor x. It normalizes the intermediate tensor obtained by weighted addition and then applies scaling and bias. The final output is not guaranteed to have zero mean or unit variance. Specifically, the input tensor `x` is first multiplied by the weight `alpha` and then added to `gx` to obtain the intermediate tensor `x'`. Then the mean `mean` and the reciprocal of the standard deviation `rstd` of `x'` are computed along the normalization dimensions to complete the normalization, and the output tensor `y` is obtained through `gamma` scaling and `beta` bias. The operator outputs `mean`, `rstd`, and `y` at the same time.
 - Formula:
 
   $$
@@ -125,7 +125,7 @@ English | [简体中文](./README.md)
 - The shapes of `mean` and `rstd` must be consistent with the leading dimensions of `x`, the trailing dimensions corresponding to normalization must all be `1`, and the shapes of `mean` and `rstd` must be consistent.
 - Empty tensor constraints: Atlas A2, Atlas A3, and other products using arch22 do not support empty tensors; every dimension size of `x` must be greater than 0. Ascend 950PR&950DT products (A5, arch35) support empty tensors that satisfy the parameter shape relationships; dimension sizes may be 0. If a leading dimension is 0, all three outputs are empty. If only a normalized dimension is 0, `y` is empty, while `mean` and `rstd` contain NaN for each leading index. The shapes of `gx` and `y` must still match `x`, and the shapes of `beta` and `gamma` must still match the normalized dimensions.
 - For non-empty inputs, arch35 tiling checks that the row count, normalization length, and aligned length fit in `uint32`.
-- arch35 tiling switches between the full-load and partial-load paths based on the reduce dimension length and the UB space; the partial-load scenario requires additional workspace.
+- arch35 tiling switches between the full-load and partial-load paths based on the reduce dimension length and the UB space; neither path requests additional operator workspace (tiling sets its size to 0). When calling the aclnn API, allocate workspace according to the size returned by the first-phase API.
 
 ## Invocation Description
 

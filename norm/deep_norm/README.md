@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入张量x的元素进行深度归一化，通过计算其均值和标准差，将每个元素标准化为具有零均值和单位方差的输出张量。具体地说，先将输入张量`x`乘以权重`alpha`后与`gx`相加，得到中间张量`x'`；再沿归一化维度计算`x'`的均值`mean`和标准差倒数`rstd`，完成归一化，并通过`gamma`缩放、`beta`偏置得到输出张量`y`。算子同时输出`mean`、`rstd`和`y`。
+- 算子功能：对输入张量x的元素进行深度归一化，对加权相加后的中间张量进行归一化，再通过缩放和偏置得到输出；最终输出不保证零均值和单位方差。具体地说，先将输入张量`x`乘以权重`alpha`后与`gx`相加，得到中间张量`x'`；再沿归一化维度计算`x'`的均值`mean`和标准差倒数`rstd`，完成归一化，并通过`gamma`缩放、`beta`偏置得到输出张量`y`。算子同时输出`mean`、`rstd`和`y`。
 - 计算公式：
 
   $$
@@ -123,7 +123,7 @@
 - `mean`、`rstd` 的 shape 必须与 `x` 的前导维一致，归一化对应的尾部维必须全部为 `1`，且 `mean` 与 `rstd` 的 shape 必须一致。
 - 空Tensor约束：Atlas A2、Atlas A3及其他采用arch22实现的产品不支持空Tensor，`x`的各维度长度必须大于0；Ascend 950PR&950DT系列产品（A5，arch35）支持满足参数shape关系的空Tensor，维度长度允许为0。前导维度包含0时，三个输出均为空；仅归一化维度包含0时，`y`为空，`mean`、`rstd`按前导维度输出NaN。`gx`、`y`的shape仍须与`x`一致，`beta`、`gamma`的shape仍须与归一化维度一致。
 - arch35 tiling 对非空输入的行数、归一化长度及对齐长度进行范围检查，相关值必须能以 `uint32` 表示。
-- arch35 tiling 会根据 reduce 维长度和 UB 空间在 full-load / partial-load 两条路径间切换；partial-load 场景需要额外 workspace。
+- arch35 tiling 会根据 reduce 维长度和 UB 空间在 full-load / partial-load 两条路径间切换；full-load 和 partial-load 均不申请额外的算子 workspace（tiling 设置为 0）。调用 aclnn API 时，所需 workspace 大小以第一段接口返回值为准。
 
 ## 调用说明
 
