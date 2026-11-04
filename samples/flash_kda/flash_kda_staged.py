@@ -760,24 +760,34 @@ class StageOneMatmul:
 
     @jit
     def issue_cached_score_mmads(self):
-        for index in range_constexpr(6):
-            right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (8 + index, 0))
-            mem_copy(self.shared_rhs_cache[index], right_source)
+        left_slots = (self.per_d_left_k_l0a, self.per_d_left_q_l0a)
+        # Reuse both existing L0A tiles to prefetch the next row.
         for kind in range_constexpr(2):
+            destination = self.raw_l0c_main if kind == 0 else self.raw_l0c_aux
+            first_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (kind, 0))
+            mem_copy(left_slots[0], first_source)
             for row_block in range_constexpr(4):
-                left_source = tile_slice(
-                    self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 * row_block + kind, 0)
-                )
-                if const_expr(kind == 0):
-                    mem_copy(self.per_d_left_k_l0a, left_source)
-                else:
-                    mem_copy(self.per_d_left_q_l0a, left_source)
+                left = left_slots[row_block % 2]
                 for col_block in range_constexpr(row_block + 1):
+                    index = row_block * (row_block + 1) // 2 + col_block
+                    if const_expr(kind == 0 and index == 0):
+                        for cache_index in range_constexpr(2):
+                            right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (8 + cache_index, 0))
+                            mem_copy(self.shared_rhs_cache[cache_index], right_source)
                     right = self.shared_rhs_cache[col_block if row_block < 2 else 2 + col_block]
-                    if const_expr(kind == 0):
-                        self.mm_per_d_kkt(row_block, col_block, right)
-                    else:
-                        self.mm_per_d_mqk(row_block, col_block, right)
+                    output = tile_slice(destination, (NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE), (row_block, col_block))
+                    matmul(output.reinterpret(layout=make_layout((NEUMANN_BLOCK_SIZE, NEUMANN_BLOCK_SIZE)), data_format="nz"), left, right, init=True)
+                    if const_expr(row_block + 1 < 4 and col_block == 0):
+                        next_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (2 * (row_block + 1) + kind, 0))
+                        mem_copy(left_slots[(row_block + 1) % 2], next_source)
+                    if const_expr(kind == 0 and index == 0):
+                        for cache_index in range_constexpr(2, 4):
+                            right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (8 + cache_index, 0))
+                            mem_copy(self.shared_rhs_cache[cache_index], right_source)
+                    if const_expr(kind == 0 and index == 1):
+                        for cache_index in range_constexpr(4, 6):
+                            right_source = tile_slice(self.l1_shared_score_cache, (NEUMANN_BLOCK_SIZE, SUPPORTED_HEAD_DIM), (8 + cache_index, 0))
+                            mem_copy(self.shared_rhs_cache[cache_index], right_source)
 
 
 @jit
