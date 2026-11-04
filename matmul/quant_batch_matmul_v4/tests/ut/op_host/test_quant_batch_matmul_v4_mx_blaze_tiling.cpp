@@ -1,0 +1,303 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <gtest/gtest.h>
+#include <cstring>
+#include <map>
+#include <string>
+
+#include "tiling_context_faker.h"
+#include "platform/platform_infos_def.h"
+#include "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_v4_tiling.h"
+
+namespace {
+using MxTilingData = DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData;
+static_assert(sizeof(MxTilingData) == 56, "V4 MX uses the shared 56-byte compact ABI");
+
+class MxV4Probe : public optiling::AdaptiveSlidingWindowMXBasicAPITilingV4 {
+public:
+    explicit MxV4Probe(gert::TilingContext* context) : AdaptiveSlidingWindowMXBasicAPITilingV4(context) {}
+    using AdaptiveSlidingWindowMXBasicAPITilingV4::GetShapeAttrsInfo;
+    using AdaptiveSlidingWindowMXBasicAPITilingV4::IsCapable;
+    const optiling::QuantBatchMatmulInfo& Inputs() const { return inputParams_; }
+    void SetTensorApiEnabled(bool enabled) { tensorApiEnabled_ = enabled; }
+    void SetAFullLoad(bool enabled) { isAFullLoad_ = enabled; }
+    void SetArch(NpuArch arch) { compileInfo_.npuArch = arch; }
+    bool HasCleanSolverState() const
+    {
+        return !isAFullLoad_ && !isBFullLoad_ && !isABFullLoad_ && !isBf16Mix_ && !isBf16Opt_ && !enableUncache_ &&
+               workspaceSize_ == 0UL && aicoreParams_.blockDim == 0UL;
+    }
+    void PoisonState()
+    {
+        inputParams_.isPerTensor = inputParams_.isPerChannel = inputParams_.isPertoken = true;
+        inputParams_.isHif4PerGroup = inputParams_.isDoubleScale = true;
+        inputParams_.batchA = inputParams_.batchB = inputParams_.batchC = 7UL;
+        inputParams_.mSizePerNpu = 128UL;
+        isAFullLoad_ = isBFullLoad_ = isABFullLoad_ = isBf16Mix_ = enableUncache_ = true;
+        isBf16Opt_ = true;
+        workspaceSize_ = 1024UL;
+        aicoreParams_.blockDim = 99UL;
+    }
+
+protected:
+    bool IsTensorApiEnabled() const override { return tensorApiEnabled_; }
+
+private:
+    bool tensorApiEnabled_ = true;
+};
+
+enum class InvalidInput {
+    NONE,
+    MISSING_A_SCALE,
+    WRONG_B_SCALE_DTYPE,
+    WRONG_SCALE_SHAPE,
+    WRONG_NZ_SHAPE,
+    WRONG_OUTPUT_SHAPE,
+    WRONG_BIAS_SHAPE,
+    WRONG_BIAS_DTYPE,
+    NON_NZ_B,
+    TRANSPOSE_A,
+    TRANSPOSE_B,
+    WRONG_GROUP,
+    BATCH,
+    NEGATIVE_DIMENSION,
+    UNALIGNED_N,
+    UNALIGNED_K,
+    EXTRA_OFFSET
+};
+
+struct MxCase {
+    bool hif4 = false;
+    bool bias = false;
+    bool arch9202 = false;
+    int64_t k = 192;
+    ge::DataType output = ge::DT_FLOAT16;
+    InvalidInput invalid = InvalidInput::NONE;
+    size_t capacity = 56;
+};
+
+class MxContext {
+public:
+    explicit MxContext(const MxCase& param)
+    {
+        const int64_t m = 33;
+        const int64_t n = param.invalid == InvalidInput::UNALIGNED_N ? 25 : 24;
+        const int64_t k = param.invalid == InvalidInput::UNALIGNED_K ? 65 : param.k;
+        const int64_t scaleK = (k + 63) / 64;
+        gert::StorageShape x1({m, k}, {m, k});
+        gert::StorageShape x2({n, k}, {(k + 63) / 64, (n + 15) / 16, 16, 64});
+        gert::StorageShape aScale({m, scaleK, 2}, {m, scaleK, 2});
+        const int64_t bScaleLastDim = param.hif4 ? 1 : 2;
+        gert::StorageShape bScale({n, scaleK, bScaleLastDim}, {n, scaleK, bScaleLastDim});
+        gert::StorageShape bias({1, n}, {1, n});
+        gert::StorageShape y({m, n}, {m, n});
+        gert::StorageShape offset({1}, {1});
+        ge::DataType biasDtype = param.output;
+        ge::DataType bScaleDtype = param.hif4 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0;
+        ge::Format bFormat = ge::FORMAT_FRACTAL_NZ;
+        int64_t groupSize = param.hif4 ? -1 : 32;
+        switch (param.invalid) {
+            case InvalidInput::WRONG_B_SCALE_DTYPE:
+                bScaleDtype = ge::DT_FLOAT;
+                break;
+            case InvalidInput::WRONG_SCALE_SHAPE:
+                aScale.MutableStorageShape().SetDim(2, 1);
+                break;
+            case InvalidInput::WRONG_NZ_SHAPE:
+                x2.MutableStorageShape().SetDim(3, 32);
+                break;
+            case InvalidInput::WRONG_OUTPUT_SHAPE:
+                y.MutableStorageShape().SetDim(1, n + 8);
+                break;
+            case InvalidInput::WRONG_BIAS_SHAPE:
+                bias.MutableStorageShape().SetDim(0, 2);
+                break;
+            case InvalidInput::WRONG_BIAS_DTYPE:
+                biasDtype = ge::DT_FLOAT;
+                break;
+            case InvalidInput::NON_NZ_B:
+                bFormat = ge::FORMAT_ND;
+                break;
+            case InvalidInput::WRONG_GROUP:
+                groupSize = 64;
+                break;
+            case InvalidInput::BATCH:
+                x1.MutableOriginShape() = gert::Shape({1, m, k});
+                break;
+            case InvalidInput::NEGATIVE_DIMENSION:
+                x1.MutableOriginShape().SetDim(0, -1);
+                break;
+            default:
+                break;
+        }
+        platform_.Init();
+        std::map<std::string, std::string> soc = {{"ai_core_cnt", "64"},
+                                                  {"cube_core_cnt", "64"},
+                                                  {"vector_core_cnt", "128"},
+                                                  {"l2_size", "134217728"},
+                                                  {"core_type_list", "CubeCore,VectorCore"}};
+        std::map<std::string, std::string> spec = {{"ub_size", "253952"},   {"l1_size", "524288"},
+                                                   {"l0_a_size", "65536"},  {"l0_b_size", "65536"},
+                                                   {"l0_c_size", "262144"}, {"cube_freq", "1650"}};
+        std::map<std::string, std::string> version = {
+            {"Short_SoC_version", param.arch9202 ? "Ascend960PR" : "Ascend960DT"},
+            {"NpuArch", param.arch9202 ? "9202" : "9201"}};
+        platform_.SetPlatformRes("SoCInfo", soc);
+        platform_.SetPlatformRes("AICoreSpec", spec);
+        platform_.SetPlatformRes("version", version);
+        platform_.SetCoreNumByCoreType("AICore");
+        std::map<std::string, std::string> intrinsics = {{"Intrinsic_fix_pipe_l0c2out", "float16"},
+                                                         {"Intrinsic_data_move_l12bt", "bf16"}};
+        platform_.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        raw_ = gert::TilingData::CreateCap(param.capacity);
+        workspace_ = gert::ContinuousVector::Create<size_t>(1);
+        holder_ = gert::TilingContextFaker()
+                      .NodeIoNum(10, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&x1, &x2, param.bias ? &bias : nullptr,
+                                    param.invalid == InvalidInput::MISSING_A_SCALE ? nullptr : &aScale, &bScale,
+                                    nullptr, nullptr, param.invalid == InvalidInput::EXTRA_OFFSET ? &offset : nullptr,
+                                    nullptr, nullptr})
+                      .OutputShapes({&y})
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_))
+                      .NodeInputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, param.hif4 ? Ops::NN::DT_HIFLOAT4 : ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, bFormat)
+                      .NodeInputTd(2, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, bScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(9, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, param.output, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(param.output)},
+                                  {"compute_type", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"transpose_x1",
+                                   Ops::NN::AnyValue::CreateFrom<bool>(param.invalid == InvalidInput::TRANSPOSE_A)},
+                                  {"transpose_x2",
+                                   Ops::NN::AnyValue::CreateFrom<bool>(param.invalid != InvalidInput::TRANSPOSE_B)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .TilingData(raw_.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace_.get()))
+                      .SetOpType("QuantBatchMatmulV4")
+                      .Build();
+    }
+    gert::TilingContext* Get() { return holder_.GetContext<gert::TilingContext>(); }
+
+private:
+    fe::PlatFormInfos platform_;
+    decltype(gert::TilingData::CreateCap(56)) raw_;
+    decltype(gert::ContinuousVector::Create<size_t>(1)) workspace_;
+    gert::KernelRunContextHolder holder_;
+};
+} // namespace
+
+TEST(QuantBatchMatmulV4MxBlaze, BothArchitecturesSerializeMixedModesAndLogicalKTails)
+{
+    for (bool arch9202 : {false, true}) {
+        for (bool hif4 : {false, true}) {
+            for (auto output : {ge::DT_FLOAT16, ge::DT_BF16}) {
+                for (bool bias : {false, true}) {
+                    for (int64_t k : {8, 64, 96, 192}) {
+                        SCOPED_TRACE(::testing::Message() << "arch9202=" << arch9202 << ", hif4=" << hif4
+                                                          << ", output=" << output << ", bias=" << bias << ", k=" << k);
+                        MxContext context({hif4, bias, arch9202, k, output});
+                        MxV4Probe tiling(context.Get());
+                        ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+                        ASSERT_EQ(context.Get()->GetRawTilingData()->GetDataSize(), 56U);
+                        MxTilingData data{};
+                        std::memcpy(&data, context.Get()->GetRawTilingData()->GetData(), sizeof(data));
+                        EXPECT_EQ(data.m, 33U);
+                        EXPECT_EQ(data.n, 24U);
+                        EXPECT_EQ(data.k, static_cast<uint32_t>(k));
+                        EXPECT_EQ(data.baseK % 64U, 0U);
+                        EXPECT_GT(data.baseK, 0U);
+                        EXPECT_EQ(data.groupSizeK, 32U);
+                        EXPECT_EQ(data.x1QuantMode, 8U);
+                        EXPECT_EQ(data.x2QuantMode, hif4 ? 64U : 8U);
+                        EXPECT_EQ(data.isBias, bias);
+                        EXPECT_TRUE(context.Get()->GetTilingKey() == 2321UL || context.Get()->GetTilingKey() == 2833UL);
+                        EXPECT_GT(context.Get()->GetBlockDim(), 0U);
+                        EXPECT_LE(context.Get()->GetBlockDim(), 64U);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, RejectsInvalidContractBeforeSolving)
+{
+    for (bool hif4 : {false, true}) {
+        for (auto invalid :
+             {InvalidInput::MISSING_A_SCALE, InvalidInput::WRONG_B_SCALE_DTYPE, InvalidInput::WRONG_SCALE_SHAPE,
+              InvalidInput::WRONG_NZ_SHAPE, InvalidInput::WRONG_OUTPUT_SHAPE, InvalidInput::WRONG_BIAS_SHAPE,
+              InvalidInput::WRONG_BIAS_DTYPE, InvalidInput::NON_NZ_B, InvalidInput::TRANSPOSE_A,
+              InvalidInput::TRANSPOSE_B, InvalidInput::WRONG_GROUP, InvalidInput::BATCH,
+              InvalidInput::NEGATIVE_DIMENSION, InvalidInput::UNALIGNED_N, InvalidInput::UNALIGNED_K,
+              InvalidInput::EXTRA_OFFSET}) {
+            SCOPED_TRACE(::testing::Message() << "hif4=" << hif4 << ", invalid=" << static_cast<int>(invalid));
+            MxContext context({hif4, true, false, 192, ge::DT_FLOAT16, invalid});
+            MxV4Probe tiling(context.Get());
+            EXPECT_NE(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+            EXPECT_FALSE(tiling.Inputs().initFlag);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, ReusingObjectClearsQuantizationAndSolverState)
+{
+    MxContext context({true, false, true, 96});
+    MxV4Probe tiling(context.Get());
+    ASSERT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+    tiling.PoisonState();
+    ASSERT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+    const auto& input = tiling.Inputs();
+    EXPECT_TRUE(input.isMxA8W4);
+    EXPECT_FALSE(input.isMxPerGroup);
+    EXPECT_FALSE(input.isHif4PerGroup);
+    EXPECT_FALSE(input.isPerTensor);
+    EXPECT_FALSE(input.isPerChannel);
+    EXPECT_FALSE(input.isPertoken);
+    EXPECT_FALSE(input.isDoubleScale);
+    EXPECT_EQ(input.mSizePerNpu, 0U);
+    EXPECT_EQ(input.batchA, 1U);
+    EXPECT_EQ(input.batchB, 1U);
+    EXPECT_EQ(input.batchC, 1U);
+    EXPECT_EQ(input.batchA1 * input.batchA2 * input.batchA3 * input.batchA4, 1U);
+    EXPECT_EQ(input.batchB1 * input.batchB2 * input.batchB3 * input.batchB4, 1U);
+    EXPECT_EQ(input.batchC1 * input.batchC2 * input.batchC3 * input.batchC4, 1U);
+    EXPECT_TRUE(tiling.HasCleanSolverState());
+    EXPECT_TRUE(tiling.IsCapable());
+    tiling.SetTensorApiEnabled(false);
+    EXPECT_FALSE(tiling.IsCapable());
+    tiling.SetTensorApiEnabled(true);
+    tiling.SetArch(NpuArch::DAV_3510);
+    EXPECT_FALSE(tiling.IsCapable());
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, KeysKeepV4FiveArgumentLayout)
+{
+    MxV4Probe tiling(nullptr);
+    tiling.SetAFullLoad(false);
+    EXPECT_EQ(tiling.GetTilingKey(), 2321UL);
+    tiling.SetAFullLoad(true);
+    EXPECT_EQ(tiling.GetTilingKey(), 2833UL);
+    EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_FAILED);
+}
+
+TEST(QuantBatchMatmulV4MxBlaze, RejectsInsufficientCompactBuffer)
+{
+    MxContext context({false, false, false, 192, ge::DT_FLOAT16, InvalidInput::NONE, 32});
+    MxV4Probe tiling(context.Get());
+    EXPECT_NE(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+}
