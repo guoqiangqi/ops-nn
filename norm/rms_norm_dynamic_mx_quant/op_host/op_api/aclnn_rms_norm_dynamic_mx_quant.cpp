@@ -23,6 +23,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/aclnn_util.h"
+#include "log/log.h"
 
 #include "rms_norm_dynamic_mx_quant.h"
 #include "aclnn_rms_norm_dynamic_mx_quant.h"
@@ -35,6 +36,114 @@ extern "C" {
 constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
 constexpr int IDX_2 = 2;
+constexpr int64_t MAX_X_RANK = 7;
+constexpr int64_t MX_SCALE_PAIR_SIZE = 64;
+constexpr int64_t MX_SCALE_PAIR_DIM = 2;
+constexpr const char* OP_NAME = "aclnnRmsNormDynamicMxQuant";
+
+static bool CheckEmptyTensorDtype(const aclTensor* tensor, const char* name,
+                                  const std::initializer_list<op::DataType>& supported)
+{
+    if (!op::CheckType(tensor->GetDataType(), supported)) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME, name, op::ToString(tensor->GetDataType()).GetString(),
+                                  op::ToString(supported).GetString());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckEmptyTensorShape(const aclTensor* tensor, const char* name, const op::Shape& expected)
+{
+    if (tensor->GetViewShape() != expected) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME, name, op::ToString(tensor->GetViewShape()).GetString(),
+                                  op::ToString(expected).GetString());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckEmptyAttrs(int64_t scaleAlg, const char* roundMode, int64_t dstType, op::DataType yDtype)
+{
+    if (dstType != static_cast<int64_t>(yDtype)) {
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "dstType", std::to_string(dstType).c_str(),
+                                  std::to_string(static_cast<int64_t>(yDtype)).c_str());
+        return false;
+    }
+    const bool isFp4 = yDtype == op::DataType::DT_FLOAT4_E2M1 || yDtype == op::DataType::DT_FLOAT4_E1M2;
+    if ((scaleAlg != 0 && scaleAlg != 1) || (isFp4 && scaleAlg != 0)) {
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "scaleAlg", std::to_string(scaleAlg).c_str(), isFp4 ? "0" : "0 or 1");
+        return false;
+    }
+    const std::string mode(roundMode);
+    if (mode != "rint" && (!isFp4 || (mode != "round" && mode != "floor"))) {
+        OP_LOGE_FOR_INVALID_VALUE(OP_NAME, "roundMode", roundMode, isFp4 ? "rint, round or floor" : "rint");
+        return false;
+    }
+    return true;
+}
+
+static bool CheckEmptyShapes(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* yOut,
+                             const aclTensor* mxscaleOut, bool outputRstd, const aclTensor* rstdOut)
+{
+    const auto& xShape = x->GetViewShape();
+    const auto rank = static_cast<int64_t>(xShape.GetDimNum());
+    if (rank < 1 || rank > MAX_X_RANK) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME, "x", std::to_string(rank).c_str(), "1D to 7D");
+        return false;
+    }
+    for (int64_t i = 0; i < rank; ++i) {
+        if (xShape.GetDim(i) < 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(OP_NAME, "x", op::ToString(xShape).GetString(),
+                                                  "all dimensions must be nonnegative");
+            return false;
+        }
+    }
+    const auto n = xShape.GetDim(rank - 1);
+    const auto yDtype = yOut->GetDataType();
+    if ((yDtype == op::DataType::DT_FLOAT4_E2M1 || yDtype == op::DataType::DT_FLOAT4_E1M2) && n % 2 != 0) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE(OP_NAME, "x", std::to_string(n).c_str(), "even last dimension for FP4 output");
+        return false;
+    }
+    CHECK_RET(CheckEmptyTensorShape(gamma, "gamma", op::Shape({n})), false);
+    if (beta != nullptr) {
+        CHECK_RET(CheckEmptyTensorShape(beta, "beta", op::Shape({n})), false);
+    }
+    CHECK_RET(CheckEmptyTensorShape(yOut, "yOut", xShape), false);
+    auto scaleShape = xShape;
+    // ceil(ceil(N / 32) / 2), without overflowing N + 63.
+    scaleShape.SetDim(rank - 1, n / MX_SCALE_PAIR_SIZE + (n % MX_SCALE_PAIR_SIZE != 0));
+    scaleShape.AppendDim(MX_SCALE_PAIR_DIM);
+    CHECK_RET(CheckEmptyTensorShape(mxscaleOut, "mxscaleOut", scaleShape), false);
+    if (outputRstd) {
+        auto rstdShape = xShape;
+        rstdShape.SetDim(rank - 1, 1);
+        CHECK_RET(CheckEmptyTensorShape(rstdOut, "rstdOut", rstdShape), false);
+    }
+    return true;
+}
+
+// The batch-empty path skips tiling. Validate its descriptors using the same
+// constraints before returning without launching any computation.
+static bool CheckEmptyParams(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, int64_t scaleAlg,
+                             const char* roundMode, int64_t dstType, bool outputRstd, const aclTensor* yOut,
+                             const aclTensor* mxscaleOut, const aclTensor* rstdOut)
+{
+    CHECK_RET(CheckEmptyTensorDtype(x, "x", {op::DataType::DT_FLOAT16, op::DataType::DT_BF16}), false);
+    CHECK_RET(CheckEmptyTensorDtype(gamma, "gamma", {x->GetDataType(), op::DataType::DT_FLOAT}), false);
+    if (beta != nullptr) {
+        CHECK_RET(CheckEmptyTensorDtype(beta, "beta", {gamma->GetDataType()}), false);
+    }
+    CHECK_RET(CheckEmptyTensorDtype(yOut, "yOut",
+                                    {op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2,
+                                     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT4_E1M2}),
+              false);
+    CHECK_RET(CheckEmptyTensorDtype(mxscaleOut, "mxscaleOut", {op::DataType::DT_FLOAT8_E8M0}), false);
+    if (outputRstd) {
+        CHECK_RET(CheckEmptyTensorDtype(rstdOut, "rstdOut", {op::DataType::DT_FLOAT}), false);
+    }
+    CHECK_RET(CheckEmptyAttrs(scaleAlg, roundMode, dstType, yOut->GetDataType()), false);
+    return CheckEmptyShapes(x, gamma, beta, yOut, mxscaleOut, outputRstd, rstdOut);
+}
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, aclTensor* yOut, aclTensor* mxscaleOut,
                          const char* roundMode, bool outputRstd, aclTensor* rstdOut)
@@ -112,11 +221,16 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x, const
     // 检查必选输入/输出是否为空指针
     CHECK_RET(CheckNotNull(x, gamma, yOut, mxscaleOut, roundMode, outputRstd, rstdOut), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 校验x除尾轴外的维度不能为0
+    // 外层空维无需计算；regbase在提前返回前校验不会进入tiling的参数。
     auto xShape = x->GetViewShape();
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(xShape.GetDimNum() - gammaDimNum); ++i) {
         if (xShape.GetDim(i) == 0) {
+            if (Ops::NN::AclnnUtil::IsRegbase()) {
+                CHECK_RET(CheckEmptyParams(x, gamma, beta, scaleAlg, roundMode, dstType, outputRstd, yOut, mxscaleOut,
+                                           rstdOut),
+                          ACLNN_ERR_PARAM_INVALID);
+            }
             OP_LOGW("Got empty tensor in aclnnRmsNormDynamicMxQuant!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);
