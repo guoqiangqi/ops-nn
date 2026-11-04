@@ -343,10 +343,6 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
             }
             dims.push_back(s.GetDim(d));
         }
-        if (!ShapeProductsFitInt64(dims)) {
-            OP_LOGE(opName, "Input shape or stride product exceeds int64 range");
-            return ge::GRAPH_FAILED;
-        }
         rawInputShapes_.push_back(dims);
     }
 
@@ -371,8 +367,15 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 
     // Empty tensor (0 elements): outputs are empty, short-circuit in RunTiling
     {
-        auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
-        isEmpty_ = (varShape.GetShapeSize() == 0);
+        const auto& varShape = rawInputShapes_[0];
+        isEmpty_ = std::find(varShape.begin(), varShape.end(), 0) != varShape.end();
+    }
+    for (size_t i = 0; i < rawInputShapes_.size(); ++i) {
+        const bool emptyMainTensor = isEmpty_ && (i == 0 || i == 1 || i == 3);
+        if (!emptyMainTensor && !ShapeProductsFitInt64(rawInputShapes_[i])) {
+            OP_LOGE(opName, "Input shape or stride product exceeds int64 range");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     // Read output shapes (inplace: output[i] = input[i])
@@ -453,6 +456,10 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
                 return ge::GRAPH_FAILED;
             }
         }
+    }
+
+    if (isEmpty_) {
+        return ge::GRAPH_SUCCESS;
     }
 
     PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_, normalOutputShapes_);

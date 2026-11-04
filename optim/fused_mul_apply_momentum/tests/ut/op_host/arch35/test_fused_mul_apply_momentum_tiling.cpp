@@ -302,11 +302,31 @@ TEST_F(TestFusedMulApplyMomentumTiling, overflowing_low_rank_shape_rejected)
     DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
 }
 
-TEST_F(TestFusedMulApplyMomentumTiling, overflowing_empty_shape_stride_rejected)
+TEST_F(TestFusedMulApplyMomentumTiling, empty_shape_does_not_require_unused_strides)
+{
+    std::initializer_list<int64_t> scalar = {1};
+    std::initializer_list<int64_t> zeroFirst = {0, int64_t(1) << 52, 4096};
+    std::initializer_list<int64_t> zeroLast = {int64_t(1) << 52, 4096, 0};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (bool nesterov : {false, true}) {
+            DoTilingCaseExpect(zeroFirst, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_SUCCESS);
+            DoTilingCaseExpect(zeroLast, scalar, dtype, ge::FORMAT_ND, nesterov, ge::GRAPH_SUCCESS);
+        }
+    }
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, extreme_empty_shape_still_validates_parameters)
 {
     std::initializer_list<int64_t> tensor = {0, int64_t(1) << 52, 4096};
     std::initializer_list<int64_t> scalar = {1};
-    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+    std::initializer_list<int64_t> empty = {0};
+    for (int index : {2, 4, 5}) {
+        DoTilingCaseExpect(tensor, empty, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_ND, -1,
+                           index);
+    }
+    DoTilingCaseExpect(tensor, scalar, ge::DT_BF16, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_NCHW, false, ge::GRAPH_FAILED);
+    DoTilingCaseExpect(tensor, scalar, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_NCHW);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, null_tiling_parse_context_rejected)
