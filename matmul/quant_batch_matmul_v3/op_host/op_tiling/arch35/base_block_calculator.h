@@ -17,7 +17,6 @@
 #include <cstdint>
 
 #include "graph/types.h"
-#include "platform/platform_infos_def.h"
 
 namespace optiling {
 
@@ -38,38 +37,16 @@ struct BaseBlockRes {
 
 enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE };
 
-constexpr uint64_t GHZ_TO_MHZ = 1000UL;
-
-// DAV_9201/9202(960DT/960PR) 负载均衡基块搜索所需的SoC规格参数（缺失项用默认值）
-struct SocSpecifyParams {
-    double hbmBw = 0;                  // HBM带宽 TB/s
-    double l2Bw = 0;                   // L2带宽  TB/s
-    double freq = 0;                   // GHz
-    double singleCoreComputePower = 0; // 单核算力
-    double l0Bw = 256;                 // B/c
-    double l0BwB4KoutterAxis = 128;    // B/c
-    double l0mxBw = 64;                // B/c
-    uint64_t mmadFracM = 16;           // 元素数
-    uint64_t mmadFracN = 16;           // 元素数
-    uint64_t mmadFracK = 32;           // 32B
-    void CalSingleCoreComputePower()
-    {
-        singleCoreComputePower = mmadFracM * mmadFracN * mmadFracK * freq / 1024; // 1024: KB to B
-    }
-};
-
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
 class BaseBlockCalculator {
 public:
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-                        uint64_t batchCoreCnt = 1UL, fe::PlatFormInfos* platformInfo = nullptr);
+                        uint64_t batchCoreCnt = 1UL);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
-    // 读取平台规格（带宽/频率/核数），用于 DAV_9201/9202 负载均衡基块搜索；查询失败返回 false。
-    bool GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const;
 
 protected:
     // QBMMActivationQuant需要修改为32对齐
@@ -77,7 +54,6 @@ protected:
     const QuantBatchMatmulInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
-    fe::PlatFormInfos* platformInfo_ = nullptr;
     BaseBlockRes baseBlockRes_;
 
 private:

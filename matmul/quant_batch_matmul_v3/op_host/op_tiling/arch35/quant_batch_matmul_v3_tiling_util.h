@@ -29,6 +29,10 @@
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
+namespace fe {
+class PlatFormInfos;
+}
+
 namespace optiling {
 
 namespace qmmv3_tiling_const {
@@ -265,7 +269,18 @@ inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     return inputParams.isHif4PerGroup && inputParams.bFormat == ge::FORMAT_ND;
 }
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);
+constexpr uint64_t GHZ_TO_MHZ = 1000UL;
+
+// 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
+// 由 outInfo 保持零值/默认值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec。
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
+
+// 基于 compileInfo.socSpec 缓存的平台规格，叠加 inputParams 相关修正（9202 hif4/mxfp4 mmadFracN 翻倍），
+// 用于负载均衡基块搜索与 L0C ping-pong 判定；socSpec 未填充（freq/bandwidth 非法）时返回 false。
+bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
+                                 const QuantBatchMatmulV3CompileInfo& compileInfo, SocSpecifyParams& outInfo);
+
+bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {

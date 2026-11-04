@@ -162,8 +162,10 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    // L0C ping-pong remains a DAV_3510-only template; Ascend960 does not register kernel type 9/10.
-    const bool useMxL0CPingpong = compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_);
+    // MX L0C ping-pong 仅在 DAV_3510/DAV_9201 生效。
+    const bool useMxL0CPingpong = (compileInfo_.npuArch == Ops::Base::DAV_3510 ||
+                                   compileInfo_.npuArch == NpuArch::DAV_9201) &&
+                                  IsMxL0CPingpong(inputParams_, compileInfo_);
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
@@ -201,10 +203,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CheckShape(const std::vector<gert::S
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
     const MxTilingCapabilities& capabilities = GetMxTilingCapabilities(compileInfo_.npuArch);
-    fe::PlatFormInfos* platformInfo = capabilities.baseBlockMode == BaseBlockMode::LOAD_BALANCE ?
-                                          context_->GetPlatformInfo() :
-                                          nullptr;
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), platformInfo);
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(capabilities.baseBlockMode)) {
         return false;
     }
@@ -315,8 +314,9 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
     uint64_t scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                                  static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
     const uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
-    if (compileInfo_.npuArch == Ops::Base::DAV_3510 && IsMxL0CPingpong(inputParams_) &&
-        outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT && scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
+    if ((compileInfo_.npuArch == Ops::Base::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201) &&
+        IsMxL0CPingpong(inputParams_, compileInfo_) && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+        scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
         AdjustScaleFactorForL0CPingpong(scaleFactorA, static_cast<uint32_t>(stepKa), static_cast<uint32_t>(baseK));
         AdjustScaleFactorForL0CPingpong(scaleFactorB, static_cast<uint32_t>(stepKb), static_cast<uint32_t>(baseK));
         scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
