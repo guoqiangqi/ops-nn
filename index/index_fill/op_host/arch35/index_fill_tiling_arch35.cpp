@@ -13,7 +13,9 @@
  * \brief
  */
 
-#include "../index_fill_error.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "register/op_impl_registry.h"
 #include "op_host/util/math_util.h"
 #include "log/log.h"
@@ -61,15 +63,25 @@ ge::graphStatus TilingArch35PrepareForIndexFill(gert::TilingParseContext* contex
 {
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For IndexFill start.");
     auto compileInfo = context->GetCompiledInfo<IndexFillCompileInfoArch35>();
-    OP_CHECK_IF(compileInfo == nullptr,
-                IndexFillError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided compileInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                IndexFillError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided platformInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided platformInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;

@@ -13,7 +13,9 @@
  * \brief A5 (ascend950) tiling logic — bufCnt=6, 单默认调度模式
  */
 
-#include "../inplace_index_add_with_sorted_error.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
@@ -189,10 +191,15 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
         ubSize = static_cast<int64_t>(ubSizePlatform);
     } else {
         auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
-        OP_CHECK_IF(compileInfo == nullptr,
-                    InplaceIndexAddWithSortedError::ReportExecution(
-                        "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
-                    return ge::GRAPH_FAILED);
+        if (compileInfo == nullptr) {
+            const std::string reason = std::string(__func__) + ": " +
+                                       ("framework-provided compileInfo is nullptr; check context construction");
+            const std::vector<const char*> keys = {"opName", "reason"};
+            const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+            OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+            return ge::GRAPH_FAILED;
+        }
         coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
         ubSize = static_cast<int64_t>(compileInfo->ubSizePlatForm);
     }
@@ -422,15 +429,25 @@ ge::graphStatus TilingPrepareForInplaceIndexAddWithSorted(gert::TilingParseConte
 {
     OP_LOGD(context, "TilingPrepareForInplaceIndexAddWithSorted start.");
     auto compileInfo = context->GetCompiledInfo<InplaceIndexAddWithSortedCompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr,
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided compileInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided platformInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided platformInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();

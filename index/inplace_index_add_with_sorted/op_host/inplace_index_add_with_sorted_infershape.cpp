@@ -16,7 +16,9 @@
  * InferDataType 移至 op_graph/inplace_index_add_with_sorted_graph_infer.cpp。
  */
 
-#include "inplace_index_add_with_sorted_error.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 
@@ -33,10 +35,15 @@ static ge::graphStatus InferShape4InplaceIndexAddWithSorted(gert::InferShapeCont
                 return ge::GRAPH_FAILED);
 
     gert::Shape* varOutShape = context->GetOutputShape(VAR_INDEX);
-    OP_CHECK_IF(varOutShape == nullptr,
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1014", __func__, "framework-provided varOutShape is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (varOutShape == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided varOutShape is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     *varOutShape = *varShape;
 
     return ge::GRAPH_SUCCESS;

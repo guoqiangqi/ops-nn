@@ -13,7 +13,9 @@
  * \brief
  */
 
-#include "../index_fill_error.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "op_api/runtime2_util_nn.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/util/math_util.h"
@@ -121,10 +123,15 @@ ge::graphStatus IndexFillSimtTiling::DoOpTiling()
 ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_IF(currentWorkspace == nullptr,
-                IndexFillError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided currentWorkspace is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (currentWorkspace == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided currentWorkspace is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"IndexFill", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("IndexFill", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     if (simtComputeMode_ == SIMT_COMPUTE_MODE_BY_N) {
         currentWorkspace[0] = (inputData.N * sizeof(int8_t)) +
                               sysWorkspaceSize_; // workspace上申请额外申请一片内存，用于存放索引位图

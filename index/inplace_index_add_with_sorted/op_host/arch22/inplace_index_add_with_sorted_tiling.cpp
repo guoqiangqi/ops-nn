@@ -13,7 +13,9 @@
  * \brief
  */
 
-#include "../inplace_index_add_with_sorted_error.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
@@ -123,8 +125,13 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
         }
     }
     if (tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetRawTilingData() == nullptr) {
-        InplaceIndexAddWithSortedError::ReportExecution(
-            "EZ1008", __func__, "framework input descriptor or rawTilingData is nullptr; check context construction");
+        const std::string
+            reason = std::string(__func__) + ": " +
+                     ("framework input descriptor or rawTilingData is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
         return false;
     }
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
@@ -186,19 +193,32 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
 ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
 {
     if (tilingContext == nullptr) {
-        InplaceIndexAddWithSortedError::ReportExecution(
-            "EZ1008", __func__, "framework-provided tilingContext is nullptr; check context construction");
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided tilingContext is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
         return ge::GRAPH_FAILED;
     }
     auto compileInfo = static_cast<const InplaceIndexAddWithSortedCompileInfo*>(tilingContext->GetCompileInfo());
-    OP_CHECK_IF(compileInfo == nullptr,
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided compileInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
     if (coreNum == 0) {
-        InplaceIndexAddWithSortedError::ReportExecution(
-            "EZ1008", __func__, "platform coreNum must be positive; actual=" + std::to_string(coreNum));
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("platform coreNum must be positive; actual=" + std::to_string(coreNum));
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
         return ge::GRAPH_FAILED;
     }
     // 固定预留13K的索引ub和posub空间用于遍历索引
@@ -375,26 +395,41 @@ ge::graphStatus TilingPrepareForInplaceIndexAddWithSorted(gert::TilingParseConte
 {
     OP_LOGD(context, "TilingPrepareForInplaceIndexAddWithSorted start.");
     auto compileInfo = context->GetCompiledInfo<InplaceIndexAddWithSortedCompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr,
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided compileInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided compileInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1008", __func__, "framework-provided platformInfo is nullptr; check context construction"),
-                return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("framework-provided platformInfo is nullptr; check context construction");
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0),
-                InplaceIndexAddWithSortedError::ReportExecution(
-                    "EZ1008", __func__,
-                    "platform UB size must be positive; actual=" + std::to_string(compileInfo->ubSizePlatForm)),
-                return ge::GRAPH_FAILED);
+    if ((compileInfo->ubSizePlatForm <= 0)) {
+        const std::string reason = std::string(__func__) + ": " +
+                                   ("platform UB size must be positive; actual=" +
+                                    std::to_string(compileInfo->ubSizePlatForm));
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {"InplaceIndexAddWithSorted", reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("InplaceIndexAddWithSorted", "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context, "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
