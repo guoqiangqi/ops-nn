@@ -97,9 +97,12 @@ set_voltage()
 WARN_CNT=0  # 最近一次 asys diagnose 的 Warn 行数(全局传出)
 run_asys_once()
 {
-    # 执行一次 asys diagnose, 输出打印进主 log, Warn 行数通过全局变量 WARN_CNT 传出
+    # 执行一次 asys diagnose, 输出打印进主 log, Warn 行数通过全局变量 WARN_CNT 传出;
+    # asys 在非终端环境仍输出旋转进度符(- \ | /, 以 \r 原地刷新), 捕获时会展开为大量行,
+    # 此处过滤: \r 转换行 + 删除仅含单个旋转符的行(不影响诊断正文与 Warn 统计)
     local out rc
-    out=$("${ASYS}" diagnose -r aicore_stl_detect -d="${DEVICE_ID}" --output="$1" 2>&1)
+    out=$("${ASYS}" diagnose -r aicore_stl_detect -d="${DEVICE_ID}" --output="$1" 2>&1 \
+        | tr '\r' '\n' | sed -E '/^[[:space:]]*[-\\\/|][[:space:]]*$/d')
     rc=$?
     if [ "${rc}" -ne 0 ]; then
         echo "[scan][WARN] asys diagnose exited with code ${rc}"
