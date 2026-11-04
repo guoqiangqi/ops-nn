@@ -5920,6 +5920,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/sparse_apply_adadelta/README.md">sparse_apply_adadelta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>AdaDelta优化算法的稀疏版本，仅更新indices指定的行，适用于Embedding等大规模稀疏参数的梯度更新场景。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/sparse_apply_rms_prop/README.md">sparse_apply_rms_prop</a></td>
     <td>✓</td>
     <td>✓</td>
