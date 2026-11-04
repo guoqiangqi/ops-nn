@@ -24,6 +24,10 @@ m = len(c_in); N/M from global_shape when given, else n/m):
 
 fp16/bf16 path: inputs cast to fp32, computed in fp32, rounded (RNE, torch cast)
 back to the low precision dtype; the param update consumes the ROUNDED r_out/c_out.
+
+The kernel has no epsilon/clamp. References reject non-finite/non-positive denom
+or normalized r*c (including zeros introduced by output rounding), rather than
+changing the formula or passing NaN/Inf to the precision comparator.
 """
 
 import numpy as np
@@ -70,6 +74,25 @@ def _dtype_of(x):
     return torch.float32
 
 
+def _checked_param_update(param, m, r_out, c_out, denom, lr, weight_decay, out_dtype):
+    """Follow the kernel's reciprocal/multiply path on its finite, positive domain."""
+    if not torch.isfinite(denom).all() or not (denom > 0).all():
+        raise ValueError("ApplyCamePart4 reference requires finite denom > 0")
+    rc = torch.outer(r_out.to(param.dtype), c_out.to(param.dtype))
+    # ProcessParam computes the reciprocal once, then ComputeParam multiplies rc.
+    normalized_rc = rc * denom.reciprocal()
+    if not torch.isfinite(normalized_rc).all() or not (normalized_rc > 0).all():
+        raise ValueError(
+            "ApplyCamePart4 reference requires finite rc / denom > 0 after r/c rounding"
+        )
+    param_out = (
+        (1.0 - lr * weight_decay) * param - (lr * m) / torch.sqrt(normalized_rc)
+    ).to(out_dtype)
+    if not torch.isfinite(param_out).all():
+        raise ValueError("ApplyCamePart4 reference produced non-finite param output")
+    return param_out
+
+
 def apply_came_part4_golden(
     param_in,
     m,
@@ -81,8 +104,8 @@ def apply_came_part4_golden(
     sum_u_r,
     sum_u_c,
     sum_u_rc,
-    sum_r,
-    global_shape,
+    sum_r=None,
+    global_shape=None,
     *attr_values,
     **kwargs,
 ):
@@ -118,8 +141,9 @@ def apply_came_part4_golden(
     c_out = (beta3_v * c_f + (one - beta3_v) / n_g * sum_u_c_f).to(out_dtype)
     # param 更新:以 round 后的 r_out/c_out(cast 回 compute_dtype)为输入
     denom = beta3_v * sum_r_v / n_g + (one - beta3_v) * sum_u_rc_v / (m_g * n_g)
-    s = torch.outer(r_out.to(compute_dtype), c_out.to(compute_dtype)) / denom
-    param_out = ((one - lr_v * wd) * param_f - lr_v * m_f / torch.sqrt(s)).to(out_dtype)
+    param_out = _checked_param_update(
+        param_f, m_f, r_out, c_out, denom, lr_v, wd, out_dtype
+    )
     return [param_out, r_out, c_out]
 
 
@@ -134,11 +158,11 @@ def customize_inputs(
     sum_u_r,
     sum_u_c,
     sum_u_rc,
-    sum_r,
-    global_shape,
+    sum_r=None,
+    global_shape=None,
     **kwargs,
 ):
-    """约束取值域,保证金色可算(sqrt 内 r_out*c_out/denom 非负、denom != 0)。"""
+    """约束常规随机用例取值域；边界用例由 golden 显式检查，拒绝非有限参考结果。"""
     for tensor in (r_in, c_in, sum_u_r, sum_u_c):
         tensor[...] = np.abs(np.asarray(tensor)) + 0.1
     if sum_r is not None:
@@ -207,12 +231,19 @@ class _ApplyCamePart4Compose:
         else:
             n_g, m_g = global_shape.to(torch.float32).reshape(-1).unbind()
 
-        r_out = (beta3_v * r_f + (1.0 - beta3_v) / m_g * sum_u_r.to(torch.float32).reshape(-1)).to(out_dtype)
-        c_out = (beta3_v * c_f + (1.0 - beta3_v) / n_g * sum_u_c.to(torch.float32).reshape(-1)).to(out_dtype)
+        r_out = (
+            beta3_v * r_f
+            + (1.0 - beta3_v) / m_g * sum_u_r.to(torch.float32).reshape(-1)
+        ).to(out_dtype)
+        c_out = (
+            beta3_v * c_f
+            + (1.0 - beta3_v) / n_g * sum_u_c.to(torch.float32).reshape(-1)
+        ).to(out_dtype)
         denom = beta3_v * sum_r_v / n_g + (1.0 - beta3_v) * sum_u_rc_v / (m_g * n_g)
         # The parameter update consumes the rounded low-precision r/c outputs.
-        rc = r_out.to(torch.float32).unsqueeze(1) * c_out.to(torch.float32).unsqueeze(0)
-        param_out = ((1.0 - lr_v * wd) * param_f - lr_v * m_f / torch.sqrt(rc / denom)).to(out_dtype)
+        param_out = _checked_param_update(
+            param_f, m_f, r_out, c_out, denom, lr_v, wd, out_dtype
+        )
         return [param_out, r_out, c_out]
 
 

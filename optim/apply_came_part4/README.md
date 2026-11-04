@@ -45,6 +45,12 @@
   其中 $r\_out \otimes c\_out$ 为(N,1)×(1,M)外积。fp16/bf16路径：输入cast到fp32计算，
   输出按RNE(CAST_RINT)round回低精度；param更新以round后的r_out/c_out为输入。
 
+  精度测试参考实现要求 `denom > 0`，且使用舍入后的r_out/c_out计算得到的
+  `rc * (1 / denom)` 为有限正数。denom为零、负数、非有限值，或归一化rc为零、
+  负数、非有限值时，CPU golden与Torch对照实现均抛出 `ValueError`，不将NaN/Inf
+  交给精度比较器。kernel未定义epsilon/clamp，参考实现不单独添加该类平滑项。
+  非有限的param输出也会报错。常规随机用例通过 `customize_inputs` 约束到有效取值域。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1576px"><colgroup>
