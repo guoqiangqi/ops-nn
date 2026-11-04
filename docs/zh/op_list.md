@@ -1107,7 +1107,17 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现2D深度卷积功能，每个输入通道独立卷积，等价于groups为通道数的Conv2D，经融合pass替换为Conv2D执行。</td>
+  </tr>  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/quant_conv3d/README.md">quant_conv3d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现3D量化卷积功能。</td>
   </tr>
+
   <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
