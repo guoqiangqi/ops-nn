@@ -23,6 +23,7 @@
 #include "op_common/op_host/util/math_util.h"
 #include "error_util.h"
 #include "../../../../common/inc/op_host/op_const_def_nn.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 namespace optiling {
@@ -81,6 +82,7 @@ ge::graphStatus ScatterNdUpdateTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    isSimtUnsupported_ = !Ops::NN::OpTiling::IsSimtSupportedNpuArch(ascendcPlatform.GetCurNpuArch());
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "ScatterNdUpdateTiling fail to get totalCoreNum_."),
                 return ge::GRAPH_FAILED);
@@ -274,13 +276,18 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
     }
-    if (isDeterminstic_ != 1 && afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC) {
+    if (isDeterminstic_ != 1 && (afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC || isSimtUnsupported_)) {
         isSimdNonDeterminstic_ = 1;
     }
 
-    if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
+    if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT && !isSimtUnsupported_) {
         isSimtWithSort_ = 1;
     }
+
+    OP_CHECK_IF(isSimtUnsupported_ && (indiceShapeSize >= UINT32_MAX || updateShapeSize >= UINT32_MAX ||
+                                       outputStorageShapeSize_ >= INT32_MAX),
+                OP_LOGE(opName, "Ascend5162 does not support var/updates/indices exceeding int32 address range."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -804,7 +811,7 @@ void ScatterNdUpdateTiling::CalcDeterministicCoreSplit()
     usedCoreNumBefore_ = Ops::Base::CeilDiv(indicesAxis_, eachCoreIndexCount_);
     tailCoreIndexCount_ = indicesAxis_ - eachCoreIndexCount_ * (usedCoreNumBefore_ - 1);
 
-    if (afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_DETERMINSTIC) {
+    if (afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_DETERMINSTIC || isSimtUnsupported_) {
         isDeterminSimt_ = 0;
     } else {
         isDeterminSimt_ = 1;
@@ -972,7 +979,7 @@ void ScatterNdUpdateTiling::UpdateSimdSortDecision()
     int64_t estimatedIndicesPerCore = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
     bool highDuplication = (indicesAxis_ > varInAxis_);
     bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
-    if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
+    if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore && !isSimtUnsupported_) {
         isSimdWithSort_ = 1;
     }
 }
@@ -982,12 +989,16 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
     if (outputStorageShapeSize_ < INT32_MAX) {
         outOfSetTypeSize_ = indicesTypeSize_;
         outOfSetDtype_ = indiceDtype_;
+        if (isSimtUnsupported_) {
+            outOfSetTypeSize_ = INT32_BYTES;
+            outOfSetDtype_ = ge::DataType::DT_INT32;
+        }
     } else {
         outOfSetTypeSize_ = sizeof(int64_t);
         outOfSetDtype_ = ge::DataType::DT_INT64;
     }
 
-    if (ops::IsPcieThrough(context_)) {
+    if (ops::IsPcieThrough(context_) || isSimtUnsupported_) {
         isPcieThrough_ = 1;
         if (isDeterminstic_ != 1) {
             isSimdNonDeterminstic_ = 1;
