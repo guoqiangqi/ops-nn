@@ -354,6 +354,10 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
         inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 || inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0) {
         return fallback;
     }
+    // Keep the original K-coverage gate. Only the MTE2-bound gate is relaxed.
+    if (params.kL1 * qmmv3_tiling_const::L1_TWO_BUFFER >= inputParams_.kSize) {
+        return fallback;
+    }
     uint64_t scaleKL1 = fallback.scaleKL1;
     if (!TryPlanMxThreeBuffer(aicoreParams_.l1Size, params.baseM, params.baseN, fallback.kL1,
                              inputParams_.kSize, scaleKL1)) {
