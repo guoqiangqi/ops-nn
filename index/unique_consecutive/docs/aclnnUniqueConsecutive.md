@@ -133,7 +133,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut 和 countsOut 的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>一维，缓冲区按 self 展平后的元素总数分配；当前仅支持 returnInverse 为 false，实际输出长度为 1</td>
+      <td>一维，缓冲区按 self 展平后的元素总数分配；returnInverse 为 true 时实际输出长度为展平后元素总数，为 false 时为哑元输出</td>
       <td>√</td>
     </tr>
     <tr>
