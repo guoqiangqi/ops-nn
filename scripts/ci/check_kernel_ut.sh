@@ -129,7 +129,7 @@ do
     for soc_version in "${supportedSocVersion[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version"
-        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}" -j16
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} kernel ut fail"
@@ -143,7 +143,7 @@ do
     for soc_version in "${supportedSocVersion[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --experimental"
-        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16  --experimental
+        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}" -j16  --experimental
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} kernel ut fail"
@@ -187,7 +187,7 @@ if [[ "$found_mirror_update" == "true" ]]; then
     for name in "${operator_list_910b[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --ops=$name --soc=ascend910b"
-        bash build.sh -u --ops=$name --soc=ascend910b --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        bash build.sh -u --ops=$name --soc=ascend910b --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}" -j16
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} ascend910b ut fail"
@@ -198,7 +198,7 @@ if [[ "$found_mirror_update" == "true" ]]; then
     for name in "${operator_list_950[@]}"
     do
         echo "[EXECUTE_COMMAND] bash build.sh -u --opapi --ophost --ops=$name --soc=ascend950"
-        bash build.sh -u --opapi --ophost --ops=$name --soc=ascend950 --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16
+        bash build.sh -u --opapi --ophost --ops=$name --soc=ascend950 --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}" -j16
         status=$?
         if [ $status -ne 0 ]; then
             echo "${name} ascend950 api/host ut fail"
