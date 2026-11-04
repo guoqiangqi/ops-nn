@@ -462,7 +462,7 @@ static void CalNeedCoreForCacheModeTiling(GatherV2TilingParams* params, const Ga
     int64_t oneParamRowSize = params->params_row * compileParams->params_dsize;
 
     // this core_num for tiling_mode_18 is gained from actual tests
-    if (compileParams->socVersion != 0 && oneParamRowSize % BLOCK_SIZE == 0) {
+    if (compileParams->soc_version != 0 && oneParamRowSize % BLOCK_SIZE == 0) {
         if (params->indices_num * oneParamRowSize <= SIZE_FOR_ONE_CORE) {
             params->need_core_num = ONE_CORE;
         } else if (params->indices_num * oneParamRowSize <= SIZE_FOR_EIGHT_CORE) {
@@ -1033,7 +1033,7 @@ bool TilingWithoutBatchDims(const gert::TilingContext* context, const GatherV2Co
 
     if (params->params_row == 1 &&
         (compile_info->params_dsize == sizeof(int16_t) || compile_info->params_dsize == sizeof(int32_t)) &&
-        compile_info->socVersion != 0 && compile_info->indices_dsize == sizeof(int32_t) &&
+        compile_info->soc_version != 0 && compile_info->indices_dsize == sizeof(int32_t) &&
         ProcessDirectGatherTmpl(params, compile_info, available_ub_size)) {
         return true;
     }
