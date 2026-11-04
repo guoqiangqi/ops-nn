@@ -131,22 +131,30 @@ static void NormalizeDeqScaleSource(GraphPtr& graph)
     }
 }
 
-class DWConv2DQuantProcessFusionPassForUT : public DWConv2DQuantProcessFusionPass {
-protected:
-    bool CheckOpSupported(const ge::GNode&) const override { return true; }
-};
-
 class DWConv2DQuantProcessFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() {}
 
     static void TearDownTestCase() {}
 
+    void SetSocIntrinsic(bool hasDn2Nz)
+    {
+        for (auto& socIter : PlatformInfoManager::Instance().platform_info_map_) {
+            auto& intrinsicMap = socIter.second.ai_core_intrinsic_dtype_map;
+            if (hasDn2Nz) {
+                intrinsicMap["Intrinsic_data_move_out2l1_dn2nz"] = {"f16,f32"};
+            } else {
+                intrinsicMap.erase("Intrinsic_data_move_out2l1_dn2nz");
+            }
+        }
+    }
+
     void TestTotalPass(const std::string& passName, GraphPtr& graph, Status expectRes)
     {
         CustomPassContext passContext;
         passContext.SetPassName(passName.c_str());
-        DWConv2DQuantProcessFusionPassForUT pass;
+        DWConv2DQuantProcessFusionPass pass;
+        SetSocIntrinsic(hasDn2NzSoc_);
 
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString((passName + "_before").c_str()));
@@ -172,6 +180,8 @@ protected:
         EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "DepthwiseConv2D", dwNode));
         return dwNode;
     }
+
+    bool hasDn2NzSoc_ = false;
 };
 
 // ==========================================================================================
@@ -244,6 +254,61 @@ TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_bias_optimize_no_bias_
     int64_t offsetX = -1;
     EXPECT_EQ(dwNode.GetAttr(AscendString("offset_x"), offsetX), GRAPH_SUCCESS);
     EXPECT_EQ(offsetX, 0);
+}
+
+// ==========================================================================================
+// A5/950 家族（dn2nz intrinsic）：无 legacy depthwise TBE 实现，C > 16 仍走 quant rollback
+// ==========================================================================================
+TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_rollback_on_dn2nz_soc_success)
+{
+    TestGraph builder("dwconv2d_quant_rollback_on_dn2nz_soc_success");
+    auto graph = builder.SetSocAscend950()
+                     .AddAscendQuant(
+                         AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE),
+                         true)
+                     .AddDepthwiseConv2D(
+                         DepthwiseConv2DConfig::Basic("DepthwiseConv2D", DT_INT8, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE,
+                                                      FILTER_SHAPE_BIAS_OPTIMIZE, FMAP_SHAPE_BIAS_OPTIMIZE),
+                         false, false, false)
+                     .AddNode(AscendWeightQuantConfig::Basic("AscendWeightQuant", DT_INT8, FORMAT_HWCN,
+                                                             FILTER_SHAPE_BIAS_OPTIMIZE),
+                              {})
+                     .AddNode(ConstConfig::Basic("weight_const", DT_INT8, FORMAT_HWCN, FILTER_SHAPE_BIAS_OPTIMIZE), {})
+                     .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
+                     .AddAscendDequant(
+                         AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE))
+                     .Connect("AscendQuant", 0, "DepthwiseConv2D", 0)
+                     .Connect("weight_const", 0, "AscendWeightQuant", 0)
+                     .Connect("offset_const", 0, "AscendWeightQuant", 1)
+                     .Connect("AscendWeightQuant", 0, "DepthwiseConv2D", 1)
+                     .Connect("DepthwiseConv2D", 0, "AscendDequant", 0)
+                     .Connect("AscendDequant", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
+    hasDn2NzSoc_ = true;
+
+    TestTotalPass("dwconv2d_quant_rollback_on_dn2nz_soc_success", graph, SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "QuantWeightRollBack"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "QuantBiasRollBack"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "QuantBiasOptimization"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendQuant"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendWeightQuant"), 0);
+
+    GNode dwNode = GetDepthwiseNode(graph);
+    TensorDesc inDesc;
+    ASSERT_EQ(dwNode.GetInputDesc(0, inDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc.GetDataType(), DT_FLOAT16);
+    ASSERT_EQ(dwNode.GetInputDesc(1, inDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc.GetDataType(), DT_FLOAT16);
+    TensorDesc outDesc;
+    ASSERT_EQ(dwNode.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+    std::string filterProducer;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(dwNode, 1, filterProducer));
+    EXPECT_EQ(filterProducer, "QuantWeightRollBack");
 }
 
 // ==========================================================================================
