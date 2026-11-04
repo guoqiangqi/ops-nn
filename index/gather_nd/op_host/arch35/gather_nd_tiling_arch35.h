@@ -158,7 +158,6 @@ private:
     bool isGaAllLoad_ = false;
     bool isMixKernel_ = false;
     bool isAscend960DT_ = false;
-    bool isAscend5162_ = false;
     bool isDma_ = false;
     bool isCastIndices_ = false;
 
