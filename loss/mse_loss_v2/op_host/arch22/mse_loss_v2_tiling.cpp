@@ -138,7 +138,7 @@ static void CoreSplit(gert::TilingContext* context, const platform_ascendc::Plat
     OP_CHECK_IF(totalLength == 0,
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "input", "0",
                                                           "The shape size of input should not be 0"),
-                return);
+                return ge::GRAPH_FAILED);
     double scale = 1. / totalLength;
     optiling::mseLossV2TilingData.set_scale(static_cast<float>(scale));
 
