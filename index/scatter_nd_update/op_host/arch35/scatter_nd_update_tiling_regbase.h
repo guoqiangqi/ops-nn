@@ -78,6 +78,7 @@ protected:
     int64_t RoughMaxIdxByUb(int64_t afterAxisFactor, int64_t halfUbSize, int64_t indicesSize);
     ge::graphStatus SortTiling();
     ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoOpTilingFor5162Dma();
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
@@ -148,6 +149,16 @@ private:
     int64_t eachCoreVarCount_ = 0;
     int64_t tailCoreVarCount_ = 0;
     int64_t isDeterminstic_ = 0;
+    bool isDav5162_ = false; // arch51: ND-DMA(ScatterDataCopy) path only
+    int64_t ndDmaTotalIndices_ = 0;
+    int64_t ndDmaUbIndicesFactor_ = 0;
+    int64_t ndDmaUbSliceFactor_ = 0;
+    int64_t ndDmaOneSliceAlign_ = 0;
+    int64_t ndDmaUbIndicesSize_ = 0;
+    int64_t ndDmaUbOffsetSize_ = 0;
+    int64_t ndDmaUbUpdateSize_ = 0;
+    int64_t ndDmaCopyBlockElems_ = 0;
+    int64_t isScatterDataCopy5162_ = 0;
     int64_t isSimtWithSort_ = 0;
     int64_t isSimdWithSort_ = 0;
     int64_t isMask_ = 0;

@@ -96,6 +96,7 @@ ge::graphStatus ScatterNdTiling::GetPlatformInfo()
     // UB Size Need reserve space for Dcache / CCEC Compile Stack.
     ubSize_ = static_cast<uint32_t>(ubSizePlatForm);
     isDav9201_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isDav5162_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_5162;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -402,7 +403,10 @@ void ScatterNdTiling::OutputBlockTiling()
 
 void ScatterNdTiling::SimdDmaBlockTiling()
 {
-    if (preAxis_ < TWO * coreNum_) {
+    // 5162 无 SIMT 退路，块分下限放宽为每核 1 切片；2*coreNum_ 是 9201 上
+    // DMA/SIMT 性能分界的启发式，对 5162 不适用。
+    uint64_t minBlockRows = isDav5162_ ? coreNum_ : TWO * coreNum_;
+    if (preAxis_ < minBlockRows) {
         isNotSimdDmaBlock_ = true;
         return;
     }
@@ -433,10 +437,39 @@ void ScatterNdTiling::IsSimdDmaTiling()
     uint32_t indiceBytesPerSlice = rankSize_ * static_cast<uint32_t>(indiceDtypeSize_);
     ubIndicesFactor_ = HALF_UB_PROCESS_INDICES_SIZE / indiceBytesPerSlice;
     ubOutOffsetSizeAlign_ = Ops::Base::CeilDiv(ubIndicesFactor_ * idxOffsetDtypeSize_, ubBlock_) * ubBlock_;
-    if (!isNotSimdDmaBlock_ && sliceBytes > SCATTER_DATA_COPY_SLICE_THRESHOLD && isDav9201_ &&
-        (halfUbSize_ - ubOutOffsetSizeAlign_) / oneSliceBytesAlign_ > SCATTER_DATA_COPY_MIN_SLICE_CNT) {
+    bool dmaShapeOk = !isNotSimdDmaBlock_ && sliceBytes > SCATTER_DATA_COPY_SLICE_THRESHOLD &&
+                      (halfUbSize_ - ubOutOffsetSizeAlign_) / oneSliceBytesAlign_ > SCATTER_DATA_COPY_MIN_SLICE_CNT;
+    if (dmaShapeOk && isDav9201_) {
         isScatterDataCopy_ = static_cast<uint64_t>(1);
         return;
+    }
+    // 5162: ND-DMA 是唯一 kernel 路径（无 SIMT 退路），dmaShapeOk 中面向 9201 的性能启发式
+    // （切片>128B、半 UB 批次>8 切片）放宽为正确性下限：
+    // - scatter_ubuf_to_gm 接受任意 burst 长度；非对齐 burst 走 normal 模式（src_stride 32B
+    //   对齐、行 pad 到 32B），与 DataCopyPad(dstStride=0) 自动 AlignUp(blockLen,32B) 的 UB
+    //   行距一致（kernel 侧 srcStride=oneSliceAlign_*dtypeSize）；
+    // - offset 区封顶到 halfUbSize_/2：kernel 为 idx 队列固定占用 2*HALF_UB_PROCESS_INDICES_SIZE
+    //   (64KB)，5162A UB=120KB 时若不封顶，低 rank/int32 场景 offset 队列（最大 ubIndicesFactor_*8B）
+    //   会挤爆 UB；
+    // - update 区在 ScatterDataCopyTiling 将 ubSliceFactor_ 向下取整到 ubBlock_/idxOffsetDtypeSize_
+    //   的整数倍后仍需容纳 >=1 批切片（防 ubSliceFactor_==0 除零）。
+    // ND-DMA kernel 覆盖 {int32, int64} indices x {int32, float16, float} updates。
+    // int64 索引经 GetTilingKey 与 int64 offset 配对（keys 221-223）；idx64+off32 的
+    // keys 201-203 为 simt 专属，DMA 路径永不发出（b64-src reg-gather 需 u64 索引；
+    // b32-src + u64-index 在 dav-516r2 不可用）。
+    if (isDav5162_ && (updateDtype == ge::DataType::DT_INT32 || updateDtype == ge::DataType::DT_FLOAT16 ||
+                       updateDtype == ge::DataType::DT_FLOAT)) {
+        uint64_t idxFactorCap = (static_cast<uint64_t>(halfUbSize_) / TWO) / idxOffsetDtypeSize_;
+        ubIndicesFactor_ = static_cast<uint32_t>(std::min(static_cast<uint64_t>(ubIndicesFactor_), idxFactorCap));
+        ubOutOffsetSizeAlign_ = Ops::Base::CeilDiv(ubIndicesFactor_ * idxOffsetDtypeSize_, ubBlock_) * ubBlock_;
+        uint64_t offsetBlockGran = ubBlock_ / idxOffsetDtypeSize_;
+        int64_t updateAreaSize = static_cast<int64_t>(halfUbSize_) - static_cast<int64_t>(ubOutOffsetSizeAlign_);
+        bool dma5162Ok = !isNotSimdDmaBlock_ &&
+                         updateAreaSize >= static_cast<int64_t>(offsetBlockGran * oneSliceBytesAlign_);
+        if (dma5162Ok) {
+            isScatterDataCopy_ = static_cast<uint64_t>(1);
+            return;
+        }
     }
 }
 
@@ -490,6 +523,10 @@ ge::graphStatus ScatterNdTiling::DoOpTiling()
         SetTilingData();
         return ge::GRAPH_SUCCESS;
     }
+    if (isDav5162_ && isDeterminTemplate_) {
+        OP_LOGE(opName, "ScatterNd on 5162 does not support the deterministic template (no simt kernel).");
+        return ge::GRAPH_FAILED;
+    }
     if (isDeterminTemplate_) {
         ubSize_ -= DCACHE_SIZE;
         OP_LOGD(opName, "ScatterNdDeterministicTiling is running");
@@ -510,6 +547,11 @@ ge::graphStatus ScatterNdTiling::DoOpTiling()
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
+    }
+    if (isDav5162_) {
+        OP_LOGE(opName, "ScatterNd on 5162 supports only the ScatterDataCopy DMA path: int32/int64 indices, "
+                        "int32/float16/float updates, per-slice bytes above the DMA threshold.");
+        return ge::GRAPH_FAILED;
     }
 
     ubSize_ -= DCACHE_SIZE;

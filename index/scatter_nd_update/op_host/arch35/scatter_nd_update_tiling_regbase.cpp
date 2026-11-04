@@ -51,6 +51,9 @@ static constexpr int64_t INT32_BYTES = 4;
 static constexpr int64_t FP32_BYTES = 4;
 static constexpr int64_t SIMT_SORT_LIMIT = 3;
 static constexpr int64_t TWO = 2;
+static constexpr int64_t EIGHT = 8;
+static constexpr int64_t SIXTEEN = 16;
+static constexpr int64_t DMA_BUFFER_NUM = 2; // 5162 ND-DMA double buffering
 static constexpr int64_t MASK_CORE = 1000;
 static constexpr int64_t MASK_VAR = 5;
 static constexpr int64_t MASK_AFTER = 19;
@@ -290,6 +293,7 @@ ge::graphStatus ScatterNdUpdateTiling::CheckNpuArch()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isDav5162_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_5162;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -977,8 +981,96 @@ void ScatterNdUpdateTiling::UpdateSimdSortDecision()
     }
 }
 
+ge::graphStatus ScatterNdUpdateTiling::DoOpTilingFor5162Dma()
+{
+    // 5162 (arch51): ND-DMA path only (full var copy + ScatterDataCopy assign).
+    // No simt/sort kernels on 5162; deterministic mode is served by the ND-DMA engine's
+    // offset-ordered writes (see the isPcieThrough check below); other unsupported
+    // configs fail loudly here.
+    if (indiceDtype_ != ge::DataType::DT_INT32 && indiceDtype_ != ge::DataType::DT_INT64) {
+        OP_LOGE(opName, "ScatterNdUpdate on 5162 requires int32 or int64 indices.");
+        return ge::GRAPH_FAILED;
+    }
+    if (isPcieThrough_ == 1 || ops::IsPcieThrough(context_)) {
+        OP_LOGE(opName, "ScatterNdUpdate on 5162 does not support the pcie-through mode.");
+        return ge::GRAPH_FAILED;
+    }
+    // deterministic 模式无需拒绝：51 的 scatter_ubuf_to_gm 按 offset 数组顺序写入（硬件保序），
+    // 重复索引同地址"后写覆盖先写"且跨运行可复现，与排序版 deterministic kernel 在其他架构上
+    // 实现的契约一致，故 ND-DMA 路径本身即满足确定性要求，无需 sort 类 kernel。
+    if (rankSize_ == 0 || sliceSize == 0 || varTypeSize_ <= 0) {
+        OP_LOGE(opName, "ScatterNdUpdate on 5162: invalid rank/slice/dtype size.");
+        return ge::GRAPH_FAILED;
+    }
+
+    int64_t ubBlock = Ops::Base::GetUbBlockSize(context_);
+    uint64_t alignElems = static_cast<uint64_t>(ubBlock) / static_cast<uint64_t>(varTypeSize_);
+    if (alignElems == 0) {
+        alignElems = 1;
+    }
+    uint64_t numRows = indiceShapeSize / rankSize_;
+    uint64_t oneSliceAlign = Ops::Base::CeilDiv(sliceSize, alignElems) * alignElems;
+
+    // UB budget (double buffered): idx<=UB/16, offset<=UB/16, updates<=UB/8, copy<=UB/8 -> 0.75*UB total.
+    // Offset width: int64 when addresses exceed int32 (key 200) or indices are int64 (forced key 200,
+    // b32-src + u64-index reg-gather is unavailable on dav-516r2 so int64 indices pair with int64 offsets).
+    uint64_t idxElemSize = (indiceDtype_ == ge::DataType::DT_INT64) ? sizeof(int64_t) : sizeof(int32_t);
+    uint64_t offElemSize = (GetTilingKey() == INPUT_ADDRESS_IN_INT64 || indiceDtype_ == ge::DataType::DT_INT64) ?
+                               sizeof(int64_t) :
+                               sizeof(uint32_t);
+    uint64_t idxRowsMax = std::max<uint64_t>(1, (ubSize_ / SIXTEEN) / (rankSize_ * idxElemSize));
+    uint64_t idxFactor = std::min<uint64_t>(std::max<uint64_t>(numRows, 1), idxRowsMax);
+    uint64_t idxBytes = Ops::Base::CeilDiv(idxFactor * rankSize_ * idxElemSize, static_cast<uint64_t>(ubBlock)) *
+                        static_cast<uint64_t>(ubBlock);
+    uint64_t offBytes = Ops::Base::CeilDiv(idxFactor * offElemSize, static_cast<uint64_t>(ubBlock)) *
+                        static_cast<uint64_t>(ubBlock);
+    uint64_t sliceBytes = oneSliceAlign * static_cast<uint64_t>(varTypeSize_);
+    uint64_t sliceFactor = std::max<uint64_t>(
+        1, std::min<uint64_t>(std::max<uint64_t>(numRows, 1), (ubSize_ / EIGHT) / sliceBytes));
+    uint64_t updBytes = sliceFactor * sliceBytes;
+    uint64_t copyElems = std::max<uint64_t>(
+        1, std::min<uint64_t>(outputStorageShapeSize_, (ubSize_ / EIGHT) / static_cast<uint64_t>(varTypeSize_)));
+    uint64_t copyBytes = copyElems * static_cast<uint64_t>(varTypeSize_);
+    uint64_t totalUb = static_cast<uint64_t>(DMA_BUFFER_NUM) * (idxBytes + offBytes + updBytes + copyBytes);
+    if (totalUb > ubSize_) {
+        OP_LOGE(opName, "ScatterNdUpdate on 5162: UB budget exceeded (%lu > %lu).", static_cast<unsigned long>(totalUb),
+                static_cast<unsigned long>(ubSize_));
+        return ge::GRAPH_FAILED;
+    }
+
+    blockNum = 1; // phase-1: single core (ai_core_cnt=1 on Ascend5162A)
+    isScatterDataCopy5162_ = 1;
+    ndDmaTotalIndices_ = static_cast<int64_t>(numRows);
+    ndDmaUbIndicesFactor_ = static_cast<int64_t>(idxFactor);
+    ndDmaUbSliceFactor_ = static_cast<int64_t>(sliceFactor);
+    ndDmaOneSliceAlign_ = static_cast<int64_t>(oneSliceAlign);
+    ndDmaUbIndicesSize_ = static_cast<int64_t>(idxBytes);
+    ndDmaUbOffsetSize_ = static_cast<int64_t>(offBytes);
+    ndDmaUbUpdateSize_ = static_cast<int64_t>(updBytes);
+    ndDmaCopyBlockElems_ = static_cast<int64_t>(copyElems);
+
+    OP_LOGD(opName,
+            "ScatterNdUpdate 5162 ND-DMA tiling: rows=%lu idxFactor=%lu sliceFactor=%lu oneSliceAlign=%lu "
+            "copyElems=%lu ub=%lu/%lu",
+            static_cast<unsigned long>(numRows), static_cast<unsigned long>(idxFactor),
+            static_cast<unsigned long>(sliceFactor), static_cast<unsigned long>(oneSliceAlign),
+            static_cast<unsigned long>(copyElems), static_cast<unsigned long>(totalUb),
+            static_cast<unsigned long>(ubSize_));
+    ge::graphStatus status = SetStride();
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != status, OP_LOGE(opName, "SetStride failed."), return ge::GRAPH_FAILED);
+    SetTilingData();
+    if (indiceDtype_ == ge::DataType::DT_INT64) {
+        // Force int64-offset key regardless of address range (see offElemSize note above).
+        context_->SetTilingKey(INPUT_ADDRESS_IN_INT64);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
 {
+    if (isDav5162_) {
+        return DoOpTilingFor5162Dma();
+    }
     if (outputStorageShapeSize_ < INT32_MAX) {
         outOfSetTypeSize_ = indicesTypeSize_;
         outOfSetDtype_ = indiceDtype_;
@@ -1045,7 +1137,8 @@ ge::graphStatus ScatterNdUpdateTiling::GetWorkspaceSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    if (isDeterminstic_ == 1 && isPcieThrough_ != 1) {
+    // 5162：ND-DMA 路径靠引擎保序写满足 deterministic 契约，不使用排序 workspace。
+    if (isDeterminstic_ == 1 && isPcieThrough_ != 1 && !isDav5162_) {
         if (indiceShapeSize < UINT32_MAX && updateShapeSize < UINT32_MAX && outputStorageShapeSize_ < INT32_MAX) {
             workspaceSize = workspaceSize + (varStorageInAxis_ + indicesAxis_ + 1) * sizeof(int32_t);
         } else {
@@ -1188,6 +1281,15 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->tailBlockColNum = tailBlockColNum_;
     tilingData->updateColUbFactor = updateColUbFactor_;
     tilingData->colIndicesLoopSize = colIndicesLoopSize_;
+    tilingData->isScatterDataCopy = isScatterDataCopy5162_;
+    tilingData->ndDmaTotalIndices = ndDmaTotalIndices_;
+    tilingData->ndDmaUbIndicesFactor = ndDmaUbIndicesFactor_;
+    tilingData->ndDmaUbSliceFactor = ndDmaUbSliceFactor_;
+    tilingData->ndDmaOneSliceAlign = ndDmaOneSliceAlign_;
+    tilingData->ndDmaUbIndicesSize = ndDmaUbIndicesSize_;
+    tilingData->ndDmaUbOffsetSize = ndDmaUbOffsetSize_;
+    tilingData->ndDmaUbUpdateSize = ndDmaUbUpdateSize_;
+    tilingData->ndDmaCopyBlockElems = ndDmaCopyBlockElems_;
     tilingData->colIndicesTailNum = colIndicesTailNum_;
 }
 

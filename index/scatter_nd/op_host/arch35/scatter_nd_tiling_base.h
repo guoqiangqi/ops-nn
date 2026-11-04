@@ -212,6 +212,7 @@ private:
     uint64_t isScatterDataCopy_ = 0;
     uint32_t ubSliceFactor_ = 0;
     bool isDav9201_ = false;
+    bool isDav5162_ = false; // arch51: ND-DMA(ScatterDataCopy) path, phase-1 dtype-limited
     bool isNotSimdDmaBlock_ = false;
     uint64_t dmaBlockFactor_ = 0;
     uint32_t tailDmaBlockFactor_ = 0;
