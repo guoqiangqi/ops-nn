@@ -17,7 +17,9 @@ namespace optiling {
 static ge::graphStatus Tiling4ForeachPowListTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POW_TENSOR_OP_CODE) != ge::GRAPH_SUCCESS) {
+    // 打开 tiny 张量表整张量分布：多张量极小负载提升核数利用率（foreach_pow_list 专用，兄弟算子不受影响）
+    if (tilingObject.Init(FOREACH_POW_TENSOR_OP_CODE, ForeachInputType::TYPE_TENSORS, ForeachReturnType::TYPE_BASE,
+                          true) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();

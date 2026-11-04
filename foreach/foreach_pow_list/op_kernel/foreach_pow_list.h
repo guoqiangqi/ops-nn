@@ -76,9 +76,10 @@ private:
                                            LocalTensor<uint8_t>& bufferTensor, uint32_t maxCastDataCount,
                                            uint16_t index, int64_t dataCount)
     {
-        PipeBarrier<PIPE_V>();
+        // 两次输入 Cast 写 float32Tensor 互不相交的区域、中间无读取，PIPE_V 同 pipe 顺序执行，屏障合并为一个
+        // 不相交前提：调用方保证 dataCount <= maxCastDataCount（主循环 dataCount==maxCastDataCount、
+        // 余数分支 dataCount<maxCastDataCount），否则第二路 Cast 与第一路写区重叠
         Cast(float32Tensor, inLocal_1[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
         Cast(float32Tensor[maxCastDataCount], inLocal_2[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
         Power<float, false>(float32Tensor[BUFFER_NUM * maxCastDataCount], float32Tensor,
