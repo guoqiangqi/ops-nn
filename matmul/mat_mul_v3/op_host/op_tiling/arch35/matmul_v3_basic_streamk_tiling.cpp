@@ -118,9 +118,11 @@ double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& a
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
     double mte2Perf = static_cast<double>(hbmSize) / (MatMulV3TilingHelper::GetHbmBW(platformInfo) * timeConvert) +
                       static_cast<double>(l2Size) / (MatMulV3TilingHelper::GetL2BW(platformInfo) * timeConvert);
-    // 内轴非128B对齐时设置搬运效率减半，过滤非对齐解
-    bool isMte2PerfDouble = (args.isATrans && runInfo.baseM * args.aDtypeSize % BASIC_BLOCK_SIZE_128 != 0UL) ||
-                            (!args.isBTrans && runInfo.baseN * args.bDtypeSize % BASIC_BLOCK_SIZE_128 != 0UL);
+    // 针对非128B的基本块，并且存在跳搬情况下，惩罚MTE2效率
+    bool isMte2PerfDouble = (args.isATrans && runInfo.baseM < args.mValue &&
+                             runInfo.baseM * args.aDtypeSize < BASIC_BLOCK_SIZE_128) ||
+                            (!args.isBTrans && runInfo.baseN < args.nValue &&
+                             runInfo.baseN * args.bDtypeSize < BASIC_BLOCK_SIZE_128);
     if (isMte2PerfDouble) {
         mte2Perf *= NUM_TWO;
     }
