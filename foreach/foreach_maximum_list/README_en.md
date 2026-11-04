@@ -64,7 +64,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Output tensor list of the maximum operation, corresponding to `y` in the formula. The data type and data format are the same as those of the input parameter `x1`, and the shape size is greater than or equal to the shape size of the input parameter `x1`. The data types of all tensors in this parameter are consistent.</td>
+      <td>Output tensor list of the maximum operation, corresponding to `y` in the formula. The data type and data format are the same as those of the input parameter `x1`. The number of members and the shape of each member are the same as those of the input parameter `x1`. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -74,11 +74,16 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- Non-contiguous tensors: the aclnn API supports non-contiguous input/output (internally converts the tensors to contiguous tensors for computation, and then writes back the output). The descriptors of graph mode and direct kernel connection do not contain strides, and only contiguous tensors are supported.
+- The data formats support only ND, NCHW, NHWC, HWCN, NDHWC, and NCDHW. Private formats are not supported; otherwise, the first API returns a parameter error.
+- The numbers of members in the three tensor lists x1, x2, and y must be equal, and the shape, data type, and data format of each member must be the same.
+- A single tensor list contains at most 256 members.
+- Empty tensors are supported: members whose shapes contain 0 are computed element-wise, and the output shape is the same as the input shape.
+- The dimensions of member tensors range from 0 to 8. If the number of dimensions exceeds 8, a parameter error is returned.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_foreach_maximum_list](examples/test_aclnn_foreach_maximum_list.cpp) | Invoke the ForeachMaximumList operator through the [aclnnForeachMaximumList](docs/aclnnForeachMaximumList_en.md) API. |
-| Graph mode | -  | Invoke the ForeachMaximumList operator by building a graph through the [operator IR](op_graph/foreach_maximum_list_proto.h).         |
+| aclnn API | [test_aclnn_foreach_maximum_list](examples/test_aclnn_foreach_maximum_list.cpp) | Invoke the ForeachMaximumList operator through the [aclnnForeachMaximumList](docs/aclnnForeachMaximumList_en.md) API. |
+| GE graph mode | - | Invoke the ForeachMaximumList operator by building a graph through the [operator IR](op_graph/foreach_maximum_list_proto.h).         |

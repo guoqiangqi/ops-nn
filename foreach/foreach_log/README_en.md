@@ -52,14 +52,14 @@ English | [简体中文](./README.md)
       <td>Input</td>
       <td>Denotes the input tensor list for element-wise logarithm computation with base e, corresponding to `x` in the formula. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
       <td>Denotes the output tensor list for element-wise logarithm computation with base e, corresponding to `y` in the formula. The data type and data format are consistent with those of the input parameter `x`, and the shape size is greater than or equal to the shape size of the input parameter `x`. The data types of all tensors in this parameter are consistent.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC, HWCN, NDHWC, NCDHW</td>
     </tr>
   </tbody></table>
 
@@ -67,7 +67,12 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- `x` and `y` are both mandatory parameters. If either is missing, graph construction fails.
+- The number of tensor dimensions does not exceed 8.
+- Non-contiguous input and output tensors are supported: the aclnn API internally converts the tensors to contiguous tensors before computation, and then writes the output result back to the original tensor. In graph-mode construction, ensure that the input is a contiguous tensor.
+- The numbers of members in the input and output tensor lists must be the same. A single TensorList contains at most 256 members.
+- The data formats support ND, NCHW, NHWC, HWCN, NDHWC, and NCDHW. Other formats are not supported.
+- Empty tensors (tensors containing zero elements) are supported. For an empty TensorList with 0 members, the aclnn API directly returns success and workspaceSize is 0.
 
 ## Invocation Description
 

@@ -59,21 +59,21 @@ English | [简体中文](./README.md)
       <td>Input</td>
       <td>Empty tensors are supported. Denotes the input tensor, the input gradOutput in the formula. Its shape must be the same as that of self and out, and its data type must be the same as that of self and out.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC</td>
     </tr>
     <tr>
       <td>self</td>
       <td>Input</td>
       <td>Empty tensors are supported. Input data. It is self in the formula. Its shape must be the same as that of gradOutput and out, and its data type must be the same as that of gradOutput and out.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC</td>
     </tr>
     <tr>
       <td>out</td>
       <td>Output</td>
       <td>Empty tensors are supported. Denotes the output tensor, out in the formula. Its shape must be the same as that of gradOutput and self, and its data type must be the same as that of gradOutput and self.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
-      <td>ND</td>
+      <td>ND, NCHW, NHWC</td>
     </tr>
     </tbody>
   </table>
@@ -83,6 +83,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - The shape dimensions of `gradOutput`, `self`, and `out` do not exceed 8.
+- The data formats of `gradOutput`, `self`, and `out` must be the same; ND, NCHW, and NHWC are supported.
 
 ## Invocation Description
 

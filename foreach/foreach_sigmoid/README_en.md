@@ -58,7 +58,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Output tensor list for the Sigmoid function operation, corresponding to `y` in the formula. The data types of all tensors in this parameter are consistent. The data type and data format are the same as those of the input parameter `x`, and the shape size is greater than or equal to the shape size of the input parameter `x`.</td>
+      <td>Output tensor list for the Sigmoid function operation, corresponding to `y` in the formula. The data types of all tensors in this parameter are consistent. The data type and data format are the same as those of the input parameter `x`, and the shape size is equal to the shape size of the input parameter `x`.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -68,7 +68,12 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The output does not support non-contiguous tensors.
+- Non-contiguous input and output tensors are supported. The implementation automatically converts the tensors to contiguous tensors for computation and writes the results back to the output.
+- The numbers of tensors in x and out are the same, and the shapes of the tensors at corresponding positions are exactly the same.
+- The data types of all tensors in a single tensor list of x or out are consistent, and the data types of x and out are consistent. Both must be within the supported range declared in the parameter table.
+- The number of dimensions of a single tensor does not exceed 8.
+- The number of tensors in a single tensor list in x/out cannot exceed 256.
+- When the numbers of x and out are 0 (empty lists), the API directly returns success and does not perform the computation.
 
 ## Invocation Description
 
