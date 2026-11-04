@@ -93,9 +93,9 @@
 
 ## 约束说明
 
-- axis（aclnn 接口对应参数 dim）：AI Core 路径仅支持取值 1000（展平模式，将输入展平后去重），AI CPU 路径支持按指定维度去重。
-- return_idx（aclnn 接口对应参数 returnInverse）：AI Core 路径仅支持 false，AI CPU 路径支持 true。
-- 输出 idx 与 count 的数据类型仅支持 INT32、INT64，由属性 out_idx 指定，默认为 INT64，且两者数据类型须一致。
+- axis（aclnn接口对应参数dim）：AI Core路径仅支持取值1000（展平模式，将输入展平后去重），AI CPU路径支持按指定维度去重。
+- return_idx（aclnn接口对应参数returnInverse）：AI Core路径仅支持false，AI CPU路径支持true。
+- 输出idx与count的数据类型仅支持INT32、INT64，由属性out_idx指定，默认为INT64，且两者数据类型须一致。
 - 算子为确定性实现，相同输入在相同环境下计算结果确定。
 
 ## 调用说明

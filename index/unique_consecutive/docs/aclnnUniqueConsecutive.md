@@ -123,7 +123,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>数据类型与 self 一致</td>
       <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX64、COMPLEX128、BOOL、BFLOAT16。</td>
       <td>ND</td>
-      <td>一维，缓冲区按 self 展平后的元素总数分配；实际输出长度为去重后的元素个数，由算子执行后动态回写</td>
+      <td>一维，缓冲区按self展平后的元素总数分配；实际输出长度为去重后的元素个数，由算子执行后动态回写</td>
       <td>√</td>
     </tr>
     <tr>
@@ -133,7 +133,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut 和 countsOut 的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>一维，缓冲区按 self 展平后的元素总数分配；returnInverse 为 true 时实际输出长度为展平后元素总数，为 false 时为哑元输出</td>
+      <td>一维，缓冲区按self展平后的元素总数分配；returnInverse为true时实际输出长度为展平后元素总数，为false时为哑元输出</td>
       <td>√</td>
     </tr>
     <tr>
@@ -143,7 +143,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut 和 countsOut 的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>一维，缓冲区按 self 展平后的元素总数分配；实际输出长度为去重后的元素个数（returnCounts 为 true）或 1（returnCounts 为 false），由算子执行后动态回写</td>
+      <td>一维，缓冲区按self展平后的元素总数分配；实际输出长度为去重后的元素个数（returnCounts为true）或1（returnCounts为false），由算子执行后动态回写</td>
       <td>√</td>
     </tr>
     <tr>
@@ -217,10 +217,10 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut 和 countsOut 的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>self 的维度数大于 8。</td>
+      <td>self的维度数大于8。</td>
     </tr>
     <tr>
-      <td>dim 不等于 1000 时，dim 不在取值范围 [-self.dim(), self.dim()) 内。</td>
+      <td>dim不等于1000时，dim不在取值范围[-self.dim(), self.dim())内。</td>
     </tr>
   </tbody>
   </table>
