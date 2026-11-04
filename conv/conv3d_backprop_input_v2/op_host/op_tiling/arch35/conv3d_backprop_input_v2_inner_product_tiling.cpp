@@ -2298,17 +2298,17 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
     uint64_t bestKAxisCompute = std::min(bestKTaskCnt * bestBaseK, tilingRunInfo_.kValue);
     uint64_t candWorkload = candTasksPerCore * CalcBlockCompute(cand.schemeM, cand.schemeN) * candKAxisCompute;
     uint64_t bestWorkload = bestTasksPerCore * CalcBlockCompute(best.schemeM, best.schemeN) * bestKAxisCompute;
-    // 引擎代价融合(NO_SPLIT): 计算槽位量与 MTE2 装载量统一折算成引擎周期后求和。
+    // 引擎代价融合(NO_SPLIT): 计算槽位量与 MTE2 装载量按临界核物理取 max 后比较。
     //   A 装载量 = 任务数 × A1 原生切片(hoSpan×dedy_w×cout×dtypeA, 原生直搬无 im2col), 按规格带宽计价;
-    //   B 装载量: B2 转置逆序路径按 fractal 计价, 每 fractal = 装载指令固定开销 + 字节量/规格带宽,
-    //     有效带宽随 baseK 增大单调收敛到规格(转置开销被深 K fractal 摊薄); 其他路径按字节计价;
+    //   B 装载量: B2 转置逆序路径按 fractal 计价(每 fractal 转置装载固定周期, 装载有效带宽 ∝ baseK,
+    //     浅 baseK 方案的 B 装载被均一字节计价系统性低估); 其他路径按字节/规格带宽计价;
     //   装载总量按核数摊到每核。
     // 非 NO_SPLIT(KERNEL_SPLIT 为虚拟视图语义, 字节口径不同)不叠加该项, 退化为原有 workload 比较。
     uint64_t candCost = candWorkload;
     uint64_t bestCost = bestWorkload;
     if (kernelSplitMode_ == 0) {
-        constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64; // MTE2 引擎每周期搬运字节数(规格)
-        constexpr uint64_t LOAD_ISSUE_CYCLES = 41;    // 装载指令发射/建址固定开销(周期)
+        constexpr uint64_t MTE2_BYTES_PER_CYCLE = 64;         // MTE2 每周期搬运字节数(规格)
+        constexpr uint64_t TRANSPOSE_CYCLES_PER_FRACTAL = 57; // B2 转置装载每 fractal 周期
         const uint64_t cubeMacsPerCycle = BLOCK_CUBE * BLOCK_CUBE * BLOCK_CUBE * 2 / dtypeByteL0b_;
         const uint64_t candACycles = Ops::Base::CeilDiv(static_cast<uint64_t>(cand.schemeM),
                                                         static_cast<uint64_t>(runInfo_.dedy_w)) *
@@ -2321,16 +2321,29 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
         uint64_t bestBCycles = static_cast<uint64_t>(best.schemeN) * tilingRunInfo_.kValue * dtypeByteL0b_ /
                                MTE2_BYTES_PER_CYCLE;
         if (ctx.b2TransposePath) {
-            const uint64_t candFractalCycles = LOAD_ISSUE_CYCLES +
-                                               tilingRunInfo_.n0 * candBaseK * dtypeByteL0b_ / MTE2_BYTES_PER_CYCLE;
-            const uint64_t bestFractalCycles = LOAD_ISSUE_CYCLES +
-                                               tilingRunInfo_.n0 * bestBaseK * dtypeByteL0b_ / MTE2_BYTES_PER_CYCLE;
+            // B1 单片 K 跨度需为 lenHkWkC0 的倍数(hkwk 对齐, 全量装载除外); 最小跨度 = lcm(baseK, lenHkWkC0),
+            // B1 超出 L1 时搜索后处理会缩减 baseK, 按缩减后的有效 baseK 计价, 避免奖励 L1 不可行方案
+            auto effectiveBaseK = [this](uint32_t baseK, uint32_t schemeN) -> uint64_t {
+                uint64_t kEff = baseK;
+                while (kEff > tilingRunInfo_.k0) {
+                    uint64_t kSlice = kEff;
+                    while (kSlice % tilingRunInfo_.lenHkWkC0 != 0 && kSlice < tilingRunInfo_.kValue) {
+                        kSlice += kEff;
+                    }
+                    if (kSlice >= tilingRunInfo_.kValue ||
+                        static_cast<uint64_t>(schemeN) * kSlice * dtypeByteL0b_ * 2 <= platformInfo_.l1_size) {
+                        break; // 2: B1 双缓冲
+                    }
+                    kEff -= tilingRunInfo_.k0;
+                }
+                return kEff;
+            };
             candBCycles = static_cast<uint64_t>(cand.schemeN) / tilingRunInfo_.n0 *
-                          Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(candBaseK)) *
-                          candFractalCycles;
+                          Ops::Base::CeilDiv(tilingRunInfo_.kValue, effectiveBaseK(candBaseK, cand.schemeN)) *
+                          TRANSPOSE_CYCLES_PER_FRACTAL;
             bestBCycles = static_cast<uint64_t>(best.schemeN) / tilingRunInfo_.n0 *
-                          Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(bestBaseK)) *
-                          bestFractalCycles;
+                          Ops::Base::CeilDiv(tilingRunInfo_.kValue, effectiveBaseK(bestBaseK, best.schemeN)) *
+                          TRANSPOSE_CYCLES_PER_FRACTAL;
         }
         const uint64_t candMte2Cycles = cand.schemeTotalIter * (candACycles + candBCycles) / coreNum_;
         const uint64_t bestMte2Cycles = best.schemeTotalIter * (bestACycles + bestBCycles) / coreNum_;
